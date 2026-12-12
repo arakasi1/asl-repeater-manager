@@ -23,7 +23,8 @@ The pieces, each meant to be reused by later payloads:
   class in the totals; only with ``[sessions] enabled = yes``) and Last heard.
 
 ``--rename OLD=NEW`` runs on its own, without logs: it moves a renumbered node's
-history in the stores (``plan_rename``) to its new number.
+history in the stores (``plan_rename``) to its new number. So does ``--recount``
+(``recount.py``): past days' hub figures, QSOs and nets, counted again from Last heard.
 """
 
 from __future__ import annotations
@@ -219,17 +220,24 @@ def parse_renumber(text: str) -> Renumber:
     old, equals, new = (part.strip() for part in numbers.partition("="))
     if not equals or not NODE_RE.match(old) or not NODE_RE.match(new) or old == new:
         raise argparse.ArgumentTypeError(f"{text!r}: expected OLD=NEW or OLD=NEW,FROM..TO with two node numbers")
-    first = last = ""
-    if span:
-        low, dots, high = (part.strip() for part in span.partition(".."))
-        try:
-            first = date.fromisoformat(low).isoformat() if low else ""
-            last = date.fromisoformat(high).isoformat() if high else ""
-        except ValueError:
-            dots = ""
-        if not dots or (first and last and last < first):
-            raise argparse.ArgumentTypeError(f"{text!r}: expected a range of days like 2026-12-01..2026-12-06")
+    try:
+        first, last = parse_days(span) if span else ("", "")
+    except argparse.ArgumentTypeError:
+        raise argparse.ArgumentTypeError(f"{text!r}: expected a range of days like 2026-12-01..2026-12-06") from None
     return Renumber(old, new, first, last)
+
+
+def parse_days(text: str) -> tuple[str, str]:
+    """``FROM..TO`` (ISO days, inclusive), either end left blank for open-ended."""
+    low, dots, high = (part.strip() for part in text.partition(".."))
+    try:
+        first = date.fromisoformat(low).isoformat() if low else ""
+        last = date.fromisoformat(high).isoformat() if high else ""
+    except ValueError:
+        dots = ""
+    if not dots or (first and last and last < first):
+        raise argparse.ArgumentTypeError(f"{text!r}: expected a range of days like 2026-12-01..2026-12-06")
+    return first, last
 
 
 class NumberMap:
@@ -869,6 +877,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--merge", action="store_true",
                         help="with --rename: add the history to the new number's own records, when it has some")
+    parser.add_argument(
+        "--recount", nargs="?", const=("", ""), type=parse_days, metavar="FROM..TO",
+        help="recount past days' QSOs, nets and hub figures from Last heard, every day it holds up to yesterday"
+             " or the days given (on its own, without a folder)",
+    )
     return parser
 
 
@@ -876,12 +889,14 @@ def main(argv: Sequence[str], find_config: Callable[[str | None], Path]) -> int:
     """Run ``import-archive``; the exit code (0 done, 1 refused, 2 bad arguments)."""
     parser = build_parser()
     args = parser.parse_args(argv)
+    if args.recount is not None and (args.archive is not None or args.renumber or args.rename is not None or args.merge):
+        parser.error("--recount runs on its own, without a folder, --map, --rename or --merge")
     if args.rename is not None and (args.archive is not None or args.renumber):
         parser.error("--rename runs on its own, without a folder or --map")
     if args.rename is None and args.merge:
         parser.error("--merge goes with --rename")
-    if args.rename is None and args.archive is None:
-        parser.error("give app_rpt's archivedir folder, or --rename OLD=NEW")
+    if args.rename is None and args.recount is None and args.archive is None:
+        parser.error("give app_rpt's archivedir folder, --rename OLD=NEW or --recount")
     path = find_config(args.config)
     if not path.is_file():
         print(f"config not found: {path}", file=sys.stderr)
@@ -927,6 +942,14 @@ def main(argv: Sequence[str], find_config: Callable[[str | None], Path]) -> int:
                 return run_rename(plan_rename(settings, args.rename, args.merge), args.dry_run)
             except sqlite3.Error as exc:
                 print(f"could not rename in the stores: {exc}", file=sys.stderr)
+                return 1
+        if args.recount is not None:
+            # recount.py builds on this module's helpers, so it is loaded once this module is.
+            from .recount import plan_recount, run_recount
+            try:
+                return run_recount(plan_recount(settings, days_zone, *args.recount, time.time()), args.dry_run)
+            except (sqlite3.Error, ValueError) as exc:  # ValueError: a symlinked store, or one from an older version
+                print(f"could not recount from the stores: {exc}", file=sys.stderr)
                 return 1
         context = Context(settings, days_zone, numbers, day_of(time.time(), days_zone))
         if settings.sessions_enabled:

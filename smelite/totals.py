@@ -59,6 +59,8 @@ KEPT_ON_REBUILD = ("tx_seconds", *SESSION_METRICS)
 TX_GAP = 5.0
 # How far before midnight the rebuild reads, so echoes find origins that started just before.
 REBUILD_CONTEXT = 300.0
+# How far past a recounted day's end its QSOs are followed (import-archive --recount).
+RECOUNT_TAIL = 86400.0
 
 
 def zone(name: str) -> tzinfo | None:
@@ -88,7 +90,8 @@ def day_bounds(day: str, tz: tzinfo | None) -> tuple[float, float]:
     return midnight(first), midnight(following)
 
 
-def _value(metric: str, value: float) -> float | int:
+def rounded(metric: str, value: float) -> float | int:
+    """A metric's value as the totals are read: counts whole, the rest to a tenth."""
     return int(round(value)) if metric in COUNTS else round(value, 1)
 
 
@@ -107,6 +110,24 @@ class DayNets(NamedTuple):
     seconds: float
     # The longest of its other QSOs, None without one.
     longest: float | None
+
+
+class DayCount(NamedTuple):
+    """One day counted again from Last heard (import-archive --recount): its (node, metric) values and QSO lengths."""
+
+    values: dict[tuple[str, str], float]
+    lengths: Lengths
+
+
+class _Counted(NamedTuple):
+    """Days counted from Last heard: (day, node, metric) amounts, QSO lengths, outside talkers per (day, hub),
+    the QSO counter as it was left, and the days that had rows."""
+
+    amounts: dict[tuple[str, str, str], float]
+    lengths: Lengths
+    seen: dict[tuple[str, str], set[str]]
+    counter: QsoCounter
+    days: set[str]
 
 
 class TotalsStore(SQLiteStore):
@@ -195,17 +216,30 @@ class TotalsStore(SQLiteStore):
 
     def replace_day(
         self, day: str, values: Mapping[tuple[str, str], float], keep: Sequence[str] = (), lengths: Lengths | None = None,
+        nodes: Sequence[str] | None = None,
     ) -> None:
-        """Replace one day's values, except the metrics in ``keep``, and its QSOs' lengths."""
+        """Replace one day's values, except the metrics in ``keep``, and its QSOs' lengths.
+
+        With ``nodes``, only theirs, and the lengths of QSOs on their hubs: other nodes' records stay as stored.
+        """
         marks = ",".join("?" for _ in keep) or "''"
+        mine, mine_lengths, named = "", "", ()
+        if nodes is not None:
+            names, named = ",".join("?" for _ in nodes) or "''", tuple(nodes)
+            mine, mine_lengths = f" AND node IN ({names})", f" AND hub IN ({names}) AND node IN ({names})"
         with self._db:
-            self._db.execute(f"DELETE FROM daily WHERE day = ? AND metric NOT IN ({marks})", (day, *keep))
+            self._db.execute(f"DELETE FROM daily WHERE day = ? AND metric NOT IN ({marks}){mine}", (day, *keep, *named))
             self._db.executemany(
                 "INSERT INTO daily (day, node, metric, value) VALUES (?, ?, ?, ?)",
                 [(day, node, metric, value) for (node, metric), value in values.items() if value and metric not in keep],
             )
-            self._db.execute("DELETE FROM qso_lengths WHERE day = ?", (day,))
+            self._db.execute(f"DELETE FROM qso_lengths WHERE day = ?{mine_lengths}", (day, *named, *named))
             self._put_lengths((key, seconds) for key, seconds in (lengths or {}).items() if key[0] == day)
+
+    def lengths(self, day: str) -> Lengths:
+        """One day's QSO lengths as stored, by (day, hub, opened, node)."""
+        rows = self._db.execute("SELECT day, hub, opened, node, seconds FROM qso_lengths WHERE day = ?", (day,))
+        return {(row["day"], row["hub"], row["opened"], row["node"]): row["seconds"] for row in rows}
 
     def qso_lengths(self, first: str, last: str, net_seconds: float) -> list[DayNets]:
         """Per (day, node) with QSO lengths kept, from ``first`` to ``last``: its nets and their total length.
@@ -347,32 +381,62 @@ class DailyTotals:
     def rebuild(self, history: Any, now: float) -> None:
         """Recount today from the stored Last heard rows (``HistoryStore``), keeping transmitter time.
 
-        Past days are never recounted: their rows may already be pruned.
+        Past days are recounted only by ``import-archive --recount`` (``recount``): their rows may already be pruned.
         """
         day = self.day(now)
-        start, end = day_bounds(day, self.tz)
-        # Fork feature (QSOs): back far enough to see whether the first traffic today goes on from yesterday's.
-        context = REBUILD_CONTEXT + self.qso_quiet
-        rows = [row for row in history.between(self.watched, start - context, end) if not row.get("live")]
-        mine = [row for row in rows if row["started"] >= start]
-        merged = self._transmissions(rows, end)
-        found = [item for item in merged if item["started"] >= start]
-        seen: dict[tuple[str, str], set[str]] = {}
-        amounts, talkers = self._tally(mine, found, seen)
-        self.qsos = QsoCounter(self.hubs, self.repeaters or (), self.qso_quiet, self.day)
-        qsos, longest, lengths = self.qsos.add(merged)
-        for key, amount in qsos.items():
-            if key[0] == day:
-                amounts[key] += amount
-        longest = {key: value for key, value in longest.items() if key[0] == day}
+        end = day_bounds(day, self.tz)[1]
+        found = self._count(history, day, day, end)
+        self.qsos = found.counter
         # A stretch begun yesterday was counted then, as far as it went; it only holds off a new one now.
         self.qsos.close_before(day)
-        values = {(node, metric): value for (_day, node, metric), value in {**amounts, **talkers, **longest}.items()}
-        self.store.replace_day(day, values, keep=KEPT_ON_REBUILD, lengths=lengths)
+        values = {(node, metric): value for (_day, node, metric), value in found.amounts.items()}
+        self.store.replace_day(day, values, keep=KEPT_ON_REBUILD, lengths=found.lengths)
         self._talkers = {key: heard for key, heard in self._talkers.items() if key[0] != day}
-        self._talkers.update(seen)
+        self._talkers.update(found.seen)
         # After a restore, air time counts on from the restored readings, which match the restored totals.
         self._load_readings()
+
+    def recount(self, history: Any, first: str, last: str) -> dict[str, DayCount]:
+        """Fork feature (import-archive --recount): past days counted again from the stored Last heard rows.
+
+        For each day from ``first`` to ``last`` with rows, its (node, metric)
+        values and its QSOs' lengths, as ``rebuild`` counts today: the evening
+        before is context, and a QSO going on past midnight is read on for up
+        to ``RECOUNT_TAIL``, since it counts on the day it started. Nothing is
+        stored, and the live counter's state is left alone.
+        """
+        found = self._count(history, first, last, day_bounds(last, self.tz)[1] + RECOUNT_TAIL)
+        days = {day: DayCount({}, {}) for day in found.days}
+        for (day, node, metric), value in found.amounts.items():
+            days.setdefault(day, DayCount({}, {})).values[(node, metric)] = value
+        for key, seconds in found.lengths.items():
+            days.setdefault(key[0], DayCount({}, {})).lengths[key] = seconds
+        return days
+
+    def _count(self, history: Any, first: str, last: str, until: float) -> _Counted:
+        """Count the days from ``first`` to ``last`` from the Last heard rows that started before ``until``."""
+        start, end = day_bounds(first, self.tz)[0], day_bounds(last, self.tz)[1]
+        # Fork feature (QSOs): back far enough to see whether the first traffic goes on from the day before's.
+        context = REBUILD_CONTEXT + self.qso_quiet
+        rows = [row for row in history.between(self.watched, start - context, until) if not row.get("live")]
+        mine = [row for row in rows if start <= row["started"] < end]
+        merged = self._transmissions(rows, until)
+        found = [item for item in merged if start <= item["started"] < end]
+        seen: dict[tuple[str, str], set[str]] = {}
+        amounts, talkers = self._tally(mine, found, seen)
+        counter = QsoCounter(self.hubs, self.repeaters or (), self.qso_quiet, self.day)
+        qsos, longest, lengths = counter.add(merged)
+
+        def inside(key: tuple) -> bool:
+            return first <= key[0] <= last
+
+        for key, amount in qsos.items():
+            if inside(key):
+                amounts[key] += amount
+        amounts.update(talkers)
+        amounts.update({key: value for key, value in longest.items() if inside(key)})
+        lengths = {key: seconds for key, seconds in lengths.items() if inside(key)}
+        return _Counted(dict(amounts), lengths, seen, counter, {self.day(row["started"]) for row in mine})
 
     def _transmissions(self, rows: list[dict[str, Any]], now: float) -> list[dict[str, Any]]:
         """``network.transmissions`` over a whole day, a burst of overlapping key-ups at a time.
@@ -523,7 +587,8 @@ class DailyTotals:
         """The daily rows with nets split from the QSOs, by each QSO's kept length against ``net_minutes``.
 
         The stored QSO figures hold the nets; days counted before lengths were
-        kept have no nets. A hub's longest QSO is the longest that isn't a net.
+        kept have no nets until ``import-archive --recount`` counts them again.
+        A hub's longest QSO is the longest that isn't a net.
         """
         if not self.hubs:
             return rows
@@ -559,11 +624,11 @@ class DailyTotals:
                 continue
             if metric in PEAKS:
                 name = f"{metric}_peak" if peak else metric
-                found[node][name] = _value(metric, max(found[node].get(name, 0), value))
+                found[node][name] = rounded(metric, max(found[node].get(name, 0), value))
             elif metric in LONGEST:
-                found[node][metric] = _value(metric, max(found[node].get(metric, 0), value))
+                found[node][metric] = rounded(metric, max(found[node].get(metric, 0), value))
             else:
-                found[node][metric] = _value(metric, found[node].get(metric, 0) + value)
+                found[node][metric] = rounded(metric, found[node].get(metric, 0) + value)
         return found
 
 

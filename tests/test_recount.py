@@ -1,0 +1,377 @@
+"""import-archive --recount (fork feature): past days' hub and QSO figures recounted from Last heard, checked through
+the command line and what an app built on the data folder serves."""
+
+import contextlib
+import io
+import os
+import sqlite3
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
+
+from aiohttp import web
+from aiohttp.test_utils import TestClient, TestServer
+
+from smelite.__main__ import main
+from smelite.archive import hold_for_service
+from smelite.config import load_settings
+from smelite.history import LOCAL, LOCAL_DESC, HistoryStore, Keyup
+from smelite.monitor import Engine
+from smelite.statspage import stats_page
+from smelite.totals import TotalsStore
+from test_import_archive import HUB, MESA, RIDGE, STOCK_NODES, ImportCase
+
+DENVER = ZoneInfo("America/Denver")
+DAY = "2026-12-02"
+
+
+def at(text):
+    """A Denver wall-clock time as epoch seconds."""
+    return datetime.fromisoformat(text).replace(tzinfo=DENVER).timestamp()
+
+
+def net(started, minutes, repeaters=(RIDGE, MESA)):
+    """Overs every four minutes for ``minutes``, taking turns: one QSO that long, never quiet for five minutes."""
+    last = started + minutes * 60 - 5
+    count = int((last - started) // 240) + 1
+    overs = [(repeaters[index % len(repeaters)], started + index * 240) for index in range(count)]
+    if overs[-1][1] < last:
+        overs.append((repeaters[0], last))
+    return overs
+
+
+class RecountCase(ImportCase):
+    """The hub demo's made-up nodes, with Last heard and the daily totals put there through the stores."""
+
+    def heard(self, overs, seconds=5.0):
+        """Store each (repeater, started) over as live polling does: on the repeater's receiver and heard on the hub."""
+        history = HistoryStore(self.data / "history.db")
+        try:
+            for node, started in overs:
+                history.add(Keyup(node=node, source=LOCAL, desc=LOCAL_DESC, started=started, ended=started + seconds))
+                history.add(Keyup(node=HUB, source=node, desc="", started=started + 0.5, ended=started + seconds))
+        finally:
+            history.close()
+
+    def counted(self, amounts, highs=None):
+        """Daily totals as stored before QSO lengths were kept: figures only, no ``qso_lengths`` rows."""
+        store = TotalsStore(self.data / "totals.db")
+        try:
+            store.add(amounts)
+            if highs:
+                store.raise_to(highs)
+        finally:
+            store.close()
+
+    def recount(self, *options):
+        """Run ``import-archive --recount``; its exit code and what it printed."""
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            try:
+                code = main(["import-archive", "--recount", *options, "--config", str(self.config)])
+            except SystemExit as exc:  # argparse refusing an option
+                code = exc.code
+        return code, out.getvalue() + err.getvalue()
+
+    async def day_figures(self, day=DAY):
+        """The day as the Stats page serves it, and as the hub card's figures would show it on that day."""
+        settings = load_settings(self.config)
+        history = HistoryStore(settings.data_dir / "history.db")
+        store = TotalsStore(settings.data_dir / "totals.db")
+        try:
+            engine = Engine(settings, auth=None, directory=None, history=history, totals=store)
+            app = web.Application()
+            app["engine"] = engine
+            app.router.add_get("/api/stats", stats_page)
+            async with TestClient(TestServer(app)) as client:
+                response = await client.get(f"/api/stats?period=day&day={day}")
+                body = await response.json()
+                self.assertEqual(response.status, 200, body)
+            card = engine.today_counters(at(f"{day}T23:00:00"))
+            return body["current"]["total"], card["nodes"]
+        finally:
+            history.close()
+            store.close()
+
+
+class NetTests(RecountCase):
+    async def test_a_past_days_long_qso_becomes_a_net(self):
+        noon = at(f"{DAY}T12:00:00")
+        overs = net(noon, 40) + [(RIDGE, noon + 3 * 3600), (MESA, noon + 3 * 3600 + 30)]
+        self.heard(overs)
+        self.counted({(DAY, HUB, "qsos"): 2, (DAY, HUB, "qso_seconds"): 40 * 60 + 35,
+                      (DAY, HUB, "transmissions"): len(overs), (DAY, RIDGE, "qsos"): 2, (DAY, MESA, "qsos"): 2},
+                     {(DAY, HUB, "qso_longest_seconds"): 40 * 60})
+        stats, card = await self.day_figures()
+        self.assertEqual((stats[HUB]["qsos"], stats[HUB]["nets"]), (2, 0))
+        code, output = self.recount()
+        self.assertEqual(code, 0, output)
+        self.assertIn(f"{DAY} Hub: {len(overs)} overs, 2 QSOs → {len(overs)} overs, 1 QSO · 1 net", output)
+        stats, card = await self.day_figures()
+        for figures in (stats, card):
+            self.assertEqual([figures[HUB][metric] for metric in ("qsos", "nets", "net_seconds", "qso_seconds")],
+                             [1, 1, 40 * 60, 35])
+            self.assertEqual((figures[RIDGE]["qsos"], figures[RIDGE]["nets"]), (1, 1))
+
+
+class KeptTests(RecountCase):
+    async def test_node_figures_tx_time_and_sessions_stay_as_stored(self):
+        # They disagree with Last heard on purpose: kept, not counted again to the same number.
+        noon = at(f"{DAY}T12:00:00")
+        self.heard(net(noon, 40))
+        node_figures = {(DAY, RIDGE, "keyups"): 50, (DAY, RIDGE, "kerchunks"): 7, (DAY, RIDGE, "talk_seconds"): 1234.56,
+                        (DAY, RIDGE, "tx_seconds"): 98.765432, (DAY, HUB, "keyups"): 3, (DAY, HUB, "tx_seconds"): 0.1,
+                        (DAY, HUB, "sessions_visitor"): 4, (DAY, RIDGE, "sessions_club"): 1}
+        self.counted({**node_figures, (DAY, HUB, "qsos"): 1})
+        code, output = self.recount()
+        self.assertEqual(code, 0, output)
+        store = TotalsStore(self.data / "totals.db")
+        try:
+            rows = {(day, node, metric): value for day, node, metric, value in store.rows(DAY, DAY)}
+        finally:
+            store.close()
+        self.assertEqual({key: rows.get(key) for key in node_figures}, node_figures)
+        self.assertEqual(rows[(DAY, HUB, "qsos")], 1)
+        self.assertEqual(rows[(DAY, HUB, "transmissions")], len(net(noon, 40)))
+
+    async def test_a_day_with_no_last_heard_rows_keeps_every_figure_and_is_named(self):
+        for day in ("2026-12-01", "2026-12-04"):
+            self.heard(net(at(f"{day}T12:00:00"), 10))
+        figures = {("2026-12-02", HUB, "qsos"): 3, ("2026-12-02", HUB, "transmissions"): 40,
+                   ("2026-12-03", HUB, "qsos"): 1, ("2026-12-02", RIDGE, "keyups"): 20}
+        self.counted(figures, {("2026-12-02", HUB, "qso_longest_seconds"): 900.0})
+        code, output = self.recount("..2026-12-04")
+        self.assertEqual(code, 0, output)
+        self.assertIn("Skipped, no Last heard rows (left as stored): 2026-12-02 to 2026-12-03.", output)
+        self.assertIn("2 days recounted, 2 days changed.", output)
+        store = TotalsStore(self.data / "totals.db")
+        try:
+            rows = {(day, node, metric): value for day, node, metric, value in store.rows("2026-12-02", "2026-12-03")}
+        finally:
+            store.close()
+        self.assertEqual(rows, {**figures, ("2026-12-02", HUB, "qso_longest_seconds"): 900.0})
+
+
+class RunTests(RecountCase):
+    async def test_a_dry_run_reports_the_changes_and_writes_nothing(self):
+        noon = at(f"{DAY}T12:00:00")
+        self.heard(net(noon, 40))
+        self.counted({(DAY, HUB, "qsos"): 1})
+        files = {name: (self.data / name).read_bytes() for name in ("totals.db", "history.db")}
+        code, output = self.recount("--dry-run")
+        self.assertEqual(code, 0, output)
+        self.assertIn(f"{DAY} Hub: 0 overs, 1 QSO → 11 overs, 0 QSOs · 1 net", output)
+        self.assertIn("Dry run: nothing written.", output)
+        self.assertEqual({name: (self.data / name).read_bytes() for name in files}, files)
+
+    async def test_a_dry_run_creates_no_totals_file(self):
+        self.heard(net(at(f"{DAY}T12:00:00"), 40))
+        code, output = self.recount("--dry-run")
+        self.assertEqual(code, 0, output)
+        self.assertIn(f"{DAY} Hub: 0 overs, 0 QSOs → 11 overs, 0 QSOs · 1 net", output)
+        self.assertFalse((self.data / "totals.db").exists())
+
+    async def test_refused_while_the_service_holds_the_stores_but_a_dry_run_may_run_beside_it(self):
+        self.heard(net(at(f"{DAY}T12:00:00"), 40))
+        held = hold_for_service(self.data)
+        try:
+            code, output = self.recount()
+            self.assertEqual(code, 1, output)
+            self.assertIn(f"the stores in {self.data} are in use: stop the service (or the other import) first",
+                          output)
+            self.assertEqual(self.recount("--dry-run")[0], 0)
+        finally:
+            os.close(held)
+        self.assertFalse((self.data / "totals.db").exists())
+
+    async def test_a_second_run_has_nothing_to_change(self):
+        noon = at(f"{DAY}T12:00:00")
+        self.heard(net(noon, 40) + [(RIDGE, noon + 3 * 3600), (MESA, noon + 3 * 3600 + 30)])
+        self.counted({(DAY, HUB, "qsos"): 2})
+        self.assertEqual(self.recount()[0], 0)
+        code, output = self.recount()
+        self.assertEqual(code, 0, output)
+        self.assertIn("Nothing to change.", output)
+        self.assertIn("1 day recounted, 0 days changed.", output)
+        self.assertIn("Nothing changed.", output)
+
+
+class ReadOnlyTests(RecountCase):
+    """The stores are read through their own read-only opening: the same refusals and settings, nothing written."""
+
+    async def test_a_store_opened_read_only_keeps_its_settings_and_writes_nothing(self):
+        overs = net(at(f"{DAY}T12:00:00"), 10)
+        self.heard(overs)
+        path = self.data / "history.db"
+        before = path.read_bytes()
+        history = HistoryStore(path, 7, readonly=True)
+        try:
+            self.assertEqual(history.keep_days, 7)
+            self.assertEqual(len(history.between([HUB], at(f"{DAY}T00:00:00"), at(f"{DAY}T23:59:59"))), len(overs))
+            with self.assertRaises(sqlite3.OperationalError):
+                history.prune(at("2027-01-01T00:00:00"))
+        finally:
+            history.close()
+        self.assertEqual(path.read_bytes(), before)
+
+    async def test_a_symlinked_store_is_refused(self):
+        self.heard(net(at(f"{DAY}T12:00:00"), 40))
+        real = self.data.parent / "elsewhere.db"
+        (self.data / "history.db").rename(real)
+        (self.data / "history.db").symlink_to(real)
+        code, output = self.recount("--dry-run")
+        self.assertEqual(code, 1, output)
+        self.assertIn("could not recount from the stores:", output)
+        self.assertIn("history.db must be a regular on-disk file, not a symlink", output)
+
+    async def test_a_history_store_from_an_older_version_is_refused_with_a_clear_message(self):
+        # Last heard as an old version left it: no class or linked column, which the service adds when it starts.
+        path = self.data / "history.db"
+        self.data.mkdir(exist_ok=True)
+        db = sqlite3.connect(path)
+        db.execute("CREATE TABLE heard (id INTEGER PRIMARY KEY, node TEXT NOT NULL, source TEXT NOT NULL,"
+                   " desc TEXT NOT NULL DEFAULT '', started REAL NOT NULL, ended REAL NOT NULL)")
+        db.executemany("INSERT INTO heard (node, source, started, ended) VALUES (?, ?, ?, ?)",
+                       [(RIDGE, LOCAL, at(f"{DAY}T12:00:00"), at(f"{DAY}T12:00:05")),
+                        (HUB, RIDGE, at(f"{DAY}T12:00:01"), at(f"{DAY}T12:00:05"))])
+        db.commit()
+        db.close()
+        before = path.read_bytes()
+        code, output = self.recount("--dry-run")
+        self.assertEqual(code, 1, output)
+        self.assertIn("history.db is from an older version: start the service once to bring it up to date", output)
+        self.assertNotIn("Traceback", output)
+        self.assertEqual(path.read_bytes(), before)
+
+
+class StockSiteTests(RecountCase):
+    nodes = STOCK_NODES
+
+    async def test_a_site_without_roles_has_nothing_to_recount_and_says_so(self):
+        history = HistoryStore(self.data / "history.db")
+        history.add(Keyup(node="1999", source=LOCAL, desc=LOCAL_DESC, started=at(f"{DAY}T12:00:00"),
+                          ended=at(f"{DAY}T12:00:09")))
+        history.close()
+        self.counted({(DAY, "1999", "keyups"): 4, (DAY, "1999", "talk_seconds"): 12.0})
+        before = (self.data / "totals.db").read_bytes()
+        code, output = self.recount()
+        self.assertEqual(code, 0, output)
+        self.assertIn("No hubs (no role = hub in nodes.ini), so there are no QSOs or hub figures to recount", output)
+        self.assertEqual((self.data / "totals.db").read_bytes(), before)
+
+
+class RangeTests(RecountCase):
+    async def test_a_range_narrows_the_days_recounted(self):
+        for day in ("2026-12-01", "2026-12-02", "2026-12-03"):
+            self.heard(net(at(f"{day}T12:00:00"), 40))
+        self.counted({(day, HUB, "qsos"): 1 for day in ("2026-12-01", "2026-12-02", "2026-12-03")})
+        code, output = self.recount("2026-12-02..2026-12-02")
+        self.assertEqual(code, 0, output)
+        self.assertIn("2026-12-02 to 2026-12-02;", output)
+        self.assertIn("1 day recounted, 1 day changed.", output)
+        nets = [(await self.day_figures(day))[0][HUB]["nets"] for day in ("2026-12-01", "2026-12-02", "2026-12-03")]
+        self.assertEqual(nets, [0, 1, 0])
+
+    async def test_today_is_left_to_the_service(self):
+        today = datetime.now(DENVER).date().isoformat()
+        self.heard(net(at(f"{today}T00:00:01"), 3))
+        code, output = self.recount(f"{today}..")
+        self.assertEqual(code, 0, output)
+        self.assertIn("No past days with Last heard rows: nothing changes.", output)
+        self.assertFalse((self.data / "totals.db").exists())
+
+    async def test_it_runs_on_its_own(self):
+        self.archive.mkdir()
+        for options in ([str(self.archive), "--recount"], ["--recount", "--map", f"1980={RIDGE}"],
+                        ["--recount", "--rename", f"{MESA}=1992"], ["--recount", "--merge"]):
+            out = io.StringIO()
+            with contextlib.redirect_stderr(out), self.assertRaises(SystemExit) as raised:
+                main(["import-archive", *options, "--config", str(self.config)])
+            self.assertEqual(raised.exception.code, 2, options)
+            self.assertIn("--recount runs on its own, without a folder, --map, --rename or --merge", out.getvalue())
+
+    async def test_a_bad_range_is_refused(self):
+        for text in ("2026-12-05..2026-12-01", "2026-12-05", "yesterday.."):
+            code, output = self.recount(text)
+            self.assertEqual(code, 2, text)
+            self.assertIn("expected a range of days like 2026-12-01..2026-12-06", output)
+
+
+class MidnightTests(RecountCase):
+    """A QSO counts on the day its stretch started, so a recounted day reads on past its midnight."""
+
+    async def test_a_net_going_on_past_midnight_counts_whole_on_the_day_it_started(self):
+        self.heard(net(at(f"{DAY}T23:45:00"), 35))
+        code, output = self.recount(f"{DAY}..{DAY}")
+        self.assertEqual(code, 0, output)
+        first, _card = await self.day_figures(DAY)
+        self.assertEqual((first[HUB]["nets"], first[HUB]["net_seconds"]), (1, 35 * 60))
+        # Recounting the next day too: its overs after midnight are its own, but the net is the day before's.
+        self.assertEqual(self.recount("..2026-12-03")[0], 0)
+        after, _card = await self.day_figures("2026-12-03")
+        self.assertEqual((after[HUB]["qsos"], after[HUB]["nets"]), (0, 0))
+        self.assertGreater(after[HUB]["transmissions"], 0)
+        self.assertEqual((await self.day_figures(DAY))[0][HUB]["nets"], 1)
+
+    async def test_a_qso_whose_second_over_is_after_midnight_counts_on_the_day_it_started(self):
+        self.heard([(RIDGE, at(f"{DAY}T23:59:00")), (MESA, at("2026-12-03T00:01:00"))])
+        self.assertEqual(self.recount(f"{DAY}..{DAY}")[0], 0)
+        self.assertEqual((await self.day_figures(DAY))[0][HUB]["qsos"], 1)
+        self.assertEqual(self.recount("..2026-12-03")[0], 0)
+        self.assertEqual([(await self.day_figures(day))[0][HUB]["qsos"] for day in (DAY, "2026-12-03")], [1, 0])
+
+
+class KeepDaysTests(RecountCase):
+    keep_days = 5
+
+    async def test_a_day_pruning_may_have_cut_short_is_left_alone(self):
+        today = datetime.now(DENVER).date()
+        # Clear of the horizon: the day five days back is cut or not by the hour (and daylight saving).
+        days = [(today - timedelta(days=back)).isoformat() for back in (7, 6, 3)]
+        for day in days:
+            self.heard(net(at(f"{day}T12:00:00"), 40))
+        self.counted({(day, HUB, "qsos"): 1 for day in days})
+        code, output = self.recount()
+        self.assertEqual(code, 0, output)
+        self.assertIn(f"Skipped, may be cut short by [history] keep_days (5) (left as stored): {days[0]} to ", output)
+        self.assertEqual([(await self.day_figures(day))[0][HUB]["nets"] for day in days], [0, 0, 1])
+
+
+class UnwatchedTests(RecountCase):
+    async def test_a_node_no_longer_on_the_dashboard_keeps_its_records(self):
+        self.heard(net(at(f"{DAY}T12:00:00"), 40))
+        gone = "1995"
+        store = TotalsStore(self.data / "totals.db")
+        store.add({(DAY, gone, "qsos"): 2, (DAY, gone, "transmissions"): 9})
+        store.raise_lengths({(DAY, gone, 1.0, gone): 3600.0, (DAY, HUB, 2.0, gone): 60.0})
+        store.close()
+        self.assertEqual(self.recount()[0], 0)
+        store = TotalsStore(self.data / "totals.db")
+        try:
+            rows = {(node, metric): value for _day, node, metric, value in store.rows(DAY, DAY) if node == gone}
+            lengths = {key: seconds for key, seconds in store.lengths(DAY).items() if gone in (key[1], key[3])}
+        finally:
+            store.close()
+        self.assertEqual(rows, {(gone, "qsos"): 2, (gone, "transmissions"): 9})
+        self.assertEqual(lengths, {(DAY, gone, 1.0, gone): 3600.0, (DAY, HUB, 2.0, gone): 60.0})
+
+
+class ImportedDayTests(RecountCase):
+    async def test_a_day_filled_by_import_archive_gains_its_hub_figures(self):
+        # The repeaters' own receivers and the hub's links from them, as app_rpt logs them.
+        for node, started in net(at(f"{DAY}T12:00:00"), 40) + [(RIDGE, at(f"{DAY}T16:00:00")),
+                                                               (MESA, at(f"{DAY}T16:00:30"))]:
+            stamp = datetime.fromtimestamp(started, DENVER)
+            self.log(node, stamp.strftime("%Y%m%d"), f"{stamp:%Y%m%d%H%M%S},RXKEY,MAIN",
+                     f"{stamp + timedelta(seconds=5):%Y%m%d%H%M%S},RXUNKEY,MAIN")
+            self.log(HUB, stamp.strftime("%Y%m%d"), f"{stamp + timedelta(seconds=1):%Y%m%d%H%M%S},RXKEY,{node}",
+                     f"{stamp + timedelta(seconds=5):%Y%m%d%H%M%S},RXUNKEY,{node}")
+        code, output = self.run_import()
+        self.assertEqual(code, 0, output)
+        stats, _card = await self.day_figures()
+        self.assertEqual((stats[RIDGE]["keyups"], stats[HUB]["transmissions"], stats[HUB]["qsos"]), (7, 0, 0))
+        code, output = self.recount()
+        self.assertEqual(code, 0, output)
+        self.assertIn(f"{DAY} Hub: 0 overs, 0 QSOs → 13 overs, 1 QSO · 1 net", output)
+        stats, _card = await self.day_figures()
+        self.assertEqual([stats[HUB][metric] for metric in ("transmissions", "qsos", "nets")], [13, 1, 1])
+        self.assertEqual((stats[RIDGE]["keyups"], stats[MESA]["qsos"], stats[MESA]["nets"]), (7, 1, 1))

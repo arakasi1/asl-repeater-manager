@@ -1,0 +1,207 @@
+"""import-archive --recount (fork feature): past days' QSOs, nets and hub figures, counted again from Last heard.
+
+Days counted before QSO lengths were kept can't tell their nets from their
+QSOs, and days filled by import-archive have node figures but no hub figures.
+``plan_recount`` counts each past day that still has Last heard rows again,
+the way the service recounts today at startup (``DailyTotals.recount``), and
+replaces only the hub and QSO figures with each QSO's length. Node figures
+(``NODE_METRICS``; import-archive took them from the full activity logs, which
+may hold more than Last heard), transmitter time and sessions by class stay as
+stored, and so do the records of nodes no longer in ``nodes.ini``. A day with
+no rows, or one ``[history] keep_days`` may have cut short, is left alone.
+
+It runs inside import-archive's machinery (``archive.main``): the owner check,
+and the data-folder lock, which a dry run takes shared so it may run beside
+the service. Today is left to the service.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from datetime import date, timedelta, tzinfo
+from pathlib import Path
+
+from .archive import HISTORY_DB, TOTALS_DB, first_days, plural
+from .config import Settings
+from .history import HistoryStore
+from .network import NetworkTracker
+from .qsos import Lengths
+from .totals import KEPT_ON_REBUILD, NODE_METRICS, DailyTotals, DayCount, TotalsStore, day_bounds, day_of, rounded
+
+# Never replaced: the node figures, transmitter time and sessions by class.
+KEPT = tuple(dict.fromkeys((*NODE_METRICS, *KEPT_ON_REBUILD)))
+
+Values = dict[tuple[str, str], float]
+
+
+@dataclass
+class DayChange:
+    """One day's new hub and QSO figures, and the report's line for it."""
+
+    day: str
+    values: Values
+    lengths: Lengths
+    line: str
+
+
+@dataclass
+class RecountPlan:
+    """The days recounted, those that change, and those left alone."""
+
+    data_dir: Path
+    hubs: list[str]
+    watched: list[str]
+    keep_days: int
+    first: str = ""
+    last: str = ""
+    recounted: int = 0
+    changes: list[DayChange] = field(default_factory=list)
+    # Days with no Last heard rows, and days [history] keep_days may have cut short.
+    empty: list[str] = field(default_factory=list)
+    cut: list[str] = field(default_factory=list)
+
+    def lines(self) -> list[str]:
+        report = ["Recount of QSOs, nets and hub figures from Last heard:"]
+        if not self.hubs:
+            return report + ["  No hubs (no role = hub in nodes.ini), so there are no QSOs or hub figures to recount:"
+                             " nothing changes."]
+        if not self.first:
+            return report + ["  No past days with Last heard rows: nothing changes."]
+        report.append(f"  {self.first} to {self.last}; node figures, transmitter time and sessions by class are kept.")
+        report += [f"  {change.line}" for change in self.changes]
+        if not self.changes:
+            report.append("  Nothing to change.")
+        if self.empty:
+            report.append(f"  Skipped, no Last heard rows (left as stored): {_spans(self.empty)}.")
+        if self.cut:
+            report.append(f"  Skipped, may be cut short by [history] keep_days ({self.keep_days}) (left as stored):"
+                          f" {_spans(self.cut)}.")
+        report.append(f"  {plural(self.recounted, 'day')} recounted, {plural(len(self.changes), 'day')} changed.")
+        return report
+
+    def apply(self) -> None:
+        if not self.changes:
+            return
+        store = TotalsStore(self.data_dir / TOTALS_DB)
+        try:
+            for change in self.changes:
+                store.replace_day(change.day, change.values, keep=KEPT, lengths=change.lengths, nodes=self.watched)
+        finally:
+            store.close()
+
+
+def plan_recount(settings: Settings, tz: tzinfo | None, first: str, last: str, now: float) -> RecountPlan:
+    """Recount the past days from ``first`` to ``last`` (blank: every day Last heard holds, up to yesterday), reading
+    the stores only."""
+    network = NetworkTracker({node: settings.node_info(node) for node in settings.monitored_ids()})
+    watched = settings.display_order()
+    plan = RecountPlan(settings.data_dir, list(network.hubs), watched, settings.history_days)
+    heard = [day for node, day in first_days(settings.data_dir / HISTORY_DB, "heard", "started", tz).items()
+             if node in watched]
+    if not plan.hubs or not heard:
+        return plan
+    yesterday = (date.fromisoformat(day_of(now, tz)) - timedelta(days=1)).isoformat()
+    low, high = first or min(heard), min(last or yesterday, yesterday)
+    if low > high:
+        return plan
+    plan.first, plan.last = low, high
+    days = _days(low, high)
+    # Pruning removes the rows older than keep_days, so a day starting before that may have lost its morning.
+    horizon = now - settings.history_days * 86400
+    plan.cut = [day for day in days if day_bounds(day, tz)[0] < horizon]
+    days = [day for day in days if day not in plan.cut]
+    if not days:
+        return plan
+    # Read only: no file, table or column is created (a dry run beside the service).
+    history = HistoryStore(settings.data_dir / HISTORY_DB, settings.history_days, readonly=True)
+    path = settings.data_dir / TOTALS_DB
+    store = None
+    try:
+        if path.is_file():
+            store = TotalsStore(path, readonly=True)
+        totals = DailyTotals(
+            store, watched, plan.hubs, tz, settings.kerchunk_seconds,
+            repeaters=list(network.repeaters) if network.active else None,
+            qso_quiet=settings.qso_quiet_seconds, net_minutes=settings.net_minutes,
+        )
+        counted = totals.recount(history, days[0], days[-1])
+        for day in days:
+            if day not in counted:
+                plan.empty.append(day)
+                continue
+            plan.recounted += 1
+            after = counted[day]
+            before = _stored(store, day) if store is not None else DayCount({}, {})
+            if _figures(*before, watched) != _figures(*after, watched):
+                line = _line(settings, plan.hubs, day, before, after, settings.net_minutes * 60)
+                plan.changes.append(DayChange(day, after.values, after.lengths, line))
+    finally:
+        history.close()
+        if store is not None:
+            store.close()
+    return plan
+
+
+def run_recount(plan: RecountPlan, dry_run: bool) -> int:
+    """Print the plan, then stop (a dry run) or apply it; the exit code."""
+    print("\n".join(plan.lines()))
+    if dry_run:
+        print("Dry run: nothing written.")
+        return 0
+    plan.apply()
+    print("Recounted." if plan.changes else "Nothing changed.")
+    return 0
+
+
+def _days(first: str, last: str) -> list[str]:
+    start, end = date.fromisoformat(first), date.fromisoformat(last)
+    return [(start + timedelta(days=offset)).isoformat() for offset in range((end - start).days + 1)]
+
+
+def _spans(days: Sequence[str]) -> str:
+    """Days as runs: ``2026-12-01 to 2026-12-03, 2026-12-05``."""
+    runs: list[list[str]] = []
+    for day in sorted(days):
+        if runs and date.fromisoformat(day) - date.fromisoformat(runs[-1][-1]) == timedelta(days=1):
+            runs[-1].append(day)
+        else:
+            runs.append([day])
+    return ", ".join(run[0] if len(run) == 1 else f"{run[0]} to {run[-1]}" for run in runs)
+
+
+def _stored(store: TotalsStore, day: str) -> DayCount:
+    values: Values = {}
+    for _day, node, metric, value in store.rows(day, day):
+        values[(node, metric)] = value
+    return DayCount(values, store.lengths(day))
+
+
+def _figures(values: Values, lengths: Lengths, watched: Sequence[str]) -> tuple[dict, dict]:
+    """What a recount replaces, rounded as the totals are read: the same figures counted twice compare equal."""
+    mine = set(watched)
+    daily = {key: rounded(key[1], value) for key, value in values.items() if key[0] in mine and key[1] not in KEPT}
+    return ({key: value for key, value in daily.items() if value},
+            {key: round(seconds, 1) for key, seconds in lengths.items() if key[1] in mine and key[3] in mine})
+
+
+def _summary(values: Values, lengths: Lengths, hub: str, net_seconds: float) -> str:
+    """A hub's overs, QSOs and nets, nets told apart as the totals are read."""
+    overs = values.get((hub, "transmissions"), 0) - values.get((hub, "transmission_kerchunks"), 0)
+    nets = sum(1 for (_day, owner, _opened, node), seconds in lengths.items()
+               if owner == hub and node == hub and seconds >= net_seconds)
+    qsos = values.get((hub, "qsos"), 0) - nets
+    text = f"{plural(int(round(overs)), 'over')}, {plural(int(round(qsos)), 'QSO')}"
+    return f"{text} · {plural(nets, 'net')}" if nets else text
+
+
+def _line(settings: Settings, hubs: Sequence[str], day: str, before: DayCount, after: DayCount,
+          net_seconds: float) -> str:
+    parts = []
+    for hub in hubs:
+        was, now = (_summary(*figures, hub, net_seconds) for figures in (before, after))
+        if was != now:
+            parts.append(f"{settings.node_info(hub).label or hub}: {was} → {now}")
+    if not parts:
+        parts.append("QSO lengths, outside talkers or repeaters' QSOs change")
+    return f"{day} {'; '.join(parts)}"

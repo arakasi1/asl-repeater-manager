@@ -153,10 +153,10 @@ class KeyTracker:
 class HistoryStore(SQLiteStore):
     tables = ("heard",)
 
-    # Fork feature (daily totals): kept 90 days, up from 30.
-    def __init__(self, path: Path, keep_days: int = 90):
+    # Fork feature (daily totals): kept 90 days, up from 30; (recount) or opened read only.
+    def __init__(self, path: Path, keep_days: int = 90, *, readonly: bool = False):
         self.keep_days = keep_days
-        super().__init__(path)
+        super().__init__(path, readonly=readonly)
 
     def _init(self) -> None:
         self._db.executescript(

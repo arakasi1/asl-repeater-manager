@@ -30,7 +30,7 @@ sudo systemctl start sm-elite
 - **Only the days before the dashboard's own records:** for each node and each store, the import fills only days before the first day that store holds for the node, and never today (the service recounts today's totals from Last heard when it starts). The first day is the first day with key-ups, kerchunks or talk time for the totals (an earlier session count doesn't move it: a link that was up for days when the service started counts its session on the day it connected), the day the first session connected for connection history, and the first key-up for Last heard. A node a store has nothing for gets every day before today. Running the import again changes nothing.
 - **Only what the service would keep:** sessions and key-ups older than `[sessions] keep_days` and `[history] keep_days` are left out, since the service would remove them as soon as it starts. The report counts them.
 - **Only the dashboard's nodes:** logs of nodes the dashboard doesn't watch are left out, and the report lists them.
-- **Not imported:** air time, and a hub's transmissions and QSOs (the totals for past days aren't recounted from the imported Last heard). Other events app_rpt logs (DTMF, TELEMETRY and the rest) are skipped, and the report counts them by name. Lines that can't be read are skipped and counted.
+- **Not imported:** air time, and a hub's transmissions and QSOs. Once the import has filled Last heard, [`--recount`](#recounting-past-days-qsos-and-nets) counts those from it. Other events app_rpt logs (DTMF, TELEMETRY and the rest) are skipped, and the report counts them by name. Lines that can't be read are skipped and counted.
 
 A live session's start is the time of the poll that first saw the link, less the link's own timer, so a link that was already up when the dashboard started (a hub's permanent link to a repeater, say) dates that node's first session back to when the link came up. Connection history on that node is then filled only up to that day.
 
@@ -58,6 +58,31 @@ sudo systemctl start sm-elite
 - **Safe to repeat:** once the old number has no records, running it again moves nothing.
 - **With an import:** run them one after the other, either way round. After the rename, import the logs with `--map 1991=1992` so the old number's logs count under the new one too.
 
+## Recounting past days' QSOs and nets
+
+The service recounts only today from Last heard (when it starts). `--recount` recounts the past days: their hub figures (transmissions, overs, outside talkers), QSOs and nets, from the Last heard rows still stored. Use it for:
+
+- **Days counted before QSO lengths were kept** (before 0.2.24+fork12): their long QSOs can't be told apart as [nets](last-heard.md#nets), so a net reads as one long QSO. A recount keeps each QSO's length, so the nets show.
+- **Days filled by the import:** they have each node's key-ups but no hub figures. Recount them after the import.
+
+Like the rename, it runs on its own, with no log folder:
+
+```bash
+sudo systemctl stop sm-elite
+cd /usr/share/sm-elite
+sudo -u smelite python3 -m smelite import-archive --recount --config /etc/sm-elite/smelite.ini --dry-run
+sudo -u smelite python3 -m smelite import-archive --recount --config /etc/sm-elite/smelite.ini
+sudo systemctl start sm-elite
+```
+
+- **Which days:** every day from the first day Last heard holds to yesterday. `--recount FROM..TO` narrows it, with the same days as `--map` (either end may be left open: `--recount 2026-12-01..`). Today is left to the service.
+- **What it recounts:** each day is counted the way the service counts today, with the same `[history] qso_quiet_seconds`, `kerchunk_seconds` and `net_minutes`, and the evening before to see whether the first traffic goes on from the day before. A QSO counts on the day it started, so one going on past midnight is followed into the next day, as live counting does.
+- **What stays as stored:** each node's key-ups, kerchunks and talk time (an imported day took them from the full activity logs, which may hold more than Last heard), air time, and sessions by class. So do the records of nodes no longer in `nodes.ini`.
+- **Days left alone:** a day with no Last heard rows, so a day whose rows were pruned is never zeroed, and the oldest days, those starting more than `[history] keep_days` ago, since pruning may have removed their morning. The report names both.
+- **The report:** one line for each day that changes, before and after, for example `2026-12-11 Hub: 140 overs, 9 QSOs → 140 overs, 8 QSOs · 1 net`, then how many days were recounted and how many changed. Running it again reports nothing to change.
+- **Dry run and the service:** as with the import, `--dry-run` prints the report and writes nothing, and may run while the service is up; a real run refuses while the service holds the stores. Both read the stores as they are, so a store left by an older version, whose layout the service hasn't brought up to date yet, is refused (exit 1): start the service once first.
+- **Without node roles** there are no hubs, so there are no QSOs or hub figures to recount: it says so and changes nothing.
+
 ## How exact it is
 
 - **Whole seconds:** app_rpt logs times to the second, so an imported key-up's length is off by up to a second. A key-up of 1.4 s may be logged as 1 s or 2 s, so the kerchunk count near `kerchunk_seconds` is rougher than the live count.
@@ -80,12 +105,13 @@ The import gives each imported link the class the live dashboard would have, as 
 
 | Option | Meaning |
 | --- | --- |
-| `<folder>` | app_rpt's `archivedir`, or a copy of it: one subfolder per node (left out with `--rename`) |
+| `<folder>` | app_rpt's `archivedir`, or a copy of it: one subfolder per node (left out with `--rename` and `--recount`) |
 | `--config PATH` | the dashboard's `smelite.ini` (as for the service: `SMELITE_CONFIG`, then `config/smelite.ini`, then `/etc/sm-elite/smelite.ini`) |
 | `--map OLD=NEW[,FROM..TO]` | count a node number's logs under a new number, for the days given; repeatable |
 | `--timezone ZONE` | the zone the logs' times are in (default: `[history] timezone`, else the system's) |
-| `--dry-run` | print what would be imported (or renamed) and write nothing |
+| `--dry-run` | print what would be imported (or renamed, or recounted) and write nothing |
 | `--rename OLD=NEW` | move a renumbered node's history in the stores to its new number; on its own, without a folder or `--map` |
 | `--merge` | with `--rename`: add the history to the new number's own records when it has some |
+| `--recount [FROM..TO]` | recount past days' hub figures, QSOs and nets from Last heard: every day it holds up to yesterday, or the days given; on its own, without a folder, `--map`, `--rename` or `--merge` |
 
 The exit code is 0 when done, 1 when refused (stores in use, wrong user, or a rename onto a number with records and no `--merge`), and 2 for bad options or a missing folder or config.

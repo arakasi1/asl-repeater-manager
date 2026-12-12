@@ -6,6 +6,7 @@ import errno
 import os
 import sqlite3
 from pathlib import Path
+from urllib.parse import quote
 
 
 class SQLiteStore:
@@ -17,10 +18,13 @@ class SQLiteStore:
 
     tables: tuple[str, ...] = ()
 
-    def __init__(self, path: Path):
+    def __init__(self, path: Path, *, readonly: bool = False):
         self.path = path
         if path.is_symlink() or str(path) == ":memory:":
             raise ValueError(f"{path} must be a regular on-disk file, not a symlink or :memory:")
+        if readonly:
+            self._open_read_only(path)
+            return
         path.parent.mkdir(parents=True, exist_ok=True)
         # Refuse a symlink under the service data dir (not world-writable), then
         # connect by path. Callers must not share one file across overlapping stores.
@@ -43,6 +47,19 @@ class SQLiteStore:
 
     def _init(self) -> None:
         raise NotImplementedError
+
+    # Fork feature (recount): an existing file for a dry run beside the service. Nothing is created, chmodded or
+    # migrated: _init runs only to check the schema, and refuses a file whose schema the service has yet to update.
+    def _open_read_only(self, path: Path) -> None:
+        self._db = sqlite3.connect(f"file:{quote(str(path))}?mode=ro", uri=True, check_same_thread=False)
+        self._db.row_factory = sqlite3.Row
+        try:
+            self._init()
+        except sqlite3.OperationalError as exc:
+            self._db.close()
+            if exc.sqlite_errorcode & 0xFF != sqlite3.SQLITE_READONLY:
+                raise
+            raise ValueError(f"{path} is from an older version: start the service once to bring it up to date") from exc
 
     def close(self) -> None:
         self._db.close()
