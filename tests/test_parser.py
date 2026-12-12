@@ -1,4 +1,5 @@
 import unittest
+import time
 
 from smelite.parser import (
     build_snapshot,
@@ -152,6 +153,13 @@ class ParserTests(unittest.TestCase):
         self.assertEqual(temperature("61.5")["level"], "hot")
         evil = styled_lines("<span style='color: red;background:url(x)'>x</span><br><span style='color: expression(1)'>y</span>")
         self.assertEqual(evil, [{"text": "x", "color": "red"}, {"text": "y"}])
+
+    def test_overlong_cpu_temp_is_unreadable_and_quick(self):
+        started = time.monotonic()
+        self.assertIsNone(temperature("1" * 32000 + "x"))
+        self.assertLess(time.monotonic() - started, 1.0)
+        self.assertIsNone(node_status({"cpu_temp": "1" * 32000 + "x"}).get("temp"))
+        self.assertEqual(temperature("x" * 250 + " 45 C")["level"], "ok")
 
     def test_skywarnplus_banners_are_dropped_and_real_alerts_kept(self):
         banner = (

@@ -41,6 +41,7 @@ _BREAK = re.compile(r"<br\s*/?>", re.IGNORECASE)
 _TEXT_COLOR = re.compile(r"(?<![\w-])color\s*:\s*([^;'\"]+)", re.IGNORECASE)
 _SAFE_COLOR = re.compile(r"^(#[0-9a-fA-F]{3,8}|[a-zA-Z]{3,20})$")
 _TEMP = re.compile(r"(-?\d+(?:\.\d+)?)\s*°?\s*([CF])?\b", re.IGNORECASE)
+TEMP_CHARS = 256  # Fork fix (long cpu_temp)
 
 
 def styled_lines(value: str) -> list[dict[str, str]]:
@@ -61,6 +62,10 @@ def styled_lines(value: str) -> list[dict[str, str]]:
 def temperature(value: str) -> dict[str, str] | None:
     """CPU temperature with the same thresholds supermon-ng's status script uses."""
     text = plain_text(value)
+    # Fork fix (long cpu_temp): _TEMP backtracks quadratically on a long run of digits,
+    # so a broken or hostile node's value would stall every poll. A real reading is short.
+    if len(text) > TEMP_CHARS:
+        return None
     match = _TEMP.search(text)
     if not match:
         return {"text": text, "level": "unknown"} if text else None
