@@ -1,3 +1,32 @@
+sm-elite (0.2.24+fork15) unstable; urgency=medium
+
+  * New: a repeater's frequency on its tile and in hub rows. Add
+    frequency = 146.940 (up to 16 characters, MHz implied) to its section
+    in nodes.ini. It's public like the label, so people who aren't logged
+    in see it too. A node without one looks as before.
+  * New: with connection history and the ISP file on, a link's ISP shows
+    after a hub row's tags, on a repeater tile's "On <node>" line, and on
+    Last heard's app user rows, to the same people who see it on the
+    Connections page. Addresses that aren't globally routable (private,
+    CGNAT such as a tailnet, link-local) are no longer looked up, so their
+    sessions store no ISP.
+  * import-archive --recount [FROM..TO] recounts past days' hub figures,
+    QSOs and nets from the Last heard rows still stored, the way the
+    service recounts today. Use it on imported days, and on days counted
+    before QSO lengths were kept.
+  * import-archive --split H=R,FROM..TO shares out the stored days a
+    repeater R also stood in as hub H: R keeps its own receiver, and H
+    takes the rest, sessions included.
+  * import-archive <folder> --tx [FROM..TO] fills each node's air time
+    from its transmitter keys in the logs, on days with none stored.
+  * import-archive <folder> --window FROM..TO fills connection history and
+    Last heard for part of a day, such as the hours before the dashboard
+    began recording. Anything already stored is skipped, and daily key-up
+    totals are left alone. Run --recount on those days afterwards.
+  * Sites without node roles see no change.
+
+ -- Cody Anderson <cody@arakasi.net>  Sat, 12 Dec 2026 16:48:26 -0700
+
 sm-elite (0.2.24+fork14) unstable; urgency=medium
 
   * New: on sites with node roles, Last heard fills its column. Settings,
