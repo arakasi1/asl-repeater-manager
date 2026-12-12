@@ -13,7 +13,8 @@ The pieces, each meant to be reused by later payloads:
 - ``NumberMap``: old node numbers to new ones by date range (``--map``), for any
   number in the logs (a folder, or a link's far end).
 - ``Cutoff``: only days before a store's first record for that node, never today
-  (the service recounts today from Last heard at startup).
+  (the service recounts today from Last heard at startup). Connection history and
+  Last heard apply it through a ``Gate``, which ``--window`` (``window.py``) replaces.
 - ``lock_stores``: the service holds the data folder shared; the import takes it alone.
 - ``read_links``: each node folder's links (LINK in, LINKTRX/LINKMONITOR out, to
   LINKDISC or a STARTUP) and the key-ups heard from them.
@@ -27,7 +28,9 @@ history in the stores (``plan_rename``) to its new number. So does ``--recount``
 (``recount.py``): past days' hub figures, QSOs and nets, counted again from Last heard,
 and ``--split H=R,FROM..TO`` (``split.py``): a node that served as repeater R and hub H
 at once, its stored days shared out between the two. ``--tx`` (``txtime.py``) reads the
-logs for one job only: each node's transmitter time, for days that have none.
+logs for one job only: each node's transmitter time, for days that have none. ``--window
+FROM..TO`` (``window.py``) fills connection history and Last heard within a time window,
+part of a day included, skipping what the stores already hold.
 """
 
 from __future__ import annotations
@@ -45,7 +48,7 @@ import time
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import date, datetime, tzinfo
+from datetime import date, datetime, timedelta, tzinfo
 from pathlib import Path
 from typing import Protocol
 from urllib.parse import quote
@@ -76,6 +79,8 @@ EVENTS = frozenset({
 # app_rpt's own receiver, as the value of RXKEY/RXUNKEY; any other value is a link's far end.
 MAIN = "MAIN"
 LINE_RE = re.compile(r"^(\d{14}),([A-Z_]+)(?:\(([A-Z])\))?(?:,(.*))?$")
+# Either end of --window: a day, or a local time to the minute or second.
+MOMENT_RE = re.compile(r"^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2})?)?$")
 FILE_RE = re.compile(r"^(\d{8})\.txt$")
 
 
@@ -243,6 +248,37 @@ def parse_days(text: str) -> tuple[str, str]:
     return first, last
 
 
+def window_moment(text: str, end: bool) -> datetime | None:
+    """One end of ``--window`` as a wall-clock time (no zone yet), or None when blank.
+
+    A day is its start, or as the window's end (``end``) the start of the next day, so the day is included.
+    """
+    if not text:
+        return None
+    if not MOMENT_RE.match(text):
+        raise ValueError(text)
+    if "T" in text:
+        return datetime.fromisoformat(text)
+    day = date.fromisoformat(text) + timedelta(days=1 if end else 0)
+    return datetime(day.year, day.month, day.day)
+
+
+def parse_window(text: str) -> tuple[str, str]:
+    """``FROM..TO`` for ``--window``: each end a day or ``YYYY-MM-DDTHH:MM[:SS]``, either left blank for open-ended.
+
+    Only the text is checked here; the times are read in ``[history] timezone`` once the settings are loaded.
+    """
+    low, dots, high = (part.strip() for part in text.partition(".."))
+    try:
+        first, last = window_moment(low, end=False), window_moment(high, end=True)
+    except ValueError:
+        dots = ""
+    if not dots or (first and last and first >= last):
+        raise argparse.ArgumentTypeError(
+            f"{text!r}: expected a window like 2026-12-01..2026-12-02T12:00 (days or local times, FROM before TO)")
+    return low, high
+
+
 @dataclass(frozen=True)
 class SplitRange:
     """``--split H=R,FROM..TO``: the days repeater ``repeater`` also served as hub ``hub`` (blank end: open)."""
@@ -295,6 +331,30 @@ class Cutoff:
 
     def allows(self, node: str, day: str) -> bool:
         return day < self.today and day < self.first.get(node, self.today)
+
+
+class Gate(Protocol):
+    """Which of a payload's rows go in, by the row's node, far end (``LOCAL`` for its own receiver), day and times.
+
+    A gate counts the rows it keeps out, for the report.
+    """
+
+    def admits(self, node: str, far: str, day: str, started: float, ended: float) -> bool: ...
+
+
+@dataclass
+class BeforeFirstRecord:
+    """The plain import's gate: the days a ``Cutoff`` allows, counting the rows it holds back by node in ``held``."""
+
+    cutoff: Cutoff
+    held: Counter
+
+    def admits(self, node: str, far: str, day: str, started: float, ended: float) -> bool:
+        """Whether the row's day is one the cutoff allows; counted as held back when it isn't."""
+        if self.cutoff.allows(node, day):
+            return True
+        self.held[node] += 1
+        return False
 
 
 # Payloads
@@ -588,14 +648,28 @@ def read_links(
     return spans, heard
 
 
-def first_days(path: Path, table: str, column: str, tz: tzinfo | None) -> dict[str, str]:
-    """Each node's first record in a store: the day (in ``tz``) of its earliest ``column``. Never creates the file."""
+def open_read_only(path: Path, table: str) -> sqlite3.Connection | None:
+    """The store at ``path`` read only (never created), or None when it or its ``table`` isn't there."""
     if not path.is_file():
-        return {}
+        return None
     db = sqlite3.connect(f"file:{quote(str(path))}?mode=ro", uri=True)
     try:
-        if db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", (table,)).fetchone() is None:
-            return {}
+        found = db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", (table,)).fetchone()
+    except sqlite3.Error:
+        db.close()
+        raise
+    if found is None:
+        db.close()
+        return None
+    return db
+
+
+def first_days(path: Path, table: str, column: str, tz: tzinfo | None) -> dict[str, str]:
+    """Each node's first record in a store: the day (in ``tz``) of its earliest ``column``. Never creates the file."""
+    db = open_read_only(path, table)
+    if db is None:
+        return {}
+    try:
         rows = db.execute(f"SELECT node, MIN({column}) FROM {table} GROUP BY node")
         return {node: day_of(first, tz) for node, first in rows if first is not None}
     finally:
@@ -707,7 +781,12 @@ class SessionsPlan:
         found += _held_lines(self.held, self.first, "session")
         if not nodes and not self.held:
             found.append("  Nothing to add.")
-        found += unwatched_lines(self.unwatched, "session")
+        return found + self.notes()
+
+    def notes(self) -> list[str]:
+        """The report's lines after the sessions: what was left out, whose allowlists made Members, links not
+        imported."""
+        found = unwatched_lines(self.unwatched, "session")
         if self.old:
             found.append(f"  {plural(self.old, 'session')} older than [sessions] keep_days"
                          f" ({self.settings.sessions_days}), which the service would remove at once, left out.")
@@ -734,10 +813,11 @@ class SessionsPlan:
             totals.close()
 
 
-def plan_sessions(context: Context, events: Sequence[Event]) -> SessionsPlan:
+def plan_sessions(context: Context, events: Sequence[Event], gate: Gate | None = None) -> SessionsPlan:
     """Each link a session, kept once (on the hub end), classed by the live rule, and counted by class in the totals.
 
-    Only with connection history on, which stores who links in.
+    Only with connection history on, which stores who links in. ``gate`` picks the sessions to add (by default
+    the days before the node's first session, never today).
     """
     settings = context.settings
     plan = SessionsPlan(settings, context.tz, allowlists=context.allowlists, members=len(context.members),
@@ -749,8 +829,9 @@ def plan_sessions(context: Context, events: Sequence[Event]) -> SessionsPlan:
     hubs = [node for node in watched if settings.node_info(node).role == "hub"]
     rule = ClassRule.for_site(settings, context.members)
     describe = describer(settings)
-    plan.first = first_days(settings.data_dir / SESSIONS_DB, "sessions", "connected", context.tz)
-    cutoff = Cutoff(plan.first, context.today)
+    if gate is None:
+        plan.first = first_days(settings.data_dir / SESSIONS_DB, "sessions", "connected", context.tz)
+        gate = BeforeFirstRecord(Cutoff(plan.first, context.today), plan.held)
     oldest = time.time() - settings.sessions_days * 86400
     spans, _heard = read_links(events, plan.links, KeyupCounts())
     amounts: dict[tuple[str, str, str], float] = defaultdict(float)
@@ -763,8 +844,7 @@ def plan_sessions(context: Context, events: Sequence[Event]) -> SessionsPlan:
             continue
         if not kept_on(node, remote, watched, hubs):
             continue
-        if not cutoff.allows(node, day):
-            plan.held[node] += 1
+        if not gate.admits(node, remote, day, span.connected, span.ended):
             continue
         if span.ended < oldest:
             plan.old += 1
@@ -809,7 +889,11 @@ class HeardPlan:
         found += _held_lines(self.held, self.first, "key-up")
         if not nodes and not self.held:
             found.append("  Nothing to add.")
-        found += unwatched_lines(self.unwatched, "key-up")
+        return found + self.notes()
+
+    def notes(self) -> list[str]:
+        """The report's lines after the key-ups: what was left out, and key-ups that couldn't be paired."""
+        found = unwatched_lines(self.unwatched, "key-up")
         if self.old:
             found.append(f"  {plural(self.old, 'key-up')} older than [history] keep_days"
                          f" ({self.settings.history_days}), which the service would remove at once, left out.")
@@ -825,11 +909,12 @@ class HeardPlan:
             history.close()
 
 
-def plan_heard(context: Context, events: Sequence[Event]) -> HeardPlan:
+def plan_heard(context: Context, events: Sequence[Event], gate: Gate | None = None) -> HeardPlan:
     """Last heard as the live dashboard records it: every node's own key-ups and its links' key-ups.
 
     With roles, a link's key-up carries the link's class, as live ones do. A key-up on a link
     whose connect isn't in the logs gets one only when the class doesn't depend on who dialed.
+    ``gate`` picks the key-ups to add (by default the days before the node's first key-up, never today).
     """
     settings = context.settings
     plan = HeardPlan(settings, context.tz)
@@ -839,8 +924,9 @@ def plan_heard(context: Context, events: Sequence[Event]) -> HeardPlan:
     roles = NetworkTracker({node: settings.node_info(node) for node in settings.monitored_ids()}).active
     rule = ClassRule.for_site(settings, context.members)
     describe = describer(settings)
-    plan.first = first_days(settings.data_dir / HISTORY_DB, "heard", "started", context.tz)
-    cutoff = Cutoff(plan.first, context.today)
+    if gate is None:
+        plan.first = first_days(settings.data_dir / HISTORY_DB, "heard", "started", context.tz)
+        gate = BeforeFirstRecord(Cutoff(plan.first, context.today), plan.held)
     oldest = time.time() - settings.history_days * 86400
     _spans, links = read_links(events, LinkCounts(), plan.counts)
     found = [(keyup, None) for keyup in local_keyups(events, plan.counts)] + links
@@ -850,8 +936,8 @@ def plan_heard(context: Context, events: Sequence[Event]) -> HeardPlan:
         if node not in watched:
             plan.unwatched[node] += 1
             continue
-        if not cutoff.allows(node, day):
-            plan.held[node] += 1
+        remote = LOCAL if keyup.source == LOCAL else context.numbers.resolve(keyup.source, day)
+        if not gate.admits(node, remote, day, keyup.started, keyup.ended):
             continue
         if keyup.started < oldest:
             plan.old += 1
@@ -859,7 +945,6 @@ def plan_heard(context: Context, events: Sequence[Event]) -> HeardPlan:
         if keyup.source == LOCAL:
             plan.rows.append(Keyup(node=node, source=LOCAL, desc=LOCAL_DESC, started=keyup.started, ended=keyup.ended))
             continue
-        remote = context.numbers.resolve(keyup.source, day)
         cls = ""
         if roles:
             if span is not None:
@@ -917,6 +1002,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="with a folder: fill each node's transmitter time from the logs, for days that have none"
              " (every day, or the days given); only this, nothing else is imported",
     )
+    parser.add_argument(
+        "--window", type=parse_window, metavar="FROM..TO",
+        help="with a folder: fill connection history and Last heard from the logs between two times (days, or"
+             " YYYY-MM-DDTHH:MM in [history] timezone), skipping what the stores hold; key-up totals are left alone",
+    )
     return parser
 
 
@@ -939,7 +1029,8 @@ def main(argv: Sequence[str], find_config: Callable[[str | None], Path]) -> int:
     args = parser.parse_args(argv)
     tx_days = _tx_days_or_folder(args, parser)
     jobs = [flag for flag, given in (("--rename", args.rename is not None), ("--recount", args.recount is not None),
-                                     ("--split", args.split is not None), ("--tx", args.tx is not None)) if given]
+                                     ("--split", args.split is not None), ("--tx", args.tx is not None),
+                                     ("--window", args.window is not None)) if given]
     if args.recount is not None and (args.archive is not None or args.renumber or args.rename is not None or args.merge):
         parser.error("--recount runs on its own, without a folder, --map, --rename or --merge")
     if len(jobs) > 1:
@@ -952,6 +1043,8 @@ def main(argv: Sequence[str], find_config: Callable[[str | None], Path]) -> int:
         parser.error("--merge goes with --rename or --split")
     if args.tx is not None and args.archive is None:
         parser.error("--tx reads the logs: give app_rpt's archivedir folder")
+    if args.window is not None and args.archive is None:
+        parser.error("--window reads the logs: give app_rpt's archivedir folder")
     if not jobs and args.archive is None:
         parser.error("give app_rpt's archivedir folder, --rename OLD=NEW, --recount or --split H=R,FROM..TO")
     path = find_config(args.config)
@@ -1033,6 +1126,14 @@ def main(argv: Sequence[str], find_config: Callable[[str | None], Path]) -> int:
                 plans: list[Plan] = [plan_tx(context, events, *tx_days)]
             except (sqlite3.Error, ValueError) as exc:  # ValueError: a symlinked store, or one from an older version
                 print(f"could not read the stored transmitter time: {exc}", file=sys.stderr)
+                return 1
+        elif args.window is not None:
+            # window.py builds on this module's payloads, as txtime.py does.
+            from .window import plan_window
+            try:
+                plans = plan_window(context, events, *args.window)
+            except sqlite3.Error as exc:
+                print(f"could not read the stores: {exc}", file=sys.stderr)
                 return 1
         else:
             plans = [payload(context, events) for payload in PAYLOADS]
