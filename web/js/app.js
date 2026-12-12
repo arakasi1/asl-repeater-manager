@@ -1314,6 +1314,7 @@ function liveSeconds(entry) {
 }
 
 function renderHeard() {
+  refreshIsps(); // Fork feature (link ISPs): js/isp.js
   const host = $("heard");
   host.hidden = !state.heardEnabled;
   document.body.classList.toggle("heard-off", !state.heardEnabled); // Fork feature (Find & favorites drawer): css/drawer.css
@@ -1376,7 +1377,7 @@ function renderHeard() {
       node.textContent = "RF";
       node.className = "muted";
     } else {
-      node.replaceChildren(...pickTarget(nodeName(entry.source)), ...statsLinks(entry.source)); // Fork feature (node roles, stats links); fix (keyboard targets)
+      node.replaceChildren(...pickTarget(nodeName(entry.source)), ...statsLinks(entry.source), ...heardIspParts(entry)); // Fork feature (node roles, stats links, link ISPs); fix (keyboard targets)
       node.className = "node";
       node.addEventListener("click", () => chooseTarget(entry.source));
     }
@@ -1491,6 +1492,7 @@ function heardOriginCells(entry) {
     }
     const badge = classTag(entry.class); // Fork feature (link classes): js/network.js
     if (badge) from.append(" ", badge);
+    from.append(...heardIspParts(entry)); // Fork feature (link ISPs): js/isp.js
   }
   const hubs = (entry.hubs || []).map((id) => nodeLabel(id) || id).join(", ");
   const where = document.createElement("td");
@@ -1685,6 +1687,7 @@ function connectSocket() {
     if (message.type === "snapshot") {
       state.nodes.set(message.data.node, message.data);
       renderSnapshot(message.data);
+      refreshIsps(); // Fork feature (link ISPs): js/isp.js
     } else if (message.type === "stats") {
       paintStats(message.data);
     } else if (message.type === "voter") {

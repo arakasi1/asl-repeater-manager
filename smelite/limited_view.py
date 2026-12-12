@@ -29,6 +29,10 @@ tiles' and hub cards' figures, each repeater's On air time among them, so
 Nets (``nets``, ``net_seconds`` and ``net_minutes`` in the daily totals,
 ``today`` and the Stats page) are counts like the QSOs they are split from, so
 they go to everyone too (arakasi1/sm-elite#71).
+Link ISPs on hub rows, tiles and Last heard's app users are connection history's
+private fields, so they never ride the socket, the startup data or Last heard:
+only ``/api/isps`` carries them, to operators and admins, and with ``limited``
+someone not logged in gets "login required" there (arakasi1/sm-elite#89).
 
 Upstream's handlers ask the questions here through small edits marked
 ``Fork feature (public limited)``. Everything is trimmed on the server: what
@@ -50,8 +54,8 @@ from .limit_key import limit_key
 
 # Bootstrap keys about how the site is set up, not about the network.
 SITE_KEYS = ("admin_tools", "needs_setup", "setup_code_file")
-# Connection history and favorites: refused, not trimmed, so the answer can't tell whether they exist.
-LOGIN_PATHS = frozenset({"/api/sessions", "/api/sessions.csv", "/api/favorites", "/api/favorites/watch"})
+# Connection history (link ISPs among it) and favorites: refused, not trimmed, so the answer can't tell whether they exist.
+LOGIN_PATHS = frozenset({"/api/sessions", "/api/sessions.csv", "/api/isps", "/api/favorites", "/api/favorites/watch"})
 
 # Live connections one client (an IPv4 address or IPv6 /64) may hold without logging in: a few tabs, not a hub's
 # worth of polling.

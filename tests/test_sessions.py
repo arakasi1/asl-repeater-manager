@@ -32,6 +32,8 @@ HUB_DEMO = REPO / "config" / "hub-demo" / "smelite.ini"
 
 HUB, EVENT, RIDGE, VALLEY = "1993", "1994", "1990", "1996"
 OUTSIDE, APP = "1981", "N0APP"
+# A public address: documentation ranges (192.0.2.0/24, 203.0.113.0/24) aren't globally routable, so they get no ISP.
+PUBLIC_IP = "44.10.20.30"
 NOW = 1_800_000_000.0
 
 
@@ -254,18 +256,38 @@ class IspTests(TrackerCase):
     """Fork feature (ISP lookup): looked up once when a session starts, and kept with it."""
 
     def test_the_isp_is_looked_up_once_when_a_session_starts(self):
-        isp = FakeIsp({"203.0.113.9": "Example Telecom"})
+        isp = FakeIsp({PUBLIC_IP: "Example Telecom"})
         tracker = self.tracker(isp=isp)
-        tracker.observe(snap(HUB, conn(OUTSIDE, "00:00:05", ip="203.0.113.9")), 1000.0)
-        tracker.observe(snap(HUB, conn(OUTSIDE, "00:00:15", ip="203.0.113.9")), 1010.0)
-        tracker.observe(snap(HUB, conn(OUTSIDE, "00:00:25", ip="203.0.113.9")), 1020.0)
+        tracker.observe(snap(HUB, conn(OUTSIDE, "00:00:05", ip=PUBLIC_IP)), 1000.0)
+        tracker.observe(snap(HUB, conn(OUTSIDE, "00:00:15", ip=PUBLIC_IP)), 1010.0)
+        tracker.observe(snap(HUB, conn(OUTSIDE, "00:00:25", ip=PUBLIC_IP)), 1020.0)
         [row] = self.rows()
         self.assertEqual(row["isp"], "Example Telecom")
-        self.assertEqual(isp.asked, ["203.0.113.9"])
+        self.assertEqual(isp.asked, [PUBLIC_IP])
+
+    def test_an_address_that_isnt_globally_routable_gets_no_isp(self):
+        # arakasi1/sm-elite#89: private, loopback, link-local, CGNAT (a tailnet), ULA and documentation addresses
+        # say nothing about the far end's provider, so they're never looked up, even when the database knows them.
+        hidden = ["10.1.2.3", "172.16.0.9", "192.168.1.20", "127.0.0.1", "169.254.3.4", "100.64.0.7", "100.101.102.103",
+                  "fd7a:115c:a1e0::1", "fe80::1", "::1", "::ffff:100.64.0.7", "::ffff:10.0.0.1", "203.0.113.9", "not an address"]
+        isp = FakeIsp({ip: "Example Telecom" for ip in hidden})
+        tracker = self.tracker(isp=isp)
+        tracker.observe(snap(HUB, *(conn(str(1950 + index), "00:00:05", ip=ip) for index, ip in enumerate(hidden))), 1000.0)
+        self.assertEqual(len(self.rows()), len(hidden))
+        self.assertEqual({row["isp"] for row in self.rows()}, {""})
+        self.assertEqual(isp.asked, [])
+
+    def test_a_public_address_in_either_family_is_looked_up(self):
+        isp = FakeIsp({PUBLIC_IP: "Example Telecom", "2a01:4f8::9": "Example Six", "::ffff:44.10.20.31": "Example Mapped"})
+        tracker = self.tracker(isp=isp)
+        tracker.observe(snap(HUB, conn(OUTSIDE, "00:00:05", ip=PUBLIC_IP), conn("1982", "00:00:05", ip="2a01:4f8::9"),
+                             conn("1983", "00:00:05", ip="::ffff:44.10.20.31")), 1000.0)
+        self.assertEqual({row["remote"]: row["isp"] for row in self.rows()},
+                         {OUTSIDE: "Example Telecom", "1982": "Example Six", "1983": "Example Mapped"})
 
     def test_no_database_leaves_the_isp_blank(self):
         tracker = self.tracker(isp=FakeIsp(present=False))
-        tracker.observe(snap(HUB, conn(OUTSIDE, "00:00:05", ip="203.0.113.9"), conn(APP, "00:00:05", ip=None)), 1000.0)
+        tracker.observe(snap(HUB, conn(OUTSIDE, "00:00:05", ip=PUBLIC_IP), conn(APP, "00:00:05", ip=None)), 1000.0)
         self.assertEqual([row["isp"] for row in self.rows()], ["", ""])
         self.tracker().observe(snap(EVENT, conn("1983", "00:00:05")), 1000.0)
         self.assertEqual({row["isp"] for row in self.rows()}, {""})
@@ -277,7 +299,7 @@ class IspTests(TrackerCase):
 
         tracker = self.tracker(isp=Broken())
         with self.assertLogs("smelite.sessions", "WARNING"):
-            tracker.observe(snap(HUB, conn(OUTSIDE, "00:00:05")), 1000.0)
+            tracker.observe(snap(HUB, conn(OUTSIDE, "00:00:05", ip=PUBLIC_IP)), 1000.0)
         [row] = self.rows()
         self.assertEqual((row["remote"], row["isp"]), (OUTSIDE, ""))
 
@@ -299,9 +321,9 @@ class IspTests(TrackerCase):
         self.assertEqual((row["remote"], row["ip"], row["isp"]), (OUTSIDE, "192.0.2.7", ""))
         # Running the schema step again (as a settings restore does) is harmless.
         self.store._init()
-        isp = FakeIsp({"203.0.113.9": "Example Telecom"})
+        isp = FakeIsp({PUBLIC_IP: "Example Telecom"})
         self.tracker(isp=isp).observe(
-            snap(EVENT, conn("1983", "00:00:05", ip="203.0.113.9")), 1000.0
+            snap(EVENT, conn("1983", "00:00:05", ip=PUBLIC_IP)), 1000.0
         )
         self.assertEqual({row["remote"]: row["isp"] for row in self.rows()}, {OUTSIDE: "", "1983": "Example Telecom"})
 
@@ -411,9 +433,19 @@ class EngineTests(unittest.IsolatedAsyncioTestCase):
         path = self.data / "dbip-asn-lite.mmdb"
         path.write_bytes(b"fixture")
         module = types.ModuleType("maxminddb")
-        names = {"192.0.2.10": {"autonomous_system_organization": "Example Telecom"}}
+        names = {PUBLIC_IP: {"autonomous_system_organization": "Example Telecom"}}
         module.open_database = lambda name: SimpleNamespace(get=names.get, close=lambda: None)
-        with mock.patch.dict(sys.modules, {"maxminddb": module}):
+        real = demo.snapshot
+
+        def snapshot(*args, **kwargs):
+            # The demo's addresses are documentation ones, which get no ISP; give its first link a public one.
+            found = real(*args, **kwargs)
+            for item in found["conns"]:
+                if item["node"] == "27339":
+                    item["ip"] = PUBLIC_IP
+            return found
+
+        with mock.patch.dict(sys.modules, {"maxminddb": module}), mock.patch.object(demo, "snapshot", snapshot):
             engine = self.engine(sessions_enabled=True, isp_database=path)
             await engine._poll_group(["1998"], set())
         found = {row["remote"]: row["isp"] for row in self.sessions.find()}
@@ -606,7 +638,7 @@ class SnapshotPrivacyTests(unittest.IsolatedAsyncioTestCase):
 class SessionsApiTests(AioHTTPTestCase):
     """GET /api/sessions and /api/sessions.csv: filters, CSV, and no IP or ISP below operator."""
 
-    ISPS = {"198.51.100.30": "Example Telecom", "198.51.100.31": "Sample Cable", "198.51.100.32": "Demo Wireless"}
+    ISPS = {"44.51.100.30": "Example Telecom", "44.51.100.31": "Sample Cable", "44.51.100.32": "Demo Wireless"}
 
     async def get_application(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -614,9 +646,9 @@ class SessionsApiTests(AioHTTPTestCase):
         self.isp = FakeIsp(self.ISPS)
         tracker = SessionTracker(self.store, [HUB, EVENT, RIDGE], [HUB, EVENT], rule([HUB, EVENT, RIDGE], [HUB, EVENT], members={"1982"}),
                                  isp=self.isp)
-        tracker.observe(snap(HUB, conn(OUTSIDE, "00:10:00", ip="198.51.100.30"), conn("1982", "00:05:00", ip="198.51.100.31")), NOW - 7200)
-        tracker.observe(snap(HUB, conn(OUTSIDE, "00:11:40", ip="198.51.100.30")), NOW - 7100)
-        tracker.observe(snap(EVENT, conn("1983", "00:00:30", ip="198.51.100.32")), NOW - 60)
+        tracker.observe(snap(HUB, conn(OUTSIDE, "00:10:00", ip="44.51.100.30"), conn("1982", "00:05:00", ip="44.51.100.31")), NOW - 7200)
+        tracker.observe(snap(HUB, conn(OUTSIDE, "00:11:40", ip="44.51.100.30")), NOW - 7100)
+        tracker.observe(snap(EVENT, conn("1983", "00:00:30", ip="44.51.100.32")), NOW - 60)
         self.engine = SimpleNamespace(
             settings=Settings(sessions_enabled=True, nodes=[NodeConfig(node=HUB, host="x", port=0, user="u", password="p", extras=[EVENT]), NodeConfig(node=RIDGE, host="y", port=0, user="u", password="p")]),
             sessions=tracker,
@@ -662,17 +694,17 @@ class SessionsApiTests(AioHTTPTestCase):
             response = await self.get("", role)
             text = await response.text()
             self.assertNotIn('"ip"', text)
-            self.assertNotIn("198.51.100", text)
+            self.assertNotIn("44.51.100", text)
             self.assertEqual(len((await response.json())["items"]), 3)
 
     async def test_operators_and_admins_get_the_ip(self):
         for role in ("operator", "admin"):
             found = {item["remote"]: item["ip"] for item in await self.items("", role)}
-            self.assertEqual(found, {OUTSIDE: "198.51.100.30", "1982": "198.51.100.31", "1983": "198.51.100.32"})
+            self.assertEqual(found, {OUTSIDE: "44.51.100.30", "1982": "44.51.100.31", "1983": "44.51.100.32"})
 
     async def test_viewers_cannot_search_by_address(self):
-        self.assertEqual(await self.items("q=198.51.100.30", "viewer"), [])
-        self.assertEqual([item["remote"] for item in await self.items("q=198.51.100.30", "operator")], [OUTSIDE])
+        self.assertEqual(await self.items("q=44.51.100.30", "viewer"), [])
+        self.assertEqual([item["remote"] for item in await self.items("q=44.51.100.30", "operator")], [OUTSIDE])
 
     async def test_filters(self):
         self.assertEqual([item["remote"] for item in await self.items(f"node={EVENT}")], ["1983"])
@@ -700,12 +732,12 @@ class SessionsApiTests(AioHTTPTestCase):
         self.assertEqual(len(rows), 2)
         self.assertEqual(rows[1][rows[0].index("node")], "1982")
         self.assertEqual(rows[1][rows[0].index("class")], "member")
-        self.assertNotIn("198.51.100", await response.text())
+        self.assertNotIn("44.51.100", await response.text())
         response = await self.get("", "operator", path="/api/sessions.csv")
         rows = list(csv.reader(io.StringIO(await response.text())))
         self.assertEqual(len(rows), 4)
         self.assertIn("ip", rows[0])
-        self.assertIn("198.51.100.30", [row[rows[0].index("ip")] for row in rows[1:]])
+        self.assertIn("44.51.100.30", [row[rows[0].index("ip")] for row in rows[1:]])
         self.assertIn("Active", [row[rows[0].index("disconnected")] for row in rows[1:]])
 
     # Fork feature (ISP lookup).
@@ -749,18 +781,18 @@ class SessionsApiTests(AioHTTPTestCase):
         data = await (await self.get("", "operator", nodes=[EVENT])).json()
         self.assertTrue(data["private"])
         by_remote = {item["remote"]: item for item in data["items"]}
-        self.assertEqual((by_remote["1983"]["ip"], by_remote["1983"]["isp"]), ("198.51.100.32", "Demo Wireless"))
+        self.assertEqual((by_remote["1983"]["ip"], by_remote["1983"]["isp"]), ("44.51.100.32", "Demo Wireless"))
         for remote in (OUTSIDE, "1982"):
             self.assertNotIn("ip", by_remote[remote])
             self.assertNotIn("isp", by_remote[remote])
         text = json.dumps(data)
-        for hidden in ("198.51.100.30", "198.51.100.31", "Example Telecom", "Sample Cable"):
+        for hidden in ("44.51.100.30", "44.51.100.31", "Example Telecom", "Sample Cable"):
             self.assertNotIn(hidden, text)
 
     async def test_a_node_limited_operator_cannot_search_other_nodes_by_address_or_isp(self):
-        for query in ("q=198.51.100.30", "q=telecom", "q=198.51.100"):
+        for query in ("q=44.51.100.30", "q=telecom", "q=44.51.100"):
             found = [item["remote"] for item in await self.items(query, "operator", nodes=[EVENT])]
-            self.assertEqual(found, ["1983"] if query == "q=198.51.100" else [], query)
+            self.assertEqual(found, ["1983"] if query == "q=44.51.100" else [], query)
         self.assertEqual([item["remote"] for item in await self.items("q=wireless", "operator", nodes=[EVENT])], ["1983"])
         # Searching by the fields everyone sees still finds other nodes' sessions.
         self.assertEqual([item["remote"] for item in await self.items(f"q={OUTSIDE}", "operator", nodes=[EVENT])], [OUTSIDE])
@@ -771,12 +803,12 @@ class SessionsApiTests(AioHTTPTestCase):
         rows = list(csv.reader(io.StringIO(text)))
         self.assertEqual(rows[0][-2:], ["ip", "isp"])
         found = {row[rows[0].index("node")]: (row[rows[0].index("ip")], row[rows[0].index("isp")]) for row in rows[1:]}
-        self.assertEqual(found, {OUTSIDE: ("", ""), "1982": ("", ""), "1983": ("198.51.100.32", "Demo Wireless")})
-        self.assertNotIn("198.51.100.30", text)
+        self.assertEqual(found, {OUTSIDE: ("", ""), "1982": ("", ""), "1983": ("44.51.100.32", "Demo Wireless")})
+        self.assertNotIn("44.51.100.30", text)
 
     async def test_an_admin_limited_to_nodes_still_sees_every_row(self):
         found = {item["remote"]: item.get("ip") for item in await self.items("", "admin", nodes=[EVENT])}
-        self.assertEqual(found, {OUTSIDE: "198.51.100.30", "1982": "198.51.100.31", "1983": "198.51.100.32"})
+        self.assertEqual(found, {OUTSIDE: "44.51.100.30", "1982": "44.51.100.31", "1983": "44.51.100.32"})
 
     async def test_off_says_so(self):
         self.engine.sessions = None

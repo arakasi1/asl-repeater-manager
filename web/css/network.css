@@ -188,6 +188,10 @@
 /* Fork feature (link classes): a link's class, quiet except Linked, an outside node a hub is visiting. */
 .class-tag { padding: 0 0.35rem; border: 1px solid var(--line); border-radius: 4px; font-size: 0.8em; color: var(--muted); vertical-align: 0.1em; white-space: nowrap; }
 .class-tag.class-linked { border-color: var(--accent); color: var(--accent); }
+/* Fork feature (link ISPs): a link's ISP, quieter than its tags. */
+.isp-tag { color: var(--muted); font-size: 0.8em; white-space: nowrap; }
+/* A tile's line stays one line with its ISP, so tiles keep their height; the ISP's tooltip has the full name. */
+.tile-hubs:has(.isp-tag) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* An empty hub is one line: its name and "No connections". */
 .hub-card.hub-empty .on-air:not(.live), .hub-card.hub-empty .hub-conns { display: none; }
 .hub-card.hub-empty { padding-block: 0.55rem; }

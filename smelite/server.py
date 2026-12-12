@@ -36,6 +36,7 @@ from .statspage import stats_on, stats_page
 from .verbs import UNDO_SECONDS, Change, Verbs
 from . import sysinfo
 from . import limited_view  # Fork feature (public limited)
+from . import link_isp  # Fork feature (link ISPs)
 from .limit_key import limit_key  # Fork fix (per-network limits)
 from .sounds import MAX_UPLOAD_BYTES, SCOPES
 
@@ -90,6 +91,7 @@ def create_app(engine: Engine) -> web.Application:
     app.router.add_get("/api/totals", totals)
     app.router.add_get("/api/sessions", sessions_list)
     app.router.add_get("/api/sessions.csv", sessions_csv)
+    app.router.add_get("/api/isps", link_isps)  # Fork feature (link ISPs)
     app.router.add_get("/api/stats", stats_page)
     app.router.add_get("/api/directory", directory_search)
     app.router.add_get("/api/access", access_get)
@@ -343,9 +345,9 @@ async def icon(request: web.Request) -> web.StreamResponse:
 
 # Fork feature (repeater strip): network.js and network.css hold the hub layout;
 # (manager verbs) verbs.js and verbs.css its controls; (connection history) sessions.js its page;
-# (stats page) statspage.js and stats.css; (popup close) popups.js and popups.css.
+# (stats page) statspage.js and stats.css; (popup close) popups.js and popups.css; (link ISPs) isp.js.
 ASSETS = (
-    "js/theme.js", "js/popups.js", "js/network.js", "js/verbs.js", "js/advanced.js", "js/sessions.js", "js/statspage.js", "js/drawer.js", "js/app.js",
+    "js/theme.js", "js/popups.js", "js/network.js", "js/isp.js", "js/verbs.js", "js/advanced.js", "js/sessions.js", "js/statspage.js", "js/drawer.js", "js/app.js",
     "css/app.css", "css/network.css", "css/verbs.css", "css/advanced.css", "css/stats.css", "css/popups.css", "css/drawer.css",
 )
 
@@ -1086,6 +1088,19 @@ async def sessions_csv(request: web.Request) -> web.Response:
         content_type="text/csv",
         headers={"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"},
     )
+
+
+async def link_isps(request: web.Request) -> web.Response:
+    """Fork feature (link ISPs): the session ISPs of open links and Last heard app users, per session as for the list."""
+    private = _sees_private(request)
+    if not private:
+        # The same answer whether or not history is on or anything is known.
+        return web.json_response({"error": "operator login required"}, status=403)
+    engine: Engine = request.app["engine"]
+    if engine.sessions is None:
+        return web.json_response({"enabled": False})
+    heard = link_isp.heard_rows(request.query.get("heard", ""), engine.settings.monitored_ids())
+    return web.json_response({"enabled": True, **link_isp.found(engine.sessions, engine.session_store, private, heard)})
 
 
 def _local_zone() -> str:

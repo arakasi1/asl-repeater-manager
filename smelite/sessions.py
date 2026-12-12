@@ -36,6 +36,7 @@ from pathlib import Path
 from typing import AbstractSet, Any, Protocol, Union
 
 from .history import KeyTracker
+from .isp import routable
 # The classes and their rule live in link_class; other modules import them from here too.
 from .link_class import CLASSES, CLUB, LINKED, MEMBER, PARTNER, VISITOR, ClassRule, classify  # noqa: F401
 from .network import is_established
@@ -228,6 +229,28 @@ class SessionStore(SQLiteStore):
             (max(0.0, seconds), session_id),
         )
         self._db.commit()
+
+    def isps(self, ids: Collection[int]) -> dict[int, str]:
+        """Fork feature (link ISPs): the ISP of each of these sessions that has one, by id."""
+        found: dict[int, str] = {}
+        ids = list(ids)
+        for start in range(0, len(ids), 500):
+            chunk = ids[start:start + 500]
+            rows = self._db.execute(
+                f"SELECT id, isp FROM sessions WHERE id IN ({', '.join('?' * len(chunk))}) AND isp != ''", chunk
+            )
+            found.update((row["id"], row["isp"]) for row in rows)
+        return found
+
+    def isp_at(self, node: str, remote: str, when: float) -> str:
+        """Fork feature (link ISPs): the ISP of the session between ``node`` and ``remote`` that was up at ``when``."""
+        row = self._db.execute(
+            "SELECT isp FROM sessions WHERE node = ? AND remote = ? AND connected <= ?"
+            " AND (disconnected IS NULL OR disconnected >= ?) ORDER BY connected DESC, id DESC LIMIT 1",
+            # The link timer counts whole seconds, so a session may seem to start just after its first over.
+            (node, remote, when + SAME_LINK, when),
+        ).fetchone()
+        return row["isp"] if row is not None else ""
 
     def _where(
         self,
@@ -431,7 +454,8 @@ class SessionTracker:
         return {"id": session_id, "node": node, "remote": remote, "class": cls, "connected": connected}
 
     def _isp(self, ip: str | None) -> str:
-        if self.isp is None or not ip:
+        # Fork feature (link ISPs): an address that isn't globally routable gets none, so none is stored.
+        if self.isp is None or not routable(ip):
             return ""
         try:
             return self.isp.lookup(ip)

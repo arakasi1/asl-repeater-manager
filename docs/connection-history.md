@@ -54,12 +54,24 @@ If your nodes kept app_rpt's activity log (`archivedir`), [import-archive](impor
 
 Each session can show the ISP behind its address: the network owner (AS organization) from DB-IP's free **IP to ASN Lite** database, read from a file on the node with Debian's `python3-maxminddb` (a recommended package, installed with SM-Elite unless recommends are turned off). The ISP is looked up once, when the session starts, and saved with it. No address is ever sent to an outside service.
 
+Only a globally routable address gets an ISP. A private address (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`), loopback, link-local, CGNAT (`100.64.0.0/10`, which covers a tailnet such as Tailscale), an IPv6 ULA (`fc00::/7`), or a documentation or other reserved range is never looked up, so its session stays blank: such an address names the path to the far end, not its provider.
+
 The ISP appears only while the database file is there: `/var/lib/sm-elite/dbip-asn-lite.mmdb` (`dbip-asn-lite.mmdb` in the data folder), or the path in `[sessions] isp_database`. With no file, or without `python3-maxminddb`, the ISP stays blank and nothing else changes. Sessions saved without it stay blank; a new or replaced file is used from the next session on, with no restart.
 
 Get the file either way:
 
 - **Monthly download.** The package installs `sm-elite-isp-update.timer`, **off**, since it fetches from the internet. Turn it on with `sudo systemctl enable --now sm-elite-isp-update.timer`; it downloads the current month's file (or last month's, early in a month) from `download.db-ip.com` on the 3rd of each month, as the `smelite` account. Run it now with `sudo systemctl start sm-elite-isp-update`; its output is in `journalctl -u sm-elite-isp-update`. A failed or damaged download keeps the copy already there. It saves to `/var/lib/sm-elite/dbip-asn-lite.mmdb`; if you set `isp_database` elsewhere, copy the file there yourself.
 - **By hand.** Download `dbip-asn-lite-YYYY-MM.mmdb.gz` from [db-ip.com](https://db-ip.com/db/download/ip-to-asn-lite), then `gunzip` it to `/var/lib/sm-elite/dbip-asn-lite.mmdb` (readable by the `smelite` account).
+
+### Where else the ISP shows
+
+Besides the Connections page, the ISP of a link's open session shows as small muted text, cut short with the full name on hover when it is long:
+
+- on each hub card's row, after its tags: outside nodes, app users, and the site's own repeaters and hubs when they link over a public address;
+- on a repeater tile in no hub, beside its "On <node>" line, for the outside node it dialed;
+- in Last heard, on rows for app users (a callsign that came in directly by IP, not a node number): the ISP of that user's session open when the row was heard. Node rows never get one. This one applies on sites without node roles too, wherever connection history is on.
+
+The same people see it as on the Connections page: admins every ISP, an operator limited to certain nodes only for sessions on those nodes, and nobody else. Viewers and visitors who aren't logged in (under `public = read` or `limited`) never receive one: it isn't in the page's startup data, its live connection or Last heard, which go to everyone. The page asks for it separately (`GET /api/isps`, [below](#api)) when its links or Last heard's app users change. A link between two nodes the site watches is a session on one end only ([above](#what-a-session-holds)), holding the other end's address, so its ISP shows on that end's card. With no ISP known (no database, a session saved before it, a private address) nothing shows.
 
 The data is [IP to ASN data by DB-IP](https://db-ip.com), under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The history page credits DB-IP under the table whenever it shows the ISP column.
 
@@ -78,6 +90,8 @@ Each new session adds one to its node's [daily totals](last-heard.md#daily-total
 ## API
 
 `GET /api/sessions?hours=24&node=1993&class=visitor&state=active&q=word&limit=500` returns `{"enabled", "keep_days", "private", "total", "items"}`. Every filter is optional: `hours` back from now, `node` (a configured node), `class` (`club`, `partner`, `linked`, `member`, `visitor`), `state` (`active` or `ended`), `q` (words that must each appear in the node, far end, description or class, and the IP or ISP for operators and admins), `limit` (1 to 1000, default 500). `total` counts every match; `items` are the newest, each `{"id", "node", "remote", "desc", "class", "direction", "connected", "disconnected", "active", "seconds", "keyups", "talk_seconds"}` plus `"ip"` and `"isp"` (blank when unknown) when `private` is true (operators and admins; for an operator limited to certain nodes, on those nodes' sessions only). A `private` reply also has `"isp"`: whether the site has the ISP database. `GET /api/sessions.csv` takes the same filters and returns every match, with `ip` and `isp` columns for operators and admins.
+
+`GET /api/isps?heard=1993:N0APP:1797107552.4,...` returns the ISPs the page shows outside the Connections page: `{"enabled": true, "links": {"<node>": {"<far end>": "<isp>"}}, "heard": {"<entry>": "<isp>"}}`. `links` covers every open session with a known ISP; `heard` the Last heard rows named in `heard` (each `node:callsign:started`, at most 100 per call), from the session up when each started. Node numbers in `heard` are skipped, and sessions with no ISP are left out. Both hold only the sessions the user may see, as for `/api/sessions`. Anyone else gets 403 `{"error": "operator login required"}`, and someone not logged in under `public = limited` gets 401 "login required". With connection history off, operators and admins get `{"enabled": false}`.
 
 ## Backup
 

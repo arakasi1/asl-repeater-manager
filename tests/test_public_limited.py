@@ -18,7 +18,7 @@ from smelite.history import HistoryStore, Keyup
 from smelite.limited_view import SOCKETS_PER_ADDRESS
 from smelite.monitor import Engine
 from smelite.server import bootstrap, forwarded, guard, headers, health, heard, websocket
-from smelite.server import favorites_get, favorites_watch, sessions_csv, sessions_list
+from smelite.server import favorites_get, favorites_watch, link_isps, sessions_csv, sessions_list
 from smelite.sessions import SessionStore
 from smelite.statspage import stats_page
 from smelite.totals import TotalsStore
@@ -478,6 +478,68 @@ class NetsTests(SiteApp, AioHTTPTestCase):
         self.assertEqual(message["data"]["nodes"][self.HUB]["nets"], 1)
         self.assertEqual(message["data"]["net_minutes"], 30)
         await socket.close()
+
+
+class LinkIspTests(HistoryApp, AioHTTPTestCase):
+    """Link ISPs (arakasi1/sm-elite#89) follow the Connections page's rule: someone not logged in gets none with
+    limited, in the startup data, on the socket, in Last heard or from /api/isps, which answers "login required"."""
+
+    HUB, OUTSIDE, APP = "1993", "1981", "N0APP"
+    ISPS = {"44.1.0.81": "Example Telecom", "44.1.0.40": "Example Mobile"}
+
+    async def get_application(self):
+        app = await super().get_application()
+        self.history = HistoryStore(Path(self.tmp.name) / "history.db")
+        self.engine.history = self.history
+        self.engine.settings.history_enabled = True
+        self.engine.sessions.isp = mock.Mock(available=lambda: True, lookup=self.ISPS.get)
+        keyed = {"on": False}
+
+        def conn(node, ip, ptt=False):
+            return {"node": node, "desc": "", "ip": ip, "direction": "IN", "elapsed": "00:01:00", "state": "ESTABLISHED",
+                    "mode": "Transceive", "ptt": ptt, "since_key": 1 if ptt else -1, "since_unkey": -1}
+
+        async def answer(node):
+            conns = [conn(self.OUTSIDE, "44.1.0.81"), conn(self.APP, "44.1.0.40", keyed["on"])] if node == self.HUB else []
+            return {"node": node, "online": True, "rx_keyed": False, "conns": conns}
+
+        self.keyed = keyed
+        self.engine._poll_node = answer
+        app.router.add_get("/api/heard", heard)
+        app.router.add_get("/api/isps", link_isps)
+        return app
+
+    async def asyncTearDown(self):
+        self.history.close()
+        await super().asyncTearDown()
+
+    async def test_not_logged_in_gets_no_isp_with_limited(self):
+        await self.engine._poll_group([self.HUB], {self.HUB})
+        self.history.add(Keyup(node=self.HUB, source=self.APP, desc="", started=time.time() - 10, ended=time.time() - 6))
+        _, admin = await self.call("GET", "/api/isps", None, "limited", self.log_in("admin"))
+        self.assertEqual(json.loads(admin)["links"], {self.HUB: {self.OUTSIDE: "Example Telecom", self.APP: "Example Mobile"}})
+        status, text = await self.call("GET", "/api/isps", None, "limited")
+        self.assertEqual((status, json.loads(text)), (401, {"error": "login required"}))
+        self.engine.settings.public = "limited"
+        socket = await self.client.ws_connect("/ws")
+        await socket.send_json({"action": "subscribe", "nodes": [self.HUB]})
+        await socket.send_json({"action": "ping"})
+        texts = []
+        while (message := await socket.receive_str(timeout=5)) != '{"type": "pong"}':
+            texts.append(message)
+        for keyed in (True, False):
+            self.keyed["on"] = keyed
+            await self.engine._poll_group([self.HUB], {self.HUB})
+        await socket.send_json({"action": "ping"})
+        while (message := await socket.receive_str(timeout=5)) != '{"type": "pong"}':
+            texts.append(message)
+        await socket.close()
+        self.assertLessEqual({"snapshot", "heard"}, {json.loads(text)["type"] for text in texts})
+        texts.append((await self.call("GET", "/api/bootstrap", None, "limited"))[1])
+        texts.append((await self.call("GET", f"/api/heard?nodes={self.HUB}", None, "limited"))[1])
+        self.assertIn(self.APP, texts[-1])
+        for text in texts:
+            self.assertNotIn("Example", text)
 
 
 class NoRolesHistoryTests(HistoryApp, AioHTTPTestCase):

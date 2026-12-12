@@ -141,6 +141,7 @@ function renderTile(snap) {
   hubs.textContent = text || "Hub unknown";
   hubs.classList.toggle("none", text === HUB_NONE);
   if (!snap.online) hubs.textContent += ` · ${snap.error || "offline"}`;
+  hubs.append(...tileIspParts(snap)); // Fork feature (link ISPs): js/isp.js
   const rx = tile.querySelector(".lamp.lamp-rx");
   rx.classList.toggle("on", Boolean(snap.online && snap.rx_keyed));
   if (!rx.classList.contains("on")) clearRxLevel(tile, snap.node);
@@ -452,6 +453,7 @@ function renderHubRow(card, hub, conn) {
   for (const value of new Set(unusual)) who.append(" ", tag(value, "conn-note"));
   const badge = classTag(conn.class);
   if (badge) who.append(" ", badge);
+  who.append(...linkIspParts(hub, id)); // Fork feature (link ISPs): js/isp.js
   row.querySelector(".for").textContent = connectedFor(conn.elapsed);
   // Fork feature (not since joining): when a quiet link's node last talked on this hub, from Last heard.
   const before = conn.ptt ? null : networkLive.view?.last_over?.[hub]?.[id];

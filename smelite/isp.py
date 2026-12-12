@@ -5,10 +5,15 @@ python3-maxminddb. Addresses are looked up in that file only; none is ever sent
 to an outside service. With no file, or without python3-maxminddb, every ISP is
 blank. The file is opened again when it changes, so the monthly download (or a
 copy dropped in by hand) is used without a restart.
+
+Only globally routable addresses get an ISP (``routable``): a private, CGNAT
+(a tailnet's 100.64.0.0/10), link-local or ULA address names the path, not the
+far end's provider (arakasi1/sm-elite#89).
 """
 
 from __future__ import annotations
 
+import ipaddress
 import logging
 import os
 from pathlib import Path
@@ -18,6 +23,20 @@ log = logging.getLogger(__name__)
 
 # Where the download timer saves the file, in the data folder ([sessions] isp_database changes it).
 DEFAULT_NAME = "dbip-asn-lite.mmdb"
+
+
+def routable(ip: str | None) -> bool:
+    """Whether ``ip`` is a globally routable address, the only kind with an ISP worth naming.
+
+    An IPv4-mapped IPv6 address is judged as the IPv4 address it carries, the
+    same on every Python version. Anything that doesn't parse is not.
+    """
+    try:
+        address = ipaddress.ip_address(str(ip or "").strip())
+    except ValueError:
+        return False
+    mapped = getattr(address, "ipv4_mapped", None)
+    return (mapped or address).is_global
 
 
 class IspLookup:
