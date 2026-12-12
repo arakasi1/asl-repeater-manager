@@ -17,7 +17,10 @@ import html
 import re
 from typing import Any
 
-_TAG = re.compile(r"<[^>]+>")
+# Fork fix (long run of '<'): "<[^>]+>" restarts at every '<' of a run with no '>' and
+# rescans the rest, so a broken or hostile node's status variable stalled every poll.
+# A tag can't hold '<', so stopping there keeps the strip linear.
+_TAG = re.compile(r"<[^<>]+>")
 
 MODE_NAMES = {
     "T": "Transceive",

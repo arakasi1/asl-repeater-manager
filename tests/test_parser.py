@@ -7,6 +7,7 @@ from smelite.parser import (
     parse_sawstat,
     parse_voter,
     parse_xstat,
+    plain_text,
     styled_lines,
     temperature,
     tx_state,
@@ -160,6 +161,21 @@ class ParserTests(unittest.TestCase):
         self.assertLess(time.monotonic() - started, 1.0)
         self.assertIsNone(node_status({"cpu_temp": "1" * 32000 + "x"}).get("temp"))
         self.assertEqual(temperature("x" * 250 + " 45 C")["level"], "ok")
+
+    def test_long_run_of_open_brackets_is_stripped_quickly(self):
+        run = "<" * 64000
+        started = time.monotonic()
+        status = node_status({"ALERT": run, "WX": run, "cpu_temp": run, "cpu_up": run, "cpu_load": run, "DISK": run})
+        self.assertLess(time.monotonic() - started, 0.5)
+        self.assertEqual(status["wx"], run)
+
+    def test_status_markup_is_stripped(self):
+        self.assertEqual(
+            plain_text("<span style='color: SpringGreen;'><b><a href='https://example.org/x?a=1&amp;b=2' target='_blank'>Sunny</a></b>,&nbsp;72&deg;F</span>"),
+            "Sunny , 72\u00b0F",
+        )
+        self.assertEqual(plain_text("a <> b"), "a <> b")
+        self.assertEqual(plain_text("3 < 4 <b>bold</b>"), "3 < 4 bold")
 
     def test_skywarnplus_banners_are_dropped_and_real_alerts_kept(self):
         banner = (
