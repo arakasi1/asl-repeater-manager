@@ -613,6 +613,20 @@ class SiteTagTests(SiteApp, AioHTTPTestCase):
         self.assertEqual([node["id"] for node in limited["nodes"] if "operator" in node], [])
 
 
+class FrequencyTests(SiteApp, AioHTTPTestCase):
+    """A repeater's frequency (arakasi1/sm-elite#87) is public, like its label: limited sends it to everyone, the
+    partner repeater's included, while the partner's operator tag stays trimmed."""
+
+    async def test_not_logged_in_gets_the_frequencies_with_limited(self):
+        _, limited = await self.ask("/api/bootstrap", "limited")
+        _, read = await self.ask("/api/bootstrap", "read")
+        frequencies = {node["id"]: node["frequency"] for node in limited["nodes"]}
+        self.assertEqual(frequencies, {node["id"]: node["frequency"] for node in read["nodes"]})
+        self.assertEqual({node: frequencies[node] for node in ("1990", "1991", "1992", "1996")},
+                         {"1990": "147.300", "1991": "448.500", "1992": "", "1996": "146.940"})
+        self.assertEqual([node["id"] for node in limited["nodes"] if "operator" in node], [])
+
+
 class SocketCapApp(SiteApp):
     """Live connections through the real app, each arriving from the trusted local proxy for a forwarded-for address."""
 

@@ -350,3 +350,12 @@ With node roles, Last heard has the right column to itself, as tall as the hub c
 - **What changes:** **Display**'s Last heard rows has a new choice, **Fit the column**, the default on a site with node roles. It lists as many whole rows as fit (up to 50), and fits again as hub cards gain or lose rows or the window is resized. The column takes its height from the hub cards, so a long Last heard no longer makes the page taller. On a phone, where Last heard sits below the hub cards, Fit shows 10 rows. A browser that already chose 10, 25 or 50 keeps its choice. One that has 5 gets Fit, since older pages saved 5 whenever any Display setting changed, so an earlier 5 can't be told from the old default; choose 5 again to keep it.
 - **Turn it on:** give nodes a `role` in `nodes.ini`. This reaches every site with node roles, with no setting (see [ADR 0003](adr/0003-fork-features-are-opt-in-and-general.md), "Exceptions"). A site with no roles keeps 5 rows and isn't offered Fit.
 - **Hub demo:** Last heard runs down to the bottom of the last hub card.
+
+## Repeater frequency
+
+A site could only show a repeater's frequency by putting it in the label, and two repeaters on one hill with the same label couldn't be told apart.
+
+- **Where it shows:** after the node number on the repeater's tile ("146.940 · 1996") and in hub rows ("Valley · 1996 · 146.940"), as written; MHz is implied. Last heard, Connections and Stats don't show it. The tile's number line stays one line, so tiles keep their height: a frequency too long for a narrow tile ends in "…", and its tooltip has the whole line.
+- **Who sees it:** everyone who sees the label, including people who aren't logged in under `public = limited`.
+- **Turn it on:** `frequency = <text>` on a node in `nodes.ini` (in its stanza, or its own section under `multinodes`), up to 16 characters; a longer value is ignored with a warning. A node without it, and a site with no roles, see no change. See [Configuration](configuration.md#node-roles-labels-and-operators).
+- **Hub demo:** Ridge Hill, Mesa Peak and the partner's Valley carry made-up frequencies; Canyon Point has none.

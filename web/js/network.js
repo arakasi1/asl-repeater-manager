@@ -111,11 +111,26 @@ function tileFor(id) {
   const named = Boolean(nodeLabel(id));
   tile.querySelector(".tile-name").replaceChildren(...labelled(id, id).filter((part) => !part.classList?.contains("sub")));
   tile.querySelector(".tile-number").textContent = named ? id : "";
+  tileFrequency(tile, id, named);
   tile.querySelector("header").append(healthDot(id));
   fillTileVerbs(tile, id); // Fork feature (manager verbs): js/verbs.js
   insertInOrder($("strip"), tile, id, "repeater");
   paintTileCounts(tile);
   return tile;
+}
+
+// Fork feature (repeater frequency): the frequency, as written, leads the number line ("146.940 · 1996"). The line
+// stays one line, so tiles keep their height: a frequency too long for a narrow tile ends in "…", never the number.
+function tileFrequency(tile, id, named) {
+  const frequency = networkNode(id)?.frequency;
+  if (!frequency) return;
+  const line = tile.querySelector(".tile-number");
+  const shown = document.createElement("span");
+  shown.className = "tile-frequency";
+  shown.textContent = frequency;
+  line.replaceChildren(shown, named ? ` · ${id}` : "");
+  line.classList.add("with-frequency");
+  line.title = line.textContent;
 }
 
 function renderTile(snap) {
@@ -427,7 +442,9 @@ function renderHubRow(card, hub, conn) {
     }
     who.replaceChildren(...pickTarget(...parts), ...statsLinks(id)); // Fork feature (stats links); fix (keyboard targets)
   } else {
-    who.replaceChildren(...pickTarget(...labelled(id, id)), ...statsLinks(id)); // Fork feature (stats links); fix (keyboard targets)
+    // Fork feature (repeater frequency): one of our nodes' frequency follows its number.
+    const number = [id, networkNode(id)?.frequency].filter(Boolean).join(" · ");
+    who.replaceChildren(...pickTarget(...labelled(id, number)), ...statsLinks(id)); // Fork feature (stats links); fix (keyboard targets)
   }
   const unusual = [conn.state, conn.mode]
     .filter((value) => value && value !== USUAL_STATE && value !== USUAL_MODE)

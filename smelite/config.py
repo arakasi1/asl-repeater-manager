@@ -41,6 +41,8 @@ class NodeInfo:
     key_events: bool = True
     # Fork feature (RX level meter): the repeater's USB driver, to read its RX level; "" = off.
     rx_meter: str = ""
+    # Fork feature (repeater frequency): free text shown as written on the tile and in hub rows; "" = none.
+    frequency: str = ""
 
 
 @dataclass
@@ -224,7 +226,21 @@ def _node_info(entry: configparser.SectionProxy) -> NodeInfo:
         control=_choice(entry, "control", CONTROL_MODES, "direct"),
         key_events=_yes_no(entry, "key_events", True),
         rx_meter=_rx_meter(entry),
+        frequency=_frequency(entry),
     )
+
+
+# Fork feature (repeater frequency): long enough for "146.640" or "447.125 MHz", short enough to fit a phone tile.
+FREQUENCY_LIMIT = 16
+
+
+def _frequency(entry: configparser.SectionProxy) -> str:
+    value = " ".join(entry.get("frequency", "").split())
+    if len(value) > FREQUENCY_LIMIT:
+        log.warning("nodes.ini [%s]: ignoring frequency = %s (longer than %d characters)",
+                    entry.name, value, FREQUENCY_LIMIT)
+        return ""
+    return value
 
 
 # Fork feature (RX level meter): the driver named by rx_meter; "" when it is no, unset or unknown.

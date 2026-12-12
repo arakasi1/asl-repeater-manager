@@ -25,6 +25,9 @@
 .tile.offline .lamps { opacity: 0.45; }
 /* The name and the number on lines of their own; a tile with no label keeps the number line's height. */
 .tile-number { min-height: 1.2em; font-size: 0.8rem; line-height: 1.2; color: var(--muted); }
+/* A repeater's frequency leads the number line, on one line: a long one is cut short, the number never is (#87). */
+.tile-number.with-frequency { display: flex; white-space: pre; }
+.tile-frequency { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* Today's figures, one per line: label left, value right, at the foot of the tile so they line up along a row. */
 .tile-counts { display: grid; grid-template-columns: 1fr auto; gap: 0.05rem 0.6rem; margin: auto 0 0; font-size: 0.8rem; }
 .tile-counts[hidden] { display: none; }

@@ -121,6 +121,36 @@ class NodeRoleConfigTests(unittest.TestCase):
         for word in ("room", "maybe", "gate", "1999"):
             self.assertIn(word, warnings)
 
+    def test_frequency_is_free_text_shown_as_written(self):
+        settings = load("""\
+            [1991]
+            host = mesa.example
+            role = repeater
+            label = Mesa Peak
+            frequency =   447.125 MHz\x20\x20
+            [1992]
+            host = canyon.example
+            role = repeater
+            label = Canyon Point
+            multinodes = 1994
+            [1994]
+            role = repeater
+            frequency = 146.94
+            """)
+        self.assertEqual(settings.node_info("1991").frequency, "447.125 MHz")
+        self.assertEqual(settings.node_info("1994").frequency, "146.94")
+        self.assertEqual(settings.node_info("1992").frequency, "")
+
+    def test_an_over_long_frequency_is_ignored_with_a_warning(self):
+        settings, logged = load_logged("""\
+            [1991]
+            host = mesa.example
+            role = repeater
+            frequency = 146.940 -600 PL 100.0
+            """)
+        self.assertEqual(settings.node_info("1991").frequency, "")
+        self.assertIn("146.940 -600 PL 100.0", " ".join(logged))
+
     def test_unknown_node_gets_empty_info(self):
         info = load(NETWORK).node_info("41201")
         self.assertEqual((info.role, info.label, info.operator), ("", "", ""))
@@ -220,6 +250,12 @@ class BootstrapTests(BootstrapCase):
         self.assertEqual((valley["role"], valley["label"], valley["operator"]), ("repeater", "Valley", "VRA"))
         self.assertEqual((valley["exclusive"], valley["control"]), (True, "hub"))
 
+    async def test_repeaters_frequencies_come_as_written_and_empty_when_unset(self):
+        data = await self.boot()
+        frequencies = {node["id"]: node["frequency"] for node in data["nodes"]}
+        self.assertEqual(frequencies, {"1993": "", "1994": "", "1995": "", "1997": "",
+                                       "1990": "147.300", "1991": "448.500", "1992": "", "1996": "146.940"})
+
 
 class BootstrapWithoutRolesTests(BootstrapCase):
     """No roles: the stock demo's nodes, and numeric order, exactly as before."""
@@ -237,6 +273,7 @@ class BootstrapWithoutRolesTests(BootstrapCase):
         demo_node = next(node for node in data["nodes"] if node["id"] == "1998")
         self.assertEqual(demo_node["label"], "Demo repeater")
         self.assertEqual(demo_node["role"], "")
+        self.assertEqual([node["frequency"] for node in data["nodes"]], ["", "", ""])
 
 
 class ScheduleNodeOrderTests(AioHTTPTestCase):
