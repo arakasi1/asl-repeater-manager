@@ -23,7 +23,9 @@ sm-elite (0.2.24+fork15) unstable; urgency=medium
     Last heard for part of a day, such as the hours before the dashboard
     began recording. Anything already stored is skipped, and daily key-up
     totals are left alone. Run --recount on those days afterwards.
-  * Sites without node roles see no change.
+  * Sites without node roles see no change, except two that need
+    connection history (off by default): app users' ISPs on Last heard,
+    and no ISP for addresses that aren't globally routable.
 
  -- Cody Anderson <cody@arakasi.net>  Sat, 12 Dec 2026 16:48:26 -0700
 
