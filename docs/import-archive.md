@@ -30,7 +30,7 @@ sudo systemctl start sm-elite
 - **Only the days before the dashboard's own records:** for each node and each store, the import fills only days before the first day that store holds for the node, and never today (the service recounts today's totals from Last heard when it starts). The first day is the first day with key-ups, kerchunks or talk time for the totals (an earlier session count doesn't move it: a link that was up for days when the service started counts its session on the day it connected), the day the first session connected for connection history, and the first key-up for Last heard. A node a store has nothing for gets every day before today. Running the import again changes nothing.
 - **Only what the service would keep:** sessions and key-ups older than `[sessions] keep_days` and `[history] keep_days` are left out, since the service would remove them as soon as it starts. The report counts them.
 - **Only the dashboard's nodes:** logs of nodes the dashboard doesn't watch are left out, and the report lists them.
-- **Not imported:** air time, and a hub's transmissions and QSOs. Once the import has filled Last heard, [`--recount`](#recounting-past-days-qsos-and-nets) counts those from it. Other events app_rpt logs (DTMF, TELEMETRY and the rest) are skipped, and the report counts them by name. Lines that can't be read are skipped and counted.
+- **Not imported:** air time (a separate [`--tx`](#transmitter-time-from-the-logs) run fills it), and a hub's transmissions and QSOs. Once the import has filled Last heard, [`--recount`](#recounting-past-days-qsos-and-nets) counts those from it. Other events app_rpt logs (DTMF, TELEMETRY and the rest) are skipped, and the report counts them by name. Lines that can't be read are skipped and counted.
 
 A live session's start is the time of the poll that first saw the link, less the link's own timer, so a link that was already up when the dashboard started (a hub's permanent link to a repeater, say) dates that node's first session back to when the link came up. Connection history on that node is then filled only up to that day.
 
@@ -83,6 +83,49 @@ sudo systemctl start sm-elite
 - **Dry run and the service:** as with the import, `--dry-run` prints the report and writes nothing, and may run while the service is up; a real run refuses while the service holds the stores. Both read the stores as they are, so a store left by an older version, whose layout the service hasn't brought up to date yet, is refused (exit 1): start the service once first.
 - **Without node roles** there are no hubs, so there are no QSOs or hub figures to recount: it says so and changes nothing.
 
+## Splitting a node that served as repeater and hub
+
+A repeater can stand in as the hub for a while, until the hub's own machine is built. Its days then hold the hub's traffic too: imported under the repeater's number, or recorded live as the repeater, everything the hub heard counts on the repeater. `--split H=R,FROM..TO` (hub first) shares those days out the way the dashboard records a repeater sitting on its hub. Like the rename, it runs on its own, with no log folder:
+
+```bash
+sudo systemctl stop sm-elite
+cd /usr/share/sm-elite
+sudo -u smelite python3 -m smelite import-archive --split 1993=1991,2026-12-02..2026-12-06 --config /etc/sm-elite/smelite.ini --dry-run
+sudo -u smelite python3 -m smelite import-archive --split 1993=1991,2026-12-02..2026-12-06 --config /etc/sm-elite/smelite.ini
+sudo -u smelite python3 -m smelite import-archive --recount 2026-12-02..2026-12-06 --config /etc/sm-elite/smelite.ini
+sudo systemctl start sm-elite
+```
+
+- **Which nodes:** the hub must have `role = hub` in `nodes.ini` and the repeater `role = repeater`; otherwise it refuses (exit 1), so a site without roles, or the two numbers the wrong way round, changes nothing.
+- **Which days:** the days are required, with the same syntax as `--map`; either end may be left open (`2026-12-02..`), and then the days run to the repeater's last (or from its first) record. A day starts at midnight in `[history] timezone`. A key-up counts on the day it started, a session on the day it connected.
+- **Last heard:** the repeater's own receiver stays on it, with a copy on the hub as a key-up from the repeater. Its other key-ups move to the hub, each leaving a key-up from the hub on the repeater, with the same times. Key-ups from the repeater heard on other nodes become key-ups from the hub.
+- **Connection history:** sessions on the repeater move to the hub, and sessions on other nodes with the repeater at the far end take the hub instead. A session between the repeater and the hub themselves stays where it is.
+- **Classes:** moved key-ups and sessions keep the class they were stored with, so a Member stays a Member (a split reads no allowlists). The rows that now have the repeater or the hub at the far end are Club, or Partner for a node with an operator tag.
+- **Daily totals:** the session counts by class follow the sessions, day by day: taken off the repeater (never below nothing) and added to the hub. The hub's count goes up by one for each session that moves, even where the repeater's stored count was already nothing. The repeater's key-ups, kerchunks, talk and air time stay as stored, since they were its own receiver's and transmitter's.
+- **Afterwards:** the hub has no hub figures, QSOs or nets for those days yet. The report ends with the `--recount` to run, which counts them from the new Last heard rows, along with the QSOs the repeater took part in. Today is left to the service, which recounts it when it starts.
+- **When the hub already has records on those days** (key-ups, sessions or daily totals), it refuses unless you add `--merge`. With `--merge`, the repeater's share joins the hub's records and the session counts are added to the hub's. A key-up the hub already holds is matched only by its exact start and end (a copy of the repeater's own key-up is left out when the hub has one from the repeater with the same times), so key-ups the hub recorded live on the same days aren't matched against the repeater's, and a transmission both recorded shows twice on the hub. Split only the days the hub didn't record itself.
+- **The report:** for each day, what moves and what is added, then the total. It names the days with nothing on the repeater (skipped) and the days already split: those with nothing left to move but with the repeater's records, or what a split leaves on the hub. A day the hub recorded itself, with nothing of the repeater's, is named already split too.
+- **Dry run and the service:** as with the rename, `--dry-run` prints the report and writes nothing, and may run while the service is up; a real run refuses while the service holds the stores, and changes every store at once.
+- **Safe to repeat:** a split leaves only the repeater's own key-ups and those from the hub on it, so running it again finds nothing to do and changes nothing.
+
+## Transmitter time from the logs
+
+The import leaves air time out, so a day it filled shows no transmitter time ("On air" on a repeater tile, air time on the Stats page). `--tx` fills it from the same logs, as a run of its own: it reads only the transmitter's events and writes nothing else.
+
+```bash
+sudo systemctl stop sm-elite
+cd /usr/share/sm-elite
+sudo -u smelite python3 -m smelite import-archive /var/spool/asterisk/monitor --tx --config /etc/sm-elite/smelite.ini --dry-run
+sudo -u smelite python3 -m smelite import-archive /var/spool/asterisk/monitor --tx --config /etc/sm-elite/smelite.ini
+sudo systemctl start sm-elite
+```
+
+- **What it counts:** each `TXKEY,MAIN` to `TXUNKEY,MAIN`, the node's own transmitter keyed for any reason (local repeat, link audio, IDs, telemetry), added up into its air time for the day the key started. A key going on past midnight counts whole on that day. `TXKEY` toward a link (`TXKEY,<far end>`) isn't the node's transmitter and is skipped. The logs give whole seconds, so each key is off by up to a second.
+- **Which days:** only a day and node with no air time stored. A figure the service counted is never changed, even for a day it only partly counted, and neither is today, which the service counts. `--tx FROM..TO` narrows it, with the same days as `--map` (either end may be left open). The days are in `[history] timezone`.
+- **The rest is as for the import:** `--map` and `--timezone` apply (a key's number is mapped on the day it started), nodes the dashboard doesn't watch are left out, and keys still open at a `STARTUP` or where the logs end aren't counted. The folder may go before or after `--tx`.
+- **The report:** each node's air time to add, a line per day with its time and how many keys it took, then the days left alone (air time already stored, today, or outside the days given), the nodes left out and the keys not counted.
+- **Dry run and repeats:** `--dry-run` prints the report and writes nothing, and may run while the service is up; a real run refuses while the service holds the stores. Both read the stored air time as it is, so a totals store left by an older version is refused (exit 1): start the service once first. Running it again adds nothing, since the days it filled now hold air time.
+
 ## How exact it is
 
 - **Whole seconds:** app_rpt logs times to the second, so an imported key-up's length is off by up to a second. A key-up of 1.4 s may be logged as 1 s or 2 s, so the kerchunk count near `kerchunk_seconds` is rougher than the live count.
@@ -105,13 +148,15 @@ The import gives each imported link the class the live dashboard would have, as 
 
 | Option | Meaning |
 | --- | --- |
-| `<folder>` | app_rpt's `archivedir`, or a copy of it: one subfolder per node (left out with `--rename` and `--recount`) |
+| `<folder>` | app_rpt's `archivedir`, or a copy of it: one subfolder per node (left out with `--rename`, `--recount` and `--split`) |
 | `--config PATH` | the dashboard's `smelite.ini` (as for the service: `SMELITE_CONFIG`, then `config/smelite.ini`, then `/etc/sm-elite/smelite.ini`) |
 | `--map OLD=NEW[,FROM..TO]` | count a node number's logs under a new number, for the days given; repeatable |
 | `--timezone ZONE` | the zone the logs' times are in (default: `[history] timezone`, else the system's) |
 | `--dry-run` | print what would be imported (or renamed, or recounted) and write nothing |
 | `--rename OLD=NEW` | move a renumbered node's history in the stores to its new number; on its own, without a folder or `--map` |
-| `--merge` | with `--rename`: add the history to the new number's own records when it has some |
+| `--merge` | with `--rename` or `--split`: add the history to the new number's (or the hub's) own records when it has some |
 | `--recount [FROM..TO]` | recount past days' hub figures, QSOs and nets from Last heard: every day it holds up to yesterday, or the days given; on its own, without a folder, `--map`, `--rename` or `--merge` |
+| `--split H=R,FROM..TO` | share out the stored days a node served as repeater R and hub H at once: R keeps its own receiver, H takes the rest; on its own, without a folder or `--map` |
+| `--tx [FROM..TO]` | with a folder: fill each node's transmitter time from the logs, for days that have none (every day, or the days given); nothing else is imported |
 
-The exit code is 0 when done, 1 when refused (stores in use, wrong user, or a rename onto a number with records and no `--merge`), and 2 for bad options or a missing folder or config.
+The exit code is 0 when done, 1 when refused (stores in use, wrong user, a rename onto a number with records and no `--merge`, or a split whose roles don't fit or whose hub has records and no `--merge`), and 2 for bad options or a missing folder or config.

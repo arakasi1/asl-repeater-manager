@@ -24,7 +24,10 @@ The pieces, each meant to be reused by later payloads:
 
 ``--rename OLD=NEW`` runs on its own, without logs: it moves a renumbered node's
 history in the stores (``plan_rename``) to its new number. So does ``--recount``
-(``recount.py``): past days' hub figures, QSOs and nets, counted again from Last heard.
+(``recount.py``): past days' hub figures, QSOs and nets, counted again from Last heard,
+and ``--split H=R,FROM..TO`` (``split.py``): a node that served as repeater R and hub H
+at once, its stored days shared out between the two. ``--tx`` (``txtime.py``) reads the
+logs for one job only: each node's transmitter time, for days that have none.
 """
 
 from __future__ import annotations
@@ -240,6 +243,24 @@ def parse_days(text: str) -> tuple[str, str]:
     return first, last
 
 
+@dataclass(frozen=True)
+class SplitRange:
+    """``--split H=R,FROM..TO``: the days repeater ``repeater`` also served as hub ``hub`` (blank end: open)."""
+
+    hub: str
+    repeater: str
+    first: str
+    last: str
+
+
+def parse_split(text: str) -> SplitRange:
+    """``H=R,FROM..TO``, hub first. The days are required: a split of every day would empty the repeater."""
+    if "," not in text:
+        raise argparse.ArgumentTypeError(f"{text!r}: expected H=R,FROM..TO (a split needs its days)")
+    rule = parse_renumber(text)
+    return SplitRange(hub=rule.old, repeater=rule.new, first=rule.first, last=rule.last)
+
+
 class NumberMap:
     """Old node numbers to new ones by day. Rules don't chain: each number is mapped once."""
 
@@ -356,7 +377,8 @@ def plural(count: int, word: str) -> str:
     return f"{count} {word}" if count == 1 else f"{count} {word}s"
 
 
-def _seconds(value: float) -> str:
+def duration(value: float) -> str:
+    """Seconds as ``H:MM:SS``."""
     whole = int(round(value))
     return f"{whole // 3600}:{whole // 60 % 60:02d}:{whole % 60:02d}"
 
@@ -385,7 +407,7 @@ class TotalsPlan:
                 found.append(
                     f"  {node}: {days[0]} to {days[-1]} ({plural(len(days), 'day')}):"
                     f" {plural(int(total['keyups']), 'key-up')} ({plural(int(total['kerchunks']), 'kerchunk')}),"
-                    f" {_seconds(total['talk_seconds'])} talk"
+                    f" {duration(total['talk_seconds'])} talk"
                 )
             if self.held.get(node):
                 since = f" ({self.first[node]})" if node in self.first else ""
@@ -632,7 +654,8 @@ async def _read_allowlists(settings: Settings, nodes: Sequence[str]) -> tuple[se
     return members, unread
 
 
-def _span_days(days: Iterable[str]) -> str:
+def span_days(days: Iterable[str]) -> str:
+    """The first and last of ``days`` and how many there are: ``2026-12-01 to 2026-12-05 (3 days)``."""
     days = sorted(set(days))
     return f"{days[0]} to {days[-1]} ({plural(len(days), 'day')})"
 
@@ -645,7 +668,8 @@ def _held_lines(held: Mapping[str, int], first: Mapping[str, str], what: str) ->
     return found
 
 
-def _unwatched_lines(unwatched: Counter, what: str) -> list[str]:
+def unwatched_lines(unwatched: Counter[str], what: str) -> list[str]:
+    """The report's line naming the nodes left out as not on this dashboard, with how many ``what`` each had."""
     if not unwatched:
         return []
     names = ", ".join(f"{node} ({plural(count, what)})" for node, count in sorted(unwatched.items()))
@@ -679,11 +703,11 @@ class SessionsPlan:
             classes = Counter(row["class"] for row in mine)
             by_class = ", ".join(f"{classes[name]} {name}" for name in CLASSES if classes[name])
             days = (day_of(row["connected"], self.tz) for row in mine)
-            found.append(f"  {node}: {_span_days(days)}: {plural(len(mine), 'session')} ({by_class})")
+            found.append(f"  {node}: {span_days(days)}: {plural(len(mine), 'session')} ({by_class})")
         found += _held_lines(self.held, self.first, "session")
         if not nodes and not self.held:
             found.append("  Nothing to add.")
-        found += _unwatched_lines(self.unwatched, "session")
+        found += unwatched_lines(self.unwatched, "session")
         if self.old:
             found.append(f"  {plural(self.old, 'session')} older than [sessions] keep_days"
                          f" ({self.settings.sessions_days}), which the service would remove at once, left out.")
@@ -780,12 +804,12 @@ class HeardPlan:
             parts = [f"{local} from its own receiver" if local else "",
                      f"{len(mine) - local} from links" if len(mine) > local else ""]
             days = (day_of(keyup.started, self.tz) for keyup in mine)
-            found.append(f"  {node}: {_span_days(days)}: {plural(len(mine), 'key-up')}"
+            found.append(f"  {node}: {span_days(days)}: {plural(len(mine), 'key-up')}"
                          f" ({', '.join(part for part in parts if part)})")
         found += _held_lines(self.held, self.first, "key-up")
         if not nodes and not self.held:
             found.append("  Nothing to add.")
-        found += _unwatched_lines(self.unwatched, "key-up")
+        found += unwatched_lines(self.unwatched, "key-up")
         if self.old:
             found.append(f"  {plural(self.old, 'key-up')} older than [history] keep_days"
                          f" ({self.settings.history_days}), which the service would remove at once, left out.")
@@ -876,27 +900,60 @@ def build_parser() -> argparse.ArgumentParser:
         help="move a renumbered node's history in the stores to its new number (on its own, without a folder)",
     )
     parser.add_argument("--merge", action="store_true",
-                        help="with --rename: add the history to the new number's own records, when it has some")
+                        help="with --rename or --split: add the history to the new number's (or hub's) own records,"
+                             " when it has some")
     parser.add_argument(
         "--recount", nargs="?", const=("", ""), type=parse_days, metavar="FROM..TO",
         help="recount past days' QSOs, nets and hub figures from Last heard, every day it holds up to yesterday"
              " or the days given (on its own, without a folder)",
     )
+    parser.add_argument(
+        "--split", type=parse_split, metavar="H=R,FROM..TO",
+        help="share out the stored days a node served as repeater R and hub H at once: R keeps its own receiver,"
+             " H takes the rest (on its own, without a folder)",
+    )
+    parser.add_argument(
+        "--tx", nargs="?", const="", metavar="FROM..TO",
+        help="with a folder: fill each node's transmitter time from the logs, for days that have none"
+             " (every day, or the days given); only this, nothing else is imported",
+    )
     return parser
+
+
+def _tx_days_or_folder(args: argparse.Namespace, parser: argparse.ArgumentParser) -> tuple[str, str]:
+    """``--tx``'s days (blank: every day). With no folder given, ``--tx DIR`` takes DIR as the folder instead."""
+    if not args.tx:
+        return "", ""
+    try:
+        return parse_days(args.tx)
+    except argparse.ArgumentTypeError as exc:
+        if args.archive is None:
+            args.archive = Path(args.tx)
+            return "", ""
+        parser.error(f"--tx: {exc}")
 
 
 def main(argv: Sequence[str], find_config: Callable[[str | None], Path]) -> int:
     """Run ``import-archive``; the exit code (0 done, 1 refused, 2 bad arguments)."""
     parser = build_parser()
     args = parser.parse_args(argv)
+    tx_days = _tx_days_or_folder(args, parser)
+    jobs = [flag for flag, given in (("--rename", args.rename is not None), ("--recount", args.recount is not None),
+                                     ("--split", args.split is not None), ("--tx", args.tx is not None)) if given]
     if args.recount is not None and (args.archive is not None or args.renumber or args.rename is not None or args.merge):
         parser.error("--recount runs on its own, without a folder, --map, --rename or --merge")
+    if len(jobs) > 1:
+        parser.error(f"one job per run: {' and '.join(jobs)} can't go together")
     if args.rename is not None and (args.archive is not None or args.renumber):
         parser.error("--rename runs on its own, without a folder or --map")
-    if args.rename is None and args.merge:
-        parser.error("--merge goes with --rename")
-    if args.rename is None and args.recount is None and args.archive is None:
-        parser.error("give app_rpt's archivedir folder, --rename OLD=NEW or --recount")
+    if args.split is not None and (args.archive is not None or args.renumber):
+        parser.error("--split runs on its own, without a folder or --map")
+    if args.rename is None and args.split is None and args.merge:
+        parser.error("--merge goes with --rename or --split")
+    if args.tx is not None and args.archive is None:
+        parser.error("--tx reads the logs: give app_rpt's archivedir folder")
+    if not jobs and args.archive is None:
+        parser.error("give app_rpt's archivedir folder, --rename OLD=NEW, --recount or --split H=R,FROM..TO")
     path = find_config(args.config)
     if not path.is_file():
         print(f"config not found: {path}", file=sys.stderr)
@@ -951,8 +1008,16 @@ def main(argv: Sequence[str], find_config: Callable[[str | None], Path]) -> int:
             except (sqlite3.Error, ValueError) as exc:  # ValueError: a symlinked store, or one from an older version
                 print(f"could not recount from the stores: {exc}", file=sys.stderr)
                 return 1
+        if args.split is not None:
+            # split.py builds on this module's helpers, as recount.py does.
+            from .split import plan_split, run_split
+            try:
+                return run_split(plan_split(settings, days_zone, args.split, args.merge, time.time()), args.dry_run)
+            except (sqlite3.Error, ValueError) as exc:
+                print(f"could not split in the stores: {exc}", file=sys.stderr)
+                return 1
         context = Context(settings, days_zone, numbers, day_of(time.time(), days_zone))
-        if settings.sessions_enabled:
+        if settings.sessions_enabled and args.tx is None:
             # The live dashboard reads them only with connection history on, and so does the import.
             nodes = member_nodes(settings)
             members, unread = read_allowlists(settings, nodes) if nodes else (set(), [])
@@ -962,7 +1027,15 @@ def main(argv: Sequence[str], find_config: Callable[[str | None], Path]) -> int:
         except OSError as exc:
             print(f"could not read the logs: {exc}", file=sys.stderr)
             return 1
-        plans = [payload(context, events) for payload in PAYLOADS]
+        if args.tx is not None:
+            from .txtime import plan_tx
+            try:
+                plans: list[Plan] = [plan_tx(context, events, *tx_days)]
+            except (sqlite3.Error, ValueError) as exc:  # ValueError: a symlinked store, or one from an older version
+                print(f"could not read the stored transmitter time: {exc}", file=sys.stderr)
+                return 1
+        else:
+            plans = [payload(context, events) for payload in PAYLOADS]
         print("\n".join(report.summary()))
         for plan in plans:
             print("\n".join(plan.lines()))
@@ -1090,7 +1163,8 @@ class Stores:
         found = self.db.execute(f"SELECT 1 FROM {schema}.sqlite_master WHERE type = 'table' AND name = ?", (table,))
         return f"{schema}.{table}" if found.fetchone() else None
 
-    def count(self, table: str, where: str, *params: str) -> int:
+    def count(self, table: str, where: str, *params: str | float) -> int:
+        """How many rows of ``table`` match ``where``, with ``params`` for its placeholders."""
         return self.db.execute(f"SELECT COUNT(*) FROM {table} WHERE {where}", params).fetchone()[0]
 
 

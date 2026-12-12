@@ -73,10 +73,10 @@ class RecountPlan:
         if not self.changes:
             report.append("  Nothing to change.")
         if self.empty:
-            report.append(f"  Skipped, no Last heard rows (left as stored): {_spans(self.empty)}.")
+            report.append(f"  Skipped, no Last heard rows (left as stored): {day_runs(self.empty)}.")
         if self.cut:
             report.append(f"  Skipped, may be cut short by [history] keep_days ({self.keep_days}) (left as stored):"
-                          f" {_spans(self.cut)}.")
+                          f" {day_runs(self.cut)}.")
         report.append(f"  {plural(self.recounted, 'day')} recounted, {plural(len(self.changes), 'day')} changed.")
         return report
 
@@ -106,7 +106,7 @@ def plan_recount(settings: Settings, tz: tzinfo | None, first: str, last: str, n
     if low > high:
         return plan
     plan.first, plan.last = low, high
-    days = _days(low, high)
+    days = days_between(low, high)
     # Pruning removes the rows older than keep_days, so a day starting before that may have lost its morning.
     horizon = now - settings.history_days * 86400
     plan.cut = [day for day in days if day_bounds(day, tz)[0] < horizon]
@@ -154,12 +154,13 @@ def run_recount(plan: RecountPlan, dry_run: bool) -> int:
     return 0
 
 
-def _days(first: str, last: str) -> list[str]:
+def days_between(first: str, last: str) -> list[str]:
+    """Every ISO day from ``first`` to ``last``, both included."""
     start, end = date.fromisoformat(first), date.fromisoformat(last)
     return [(start + timedelta(days=offset)).isoformat() for offset in range((end - start).days + 1)]
 
 
-def _spans(days: Sequence[str]) -> str:
+def day_runs(days: Sequence[str]) -> str:
     """Days as runs: ``2026-12-01 to 2026-12-03, 2026-12-05``."""
     runs: list[list[str]] = []
     for day in sorted(days):
