@@ -69,7 +69,7 @@ Terms for the fork's network view (issue #25). The DARC network is the first it 
 : Put a repeater or a partner hub into a hub (or onto an outside node), replacing its current hub link: connect the new one, confirm it, then drop the old one.
 
 **Talk time / Air time**
-: Talk time is how long a repeater's receiver was keyed by RF (on a hub, how long the transmissions it heard directly lasted). Air time (also TX time; the page says air time) is how long it transmitted for any reason, network audio and IDs included; on repeaters it is app_rpt's own `TxTimeToday`.
+: Talk time is how long a repeater's receiver was keyed by RF (on a hub, how long the transmissions it heard directly lasted). Air time (also TX time) is how long it transmitted for any reason, network audio and IDs included; on repeaters it is app_rpt's own `TxTimeToday`. Repeater tiles call them **Heard** and **On air**; the Stats page says talk time and air time.
 
 **Exclusive**
 : A repeater and partner hub setting (`exclusive = yes`, the default): the node sits in at most one hub, so Move replaces its link. With `no` it may sit in several hubs, and Move adds one.
