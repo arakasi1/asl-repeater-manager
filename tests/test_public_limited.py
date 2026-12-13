@@ -103,6 +103,7 @@ class LimitedAppTests(SiteApp, AioHTTPTestCase):
             "admin_tools", "dvswitch", "user", "nodes", "network", "sessions", "stats_page", "groups",
             "favorites", "commands", "site_theme", "disconnect_first_default",
             "network_map",  # the hub demo turns the map on
+            "site_tag_colors",  # and colours its site tag
         })
         self.assertEqual(reply["needs_setup"], True)
         self.assertEqual(reply["setup_code_file"], str(Path(self.tmp.name) / "setup-code"))
@@ -727,6 +728,17 @@ class NoRolesSiteTests(SiteApp, AioHTTPTestCase):
         self.assertEqual([set(node) & {"operator"} for node in limited["nodes"]], [set(), set()])
         self.assertNotIn("host", (await self.ask("/api/health", "limited"))[1])
 
+    async def test_a_custom_site_theme_is_served_with_the_colors_it_was_saved_with(self):
+        # Fork feature (link class colors, arakasi1/sm-elite#101): the class colors are filled in the browser, so a
+        # custom theme saved before them is served with exactly the keys it has always had.
+        saved = {"bg": "#101418", "bg-raise": "#1a1f24", "line": "#2c333a", "text": "#e6e9ec", "muted": "#9aa3ab",
+                 "accent": "#7fb4e0", "accent-ink": "#0b0e11", "local": "#f9b13e", "network": "#6dbbe8",
+                 "telemetry": "#b8a8d8", "playback": "#b8a8d8", "idle": "#747b83", "linked": "#74c692",
+                 "keyed": "#f9b13e", "danger": "#f26a64", "heat": "#e488be", "warn": "#e3cc4a"}
+        self.auth.set_setting("theme", json.dumps({"id": "custom", "label": "Club", "colors": saved}))
+        _, read = await self.ask("/api/bootstrap", "read")
+        self.assertEqual(read["site_theme"], {"id": "custom", "label": "Club", "colors": saved})
+
 
 class LinkClassTests(SiteApp, AioHTTPTestCase):
     """Class tags (arakasi1/sm-elite#72) are how the network is used: limited sends them to everyone, operator tags
@@ -811,6 +823,31 @@ class SiteTagTests(SiteApp, AioHTTPTestCase):
         self.assertEqual(tags, {"1993": "HDC", "1994": "HDC", "1995": "HDC", "1990": "HDC", "1991": "HDC",
                                 "1992": "HDC", "1996": None, PARTNER_HUB: None})
         self.assertEqual([node["id"] for node in limited["nodes"] if "operator" in node], [])
+
+
+class SiteTagColorTests(SiteApp, AioHTTPTestCase):
+    """Site tag colours (arakasi1/sm-elite#101) go with the tags: limited sends the site tag's colour to everyone, and
+    no partner's, since operator tags stay trimmed and a colour would name the partner's tag."""
+
+    def settings(self):
+        settings = load_settings(HUB_DEMO)
+        settings.site_tag = "HDC"
+        settings.site_tag_colors = {"HDC": "#22aa66", "VRA": "#c0632b"}
+        return settings
+
+    async def test_not_logged_in_gets_only_the_site_tags_colour_with_limited(self):
+        _, limited = await self.ask("/api/bootstrap", "limited")
+        self.assertEqual(limited["site_tag_colors"], {"HDC": "#22aa66"})
+        self.assertNotIn("VRA", json.dumps(limited))
+        _, read = await self.ask("/api/bootstrap", "read")
+        self.assertEqual(read["site_tag_colors"], {"HDC": "#22aa66", "VRA": "#c0632b"})
+        _, logged_in = await self.ask("/api/bootstrap", "limited", self.log_in("viewer"))
+        self.assertEqual(logged_in["site_tag_colors"], {"HDC": "#22aa66", "VRA": "#c0632b"})
+
+    async def test_no_key_with_limited_when_only_a_partners_tag_has_a_colour(self):
+        self.engine.settings.site_tag_colors = {"VRA": "#c0632b"}
+        _, limited = await self.ask("/api/bootstrap", "limited")
+        self.assertNotIn("site_tag_colors", limited)
 
 
 class FrequencyTests(SiteApp, AioHTTPTestCase):

@@ -7,10 +7,14 @@ from typing import Any
 
 # Fork feature (light theme): "daylight" is the fork's sunlight theme; the rest are upstream's ids, with new colors in web/js/theme.js.
 BUILT_IN = ("dark", "light", "blue", "green", "seafoam", "neon-purple", "daylight")
+# Fork feature (link class colors): kept when a theme has them; theme.js fills them in the browser (STOCK_STATUS, or
+# LIGHT_STATUS on a light page) otherwise, so a theme saved before them is served with the keys it has always had.
+CLASS_KEYS = ("class-club", "class-member", "class-partner", "class-linked", "class-visitor")
 COLOR_KEYS = (
     "bg", "bg-raise", "line", "text", "muted", "accent", "accent-ink",
     "local", "network", "telemetry", "playback", "idle", "linked", "keyed", "danger", "heat",
     "warn",  # Fork feature (graphite palette)
+    *CLASS_KEYS,
 )
 # Fills keys that older custom themes omit after a new status color is added.
 # Fork feature (graphite palette): web/js/theme.js STOCK_STATUS has the same values.
@@ -52,6 +56,8 @@ def clean(value: Any) -> dict | None:
     cleaned: dict[str, str] = {}
     for key in COLOR_KEYS:
         raw = str(colors.get(key) or "")
+        if key in CLASS_KEYS and not HEX.fullmatch(raw):
+            continue  # Fork feature (link class colors)
         if not HEX.fullmatch(raw):
             raw = DEFAULT_COLORS.get(key, "")
             if key == "warn" and _luminance(cleaned["bg"]) > 0.4:

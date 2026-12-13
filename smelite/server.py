@@ -38,6 +38,7 @@ from . import sysinfo
 from . import limited_view  # Fork feature (public limited)
 from . import netmap  # Fork feature (network map)
 from . import link_isp  # Fork feature (link ISPs)
+from . import tag_colors  # Fork feature (site tag colours)
 from .isp_names import short_name as isp_short_name  # Fork feature (ISP short names)
 from .limit_key import limit_key  # Fork fix (per-network limits)
 from .sounds import MAX_UPLOAD_BYTES, SCOPES
@@ -487,6 +488,10 @@ async def bootstrap(request: web.Request) -> web.Response:
     today = engine.today_counters(time.time()) if limited_view.may_see_activity(request) else None
     if today is not None:
         reply["today"] = today
+    # Fork feature (site tag colours): the colours of the tags on the page's nodes, on hub networks; absent when none.
+    colors = tag_colors.carried(settings.site_tag_colors, nodes) if settings.has_roles() else {}
+    if colors:
+        reply["site_tag_colors"] = colors
     network_map = limited_view.network_map(request)  # Fork feature (network map): absent when off
     if network_map is not None:
         reply["network_map"] = network_map

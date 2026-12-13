@@ -37,8 +37,10 @@ BOOTSTRAP_KEYS = {
 
 
 def bootstrap_keys(settings):
-    """The startup data's keys: BOOTSTRAP_KEYS, and network_map where the network map is on (the hub demo's is)."""
-    return BOOTSTRAP_KEYS | ({"network_map"} if settings.network_map != "no" else set())
+    """The startup data's keys: BOOTSTRAP_KEYS, network_map where the network map is on, and site_tag_colors where a
+    hub network colours a tag (the hub demo does both)."""
+    return (BOOTSTRAP_KEYS | ({"network_map"} if settings.network_map != "no" else set())
+            | ({"site_tag_colors"} if settings.site_tag_colors and settings.has_roles() else set()))
 
 
 def callook(name, line2, kind="PERSON"):

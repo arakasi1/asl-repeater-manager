@@ -509,6 +509,7 @@ function labelled(id, rest = "") {
     const tag = document.createElement("span");
     tag.className = "op-tag";
     tag.textContent = operatorTag;
+    tintSiteTag(tag); // Fork feature (site tag colors): js/network.js
     // Fork feature (site tag): the site's own tag is its own tooltip; "run by" is for partners.
     tag.title = networkNode(id)?.operator
       ? `${networkNode(id)?.role === "hub" ? "Hub" : "Repeater"} run by ${operatorTag}`
@@ -1359,9 +1360,12 @@ function renderHeard() {
   const thead = document.createElement("thead");
   thead.append(head);
   const body = document.createElement("tbody");
+  const favorites = favoriteNodes(); // Fork feature (favorite rows): once for the table
   for (const entry of [...live, ...done].slice(0, heardLimit())) { // Fork feature (heard fit)
     const row = document.createElement("tr");
     if (entry.live) row.className = "keyed";
+    // Fork feature (favorite rows): js/network.js
+    if (network && favorites.has(String(entry.kind === "local" ? entry.node : entry.source))) row.classList.add("favorite");
     const when = document.createElement("td");
     when.textContent = entry.live ? "Now" : whenLabel(entry.started);
     when.title = entry.live ? "Keyed right now" : agoLabel(entry.started);
@@ -1474,6 +1478,7 @@ function heardOriginCells(entry) {
         const tag = document.createElement("span");
         tag.className = "op-tag";
         tag.textContent = operatorTag;
+        tintSiteTag(tag); // Fork feature (site tag colors): js/network.js
         from.append(" ", tag);
       }
       from.append(" ", rfInTag()); // Fork feature (app and RF in tags): js/network.js
@@ -1672,6 +1677,7 @@ async function loadFavorites(file) {
     state.favError = error.message;
   }
   renderFavorites();
+  paintFavoriteRows(); // Fork feature (favorite rows): js/network.js
 }
 
 function subscribe() {

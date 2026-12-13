@@ -51,6 +51,10 @@ no addresses, host vars or operator tags. So ``limited`` sends it to everyone
 who may watch the network; with ``none``, someone who isn't logged in gets
 neither (arakasi1/sm-elite#99).
 
+Site tag colours (``site_tag_colors`` in the startup data) go with the tags
+they colour: ``limited`` keeps the site tag's colour and drops a partner's,
+which would name the operator tag it trims (arakasi1/sm-elite#101).
+
 Upstream's handlers ask the questions here through small edits marked
 ``Fork feature (public limited)``. Everything is trimmed on the server: what
 the page doesn't show is still published if it is sent. The live connection's
@@ -67,6 +71,7 @@ from typing import Any
 
 from aiohttp import web
 
+from . import tag_colors
 from .limit_key import limit_key
 from .netmap import is_on as map_is_on
 
@@ -148,6 +153,11 @@ def trim_bootstrap(request: web.Request, reply: dict[str, Any]) -> dict[str, Any
     reply["favorites"] = []
     for node in reply["nodes"]:
         node.pop("operator", None)  # a node's site_tag stays: it names this site, not a partner
+    # Fork feature (site tag colours): only the colours of the tags still sent, so no partner's tag is named.
+    if "site_tag_colors" in reply:
+        colors = tag_colors.carried(reply.pop("site_tag_colors"), reply["nodes"])
+        if colors:
+            reply["site_tag_colors"] = colors
     return reply
 
 

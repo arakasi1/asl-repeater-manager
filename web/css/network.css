@@ -170,8 +170,6 @@
 .hub-meta { font-size: 0.8rem; }
 .hub-actions:empty { display: none; }
 .on-air { margin: 0.45rem 0; color: var(--muted); font-size: 0.88rem; }
-/* Fork feature (graphite palette): the talker's color, as on their row below; it was network blue. */
-.on-air.live :is(.app-tag, .rf-tag) { color: inherit; }
 .on-air.live {
   padding: 0.3rem 0.6rem;
   border-radius: 6px;
@@ -196,9 +194,29 @@
   color: var(--muted);
 }
 .hub-conns .conn-note { border-color: var(--keyed); color: var(--keyed); }
-/* Fork feature (link classes): a link's class, quiet except Linked, an outside node a hub is visiting. */
+/* Fork feature (link classes): a link's class. */
 .class-tag { padding: 0 0.35rem; border: 1px solid var(--line); border-radius: 4px; font-size: 0.8em; color: var(--muted); vertical-align: 0.1em; white-space: nowrap; }
-.class-tag.class-linked { border-color: var(--accent); color: var(--accent); }
+/* Fork feature (link class colors, arakasi1/sm-elite#101): tags in the key's colors. RF in is Local and app is Network,
+   and each link class has a quiet theme color of its own: the color as text, a faint fill and a half-strength border.
+   On a talking row and the on-air line the fill goes, so the tag reads on their tint (tests/test_themes.py). */
+.rf-tag { --tag: var(--local); }
+.app-tag { --tag: var(--network); }
+.class-tag.class-club { --tag: var(--class-club); }
+.class-tag.class-member { --tag: var(--class-member); }
+.class-tag.class-partner { --tag: var(--class-partner); }
+.class-tag.class-linked { --tag: var(--class-linked); }
+.class-tag.class-visitor { --tag: var(--class-visitor); }
+.hub-conns :is(.app-tag, .rf-tag), table.heard :is(.app-tag, .rf-tag), .on-air :is(.app-tag, .rf-tag), .class-tag {
+  color: var(--tag);
+  border-color: color-mix(in srgb, var(--tag) 50%, transparent);
+  background: color-mix(in srgb, var(--tag) 10%, transparent);
+}
+:is(tr.keyed td, .on-air.live) :is(.app-tag, .rf-tag, .class-tag) { color: var(--tag); background: transparent; }
+/* A site tag with a color (site_tag_colors) is filled with it, in the ink that reads on it (js/network.js). */
+.op-tag.tinted { background: var(--tag-fill); border-color: var(--tag-fill); color: var(--tag-ink); }
+/* Favorite rows (Favorites list nodes) in the Favorite activity color: a faint tint and the name; talking wins. */
+:is(.hub-conns, table.heard) tr.favorite:not(.keyed) td { background: color-mix(in srgb, var(--heat) 8%, transparent); }
+.hub-conns tr.favorite:not(.keyed) td.who, table.heard tr.favorite:not(.keyed) :is(span.node, strong) { color: var(--heat); }
 /* Fork feature (link ISPs): a link's ISP, quieter than its tags. */
 .isp-tag { color: var(--muted); font-size: 0.8em; white-space: nowrap; }
 /* Fork feature (callsign names): an app user's name and place, on a quieter line under the callsign. */

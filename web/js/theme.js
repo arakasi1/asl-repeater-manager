@@ -20,6 +20,13 @@ const THEME_COLORS = [
   { key: "danger", label: "Errors", group: "status" },
   // Fork feature (graphite palette): warnings had a fixed yellow in app.css that no theme could change.
   { key: "warn", label: "Warnings", group: "status" },
+  // Fork feature (link class colors): a link's class tag (Club, Member, Partner, Linked, Visitor) is tinted with its
+  // color, on sites with node roles; the Theme editor shows them only there.
+  { key: "class-club", label: "Club", group: "links" },
+  { key: "class-member", label: "Member", group: "links" },
+  { key: "class-partner", label: "Partner", group: "links" },
+  { key: "class-linked", label: "Linked", group: "links" },
+  { key: "class-visitor", label: "Visitor", group: "links" },
 ];
 
 // Fork feature (graphite palette): the stock status colors, which also fill keys older custom themes lack
@@ -28,9 +35,16 @@ const THEME_COLORS = [
 const STOCK_STATUS = {
   local: "#f9b13e", network: "#6dbbe8", telemetry: "#b8a8d8", playback: "#b8a8d8", linked: "#74c692",
   keyed: "#f9b13e", heat: "#e488be", idle: "#747b83", danger: "#f26a64", warn: "#e3cc4a",
+  // Fork feature (link class colors): low-chroma teal, indigo, copper, olive and stone, quieter than the status colors.
+  "class-club": "#5faaaa", "class-member": "#929dcf", "class-partner": "#c79376", "class-linked": "#9ba36c", "class-visitor": "#a89c92",
 };
 // A light custom theme saved before warnings had a color gets a dark one, as app.css gave light pages.
 const LIGHT_WARN = "#7a5600";
+// Fork feature (link class colors): a light custom theme without class colors gets dark ones too (Primer's display
+// scales, step 8), as the stock ones are for dark pages.
+const LIGHT_STATUS = {
+  warn: LIGHT_WARN, "class-club": "#0a4852", "class-member": "#2d2db4", "class-partner": "#5d3937", "class-linked": "#3b4927", "class-visitor": "#51412f",
+};
 
 // Fork feature (theme rework): every built-in theme meets WCAG AA where app.css uses its colors (tests/test_themes.py),
 // and each commits to one look. Dark is near-neutral graphite with a pale steel accent. Upstream's ids are kept so a
@@ -49,6 +63,7 @@ const BUILT_IN_THEMES = [
     colors: {
       bg: "#f6f8fa", "bg-raise": "#ffffff", line: "#d1d9e0", text: "#1f2328", muted: "#59636e", accent: "#0969da", "accent-ink": "#ffffff",
       local: "#8d3c11", network: "#00596b", telemetry: "#6223d7", playback: "#6223d7", linked: "#1a7f37", keyed: "#8d3c11", heat: "#b12f79", idle: "#818b98", danger: "#d1242f", warn: "#805900",
+      "class-club": "#0d5b63", "class-member": "#393cd5", "class-partner": "#744744", "class-linked": "#495a2b", "class-visitor": "#64513a",
     },
   },
   // Night console: deep navy, ice-blue buttons, the stock status hues lifted for the blue ground.
@@ -57,6 +72,7 @@ const BUILT_IN_THEMES = [
     colors: {
       bg: "#0a1424", "bg-raise": "#101e34", line: "#243a5c", text: "#e7eefa", muted: "#9fb3d1", accent: "#c6d9f5", "accent-ink": "#07111f",
       local: "#ffb54a", network: "#5cc9f5", telemetry: "#b9a8f5", playback: "#b9a8f5", linked: "#6fd49c", keyed: "#ffb54a", heat: "#f293d2", idle: "#6b7f9e", danger: "#ff7b73", warn: "#e6e26e",
+      "class-club": "#64afae", "class-member": "#95a0d2", "class-partner": "#cc977a", "class-linked": "#a0a771", "class-visitor": "#ada097",
     },
   },
   // Phosphor terminal: green-black glass, pale phosphor text, amber for on the air as on an amber screen.
@@ -65,6 +81,7 @@ const BUILT_IN_THEMES = [
     colors: {
       bg: "#060b08", "bg-raise": "#0b140e", line: "#24452f", text: "#c9f2d3", muted: "#83ad8f", accent: "#b7f0c6", "accent-ink": "#04110a",
       local: "#ffb52e", network: "#67d4ea", telemetry: "#b2a6e8", playback: "#b2a6e8", linked: "#45d97a", keyed: "#ffb52e", heat: "#f490cf", idle: "#587a62", danger: "#ff6f62", warn: "#e4e062",
+      "class-club": "#59a4a3", "class-member": "#8c97c9", "class-partner": "#c08d70", "class-linked": "#959d66", "class-visitor": "#a2968c",
     },
   },
   // Coastal light: sea-glass mist and white panels, deep sea-green buttons, ink-dark status colors.
@@ -73,6 +90,7 @@ const BUILT_IN_THEMES = [
     colors: {
       bg: "#eaf3ef", "bg-raise": "#fafdfb", line: "#bfd8ce", text: "#12302a", muted: "#456a60", accent: "#0f6b5c", "accent-ink": "#ffffff",
       local: "#8a3d06", network: "#08507a", telemetry: "#5e3c99", playback: "#5e3c99", linked: "#3b6f12", keyed: "#8a3d06", heat: "#a3306f", idle: "#7a958c", danger: "#b3261e", warn: "#6f5a00",
+      "class-club": "#006363", "class-member": "#4b548b", "class-partner": "#814927", "class-linked": "#555c18", "class-visitor": "#61564d",
     },
   },
   // Synthwave: violet-black, cyan buttons, sunset orange on the air, hot pink for favorites.
@@ -81,6 +99,7 @@ const BUILT_IN_THEMES = [
     colors: {
       bg: "#0c0614", "bg-raise": "#150c22", line: "#4d2c7a", text: "#f2e8ff", muted: "#bba6d8", accent: "#5ef0ff", "accent-ink": "#06121a",
       local: "#ffa04a", network: "#86a8ff", telemetry: "#cfa2ff", playback: "#cfa2ff", linked: "#5cf2aa", keyed: "#ffa04a", heat: "#ff6ad5", idle: "#6e5a8e", danger: "#ff6b85", warn: "#ffe45e",
+      "class-club": "#55a1a0", "class-member": "#8792c4", "class-partner": "#bd896d", "class-linked": "#929a63", "class-visitor": "#9f9389",
     },
   },
   // Fork feature (light theme): for a phone in direct sun. Black on white, firm borders, secondary text and every
@@ -90,6 +109,7 @@ const BUILT_IN_THEMES = [
     colors: {
       bg: "#e9e9e6", "bg-raise": "#ffffff", line: "#8a8a85", text: "#000000", muted: "#383b3f", accent: "#000000", "accent-ink": "#ffffff",
       local: "#0036a3", network: "#0036a3", telemetry: "#4a2a8c", playback: "#4a2a8c", linked: "#0b5527", keyed: "#0036a3", heat: "#86125e", idle: "#6b6e72", danger: "#8f000d", warn: "#5a4300",
+      "class-club": "#003d40", "class-member": "#282d74", "class-partner": "#651c00", "class-linked": "#343900", "class-visitor": "#3f342c",
     },
   },
 ];
@@ -115,7 +135,7 @@ function validColors(colors) {
     let value = String(colors[key] || "").toLowerCase();
     // Older custom themes may lack keys added later; fill from the stock status colors.
     if (!HEX_COLOR.test(value) && STOCK_STATUS[key]) {
-      value = key === "warn" && luminance(clean.bg) > 0.4 ? LIGHT_WARN : STOCK_STATUS[key];
+      value = (luminance(clean.bg) > 0.4 && LIGHT_STATUS[key]) || STOCK_STATUS[key]; // Fork feature (link class colors)
     }
     if (!HEX_COLOR.test(value)) return null;
     clean[key] = value;
@@ -421,6 +441,9 @@ function wireThemes() {
   rememberSiteTheme(state.boot?.site_theme || null);
   $("theme-colors-page").replaceChildren(...themeInputs("page"));
   $("theme-colors-status").replaceChildren(...themeInputs("status"));
+  // Fork feature (link class colors): every theme has them, but only a site with node roles shows class tags.
+  $("theme-colors-links").replaceChildren(...themeInputs("links"));
+  $("theme-links").hidden = !state.boot?.network;
   $("theme-btn").addEventListener("click", openThemes);
   // Fork feature (popup close): no Done button; js/popups.js closes the dialog.
   $("theme-dialog").addEventListener("close", () => {

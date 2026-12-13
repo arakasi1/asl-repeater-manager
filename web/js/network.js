@@ -355,10 +355,11 @@ function renderHubCard(snap) {
     : conns.length ? `${conns.length} connected` : "No connections";
   renderOnAir(card.querySelector(".on-air"), networkLive.view?.on_air?.[snap.node] || []);
   const seen = new Set();
+  const favorites = favoriteNodes(); // Fork feature (favorite rows): once for the card's rows
   for (const conn of conns) {
     const id = String(conn.node);
     seen.add(id);
-    renderHubRow(card, snap.node, conn);
+    renderHubRow(card, snap.node, conn, favorites);
   }
   for (const row of card.querySelectorAll("tbody tr")) {
     if (!seen.has(row.dataset.node)) row.remove();
@@ -430,7 +431,7 @@ function statsLinks(id) {
   return [" ", box];
 }
 
-function renderHubRow(card, hub, conn) {
+function renderHubRow(card, hub, conn, favorites = favoriteNodes()) {
   const id = String(conn.node);
   const kind = networkRole(id) || "outside";
   let row = card.querySelector(`tbody tr[data-node="${nodeAttr(id)}"]`);
@@ -499,6 +500,7 @@ function renderHubRow(card, hub, conn) {
     talked.removeAttribute("title");
   }
   row.classList.toggle("keyed", Boolean(conn.ptt));
+  row.classList.toggle("favorite", favorites.has(id)); // Fork feature (favorite rows)
   row.classList.toggle("connecting", String(conn.state || "").toUpperCase() === "CONNECTING");
   row.classList.toggle("selected", id === state.target);
 }
@@ -581,6 +583,33 @@ function tag(text, className) {
   span.className = className;
   span.textContent = text;
   return span;
+}
+
+// Fork feature (favorite rows, arakasi1/sm-elite#101): the nodes in the Favorites list, whose rows in the hub table
+// and Last heard take the Favorite activity color, on sites with node roles. Favorites come only to people logged in.
+function favoriteNodes() {
+  if (!state.boot?.network) return new Set();
+  return new Set(state.favorites.filter((item) => !item.header).map((item) => String(item.node || "")).filter(Boolean));
+}
+
+// When the Favorites list loads or changes: mark the hub rows again, and draw Last heard again.
+function paintFavoriteRows() {
+  if (!state.boot?.network) return;
+  const favorites = favoriteNodes();
+  for (const row of document.querySelectorAll(".hub-conns tr[data-node]")) {
+    row.classList.toggle("favorite", favorites.has(row.dataset.node));
+  }
+  renderHeard();
+}
+
+// Fork feature (site tag colors, arakasi1/sm-elite#101): a site tag with a color in site_tag_colors is filled with it,
+// in black or white ink, whichever reads better on it (at least 4.58:1 for any color), so it reads in any theme.
+function tintSiteTag(tag) {
+  const color = state.boot?.site_tag_colors?.[tag.textContent];
+  if (!color) return;
+  tag.classList.add("tinted");
+  tag.style.setProperty("--tag-fill", color);
+  tag.style.setProperty("--tag-ink", contrast("#000000", color) >= contrast("#ffffff", color) ? "#000000" : "#ffffff");
 }
 
 // A link's class as a small tag, or null for a link with none (a site without roles, a link still connecting).

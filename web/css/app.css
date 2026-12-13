@@ -19,6 +19,12 @@
   --danger-ink: #111111;
   --heat: #e488be;
   --warn: #e3cc4a;
+  /* Fork feature (link class colors): link class tags on sites with node roles. */
+  --class-club: #5faaaa;
+  --class-member: #929dcf;
+  --class-partner: #c79376;
+  --class-linked: #9ba36c;
+  --class-visitor: #a89c92;
   --shadow: 0 6px 18px rgba(0, 0, 0, 0.4); /* only for things that float: menus, toasts, sheets */
   --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Liberation Sans", sans-serif;
   /* Node numbers, frequencies, times and counts: the figures people read. */

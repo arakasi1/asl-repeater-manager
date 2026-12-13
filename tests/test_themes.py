@@ -1,3 +1,4 @@
+import json
 import re
 import tempfile
 import unittest
@@ -60,6 +61,8 @@ class CleanTests(unittest.TestCase):
 
 
 _COLOR = r'("[a-z-]+"|[a-z]+): "(#[0-9a-f]{6})"'
+# Fork feature (link class colors): the link class tags' colors.
+CLASSES = ("class-club", "class-member", "class-partner", "class-linked", "class-visitor")
 
 
 def _built_in_colors(theme_id: str) -> dict[str, str]:
@@ -112,7 +115,7 @@ class BuiltInThemeTests(unittest.TestCase):
             ]
             # Status colors are text on panels and on the page (the key), and on their own tint in the transmit
             # banner, the lamps and keyed rows (app.css: 16% of --keyed over the panel).
-            for key in ("local", "network", "telemetry", "playback", "linked", "keyed", "danger", "heat", "warn"):
+            for key in ("local", "network", "telemetry", "playback", "linked", "keyed", "danger", "heat", "warn", *CLASSES):
                 pairs.append((key, c[key], c["bg-raise"]))
                 pairs.append((f"{key} on page", c[key], c["bg"]))
             for key in ("local", "network", "telemetry", "playback", "keyed"):
@@ -124,6 +127,25 @@ class BuiltInThemeTests(unittest.TestCase):
             for name, fore, back in pairs:
                 self.assertGreaterEqual(_contrast(fore, back), 4.5, f"{theme_id}: {name}")
             self.assertGreaterEqual(_contrast(c["idle"], c["bg-raise"]), 3, f"{theme_id}: idle lamp")
+
+    def test_tags_and_favorite_rows_meet_aa(self):
+        # Fork feature (link class colors, arakasi1/sm-elite#101): network.css draws RF in (--local), app (--network) and
+        # each link class tag in its color over a 10% fill of it, on panels, the page and favorite rows (8% --heat
+        # over the panel); on talking rows (16% --keyed over the panel) and the on-air line (18% --keyed over the page)
+        # without the fill. A favorite row's name is --heat, beside the row's text and secondary text.
+        for theme_id in themes.BUILT_IN:
+            c = _built_in_colors(theme_id)
+            favorite = _tint(c["heat"], 8, c["bg-raise"])
+            for key in ("local", "network", *CLASSES):
+                grounds = {
+                    "panel": _tint(c[key], 10, c["bg-raise"]), "page": _tint(c[key], 10, c["bg"]),
+                    "favorite row": _tint(c[key], 10, favorite),
+                    "talking row": _tint(c["keyed"], 16, c["bg-raise"]), "on-air line": _tint(c["keyed"], 18, c["bg"]),
+                }
+                for ground, back in grounds.items():
+                    self.assertGreaterEqual(_contrast(c[key], back), 4.5, f"{theme_id}: {key} tag on {ground}")
+            for key in ("heat", "text", "muted"):
+                self.assertGreaterEqual(_contrast(c[key], favorite), 4.5, f"{theme_id}: {key} on a favorite row")
 
     def test_on_the_air_is_one_color(self):
         for theme_id in themes.BUILT_IN:
@@ -141,7 +163,7 @@ class BuiltInThemeTests(unittest.TestCase):
     def test_daylight_reads_in_sun(self):
         # Fork feature (theme rework): secondary text and every status color at AAA (7:1) on panels and the page.
         c = _built_in_colors("daylight")
-        for key in ("muted", "local", "network", "telemetry", "linked", "heat", "danger", "warn"):
+        for key in ("muted", "local", "network", "telemetry", "linked", "heat", "danger", "warn", *CLASSES):
             for ground in ("bg-raise", "bg"):
                 self.assertGreaterEqual(_contrast(c[key], c[ground]), 7, f"{key} on {ground}")
 
@@ -159,6 +181,24 @@ class BuiltInThemeTests(unittest.TestCase):
         self.assertEqual(themes.clean({"id": "custom", "colors": light})["colors"]["warn"], themes.LIGHT_WARN)
         self.assertEqual(themes.clean({"id": "custom", "colors": dark})["colors"]["warn"], themes.DEFAULT_COLORS["warn"])
         self.assertGreaterEqual(_contrast(themes.LIGHT_WARN, "#ffffff"), 4.5)
+
+    def test_a_custom_theme_saved_before_class_colors_gets_ones_for_its_ground(self):
+        # Fork feature (link class colors): an older custom theme lacks the class colors. The server leaves them out
+        # and theme.js fills them: a light one gets dark ones (LIGHT_STATUS), a dark one the stock ones
+        # (STOCK_STATUS), and either still meets AA on its panels.
+        source = THEME_JS.read_text(encoding="utf-8")
+
+        def js_colors(name):
+            body = re.search(rf"^const {name} = \{{(.*?)\}};", source, re.S | re.M).group(1)
+            return {key.strip('"'): value for key, value in re.findall(_COLOR, body)}
+
+        for base, filled in (("light", js_colors("LIGHT_STATUS")), ("dark", js_colors("STOCK_STATUS"))):
+            colors = {key: value for key, value in _built_in_colors(base).items() if key not in CLASSES}
+            cleaned = themes.clean({"id": "custom", "label": "Old", "colors": colors})["colors"]
+            self.assertFalse(set(CLASSES) & set(cleaned), base)
+            for key in CLASSES:
+                for ground in (_tint(filled[key], 10, cleaned["bg-raise"]), _tint(cleaned["keyed"], 16, cleaned["bg-raise"])):
+                    self.assertGreaterEqual(_contrast(filled[key], ground), 4.5, f"{base}: {key}")
 
 
 @web.middleware
@@ -212,6 +252,15 @@ class SiteThemeTests(AioHTTPTestCase):
         self.assertEqual((await self.post(self.ada, None)).status, 200)
         self.assertIsNone(self.engine.auth.get_setting("theme"))
         self.assertEqual([entry[2] for entry in self.recorded], ["Club", "stock dark"])
+
+    async def test_a_theme_without_class_colors_is_stored_and_answered_without_them(self):
+        # Fork feature (link class colors): theme.js fills them, so the server adds no keys to a theme saved without.
+        colors = {key: "#123abc" for key in (
+            "bg", "bg-raise", "line", "text", "muted", "accent", "accent-ink", "local", "network", "telemetry",
+            "playback", "idle", "linked", "keyed", "danger", "heat", "warn")}
+        response = await self.post(self.ada, {"id": "custom", "label": "Club", "colors": colors})
+        self.assertEqual((await response.json())["site_theme"]["colors"], colors)
+        self.assertEqual(json.loads(self.engine.auth.get_setting("theme"))["colors"], colors)
 
     async def test_site_theme_keeps_its_font(self):
         response = await self.post(self.ada, {"id": "custom", "label": "Club", "colors": COLORS, "font": "Open Sans"})

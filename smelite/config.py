@@ -21,6 +21,7 @@ from .callsigns import parse_setting as parse_callsign_lookup  # Fork feature (c
 from .tones import parse_setting as parse_tones  # Fork feature (directory tones)
 from .isp_names import parse_aliases as parse_isp_names  # Fork feature (ISP short names)
 from .netmap import parse_mode as parse_network_map  # Fork feature (network map)
+from . import tag_colors  # Fork feature (site tag colours)
 from .stats import STATS_MAX_GAP, STATS_MIN_GAP
 from .tone import parse_setting as parse_tone  # Fork feature (repeater tone)
 
@@ -115,6 +116,8 @@ class Settings:
     stylesheet: Path = Path("config/custom.css")
     # Fork feature (network map): no, local or asl (netmap.MODES); off by default.
     network_map: str = "no"
+    # Fork feature (site tag colours): {tag: "#rrggbb"} for site and operator tags; none by default.
+    site_tag_colors: dict[str, str] = field(default_factory=dict)
     nodes_file: Path = Path("config/nodes.ini")
     favorites_dir: Path = Path("config")
     commands_file: Path = Path("config/commands.ini")
@@ -404,6 +407,7 @@ def load_settings(path: Path) -> Settings:
     # Fork feature (site stylesheet).
     settings.stylesheet = resolve(site.get("stylesheet", "").strip() or "custom.css")
     settings.network_map = parse_network_map(site.get("network_map", ""))  # Fork feature (network map)
+    settings.site_tag_colors = tag_colors.parse(site.get("site_tag_colors", ""))  # Fork feature (site tag colours)
 
     nodes = parser["nodes"] if parser.has_section("nodes") else {}
     settings.nodes_file = resolve(nodes.get("file", "nodes.ini"))
