@@ -10,8 +10,11 @@ gets under ``public = limited`` is in test_public_limited.py.
 import csv
 import io
 import tempfile
+import time
 import unittest
+from datetime import datetime
 from pathlib import Path
+from unittest import mock
 
 from aiohttp import web
 from aiohttp.test_utils import AioHTTPTestCase
@@ -35,6 +38,13 @@ RIDGE, MESA = "1990", "1991"
 # Outside nodes: one on the hub's allowlist, one that isn't, a net the hub dials out to, and a member the hub dials.
 MEMBER_NODE, VISITOR_NODE, NET, MEMBER_DIALED = "1981", "1984", "1983", "1982"
 ALLOWLIST = f"/allowlist/{HUB}/{MEMBER_NODE} : on the list\n/allowlist/{HUB}/{MEMBER_DIALED} : on the list too\n"
+
+
+def near_noon():
+    """A time.time that runs forward from today's local noon, so a test's day never changes mid-test."""
+    real = time.time
+    shift = datetime.now().replace(hour=12, minute=0, second=0, microsecond=0).timestamp() - real()
+    return lambda: real() + shift
 
 
 def conn(node, direction, ptt=False, elapsed="00:10:00", state="ESTABLISHED"):
@@ -72,6 +82,15 @@ class ClassApp(AioHTTPTestCase):
 
     def settings(self):
         return load_settings(HUB_DEMO)
+
+    def setUp(self):
+        # The fixture's links connected 10 minutes before each poll, and the Stats page asks for today:
+        # run on a clock that reads near noon local time, so no test straddles midnight
+        # (arakasi1/sm-elite#106). It still runs forward, so ordering by time is unchanged.
+        clock = mock.patch("time.time", near_noon())
+        clock.start()
+        self.addCleanup(clock.stop)
+        super().setUp()
 
     async def get_application(self):
         self.tmp = tempfile.TemporaryDirectory()
