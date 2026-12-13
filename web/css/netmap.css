@@ -89,7 +89,8 @@ dialog.netmap-dialog[open] { display: flex; flex-direction: column; gap: 0.5rem;
 .netmap-info p { margin: 0.1rem 0; }
 .netmap-info .sub { color: var(--muted); font-family: var(--mono); }
 .netmap-role { font-size: 0.75rem; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 0.3rem; }
-.netmap-centre-btn { margin-top: 0.3rem; padding: 0.25rem 0.7rem; font-size: 0.85rem; }
+.netmap-centre-btn { padding: 0.25rem 0.7rem; font-size: 0.85rem; }
+.netmap-info .netmap-info-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.5rem; margin-top: 0.3rem; }
 
 .netmap-key { display: flex; flex-wrap: wrap; gap: 0.2rem 0.9rem; margin: 0; font-size: 0.78rem; }
 .netmap-key-item { display: inline-flex; align-items: center; gap: 0.3rem; }
@@ -99,6 +100,39 @@ dialog.netmap-dialog[open] { display: flex; flex-direction: column; gap: 0.5rem;
 .netmap-swatch .key-link { stroke: color-mix(in srgb, var(--muted) 60%, transparent); stroke-width: 1.5; }
 .netmap-swatch .key-connecting { stroke: var(--idle); stroke-width: 1.5; stroke-dasharray: 2 4; }
 .netmap-swatch .key-app { fill: var(--muted); }
+.netmap-swatch .key-far-link { stroke: color-mix(in srgb, var(--muted) 32%, transparent); stroke-width: 1; }
+.netmap-swatch .key-far { fill: var(--bg); stroke: color-mix(in srgb, var(--muted) 55%, transparent); stroke-width: 1; }
+.netmap-swatch .key-far-keyed {
+  fill: color-mix(in srgb, var(--keyed) 14%, var(--bg));
+  stroke: var(--keyed);
+  stroke-width: 1.5;
+  stroke-dasharray: 2 2;
+}
+
+/* Far rings (arakasi1/sm-elite#100), from AllStarLink's stats: the same marks, quieter, under the live layer.
+   Lines and rims fade; the numbers stay in the muted text colour so they still read. Keyed comes from a flag up to a
+   minute or more old, so it is a dotted amber rim with no glow, and no audio path is ever drawn to or from it. */
+.netmap-link.far { stroke: color-mix(in srgb, var(--muted) 32%, transparent); stroke-width: 1; }
+.netmap-link.far.mode-connecting { stroke: color-mix(in srgb, var(--idle) 60%, transparent); }
+.netmap-node.far .bubble { fill: var(--bg); stroke: color-mix(in srgb, var(--muted) 55%, transparent); stroke-width: 1; }
+.netmap-node.far .name { fill: var(--muted); font-size: 10px; font-weight: 400; }
+.netmap-node.delayed-keyed .bubble {
+  fill: color-mix(in srgb, var(--keyed) 14%, var(--bg));
+  stroke: var(--keyed);
+  stroke-width: 1.5;
+  stroke-dasharray: 2 2;
+}
+.netmap-node.delayed-keyed .name { fill: var(--text); }
+.netmap-far:empty { display: none; }
+
+/* "+N": a small pill outward from a node, for the links its stats list beyond the map. */
+.netmap-more-btn { cursor: pointer; outline: none; }
+.netmap-more-btn .hit { fill: transparent; }
+.netmap-more-btn .pill { fill: var(--bg-raise); stroke: var(--line); stroke-width: 1; }
+.netmap-more-btn .count { fill: var(--muted); font-size: 10px; font-family: var(--mono); pointer-events: none; }
+.netmap-more-btn:hover .pill { stroke: var(--accent); }
+.netmap-more-btn:hover .count { fill: var(--text); }
+.netmap-more-btn:focus-visible .pill { stroke: var(--accent); stroke-width: 2; stroke-dasharray: 4 3; }
 
 /* A phone: the map is a sheet from the bottom edge, nearly the whole screen. */
 @media (max-width: 640px) {

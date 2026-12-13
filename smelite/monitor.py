@@ -43,6 +43,7 @@ from .isp import IspLookup
 from .link_class import ClassRule, LinkClasses  # Fork feature (link classes)
 from . import callsigns  # Fork feature (callsign names)
 from . import tones  # Fork feature (directory tones)
+from . import netmap_far  # Fork feature (network map far rings)
 from .sessions import CLASS_METRICS, SessionStore, SessionTracker, parse_allowlist
 from .network import NetworkTracker, transmissions
 from .parser import build_snapshot, describe_node, node_status, parse_voter, tx_state
@@ -240,12 +241,13 @@ class Hub:
         """Fork feature (network map): stop sending this socket the map."""
         self.map_viewers.discard(ws)
 
-    async def publish_netmap(self, payload: dict) -> None:
-        """Fork feature (network map): the map to the sockets that have it open, on change only."""
+    async def publish_netmap(self, payload: dict) -> bool:
+        """Fork feature (network map): the map to the sockets that have it open, on change only; True when it changed."""
         if payload == self.netmap:
-            return
+            return False
         self.netmap = payload
         await self.publish({"type": "netmap", "data": payload}, skip=set(self.clients) - self.map_viewers)
+        return True
 
     async def publish_today(self, payload: dict) -> None:
         """Fork feature (daily totals): today's counters for every node, on change only."""
@@ -431,6 +433,8 @@ class Engine:
         self.rx_meter = RxMeter(self.hub.publish_rx_level, ask=self._demo_rx_stats if settings.demo else None)
         self.stats = StatsCache()
         self.stats_limit = StatsLimiter(gap=settings.stats_gap)
+        # Fork feature (network map far rings): off unless network_map = asl; shares the stats limiter.
+        self.far = netmap_far.for_engine(self)
         self.http: aiohttp.ClientSession | None = None
         self.favorite_file = "favorites.ini"
         self.stop = asyncio.Event()
@@ -505,6 +509,8 @@ class Engine:
         if self._recording():
             self.key_listener.start()
         await self.start_callsign_names()  # Fork feature (callsign names)
+        if self.far is not None:  # Fork feature (network map far rings)
+            await self.far.start()
 
     async def start_callsign_names(self) -> None:
         """Fork feature (callsign names): start the lookups, with the sources Last heard already lists."""
@@ -541,6 +547,8 @@ class Engine:
         await self.rx_meter.close()  # Fork feature (RX level meter)
         if self.callsigns is not None:  # Fork feature (callsign names)
             await self.callsigns.close()
+        if self.far is not None:  # Fork feature (network map far rings)
+            await self.far.close()
         await self.pool.close()
         # Fork feature (air time): stop NodeStat reads before the totals are saved.
         if self.air_time is not None:

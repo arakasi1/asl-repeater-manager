@@ -1,9 +1,8 @@
 """Fork feature (network map, arakasi1/sm-elite#99): the near layer of the bubble map.
 
 ``[site] network_map`` is ``no`` (the default), ``local`` or ``asl``. ``local``
-draws our own nodes and their direct links, live. ``asl`` will add far rings
-from AllStarLink's stats (arakasi1/sm-elite#100); until then it draws the same
-as ``local``.
+draws our own nodes and their direct links, live. ``asl`` adds far rings from
+AllStarLink's stats on top (``smelite/netmap_far.py``, arakasi1/sm-elite#100).
 
 The map is built from the snapshots the engine already publishes, so it
 carries only what a hub table shows: each link's node, description, class,
@@ -162,13 +161,17 @@ def _audio(ours: list[str], snapshots: dict[str, dict],
 
 def current(engine: Any) -> dict[str, Any]:
     """The map as it is now, from the snapshots the socket sends."""
-    return build(engine.settings, engine.hub.snapshots)
+    data = build(engine.settings, engine.hub.snapshots)
+    # Fork feature (network map far rings): with asl, the network beyond our links from AllStarLink's stats.
+    return engine.far.extend(data) if engine.far is not None else data
 
 
 async def publish(engine: Any) -> None:
     """After a poll, the map to the pages that have it open, on change only; nothing while no page has it open."""
     if is_on(engine.settings) and engine.hub.map_viewers:
-        await engine.hub.publish_netmap(current(engine))
+        changed = await engine.hub.publish_netmap(current(engine))
+        if changed and engine.far is not None:  # a new link may be due a crawl; an unchanged map has none
+            engine.far.wake()
 
 
 async def open_map(engine: Any, ws: Any, open_: bool) -> None:
@@ -176,6 +179,10 @@ async def open_map(engine: Any, ws: Any, open_: bool) -> None:
     if not is_on(engine.settings):
         return
     if open_:
+        if engine.far is not None and not engine.hub.map_viewers:
+            engine.far.forget()  # the first page since none had it open starts from two rings again
         await engine.hub.open_map(ws, current(engine))
+        if engine.far is not None:
+            engine.far.wake()
     else:
         engine.hub.close_map(ws)

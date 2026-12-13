@@ -8,6 +8,15 @@
 // arrowhead at the end that listens. With prefers-reduced-motion the path is
 // highlighted and nothing moves (css/netmap.css).
 //
+// Far rings (arakasi1/sm-elite#100), with network_map = asl: the server adds
+// nodes and links from AllStarLink's stats ("far": true), each node with when
+// its stats were read ("asof") and, where its stats list links beyond the map,
+// how many ("more"). They are drawn dimmer, under the live layer; a far node's
+// keyed flag is a dotted amber ring, never a glow or an audio path, since it's
+// a minute or more old. "+N" beside a node asks the server to draw that branch
+// (it only queues it within the shared budget). Past the server's node cap the
+// map says so and links to AllStarLink's own chart.
+//
 // The layout spreads out from one node: the header's button centres the hub
 // with the most links, a tile's or hub card's "Map" centres that node. The
 // centre's links go all the way round it; every other node's fan out beyond
@@ -17,18 +26,19 @@
 // link and moved in place, so a running animation isn't restarted.
 //
 // Loaded before app.js; uses its globals (state, $, networkNode, nodeLabel,
-// nodeName, labelled) and network.js's (outsideName, statsLinks, classTag, tag),
+// nodeName, labelled, whenLabel) and network.js's (outsideName, statsLinks, classTag, tag, STATS_BASE),
 // and verbs.js's menuItem, only when called. app.js calls wireNetmap, onNetmap
 // and netmapResume; network.js calls netmapMenu once per tile and hub card.
 
 const NETMAP_SVG = "http://www.w3.org/2000/svg";
 // Bubble radii in CSS pixels: the drawing is laid out at the stage's own size, so text never scales down.
-const NETMAP_RADIUS = { hub: 20, ours: 15, outside: 9, app: 5 };
+const NETMAP_RADIUS = { hub: 20, ours: 15, outside: 9, far: 7, app: 5 };
 const NETMAP_HIT = 14; // a 28 px target round the small bubbles (WCAG 2.5.8)
 const NETMAP_MARGIN = { x: 64, y: 46 };
 const NETMAP_MAX_SCALE = 170; // pixels per link at the most, so a small network doesn't sprawl
 const netmapState = {
   data: null, root: "", selected: "", dialog: null, frame: 0, nodes: new Map(), links: new Map(), audio: new Map(),
+  more: new Map(),
 };
 
 function wireNetmap() {
@@ -98,7 +108,7 @@ function netmapDialog() {
   const whole = netmapEl("button", "ghost netmap-whole", "Whole network");
   whole.type = "button";
   whole.addEventListener("click", () => netmapCentre(""));
-  scope.append(netmapEl("span", "netmap-centre"), whole);
+  scope.append(netmapEl("span", "netmap-centre"), whole, netmapEl("span", "netmap-far"));
   head.append(title, air, scope);
   const stage = netmapEl("div", "netmap-stage");
   const svg = netmapSvg("svg", { class: "netmap-svg", role: "group" });
@@ -112,7 +122,7 @@ function netmapDialog() {
     defs.append(marker);
   }
   svg.append(defs, netmapSvg("g", { class: "netmap-links" }), netmapSvg("g", { class: "netmap-audio" }),
-    netmapSvg("g", { class: "netmap-nodes" }));
+    netmapSvg("g", { class: "netmap-more" }), netmapSvg("g", { class: "netmap-nodes" }));
   const empty = netmapEl("p", "netmap-empty muted", "Waiting for the nodes' first polls…");
   stage.append(svg, empty);
   const info = netmapEl("section", "netmap-info");
@@ -141,6 +151,13 @@ function netmapKey() {
   item("Listens only", () => [netmapSvg("line", { x1: 2, y1: 7, x2: 24, y2: 7, class: "key-link", "marker-end": "url(#netmap-arrow)" })]);
   item("Connecting", () => [netmapSvg("line", { x1: 2, y1: 7, x2: 26, y2: 7, class: "key-connecting" })]);
   item("App user", () => [netmapSvg("circle", { cx: 14, cy: 7, r: 3.5, class: "key-app" })]);
+  if (state.boot?.network_map === "asl") {
+    item("Beyond our links (AllStarLink, delayed)", () => [
+      netmapSvg("line", { x1: 2, y1: 7, x2: 18, y2: 7, class: "key-far-link" }),
+      netmapSvg("circle", { cx: 22, cy: 7, r: 4, class: "key-far" }),
+    ]);
+    item("Keyed, delayed", () => [netmapSvg("circle", { cx: 14, cy: 7, r: 4.5, class: "key-far-keyed" })]);
+  }
   return key;
 }
 
@@ -185,6 +202,7 @@ function onNetmap(data) {
 
 function netmapKind(node) {
   if (node.app) return "app";
+  if (node.far) return "far";
   if (!node.ours) return "outside";
   return networkNode(node.id)?.role === "repeater" ? "ours" : "hub";
 }
@@ -392,7 +410,8 @@ function netmapDraw() {
   svg.setAttribute("aria-label", `Network map: ${data.nodes.length} nodes, ${data.links.length} links`);
   netmapDrawLinks(svg, data, place, byId);
   netmapDrawAudio(svg, data, place, byId);
-  netmapDrawNodes(svg, data, place, root, talkers, carrying);
+  const extras = netmapDrawMore(svg, data, place, byId);
+  netmapDrawNodes(svg, data, place, root, talkers, carrying, extras);
   netmapHead(dialog, data, root, talkers);
   netmapInfo(dialog, data, root, talkers);
 }
@@ -447,7 +466,7 @@ function netmapDrawLinks(svg, data, place, byId) {
     keep.add(key);
     netmapLine(group, netmapState.links, key, {
       ...ends,
-      class: `netmap-link mode-${link.mode}`,
+      class: `netmap-link mode-${link.mode}${link.far ? " far" : ""}`,
       "marker-end": listener ? "url(#netmap-arrow)" : null,
     });
   }
@@ -469,6 +488,76 @@ function netmapDrawAudio(svg, data, place, byId) {
     });
   }
   netmapPrune(netmapState.audio, keep);
+}
+
+// The "+N" beside a node whose stats list links beyond the map, outward from the node before it. Returns the
+// rectangles they take, for the labels to keep clear of.
+function netmapDrawMore(svg, data, place, byId) {
+  const group = svg.querySelector(".netmap-more");
+  const keep = new Set();
+  const taken = [];
+  for (const node of data.nodes) {
+    const at = place.get(node.id);
+    if (!node.more || !at) continue;
+    keep.add(node.id);
+    let button = netmapState.more.get(node.id);
+    if (!button) {
+      button = netmapSvg("g", { class: "netmap-more-btn", tabindex: "0", role: "button" });
+      button.append(netmapSvg("circle", { class: "hit", r: NETMAP_HIT }), netmapSvg("rect", { class: "pill" }),
+        netmapSvg("text", { class: "count", "text-anchor": "middle", y: 3.5 }), netmapSvg("title"));
+      button.addEventListener("click", () => netmapMore(node.id));
+      button.addEventListener("keydown", (event) => {
+        if (event.key !== "Enter" && event.key !== " ") return;
+        event.preventDefault();
+        netmapMore(node.id);
+      });
+      netmapState.more.set(node.id, button);
+      group.append(button);
+    }
+    const [hit, pill, count, title] = button.children;
+    const text = `+${node.more}`;
+    const wide = 8 + 6 * text.length;
+    const angle = at.ring ? at.angle : -Math.PI / 2;
+    const reach = netmapRadius(byId.get(node.id)) + 4 + wide / 2;
+    const x = at.x + Math.cos(angle) * reach;
+    const y = at.y + Math.sin(angle) * reach;
+    button.setAttribute("transform", `translate(${x.toFixed(1)} ${y.toFixed(1)})`);
+    hit.setAttribute("r", NETMAP_HIT);
+    for (const [name, value] of Object.entries({ x: -wide / 2, y: -8, width: wide, height: 16, rx: 8 })) {
+      pill.setAttribute(name, value);
+    }
+    count.textContent = text;
+    const label = data.capped
+      ? `${netmapLinks(node.more)} beyond ${node.id}; the map is full`
+      : `Show ${netmapLinks(node.more)} beyond ${node.id}`;
+    button.setAttribute("aria-label", label);
+    title.textContent = label;
+    taken.push(netmapRect(x - wide / 2, y - 8, x + wide / 2, y + 8));
+  }
+  netmapPrune(netmapState.more, keep);
+  return taken;
+}
+
+// A "+N": ask the server to draw that branch (it is fetched in turn, within the shared budget), and show the node.
+// On a full map the info under it links to AllStarLink's chart instead.
+function netmapMore(id) {
+  if (!netmapState.data?.capped && state.socket?.readyState === WebSocket.OPEN) {
+    state.socket.send(JSON.stringify({ action: "netmap-more", node: id }));
+  }
+  netmapSelect(id);
+}
+
+function netmapLinks(count) {
+  return `${count} more ${count === 1 ? "link" : "links"}`;
+}
+
+// AllStarLink's own bubble chart of a node's whole tree, for a map past its node cap.
+function netmapChartLink(id, text) {
+  const link = netmapEl("a", "stats-link", text);
+  link.href = `${STATS_BASE}${id}/networkMap`;
+  link.target = "_blank";
+  link.rel = "noopener";
+  return link;
 }
 
 function netmapNodeEl(group, id) {
@@ -516,7 +605,7 @@ function netmapShort(text) {
   return text.length > 18 ? `${text.slice(0, 17)}…` : text;
 }
 
-function netmapDrawNodes(svg, data, place, root, talkers, carrying) {
+function netmapDrawNodes(svg, data, place, root, talkers, carrying, extras = []) {
   const group = svg.querySelector(".netmap-nodes");
   const keep = new Set();
   const labels = [];
@@ -530,6 +619,9 @@ function netmapDrawNodes(svg, data, place, root, talkers, carrying) {
     const talking = talkers.has(node.id);
     const classes = ["netmap-node", `kind-${kind}`];
     if (node.ours && !node.online) classes.push("offline");
+    if (node.far) classes.push("far");
+    // Keyed by its stats (a minute or more old), as far as we know only that: the live layer's talker wins.
+    if (node.keyed && !talking) classes.push("delayed-keyed");
     if (talking) classes.push("talker");
     else if (carrying.has(node.id)) classes.push("carrying");
     if (node.id === root) classes.push("root");
@@ -546,19 +638,21 @@ function netmapDrawNodes(svg, data, place, root, talkers, carrying) {
     sub.textContent = node.ours && !node.online ? "offline" : second;
     labels.push({ at, radius, gap: radius + (kind === "app" ? 3 : 7), name, sub });
     const doing = talking ? (talkers.get(node.id) === "rf" ? "talking on its own receiver" : "talking")
-      : node.ours && !node.online ? "offline" : carrying.has(node.id) ? "carrying the audio" : "";
+      : node.ours && !node.online ? "offline" : carrying.has(node.id) ? "carrying the audio"
+        : node.keyed ? `keyed as of ${whenLabel(node.asof)}` : "";
     const label = [first, second, netmapRole(node), doing].filter(Boolean).join(", ");
     element.setAttribute("aria-label", label);
     title.textContent = label;
   }
   netmapPrune(netmapState.nodes, keep);
-  netmapPlaceLabels(labels, Number(svg.getAttribute("width")), Number(svg.getAttribute("height")));
+  netmapPlaceLabels(labels, Number(svg.getAttribute("width")), Number(svg.getAttribute("height")), extras);
 }
 
 // Each label goes beside, above or below its bubble: toward labelAt first, then wherever it clears the bubbles,
 // the labels placed before it (ours come first) and the stage's edges.
-function netmapPlaceLabels(labels, width, height) {
+function netmapPlaceLabels(labels, width, height, extras = []) {
   const taken = labels.map(({ at, radius }) => netmapRect(at.x - radius, at.y - radius, at.x + radius, at.y + radius));
+  taken.push(...extras); // the "+N" bubbles
   for (const { at, gap, name, sub } of labels) {
     const two = Boolean(sub.textContent);
     const wide = Math.max(name.getComputedTextLength(), two ? sub.getComputedTextLength() : 0);
@@ -600,6 +694,7 @@ function netmapOverlap(a, b) {
 
 function netmapRole(node) {
   if (node.app) return "app user";
+  if (node.far) return "beyond our links";
   if (!node.ours) return "outside node";
   const role = networkNode(node.id)?.role;
   return role === "hub" ? "hub" : role === "repeater" ? "repeater" : "our node";
@@ -620,6 +715,23 @@ function netmapHead(dialog, data, root, talkers) {
   dialog.querySelector(".netmap-centre").textContent = centred
     ? `Centred on ${nodeName(root)}` : `${data.nodes.length} nodes, ${data.links.length} links`;
   dialog.querySelector(".netmap-whole").hidden = !centred;
+  netmapFarLine(dialog, data, root);
+}
+
+// With far rings: when AllStarLink's stats were read (the oldest answer drawn), and a link out past the node cap.
+function netmapFarLine(dialog, data, root) {
+  const line = dialog.querySelector(".netmap-far");
+  const read = data.nodes.filter((node) => node.asof).map((node) => node.asof);
+  if (state.boot?.network_map !== "asl" || !data.nodes.some((node) => !node.ours && !node.app)) {
+    line.replaceChildren();
+    return;
+  }
+  const parts = [read.length
+    ? `Beyond our links: AllStarLink stats as of ${whenLabel(Math.min(...read))}`
+    : "Beyond our links: reading AllStarLink stats…"];
+  const chart = /^\d+$/.test(root) ? root : data.nodes.find((node) => node.ours)?.id;
+  if (data.capped && chart) parts.push(" · Map full at ", String(data.nodes.length), " nodes: ", netmapChartLink(chart, "AllStarLink's chart"));
+  line.replaceChildren(...parts);
 }
 
 // What's known about the selected bubble, with its stats links and a button to centre it.
@@ -651,6 +763,10 @@ function netmapInfo(dialog, data, root, talkers) {
   if (frequency) facts.push(frequency);
   const tone = netmapTone(node);
   if (tone) facts.push(toneText(tone)); // js/network.js: "PL 100.0" or "DCS 023"
+  // Far rings: what AllStarLink's stats said, and when; never live.
+  if (node.keyed && !talkers.has(id)) facts.push(`Keyed as of ${whenLabel(node.asof)} (AllStarLink, delayed)`);
+  else if (node.asof) facts.push(`AllStarLink stats as of ${whenLabel(node.asof)}`);
+  else if (node.far) facts.push("Waiting for AllStarLink stats");
   const detail = netmapEl("p", "netmap-info-detail muted");
   const desc = node.ours && nodeLabel(id) ? node.desc : node.app ? "" : node.desc;
   detail.textContent = [...facts, desc].filter(Boolean).join(" · ");
@@ -661,12 +777,22 @@ function netmapInfo(dialog, data, root, talkers) {
     : "No links";
   linkedTo.append(...statsLinks(id));
   box.replaceChildren(head, detail, linkedTo);
+  const actions = netmapEl("p", "netmap-info-actions");
   if (id !== root && !node.app) {
     const centre = netmapEl("button", "ghost netmap-centre-btn", "Centre here");
     centre.type = "button";
     centre.addEventListener("click", () => netmapCentre(id));
-    box.append(centre);
+    actions.append(centre);
   }
+  if (node.more && data.capped) {
+    actions.append(netmapEl("span", "muted", `${netmapLinks(node.more)}; the map is full:`), netmapChartLink(id, "AllStarLink's chart"));
+  } else if (node.more) {
+    const more = netmapEl("button", "ghost netmap-centre-btn", `Show ${netmapLinks(node.more)}`);
+    more.type = "button";
+    more.addEventListener("click", () => netmapMore(id));
+    actions.append(more);
+  }
+  if (actions.childNodes.length) box.append(actions);
 }
 
 // A node's tone: its own tone setting (arakasi1/sm-elite#95), or a tone on the map's node (#98), when there is one.

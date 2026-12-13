@@ -36,6 +36,7 @@ An unknown value falls back to `read`.
 | [Tones from AllStarLink's directory](configuration.md#tones-from-allstarlinks-directory) (when turned on) | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | [Callsign names](configuration.md#callsign-names) (when turned on) | ✗ | ✓ | ✗ | ✓ | ✓ | ✓ |
 | [Network map](fork-features.md#network-map), when it's on | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| [Network map's far rings](fork-features.md#network-map-far-rings) and their **+N**, with `asl` | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Root-helper flag, setup state and setup-code path | ✓ (for the first-run setup) | ✓ | ✗ | ✓ | ✓ | ✓ |
 | Command templates (`commands.ini`) | ✗ | ✗ | ✗ | ✗ | ✓ | ✓ |
 | Control bar, manager verbs, Find a node, Favorites panel, Schedule, Announce | ✗ | ✗ | ✗ | ✗ | ✓ | ✓ |

@@ -37,6 +37,7 @@ from .verbs import UNDO_SECONDS, Change, Verbs
 from . import sysinfo
 from . import limited_view  # Fork feature (public limited)
 from . import netmap  # Fork feature (network map)
+from . import netmap_far  # Fork feature (network map far rings)
 from . import link_isp  # Fork feature (link ISPs)
 from . import tag_colors  # Fork feature (site tag colours)
 from .isp_names import short_name as isp_short_name  # Fork feature (ISP short names)
@@ -1960,6 +1961,7 @@ async def websocket(request: web.Request) -> web.WebSocketResponse:
     # Fork feature (callsign names): names only where limited_view allows them.
     if limited_view.may_see_names(request):
         engine.hub.show_names(socket)
+    clicks = netmap_far.Clicks()  # Fork feature (network map far rings): this socket's "+N" clicks, throttled
     try:
         async for message in socket:
             if message.type != WSMsgType.TEXT:
@@ -1984,6 +1986,9 @@ async def websocket(request: web.Request) -> web.WebSocketResponse:
             # Fork feature (network map): the page opened or closed the map; limited_view decides who may.
             elif action == "netmap" and limited_view.may_see_map(request):
                 await netmap.open_map(engine, socket, payload.get("open") is True)
+            # Fork feature (network map far rings): a far node's "+N"; limited_view decides who may.
+            elif action == "netmap-more" and limited_view.may_expand_map(request):
+                await netmap_far.expand_map(engine, socket, str(payload.get("node") or ""), clicks)
     finally:
         engine.hub.remove(socket)
     return socket

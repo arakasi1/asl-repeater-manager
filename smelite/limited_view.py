@@ -49,7 +49,13 @@ the socket) is built from the same snapshots as the hub table and carries only
 what it shows: links, their classes, modes and states, and who is keyed, with
 no addresses, host vars or operator tags. So ``limited`` sends it to everyone
 who may watch the network; with ``none``, someone who isn't logged in gets
-neither (arakasi1/sm-elite#99).
+neither (arakasi1/sm-elite#99). Its far rings (``network_map = asl``) are
+AllStarLink's public stats: node numbers, directory descriptions, link modes
+and a keyed flag, with none of the stats' server facts. So they ride the same
+message to the same people, and anyone who gets the map may click a far node's
+"+N" (``may_expand_map``): the click only changes what is drawn, and the crawl
+it leads to spends the one shared budget, so a visitor can't cause more
+requests than anyone else (arakasi1/sm-elite#100).
 
 Site tag colours (``site_tag_colors`` in the startup data) go with the tags
 they colour: ``limited`` keeps the site tag's colour and drops a partner's,
@@ -141,6 +147,16 @@ def may_see_map(request: web.Request) -> bool:
     So someone who isn't logged in may with read or limited, and a new public value fails closed.
     """
     return network_map(request) is not None
+
+
+def may_expand_map(request: web.Request) -> bool:
+    """Whether this socket may open a far node's "+N" branch on the network map: whoever may see the map.
+
+    With limited, someone who isn't logged in may too (the data is public and the
+    budget is shared); with none they have no socket at all. A new public value
+    fails closed through ``may_see_activity``.
+    """
+    return may_see_map(request)
 
 
 def trim_bootstrap(request: web.Request, reply: dict[str, Any]) -> dict[str, Any]:

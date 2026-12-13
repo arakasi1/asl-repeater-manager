@@ -18,6 +18,7 @@ from smelite.config import NodeConfig, load_settings
 from smelite.history import HistoryStore, Keyup
 from smelite.limited_view import SOCKETS_PER_ADDRESS
 from smelite.monitor import Engine
+from smelite.netmap_far import Entry
 from smelite.server import bootstrap, forwarded, guard, headers, health, heard, websocket
 from smelite.server import favorites_get, favorites_watch, link_isps, sessions_csv, sessions_list
 from smelite.sessions import SessionStore
@@ -679,6 +680,66 @@ class NetworkMapTests(SiteApp, AioHTTPTestCase):
         self.assertNotIn("network_map", startup)
         _, startup = await self.ask("/api/bootstrap", "none", self.log_in("viewer"))
         self.assertEqual(startup["network_map"], "local")
+
+
+class FarRingsTests(SiteApp, AioHTTPTestCase):
+    """The map's far rings (arakasi1/sm-elite#100) are AllStarLink's public stats: limited sends them to everyone,
+    and someone who isn't logged in may open a "+N" branch, which only changes what is drawn."""
+
+    HUB, OUTSIDE, FAR, BEYOND = "1993", "1981", "1801", "1802"
+
+    def settings(self):
+        settings = load_settings(HUB_DEMO)
+        settings.network_map = "asl"
+        return settings
+
+    async def get_application(self):
+        app = await super().get_application()
+        far = self.engine.far
+        far.url = "http://127.0.0.1:9/{node}"  # never asked here: the answers are already in the cache
+        far.public_from = 1000  # the made-up nodes are below AllStarLink's public range
+        far.cache[self.OUTSIDE] = Entry(time.time(), {self.HUB: "T", self.FAR: "T"})
+        far.cache[self.FAR] = Entry(time.time(), {self.OUTSIDE: "T", self.BEYOND: "R"}, keyed=True)
+        link = {"node": self.OUTSIDE, "desc": "Station", "ip": "192.0.2.7", "reconnects": 0, "direction": "IN",
+                "elapsed": "00:10:00", "state": "ESTABLISHED", "mode": "Transceive", "ptt": False, "since_key": -1,
+                "since_unkey": -1}
+
+        async def answer(node_id):
+            return {"node": node_id, "desc": "Hub", "online": True, "rx_keyed": False, "tx_keyed": False,
+                    "conns": [link] if node_id == self.HUB else []}
+
+        self.engine._poll_node = answer
+        app.router.add_get("/ws", websocket)
+        return app
+
+    async def far_map(self, public, token=None, more=None):
+        """The far nodes a socket's map draws, after a "+N" click on ``more`` if given."""
+        self.engine.settings.public = public
+        self.engine.far.forget()
+        socket = await self.client.ws_connect("/ws", headers={"Cookie": f"smelite={token}"} if token else {})
+        await socket.send_json({"action": "netmap", "open": True})
+        await self.engine._poll_group([self.HUB], set())
+        if more:
+            await socket.send_json({"action": "netmap-more", "node": more})
+        await socket.send_json({"action": "ping"})
+        latest = None
+        while (message := await socket.receive_json(timeout=5))["type"] != "pong":
+            if message["type"] == "netmap":
+                latest = message["data"]
+        await socket.close()
+        await asyncio.sleep(0)
+        return [node for node in latest["nodes"] if node.get("far")]
+
+    async def test_not_logged_in_gets_the_far_rings_with_limited_and_may_open_a_branch(self):
+        limited = await self.far_map("limited")
+        self.assertEqual(limited, await self.far_map("read", self.log_in("viewer")))
+        self.assertEqual([(node["id"], node.get("keyed"), node.get("more")) for node in limited], [(self.FAR, True, 1)])
+        opened = await self.far_map("limited", more=self.FAR)
+        self.assertEqual([node["id"] for node in opened], [self.FAR, self.BEYOND])
+
+    async def test_with_none_a_logged_in_user_may_open_a_branch(self):
+        opened = await self.far_map("none", self.log_in("viewer"), more=self.FAR)
+        self.assertEqual([node["id"] for node in opened], [self.FAR, self.BEYOND])
 
 
 class NoRolesHistoryTests(HistoryApp, AioHTTPTestCase):
