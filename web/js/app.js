@@ -246,7 +246,8 @@ function renderNav() {
     buttons.push({ label: group.name, ids: group.nodes });
   }
   for (const node of state.boot.nodes || []) {
-    buttons.push({ label: node.label || node.id, ids: [node.id] });
+    // Fork feature (labelled node buttons): a repeater's tag and frequency, from js/network.js.
+    buttons.push({ label: node.label || node.id, ids: [node.id], parts: navButtonParts(node.id) });
   }
   if (!buttons.length) {
     nav.append("No nodes configured");
@@ -260,7 +261,12 @@ function renderNav() {
     const on = !showingAll && item.ids.every((id) => state.selected.includes(id));
     button.className = on ? "on" : "";
     button.setAttribute("aria-pressed", String(on));
-    button.textContent = item.label;
+    if (item.parts) {
+      button.classList.add("labelled"); // Fork feature (labelled node buttons)
+      button.replaceChildren(...item.parts);
+    } else {
+      button.textContent = item.label;
+    }
     if (showingAll) {
       button.title = item.ids.length === 1 ? "Show only this node" : "Show only these nodes";
     } else if (on) {

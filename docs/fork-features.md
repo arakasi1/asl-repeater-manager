@@ -519,3 +519,13 @@ Our own nodes and outside nodes were written in opposite orders: a hub row read 
 - **Not changed:** repeater tiles, hub card titles, the "On the air" line, node cards and the pickers keep the label first.
 - **Who sees it:** everyone who sees the hub cards and Last heard, including people who aren't logged in under `public = limited`.
 - **Turn it on:** give nodes a `role` in `nodes.ini`. This reaches every site with node roles, with no setting (see [ADR 0003](adr/0003-fork-features-are-opt-in-and-general.md), "Exceptions"). A site with no roles has no hub cards and keeps its Last heard columns, so it sees no change.
+
+## Labelled node buttons
+
+The buttons above the tiles, which pick the nodes the page shows, named each node by its label alone, so two repeaters with the same site name, ours and a partner's, had buttons that looked the same.
+
+- **What changes:** a repeater's button (`role = repeater`) reads like its rows: its site or partner tag, in its [colour](#colour-with-meaning-on-tags-and-rows), its label, then its frequency if it has one. With the hub demo's made-up nodes, "`HDC` Ridge Hill 147.300" and "`VRA` Valley 146.940". On a phone the buttons wrap whole onto the next line; only a label too long for the screen wraps inside its button.
+- **Shown or not:** a shown button still has the accent border and the text colour, and on a site with such buttons it is also filled with a tint of the accent, since the tags keep their fill either way. The frequency takes the button's text colour.
+- **Not changed:** hubs and menu groups keep their label alone, the buttons keep their order (the `nodes.ini` order), and a click shows and hides nodes as before.
+- **Who sees it:** everyone who sees the page, including people who aren't logged in under `public = limited`. The tags and frequencies were already public, so nobody receives anything new.
+- **Turn it on:** give nodes a `role` in `nodes.ini`; a repeater needs a `label`, and a `frequency` to show one. This reaches every site with node roles, with no setting (see [ADR 0003](adr/0003-fork-features-are-opt-in-and-general.md), "Exceptions"). A site with no roles sees no change.

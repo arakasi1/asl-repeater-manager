@@ -681,3 +681,14 @@ function lastTalked(seconds, before) {
   if (seconds === null || seconds === undefined || Number(seconds) < 0) return before ? SINCE_CONNECTING : "Never";
   return `${lengthLabel(seconds)} ago`;
 }
+
+// Fork feature (labelled node buttons, arakasi1/sm-elite#116): a repeater's button above the tiles reads like its rows,
+// its site or partner tag, its label, then its frequency ("[HDC] Ridge Hill 147.300"), so two repeaters that share a
+// label can be told apart. Hubs, menu groups and a site with no roles keep the label alone (null).
+function navButtonParts(id) {
+  const node = networkNode(id);
+  if (node?.role !== "repeater") return null;
+  const badge = siteTag(id);
+  badge?.removeAttribute("title"); // the button's own title says what a click does
+  return [...tagsFirst(badge), node.label || node.id, ...frequencyParts(id)];
+}

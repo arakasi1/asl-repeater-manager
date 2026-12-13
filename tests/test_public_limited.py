@@ -961,6 +961,45 @@ class ToneTests(SiteApp, AioHTTPTestCase):
         self.assertEqual(tones, {"1990": "100.0", "1996": "123.0"})
 
 
+class NodeButtonTests(SiteApp, AioHTTPTestCase):
+    """The node buttons (arakasi1/sm-elite#116) draw a repeater's site or partner tag and frequency from the startup
+    data's nodes, which limited already sends: a visitor gets the same nodes as read gives, and nothing new."""
+
+    def settings(self):
+        settings = load_settings(HUB_DEMO)
+        settings.site_tag = "HDC"
+        settings.site_tag_colors = {"HDC": "#22aa66", "VRA": "#c0632b"}
+        return settings
+
+    async def test_not_logged_in_gets_the_same_nodes_as_read_with_limited(self):
+        _, limited = await self.ask("/api/bootstrap", "limited")
+        _, read = await self.ask("/api/bootstrap", "read")
+        # limited leaves out an empty operator key, as before #103; otherwise the nodes are read's.
+        self.assertEqual(limited["nodes"], [{key: value for key, value in node.items() if key != "operator" or value}
+                                            for node in read["nodes"]])
+        self.assertEqual(limited["site_tag_colors"], read["site_tag_colors"])
+        buttons = [(node["id"], node["label"], node.get("site_tag") or node.get("operator"), node["frequency"])
+                   for node in limited["nodes"] if node["role"] == "repeater"]
+        self.assertEqual(buttons, [("1990", "Ridge Hill", "HDC", "147.300"), ("1991", "Mesa Peak", "HDC", "448.500"),
+                                   ("1992", "Canyon Point", "HDC", ""), ("1996", "Valley", "VRA", "146.940")])
+
+
+class NoRolesNodeButtonTests(SiteApp, AioHTTPTestCase):
+    """A site with no role keys keeps its node buttons: no node is a repeater or carries a tag, so each button is its
+    label alone, as before (arakasi1/sm-elite#116)."""
+
+    def settings(self):
+        return NoRolesSiteTests.settings(self)
+
+    async def test_no_node_is_a_repeater_or_tagged(self):
+        for public in ("read", "limited"):
+            _, reply = await self.ask("/api/bootstrap", public)
+            self.assertFalse(reply["network"])
+            self.assertNotIn("site_tag_colors", reply)
+            self.assertEqual([(node["id"], node["role"], node.get("operator", ""), "site_tag" in node) for node in reply["nodes"]],
+                             [("1998", "", "", False), ("1999", "", "", False)])
+
+
 class DirectoryToneTests(SiteApp, AioHTTPTestCase):
     """Tones from AllStarLink's directory (arakasi1/sm-elite#98) are public too: limited sends them to everyone, on our
     own nodes in the startup data and on every link of the socket's snapshots."""
