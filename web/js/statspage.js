@@ -404,9 +404,10 @@ function statsPageNodes(title, ids, data) {
     statsPageRows("Overs · kerchunks (receiver keyed by RF)", ids, data, (totals) => totals.keyups || 0,
       (totals) => [[totals.kerchunks || 0, "stats-part"], [overs(totals.keyups, totals.kerchunks), "stats-main"]],
       statsPageCount, statsPageOvers),
-    statsPageRows("Talk time (receiver keyed by RF)", ids, data, (totals) => totals.talk_seconds || 0,
+    // Fork feature (TX time and RX time): a site with node roles says it the way hams do.
+    statsPageRows(state.boot?.network ? "RX time (receiver keyed by RF)" : "Talk time (receiver keyed by RF)", ids, data, (totals) => totals.talk_seconds || 0,
       (totals) => [[totals.talk_seconds || 0, "stats-main"]], lengthLabel),
-    statsPageRows("Air time (transmitter on, network audio and IDs included)", ids, data, (totals) => totals.tx_seconds || 0,
+    statsPageRows(state.boot?.network ? "TX time (transmitter on, network audio and IDs included)" : "Air time (transmitter on, network audio and IDs included)", ids, data, (totals) => totals.tx_seconds || 0,
       (totals) => [[totals.tx_seconds || 0, "stats-main"]], lengthLabel),
   );
   if (inQsos.length) {

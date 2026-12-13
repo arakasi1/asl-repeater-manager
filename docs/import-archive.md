@@ -133,7 +133,7 @@ sudo systemctl start sm-elite
 
 ## Transmitter time from the logs
 
-The import leaves air time out, so a day it filled shows no transmitter time ("On air" on a repeater tile, air time on the Stats page). `--tx` fills it from the same logs, as a run of its own: it reads only the transmitter's events and writes nothing else.
+The import leaves air time out, so a day it filled shows no transmitter time ("TX time" on a repeater tile, air time on the Stats page). `--tx` fills it from the same logs, as a run of its own: it reads only the transmitter's events and writes nothing else.
 
 ```bash
 sudo systemctl stop sm-elite

@@ -101,10 +101,10 @@ function tileFor(id) {
       <span class="rx-read"></span><span class="rx-clip" hidden>CLIP</span>
     </div>
     <dl class="tile-counts" title="Today, since midnight" hidden>
-      <dt title="Overs on its own receiver today: key-ups that aren't kerchunks">Overs</dt><dd data-figure="overs"></dd>
+      <dt title="Key-ups longer than a kerchunk">Overs</dt><dd data-figure="overs"></dd>
       <dt title="Very short key-ups on its own receiver today">Kerchunks</dt><dd data-figure="kerchunks"></dd>
-      <dt title="How long its own receiver was keyed by RF today">Heard</dt><dd data-figure="heard"></dd>
-      <dt title="How long its transmitter was keyed today for any reason: repeating, network audio, IDs. From app_rpt's own count, updated about once a minute">On air</dt><dd data-figure="on-air"></dd>
+      <dt title="How long its own receiver was keyed by RF today (its own receiver only)">RX time</dt><dd data-figure="rx-time"></dd>
+      <dt title="How long its transmitter was keyed today for any reason: repeating, network audio, IDs. From app_rpt's own count, updated about once a minute">TX time</dt><dd data-figure="tx-time"></dd>
     </dl>
     <div class="tile-actions"></div>`;
   // The name and the number on lines of their own, so a long name never wraps away from its number.
@@ -499,7 +499,7 @@ function todayFor(id) {
   return networkLive.today?.nodes?.[String(id)] || null;
 }
 
-// One figure per line: Heard is its receiver's talk time, On air its transmitter's air time (tx_seconds).
+// One figure per line: RX time is its receiver's talk time, TX time its transmitter's air time (tx_seconds).
 function paintTileCounts(tile) {
   const counts = todayFor(tile.dataset.repeater);
   const figures = tile.querySelector(".tile-counts");
@@ -508,8 +508,8 @@ function paintTileCounts(tile) {
   const show = (name, text) => { figures.querySelector(`[data-figure="${name}"]`).textContent = text; };
   show("overs", String(overs(counts.keyups, counts.kerchunks)));
   show("kerchunks", String(Number(counts.kerchunks) || 0));
-  show("heard", talkClock(counts.talk_seconds));
-  show("on-air", talkClock(counts.tx_seconds));
+  show("rx-time", talkClock(counts.talk_seconds));
+  show("tx-time", talkClock(counts.tx_seconds));
 }
 
 function paintHubCounts(card) {

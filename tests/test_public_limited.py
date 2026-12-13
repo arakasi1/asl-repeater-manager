@@ -387,7 +387,7 @@ class LiveLastOverTests(SiteApp, AioHTTPTestCase):
 
 
 class OnAirTests(SiteApp, AioHTTPTestCase):
-    """Each repeater's On air time on its tile (arakasi1/sm-elite#68) is live activity: limited sends it to everyone."""
+    """Each repeater's TX time on its tile (arakasi1/sm-elite#68) is live activity: limited sends it to everyone."""
 
     REPEATER = "1990"
 

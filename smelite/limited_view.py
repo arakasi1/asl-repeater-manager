@@ -24,7 +24,7 @@ publishes the page, like its title, so ``limited`` keeps it (arakasi1/sm-elite#7
 A Linked link's count of the nodes behind it (``linked``) is live activity
 like the card's own "N linked", so it goes to everyone too (arakasi1/sm-elite#79).
 Today's counters (``today``, in the startup data and on the socket) are the
-tiles' and hub cards' figures, each repeater's On air time among them, so
+tiles' and hub cards' figures, each repeater's TX time among them, so
 ``limited`` keeps them too (arakasi1/sm-elite#68).
 Nets (``nets``, ``net_seconds`` and ``net_minutes`` in the daily totals,
 ``today`` and the Stats page) are counts like the QSOs they are split from, so

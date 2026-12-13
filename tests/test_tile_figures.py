@@ -1,6 +1,6 @@
-"""Repeater tile figures (arakasi1/sm-elite#68): each repeater's On air time, through the HTTP app.
+"""Repeater tile figures (arakasi1/sm-elite#68): each repeater's TX time, through the HTTP app.
 
-On air is the repeater's air time (``tx_seconds``, app_rpt's ``TxTimeToday``), the
+TX time is the repeater's air time (``tx_seconds``, app_rpt's ``TxTimeToday``), the
 figure the Stats page calls Air time. It reaches the tiles with today's other
 counters, in the startup data and the socket's ``today`` messages.
 """
@@ -95,13 +95,13 @@ class TotalsApp:
 
 
 def on_air(messages):
-    """Each repeater's On air seconds in the last today message."""
+    """Each repeater's TX time seconds in the last today message."""
     today = [message["data"] for message in messages if message["type"] == "today"][-1]
     return {node: today["nodes"][node]["tx_seconds"] for node in (RIDGE, MESA, CANYON)}
 
 
 class OnAirTests(TotalsApp, AioHTTPTestCase):
-    """The hub demo's repeaters: On air for each, in the startup data, on connect and as it grows."""
+    """The hub demo's repeaters: TX time for each, in the startup data, on connect and as it grows."""
 
     async def test_startup_data_carries_each_repeaters_on_air_time(self):
         await self.air(RIDGE, 600.0, 642.5)
@@ -110,7 +110,7 @@ class OnAirTests(TotalsApp, AioHTTPTestCase):
         figures = startup["today"]["nodes"]
         self.assertEqual({node: figures[node]["tx_seconds"] for node in (RIDGE, MESA, CANYON)},
                          {RIDGE: 42.5, MESA: 3.0, CANYON: 0})
-        # Heard (the receiver's talk time) and the rest of the tile's figures come with it.
+        # RX time (the receiver's talk time) and the rest of the tile's figures come with it.
         self.assertEqual({key: figures[RIDGE][key] for key in ("keyups", "kerchunks", "talk_seconds")},
                          {"keyups": 0, "kerchunks": 0, "talk_seconds": 0})
 
