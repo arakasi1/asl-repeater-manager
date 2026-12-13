@@ -9,7 +9,7 @@
 | `[nodes]` | `file`: AMI logins in Allmon3 / supermon-ng stanza format (`host`, `port`, `user`, `pass` or `passwd`, `voters`, `multinodes`), plus `role`, `label`, `operator`, `exclusive`, `control`, `key_events`, `rx_meter`, `frequency` and `tone` ([below](#node-roles-labels-and-operators)) |
 | `[favorites]` | `directory` holding Supermon-style `favorites.ini` files |
 | `[commands]` | `file` with the command templates for the More commands menu |
-| `[database]` | `url`, `file`, `private` (your own node names, see [Private node names](node-names.md)), `refresh_minutes` for the AllStar node directory; `callsign_lookup` (default off; `callook` looks up [callsign names](#callsign-names) at callook.info) |
+| `[database]` | `url`, `file`, `private` (your own node names, see [Private node names](node-names.md)), `refresh_minutes` for the AllStar node directory; `callsign_lookup` (default off; `callook` looks up [callsign names](#callsign-names) at callook.info); `tones` (default off; `asl` fills [tones from AllStarLink's directory](#tones-from-allstarlinks-directory)) |
 | `[stats]` | `enabled`, `min_gap_seconds` between AllStar per-node stats request starts (default 2.2, floor 2.0, max 60, non-finite falls back to the default; ASL allows 30/minute/IP) |
 | `[history]` | `enabled`, `keep_days` for last heard (default 90; older installs have `30` written in), `kerchunk_seconds` (default 1.5, see [Last heard](last-heard.md#kerchunks)), `timezone` for [daily totals](last-heard.md#daily-totals) (blank: the system's), `stats_page` (`auto`, `yes` or `no`; default `auto`, on with node roles) for the [Stats](stats.md) page, `nodestat_seconds` (default 5) for how often each repeater's [air time](last-heard.md#daily-totals) is read from app_rpt, `qso_quiet_seconds` (default 300) for the quiet on a hub that ends a [QSO](last-heard.md#qsos), `net_minutes` (default 30) for how long a QSO lasts to count as a [net](last-heard.md#nets), `action_days` for the [action log](action-log.md) (default 90) |
 | `[sessions]` | `enabled` (default `no`) and `keep_days` (default 90) for [connection history](connection-history.md), which stores the IP address of every link; `isp_database` (default `dbip-asn-lite.mmdb` in the data folder) for [each session's ISP](connection-history.md#isp); `isp_names` (default none), one indented `Full name = Short name` line each, for your own [ISP short names](connection-history.md#short-names) |
@@ -32,7 +32,7 @@ These `nodes.ini` keys describe a linked network: hubs that other nodes join, an
 | `key_events` | `yes` (default) or `no` | Repeaters: count local RF key-ups from app_rpt's AMI key events, exact however short, on a session of their own ([exact key-ups](fork-features.md#exact-key-ups-from-key-events)). The login needs `read = call` in `manager.conf`. `no` counts them from polls only. Means nothing on other nodes |
 | `rx_meter` | `no` (default), `usbradio` or `simpleusb` | Repeaters: show an [RX level meter](fork-features.md#rx-level-meter-on-repeater-tiles) on the tile while RX is keyed, read from the named USB driver's `RxAudioStats`. Through `allstar-ami-gate`, its `[rx_audio_stats]` section must be on. Means nothing on other nodes |
 | `frequency` | text, e.g. `146.940` | A repeater's output frequency, shown as written on its tile, on a line of its own above the number, and after the number in hub rows ("Valley · 1996 · 146.940"); MHz is implied. Up to 16 characters: a longer value is ignored with a warning in the log. Public, like the label, so it shows to everyone who sees the page, `public = limited` included ([repeater frequency and tone](fork-features.md#repeater-frequency-and-tone)). Unset shows just the number |
-| `tone` | a CTCSS tone, e.g. `100.0`, or a DCS code, e.g. `D023` | A repeater's access tone, shown after its frequency on its tile ("146.940 · PL 123.0") and in hub rows ("Valley · 1996 · 146.940 · PL 123.0"); a DCS code shows as "DCS 023". A CTCSS tone is in hertz with at most one decimal place, from 67.0 to 254.1 (`100` reads as `100.0`); a DCS code is `D` and three octal digits. Anything else, such as `PL 100.0`, is ignored with a warning in the log. Public like the frequency, `public = limited` included. Unset shows no tone |
+| `tone` | a CTCSS tone, e.g. `100.0`, or a DCS code, e.g. `D023` | A repeater's access tone, shown after its frequency on its tile ("146.940 · PL 123.0") and in hub rows ("Valley · 1996 · 146.940 · PL 123.0"); a DCS code shows as "DCS 023". A CTCSS tone is in hertz with at most one decimal place, from 67.0 to 254.1 (`100` reads as `100.0`); a DCS code is `D` and three octal digits. Anything else, such as `PL 100.0`, is ignored with a warning in the log. Public like the frequency, `public = limited` included. Unset shows no tone, or the directory's with [`tones = asl`](#tones-from-allstarlinks-directory); a tone set here wins over the directory's |
 
 Once any node has a role:
 
@@ -92,3 +92,20 @@ callsign_lookup = callook
 - **When callook fails:** the log gets a warning, no name shows, and that call is tried again an hour later (any other call after five minutes).
 - **Who sees names:** everyone who may watch, except someone who isn't logged in with `public = limited`, who gets callsigns without names. See [Who sees what](users.md#who-sees-what).
 - **Off** (the default, or any value other than `callook`): nothing is asked, stored or sent. It is off by default because it fetches from the internet. Demo mode never asks callook; it shows only names already in the cache.
+
+## Tones from AllStarLink's directory
+
+With `tones = asl` in `[database]`, the dashboard fills in the PL tone of every node AllStarLink's directory lists, other people's nodes included:
+
+```ini
+[database]
+tones = asl
+```
+
+- **Where tones show:** on your own repeaters' tiles and hub rows that have no `tone` in `nodes.ini`, as a set `tone` does ([above](#node-roles-labels-and-operators)); on hub rows for outside nodes, after the node's description ("1981 · N0OUT Home station Elsewhere · PL 88.5"), and in the [network map](fork-features.md#network-map)'s bubbles when it is on. On a site with no roles, each node card's link rows show it after the description the same way. A DCS code shows as "DCS 023".
+- **Where they come from:** AllStarLink's `mapData` at stats.allstarlink.org, which lists each node with its callsign, place, description and tone. The tone goes through the same check as `tone` in `nodes.ini`, after a leading `PL` or a trailing `Hz` is dropped; a blank or unreadable tone is no tone. Each download logs how many nodes it lists and how many have a tone.
+- **`nodes.ini` wins:** a node's own `tone` is shown even when the directory has another.
+- **Once a day:** the download (about 800 KB) is kept as `asl-mapdata.tsv` in the data folder and fetched again when it is a day old, so a restart inside the day asks nothing. AllStarLink allows one `mapData` request a minute per address; the dashboard asks once a day, only from its own background loop, never for a visitor.
+- **When AllStarLink fails** (no answer, an error status, or a page with no nodes in it): the log gets a warning, the last copy stays in use, and the download is tried again an hour later.
+- **Who sees tones:** everyone who may watch, including someone who isn't logged in with `public = limited`. Tones are on the air for anyone to hear, like a frequency.
+- **Off** (the default, or any value other than `asl`): nothing is fetched, stored or sent, and the page shows only `nodes.ini` tones. It is off by default because it fetches from the internet. Demo mode never fetches; it reads only a copy already in its data folder.

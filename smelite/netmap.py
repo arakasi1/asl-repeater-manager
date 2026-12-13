@@ -7,7 +7,8 @@ as ``local``.
 
 The map is built from the snapshots the engine already publishes, so it
 carries only what a hub table shows: each link's node, description, class,
-mode and state, and who is keyed. Timers, addresses, host vars and operator
+mode and state, who is keyed, and an outside node's tone when the snapshot has
+one (arakasi1/sm-elite#98). Timers, addresses, host vars and operator
 tags stay out, which also keeps the message from changing on every poll.
 Pages ask for it with the socket action ``{"action": "netmap", "open": true}``
 and get ``netmap`` messages, on change only, while it is open.
@@ -79,6 +80,8 @@ def build(settings: Any, snapshots: dict[str, dict]) -> dict[str, Any]:
                 outside[other] = {"id": other, "desc": str(conn.get("desc") or "")}
                 if not (other.isascii() and other.isdigit()):
                     outside[other]["app"] = True
+                if conn.get("tone"):  # Fork feature (directory tones): set on the snapshot only with [database] tones on
+                    outside[other]["tone"] = conn["tone"]
             key = frozenset((node, other))
             link = links.get(key)
             if link is None:

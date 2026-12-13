@@ -26,7 +26,9 @@ like the card's own "N linked", so it goes to everyone too (arakasi1/sm-elite#79
 A repeater's frequency and tone (``frequency``, and ``tone`` when one is set)
 are on the air for anyone to hear, like its label, so ``limited`` sends them to
 everyone too, a partner's repeater's included (arakasi1/sm-elite#87,
-arakasi1/sm-elite#95).
+arakasi1/sm-elite#95). Tones from AllStarLink's directory (``tone`` on our own
+nodes in the startup data and on each link of the socket's snapshots) are the
+same public fact, so they go to everyone too (arakasi1/sm-elite#98).
 Today's counters (``today``, in the startup data and on the socket) are the
 tiles' and hub cards' figures, each repeater's TX time among them, so
 ``limited`` keeps them too (arakasi1/sm-elite#68).

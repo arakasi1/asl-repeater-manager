@@ -18,6 +18,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .isp import DEFAULT_NAME as ISP_DATABASE
 from .callsigns import parse_setting as parse_callsign_lookup  # Fork feature (callsign names)
+from .tones import parse_setting as parse_tones  # Fork feature (directory tones)
 from .isp_names import parse_aliases as parse_isp_names  # Fork feature (ISP short names)
 from .netmap import parse_mode as parse_network_map  # Fork feature (network map)
 from .stats import STATS_MAX_GAP, STATS_MIN_GAP
@@ -124,6 +125,8 @@ class Settings:
     db_refresh_minutes: int = 15
     # Fork feature (callsign names): "callook" looks names up at callook.info; "" = off, since it fetches.
     callsign_lookup: str = ""
+    # Fork feature (directory tones): "asl" fills tones from AllStarLink's mapData; "" = off, since it fetches.
+    tones: str = ""
     stats_enabled: bool = True
     stats_gap: float = 2.2
     history_enabled: bool = True
@@ -415,6 +418,7 @@ def load_settings(path: Path) -> Settings:
     settings.private_db = resolve(database.get("private", "asdb.txt"))
     settings.db_refresh_minutes = int(database.get("refresh_minutes", settings.db_refresh_minutes))
     settings.callsign_lookup = parse_callsign_lookup(database.get("callsign_lookup", ""))  # Fork feature (callsign names)
+    settings.tones = parse_tones(database.get("tones", ""))  # Fork feature (directory tones)
     if parser.has_section("node-overrides"):
         settings.overrides = {key: value.strip() for key, value in parser.items("node-overrides")}
 

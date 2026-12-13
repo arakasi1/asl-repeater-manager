@@ -432,3 +432,13 @@ The node card's link map draws one node's direct links, and AllStarLink's bubble
 - **Who sees it:** everyone who may watch the network, including people who aren't logged in under `public = limited`: the map holds what the hub table shows (links, their classes and modes, who is keyed) and nothing it hides (addresses, host figures, operator tags). With `public = none`, nobody until they log in.
 - **Turn it on:** `network_map = local` in `[site]`. `asl` is meant for AllStarLink's network beyond your links, from its stats; until that's built, it draws the same as `local`. With `no` (the default) the page has no map button or menu, and node cards keep the link map as before.
 - **Hub demo:** the map is on, so the scripted links, moves and talkers show on it.
+
+## Tones from AllStarLink's directory
+
+Hub rows for other people's nodes showed no PL tone, and a repeater had to have its tone typed into `nodes.ini`.
+
+- **What changes:** with the setting on, every node AllStarLink's directory lists gets its tone: hub rows for outside nodes add it after the description ("1981 · N0OUT Home station Elsewhere · PL 88.5"), the [network map](#network-map) shows it when you click an outside node's bubble, and our own tiles and hub rows without a `tone` in `nodes.ini` show the directory's. A `tone` in `nodes.ini` wins.
+- **How:** the server downloads AllStarLink's `mapData` (about 800 KB) once a day into `asl-mapdata.tsv` in the data folder, and reads it again after a restart rather than asking. Only its own background loop asks, never a visitor. A failed download logs a warning, keeps the last copy and is tried again an hour later. Demo mode reads the copy only. The page gets only the tones of the nodes it shows: `tone` on our own nodes in the startup data, `tone` on each link of the live connection's snapshots, and `tone` on the network map's outside nodes.
+- **Who sees it:** everyone who may watch, `public = limited` included, like the frequency.
+- **Turn it on:** `tones = asl` in `[database]`, next to the node directory's settings. Off by default, since it fetches from the internet ([ADR 0003](adr/0003-fork-features-are-opt-in-and-general.md)). With it off nothing is fetched, stored or sent, on a site with roles or without. A site with no roles shows them on its node cards' link rows, after each description, and on the network map when it is on.
+- **Settings:** `tones` in `[database]`. See [Configuration: Tones from AllStarLink's directory](configuration.md#tones-from-allstarlinks-directory).

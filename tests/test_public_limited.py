@@ -839,6 +839,48 @@ class ToneTests(SiteApp, AioHTTPTestCase):
         self.assertEqual(tones, {"1990": "100.0", "1996": "123.0"})
 
 
+class DirectoryToneTests(SiteApp, AioHTTPTestCase):
+    """Tones from AllStarLink's directory (arakasi1/sm-elite#98) are public too: limited sends them to everyone, on our
+    own nodes in the startup data and on every link of the socket's snapshots."""
+
+    HUB, OUTSIDE = "1993", "1981"
+
+    def settings(self):
+        settings = super().settings()
+        settings.tones = "asl"
+        return settings
+
+    async def get_application(self):
+        app = await super().get_application()
+        # A copy of the directory from an earlier download; with no client session the engine only reads it.
+        lines = ("1981\tN0OUT\t37.1\t-113.5\tElsewhere\tHome station\t88.5", "1991\tN0MSA\t\t\t\tMesa Peak\t131.8")
+        (Path(self.tmp.name) / "asl-mapdata.tsv").write_text("\n".join(lines) + "\n", encoding="utf-8")
+        await self.engine.refresh_tones()
+
+        async def poll_node(node):
+            conns = [LinkClassTests.conn(self.OUTSIDE, "IN")] if node == self.HUB else []
+            return {"node": node, "online": True, "conns": conns}
+
+        self.engine._poll_node = poll_node
+        app.router.add_get("/ws", websocket)
+        return app
+
+    async def test_not_logged_in_gets_directory_tones_with_limited(self):
+        _, limited = await self.ask("/api/bootstrap", "limited")
+        _, read = await self.ask("/api/bootstrap", "read")
+        tones = {node["id"]: node["tone"] for node in limited["nodes"] if "tone" in node}
+        self.assertEqual(tones, {node["id"]: node["tone"] for node in read["nodes"] if "tone" in node})
+        self.assertEqual(tones, {"1990": "100.0", "1991": "131.8", "1996": "123.0"})
+        await self.engine._poll_group([self.HUB], {self.HUB})
+        self.engine.settings.public = "limited"
+        socket = await self.client.ws_connect("/ws")
+        await socket.send_json({"action": "subscribe", "nodes": [self.HUB]})
+        while (message := await socket.receive_json(timeout=5))["type"] != "snapshot":
+            pass
+        await socket.close()
+        self.assertEqual([(row["node"], row.get("tone")) for row in message["data"]["conns"]], [(self.OUTSIDE, "88.5")])
+
+
 class SocketCapApp(SiteApp):
     """Live connections through the real app, each arriving from the trusted local proxy for a forwarded-for address."""
 

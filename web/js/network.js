@@ -470,6 +470,8 @@ function renderHubRow(card, hub, conn) {
     } else if (conn.desc) {
       parts.push(` · ${conn.desc}`);
     }
+    // Fork feature (directory tones): an outside node's tone from AllStarLink's directory, after its description.
+    if (conn.tone) parts.push(` · ${toneText(conn.tone)}`);
     who.replaceChildren(...pickTarget(...parts), ...statsLinks(id)); // Fork feature (stats links); fix (keyboard targets)
   } else {
     // Fork feature (repeater frequency, tone): one of our nodes' frequency and tone follow its number.

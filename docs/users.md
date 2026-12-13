@@ -33,6 +33,7 @@ An unknown value falls back to `read`.
 | Operator tags on nodes | ✗ | ✓ | ✗ | ✓ | ✓ | ✓ |
 | [Site tag](fork-features.md#site-tag) on your own nodes | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | [Repeater frequencies and tones](fork-features.md#repeater-frequency-and-tone) | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| [Tones from AllStarLink's directory](configuration.md#tones-from-allstarlinks-directory) (when turned on) | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | [Callsign names](configuration.md#callsign-names) (when turned on) | ✗ | ✓ | ✗ | ✓ | ✓ | ✓ |
 | [Network map](fork-features.md#network-map), when it's on | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Root-helper flag, setup state and setup-code path | ✓ (for the first-run setup) | ✓ | ✗ | ✓ | ✓ | ✓ |

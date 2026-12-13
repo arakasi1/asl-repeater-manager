@@ -42,6 +42,7 @@ from .totals import DailyTotals, TotalsStore, zone
 from .isp import IspLookup
 from .link_class import ClassRule, LinkClasses  # Fork feature (link classes)
 from . import callsigns  # Fork feature (callsign names)
+from . import tones  # Fork feature (directory tones)
 from .sessions import CLASS_METRICS, SessionStore, SessionTracker, parse_allowlist
 from .network import NetworkTracker, transmissions
 from .parser import build_snapshot, describe_node, node_status, parse_voter, tx_state
@@ -423,6 +424,8 @@ class Engine:
         # Fork feature (callsign names): off unless [database] callsign_lookup is set.
         self.callsigns = callsigns.CallsignNames.for_site(
             settings, self.hub.publish_names, lambda key: callsigns.directory_call(self.directory, key))
+        # Fork feature (directory tones): off unless [database] tones is set.
+        self.tones = tones.ToneDirectory.for_site(settings)
         self.pool = AmiPool()
         # Fork feature (RX level meter): repeaters' RxAudioStats while keyed, on connections of its own.
         self.rx_meter = RxMeter(self.hub.publish_rx_level, ask=self._demo_rx_stats if settings.demo else None)
@@ -485,6 +488,8 @@ class Engine:
                 await self.directory.refresh(self.http)
             except (aiohttp.ClientError, asyncio.TimeoutError, OSError, ValueError) as exc:
                 log.warning("node directory refresh failed: %s", exc)
+        if self.tones is not None:  # Fork feature (directory tones): the last copy now; the directory loop fetches
+            await self.tones.load()
         self._tasks = [
             asyncio.create_task(self._poll_loop(), name="poll"),
             asyncio.create_task(self._stats_loop(), name="stats"),
@@ -506,6 +511,15 @@ class Engine:
         if self.callsigns is not None:
             heard = self.history.recent(self.settings.display_order(), callsigns.HEARD_SEED) if self._recording() else ()
             await self.callsigns.start(heard)
+
+    async def refresh_tones(self, now: float | None = None) -> None:
+        """Fork feature (directory tones): read the last mapData download, and fetch a new one once a day."""
+        if self.tones is not None:
+            await self.tones.update(self.http, now)
+
+    def tone_of(self, node: str) -> str:
+        """Fork feature (directory tones): a node's tone, nodes.ini's before AllStarLink's directory's; "" for none."""
+        return tones.tone_of(self.settings, self.tones, node)
 
     def _task_done(self, task: asyncio.Task) -> None:
         if task.cancelled():
@@ -640,6 +654,8 @@ class Engine:
             # Fork feature (link classes): the class on each link, before anyone sees it.
             if self.link_classes is not None:
                 snapshot = self.link_classes.observe(snapshot)
+            if self.tones is not None:  # Fork feature (directory tones)
+                self.tones.stamp(snapshot, self.tone_of)
             await self.hub.publish_node(snapshot)
             if self.callsigns is not None:  # Fork feature (callsign names): who is on the page
                 await self.callsigns.observe(str(conn.get("node", "")) for conn in snapshot.get("conns") or [])
@@ -1143,6 +1159,10 @@ class Engine:
                     log.warning("node directory refresh failed: %s", exc)
                 except Exception:
                     log.exception("node directory refresh failed")
+            try:
+                await self.refresh_tones()  # Fork feature (directory tones): a no-op until the copy is a day old
+            except Exception:
+                log.exception("directory tones refresh failed")
             await asyncio.sleep(30)
 
     async def _schedule_loop(self) -> None:

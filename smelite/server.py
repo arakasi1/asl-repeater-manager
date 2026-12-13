@@ -446,6 +446,7 @@ async def bootstrap(request: web.Request) -> web.Response:
             nodes.append({"id": extra, "system": node.system, "voters": [], "extras": []})
     for item in nodes:
         item.update(asdict(settings.node_info(item["id"])))
+        item["tone"] = engine.tone_of(item["id"])  # Fork feature (directory tones): nodes.ini's, else AllStarLink's
         if not item["tone"]:
             del item["tone"]  # Fork feature (repeater tone): only a node with a tone carries the key
         # Fork feature (site tag): our own hubs and repeaters (a role, no operator tag) carry the site's tag.

@@ -640,7 +640,9 @@ function renderSnapshot(snap) {
       cells[0].dataset.id = String(conn.node);
       cells[0].replaceChildren(...pickTarget(String(conn.node)), ...statsLinks(conn.node)); // Fork fix (keyboard targets)
     }
-    cells[1].replaceChildren(...labelled(conn.node, conn.desc || ""), ...nameLine(conn.node)); // Fork feature (node roles, callsign names)
+    // Fork feature (directory tones): on a site with no roles, a link's tone follows its description (js/network.js).
+    const described = state.boot?.network ? conn.desc || "" : [conn.desc, toneText(conn.tone)].filter(Boolean).join(" · ");
+    cells[1].replaceChildren(...labelled(conn.node, described), ...nameLine(conn.node)); // Fork feature (node roles, callsign names)
     ownerTitle(cells[1], conn.node); // Fork feature (callsign names): js/callsigns.js
     cells[2].textContent = clock(conn.since_unkey);
     cells[3].textContent = conn.elapsed || "";
