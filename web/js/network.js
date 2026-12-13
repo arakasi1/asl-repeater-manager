@@ -137,6 +137,18 @@ function frequencyLine(id) {
   return [node?.frequency, toneText(node?.tone)].filter(Boolean).join(" · ");
 }
 
+// Fork feature (frequency in Last heard, arakasi1/sm-elite#104): one of our nodes' frequency alone, in the tile's quieter
+// mono style, after its name in Last heard and on the on-air line, so two repeaters on one hill can be told apart.
+// The tone stays on the tile. Nothing for a node without a frequency.
+function frequencyParts(id) {
+  const frequency = networkNode(id)?.frequency;
+  if (!frequency) return [];
+  const span = document.createElement("span");
+  span.className = "node-frequency";
+  span.textContent = frequency;
+  return [" ", span];
+}
+
 // Fork feature (repeater tone): a served tone as hams write it, CTCSS "100.0" as "PL 100.0", DCS "D023" as "DCS 023",
 // kept on one line where a narrow tile wraps.
 function toneText(tone) {
@@ -379,7 +391,7 @@ function renderOnAir(line, origins) {
 }
 
 function originParts(origin) {
-  if (origin.kind === "rf") return [nodeLabel(origin.node) || origin.node, " ", rfInTag()];
+  if (origin.kind === "rf") return [nodeLabel(origin.node) || origin.node, ...frequencyParts(origin.node), " ", rfInTag()];
   const label = nodeLabel(origin.node);
   if (label) return [label];
   const [name, extra] = outsideName(origin.node, origin.desc);

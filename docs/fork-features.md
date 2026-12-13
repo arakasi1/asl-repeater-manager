@@ -369,7 +369,7 @@ A site could only show a repeater's frequency by putting it in the label, and tw
   146.940 · PL 123.0
   1996
   ```
-  MHz is implied. A CTCSS tone shows as "PL 100.0", a DCS code as "DCS 023". Neither is cut short to fit the number; on a narrow tile the line wraps. Hub rows add them after the number ("Valley · 1996 · 146.940 · PL 123.0"). Last heard, Connections and Stats don't show them. A tile with neither shows just its number, as before.
+  MHz is implied. A CTCSS tone shows as "PL 100.0", a DCS code as "DCS 023". Neither is cut short to fit the number; on a narrow tile the line wraps. Hub rows add them after the number ("Valley · 1996 · 146.940 · PL 123.0"). Last heard adds the frequency alone after the name and tag of a repeater's own rows ("Ridge Hill HDC 147.300 `RF in`"), in the tile's quieter mono style, and so does a hub card's "On the air" line, so members who name repeaters by frequency can tell two on one hill apart. Connections and Stats don't show them. A tile with neither shows just its number, as before.
 - **Who sees it:** everyone who sees the label, including people who aren't logged in under `public = limited`. The startup data carries `frequency` on each node, and `tone` only on a node that has one ("100.0" or "D023").
 - **Turn it on:** on a node in `nodes.ini` (in its stanza, or its own section under `multinodes`):
   - `frequency = <text>`, up to 16 characters; a longer value is ignored with a warning.

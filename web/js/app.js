@@ -1481,9 +1481,10 @@ function heardOriginCells(entry) {
         tintSiteTag(tag); // Fork feature (site tag colors): js/network.js
         from.append(" ", tag);
       }
+      from.append(...frequencyParts(entry.node)); // Fork feature (frequency in Last heard): js/network.js
       from.append(" ", rfInTag()); // Fork feature (app and RF in tags): js/network.js
     } else {
-      from.append(`${entry.node} `, rfInTag());
+      from.append(String(entry.node), ...frequencyParts(entry.node), " ", rfInTag()); // Fork feature (frequency in Last heard)
     }
   } else {
     const link = document.createElement("span");
