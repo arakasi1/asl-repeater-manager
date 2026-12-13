@@ -497,7 +497,7 @@ async def bootstrap(request: web.Request) -> web.Response:
     network_map = limited_view.network_map(request)  # Fork feature (network map): absent when off
     if network_map is not None:
         reply["network_map"] = network_map
-    # Fork feature (public limited): with limited, someone who isn't logged in gets no operator tags or setup facts.
+    # Fork feature (public limited): with limited, someone who isn't logged in gets no setup facts.
     return web.json_response(limited_view.trim_bootstrap(request, reply))
 
 

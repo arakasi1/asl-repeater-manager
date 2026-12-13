@@ -3,8 +3,8 @@
 ``[server] public`` decides only what someone who isn't logged in gets:
 ``read`` everything a viewer sees, ``none`` nothing but the login screen, and
 ``limited`` the live network and its activity without the facts about running
-the site (operator tags, the root-helper flag, setup state, host facts) or its
-records (connection history, favorites and their activity). Roles decide what
+the site (the root-helper flag, setup state, host facts) or its records
+(connection history, favorites and their activity). Roles decide what
 logged-in people get, the same under every value.
 
 The RX level meter's ``rx_level`` messages are live activity, like the RX lamp,
@@ -18,9 +18,11 @@ Link classes (``class``: Club, Partner, Linked, Member or Visitor, from
 ``link_class``) on the socket's snapshots and in Last heard show how the
 network is used, so
 ``limited`` sends them to everyone too (arakasi1/sm-elite#72). Membership isn't
-a login. A Partner class names no group: operator tags stay trimmed. The site
-tag (``[site] site_tag`` on our own hubs and repeaters) names the site that
-publishes the page, like its title, so ``limited`` keeps it (arakasi1/sm-elite#78).
+a login. The site tag (``[site] site_tag`` on our own hubs and repeaters) names
+the site that publishes the page, like its title, so ``limited`` keeps it
+(arakasi1/sm-elite#78). A partner's operator tag (``operator`` on its hubs and
+repeaters) is how a visitor tells its repeater from ours where both share a site
+name, so ``limited`` sends it to everyone too, as ``read`` does (arakasi1/sm-elite#103).
 A Linked link's count of the nodes behind it (``linked``) is live activity
 like the card's own "N linked", so it goes to everyone too (arakasi1/sm-elite#79).
 A repeater's frequency and tone (``frequency``, and ``tone`` when one is set)
@@ -58,8 +60,8 @@ it leads to spends the one shared budget, so a visitor can't cause more
 requests than anyone else (arakasi1/sm-elite#100).
 
 Site tag colours (``site_tag_colors`` in the startup data) go with the tags
-they colour: ``limited`` keeps the site tag's colour and drops a partner's,
-which would name the operator tag it trims (arakasi1/sm-elite#101).
+they colour, so ``limited`` keeps them all, a partner's included
+(arakasi1/sm-elite#101, arakasi1/sm-elite#103).
 
 Upstream's handlers ask the questions here through small edits marked
 ``Fork feature (public limited)``. Everything is trimmed on the server: what
@@ -77,7 +79,6 @@ from typing import Any
 
 from aiohttp import web
 
-from . import tag_colors
 from .limit_key import limit_key
 from .netmap import is_on as map_is_on
 
@@ -160,20 +161,17 @@ def may_expand_map(request: web.Request) -> bool:
 
 
 def trim_bootstrap(request: web.Request, reply: dict[str, Any]) -> dict[str, Any]:
-    """The page's startup data in the limited view: no operator tags or setup facts, history off, no favorites files."""
+    """The page's startup data in the limited view: no setup facts, history off, no favorites files, and an
+    ``operator`` key only on a partner's nodes."""
     if not applies(request):
         return reply
     for key in SITE_KEYS:
         reply.pop(key, None)
+    for node in reply.get("nodes", []):
+        if not node.get("operator"):  # a node with no partner tag carries the key no more than it did before #103
+            node.pop("operator", None)
     reply["sessions"] = False
     reply["favorites"] = []
-    for node in reply["nodes"]:
-        node.pop("operator", None)  # a node's site_tag stays: it names this site, not a partner
-    # Fork feature (site tag colours): only the colours of the tags still sent, so no partner's tag is named.
-    if "site_tag_colors" in reply:
-        colors = tag_colors.carried(reply.pop("site_tag_colors"), reply["nodes"])
-        if colors:
-            reply["site_tag_colors"] = colors
     return reply
 
 

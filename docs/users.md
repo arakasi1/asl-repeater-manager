@@ -30,7 +30,7 @@ An unknown value falls back to `read`.
 | Favorites files and their activity | ✗ | ✓ | ✗ | ✓ | ✓ | ✓ |
 | Host-health pill (load, temperature, disk, uptime) | ✗ | ✓ | ✗ | ✓ | ✓ | ✓ |
 | [Repeater health dots](fork-features.md#health-dot-on-repeater-tiles) (each repeater's own figures) | ✗ | ✓ | ✗ | ✓ | ✓ | ✓ |
-| Operator tags on nodes | ✗ | ✓ | ✗ | ✓ | ✓ | ✓ |
+| Operator tags on a partner's nodes, and their [colours](fork-features.md#colour-with-meaning-on-tags-and-rows) | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | [Site tag](fork-features.md#site-tag) on your own nodes | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | [Repeater frequencies and tones](fork-features.md#repeater-frequency-and-tone) | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | [Tones from AllStarLink's directory](configuration.md#tones-from-allstarlinks-directory) (when turned on) | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -42,6 +42,6 @@ An unknown value falls back to `read`.
 | Control bar, manager verbs, Find a node, Favorites panel, Schedule, Announce | ✗ | ✗ | ✗ | ✗ | ✓ | ✓ |
 | Users, action log, admin tools, backups | ✗ | ✗ | ✗ | ✗ | ✗ | ✓ |
 
-With `limited`, everything is left out by the server itself, not just hidden by the page: anything sent to someone who isn't logged in counts as published. The page hides the health pill and repeater health dots, the operator tags and the **Connections** button when the server leaves them out. With `limited`, connection history and favorites answer "login required" to someone who isn't logged in, and the live connection sends them no favorites activity and no callsign names. IP addresses and ISPs never go to anyone below an operator account, whatever the setting.
+With `limited`, everything is left out by the server itself, not just hidden by the page: anything sent to someone who isn't logged in counts as published. The page hides the health pill and repeater health dots and the **Connections** button when the server leaves them out. With `limited`, connection history and favorites answer "login required" to someone who isn't logged in, and the live connection sends them no favorites activity and no callsign names. IP addresses and ISPs never go to anyone below an operator account, whatever the setting.
 
 Since `limited` leaves out the setup state, a new site with `limited` doesn't offer the first-run setup on its page. Create the admin account first (see [Install](install.md)), then switch to `limited`.

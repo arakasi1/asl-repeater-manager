@@ -86,15 +86,22 @@ class SiteApp:
 class LimitedAppTests(SiteApp, AioHTTPTestCase):
     """The hub demo's nodes, with the partner hub's operator tag."""
 
-    async def test_not_logged_in_gets_no_operator_tags_or_setup_and_helper_facts(self):
+    async def test_not_logged_in_gets_no_setup_and_helper_facts(self):
         status, reply = await self.ask("/api/bootstrap", "limited")
         self.assertEqual(status, 200)
         self.assertFalse(LEFT_OUT & set(reply), reply.keys())
-        self.assertEqual([node for node in reply["nodes"] if "operator" in node], [])
         # What the page needs for cards, the network strip, Last heard and Stats stays.
         self.assertIn(PARTNER_HUB, [node["id"] for node in reply["nodes"]])
         self.assertTrue(all({"id", "label", "role"} <= set(node) for node in reply["nodes"]))
         self.assertEqual((reply["public"], reply["network"], reply["user"]), ("limited", True, None))
+
+    async def test_not_logged_in_gets_the_partners_operator_tags_with_limited(self):
+        # arakasi1/sm-elite#103: a partner's tag tells two repeaters with the same site name apart, as under read.
+        _, limited = await self.ask("/api/bootstrap", "limited")
+        _, read = await self.ask("/api/bootstrap", "read")
+        tags = {node["id"]: node["operator"] for node in limited["nodes"] if node.get("operator")}
+        self.assertEqual(tags, {PARTNER_HUB: "VRA", "1996": "VRA"})
+        self.assertEqual([node.get("operator", "") for node in limited["nodes"]], [node["operator"] for node in read["nodes"]])
 
     async def test_read_still_gives_the_same_to_someone_not_logged_in(self):
         status, reply = await self.ask("/api/bootstrap", "read")
@@ -786,7 +793,7 @@ class NoRolesSiteTests(SiteApp, AioHTTPTestCase):
         self.assertIn("host", (await self.ask("/api/health", "read"))[1])
         _, limited = await self.ask("/api/bootstrap", "limited")
         self.assertFalse(LEFT_OUT & set(limited))
-        self.assertEqual([set(node) & {"operator"} for node in limited["nodes"]], [set(), set()])
+        self.assertEqual([(node["id"], "operator" in node) for node in limited["nodes"]], [("1998", False), ("1999", False)])
         self.assertNotIn("host", (await self.ask("/api/health", "limited"))[1])
 
     async def test_a_custom_site_theme_is_served_with_the_colors_it_was_saved_with(self):
@@ -802,8 +809,8 @@ class NoRolesSiteTests(SiteApp, AioHTTPTestCase):
 
 
 class LinkClassTests(SiteApp, AioHTTPTestCase):
-    """Class tags (arakasi1/sm-elite#72) are how the network is used: limited sends them to everyone, operator tags
-    still not. Membership isn't a login. Connection history is off here, so nobody who dialed in is a Member."""
+    """Class tags (arakasi1/sm-elite#72) are how the network is used: limited sends them to everyone. Membership isn't
+    a login. Connection history is off here, so nobody who dialed in is a Member."""
 
     HUB, NET, VISITOR = "1993", "1983", "1984"
 
@@ -846,8 +853,6 @@ class LinkClassTests(SiteApp, AioHTTPTestCase):
         self.assertEqual(classes, {PARTNER_HUB: "partner", self.VISITOR: "visitor", self.NET: "linked"})
         _, heard = await self.ask(f"/api/heard?nodes={self.HUB}", "limited")
         self.assertEqual([(item["source"], item["class"]) for item in heard["live"]], [(self.NET, "linked")])
-        _, startup = await self.ask("/api/bootstrap", "limited")
-        self.assertEqual([node["id"] for node in startup["nodes"] if "operator" in node], [])
 
     async def test_not_logged_in_gets_the_nodes_behind_a_linked_net_with_limited(self):
         # arakasi1/sm-elite#79: the hub reaches 23 nodes, the visitor and the net with 21 behind it.
@@ -868,27 +873,26 @@ class LinkClassTests(SiteApp, AioHTTPTestCase):
 
 
 class SiteTagTests(SiteApp, AioHTTPTestCase):
-    """The site tag (arakasi1/sm-elite#78) names the site that publishes the page: limited sends it to everyone,
-    while a partner's operator tag stays trimmed."""
+    """The site tag (arakasi1/sm-elite#78) names the site that publishes the page: limited sends it to everyone, beside
+    a partner's operator tag (arakasi1/sm-elite#103)."""
 
     def settings(self):
         settings = load_settings(HUB_DEMO)
         settings.site_tag = "HDC"
         return settings
 
-    async def test_not_logged_in_gets_the_site_tag_on_our_nodes_with_limited_and_no_operator_tags(self):
+    async def test_not_logged_in_gets_the_site_tag_on_our_nodes_with_limited(self):
         _, limited = await self.ask("/api/bootstrap", "limited")
         _, read = await self.ask("/api/bootstrap", "read")
         tags = {node["id"]: node.get("site_tag") for node in limited["nodes"]}
         self.assertEqual(tags, {node["id"]: node.get("site_tag") for node in read["nodes"]})
         self.assertEqual(tags, {"1993": "HDC", "1994": "HDC", "1995": "HDC", "1990": "HDC", "1991": "HDC",
                                 "1992": "HDC", "1996": None, PARTNER_HUB: None})
-        self.assertEqual([node["id"] for node in limited["nodes"] if "operator" in node], [])
 
 
 class SiteTagColorTests(SiteApp, AioHTTPTestCase):
-    """Site tag colours (arakasi1/sm-elite#101) go with the tags: limited sends the site tag's colour to everyone, and
-    no partner's, since operator tags stay trimmed and a colour would name the partner's tag."""
+    """Site tag colours (arakasi1/sm-elite#101) go with the tags: limited sends the site tag's colour and a partner's
+    to everyone, since it sends both tags (arakasi1/sm-elite#103)."""
 
     def settings(self):
         settings = load_settings(HUB_DEMO)
@@ -896,24 +900,23 @@ class SiteTagColorTests(SiteApp, AioHTTPTestCase):
         settings.site_tag_colors = {"HDC": "#22aa66", "VRA": "#c0632b"}
         return settings
 
-    async def test_not_logged_in_gets_only_the_site_tags_colour_with_limited(self):
+    async def test_not_logged_in_gets_the_site_tags_and_the_partners_colour_with_limited(self):
         _, limited = await self.ask("/api/bootstrap", "limited")
-        self.assertEqual(limited["site_tag_colors"], {"HDC": "#22aa66"})
-        self.assertNotIn("VRA", json.dumps(limited))
+        self.assertEqual(limited["site_tag_colors"], {"HDC": "#22aa66", "VRA": "#c0632b"})
         _, read = await self.ask("/api/bootstrap", "read")
         self.assertEqual(read["site_tag_colors"], {"HDC": "#22aa66", "VRA": "#c0632b"})
         _, logged_in = await self.ask("/api/bootstrap", "limited", self.log_in("viewer"))
         self.assertEqual(logged_in["site_tag_colors"], {"HDC": "#22aa66", "VRA": "#c0632b"})
 
-    async def test_no_key_with_limited_when_only_a_partners_tag_has_a_colour(self):
+    async def test_a_partners_colour_alone_is_sent_with_limited(self):
         self.engine.settings.site_tag_colors = {"VRA": "#c0632b"}
         _, limited = await self.ask("/api/bootstrap", "limited")
-        self.assertNotIn("site_tag_colors", limited)
+        self.assertEqual(limited["site_tag_colors"], {"VRA": "#c0632b"})
 
 
 class FrequencyTests(SiteApp, AioHTTPTestCase):
     """A repeater's frequency (arakasi1/sm-elite#87) is public, like its label: limited sends it to everyone, the
-    partner repeater's included, while the partner's operator tag stays trimmed."""
+    partner repeater's included."""
 
     async def test_not_logged_in_gets_the_frequencies_with_limited(self):
         _, limited = await self.ask("/api/bootstrap", "limited")
@@ -922,7 +925,6 @@ class FrequencyTests(SiteApp, AioHTTPTestCase):
         self.assertEqual(frequencies, {node["id"]: node["frequency"] for node in read["nodes"]})
         self.assertEqual({node: frequencies[node] for node in ("1990", "1991", "1992", "1996")},
                          {"1990": "147.300", "1991": "448.500", "1992": "", "1996": "146.940"})
-        self.assertEqual([node["id"] for node in limited["nodes"] if "operator" in node], [])
 
 
 class ToneTests(SiteApp, AioHTTPTestCase):
