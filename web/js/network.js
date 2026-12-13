@@ -377,6 +377,7 @@ function renderHubCard(snap) {
   for (const row of card.querySelectorAll("tbody tr")) {
     if (!seen.has(row.dataset.node)) row.remove();
   }
+  alignWho(card.querySelector(".hub-conns")); // Fork feature (name columns)
 }
 
 function renderOnAir(line, origins) {
@@ -419,16 +420,87 @@ function appTagLast() {
   return ["\u00a0", tag("app", "app-tag")];
 }
 
-// One of our nodes, or a partner's, by its number, then its label as the strong text, then the rest:
-// "1990 · Ridge Hill · 147.300 · PL 100.0". A node with no label is its number and the rest.
-function numberThenName(id, rest = "") {
-  const tail = rest ? ` · ${rest}` : "";
+// What follows one of our nodes', or a partner's, number: its label as the strong text, then the rest
+// ("Ridge Hill · 147.300 · PL 100.0"). A node with no label is the rest alone, or nothing.
+function nameParts(id, rest = "") {
   const label = nodeLabel(id);
-  if (!label) return [`${id}${tail}`];
+  if (!label) return rest ? [rest] : [];
   const name = document.createElement("strong");
   name.textContent = label;
-  return [`${id}\u00a0· `, name, ...(tail ? [tail] : [])];
+  return [name, ...(rest ? [` · ${rest}`] : [])];
 }
+
+// Fork feature (name columns, arakasi1/sm-elite#114): a hub row's or Last heard's From cell in three parts: the tags,
+// the number, then the name and everything after it. Wider than 640 px they line up in columns down the table
+// (css/network.css, with alignWho below); on a phone and in the key's samples they run on as one line, as before.
+// An app user has no number, so their callsign starts the name part.
+function whoColumns(tags, number, name) {
+  const box = document.createElement("span");
+  box.className = "who-cols";
+  for (const [className, parts] of [["who-tags", tags], ["who-number", number], ["who-name", name]]) {
+    const part = document.createElement("span");
+    part.className = className;
+    part.append(...parts);
+    box.append(part);
+  }
+  return box;
+}
+
+// The dot between a number and what follows it, which stays with the number in a narrow column. In columns, where
+// it would start the name column, the stylesheet hides it.
+function whoDot() {
+  const dot = document.createElement("span");
+  dot.className = "who-dot";
+  dot.textContent = "\u00a0· ";
+  return dot;
+}
+
+// The tags' and numbers' columns are as wide as their widest in the table, so every name starts at one place.
+// Where that leaves the name too little room (Last heard beside the hub cards), the name starts a line of its own
+// under the tags and number instead. Run after a table's rows are drawn; a phone runs the parts on as one line.
+const WHO_COLUMNS = matchMedia("(min-width: 641px)");
+const WHO_NAME_MIN = 8; // rem
+
+function alignWho(table) {
+  if (!WHO_COLUMNS.matches || !table?.getClientRects().length) return;
+  const boxes = table.querySelectorAll(".who-cols");
+  if (!boxes.length) return;
+  let tags = 0;
+  let number = 0;
+  for (const box of boxes) {
+    tags = Math.max(tags, box.children[0].getBoundingClientRect().width);
+    number = Math.max(number, box.children[1].getBoundingClientRect().width);
+  }
+  for (const [name, width] of [["--who-tags", tags], ["--who-number", number]]) {
+    const value = `${Math.ceil(width)}px`;
+    if (table.style.getPropertyValue(name) !== value) table.style.setProperty(name, value);
+  }
+  table.classList.remove("who-stacked");
+  const room = boxes[0].children[2].getBoundingClientRect().width;
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+  table.classList.toggle("who-stacked", room < WHO_NAME_MIN * rem);
+}
+
+function alignAllWho() {
+  for (const table of document.querySelectorAll(".hub-conns")) alignWho(table);
+  if (document.querySelector("#heard .who-cols")) renderHeard(); // Last heard's rows are fitted to its column after
+}
+
+WHO_COLUMNS.addEventListener("change", alignAllWho);
+document.fonts?.addEventListener?.("loadingdone", alignAllWho); // a theme's font changes the tags' widths
+// A wider or narrower window changes the room for names, and a quiet page draws no rows to notice it.
+let whoWidth = innerWidth;
+let whoQueued = false;
+addEventListener("resize", () => {
+  if (whoQueued || !WHO_COLUMNS.matches) return;
+  whoQueued = true;
+  requestAnimationFrame(() => {
+    whoQueued = false;
+    if (innerWidth === whoWidth) return;
+    whoWidth = innerWidth;
+    alignAllWho();
+  });
+});
 
 // Fork feature (site tag): a labelled node's site or partner tag as the page draws it, or null.
 function siteTag(id) {
@@ -444,7 +516,8 @@ function siteTag(id) {
 // A Last heard row for a repeater's own receiver, also the key's sample of one: "[HDC] 1990 · Ridge Hill 147.300 RF in".
 // RF in stays on the frequency's line in a narrow column.
 function rfOriginParts(id) {
-  return [...tagsFirst(siteTag(id)), ...numberThenName(id), ...frequencyParts(id), "\u00a0", rfInTag()];
+  const name = [whoDot(), ...nameParts(id), ...frequencyParts(id), "\u00a0", rfInTag()];
+  return [whoColumns(tagsFirst(siteTag(id)), [id], name)]; // Fork feature (name columns)
 }
 
 // Fork feature (app and RF in tags): audio that came in on a repeater's own receiver.
@@ -558,33 +631,38 @@ function renderHubRow(card, hub, conn, favorites = favoriteNodes()) {
   }
   const who = row.querySelector(".who");
   // Fork feature (tags first, arakasi1/sm-elite#109, #112): who it is, the number and name, the rest, then app.
+  // Fork feature (name columns, arakasi1/sm-elite#114): in three parts, the number apart from the name.
+  let number = id;
   let named;
   let app = false;
   if (kind === "outside") {
     const [name, extra] = outsideName(id, "");
-    named = [name];
     app = extra === "app";
-    if (!app && conn.desc) {
-      named.push(`\u00a0· ${conn.desc}`); // the dot stays with the number in a narrow column
-    }
+    if (app) number = "";
     // Fork feature (directory tones): an outside node's tone from AllStarLink's directory, after its description.
-    if (conn.tone) named.push(` · ${toneText(conn.tone)}`);
+    const rest = [app ? name : conn.desc, conn.tone && toneText(conn.tone)].filter(Boolean).join(" · ");
+    named = rest ? [rest] : [];
   } else {
     // Fork feature (repeater frequency, tone): one of our nodes' frequency and tone follow its name.
-    named = numberThenName(id, frequencyLine(id));
+    named = nameParts(id, frequencyLine(id));
   }
   const tags = tagsFirst(...whoTags(id, conn.class)); // Fork feature (one tag for who it is)
   // Fork feature (ISP in parentheses, arakasi1/sm-elite#113): the ISP follows the description, before the links.
   // Our own repeaters' rows have none; their tiles' menus do.
   const links = ownRepeater(id) ? [] : statsLinks(id); // Fork feature (stats links)
-  who.replaceChildren(...tags, ...pickTarget(...named), ...linkIspParts(hub, id), ...links); // Fork fix (keyboard targets)
+  // Fork fix (keyboard targets): the name is the button, or the number when nothing follows it.
+  const numbered = !number ? [] : named.length ? [number] : pickTarget(number);
+  const shown = named.length ? [...(number ? [whoDot()] : []), ...pickTarget(...named)] : [];
+  const columns = whoColumns(tags, numbered, [...shown, ...linkIspParts(hub, id), ...links]);
+  who.replaceChildren(columns);
+  const rest = columns.querySelector(".who-name");
   const unusual = [conn.state, conn.mode]
     .filter((value) => value && value !== USUAL_STATE && value !== USUAL_MODE)
     .map((value) => value.toLowerCase());
-  for (const value of new Set(unusual)) who.append(" ", tag(value, "conn-note"));
-  if (app) who.append(...appTagLast()); // Fork feature (app last)
+  for (const value of new Set(unusual)) rest.append(" ", tag(value, "conn-note"));
+  if (app) rest.append(...appTagLast()); // Fork feature (app last)
   // Fork feature (callsign names): an app user's name on a line of its own, a node's owner on hover (js/callsigns.js).
-  who.append(...nameLine(id));
+  rest.append(...nameLine(id));
   ownerTitle(who, id);
   row.querySelector(".for").textContent = connectedFor(conn.elapsed);
   // Fork feature (not since joining): when a quiet link's node last talked on this hub, from Last heard.

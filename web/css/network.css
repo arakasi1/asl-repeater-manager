@@ -321,3 +321,22 @@ tr.keyed td .call-name { color: inherit; }
   box-shadow: inset 0 0 0 1px var(--accent);
 }
 .node-nav button.on .node-frequency { color: inherit; }
+
+/* Fork feature (name columns, arakasi1/sm-elite#114): wider than 640 px, a hub row's and Last heard's tags, number and
+   name sit in columns, the first two as wide as their widest in the table (js/network.js alignWho) and the number
+   right-aligned so its digits line up, so every name starts at one place. The dot after the number would start the
+   name column, so it goes. Where the name would get too little room (Last heard beside the hub cards), it starts a
+   line of its own under the tags and number. A phone, and the key's samples, run the parts on as one line. */
+@media (min-width: 641px) {
+  :is(.hub-conns, #heard table.heard) .who-cols {
+    display: grid;
+    grid-template-columns: var(--who-tags, auto) var(--who-number, auto) minmax(0, 1fr);
+    column-gap: 0.4rem;
+    align-items: baseline;
+  }
+  :is(.hub-conns, #heard table.heard) :is(.who-tags, .who-number) { white-space: nowrap; }
+  :is(.hub-conns, #heard table.heard) .who-tags { justify-self: start; }
+  :is(.hub-conns, #heard table.heard) .who-number { justify-self: end; }
+  :is(.hub-conns, #heard table.heard) .who-name > .who-dot:first-child { display: none; }
+  :is(.hub-conns, #heard table.heard).who-stacked .who-name { grid-column: 1 / -1; }
+}

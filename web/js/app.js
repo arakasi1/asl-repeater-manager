@@ -1396,6 +1396,7 @@ function renderHeard() {
   }
   table.append(thead, body);
   host.append(table);
+  if (network) alignWho(table); // Fork feature (name columns): js/network.js
   if (heardFits()) fitHeard(host, body); // Fork feature (heard fit)
 }
 
@@ -1483,26 +1484,34 @@ function heardOriginCells(entry) {
     const source = String(entry.source);
     // Fork feature (app and RF in tags): an app user wears the hub table's "app" tag, not "Direct client".
     const app = outsideName(source, entry.desc)[1] === "app";
-    from.append(...tagsFirst(...whoTags(source, entry.class))); // Fork feature (site tag, link classes, one tag for who it is)
-    const link = document.createElement("span");
-    link.className = "node";
-    link.append(...numberThenName(source));
-    const [pick] = pickTarget(link); // Fork fix (keyboard targets): the handler goes on the button
-    pick.addEventListener("click", () => chooseTarget(entry.source));
-    from.append(pick);
+    // Fork feature (name columns, arakasi1/sm-elite#114): the tags, the number, then the name and the rest, in three
+    // parts (js/network.js). The label is the button, or the number (an app user's callsign) when there is none.
+    const node = (text, pick) => {
+      const span = document.createElement("span");
+      span.className = "node";
+      span.append(text);
+      ownerTitle(span, entry.source); // Fork feature (callsign names)
+      const [target] = pick ? pickTarget(span) : [span]; // Fork fix (keyboard targets): the handler goes on the button
+      target.addEventListener("click", () => chooseTarget(entry.source));
+      return target;
+    };
+    const label = nameParts(source);
+    const id = [node(source, !label.length)];
+    const rest = label.length ? [whoDot(), node(label[0], true)] : [];
+    if (app) rest.push(...id);
     // Fork feature (linked wording): a Linked net is many stations, not one: "1983 (+12 linked)".
-    if (entry.class === "linked" && entry.linked > 0) from.append(` (+${entry.linked} linked)`);
+    if (entry.class === "linked" && entry.linked > 0) rest.push(tag(` (+${entry.linked} linked)`, "linked-count"));
     if (!app && entry.desc) {
-      const quiet = document.createElement("span");
-      quiet.className = "muted";
-      quiet.textContent = `\u00a0· ${entry.desc}`; // the dot stays with the number in a narrow column
-      from.append(quiet);
+      const dot = whoDot();
+      dot.classList.add("muted");
+      rest.push(dot, tag(entry.desc, "muted"));
     }
-    from.append(...heardIspParts(entry, true)); // Fork feature (link ISPs, ISP in parentheses): js/isp.js
-    from.append(...statsLinks(entry.source)); // Fork feature (stats links)
-    if (app) from.append(...appTagLast()); // Fork feature (app last): js/network.js
-    from.append(...nameLine(entry.source)); // Fork feature (callsign names): js/callsigns.js
-    ownerTitle(link, entry.source);
+    rest.push(...heardIspParts(entry, true)); // Fork feature (link ISPs, ISP in parentheses): js/isp.js
+    rest.push(...statsLinks(entry.source)); // Fork feature (stats links)
+    if (app) rest.push(...appTagLast()); // Fork feature (app last): js/network.js
+    rest.push(...nameLine(entry.source)); // Fork feature (callsign names): js/callsigns.js
+    // Fork feature (site tag, link classes, one tag for who it is)
+    from.append(whoColumns(tagsFirst(...whoTags(source, entry.class)), app ? [] : id, rest));
   }
   const hubs = (entry.hubs || []).map((id) => nodeLabel(id) || id).join(", ");
   const where = document.createElement("td");
