@@ -77,7 +77,8 @@ class Step:
 
 @dataclass
 class Change:
-    """What a verb will do. ``confirm`` is a question when it would leave a repeater in no hub.
+    """What a verb will do. ``confirm`` is the question to ask first: always for Remove and
+    Disconnect, and for the others when it would leave a repeater in no hub.
 
     ``made`` and ``dropped`` are the links it makes and drops, and ``hubs_after``
     the hubs each repeater or partner hub it touches will be in: what Undo
@@ -279,19 +280,18 @@ class Verbs:
         return self._change(hub, node, f"Added {self.name(node)} to {self.name(hub)}", [Link(hub, node)], [])
 
     async def remove(self, hub: Any, node: Any) -> Change:
-        """Drop one connection from a hub, asking first when it is a repeater's last hub."""
+        """Drop one connection from a hub, always asking first (arakasi1/sm-elite#110)."""
         hub = self._hub(hub)
         node = _number(node, "the node to remove")
         conn = _conns(await self.read(hub)).get(node)
         if conn is None:
             raise VerbError(f"{self.name(node)} is not connected to {self.name(hub)}")
         link = Link(hub, node, conn.get("mode") or "Transceive")
-        confirm = ""
+        # One question whether or not it strands a repeater: a stray ✕ drops a live link.
+        confirm = f"Remove {self.name(node)} from {self.name(hub)}?"
         before = {}
         if node in self.repeaters:
             before[node] = self._hubs_in(await self._links(node))
-            if not [other for other in before[node] if other != hub]:
-                confirm = f"Remove {self.name(node)} from {self.name(hub)}?"
         # A partner hub leaving a hub strands nothing, but Undo checks where it went.
         if node in self.hubs:
             for partner in sorted({hub, node} & self.partner_hubs):
@@ -299,7 +299,7 @@ class Verbs:
         return self._change(hub, node, f"Removed {self.name(node)} from {self.name(hub)}", [], [link], confirm, before)
 
     async def disconnect(self, repeater: Any) -> Change:
-        """Drop all of a repeater's links: every one with ``direct`` control, its hubs with ``hub``."""
+        """Drop all of a repeater's links: every one with ``direct`` control, its hubs with ``hub``. Always asks first."""
         repeater = self._repeater(repeater)
         links = await self._links(repeater)
         direct = self.repeaters[repeater].control == "direct"
@@ -311,7 +311,9 @@ class Verbs:
         if not dropped:
             raise VerbError(f"{self.name(repeater)} has no links to drop")
         hubs = self._hubs_in(links)
-        confirm = f"Disconnect {self.name(repeater)}? It will be in no hub." if hubs else ""
+        # Always one question (arakasi1/sm-elite#110); the stranding one when it leaves a hub.
+        confirm = (f"Disconnect {self.name(repeater)}? It will be in no hub." if hubs
+                   else f"Disconnect {self.name(repeater)} from every link?")
         return self._change(repeater, "", f"Disconnected {self.name(repeater)}", [], dropped, confirm, {repeater: hubs})
 
     async def undo(self, user: str) -> Change:

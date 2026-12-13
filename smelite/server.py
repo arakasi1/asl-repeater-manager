@@ -1877,7 +1877,7 @@ def _verb_user(request: web.Request, node: str) -> User:
 
 
 async def _run_change(request: web.Request, action: str, user: User, change: Change, confirmed: bool) -> web.Response:
-    """Check the user may act on every node the change touches, ask first when it would strand a repeater, then do it."""
+    """Check the user may act on every node the change touches, ask the change's question first, then do it."""
     engine: Engine = request.app["engine"]
     if not all(user.can_command(node) for node in change.touches):
         raise web.HTTPForbidden(text=json.dumps({"error": "not allowed on this node"}), content_type="application/json")

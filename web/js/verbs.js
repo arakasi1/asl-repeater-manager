@@ -2,8 +2,9 @@
 // control a node get Move (Add for a repeater with exclusive = no) and
 // Disconnect in a menu on each repeater tile, Add on each hub card, Move on a partner
 // hub's card (a hub with an operator tag), and a ✕ on each hub connection.
-// The server plans every verb, asks a question back when it would leave a
-// repeater in no hub (answered inline, here), and keeps the Undo.
+// The server plans every verb, asks a question back for Remove and Disconnect,
+// and for any verb that would leave a repeater in no hub (answered inline,
+// here), and keeps the Undo.
 //
 // Loaded after network.js and before app.js; uses their globals (state, $,
 // api, canCommand, networkNode, nodeLabel, labelled, nodeName, ...) only when

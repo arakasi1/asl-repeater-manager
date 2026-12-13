@@ -304,11 +304,16 @@ class HubControlTests(VerbCase):
         await self.post("undo")
         self.assertEqual(set(self.linked(CANYON)), {HUB})
 
-    async def test_add_and_remove_an_outside_node_without_asking(self):
+    async def test_add_runs_at_once_and_removing_an_outside_node_asks_first(self):
         status, data = await self.post("add", node=EVENT_2, target=OUTSIDE)
         self.assertEqual((status, data["ok"], data["message"]), (200, True, f"Added {OUTSIDE} to Event 2"))
         status, data = await self.post("remove", node=EVENT_2, target=OUTSIDE)
-        self.assertEqual((status, data["ok"]), (200, True))
+        self.assertEqual((status, data["ok"], data["confirm"]), (200, False, f"Remove {OUTSIDE} from Event 2?"))
+        self.assertEqual(self.sent, [(EVENT_2, f"rpt cmd {EVENT_2} ilink 13 {OUTSIDE}")])
+        self.assertEqual(self.entries(), [("ada", "add to hub", EVENT_2, OUTSIDE, "done")])
+        self.assertIn(OUTSIDE, self.linked(EVENT_2))
+        status, data = await self.post("remove", node=EVENT_2, target=OUTSIDE, confirm=True)
+        self.assertEqual((status, data["ok"], data["undo"]), (200, True, 10.0))
         self.assertEqual(self.sent, [
             (EVENT_2, f"rpt cmd {EVENT_2} ilink 13 {OUTSIDE}"),
             (EVENT_2, f"rpt cmd {EVENT_2} ilink 11 {OUTSIDE}"),
@@ -316,8 +321,10 @@ class HubControlTests(VerbCase):
         self.assertNotIn(OUTSIDE, self.linked(EVENT_2))
 
     async def test_undo_restores_a_monitor_link_as_monitor(self):
-        await self.post("remove", node=HUB, target=MONITOR)
-        await self.post("undo")
+        await self.post("remove", node=HUB, target=MONITOR, confirm=True)
+        # Undo of a Remove runs at once: only Remove and Disconnect always ask.
+        status, data = await self.post("undo")
+        self.assertEqual((status, data["ok"]), (200, True), data)
         self.assertEqual(self.sent[-1], (HUB, f"rpt cmd {HUB} ilink 12 {MONITOR}"))
 
     async def test_adding_a_repeater_to_a_hub_moves_it(self):
@@ -419,6 +426,17 @@ class DirectControlTests(VerbCase):
         ]))
         self.assertEqual(self.linked(CANYON), {})
 
+    async def test_disconnect_with_no_hub_links_asks_first(self):
+        await self.post("move", node=CANYON, target=OUTSIDE, confirm=True)
+        self.sent.clear()
+        status, data = await self.post("disconnect", node=CANYON)
+        self.assertEqual((status, data["ok"], data["confirm"]), (200, False, "Disconnect Canyon Point from every link?"))
+        self.assertEqual(self.sent, [])
+        self.assertEqual(set(self.linked(CANYON)), {OUTSIDE})
+        status, data = await self.post("disconnect", node=CANYON, confirm=True)
+        self.assertEqual((status, data["ok"]), (200, True), data)
+        self.assertEqual(self.sent, [(CANYON, f"rpt cmd {CANYON} ilink 11 {OUTSIDE}")])
+
 
 class NotExclusiveTests(VerbCase):
     """exclusive = no: Move is Add, and nothing is dropped."""
@@ -432,6 +450,16 @@ class NotExclusiveTests(VerbCase):
         self.assertEqual(set(self.linked(CANYON)), {HUB, EVENT_1})
         await self.post("undo")
         self.assertEqual(set(self.linked(CANYON)), {HUB})
+
+    async def test_removing_a_repeater_still_in_another_hub_asks_first(self):
+        await self.post("move", node=CANYON, target=EVENT_1)
+        self.sent.clear()
+        status, data = await self.post("remove", node=HUB, target=CANYON)
+        self.assertEqual((status, data["ok"], data["confirm"]), (200, False, "Remove Canyon Point from Hub?"))
+        self.assertEqual(self.sent, [])
+        status, data = await self.post("remove", node=HUB, target=CANYON, confirm=True)
+        self.assertEqual((status, data["ok"]), (200, True), data)
+        self.assertEqual(set(self.linked(CANYON)), {EVENT_1})
 
 
 class PartnerHubTests(VerbCase):
@@ -464,9 +492,12 @@ class PartnerHubTests(VerbCase):
         self.assertEqual((status, data["message"]), (200, "Added Valley Hub to Hub"), data)
         self.assertEqual(self.sent, [(PARTNER_HUB, f"rpt cmd {PARTNER_HUB} ilink 13 {HUB}")])
 
-    async def test_removing_the_partner_hub_from_the_club_hub_does_not_ask(self):
+    async def test_removing_the_partner_hub_from_the_club_hub_asks_first(self):
         self.join()
         status, data = await self.post("remove", node=HUB, target=PARTNER_HUB)
+        self.assertEqual((status, data["ok"], data["confirm"]), (200, False, "Remove Valley Hub from Hub?"))
+        self.assertEqual(self.sent, [])
+        status, data = await self.post("remove", node=HUB, target=PARTNER_HUB, confirm=True)
         self.assertEqual((status, data["ok"]), (200, True), data)
         self.assertEqual(self.sent, [(HUB, f"rpt cmd {HUB} ilink 11 {PARTNER_HUB}")])
         # Its repeater stays in it: dropping the join strands nothing.
