@@ -354,6 +354,7 @@ async def icon(request: web.Request) -> web.StreamResponse:
 ASSETS = (
     "js/theme.js", "js/popups.js", "js/network.js", "js/isp.js", "js/callsigns.js", "js/verbs.js", "js/advanced.js", "js/sessions.js", "js/statspage.js", "js/drawer.js", "js/app.js",
     "js/netmap.js",  # Fork feature (network map)
+    "js/key.js", "css/key.css",  # Fork feature (grouped key)
     "css/app.css", "css/network.css", "css/verbs.css", "css/advanced.css", "css/stats.css", "css/popups.css", "css/drawer.css",
     "css/netmap.css",  # Fork feature (network map)
 )

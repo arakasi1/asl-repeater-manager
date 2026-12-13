@@ -1,0 +1,84 @@
+/* Fork feature (grouped key, arakasi1/sm-elite#102): only on sites with node roles (js/key.js). The stock key keeps
+   app.css's one line of dots. */
+.legend.key-grouped {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 0.35rem 1.1rem;
+  align-items: start;
+  padding: 0.3rem 1.2rem 1.6rem;
+}
+.key-grouped .key-head { grid-column: 1 / -1; display: flex; align-items: center; gap: 0.5rem; }
+.key-grouped .key-group { display: contents; }
+.key-grouped .key-group-name { padding-top: 0.4rem; color: var(--muted); font-size: 0.85rem; font-weight: 600; }
+.key-grouped .key-items { display: flex; flex-wrap: wrap; align-items: center; gap: 0.2rem 0.3rem; }
+/* Each item is a button: its color as before, larger, and quiet until hovered or focused. */
+.key-grouped button.key-item {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.9rem;
+  padding: 0.2rem 0.5rem;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  font-size: 0.92rem;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  user-select: auto;
+}
+.key-grouped .key::before { width: 0.7rem; height: 0.7rem; margin-right: 0.45rem; vertical-align: 0; }
+.key-grouped button.key-tag-item { padding-inline: 0.3rem; }
+/* Hover draws a border only: a fill would take the lighter colors under 4.5:1 on a light page. */
+.key-grouped button.key-item:hover { border-color: var(--line); }
+.key-grouped button:focus-visible, .key-dialog .key-entry.current { outline: 2px solid var(--accent); outline-offset: 1px; }
+.key-tags :is(.app-tag, .rf-tag, .class-tag, .op-tag) { font-size: 0.82rem; padding: 0.05rem 0.45rem; vertical-align: 0; }
+.key-grouped button.key-help {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  padding: 0;
+  background: transparent;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+.key-grouped button.key-help:hover { color: var(--text); border-color: var(--accent); }
+
+/* The explainer: one entry per color, its sample beside what it means. */
+.key-dialog h3 { margin: 1.1rem 0 0.3rem; font-size: 0.98rem; }
+.key-entry {
+  display: grid;
+  grid-template-columns: 13rem minmax(0, 1fr);
+  gap: 1rem;
+  align-items: center;
+  padding: 0.55rem 0.6rem;
+  border-radius: 8px;
+}
+.key-entry + .key-entry { border-top: 1px solid var(--line); border-radius: 0; }
+.key-entry.current { border-radius: 8px; background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.key-entry:focus { outline: none; }
+.key-entry.current:focus { outline: 2px solid var(--accent); }
+.key-sample { display: flex; align-items: center; min-width: 0; }
+.key-text strong { display: block; }
+.key-text p { margin: 0.15rem 0 0; color: var(--muted); font-size: 0.88rem; line-height: 1.45; }
+.key-stack { display: flex; flex-direction: column; gap: 0.4rem; min-width: 0; max-width: 100%; }
+.key-stack .on-air { margin: 0; font-size: 0.82rem; }
+.key-dialog table.key-mini { width: auto; max-width: 100%; font-size: 0.85rem; }
+/* The time and length stay on one line; a long repeater name wraps inside the sample's column. */
+.key-dialog .key-mini td { padding: 0.3rem 0.5rem; border-bottom: 0; white-space: nowrap; }
+.key-dialog .key-mini td:nth-child(2):not(:last-child) { white-space: normal; overflow-wrap: anywhere; }
+.key-dialog table.heard.key-mini td:is(:first-child, :last-child) { font-family: var(--mono); font-size: 0.8rem; }
+.key-dialog .key-mini td.node { cursor: default; }
+
+/* A phone: each group's name above its items, which are touch targets. */
+@media (max-width: 640px) {
+  .legend.key-grouped { grid-template-columns: minmax(0, 1fr); row-gap: 0; }
+  .key-grouped .key-group-name { padding-top: 0.5rem; }
+  .key-grouped .key-items { gap: 0 0.2rem; }
+  .key-grouped button.key-item { min-height: 44px; }
+  .key-entry { grid-template-columns: minmax(0, 1fr); gap: 0.4rem; }
+}

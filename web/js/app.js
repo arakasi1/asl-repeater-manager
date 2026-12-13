@@ -3487,6 +3487,7 @@ async function boot() {
   wireStatsPage(); // Fork feature (stats page)
   wireDrawer(); // Fork feature (Find & favorites drawer): js/drawer.js
   wireNetmap(); // Fork feature (network map): js/netmap.js
+  wireKey(); // Fork feature (grouped key): js/key.js
   if (drawerLayout()) watchHeardFit(); // Fork feature (heard fit)
   if (state.boot.needs_setup) $("setup-dialog").showModal();
   // A logged-out page on a login-only site would only be refused; login reloads the page.

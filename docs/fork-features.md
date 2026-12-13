@@ -467,3 +467,13 @@ Every tag on a hub network was the same grey outline, and the key's colours show
 - **Who sees it:** everyone, as the tags themselves. With `public = limited`, someone who isn't logged in gets the site tag's colour but not a partner's, since partners' operator tags are left out.
 - **Turn it on:** give nodes a `role` in `nodes.ini`; the tag and row colours have no setting. For site tag colours, `site_tag_colors = TAG:#rrggbb, ...` in `[site]` (`#rgb` works too); a bad entry is skipped with a warning in the log. A site with no roles sees no change, with or without the setting.
 - **Hub demo:** its site tag `HDC` is coloured and the partner's `VRA` is not, so both show.
+
+## Grouped key with an explainer
+
+The key at the foot of the page listed seven colours in one small line, and nothing said where each one shows. On a site with node roles it is now grouped, larger, and explains itself.
+
+- **Groups:** **Activity** holds the status colours (Local, Network, Telemetry, Playback, Favorite activity, Connected, Transmitting). **Links** holds the tags as the page draws them: `RF in`, `app`, the link classes (Club, Partner, Linked, Member, Visitor), and each site tag given a colour in `site_tag_colors`.
+- **Explainer:** clicking an item, or the **?** beside "Key", opens a popup with a sample of each colour and a line on where it shows: a tile's lamps for Local, Network, Telemetry and Playback, a Last heard row for Favorite activity and Transmitting (with a hub's on-the-air line), a linked node for Connected, and each tag. Telemetry and Playback show only on a tile's TX lamp and a full node card's TX line; Last heard has no rows for them, and the explainer says so. The samples use the page's own styles, so they follow the theme. An item opens the popup at its own entry.
+- **Keyboard:** each item is a button. Enter or Space opens the explainer, and Escape, ✕ or a click outside closes it, with focus back on the item ([Closing popups](#closing-popups-general-fix)).
+- **Who sees it:** everyone, as the key itself. With `public = limited`, a partner's site tag isn't in the key for someone who isn't logged in, since its colour isn't sent to them.
+- **Turn it on:** give nodes a `role` in `nodes.ini`; there's no setting. **Settings**, then **Display**, then **Color key** still hides it. A site with no roles keeps the one-line key, unchanged.
