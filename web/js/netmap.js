@@ -31,8 +31,8 @@
 //
 // Loaded before app.js; uses its globals (state, $, networkNode, nodeLabel,
 // nodeName, labelled, whenLabel, allNodeIds) and network.js's (outsideName,
-// statsLinks, classTag, tag, STATS_BASE, networkRole), and verbs.js's menuItem,
-// only when called. app.js calls wireNetmap, onNetmap and netmapResume, and
+// statsLinks, classTag, tag, STATS_BASE, networkRole), and verbs.js's menuItem
+// and actionsMenu, only when called. app.js calls wireNetmap, onNetmap and netmapResume, and
 // inserts node cards before netmapBelowCards(); network.js calls netmapMenu
 // once per tile and hub card. js/shown-report.js tells the server whether the
 // map is open.
@@ -61,35 +61,11 @@ function wireNetmap() {
   });
 }
 
-// A "Map" item in a tile's ⋯ or a hub card's More, which listeners get too: built here when the verbs gave none.
+// A "Map" item in a tile's ⋯ or a hub card's More, which listeners get too (js/verbs.js's actionsMenu).
 function netmapMenu(host, id, kind) {
   if (!state.boot?.network_map) return;
   const name = nodeLabel(id) || id;
-  let menu = host.querySelector(kind === "tile" ? ".tile-menu" : ".hub-menu");
-  if (!menu) {
-    menu = document.createElement("details");
-    menu.className = `menu ${kind === "tile" ? "tile-menu" : "hub-menu"}`;
-    const summary = document.createElement("summary");
-    summary.textContent = kind === "tile" ? "⋯" : "More";
-    summary.title = `Map of ${name}`;
-    if (kind === "tile") summary.setAttribute("aria-label", `Actions for ${name}`);
-    const panel = document.createElement("div");
-    panel.className = "menu-panel";
-    panel.setAttribute("role", "menu");
-    menu.append(summary, panel);
-    menu.addEventListener("click", (event) => event.stopPropagation());
-    menu.addEventListener("toggle", () => {
-      if (!menu.open) return;
-      for (const other of document.querySelectorAll("details.menu[open]")) {
-        if (other !== menu) other.open = false;
-      }
-      // The panel hangs left from its button; near the left edge (a phone's first column) slide it back on screen.
-      panel.style.right = "";
-      const left = panel.getBoundingClientRect().left;
-      if (left < 8) panel.style.right = `${left - 8}px`;
-    });
-    (kind === "tile" ? host.querySelector("header") : host.querySelector(".hub-actions")).append(menu);
-  }
+  const menu = actionsMenu(host, id, kind, `Map of ${name}`);
   menu.querySelector(".menu-panel").append(menuItem("Map", `Network map centred on ${name}`, menu, () => openNetmap(id)));
 }
 

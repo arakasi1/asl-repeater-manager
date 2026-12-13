@@ -88,9 +88,9 @@ A line without `=`, or with either side blank, is skipped with a warning in the 
 
 Besides the Connections page, the ISP of a link's open session shows as small muted text, by its [short name](#short-names) with the full name on hover:
 
-- on each hub card's row, after its tags: outside nodes, app users, and the site's own repeaters and hubs when they link over a public address;
+- on each hub card's row, in parentheses after its description and before its links: outside nodes, app users, and the site's own repeaters and hubs when they link over a public address;
 - on a repeater tile in no hub, beside its "On <node>" line, for the outside node it dialed;
-- in Last heard, on rows for app users (a callsign that came in directly by IP, not a node number): the ISP of that user's session open when the row was heard. Node rows never get one. This one applies on sites without node roles too, wherever connection history is on.
+- in Last heard, on rows for app users (a callsign that came in directly by IP, not a node number): the ISP of that user's session open when the row was heard, in parentheses after the callsign on a site with node roles. Node rows never get one. This one applies on sites without node roles too, wherever connection history is on.
 
 The same people see it as on the Connections page: admins every ISP, an operator limited to certain nodes only for sessions on those nodes, and nobody else. Viewers and visitors who aren't logged in (under `public = read` or `limited`) never receive one: it isn't in the page's startup data, its live connection or Last heard, which go to everyone. The page asks for it separately (`GET /api/isps`, [below](#api)) when its links or Last heard's app users change. A link between two nodes the site watches is a session on one end only ([above](#what-a-session-holds)), holding the other end's address, so its ISP shows on that end's card. With no ISP known (no database, a session saved before it, a private address) nothing shows.
 

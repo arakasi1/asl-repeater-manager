@@ -139,6 +139,8 @@
 }
 .menu.tile-menu > summary::after { content: none; }
 .menu.tile-menu[open] > summary { color: var(--text); border-color: var(--accent); }
+/* AllStarLink's pages in our repeaters' menus (arakasi1/sm-elite#113) are links, laid out like the buttons beside them. */
+a.menu-item { display: flex; align-items: center; text-decoration: none; }
 .menu.health-dot-menu > summary.health-dot {
   display: inline-flex;
   align-items: center;

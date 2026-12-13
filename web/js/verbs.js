@@ -77,6 +77,38 @@ function menuItem(label, title, menu, onClick) {
   return item;
 }
 
+// Fork feature (network map, ISP in parentheses: arakasi1/sm-elite#117, #113): a tile's ⋯ or a hub card's More for
+// items everyone gets (js/netmap.js's Map, js/network.js's AllStarLink pages): the menu the verbs built, or a new one,
+// titled ``title``, when they built none.
+function actionsMenu(host, id, kind, title) {
+  let menu = host.querySelector(kind === "tile" ? ".tile-menu" : ".hub-menu");
+  if (menu) return menu;
+  const name = nodeLabel(id) || id;
+  menu = document.createElement("details");
+  menu.className = `menu ${kind === "tile" ? "tile-menu" : "hub-menu"}`;
+  const summary = document.createElement("summary");
+  summary.textContent = kind === "tile" ? "⋯" : "More";
+  summary.title = title;
+  if (kind === "tile") summary.setAttribute("aria-label", `Actions for ${name}`);
+  const panel = document.createElement("div");
+  panel.className = "menu-panel";
+  panel.setAttribute("role", "menu");
+  menu.append(summary, panel);
+  menu.addEventListener("click", (event) => event.stopPropagation());
+  menu.addEventListener("toggle", () => {
+    if (!menu.open) return;
+    for (const other of document.querySelectorAll("details.menu[open]")) {
+      if (other !== menu) other.open = false;
+    }
+    // The panel hangs left from its button; near the left edge (a phone's first column) slide it back on screen.
+    panel.style.right = "";
+    const left = panel.getBoundingClientRect().left;
+    if (left < 8) panel.style.right = `${left - 8}px`;
+  });
+  (kind === "tile" ? host.querySelector("header") : host.querySelector(".hub-actions")).append(menu);
+  return menu;
+}
+
 function fillHubVerbs(card, id) {
   const ask = document.createElement("div");
   ask.className = "verb-slot";

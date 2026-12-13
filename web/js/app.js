@@ -1498,8 +1498,8 @@ function heardOriginCells(entry) {
       quiet.textContent = `\u00a0· ${entry.desc}`; // the dot stays with the number in a narrow column
       from.append(quiet);
     }
+    from.append(...heardIspParts(entry, true)); // Fork feature (link ISPs, ISP in parentheses): js/isp.js
     from.append(...statsLinks(entry.source)); // Fork feature (stats links)
-    from.append(...heardIspParts(entry)); // Fork feature (link ISPs): js/isp.js
     if (app) from.append(...appTagLast()); // Fork feature (app last): js/network.js
     from.append(...nameLine(entry.source)); // Fork feature (callsign names): js/callsigns.js
     ownerTitle(link, entry.source);

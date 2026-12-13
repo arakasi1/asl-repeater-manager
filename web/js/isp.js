@@ -1,4 +1,4 @@
-// Fork feature (link ISPs, arakasi1/sm-elite#89): the connection-history session's ISP after a hub row's tags,
+// Fork feature (link ISPs, arakasi1/sm-elite#89): the connection-history session's ISP in a hub row after its name,
 // beside a repeater tile's "On <node>" line, and on Last heard's app users (callsigns, not node numbers), for the
 // people who see ISPs on the Connections page. The live socket goes to everyone, so the ISPs never ride on it:
 // this file asks /api/isps again whenever the page's links or app rows change, and the server decides for each
@@ -83,18 +83,21 @@ function ispCut(name) {
 }
 
 // [" ", tag] for an ISP ({name, short} from /api/isps), or nothing, so callers can spread it into append().
-function ispParts(isp) {
+// Fork feature (ISP in parentheses, arakasi1/sm-elite#113): hub rows and, with roles, Last heard write it
+// "(CenturyLink)" after the description, so it doesn't read as part of it.
+function ispParts(isp, inParens = false) {
   if (!isp?.name) return [];
   const span = document.createElement("span");
   span.className = "isp-tag";
-  span.textContent = ispCut(isp.short || isp.name);
+  const shown = ispCut(isp.short || isp.name);
+  span.textContent = inParens ? `(${shown})` : shown;
   span.title = `ISP: ${isp.name}`;
   return [" ", span];
 }
 
 // A hub row: the ISP of the session for this link on this hub.
 function linkIspParts(node, remote) {
-  return ispParts(linkIsps.links[String(node)]?.[String(remote)]);
+  return ispParts(linkIsps.links[String(node)]?.[String(remote)], true);
 }
 
 // A repeater tile in no hub: the ISPs of the outside nodes it dialed, the ones its "On <node>" line names.
@@ -112,6 +115,6 @@ function tileIspParts(snap) {
 }
 
 // A Last heard row: only an app user's, from the session it was in when it talked.
-function heardIspParts(entry) {
-  return ispAppRow(entry) ? ispParts(linkIsps.heard[ispHeardKey(entry)]) : [];
+function heardIspParts(entry, inParens = false) {
+  return ispAppRow(entry) ? ispParts(linkIsps.heard[ispHeardKey(entry)], inParens) : [];
 }

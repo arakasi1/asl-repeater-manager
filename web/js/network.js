@@ -115,6 +115,7 @@ function tileFor(id) {
   tile.querySelector("header").append(healthDot(id));
   fillTileVerbs(tile, id); // Fork feature (manager verbs): js/verbs.js
   netmapMenu(tile, id, "tile"); // Fork feature (network map): js/netmap.js
+  tileStatsMenu(tile, id); // Fork feature (ISP in parentheses): AllStarLink's pages, off its hub rows
   insertInOrder($("strip"), tile, id, "repeater");
   paintTileCounts(tile);
   return tile;
@@ -400,8 +401,8 @@ function originParts(origin) {
 
 // Fork feature (tags first, arakasi1/sm-elite#109, #112): hub rows and Last heard read the same way on every row: who
 // it is (the site or partner tag, or the link class), the node number, the name, then the rest (frequency and tone,
-// the stats links, the ISP), then how the audio came in (RF in, app). Each tag is followed by a space; a missing one
-// (null) leaves nothing.
+// the description, the ISP, the stats links, a link note; #113), then how the audio came in (RF in, app). Each tag is
+// followed by a space; a missing one (null) leaves nothing.
 function tagsFirst(...tags) {
   return tags.filter(Boolean).flatMap((item) => [item, " "]);
 }
@@ -491,6 +492,39 @@ function statsLinks(id) {
   return [" ", box];
 }
 
+// Fork feature (ISP in parentheses, arakasi1/sm-elite#113): one of our own repeaters (role = repeater, with the site
+// tag). Its hub rows have no stats links: everyone here knows it. A partner's keep theirs.
+function ownRepeater(id) {
+  return networkRole(id) === "repeater" && Boolean(networkNode(id)?.site_tag);
+}
+
+// Fork feature (ISP in parentheses, arakasi1/sm-elite#113): the links our own repeater's hub rows lost, in its tile's
+// ⋯ menu, for everyone who saw them there. Named for AllStarLink so they don't read as the network map's Map item.
+function tileStatsMenu(tile, id) {
+  const text = String(id);
+  if (!ownRepeater(text) || !/^\d+$/.test(text)) return;
+  const name = nodeLabel(text) || text;
+  const menu = actionsMenu(tile, text, "tile", `AllStarLink's pages for ${name}`); // js/verbs.js
+  const item = (label, path, title) => {
+    const link = document.createElement("a");
+    link.className = "menu-item";
+    link.setAttribute("role", "menuitem");
+    link.href = `${STATS_BASE}${text}${path}`;
+    link.target = "_blank";
+    link.rel = "noopener";
+    link.textContent = label;
+    link.title = title;
+    link.addEventListener("click", () => {
+      menu.open = false;
+    });
+    return link;
+  };
+  menu.querySelector(".menu-panel").append(
+    item("AllStarLink stats", "", `AllStarLink's page for node ${text}, with its live connections (new tab)`),
+    item("AllStarLink map", "/networkMap", `AllStarLink's bubble chart of everything linked to node ${text} (new tab)`),
+  );
+}
+
 function renderHubRow(card, hub, conn, favorites = favoriteNodes()) {
   const id = String(conn.node);
   const kind = networkRole(id) || "outside";
@@ -540,12 +574,14 @@ function renderHubRow(card, hub, conn, favorites = favoriteNodes()) {
     named = numberThenName(id, frequencyLine(id));
   }
   const tags = tagsFirst(...whoTags(id, conn.class)); // Fork feature (one tag for who it is)
-  who.replaceChildren(...tags, ...pickTarget(...named), ...statsLinks(id)); // Fork feature (stats links); fix (keyboard targets)
+  // Fork feature (ISP in parentheses, arakasi1/sm-elite#113): the ISP follows the description, before the links.
+  // Our own repeaters' rows have none; their tiles' menus do.
+  const links = ownRepeater(id) ? [] : statsLinks(id); // Fork feature (stats links)
+  who.replaceChildren(...tags, ...pickTarget(...named), ...linkIspParts(hub, id), ...links); // Fork fix (keyboard targets)
   const unusual = [conn.state, conn.mode]
     .filter((value) => value && value !== USUAL_STATE && value !== USUAL_MODE)
     .map((value) => value.toLowerCase());
   for (const value of new Set(unusual)) who.append(" ", tag(value, "conn-note"));
-  who.append(...linkIspParts(hub, id)); // Fork feature (link ISPs): js/isp.js
   if (app) who.append(...appTagLast()); // Fork feature (app last)
   // Fork feature (callsign names): an app user's name on a line of its own, a node's owner on hover (js/callsigns.js).
   who.append(...nameLine(id));
