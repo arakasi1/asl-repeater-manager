@@ -1,3 +1,22 @@
+sm-elite (0.2.24+fork19) unstable; urgency=medium
+
+  * When your login runs out (after 12 hours), the page now says "Your
+    login has expired. Log in again." and opens the login dialog, instead
+    of still showing you logged in and answering "operator required".
+    Nothing you tried is sent again by itself. Applies to every site.
+  * Admins can keep a list of the site's own custom themes (Settings >
+    Theme > Site themes): add a browser's custom theme or import a theme
+    file, rename or remove one. Every visitor's Theme menu lists them, and
+    changing the site default no longer loses a custom theme. A custom
+    theme that is the default today joins the list on upgrade.
+  * On sites with node roles:
+    - Hub rows and Last heard read tags first, then the node number, then
+      the name, the same for our nodes and outside ones.
+    - The X on a hub card row and Disconnect on a repeater tile always ask
+      Yes / Cancel before dropping a link.
+
+ -- Cody Anderson <cody@arakasi.net>  Sun, 13 Dec 2026 09:02:23 -0700
+
 sm-elite (0.2.24+fork18) unstable; urgency=medium
 
   * On sites with node roles, Last heard tags app users "app" (as the hub
