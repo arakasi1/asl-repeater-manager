@@ -391,7 +391,7 @@ tr.keyed td {
 }
 tr.keyed td.node { color: var(--keyed); font-weight: 700; }
 /* Fork feature (graphite palette): a talking row's quiet parts take its color; gray on its tint fell under 4.5:1. */
-tr.keyed td :is(.muted, .stats-link, .class-tag, .isp-tag, .app-tag, .kerchunk-tag) { color: inherit; }
+tr.keyed td :is(.muted, .stats-link, .class-tag, .isp-tag, .app-tag, .rf-tag, .kerchunk-tag) { color: inherit; }
 tr.connecting td { color: var(--muted); }
 tr.selected td { outline: 1px solid var(--accent); }
 td.node { color: var(--accent); cursor: pointer; }

@@ -23,7 +23,7 @@ const TX_REASON_TITLE = {
 // A conn's state and mode show only when they are not the usual ones.
 const USUAL_STATE = "ESTABLISHED";
 const USUAL_MODE = "Transceive";
-const SINCE_JOINING = "Not since joining";
+const SINCE_CONNECTING = "Not since connecting"; // Fork feature (not since connecting)
 const CALLSIGN = /^(?:[A-Z]{1,2}|\d[A-Z]|[A-Z]\d)\d[A-Z]{1,4}$/i;
 // Fork feature (link classes): the classes the server puts on links, by direction.
 const LINK_CLASSES = {
@@ -355,12 +355,29 @@ function renderHubCard(snap) {
 
 function renderOnAir(line, origins) {
   line.classList.toggle("live", origins.length > 0);
-  line.textContent = origins.length ? `On the air: ${origins.map(originName).join(", ")}` : "Quiet";
+  if (!origins.length) {
+    line.textContent = "Quiet";
+    return;
+  }
+  // Fork feature (app and RF in tags): an RF origin and an app user carry the same tags as the hub table.
+  const parts = ["On the air: "];
+  origins.forEach((origin, index) => parts.push(...(index ? [", "] : []), ...originParts(origin)));
+  line.replaceChildren(...parts);
 }
 
-function originName(origin) {
-  if (origin.kind === "rf") return `${nodeLabel(origin.node) || origin.node} RF`;
-  return nodeLabel(origin.node) || outsideName(origin.node, origin.desc).join(" ");
+function originParts(origin) {
+  if (origin.kind === "rf") return [nodeLabel(origin.node) || origin.node, " ", rfInTag()];
+  const label = nodeLabel(origin.node);
+  if (label) return [label];
+  const [name, extra] = outsideName(origin.node, origin.desc);
+  return extra === "app" ? [name, " ", tag("app", "app-tag")] : [extra ? `${name} ${extra}` : name];
+}
+
+// Fork feature (app and RF in tags): audio that came in on a repeater's own receiver.
+function rfInTag() {
+  const span = tag("RF in", "rf-tag");
+  span.title = "Came in on this repeater's own receiver";
+  return span;
 }
 
 // An app user is a callsign with an "app" tag; a node is its number and its callsign when the description has one.
@@ -459,7 +476,7 @@ function renderHubRow(card, hub, conn) {
   const before = conn.ptt ? null : networkLive.view?.last_over?.[hub]?.[id];
   const talked = row.querySelector(".talked");
   talked.textContent = conn.ptt ? "Talking" : lastTalked(conn.since_unkey, before);
-  if (talked.textContent === SINCE_JOINING) {
+  if (talked.textContent === SINCE_CONNECTING) {
     talked.title = `Last talked here ${agoLabel(before)}, before this link joined`;
   } else {
     talked.removeAttribute("title");
@@ -566,6 +583,6 @@ function connectedFor(elapsed) {
 
 // A link's timers start when it joins: with no over since, "Never" only when this hub has no over from it on record.
 function lastTalked(seconds, before) {
-  if (seconds === null || seconds === undefined || Number(seconds) < 0) return before ? SINCE_JOINING : "Never";
+  if (seconds === null || seconds === undefined || Number(seconds) < 0) return before ? SINCE_CONNECTING : "Never";
   return `${lengthLabel(seconds)} ago`;
 }

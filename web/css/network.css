@@ -163,6 +163,7 @@
 .hub-actions:empty { display: none; }
 .on-air { margin: 0.45rem 0; color: var(--muted); font-size: 0.88rem; }
 /* Fork feature (graphite palette): the talker's color, as on their row below; it was network blue. */
+.on-air.live :is(.app-tag, .rf-tag) { color: inherit; }
 .on-air.live {
   padding: 0.3rem 0.6rem;
   border-radius: 6px;
@@ -176,7 +177,9 @@
 .hub-conns tr { cursor: pointer; }
 .hub-conns tr[data-kind="outside"] .who { color: var(--text); }
 .hub-conns th.row-actions, .hub-conns td.row-actions { width: 1%; padding: 0; white-space: nowrap; }
-.hub-conns .app-tag, .hub-conns .conn-note {
+/* Fork feature (app and RF in tags): the same small tag in Last heard and the on-air line. */
+.hub-conns :is(.app-tag, .rf-tag, .conn-note), table.heard :is(.app-tag, .rf-tag), .on-air :is(.app-tag, .rf-tag) {
+  white-space: nowrap;
   padding: 0 0.35rem;
   border: 1px solid var(--line);
   border-radius: 4px;
@@ -239,7 +242,7 @@
   .hub-menu .menu-item { min-height: 44px; }
   .hub-conns tbody tr { height: 44px; }
   .hub-conns td { vertical-align: middle; }
-  .layout:has(#network:not([hidden])) :is(.op-tag, .kerchunk-tag, .app-tag, .conn-note, .class-tag) { font-size: 0.7rem; }
+  .layout:has(#network:not([hidden])) :is(.op-tag, .kerchunk-tag, .app-tag, .rf-tag, .conn-note, .class-tag) { font-size: 0.7rem; }
   .hub-conns td.row-actions button.verb { min-width: 44px; min-height: 44px; margin: 0; padding: 0; font-size: 1rem; }
 
   /* Move and Add: a sheet from the bottom edge, in reach of a thumb. */

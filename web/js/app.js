@@ -1470,9 +1470,9 @@ function heardOriginCells(entry) {
         tag.textContent = operatorTag;
         from.append(" ", tag);
       }
-      from.append(" RF");
+      from.append(" ", rfInTag()); // Fork feature (app and RF in tags): js/network.js
     } else {
-      from.append(`${entry.node} RF`);
+      from.append(`${entry.node} `, rfInTag());
     }
   } else {
     const link = document.createElement("span");
@@ -1484,7 +1484,10 @@ function heardOriginCells(entry) {
     // Fork feature (linked wording): a Linked net is many stations, not one: "1983 (+12 linked)".
     if (entry.class === "linked" && entry.linked > 0) from.append(` (+${entry.linked} linked)`);
     from.append(...statsLinks(entry.source)); // Fork feature (stats links)
-    if (entry.desc) {
+    // Fork feature (app and RF in tags): an app user wears the hub table's "app" tag, not "Direct client".
+    if (outsideName(String(entry.source), entry.desc)[1] === "app") {
+      from.append(" ", tag("app", "app-tag"));
+    } else if (entry.desc) {
       const quiet = document.createElement("span");
       quiet.className = "muted";
       quiet.textContent = ` · ${entry.desc}`;
