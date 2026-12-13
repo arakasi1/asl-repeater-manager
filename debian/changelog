@@ -1,3 +1,30 @@
+sm-elite (0.2.24+fork20) unstable; urgency=medium
+
+  * The dashboard now asks AllStarLink about favorites only while someone
+    has them open (the Find & favorites drawer, or the Favorites panel),
+    with the browser tab in front, instead of all the time from start-up.
+    Opened favorites catch up within seconds. The drawer button's busy dot
+    is gone. Applies to every site.
+  * With the network map on (`[site] network_map`), the map is a section
+    of the page right after the hub cards (after the node cards on a site
+    without hubs), opened and closed in place and remembered per browser.
+    The header button and popup are gone. A tile's or hub card's Map item
+    opens the section on that node. A tab in the background stops counting
+    as a map viewer.
+  * On sites with node roles:
+    - A node's site or partner tag replaces Club or Partner ("DARC 603211"
+      rather than "DARC Club 603211"); the key says which tag means which.
+      How the audio arrived (RF in, app) always ends the row.
+    - An outside node's ISP sits in parentheses after its description.
+      Our own repeaters' hub rows drop their stats and map links; they are
+      in the repeater tile's menu as AllStarLink stats and AllStarLink map.
+    - On wider screens, hub rows and Last heard line up tags, numbers and
+      names in columns. On phones each row stacks (tags and number, then
+      the name), and the page no longer scrolls sideways.
+    - A repeater's button above the tiles shows its tag and frequency.
+
+ -- Cody Anderson <cody@arakasi.net>  Sun, 13 Dec 2026 16:08:38 -0700
+
 sm-elite (0.2.24+fork19) unstable; urgency=medium
 
   * When your login runs out (after 12 hours), the page now says "Your
