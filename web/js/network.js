@@ -471,6 +471,9 @@ function renderHubRow(card, hub, conn) {
   const badge = classTag(conn.class);
   if (badge) who.append(" ", badge);
   who.append(...linkIspParts(hub, id)); // Fork feature (link ISPs): js/isp.js
+  // Fork feature (callsign names): an app user's name on a line of its own, a node's owner on hover (js/callsigns.js).
+  who.append(...nameLine(id));
+  ownerTitle(who, id);
   row.querySelector(".for").textContent = connectedFor(conn.elapsed);
   // Fork feature (not since joining): when a quiet link's node last talked on this hub, from Last heard.
   const before = conn.ptt ? null : networkLive.view?.last_over?.[hub]?.[id];

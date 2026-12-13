@@ -640,7 +640,8 @@ function renderSnapshot(snap) {
       cells[0].dataset.id = String(conn.node);
       cells[0].replaceChildren(...pickTarget(String(conn.node)), ...statsLinks(conn.node)); // Fork fix (keyboard targets)
     }
-    cells[1].replaceChildren(...labelled(conn.node, conn.desc || "")); // Fork feature (node roles)
+    cells[1].replaceChildren(...labelled(conn.node, conn.desc || ""), ...nameLine(conn.node)); // Fork feature (node roles, callsign names)
+    ownerTitle(cells[1], conn.node); // Fork feature (callsign names): js/callsigns.js
     cells[2].textContent = clock(conn.since_unkey);
     cells[3].textContent = conn.elapsed || "";
     cells[4].textContent = conn.direction || "";
@@ -1379,6 +1380,8 @@ function renderHeard() {
       node.className = "muted";
     } else {
       node.replaceChildren(...pickTarget(nodeName(entry.source)), ...statsLinks(entry.source), ...heardIspParts(entry)); // Fork feature (node roles, stats links, link ISPs); fix (keyboard targets)
+      node.append(...nameLine(entry.source)); // Fork feature (callsign names): js/callsigns.js
+      ownerTitle(node, entry.source);
       node.className = "node";
       node.addEventListener("click", () => chooseTarget(entry.source));
     }
@@ -1497,6 +1500,8 @@ function heardOriginCells(entry) {
     const badge = classTag(entry.class); // Fork feature (link classes): js/network.js
     if (badge) from.append(" ", badge);
     from.append(...heardIspParts(entry)); // Fork feature (link ISPs): js/isp.js
+    from.append(...nameLine(entry.source)); // Fork feature (callsign names): js/callsigns.js
+    ownerTitle(link, entry.source);
   }
   const hubs = (entry.hubs || []).map((id) => nodeLabel(id) || id).join(", ");
   const where = document.createElement("td");
@@ -1711,6 +1716,8 @@ function connectSocket() {
       onRxLevel(message.node, message.data);
     } else if (message.type === "repeater_health") { // Fork feature (repeater health): js/network.js
       onRepeaterHealth(message.node, message.data);
+    } else if (message.type === "names") { // Fork feature (callsign names): js/callsigns.js
+      onNames(message.data);
     }
   });
   socket.addEventListener("close", async () => {

@@ -399,3 +399,13 @@ DB-IP names each network by its owner's formal name, so the page showed "Century
 - **Who sees it:** the same people who see ISPs: admins, and operators for their nodes' sessions. `GET /api/isps` sends each ISP as `{"name", "short"}`, and `GET /api/sessions` adds `isp_short` only beside an `isp` it already sends. Nothing new reaches viewers or anyone not logged in.
 - **Turn it on:** nothing to do; it applies wherever ISPs show (connection history on, with the ISP database). A site with no roles sees it in Last heard and on the Connections page, the only places it has ISPs. The national names and the trimming are built in; there is no switch to turn them off.
 - **Settings** in `[sessions]`: `isp_names`, one indented `Full name = Short name` line each (default none). See [Connection history: Short names](connection-history.md#short-names).
+
+## Callsign names
+
+App users and node owners showed as bare callsigns, with no name or place.
+
+- **What changes:** with the setting on, an app user's name and place from the FCC's licence data show on a second line under its callsign ("Jane Q Doe, Ridge Town UT") in hub rows, node cards and Last heard, and a node's owner shows on hover, from the callsign in its directory entry. Non-US and unknown calls show nothing.
+- **How:** the server looks up the callsigns it sees on links and in Last heard at callook.info, one request at a time and at least 2 seconds apart, and keeps each answer, "not found" included, 30 days in `callsigns.db`. A failed lookup logs a warning and shows nothing. Names reach the page over the live connection as they arrive, so a lookup never holds up a page load; they never ride the startup data, the snapshots or Last heard. Demo mode reads the cache only.
+- **Who sees it:** everyone who may watch, except someone who isn't logged in with `public = limited`, who gets no names at all.
+- **Turn it on:** `callsign_lookup = callook` in `[database]`. Off by default, since it fetches from the internet ([ADR 0003](adr/0003-fork-features-are-opt-in-and-general.md)). With it off nothing is asked, stored or sent, on a site with roles or without.
+- **Settings:** `callsign_lookup` in `[database]`. See [Configuration: Callsign names](configuration.md#callsign-names).

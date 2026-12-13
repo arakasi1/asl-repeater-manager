@@ -193,6 +193,9 @@
 .class-tag.class-linked { border-color: var(--accent); color: var(--accent); }
 /* Fork feature (link ISPs): a link's ISP, quieter than its tags. */
 .isp-tag { color: var(--muted); font-size: 0.8em; white-space: nowrap; }
+/* Fork feature (callsign names): an app user's name and place, on a quieter line under the callsign. */
+.call-name { display: block; color: var(--muted); font-size: 0.8em; font-weight: normal; }
+tr.keyed td .call-name { color: inherit; }
 /* A tile's line stays one line with its ISP, so tiles keep their height; the ISP's tooltip has the full name. */
 .tile-hubs:has(.isp-tag) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* An empty hub is one line: its name and "No connections". */

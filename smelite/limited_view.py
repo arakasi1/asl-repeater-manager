@@ -33,6 +33,10 @@ Link ISPs on hub rows, tiles and Last heard's app users are connection history's
 private fields, so they never ride the socket, the startup data or Last heard:
 only ``/api/isps`` carries them, to operators and admins, and with ``limited``
 someone not logged in gets "login required" there (arakasi1/sm-elite#89).
+Callsign names (app users' names and places, node owners' names from
+callook.info) are about people, not the network's activity, so ``limited`` never
+sends them: they ride only the socket's ``names`` messages, which go only where
+``may_see_names`` allows (arakasi1/sm-elite#97).
 
 Upstream's handlers ask the questions here through small edits marked
 ``Fork feature (public limited)``. Everything is trimmed on the server: what
@@ -78,6 +82,15 @@ def may_see_host(request: web.Request) -> bool:
     Logged-in users always may; someone who isn't logged in only with public = read.
     """
     return request["user"] is not None or request.app["engine"].settings.public == "read"
+
+
+def may_see_names(request: web.Request) -> bool:
+    """Whether the socket may carry callsign names (``names`` messages).
+
+    The host facts' rule: logged-in users always may; someone who isn't logged in only with public = read, so a new
+    value fails closed.
+    """
+    return may_see_host(request)
 
 
 def may_see_activity(request: web.Request) -> bool:

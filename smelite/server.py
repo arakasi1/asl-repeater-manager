@@ -346,9 +346,10 @@ async def icon(request: web.Request) -> web.StreamResponse:
 
 # Fork feature (repeater strip): network.js and network.css hold the hub layout;
 # (manager verbs) verbs.js and verbs.css its controls; (connection history) sessions.js its page;
-# (stats page) statspage.js and stats.css; (popup close) popups.js and popups.css; (link ISPs) isp.js.
+# (stats page) statspage.js and stats.css; (popup close) popups.js and popups.css; (link ISPs) isp.js;
+# (callsign names) callsigns.js.
 ASSETS = (
-    "js/theme.js", "js/popups.js", "js/network.js", "js/isp.js", "js/verbs.js", "js/advanced.js", "js/sessions.js", "js/statspage.js", "js/drawer.js", "js/app.js",
+    "js/theme.js", "js/popups.js", "js/network.js", "js/isp.js", "js/callsigns.js", "js/verbs.js", "js/advanced.js", "js/sessions.js", "js/statspage.js", "js/drawer.js", "js/app.js",
     "css/app.css", "css/network.css", "css/verbs.css", "css/advanced.css", "css/stats.css", "css/popups.css", "css/drawer.css",
 )
 
@@ -1942,6 +1943,9 @@ async def websocket(request: web.Request) -> web.WebSocketResponse:
     # Fork feature (repeater health): repeaters' health dots follow the header pill's rule.
     if limited_view.may_see_host(request):
         engine.hub.show_host(socket)
+    # Fork feature (callsign names): names only where limited_view allows them.
+    if limited_view.may_see_names(request):
+        engine.hub.show_names(socket)
     try:
         async for message in socket:
             if message.type != WSMsgType.TEXT:

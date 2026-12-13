@@ -33,11 +33,12 @@ An unknown value falls back to `read`.
 | Operator tags on nodes | ✗ | ✓ | ✗ | ✓ | ✓ | ✓ |
 | [Site tag](fork-features.md#site-tag) on your own nodes | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | [Repeater frequencies](fork-features.md#repeater-frequency) | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| [Callsign names](configuration.md#callsign-names) (when turned on) | ✗ | ✓ | ✗ | ✓ | ✓ | ✓ |
 | Root-helper flag, setup state and setup-code path | ✓ (for the first-run setup) | ✓ | ✗ | ✓ | ✓ | ✓ |
 | Command templates (`commands.ini`) | ✗ | ✗ | ✗ | ✗ | ✓ | ✓ |
 | Control bar, manager verbs, Find a node, Favorites panel, Schedule, Announce | ✗ | ✗ | ✗ | ✗ | ✓ | ✓ |
 | Users, action log, admin tools, backups | ✗ | ✗ | ✗ | ✗ | ✗ | ✓ |
 
-With `limited`, everything is left out by the server itself, not just hidden by the page: anything sent to someone who isn't logged in counts as published. The page hides the health pill and repeater health dots, the operator tags and the **Connections** button when the server leaves them out. With `limited`, connection history and favorites answer "login required" to someone who isn't logged in, and the live connection sends them no favorites activity. IP addresses and ISPs never go to anyone below an operator account, whatever the setting.
+With `limited`, everything is left out by the server itself, not just hidden by the page: anything sent to someone who isn't logged in counts as published. The page hides the health pill and repeater health dots, the operator tags and the **Connections** button when the server leaves them out. With `limited`, connection history and favorites answer "login required" to someone who isn't logged in, and the live connection sends them no favorites activity and no callsign names. IP addresses and ISPs never go to anyone below an operator account, whatever the setting.
 
 Since `limited` leaves out the setup state, a new site with `limited` doesn't offer the first-run setup on its page. Create the admin account first (see [Install](install.md)), then switch to `limited`.

@@ -17,6 +17,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .isp import DEFAULT_NAME as ISP_DATABASE
+from .callsigns import parse_setting as parse_callsign_lookup  # Fork feature (callsign names)
 from .isp_names import parse_aliases as parse_isp_names  # Fork feature (ISP short names)
 from .stats import STATS_MAX_GAP, STATS_MIN_GAP
 
@@ -115,6 +116,8 @@ class Settings:
     private_db: Path = Path("config/asdb.txt")
     overrides: dict[str, str] = field(default_factory=dict)
     db_refresh_minutes: int = 15
+    # Fork feature (callsign names): "callook" looks names up at callook.info; "" = off, since it fetches.
+    callsign_lookup: str = ""
     stats_enabled: bool = True
     stats_gap: float = 2.2
     history_enabled: bool = True
@@ -403,6 +406,7 @@ def load_settings(path: Path) -> Settings:
     settings.astdb_file = resolve(database.get("file", "../data/astdb.txt"))
     settings.private_db = resolve(database.get("private", "asdb.txt"))
     settings.db_refresh_minutes = int(database.get("refresh_minutes", settings.db_refresh_minutes))
+    settings.callsign_lookup = parse_callsign_lookup(database.get("callsign_lookup", ""))  # Fork feature (callsign names)
     if parser.has_section("node-overrides"):
         settings.overrides = {key: value.strip() for key, value in parser.items("node-overrides")}
 

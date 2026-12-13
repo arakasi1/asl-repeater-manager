@@ -9,7 +9,7 @@
 | `[nodes]` | `file`: AMI logins in Allmon3 / supermon-ng stanza format (`host`, `port`, `user`, `pass` or `passwd`, `voters`, `multinodes`), plus `role`, `label`, `operator`, `exclusive`, `control`, `key_events`, `rx_meter` and `frequency` ([below](#node-roles-labels-and-operators)) |
 | `[favorites]` | `directory` holding Supermon-style `favorites.ini` files |
 | `[commands]` | `file` with the command templates for the More commands menu |
-| `[database]` | `url`, `file`, `private` (your own node names, see [Private node names](node-names.md)), `refresh_minutes` for the AllStar node directory |
+| `[database]` | `url`, `file`, `private` (your own node names, see [Private node names](node-names.md)), `refresh_minutes` for the AllStar node directory; `callsign_lookup` (default off; `callook` looks up [callsign names](#callsign-names) at callook.info) |
 | `[stats]` | `enabled`, `min_gap_seconds` between AllStar per-node stats request starts (default 2.2, floor 2.0, max 60, non-finite falls back to the default; ASL allows 30/minute/IP) |
 | `[history]` | `enabled`, `keep_days` for last heard (default 90; older installs have `30` written in), `kerchunk_seconds` (default 1.5, see [Last heard](last-heard.md#kerchunks)), `timezone` for [daily totals](last-heard.md#daily-totals) (blank: the system's), `stats_page` (`auto`, `yes` or `no`; default `auto`, on with node roles) for the [Stats](stats.md) page, `nodestat_seconds` (default 5) for how often each repeater's [air time](last-heard.md#daily-totals) is read from app_rpt, `qso_quiet_seconds` (default 300) for the quiet on a hub that ends a [QSO](last-heard.md#qsos), `net_minutes` (default 30) for how long a QSO lasts to count as a [net](last-heard.md#nets), `action_days` for the [action log](action-log.md) (default 90) |
 | `[sessions]` | `enabled` (default `no`) and `keep_days` (default 90) for [connection history](connection-history.md), which stores the IP address of every link; `isp_database` (default `dbip-asn-lite.mmdb` in the data folder) for [each session's ISP](connection-history.md#isp); `isp_names` (default none), one indented `Full name = Short name` line each, for your own [ISP short names](connection-history.md#short-names) |
@@ -75,3 +75,19 @@ label = Ridge Hill
 Only `role`, `label`, `operator`, `exclusive`, `control`, `key_events`, `rx_meter` and `frequency` are read from such a section. A hostless section whose number isn't in any `multinodes` is ignored with a warning. Older SM-Elite versions skip these sections, so the file still loads there.
 
 The root helper that saves files works only in fixed folders: `/etc/asterisk`, `/etc/sm-elite`, and `/usr/local/share/asterisk/sounds`. You can point `[admin] config_dir`, `[sounds] directory`, or the config file itself (`--config`, `SMELITE_CONFIG`) somewhere else, and SM-Elite will read from there, but the Admin page then refuses to save those files, restore them from a settings backup, or save and delete announcements. Playing existing sounds still works. See [Admin](admin.md).
+
+## Callsign names
+
+With `callsign_lookup = callook` in `[database]`, the dashboard looks up the callsigns on the page at [callook.info](https://callook.info), which serves the FCC's licence data:
+
+```ini
+[database]
+callsign_lookup = callook
+```
+
+- **What shows:** an app user (a link with a callsign instead of a node number) gets its licensee's name and place on a second line, as in "Jane Q Doe, Ridge Town UT", in hub rows, node cards and Last heard. A node shows its owner's name on hover, from the callsign in its directory entry.
+- **What is looked up:** only the callsigns of the links the dashboard sees and the talkers already in Last heard, never anything a visitor asks for. Only US callsigns are asked; any other call, or one callook doesn't know, shows nothing.
+- **Pacing and the cache:** one request at a time, at least 2 seconds apart. Each answer, "not found" included, is kept 30 days in `callsigns.db` in the data folder, so a restart asks nothing new. Only the name and the city and state are kept, never the street address. The cache isn't in the settings backup; it fills again from callook.
+- **When callook fails:** the log gets a warning, no name shows, and that call is tried again an hour later (any other call after five minutes).
+- **Who sees names:** everyone who may watch, except someone who isn't logged in with `public = limited`, who gets callsigns without names. See [Who sees what](users.md#who-sees-what).
+- **Off** (the default, or any value other than `callook`): nothing is asked, stored or sent. It is off by default because it fetches from the internet. Demo mode never asks callook; it shows only names already in the cache.

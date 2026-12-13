@@ -9,6 +9,8 @@ from smelite.config import Settings
 from smelite.monitor import Engine
 
 ROOT = Path(__file__).resolve().parent.parent
+# Databases that are caches of what an outside service answered: rebuilt from it, so never backed up.
+REBUILT_CACHES = {"callsigns.db"}
 
 
 class RegistryTests(unittest.TestCase):
@@ -19,6 +21,14 @@ class RegistryTests(unittest.TestCase):
         self.assertEqual(opened, set(backup.DATABASES))
         stores = (ROOT / "smelite" / "server.py").read_text().split("def _stores", 1)[1].split("\ndef ", 1)[0]
         self.assertEqual(set(re.findall(r'"([\w.-]+\.db)"', stores)), opened)
+
+    def test_every_other_database_is_a_cache_left_out_of_the_backup_on_purpose(self):
+        # Fork feature (callsign names): callsigns.db holds only callook's answers, rebuilt from callook, so it is
+        # opened only when the lookup is on and isn't in the settings backup.
+        named = set()
+        for path in (ROOT / "smelite").glob("*.py"):
+            named |= set(re.findall(r'"([\w.-]+\.db)"', path.read_text()))
+        self.assertEqual(named - set(backup.DATABASES), REBUILT_CACHES)
 
     def test_every_script_and_stylesheet_gets_a_cache_stamp(self):
         web = ROOT / "web"

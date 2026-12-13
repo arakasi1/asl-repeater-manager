@@ -40,6 +40,7 @@ from .rxmeter import COMMANDS as RX_METER_COMMANDS, RxMeter  # Fork feature (RX 
 from .totals import DailyTotals, TotalsStore, zone
 from .isp import IspLookup
 from .link_class import ClassRule, LinkClasses  # Fork feature (link classes)
+from . import callsigns  # Fork feature (callsign names)
 from .sessions import CLASS_METRICS, SessionStore, SessionTracker, parse_allowlist
 from .network import NetworkTracker, transmissions
 from .parser import build_snapshot, describe_node, node_status, parse_voter, tx_state
@@ -88,6 +89,9 @@ class Hub:
         # Fork feature (repeater health): each repeater's dot, sent only to sockets that may see host figures.
         self.repeater_health: dict[str, dict] = {}
         self.host_viewers: set[Any] = set()
+        # Fork feature (callsign names): names known so far, sent only to sockets that may see them.
+        self.names: dict[str, dict] = {}
+        self.name_viewers: set[Any] = set()
 
     def add(self, ws: Any, transport: Any = None) -> None:
         self.clients[ws] = set()
@@ -104,11 +108,17 @@ class Hub:
         if ws in self.clients:
             self.host_viewers.add(ws)
 
+    def show_names(self, ws: Any) -> None:
+        """Fork feature (callsign names): this socket may get names (``limited_view.may_see_names``)."""
+        if ws in self.clients:
+            self.name_viewers.add(ws)
+
     def remove(self, ws: Any) -> None:
         self.clients.pop(ws, None)
         self.transports.pop(ws, None)
         self.without_activities.discard(ws)
         self.host_viewers.discard(ws)  # Fork feature (repeater health)
+        self.name_viewers.discard(ws)  # Fork feature (callsign names)
 
     def subscribe(self, ws: Any, nodes: set[str]) -> None:
         if ws in self.clients:
@@ -201,6 +211,15 @@ class Hub:
         hidden = set(self.clients) - self.host_viewers
         await self.publish({"type": "repeater_health", "node": node, "data": health}, only=node, skip=hidden)
 
+    async def publish_names(self, names: dict) -> None:
+        """Fork feature (callsign names): new names to the sockets that may see them, kept for the replay."""
+        for key, name in names.items():
+            self.names.pop(key, None)  # to the end, so the oldest go first
+            self.names[key] = name
+        for key in list(self.names)[: max(0, len(self.names) - callsigns.MAX_NAMES)]:
+            del self.names[key]
+        await self.publish({"type": "names", "data": names}, skip=set(self.clients) - self.name_viewers)
+
     async def publish_today(self, payload: dict) -> None:
         """Fork feature (daily totals): today's counters for every node, on change only."""
         if payload == self.today:
@@ -228,6 +247,8 @@ class Hub:
                     messages.append({"type": "voter", "node": voter, "data": payload})
             if node in self.repeater_health and ws in self.host_viewers:  # Fork feature (repeater health)
                 messages.append({"type": "repeater_health", "node": node, "data": self.repeater_health[node]})
+        if self.names and ws in self.name_viewers:  # Fork feature (callsign names)
+            messages.append({"type": "names", "data": dict(self.names)})
         if ws not in self.without_activities:  # Fork feature (public limited)
             for payload in list(self.activities.values()):
                 messages.append({"type": "stats", "data": payload})
@@ -373,6 +394,9 @@ class Engine:
             read=lambda node: self._poll_node(node),
         )
         self.hub = Hub()
+        # Fork feature (callsign names): off unless [database] callsign_lookup is set.
+        self.callsigns = callsigns.CallsignNames.for_site(
+            settings, self.hub.publish_names, lambda key: callsigns.directory_call(self.directory, key))
         self.pool = AmiPool()
         # Fork feature (RX level meter): repeaters' RxAudioStats while keyed, on connections of its own.
         self.rx_meter = RxMeter(self.hub.publish_rx_level, ask=self._demo_rx_stats if settings.demo else None)
@@ -449,6 +473,13 @@ class Engine:
         # Fork feature (exact key-ups): key events only feed Last heard.
         if self._recording():
             self.key_listener.start()
+        await self.start_callsign_names()  # Fork feature (callsign names)
+
+    async def start_callsign_names(self) -> None:
+        """Fork feature (callsign names): start the lookups, with the sources Last heard already lists."""
+        if self.callsigns is not None:
+            heard = self.history.recent(self.settings.display_order(), callsigns.HEARD_SEED) if self._recording() else ()
+            await self.callsigns.start(heard)
 
     def _task_done(self, task: asyncio.Task) -> None:
         if task.cancelled():
@@ -468,6 +499,8 @@ class Engine:
         # Fork feature (exact key-ups): before Last heard closes.
         await self.key_listener.close()
         await self.rx_meter.close()  # Fork feature (RX level meter)
+        if self.callsigns is not None:  # Fork feature (callsign names)
+            await self.callsigns.close()
         await self.pool.close()
         # Fork feature (air time): stop NodeStat reads before the totals are saved.
         if self.air_time is not None:
@@ -581,6 +614,8 @@ class Engine:
             if self.link_classes is not None:
                 snapshot = self.link_classes.observe(snapshot)
             await self.hub.publish_node(snapshot)
+            if self.callsigns is not None:  # Fork feature (callsign names): who is on the page
+                await self.callsigns.observe(str(conn.get("node", "")) for conn in snapshot.get("conns") or [])
             # Fork feature (repeater health): the dot, from the vars the socket never carries.
             await self._publish_health(snapshot)
             # Fork feature (node roles): hub membership.

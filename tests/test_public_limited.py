@@ -1,5 +1,6 @@
 """public = limited (fork feature): what someone who isn't logged in receives, through the HTTP app."""
 
+import asyncio
 import json
 import tempfile
 import time
@@ -340,6 +341,75 @@ class LiveRepeaterHealthTests(HistoryApp, AioHTTPTestCase):
             pass
         self.assertEqual(message, {"type": "repeater_health", "node": self.NODE, "data": self.HEALTH})
         await socket.close()
+
+
+class CallsignNameTests(HistoryApp, AioHTTPTestCase):
+    """Callsign names (arakasi1/sm-elite#97) are about people: limited never sends them to someone not logged in, on
+    connect or later, and they never ride the startup data or Last heard. The names here come from the cache."""
+
+    HUB, APP, OUTSIDE = "1993", "N0APP", "1981"
+    NODE = HUB
+    NAME = {"name": "Jane Q Doe", "place": "Ridge Town UT"}
+
+    def settings(self):
+        settings = super().settings()
+        settings.callsign_lookup = "callook"
+        return settings
+
+    async def get_application(self):
+        # Nothing is asked of callook here, and if it were, nothing answers.
+        with mock.patch("smelite.callsigns.CALLOOK_URL", "http://127.0.0.1:9/{call}/json"):
+            app = await super().get_application()
+        self.engine.callsigns.cache.put(self.APP, self.NAME["name"], self.NAME["place"], time.time())
+        self.engine.directory.rows = {self.OUTSIDE: {"call": self.APP, "desc": "", "location": ""}}
+        quiet = {"node": "", "desc": "", "state": "ESTABLISHED", "ptt": False, "since_key": -1, "since_unkey": -1}
+        self.links = [self.APP]
+
+        async def answer(node_id):
+            conns = [{**quiet, "node": link} for link in self.links] if node_id == self.HUB else []
+            return {"node": node_id, "online": True, "rx_keyed": False, "conns": conns}
+
+        self.engine._poll_node = answer
+        await self.engine.start_callsign_names()
+        app.router.add_get("/api/heard", heard)
+        return app
+
+    async def asyncTearDown(self):
+        await self.engine.callsigns.close()
+        await super().asyncTearDown()
+
+    async def names(self, socket):
+        while (message := await socket.receive_json(timeout=5))["type"] != "names":
+            pass
+        return message["data"]
+
+    async def test_not_logged_in_gets_no_names_with_limited_on_connect_or_later(self):
+        reader, _ = await self.open("read")
+        await self.engine._poll_group([self.HUB], {self.HUB})
+        self.assertEqual(await self.names(reader), {self.APP: self.NAME})
+        anonymous, replayed = await self.open("limited")
+        self.assertNotIn("names", replayed)
+        # A node whose owner has the same call: a name published later.
+        self.links = [self.APP, self.OUTSIDE]
+        await self.engine._poll_group([self.HUB], {self.HUB})
+        self.assertEqual(await self.names(reader), {self.OUTSIDE: self.NAME})
+        await anonymous.send_json({"action": "ping"})
+        self.assertNotIn("names", await self.read_until(anonymous, {"type": "pong"}))
+        for path in ("/api/bootstrap", f"/api/heard?nodes={self.HUB}"):
+            self.assertNotIn("Doe", (await self.call("GET", path, None, "limited"))[1], path)
+        for socket in (reader, anonymous):
+            await socket.close()
+
+    async def test_read_and_logged_in_sockets_get_the_names(self):
+        await self.engine._poll_group([self.HUB], {self.HUB})
+        for _ in range(500):
+            if self.engine.hub.names:
+                break
+            await asyncio.sleep(0.01)
+        for public, token in (("read", None), ("limited", self.log_in("viewer")), ("limited", self.log_in("operator"))):
+            socket, replayed = await self.open(public, token)
+            self.assertIn("names", replayed, (public, token))
+            await socket.close()
 
 
 class LiveLastOverTests(SiteApp, AioHTTPTestCase):
