@@ -1,42 +1,33 @@
-// Fork feature (Advanced drawer). With node roles configured, managers act
+// Fork feature (Advanced controls). With node roles configured, managers act
 // through the verbs (js/verbs.js) and never see the old control bar. Admins
-// get it folded into a closed Advanced drawer (Connect, Monitor, Local
-// monitor, Disconnect, Disconnect all, DTMF, More commands, Who can connect),
-// and Announce and Schedule move to a menu on each hub card, with that hub as
-// the node. The server refuses Disconnect all and DTMF to non-admins.
+// open it from Settings ▾ → Advanced controls…, a popup holding the bar
+// (Connect, Monitor, Local monitor, Disconnect, Disconnect all, DTMF, More
+// commands, Who can connect), so it takes no row on the page. Announce and
+// Schedule move to a menu on each hub card, with that hub as the node. The
+// server refuses Disconnect all and DTMF to non-admins.
 //
 // Loaded after verbs.js and before app.js; uses app.js globals (state, $, api,
 // canCommand, setLocalNode, openSounds, openSchedule, ...) and verbs.js's
 // menuItem only when called.
-// renderControl calls foldAdvanced; network.js calls fillHubMenu once per hub card.
+// renderControl calls clearAdvanced and foldAdvanced; network.js calls fillHubMenu once per hub card.
 
-const ADVANCED_KEY = "smelite-advanced-open";
+// Closing loses nothing: the target and the checkboxes live in state, and the bar is rebuilt from it.
+popup(document.getElementById("advanced-dialog"), { unsaved: () => false });
+document.getElementById("advanced-btn").addEventListener("click", () => $("advanced-dialog").showModal());
 
-// Wraps the control bar renderControl just built in a drawer, closed unless
-// the admin left it open (renderControl rebuilds it on every node pick).
+// renderControl's first step on a site with roles. Only foldAdvanced offers the popup
+// again, so a non-admin, or an admin with no node here to control, gets no menu item.
+function clearAdvanced() {
+  $("advanced-btn").hidden = true;
+  $("advanced-controls").replaceChildren();
+}
+
+// Moves the control bar renderControl just built into the popup. The fields
+// keep their ids, so Find a node and Favorites still fill them.
 function foldAdvanced(bar) {
-  const drawer = document.createElement("details");
-  drawer.className = "advanced-drawer";
-  drawer.open = sessionStorage.getItem(ADVANCED_KEY) === "1";
-  const summary = document.createElement("summary");
-  const title = document.createElement("span");
-  title.className = "advanced-title";
-  title.textContent = "Advanced";
-  const hint = document.createElement("span");
-  hint.className = "advanced-hint muted";
-  hint.textContent = "Raw link commands, DTMF and Disconnect all. Admins only.";
-  summary.append(title, hint);
-  const body = document.createElement("div");
-  body.className = "advanced-body";
-  body.append(...bar.children);
-  drawer.append(summary, body);
-  drawer.addEventListener("toggle", () => {
-    sessionStorage.setItem(ADVANCED_KEY, drawer.open ? "1" : "0");
-    bar.classList.toggle("advanced-open", drawer.open);
-  });
-  bar.classList.add("advanced");
-  bar.classList.toggle("advanced-open", drawer.open);
-  bar.replaceChildren(drawer);
+  $("advanced-controls").replaceChildren(...bar.children);
+  bar.hidden = true;
+  $("advanced-btn").hidden = false;
 }
 
 // ---- The hub card menu: Announce and Schedule on this hub ----

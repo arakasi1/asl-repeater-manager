@@ -1839,8 +1839,8 @@ async def command(request: web.Request) -> web.Response:
     return web.json_response({"ok": True, "command": built, "detail": detail[:4000]})
 
 
-# Fork feature (Advanced drawer): commands.refuses_advanced decides; this is what a refusal says.
-ADVANCED_REFUSED = "admin required: this is in the Advanced drawer"
+# Fork feature (Advanced controls): commands.refuses_advanced decides; this is what a refusal says.
+ADVANCED_REFUSED = "admin required: this is under Settings ▾ → Advanced controls…"
 
 
 def _refuse_advanced(request: web.Request, user: User, action: str) -> None:

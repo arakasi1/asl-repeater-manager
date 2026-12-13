@@ -47,6 +47,8 @@
           <button id="touch-btn" type="button" class="menu-item" role="menuitem">Touch</button>
           <button id="alerts-btn" type="button" class="menu-item" role="menuitem">Alerts</button>
           <button id="disconnect-first-btn" type="button" class="menu-item" role="menuitem" hidden>Disconnect first: off</button>
+          <!-- Fork feature (Advanced controls): js/advanced.js -->
+          <button id="advanced-btn" type="button" class="menu-item" role="menuitem" hidden>Advanced controls…</button>
         </div>
       </details>
       <details class="menu" id="account-menu" hidden>
@@ -105,6 +107,13 @@
   <!-- Fork feature (Find & favorites drawer): js/drawer.js moves Find a node and Favorites in here on a site with node roles. -->
   <dialog id="drawer" class="drawer" aria-labelledby="drawer-title">
     <h2 id="drawer-title">Find &amp; favorites</h2>
+  </dialog>
+
+  <!-- Fork feature (Advanced controls): js/advanced.js moves the control bar in here on a site with node roles. -->
+  <dialog id="advanced-dialog" class="wide" aria-labelledby="advanced-title">
+    <h2 id="advanced-title">Advanced controls</h2>
+    <p class="hint">Raw link commands, DTMF and Disconnect all. Admins only.</p>
+    <div id="advanced-controls" class="advanced-controls"></div>
   </dialog>
 
   <dialog id="login-dialog">

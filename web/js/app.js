@@ -308,9 +308,10 @@ function selectNodes(ids) {
 function renderControl() {
   const bar = $("control");
   bar.replaceChildren();
+  if (state.boot.network) clearAdvanced(); // Fork feature (Advanced controls): js/advanced.js
   const mine = commandableNodes();
   if (mine.length && !mine.includes(state.local)) state.local = mine[0]; // Fork feature (Advanced drawer): picked before the bar may hide
-  // Fork feature (Advanced drawer): with node roles, only admins get this bar (js/advanced.js).
+  // Fork feature (Advanced controls): with node roles, only admins get this bar, in a popup (js/advanced.js).
   // Find a node and Favorites still link from state.local; Disconnect first is admin-only there.
   if (state.boot.network && !admin()) {
     bar.hidden = true;
@@ -404,7 +405,7 @@ function renderControl() {
   });
   actions.append(custom);
   bar.append(head, actions);
-  if (state.boot.network) foldAdvanced(bar); // Fork feature (Advanced drawer): js/advanced.js
+  if (state.boot.network) foldAdvanced(bar); // Fork feature (Advanced controls): js/advanced.js
 }
 
 function field(text) {
