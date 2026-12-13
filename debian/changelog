@@ -1,3 +1,40 @@
+sm-elite (0.2.24+fork18) unstable; urgency=medium
+
+  * On sites with node roles, Last heard tags app users "app" (as the hub
+    rows do) instead of "Direct client", and audio that came in on a
+    repeater's receiver "RF in" instead of a bare "RF". Our repeaters show
+    their frequency after the name, so two repeaters on one hill can be
+    told apart. A quiet link reads "Not since connecting".
+  * Repeater tiles and the Stats page say TX time and RX time instead of
+    On air and Heard. A tile's first line is the frequency and PL tone,
+    with the node number on its own line below.
+  * New `tone` key per node in nodes.ini (e.g. tone = 100.0, or D023 for
+    DCS), shown as "PL 100.0" on tiles and hub rows.
+  * Admins on hub sites open the advanced controls from Settings >
+    Advanced controls... instead of a drawer above the tiles.
+  * Tags and rows are coloured by what they mean: RF in, app and the link
+    classes each have a colour, favourite rows take the Favorite activity
+    colour, and `site_tag_colors = TAG:#rrggbb, ...` in [site] colours a
+    site or partner tag. The footer key is grouped into Activity and
+    Links, and clicking an item or "?" explains each colour.
+  * With public = limited, people who aren't logged in now see partners'
+    operator tags, so a partner's repeater can be told from ours.
+  * Last heard fills the right column down to the bottom of the window.
+  * New opt-in settings, all off by default:
+    - [site] network_map = local draws a live bubble map of your nodes and
+      their links, with the talker glowing and the audio's path animated.
+      network_map = asl adds the network beyond your links from
+      AllStarLink's stats (an internet fetch, at most 20 requests a minute,
+      only while someone has the map open).
+    - [database] tones = asl downloads AllStarLink's node list once a day
+      for every node's PL tone. A tone in nodes.ini wins.
+    - [database] callsign_lookup = callook shows app users' and node
+      owners' names from callook.info (US calls only, cached 30 days).
+      With public = limited, people who aren't logged in never get names.
+  * Sites without node roles and with these settings off see no change.
+
+ -- Cody Anderson <cody@arakasi.net>  Sun, 13 Dec 2026 00:48:34 -0700
+
 sm-elite (0.2.24+fork17) unstable; urgency=medium
 
   * Reworked built-in themes, each in its own style. Light now uses
