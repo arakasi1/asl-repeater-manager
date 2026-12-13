@@ -326,7 +326,8 @@ tr.keyed td .call-name { color: inherit; }
    name sit in columns, the first two as wide as their widest in the table (js/network.js alignWho) and the number
    right-aligned so its digits line up, so every name starts at one place. The dot after the number would start the
    name column, so it goes. Where the name would get too little room (Last heard beside the hub cards), it starts a
-   line of its own under the tags and number. A phone, and the key's samples, run the parts on as one line. */
+   line of its own under the tags and number. A phone stacks them (#115, below); wider, the key's samples run the
+   parts on as one line. */
 @media (min-width: 641px) {
   :is(.hub-conns, #heard table.heard) .who-cols {
     display: grid;
@@ -337,6 +338,46 @@ tr.keyed td .call-name { color: inherit; }
   :is(.hub-conns, #heard table.heard) :is(.who-tags, .who-number) { white-space: nowrap; }
   :is(.hub-conns, #heard table.heard) .who-tags { justify-self: start; }
   :is(.hub-conns, #heard table.heard) .who-number { justify-self: end; }
-  :is(.hub-conns, #heard table.heard) .who-name > .who-dot:first-child { display: none; }
+  :is(.hub-conns, #heard table.heard) .who-name > .who-main:first-child > .who-dot:first-child { display: none; }
   :is(.hub-conns, #heard table.heard).who-stacked .who-name { grid-column: 1 / -1; }
+}
+
+/* Fork feature (stacked rows, arakasi1/sm-elite#115): 640 px and narrower, a hub row and Last heard's From cell stack:
+   the tags and number, then the name with its frequency and tone, then the ISP and the links where they don't fit
+   beside it, and how the audio came in (RF in, app) last, as in columns. The node takes the row's full width (below),
+   so a name breaks only when it is longer than the screen is wide, and then between words. The key's sample of a Last
+   heard row stacks the same way. */
+@media (max-width: 640px) {
+  :is(.hub-conns, #heard table.heard, .key-dialog table.heard.key-mini) .who-cols { display: block; }
+  :is(.hub-conns, #heard table.heard, .key-dialog table.heard.key-mini) :is(.who-tags, .who-number) { white-space: nowrap; }
+  :is(.hub-conns, #heard table.heard, .key-dialog table.heard.key-mini) .who-name { display: block; }
+  :is(.hub-conns, #heard table.heard, .key-dialog table.heard.key-mini) .who-main > .who-dot:first-child { display: none; }
+  /* A node's number or name is a text button; the side panel's 44 px controls opened gaps around it. Its 44 px touch
+     target is an area round it instead, taking no room. The stats links after it are positioned too, so they sit
+     above that area and a tap on one opens it. */
+  #heard table.heard .who-cols button.pick { position: relative; min-width: 0; min-height: 0; }
+  #heard table.heard .who-cols button.pick::after { content: ""; position: absolute; inset: min(0px, calc(50% - 22px)); }
+  #heard table.heard .who-cols .stats-link { position: relative; }
+  /* Last heard's four columns don't fit a phone, so each row is two lines: When, Via and Length under their
+     headings, then the From cell across the whole row. Its heading is kept for screen readers only. */
+  #heard table.heard:has(.who-cols) { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content; }
+  #heard table.heard:has(.who-cols) :is(thead, tbody) { display: contents; }
+  #heard table.heard:has(.who-cols) tr { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; border-bottom: 1px solid var(--line); }
+  #heard table.heard:has(.who-cols) :is(th, td) { border-bottom: 0; }
+  #heard table.heard:has(.who-cols) td:nth-child(2) { grid-column: 1 / -1; grid-row: 2; padding-top: 0; }
+  #heard table.heard:has(.who-cols) th:nth-child(2) { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  #heard table.heard:has(.who-cols) td.hub { white-space: normal; overflow-wrap: break-word; }
+  /* A hub card's rows the same way: Connected, Last talked and ✕ under their headings, then the node across the row,
+     so its name has the card's width. Its Node heading is kept for screen readers only. */
+  .hub-conns { display: grid; grid-template-columns: max-content minmax(0, 1fr) auto; }
+  .hub-conns :is(thead, tbody) { display: contents; }
+  .hub-conns tr { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; border-bottom: 1px solid var(--line); }
+  .hub-conns tbody tr { height: auto; }
+  .hub-conns tbody.ours tr:last-child { border-bottom-width: 2px; }
+  .hub-conns :is(th, td), .hub-conns tbody.ours tr:last-child td { border-bottom: 0; align-content: center; }
+  .hub-conns td.who { grid-column: 1 / -1; grid-row: 2; padding-top: 0; }
+  .hub-conns th:first-child { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .hub-conns :is(th, td).row-actions { width: auto; }
+  /* "Not since connecting" wraps rather than push ✕ off a narrow phone. */
+  .hub-conns td.talked { white-space: normal; }
 }

@@ -432,7 +432,8 @@ function nameParts(id, rest = "") {
 
 // Fork feature (name columns, arakasi1/sm-elite#114): a hub row's or Last heard's From cell in three parts: the tags,
 // the number, then the name and everything after it. Wider than 640 px they line up in columns down the table
-// (css/network.css, with alignWho below); on a phone and in the key's samples they run on as one line, as before.
+// (css/network.css, with alignWho below); on a phone they stack (#115). The key's samples run them on as one line,
+// except on a phone.
 // An app user has no number, so their callsign starts the name part.
 function whoColumns(tags, number, name) {
   const box = document.createElement("span");
@@ -446,6 +447,19 @@ function whoColumns(tags, number, name) {
   return box;
 }
 
+// Fork feature (stacked rows, arakasi1/sm-elite#115): the name part in groups: the name and what reads with it
+// (frequency and tone, a description), the rest (the ISP, the stats links, a link note), and how the audio came in
+// (RF in, app), last on a phone too. On a phone the row stacks, and the stylesheet hides the dot that would start the
+// name's line. An empty group is left out.
+function whoGroups(main, more, how) {
+  return [["who-main", main], ["who-more", more], ["who-how", how]].filter(([, parts]) => parts.length).map(([className, parts]) => {
+    const group = document.createElement("span");
+    group.className = className;
+    group.append(...parts);
+    return group;
+  });
+}
+
 // The dot between a number and what follows it, which stays with the number in a narrow column. In columns, where
 // it would start the name column, the stylesheet hides it.
 function whoDot() {
@@ -457,7 +471,7 @@ function whoDot() {
 
 // The tags' and numbers' columns are as wide as their widest in the table, so every name starts at one place.
 // Where that leaves the name too little room (Last heard beside the hub cards), the name starts a line of its own
-// under the tags and number instead. Run after a table's rows are drawn; a phone runs the parts on as one line.
+// under the tags and number instead. Run after a table's rows are drawn; a phone stacks the parts instead.
 const WHO_COLUMNS = matchMedia("(min-width: 641px)");
 const WHO_NAME_MIN = 8; // rem
 
@@ -516,8 +530,44 @@ function siteTag(id) {
 // A Last heard row for a repeater's own receiver, also the key's sample of one: "[HDC] 1990 · Ridge Hill 147.300 RF in".
 // RF in stays on the frequency's line in a narrow column.
 function rfOriginParts(id) {
-  const name = [whoDot(), ...nameParts(id), ...frequencyParts(id), "\u00a0", rfInTag()];
+  const name = whoGroups([whoDot(), ...nameParts(id), ...frequencyParts(id)], [], ["\u00a0", rfInTag()]); // Fork feature (stacked rows)
   return [whoColumns(tagsFirst(siteTag(id)), [id], name)]; // Fork feature (name columns)
+}
+
+// Fork feature (tags first, arakasi1/sm-elite#109, #112): Last heard's From cell with roles is who it is, its number
+// and name, the rest, then how the audio came in (RF in, app). Called by app.js's heardOriginCells.
+function heardWho(entry) {
+  if (entry.kind === "local") return rfOriginParts(entry.node); // Fork feature (site tag, frequency in Last heard, RF in tag)
+  const source = String(entry.source);
+  // Fork feature (app and RF in tags): an app user wears the hub table's "app" tag, not "Direct client".
+  const app = outsideName(source, entry.desc)[1] === "app";
+  // Fork feature (name columns, arakasi1/sm-elite#114): the tags, the number, then the name and the rest, in three
+  // parts. The label is the button, or the number (an app user's callsign) when there is none.
+  const node = (text, pick) => {
+    const span = document.createElement("span");
+    span.className = "node";
+    span.append(text);
+    ownerTitle(span, entry.source); // Fork feature (callsign names)
+    const [target] = pick ? pickTarget(span) : [span]; // Fork fix (keyboard targets): the handler goes on the button
+    target.addEventListener("click", () => chooseTarget(entry.source));
+    return target;
+  };
+  const label = nameParts(source);
+  const id = [node(source, !label.length)];
+  const rest = label.length ? [whoDot(), node(label[0], true)] : [];
+  if (app) rest.push(...id);
+  // Fork feature (linked wording): a Linked net is many stations, not one: "1983 (+12 linked)".
+  if (entry.class === "linked" && entry.linked > 0) rest.push(tag(` (+${entry.linked} linked)`, "linked-count"));
+  if (!app && entry.desc) {
+    const dot = whoDot();
+    dot.classList.add("muted");
+    rest.push(dot, tag(entry.desc, "muted"));
+  }
+  // Fork feature (link ISPs, ISP in parentheses: js/isp.js; stats links; app last; stacked rows)
+  const name = whoGroups(rest, [...heardIspParts(entry, true), ...statsLinks(entry.source)], app ? appTagLast() : []);
+  name.push(...nameLine(entry.source)); // Fork feature (callsign names): js/callsigns.js
+  // Fork feature (site tag, link classes, one tag for who it is)
+  return [whoColumns(tagsFirst(...whoTags(source, entry.class)), app ? [] : id, name)];
 }
 
 // Fork feature (app and RF in tags): audio that came in on a repeater's own receiver.
@@ -653,16 +703,14 @@ function renderHubRow(card, hub, conn, favorites = favoriteNodes()) {
   // Fork fix (keyboard targets): the name is the button, or the number when nothing follows it.
   const numbered = !number ? [] : named.length ? [number] : pickTarget(number);
   const shown = named.length ? [...(number ? [whoDot()] : []), ...pickTarget(...named)] : [];
-  const columns = whoColumns(tags, numbered, [...shown, ...linkIspParts(hub, id), ...links]);
-  who.replaceChildren(columns);
-  const rest = columns.querySelector(".who-name");
   const unusual = [conn.state, conn.mode]
     .filter((value) => value && value !== USUAL_STATE && value !== USUAL_MODE)
     .map((value) => value.toLowerCase());
-  for (const value of new Set(unusual)) rest.append(" ", tag(value, "conn-note"));
-  if (app) rest.append(...appTagLast()); // Fork feature (app last)
+  const notes = [...new Set(unusual)].flatMap((value) => [" ", tag(value, "conn-note")]);
+  // Fork feature (app last, stacked rows): app ends the row, on a phone too.
+  const name = whoGroups(shown, [...linkIspParts(hub, id), ...links, ...notes], app ? appTagLast() : []);
   // Fork feature (callsign names): an app user's name on a line of its own, a node's owner on hover (js/callsigns.js).
-  rest.append(...nameLine(id));
+  who.replaceChildren(whoColumns(tags, numbered, [...name, ...nameLine(id)]));
   ownerTitle(who, id);
   row.querySelector(".for").textContent = connectedFor(conn.elapsed);
   // Fork feature (not since joining): when a quiet link's node last talked on this hub, from Last heard.
