@@ -1425,6 +1425,16 @@ function fitHeard(host, body) {
   let keep = rows.length;
   while (keep > 1 && rows[keep - 1].getBoundingClientRect().bottom > limit) keep -= 1;
   for (const row of rows.slice(keep)) row.remove();
+  // Fork feature (heard fit to the window): the dropped rows' older dates widened the columns the rows were
+  // measured in, so rows that fit the narrower table go back, one at a time.
+  while (keep < rows.length) {
+    body.append(rows[keep]);
+    if (rows[keep].getBoundingClientRect().bottom > limit) {
+      rows[keep].remove();
+      break;
+    }
+    keep += 1;
+  }
 }
 
 // The column's height changes as hub cards gain or lose rows and as the window resizes.

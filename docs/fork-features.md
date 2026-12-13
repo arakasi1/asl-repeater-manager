@@ -355,9 +355,9 @@ An audit against WCAG 2.2 AA found controls the keyboard couldn't reach, a scree
 
 With node roles, Last heard has the right column to itself, as tall as the hub cards beside it, but it still listed 5 rows by default, leaving most of the column empty.
 
-- **What changes:** **Display**'s Last heard rows has a new choice, **Fit the column**, the default on a site with node roles. It lists as many whole rows as fit (up to 50), and fits again as hub cards gain or lose rows or the window is resized. The column takes its height from the hub cards, so a long Last heard no longer makes the page taller. On a phone, where Last heard sits below the hub cards, Fit shows 10 rows. A browser that already chose 10, 25 or 50 keeps its choice. One that has 5 gets Fit, since older pages saved 5 whenever any Display setting changed, so an earlier 5 can't be told from the old default; choose 5 again to keep it.
+- **What changes:** **Display**'s Last heard rows has a new choice, **Fit the column**, the default on a site with node roles. It lists as many whole rows as fit (up to 50), and fits again as hub cards gain or lose rows or the window is resized. The column takes its height from the hub cards, so a long Last heard no longer makes the page taller. Beside a short page (few hub cards, or few rows in them) the columns still run down to the color key at the bottom of the window, so Last heard isn't cut short with empty window below it; it fits again when the window is resized. On a phone, where Last heard sits below the hub cards, Fit shows 10 rows. A browser that already chose 10, 25 or 50 keeps its choice. One that has 5 gets Fit, since older pages saved 5 whenever any Display setting changed, so an earlier 5 can't be told from the old default; choose 5 again to keep it.
 - **Turn it on:** give nodes a `role` in `nodes.ini`. This reaches every site with node roles, with no setting (see [ADR 0003](adr/0003-fork-features-are-opt-in-and-general.md), "Exceptions"). A site with no roles keeps 5 rows and isn't offered Fit.
-- **Hub demo:** Last heard runs down to the bottom of the last hub card.
+- **Hub demo:** Last heard runs down to the bottom of the last hub card, or to the key at the bottom of a taller window.
 
 ## Repeater frequency and tone
 
