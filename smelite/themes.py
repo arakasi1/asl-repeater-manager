@@ -10,19 +10,24 @@ BUILT_IN = ("dark", "light", "blue", "green", "seafoam", "neon-purple", "dayligh
 COLOR_KEYS = (
     "bg", "bg-raise", "line", "text", "muted", "accent", "accent-ink",
     "local", "network", "telemetry", "playback", "idle", "linked", "keyed", "danger", "heat",
+    "warn",  # Fork feature (graphite palette)
 )
 # Fills keys that older custom themes omit after a new status color is added.
+# Fork feature (graphite palette): web/js/theme.js STOCK_STATUS has the same values.
 DEFAULT_COLORS = {
-    "local": "#e39b2b",
-    "network": "#3db7e8",
-    "telemetry": "#b79af0",
-    "playback": "#ef7aa8",
-    "linked": "#3dbe86",
-    "keyed": "#e39b2b",
-    "heat": "#c4473a",
-    "idle": "#6d8294",
-    "danger": "#e15d5d",
+    "local": "#f9b13e",
+    "network": "#6dbbe8",
+    "telemetry": "#b8a8d8",
+    "playback": "#b8a8d8",
+    "linked": "#74c692",
+    "keyed": "#f9b13e",
+    "heat": "#e488be",
+    "idle": "#747b83",
+    "danger": "#f26a64",
+    "warn": "#e3cc4a",
 }
+# A light custom theme saved before warnings had a color gets a dark one (theme.js LIGHT_WARN).
+LIGHT_WARN = "#7a5600"
 HEX = re.compile(r"#[0-9a-fA-F]{6}")
 # Fork feature (theme fonts): a custom theme may name a font family, which goes
 # into a CSS font-family list, so only plain family names are allowed.
@@ -49,6 +54,8 @@ def clean(value: Any) -> dict | None:
         raw = str(colors.get(key) or "")
         if not HEX.fullmatch(raw):
             raw = DEFAULT_COLORS.get(key, "")
+            if key == "warn" and _luminance(cleaned["bg"]) > 0.4:
+                raw = LIGHT_WARN
         if not HEX.fullmatch(raw):
             raise ValueError("a custom theme needs every color as #rrggbb")
         cleaned[key] = raw.lower()
@@ -77,3 +84,12 @@ def label(theme: dict | None) -> str:
     if theme is None:
         return "stock dark"
     return theme.get("label") or theme["id"]
+
+
+def _luminance(color: str) -> float:
+    """WCAG relative luminance of a #rrggbb color, as theme.js computes it to tell light themes from dark."""
+    channels = []
+    for at in (1, 3, 5):
+        value = int(color[at:at + 2], 16) / 255
+        channels.append(value / 12.92 if value <= 0.03928 else ((value + 0.055) / 1.055) ** 2.4)
+    return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2]

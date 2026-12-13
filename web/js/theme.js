@@ -17,69 +17,73 @@ const THEME_COLORS = [
   { key: "keyed", label: "Transmitting", group: "status" },
   { key: "heat", label: "Favorite activity", group: "status" },
   { key: "idle", label: "Idle", group: "status" },
-  { key: "danger", label: "Warnings and errors", group: "status" },
+  { key: "danger", label: "Errors", group: "status" },
+  // Fork feature (graphite palette): warnings had a fixed yellow in app.css that no theme could change.
+  { key: "warn", label: "Warnings", group: "status" },
 ];
 
+// Fork feature (graphite palette): the stock status colors, which also fill keys older custom themes lack
+// (smelite/themes.py DEFAULT_COLORS has the same values). One loud color, amber, means on the air; the rest are
+// calmer, telemetry and playback share one, and favorite activity is magenta so it isn't read as an error.
 const STOCK_STATUS = {
-  local: "#e39b2b", network: "#3db7e8", telemetry: "#b79af0", playback: "#ef7aa8",
-  linked: "#3dbe86", keyed: "#e39b2b", heat: "#c4473a", idle: "#6d8294", danger: "#e15d5d",
+  local: "#f9b13e", network: "#6dbbe8", telemetry: "#b8a8d8", playback: "#b8a8d8", linked: "#74c692",
+  keyed: "#f9b13e", heat: "#e488be", idle: "#747b83", danger: "#f26a64", warn: "#e3cc4a",
 };
+// A light custom theme saved before warnings had a color gets a dark one, as app.css gave light pages.
+const LIGHT_WARN = "#7a5600";
 
+// Fork feature (graphite palette): every built-in theme meets WCAG AA where app.css uses its colors
+// (tests/test_themes.py). Dark is near-neutral graphite with a pale steel accent. Upstream's themes keep their look, with the status colors that failed made lighter or
+// darker, telemetry and playback sharing a color, and favorite activity moved off red.
 const BUILT_IN_THEMES = [
   {
     id: "dark", label: "Dark",
     colors: {
-      bg: "#10161c", "bg-raise": "#18222c", line: "#2c3c4c", text: "#e7eef4", muted: "#8ea3b5",
-      accent: "#7dcec4", "accent-ink": "#08312e", ...STOCK_STATUS,
+      bg: "#0d1013", "bg-raise": "#161a1e", line: "#31363b", text: "#e8ebef", muted: "#a2aab3", accent: "#b4c8de", "accent-ink": "#101418", ...STOCK_STATUS,
     },
   },
   {
     id: "light", label: "Light",
     colors: {
-      bg: "#f4f7f8", "bg-raise": "#ffffff", line: "#d5e0e6", text: "#1c2a33", muted: "#5d7382",
-      accent: "#0f766e", "accent-ink": "#f3fffd", ...STOCK_STATUS,
+      bg: "#f4f7f8", "bg-raise": "#ffffff", line: "#d5e0e6", text: "#1c2a33", muted: "#5d7382", accent: "#0f766e", "accent-ink": "#f3fffd",
+      local: "#864c01", network: "#04608c", telemetry: "#6748ad", playback: "#6748ad", linked: "#1b7a48", keyed: "#864c01", heat: "#a02a78", idle: "#7d8b96", danger: "#b42318", warn: "#6f6200",
     },
   },
   {
     id: "blue", label: "Blue",
     colors: {
-      bg: "#172b6b", "bg-raise": "#1e3a8a", line: "#3b5fc4", text: "#ffffff", muted: "#bfd0f5",
-      accent: "#60a5fa", "accent-ink": "#0b1b4a", local: "#f59e0b", network: "#22d3ee", telemetry: "#c4b5fd",
-      playback: "#f9a8d4", linked: "#34d399", keyed: "#f59e0b", heat: "#fb7185", idle: "#93a5c8", danger: "#f87171",
+      bg: "#172b6b", "bg-raise": "#1e3a8a", line: "#3b5fc4", text: "#ffffff", muted: "#bfd0f5", accent: "#93c5fd", "accent-ink": "#0b1b4a",
+      local: "#fbbf24", network: "#67e8f9", telemetry: "#c4b5fd", playback: "#c4b5fd", linked: "#6ee7b7", keyed: "#fbbf24", heat: "#f0abfc", idle: "#93a5c8", danger: "#fca5a5", warn: "#fde047",
     },
   },
   {
     id: "green", label: "Green",
     colors: {
-      bg: "#053b2d", "bg-raise": "#065f46", line: "#0b8a68", text: "#ffffff", muted: "#a7e8cf",
-      accent: "#34d399", "accent-ink": "#022c22", local: "#f59e0b", network: "#38bdf8", telemetry: "#c4b5fd",
-      playback: "#f9a8d4", linked: "#bef264", keyed: "#f59e0b", heat: "#fb923c", idle: "#8fb8a8", danger: "#f87171",
+      bg: "#053b2d", "bg-raise": "#06523d", line: "#0b8a68", text: "#ffffff", muted: "#a7e8cf", accent: "#6ee7b7", "accent-ink": "#022c22",
+      local: "#fcd34d", network: "#7dd3fc", telemetry: "#ddd6fe", playback: "#ddd6fe", linked: "#d9f99d", keyed: "#fcd34d", heat: "#f5d0fe", idle: "#8fb8a8", danger: "#fecaca", warn: "#fef08a",
     },
   },
   {
     id: "seafoam", label: "Seafoam",
     colors: {
-      bg: "#f5f5dc", "bg-raise": "#e8f4f0", line: "#7fb3a3", text: "#2d5a4a", muted: "#557a6c",
-      accent: "#2d6e5c", "accent-ink": "#f5f5dc", local: "#b86200", network: "#1d6fa0", telemetry: "#7d3c98",
-      playback: "#b0306a", linked: "#1e7f46", keyed: "#b86200", heat: "#c0392b", idle: "#7f9a90", danger: "#a93226",
+      bg: "#f5f5dc", "bg-raise": "#e8f4f0", line: "#7fb3a3", text: "#2d5a4a", muted: "#4f7466", accent: "#2d6e5c", "accent-ink": "#f5f5dc",
+      local: "#884701", network: "#015d8c", telemetry: "#7d3c98", playback: "#7d3c98", linked: "#1c7d45", keyed: "#884701", heat: "#a0306f", idle: "#769187", danger: "#a93226", warn: "#6f6200",
     },
   },
   {
     id: "neon-purple", label: "Neon purple",
     colors: {
-      bg: "#000000", "bg-raise": "#1a0a2e", line: "#8a2be2", text: "#e0b0ff", muted: "#a884c8",
-      accent: "#00ffff", "accent-ink": "#120020", local: "#ffaa00", network: "#00d4ff", telemetry: "#ff66ff",
-      playback: "#ff77cc", linked: "#00ff88", keyed: "#ffaa00", heat: "#ff5500", idle: "#6b5a80", danger: "#ff0066",
+      bg: "#000000", "bg-raise": "#1a0a2e", line: "#8a2be2", text: "#e0b0ff", muted: "#a884c8", accent: "#00ffff", "accent-ink": "#120020",
+      local: "#ffaa00", network: "#00d4ff", telemetry: "#c58cff", playback: "#c58cff", linked: "#00ff88", keyed: "#ffaa00", heat: "#ff66ff", idle: "#6b5a80", danger: "#ff0066", warn: "#ffee00",
     },
   },
   // Fork feature (light theme): quiet ink and paper; one cobalt means "on the air" (local, network, keyed);
-  // red is kept for errors. tests/test_themes.py checks it against WCAG AA where app.css uses each color.
+  // red is kept for errors.
   {
     id: "daylight", label: "Daylight",
     colors: {
-      bg: "#f4f4f1", "bg-raise": "#ffffff", line: "#d9d9d3", text: "#1a1e23", muted: "#5a6069",
-      accent: "#27323d", "accent-ink": "#ffffff", local: "#0a52a0", network: "#0a52a0", telemetry: "#594a85",
-      playback: "#843862", linked: "#24603f", keyed: "#0a52a0", heat: "#8c2a1d", idle: "#8a9097", danger: "#b3261e",
+      bg: "#f4f4f1", "bg-raise": "#ffffff", line: "#d9d9d3", text: "#1a1e23", muted: "#5a6069", accent: "#27323d", "accent-ink": "#ffffff",
+      local: "#0a52a0", network: "#0a52a0", telemetry: "#594a85", playback: "#594a85", linked: "#24603f", keyed: "#0a52a0", heat: "#8a2464", idle: "#8a9097", danger: "#b3261e", warn: "#6f5600",
     },
   },
 ];
@@ -90,7 +94,8 @@ const SITE_THEME_KEY = "smelite-site-theme";
 const HEX_COLOR = /^#[0-9a-f]{6}$/;
 // Fork feature (theme fonts): a custom theme may name a font family (smelite/themes.py FONT has the same pattern).
 const THEME_FONT = /^[A-Za-z0-9][A-Za-z0-9 _-]{0,59}$/;
-const STOCK_SANS = '"Segoe UI", "Liberation Sans", "DejaVu Sans", sans-serif';
+// Fork feature (graphite palette): the platform's own UI face first; app.css's --sans has the same list.
+const STOCK_SANS = 'system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Liberation Sans", sans-serif';
 
 function validFont(font) {
   const name = String(font || "").split(/\s+/).filter(Boolean).join(" ");
@@ -103,7 +108,9 @@ function validColors(colors) {
   for (const { key } of THEME_COLORS) {
     let value = String(colors[key] || "").toLowerCase();
     // Older custom themes may lack keys added later; fill from the stock status colors.
-    if (!HEX_COLOR.test(value) && STOCK_STATUS[key]) value = STOCK_STATUS[key];
+    if (!HEX_COLOR.test(value) && STOCK_STATUS[key]) {
+      value = key === "warn" && luminance(clean.bg) > 0.4 ? LIGHT_WARN : STOCK_STATUS[key];
+    }
     if (!HEX_COLOR.test(value)) return null;
     clean[key] = value;
   }
@@ -166,17 +173,15 @@ function applyTheme(theme) {
   const scheme = luminance(theme.colors.bg) > 0.4 ? "light" : "dark";
   root.dataset.theme = scheme;
   root.style.setProperty("color-scheme", scheme);
-  root.style.setProperty("--shadow", scheme === "light" ? "0 8px 24px rgba(28, 42, 51, 0.08)" : "0 10px 30px rgba(0, 0, 0, 0.25)");
+  // Fork feature (graphite palette): only floating things (menus, toasts) cast a shadow.
+  root.style.setProperty("--shadow", scheme === "light" ? "0 6px 16px rgba(28, 42, 51, 0.12)" : "0 6px 18px rgba(0, 0, 0, 0.4)");
   // Fork feature (theme fonts): the theme's font leads the stock list; app.css's own --sans is used without one.
   const font = validFont(theme.font);
   if (font) root.style.setProperty("--sans", `"${font}", ${STOCK_SANS}`);
   else root.style.removeProperty("--sans");
-  // Fork feature (light theme): ink for text on a dark --danger; app.css falls back to the stock #111,
-  // which upstream's built-in themes keep as they are.
-  const upstream = ["dark", "light", "blue", "green", "seafoam", "neon-purple"].includes(theme.id);
-  if (!upstream && contrast("#111111", theme.colors.danger) < 4.5 && contrast("#ffffff", theme.colors.danger) >= 4.5) {
-    root.style.setProperty("--danger-ink", "#ffffff");
-  } else root.style.removeProperty("--danger-ink");
+  // Fork feature (graphite palette): ink for text on --danger, whichever of near-black and white reads better on it,
+  // in every theme (white on the stock red was 3.5:1).
+  root.style.setProperty("--danger-ink", contrast("#111111", theme.colors.danger) >= contrast("#ffffff", theme.colors.danger) ? "#111111" : "#ffffff");
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme.colors.bg);
 }
 

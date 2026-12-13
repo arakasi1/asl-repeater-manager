@@ -1,23 +1,28 @@
 :root {
+  /* Fork feature (graphite palette): the stock Dark theme, as web/js/theme.js sets it, so the first paint matches. */
   color-scheme: dark;
-  --bg: #10161c;
-  --bg-raise: #18222c;
-  --line: #2c3c4c;
-  --text: #e7eef4;
-  --muted: #8ea3b5;
-  --accent: #7dcec4;
-  --accent-ink: #08312e;
-  --local: #e39b2b;
-  --network: #3db7e8;
-  --telemetry: #b79af0;
-  --playback: #ef7aa8;
-  --idle: #6d8294;
-  --linked: #3dbe86;
-  --keyed: #e39b2b;
-  --danger: #e15d5d;
-  --heat: #c4473a;
-  --shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
-  --sans: "Segoe UI", "Liberation Sans", "DejaVu Sans", sans-serif;
+  --bg: #0d1013;
+  --bg-raise: #161a1e;
+  --line: #31363b;
+  --text: #e8ebef;
+  --muted: #a2aab3;
+  --accent: #b4c8de;
+  --accent-ink: #101418;
+  --local: #f9b13e;
+  --network: #6dbbe8;
+  --telemetry: #b8a8d8;
+  --playback: #b8a8d8;
+  --idle: #747b83;
+  --linked: #74c692;
+  --keyed: #f9b13e;
+  --danger: #f26a64;
+  --danger-ink: #111111;
+  --heat: #e488be;
+  --warn: #e3cc4a;
+  --shadow: 0 6px 18px rgba(0, 0, 0, 0.4); /* only for things that float: menus, toasts, sheets */
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Liberation Sans", sans-serif;
+  /* Node numbers, frequencies, times and counts: the figures people read. */
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", "DejaVu Sans Mono", "Liberation Mono", monospace;
 }
 
 * { box-sizing: border-box; }
@@ -32,9 +37,7 @@ html, body { margin: 0; padding: 0; }
 body {
   min-height: 100vh;
   font-family: var(--sans);
-  background:
-    radial-gradient(1200px 400px at 10% -10%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 50%),
-    var(--bg);
+  background: var(--bg); /* Fork feature (graphite palette): no accent glow behind the page */
   color: var(--text);
   font-variant-numeric: tabular-nums;
 }
@@ -53,7 +56,7 @@ button.ghost, button.quiet {
   color: var(--text);
   border: 1px solid var(--line);
 }
-button.danger { background: var(--danger); color: white; }
+button.danger { background: var(--danger); color: var(--danger-ink, #111); } /* Fork fix (contrast): white was 3.5:1 */
 dialog input, dialog select { width: 100%; }
 .fav-tools input { width: 7rem; }
 .fav-tools select { width: auto; max-width: 12rem; }
@@ -64,8 +67,8 @@ input, select {
   padding: 0.45rem 0.6rem;
 }
 h1, h2, h3, p { margin: 0; }
-h1 { font-size: 1.25rem; letter-spacing: 0.02em; }
-h2 { font-size: 1.1rem; }
+h1 { font-size: 1.5rem; letter-spacing: 0.01em; } /* Fork feature (graphite palette): clearer steps */
+h2 { font-size: 1.15rem; }
 
 .top {
   display: flex;
@@ -76,6 +79,7 @@ h2 { font-size: 1.1rem; }
 }
 .brand { display: flex; gap: 0.75rem; align-items: center; }
 .tx-dot {
+  flex: none; /* Fork fix (phone width): a wrapping title squashed the dot into an oval */
   width: 0.85rem;
   height: 0.85rem;
   border-radius: 50%;
@@ -88,9 +92,11 @@ h2 { font-size: 1.1rem; }
 .menu { position: relative; }
 .menu > summary {
   list-style: none;
-  background: var(--accent);
-  color: var(--accent-ink);
-  border-radius: 8px;
+  /* Fork feature (graphite palette): a menu button is outlined like the header's other buttons, not filled. */
+  background: transparent;
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 6px;
   padding: 0.45rem 0.75rem;
   cursor: pointer;
   user-select: none;
@@ -101,7 +107,7 @@ h2 { font-size: 1.1rem; }
   font-size: 0.85em;
   opacity: 0.85;
 }
-.menu[open] > summary { filter: brightness(1.08); }
+.menu[open] > summary { border-color: var(--accent); }
 .menu-panel {
   position: absolute;
   right: 0;
@@ -113,7 +119,7 @@ h2 { font-size: 1.1rem; }
   padding: 0.35rem;
   background: var(--bg-raise);
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 8px;
   box-shadow: var(--shadow);
   z-index: 40;
 }
@@ -130,25 +136,25 @@ h2 { font-size: 1.1rem; }
 #login-btn { background: transparent; color: var(--text); border: 1px solid var(--line); }
 .pill, .node-nav button {
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: 6px; /* Fork feature (graphite palette): squared off; pills were on everything */
   padding: 0.2rem 0.65rem;
   color: var(--muted);
   background: var(--bg-raise);
   font-size: 0.82rem;
 }
 /* Fork fix (machine stats in the header pill): the pill is a menu with a detail panel. */
-.menu > summary.pill { background: var(--bg-raise); color: var(--muted); border-radius: 999px; padding: 0.2rem 0.65rem; }
+.menu > summary.pill { background: var(--bg-raise); color: var(--muted); border-radius: 6px; padding: 0.2rem 0.65rem; }
 .menu > summary.pill::after { content: none; }
-.menu > summary.pill.warn { background: #f0b429; border-color: #f0b429; color: #1a1300; }
-.menu > summary.pill.crit { background: var(--danger); border-color: var(--danger); color: var(--bg); }
+/* Fork feature (graphite palette): a warning or a problem is an outlined pill in its color, not a filled alarm. */
+.menu > summary.pill.warn { border-color: var(--warn); color: var(--warn); font-weight: 600; }
+.menu > summary.pill.crit { border-color: var(--danger); color: var(--danger); font-weight: 700; }
 .health-detail { min-width: 20rem; padding: 0.6rem 0.75rem; }
 .health-detail dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.25rem 0.8rem; margin: 0; font-size: 0.85rem; }
 .health-detail dt { color: var(--muted); }
 .health-detail dd { margin: 0; }
-.health-detail dd.warn { color: #f0b429; font-weight: 700; }
+.health-detail dd.warn { color: var(--warn); font-weight: 700; }
 .health-detail dd.crit { color: var(--danger); font-weight: 700; }
 .health-detail .small { margin: 0.5rem 0 0; }
-[data-theme="light"] .health-detail dd.warn { color: #8a5a00; }
 .legend .key, .legend-title { font-size: 0.78rem; cursor: default; user-select: none; }
 .legend-title { color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
 .legend .key::before {
@@ -173,11 +179,9 @@ h2 { font-size: 1.1rem; }
   z-index: 2;
   margin: 0.4rem 1.2rem 0.8rem;
   padding: 0.8rem 0.95rem;
-  background: color-mix(in srgb, var(--bg-raise) 92%, transparent);
+  background: var(--bg-raise); /* Fork feature (graphite palette): opaque, no frosted glass */
   border: 1px solid var(--line);
-  border-radius: 14px;
-  backdrop-filter: blur(8px);
-  box-shadow: var(--shadow);
+  border-radius: 8px;
 }
 .ctl-row { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 0.75rem 1.5rem; }
 .ctl-fields { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.75rem 1rem; }
@@ -197,7 +201,7 @@ h2 { font-size: 1.1rem; }
 .seg button:last-child { border-radius: 0 8px 8px 0; }
 .seg button:only-child { border-radius: 8px; }
 .seg button.primary { font-weight: 600; }
-.seg.danger button { background: var(--danger); color: white; border-left-color: rgb(0 0 0 / 0.25); }
+.seg.danger button { background: var(--danger); color: var(--danger-ink, #111); border-left-color: rgb(0 0 0 / 0.25); }
 .seg.danger button:first-child { border-left: 0; }
 .control button:hover:not(:disabled) { filter: brightness(1.1); }
 @media (max-width: 640px) {
@@ -212,9 +216,8 @@ h2 { font-size: 1.1rem; }
 .panel, .card {
   background: var(--bg-raise);
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: 8px; /* Fork feature (graphite palette): flat panels; a line separates them, not a shadow */
   padding: 0.85rem;
-  box-shadow: var(--shadow);
 }
 .nodes, .side { display: flex; flex-direction: column; gap: 0.8rem; }
 .card header, .panel header, .fav-head { display: flex; justify-content: space-between; gap: 0.6rem; align-items: baseline; }
@@ -231,7 +234,6 @@ dialog label.inline { display: inline-flex; flex-direction: row; align-items: ce
   background: var(--bg-raise);
   color: var(--text);
   border: 1px solid var(--accent);
-  border-left-width: 4px;
   border-radius: 6px;
   padding: 0.6rem 0.9rem;
   box-shadow: var(--shadow);
@@ -248,12 +250,12 @@ dialog label.inline { display: inline-flex; flex-direction: row; align-items: ce
 .sys-card dd { margin: 0; overflow-wrap: anywhere; }
 .usage { margin: 0.35rem 0 0.55rem; font-size: 0.85rem; }
 .usage-text { margin-bottom: 0.2rem; overflow-wrap: anywhere; }
-.bar span.warm { background: #f3e14b; }
+.bar span.warm { background: var(--warn); }
 .bar span.hot { background: var(--danger); }
 ul.services { list-style: none; margin: 0; padding: 0; font-size: 0.9rem; }
 ul.services li { padding: 0.15rem 0; }
 .svc { display: inline-block; width: 0.6rem; height: 0.6rem; border-radius: 50%; margin-right: 0.45rem; }
-.svc.up { background: #8fe388; }
+.svc.up { background: var(--linked); }
 .svc.down { background: var(--danger); }
 pre.sys-pre { white-space: pre-wrap; font-size: 0.78rem; margin: 0; overflow-wrap: anywhere; }
 .db-table { max-height: 55vh; overflow: auto; }
@@ -341,6 +343,9 @@ table.heard td:first-child { white-space: nowrap; }
 table.heard td:last-child { white-space: nowrap; text-align: right; }
 table.heard th:last-child { text-align: right; }
 table.heard td.hub { white-space: nowrap; } /* Fork feature (last heard by origin) */
+/* Fork feature (graphite palette): times and lengths in the data face, so they line up like a log. */
+#heard table.heard td:first-child, #heard table.heard td:last-child { font-family: var(--mono); font-size: 0.82rem; }
+#heard table.heard td:last-child .kerchunk-tag { font-family: var(--sans); }
 .tx {
   margin: 0.55rem 0;
   padding: 0.35rem 0.7rem;
@@ -369,7 +374,7 @@ table.heard td.hub { white-space: nowrap; } /* Fork feature (last heard by origi
   text-overflow: ellipsis;
   white-space: nowrap;
   padding: 0.05rem 0.5rem;
-  border-radius: 999px;
+  border-radius: 4px;
   background: var(--danger);
   color: var(--danger-ink, #111); /* Fork feature (light theme): set by theme.js for dark reds */
   font-size: 0.75rem;
@@ -385,6 +390,8 @@ tr.keyed td {
   font-weight: 650;
 }
 tr.keyed td.node { color: var(--keyed); font-weight: 700; }
+/* Fork feature (graphite palette): a talking row's quiet parts take its color; gray on its tint fell under 4.5:1. */
+tr.keyed td :is(.muted, .stats-link, .class-tag, .isp-tag, .app-tag, .kerchunk-tag) { color: inherit; }
 tr.connecting td { color: var(--muted); }
 tr.selected td { outline: 1px solid var(--accent); }
 td.node { color: var(--accent); cursor: pointer; }
@@ -402,8 +409,8 @@ td.node.linked { color: var(--linked); font-weight: 700; }
   border-radius: 6px;
   padding: 0.05rem 0.25rem;
 }
-.swatch.web { background: #146c43; color: white; }
-.swatch.up { background: #0f5132; color: #d8ffe8; }
+.swatch.web { background: color-mix(in srgb, var(--linked) 34%, var(--bg-raise)); color: var(--text); }
+.swatch.up { background: color-mix(in srgb, var(--linked) 18%, var(--bg-raise)); color: var(--text); }
 .swatch.down { background: transparent; color: var(--muted); }
 .map { width: 100%; height: 180px; margin-top: 0.4rem; }
 .map text { fill: var(--text); font-size: 11px; }
@@ -415,7 +422,7 @@ td.node.linked { color: var(--linked); font-weight: 700; }
 .legend .network { color: var(--network); }
 .legend .telemetry { color: var(--telemetry); }
 .legend .playback { color: var(--playback); }
-.legend .heat { color: color-mix(in srgb, var(--heat) 75%, var(--text)); } /* Fork fix (contrast): --heat alone is 3.7:1 */
+.legend .heat { color: var(--heat); }
 .legend .linked { color: var(--linked); }
 .legend .keyed { color: var(--keyed); }
 .voter { margin: 0.45rem 0 0.7rem; }
@@ -426,7 +433,7 @@ td.node.linked { color: var(--linked); font-weight: 700; }
 .bar.inactive span { background: var(--idle); }
 dialog {
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: 10px;
   background: var(--bg-raise);
   color: var(--text);
   padding: 1rem;

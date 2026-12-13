@@ -59,10 +59,18 @@ class CleanTests(unittest.TestCase):
         self.assertEqual(font.group(1), themes.FONT.pattern)
 
 
+_COLOR = r'("[a-z-]+"|[a-z]+): "(#[0-9a-f]{6})"'
+
+
 def _built_in_colors(theme_id: str) -> dict[str, str]:
     source = THEME_JS.read_text(encoding="utf-8")
     block = re.search(rf'id: "{theme_id}", label: "[^"]+",\s*colors: \{{(.*?)\}},', source, re.S).group(1)
-    return {key.strip('"'): value for key, value in re.findall(r'("[a-z-]+"|[a-z]+): "(#[0-9a-f]{6})"', block)}
+    colors = {}
+    if "...STOCK_STATUS" in block:
+        stock = re.search(r"^const STOCK_STATUS = \{(.*?)\};", source, re.S | re.M).group(1)
+        colors.update((key.strip('"'), value) for key, value in re.findall(_COLOR, stock))
+    colors.update((key.strip('"'), value) for key, value in re.findall(_COLOR, block))
+    return colors
 
 
 def _luminance(color: str) -> float:
@@ -87,37 +95,63 @@ def _tint(color: str, percent: int, base: str) -> str:
     return "#" + "".join(f"{value:02x}" for value in mixed)
 
 
-class DaylightThemeTests(unittest.TestCase):
-    """Fork feature (light theme): the built-in Daylight theme meets WCAG AA where app.css uses its colors."""
-
-    def setUp(self):
-        self.colors = _built_in_colors("daylight")
+class BuiltInThemeTests(unittest.TestCase):
+    """Fork feature (graphite palette): every built-in theme meets WCAG AA where app.css uses its colors."""
 
     def test_has_every_color(self):
-        self.assertEqual(sorted(self.colors), sorted(themes.COLOR_KEYS))
+        for theme_id in themes.BUILT_IN:
+            self.assertEqual(sorted(_built_in_colors(theme_id)), sorted(themes.COLOR_KEYS), theme_id)
 
     def test_text_meets_aa(self):
-        c = self.colors
-        pairs = [
-            ("text", c["text"], c["bg"]), ("text on panels", c["text"], c["bg-raise"]),
-            ("secondary text", c["muted"], c["bg-raise"]), ("secondary text on page", c["muted"], c["bg"]),
-            ("button text", c["accent-ink"], c["accent"]), ("links", c["accent"], c["bg-raise"]),
-        ]
-        # Status colors are text on panels, and on their own tint in the transmit banner and keyed rows.
-        for key in ("local", "network", "telemetry", "playback", "linked", "keyed", "danger", "heat"):
-            pairs.append((key, c[key], c["bg-raise"]))
-        for key in ("local", "network", "telemetry", "playback"):
-            pairs.append((f"{key} banner", c[key], _tint(c[key], 22, c["bg"])))
-        pairs.append(("keyed row", c["keyed"], _tint(c["keyed"], 24, c["bg-raise"])))
-        for name, fore, back in pairs:
-            self.assertGreaterEqual(_contrast(fore, back), 4.5, name)
-        self.assertGreaterEqual(_contrast(c["idle"], c["bg-raise"]), 3, "idle lamp")
+        for theme_id in themes.BUILT_IN:
+            c = _built_in_colors(theme_id)
+            pairs = [
+                ("text", c["text"], c["bg"]), ("text on panels", c["text"], c["bg-raise"]),
+                ("secondary text", c["muted"], c["bg-raise"]), ("secondary text on page", c["muted"], c["bg"]),
+                ("button text", c["accent-ink"], c["accent"]), ("links", c["accent"], c["bg-raise"]),
+            ]
+            # Status colors are text on panels and on the page (the key), and on their own tint in the transmit
+            # banner, the lamps and keyed rows (app.css: 16% of --keyed over the panel).
+            for key in ("local", "network", "telemetry", "playback", "linked", "keyed", "danger", "heat", "warn"):
+                pairs.append((key, c[key], c["bg-raise"]))
+                pairs.append((f"{key} on page", c[key], c["bg"]))
+            for key in ("local", "network", "telemetry", "playback", "keyed"):
+                pairs.append((f"{key} banner", c[key], _tint(c[key], 22, c["bg"])))
+            pairs.append(("keyed row", c["keyed"], _tint(c["keyed"], 16, c["bg-raise"])))
+            # theme.js picks near-black or white ink for text on --danger, whichever reads better.
+            ink = max(("#111111", "#ffffff"), key=lambda color: _contrast(color, c["danger"]))
+            pairs.append(("danger button text", ink, c["danger"]))
+            for name, fore, back in pairs:
+                self.assertGreaterEqual(_contrast(fore, back), 4.5, f"{theme_id}: {name}")
+            self.assertGreaterEqual(_contrast(c["idle"], c["bg-raise"]), 3, f"{theme_id}: idle lamp")
 
-    def test_one_accent_means_on_the_air(self):
-        c = self.colors
+    def test_on_the_air_is_one_color(self):
+        for theme_id in themes.BUILT_IN:
+            c = _built_in_colors(theme_id)
+            self.assertEqual(c["keyed"], c["local"], theme_id)
+            # Favorite activity isn't an error, and machine audio is one quiet color.
+            self.assertNotEqual(c["heat"], c["danger"], theme_id)
+            self.assertEqual(c["telemetry"], c["playback"], theme_id)
+
+    def test_daylight_uses_one_accent_for_the_air(self):
+        c = _built_in_colors("daylight")
         self.assertEqual(c["local"], c["network"])
-        self.assertEqual(c["keyed"], c["local"])
         self.assertNotEqual(c["accent"], c["local"])
+
+    def test_stock_colors_match_the_browser_side(self):
+        dark = _built_in_colors("dark")
+        for key, value in themes.DEFAULT_COLORS.items():
+            self.assertEqual(dark[key], value, key)
+        css = (THEME_JS.parent.parent / "css" / "app.css").read_text(encoding="utf-8")
+        for key, value in dark.items():
+            self.assertIn(f"--{key}: {value};", css, key)
+
+    def test_a_light_custom_theme_without_warn_gets_a_dark_one(self):
+        light = {key: value for key, value in _built_in_colors("daylight").items() if key != "warn"}
+        dark = {key: value for key, value in _built_in_colors("dark").items() if key != "warn"}
+        self.assertEqual(themes.clean({"id": "custom", "colors": light})["colors"]["warn"], themes.LIGHT_WARN)
+        self.assertEqual(themes.clean({"id": "custom", "colors": dark})["colors"]["warn"], themes.DEFAULT_COLORS["warn"])
+        self.assertGreaterEqual(_contrast(themes.LIGHT_WARN, "#ffffff"), 4.5)
 
 
 @web.middleware
