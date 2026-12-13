@@ -8,7 +8,7 @@
 // plain key in index.html.
 //
 // Loaded after network.js and before app.js; uses their globals (state, $,
-// networkNode, nodeLabel, tag, classTag, tintSiteTag, LINK_CLASSES) only when
+// networkNode, nodeLabel, tag, classTag, tintSiteTag, rfOriginParts, LINK_CLASSES) only when
 // called. app.js calls wireKey once, in boot.
 
 // The status colors: the stock key's class for each (its entry id), its name, and where the color shows.
@@ -181,9 +181,15 @@ function keyActivitySample(id) {
     table.querySelector("td:last-child").textContent = "In Favorites";
     return table;
   }
-  const strong = document.createElement("strong");
-  strong.textContent = repeater;
-  const row = keyRow("keyed", "Now", [strong, " ", tag("RF in", "rf-tag")], "0:07");
+  // Fork feature (tags first, arakasi1/sm-elite#109): the first repeater's row as Last heard draws it.
+  const first = (state.boot.nodes || []).find((node) => node.role === "repeater");
+  let who = first && rfOriginParts(first.id);
+  if (!who) {
+    const strong = document.createElement("strong");
+    strong.textContent = repeater;
+    who = [strong, " ", tag("RF in", "rf-tag")];
+  }
+  const row = keyRow("keyed", "Now", who, "0:07");
   const air = document.createElement("p");
   air.className = "on-air live";
   air.append("On the air: ", repeater, " ", tag("RF in", "rf-tag"));

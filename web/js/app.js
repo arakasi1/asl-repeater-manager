@@ -505,18 +505,8 @@ function labelled(id, rest = "") {
   if (!label) return [rest];
   const parts = [document.createElement("strong")];
   parts[0].textContent = label;
-  const operatorTag = nodeTag(id); // Fork feature (site tag)
-  if (operatorTag) {
-    const tag = document.createElement("span");
-    tag.className = "op-tag";
-    tag.textContent = operatorTag;
-    tintSiteTag(tag); // Fork feature (site tag colors): js/network.js
-    // Fork feature (site tag): the site's own tag is its own tooltip; "run by" is for partners.
-    tag.title = networkNode(id)?.operator
-      ? `${networkNode(id)?.role === "hub" ? "Hub" : "Repeater"} run by ${operatorTag}`
-      : operatorTag;
-    parts.push(" ", tag);
-  }
+  const operatorTag = siteTag(id); // Fork feature (site tag): js/network.js
+  if (operatorTag) parts.push(" ", operatorTag);
   const quiet = document.createElement("span");
   quiet.className = "sub";
   quiet.textContent = ` · ${rest}`;
@@ -1475,49 +1465,32 @@ function heardLength(entry) {
   return cell;
 }
 
-// With roles: "Ridge Hill RF" via "Hub", or an outside talker and the way it came in ("Ridge Hill · Hub").
+// With roles: "[HDC] 1990 · Ridge Hill RF in" via "Hub", or an outside talker and the way it came in ("Ridge Hill · Hub").
+// Fork feature (tags first, arakasi1/sm-elite#109): each From cell is its tags, number and name, then the rest.
 function heardOriginCells(entry) {
   const from = document.createElement("td");
   if (entry.kind === "local") {
-    const label = nodeLabel(entry.node);
-    if (label) {
-      const strong = document.createElement("strong");
-      strong.textContent = label;
-      from.append(strong);
-      const operatorTag = nodeTag(entry.node); // Fork feature (site tag)
-      if (operatorTag) {
-        const tag = document.createElement("span");
-        tag.className = "op-tag";
-        tag.textContent = operatorTag;
-        tintSiteTag(tag); // Fork feature (site tag colors): js/network.js
-        from.append(" ", tag);
-      }
-      from.append(...frequencyParts(entry.node)); // Fork feature (frequency in Last heard): js/network.js
-      from.append(" ", rfInTag()); // Fork feature (app and RF in tags): js/network.js
-    } else {
-      from.append(String(entry.node), ...frequencyParts(entry.node), " ", rfInTag()); // Fork feature (frequency in Last heard)
-    }
+    from.append(...rfOriginParts(entry.node)); // Fork feature (site tag, frequency in Last heard, RF in tag): js/network.js
   } else {
+    const source = String(entry.source);
+    // Fork feature (app and RF in tags): an app user wears the hub table's "app" tag, not "Direct client".
+    const app = outsideName(source, entry.desc)[1] === "app";
+    from.append(...tagsFirst(siteTag(source), app ? tag("app", "app-tag") : null, classTag(entry.class))); // Fork feature (site tag, link classes)
     const link = document.createElement("span");
     link.className = "node";
-    link.textContent = nodeName(entry.source);
+    link.append(...numberThenName(source));
     const [pick] = pickTarget(link); // Fork fix (keyboard targets): the handler goes on the button
     pick.addEventListener("click", () => chooseTarget(entry.source));
     from.append(pick);
     // Fork feature (linked wording): a Linked net is many stations, not one: "1983 (+12 linked)".
     if (entry.class === "linked" && entry.linked > 0) from.append(` (+${entry.linked} linked)`);
-    from.append(...statsLinks(entry.source)); // Fork feature (stats links)
-    // Fork feature (app and RF in tags): an app user wears the hub table's "app" tag, not "Direct client".
-    if (outsideName(String(entry.source), entry.desc)[1] === "app") {
-      from.append(" ", tag("app", "app-tag"));
-    } else if (entry.desc) {
+    if (!app && entry.desc) {
       const quiet = document.createElement("span");
       quiet.className = "muted";
-      quiet.textContent = ` · ${entry.desc}`;
+      quiet.textContent = `\u00a0· ${entry.desc}`; // the dot stays with the number in a narrow column
       from.append(quiet);
     }
-    const badge = classTag(entry.class); // Fork feature (link classes): js/network.js
-    if (badge) from.append(" ", badge);
+    from.append(...statsLinks(entry.source)); // Fork feature (stats links)
     from.append(...heardIspParts(entry)); // Fork feature (link ISPs): js/isp.js
     from.append(...nameLine(entry.source)); // Fork feature (callsign names): js/callsigns.js
     ownerTitle(link, entry.source);

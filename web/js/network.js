@@ -398,6 +398,41 @@ function originParts(origin) {
   return extra === "app" ? [name, " ", tag("app", "app-tag")] : [extra ? `${name} ${extra}` : name];
 }
 
+// Fork feature (tags first, arakasi1/sm-elite#109): hub rows and Last heard read the same way on every row: the tags
+// (the site or partner tag, or app, then the link class), the node number, the name, then the rest (frequency and
+// tone, RF in, the stats links, the ISP). Each tag is followed by a space; a missing one (null) leaves nothing.
+function tagsFirst(...tags) {
+  return tags.filter(Boolean).flatMap((item) => [item, " "]);
+}
+
+// One of our nodes, or a partner's, by its number, then its label as the strong text, then the rest:
+// "1990 · Ridge Hill · 147.300 · PL 100.0". A node with no label is its number and the rest.
+function numberThenName(id, rest = "") {
+  const tail = rest ? ` · ${rest}` : "";
+  const label = nodeLabel(id);
+  if (!label) return [`${id}${tail}`];
+  const name = document.createElement("strong");
+  name.textContent = label;
+  return [`${id}\u00a0· `, name, ...(tail ? [tail] : [])];
+}
+
+// Fork feature (site tag): a labelled node's site or partner tag as the page draws it, or null.
+function siteTag(id) {
+  const text = nodeLabel(id) && nodeTag(id);
+  if (!text) return null;
+  const badge = tag(text, "op-tag");
+  tintSiteTag(badge); // Fork feature (site tag colors)
+  // The site's own tag is its own tooltip; "run by" is for partners.
+  badge.title = networkNode(id)?.operator ? `${networkNode(id)?.role === "hub" ? "Hub" : "Repeater"} run by ${text}` : text;
+  return badge;
+}
+
+// A Last heard row for a repeater's own receiver, also the key's sample of one: "[HDC] 1990 · Ridge Hill 147.300 RF in".
+// RF in stays on the frequency's line in a narrow column.
+function rfOriginParts(id) {
+  return [...tagsFirst(siteTag(id)), ...numberThenName(id), ...frequencyParts(id), "\u00a0", rfInTag()];
+}
+
 // Fork feature (app and RF in tags): audio that came in on a repeater's own receiver.
 function rfInTag() {
   const span = tag("RF in", "rf-tag");
@@ -475,28 +510,30 @@ function renderHubRow(card, hub, conn, favorites = favoriteNodes()) {
     }
   }
   const who = row.querySelector(".who");
+  // Fork feature (tags first, arakasi1/sm-elite#109): the tags, then the number and name, then the rest.
+  const tags = [];
+  let named;
   if (kind === "outside") {
     const [name, extra] = outsideName(id, "");
-    const parts = [name];
+    named = [name];
     if (extra === "app") {
-      parts.push(" ", tag("app", "app-tag"));
+      tags.push(tag("app", "app-tag"));
     } else if (conn.desc) {
-      parts.push(` · ${conn.desc}`);
+      named.push(`\u00a0· ${conn.desc}`); // the dot stays with the number in a narrow column
     }
     // Fork feature (directory tones): an outside node's tone from AllStarLink's directory, after its description.
-    if (conn.tone) parts.push(` · ${toneText(conn.tone)}`);
-    who.replaceChildren(...pickTarget(...parts), ...statsLinks(id)); // Fork feature (stats links); fix (keyboard targets)
+    if (conn.tone) named.push(` · ${toneText(conn.tone)}`);
   } else {
-    // Fork feature (repeater frequency, tone): one of our nodes' frequency and tone follow its number.
-    const number = [id, frequencyLine(id)].filter(Boolean).join(" · ");
-    who.replaceChildren(...pickTarget(...labelled(id, number)), ...statsLinks(id)); // Fork feature (stats links); fix (keyboard targets)
+    tags.push(siteTag(id));
+    // Fork feature (repeater frequency, tone): one of our nodes' frequency and tone follow its name.
+    named = numberThenName(id, frequencyLine(id));
   }
+  tags.push(classTag(conn.class));
+  who.replaceChildren(...tagsFirst(...tags), ...pickTarget(...named), ...statsLinks(id)); // Fork feature (stats links); fix (keyboard targets)
   const unusual = [conn.state, conn.mode]
     .filter((value) => value && value !== USUAL_STATE && value !== USUAL_MODE)
     .map((value) => value.toLowerCase());
   for (const value of new Set(unusual)) who.append(" ", tag(value, "conn-note"));
-  const badge = classTag(conn.class);
-  if (badge) who.append(" ", badge);
   who.append(...linkIspParts(hub, id)); // Fork feature (link ISPs): js/isp.js
   // Fork feature (callsign names): an app user's name on a line of its own, a node's owner on hover (js/callsigns.js).
   who.append(...nameLine(id));

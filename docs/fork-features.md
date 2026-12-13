@@ -43,7 +43,7 @@ The action log (**System**, then **Action log**, admins only) records a result f
 Marks which of a site's nodes are hubs (nodes others join) and which are repeaters (nodes with a radio that join hubs), names them, and works out live which hubs each repeater is in. This is the base the later network features build on.
 
 - **Turn it on:** give nodes a `role = hub` or `role = repeater` in `nodes.ini`. With no role anywhere, the page is unchanged.
-- **What changes:** nodes are listed in the config file's order instead of by number; card titles, connection rows, Last heard and the node pickers lead with each node's label and keep its number ("Ridge Hill · 1990"); a partner's repeater or hub shows its operator tag; each repeater's card says which hubs it is in ("In Hub", "Not in a hub" in red, or "On 1983 N0NET" for a repeater in no hub on an outside node it dialed), read from its established links, never configured. While the page is open, every hub and repeater is polled so membership stays current.
+- **What changes:** nodes are listed in the config file's order instead of by number; card titles, connection rows and the node pickers lead with each node's label and keep its number ("Ridge Hill · 1990"), while hub rows and Last heard put its tags and number first ([Tags first in hub rows and Last heard](#tags-first-in-hub-rows-and-last-heard)); a partner's repeater or hub shows its operator tag; each repeater's card says which hubs it is in ("In Hub", "Not in a hub" in red, or "On 1983 N0NET" for a repeater in no hub on an outside node it dialed), read from its established links, never configured. While the page is open, every hub and repeater is polled so membership stays current.
 - **Settings** (per node in `nodes.ini`): `role`, `label`, `operator`, `exclusive` (repeaters, default `yes`), `control` (repeaters, default `direct`; read now, used by later network actions). Nodes in `multinodes` take these keys from a section named after their number with no `host`, which keeps the stanza's AMI login. See [Configuration](configuration.md#node-roles-labels-and-operators).
 
 ## Last heard by origin, short key-ups kept
@@ -281,7 +281,7 @@ See [Connection history](connection-history.md#class) for the rule in full.
 
 A partner's nodes carry its `operator` tag ("VRA"), while the site's own carried none, so the page read as if only the partner had a name. `site_tag` in `[site]` gives the site's own hubs and repeaters a tag of their own, such as a club's initials.
 
-- **Where it shows:** every node with a `role` and no `operator` carries the tag after its label, wherever a partner's operator tag shows: repeater tiles, hub cards, hub rows, node cards, connection rows, the Move and Add picker's list of your own nodes, and Last heard's RF rows. A hub row shows it beside the link's class tag (Club).
+- **Where it shows:** every node with a `role` and no `operator` carries the tag wherever a partner's operator tag shows: after its label on repeater tiles, hub cards, node cards, connection rows and the Move and Add picker's list of your own nodes, and first, before the link's class tag (Club) and the number, in hub rows and Last heard's RF rows ([Tags first](#tags-first-in-hub-rows-and-last-heard)).
 - **Display only:** it changes no class, partner rule or permission. A node with the site tag is still Club, is never a partner, and the manager verbs treat it as before.
 - **Who sees it:** everyone who sees the page, including people who aren't logged in under `public = limited`, who see partners' operator tags too.
 - **Turn it on:** `site_tag = <text>` in `[site]`, on a site with node roles. Without it, or on a site with no roles, nothing changes.
@@ -369,7 +369,7 @@ A site could only show a repeater's frequency by putting it in the label, and tw
   146.940 · PL 123.0
   1996
   ```
-  MHz is implied. A CTCSS tone shows as "PL 100.0", a DCS code as "DCS 023". Neither is cut short to fit the number; on a narrow tile the line wraps. Hub rows add them after the number ("Valley · 1996 · 146.940 · PL 123.0"). Last heard adds the frequency alone after the name and tag of a repeater's own rows ("Ridge Hill HDC 147.300 `RF in`"), in the tile's quieter mono style, and so does a hub card's "On the air" line, so members who name repeaters by frequency can tell two on one hill apart. Connections and Stats don't show them. A tile with neither shows just its number, as before.
+  MHz is implied. A CTCSS tone shows as "PL 100.0", a DCS code as "DCS 023". Neither is cut short to fit the number; on a narrow tile the line wraps. Hub rows add them after the name ("`VRA` `Partner` 1996 · **Valley** · 146.940 · PL 123.0"). Last heard adds the frequency alone after the name of a repeater's own rows ("`HDC` 1990 · **Ridge Hill** 147.300 `RF in`"), in the tile's quieter mono style, and so does a hub card's "On the air" line, so members who name repeaters by frequency can tell two on one hill apart. Connections and Stats don't show them. A tile with neither shows just its number, as before.
 - **Who sees it:** everyone who sees the label, including people who aren't logged in under `public = limited`. The startup data carries `frequency` on each node, and `tone` only on a node that has one ("100.0" or "D023").
 - **Turn it on:** on a node in `nodes.ini` (in its stanza, or its own section under `multinodes`):
   - `frequency = <text>`, up to 16 characters; a longer value is ignored with a warning.
@@ -449,7 +449,7 @@ The network map shows your nodes and what is linked to them. With `network_map =
 
 Hub rows for other people's nodes showed no PL tone, and a repeater had to have its tone typed into `nodes.ini`.
 
-- **What changes:** with the setting on, every node AllStarLink's directory lists gets its tone: hub rows for outside nodes add it after the description ("1981 · N0OUT Home station Elsewhere · PL 88.5"), the [network map](#network-map) shows it when you click an outside node's bubble, and our own tiles and hub rows without a `tone` in `nodes.ini` show the directory's. A `tone` in `nodes.ini` wins.
+- **What changes:** with the setting on, every node AllStarLink's directory lists gets its tone: hub rows for outside nodes add it after the description ("`Member` 1981 · N0OUT Home station Elsewhere · PL 88.5"), the [network map](#network-map) shows it when you click an outside node's bubble, and our own tiles and hub rows without a `tone` in `nodes.ini` show the directory's. A `tone` in `nodes.ini` wins.
 - **How:** the server downloads AllStarLink's `mapData` (about 800 KB) once a day into `asl-mapdata.tsv` in the data folder, and reads it again after a restart rather than asking. Only its own background loop asks, never a visitor. A failed download logs a warning, keeps the last copy and is tried again an hour later. Demo mode reads the copy only. The page gets only the tones of the nodes it shows: `tone` on our own nodes in the startup data, `tone` on each link of the live connection's snapshots, and `tone` on the network map's outside nodes.
 - **Who sees it:** everyone who may watch, `public = limited` included, like the frequency.
 - **Turn it on:** `tones = asl` in `[database]`, next to the node directory's settings. Off by default, since it fetches from the internet ([ADR 0003](adr/0003-fork-features-are-opt-in-and-general.md)). With it off nothing is fetched, stored or sent, on a site with roles or without. A site with no roles shows them on its node cards' link rows, after each description, and on the network map when it is on.
@@ -497,3 +497,25 @@ A login lasts 12 hours. Before, an open page kept showing the user's name and co
 - **What happens:** the page reloads into the logged-out view, as a reload by hand would, and opens the login dialog with "Your login has expired. Log in again." With `public = none` that is the login screen, also when the live connection drops after the login has run out. After logging in again you can retry; nothing is sent again by itself.
 - **Startup data:** a logged-in user's startup data carries `login_expires`, when their own login runs out (Unix seconds). Someone who isn't logged in gets nothing new under any `public` value.
 - **Turn it on:** nothing to set. This is a general fix (see [ADR 0003](adr/0003-fork-features-are-opt-in-and-general.md), "Exceptions"), so it reaches every site, with or without node roles. Someone whose login is still valid sees no change.
+
+## Tags first in hub rows and Last heard
+
+Our own nodes and outside nodes were written in opposite orders: a hub row read "Ridge Hill HDC · 1990 · 147.300 stats map Club" for one of our repeaters, and "1981 · N0OUT Home station Elsewhere stats map Member" for an outside node, so the tags saying whose node it is and how it's linked landed somewhere different on every row. Last heard did the same.
+
+- **What changes:** every row in a hub card and every From cell in Last heard reads in one order:
+  1. the tags: the site or partner tag (`HDC`, `VRA`) or `app`, then the link class (`Club`, `Partner`, `Linked`, `Member`, `Visitor`);
+  2. the node number (an app user has none: its callsign is its name);
+  3. the name, still the strong text for our own nodes: their label, or an outside node's callsign and description, with the [callsign name](#callsign-names) as before (a second line for app users, on hover for owners);
+  4. the rest, in the order they had: frequency and tone, `RF in`, the **stats** and **map** links, a link note such as `monitor`, the ISP.
+
+  For example, with the hub demo's made-up nodes:
+  ```
+  [HDC] [Club] 1990 · Ridge Hill · 147.300 · PL 100.0
+  [VRA] [Partner] 1996 · Valley · 146.940 · PL 123.0
+  [Member] 1981 · N0OUT Home station Elsewhere
+  [app] [Member] N0APP
+  ```
+  and in Last heard "`HDC` 1990 · **Ridge Hill** 147.300 `RF in`" and "`Linked` 1983 (+12 linked) · N0NET Event net control". A Linked node's count stays right after its number. The tags keep their [colours](#colour-with-meaning-on-tags-and-rows). The key's explainer draws its Last heard sample with the same code, so it reads the same way.
+- **Not changed:** repeater tiles, hub card titles, the "On the air" line, node cards and the pickers keep the label first.
+- **Who sees it:** everyone who sees the hub cards and Last heard, including people who aren't logged in under `public = limited`.
+- **Turn it on:** give nodes a `role` in `nodes.ini`. This reaches every site with node roles, with no setting (see [ADR 0003](adr/0003-fork-features-are-opt-in-and-general.md), "Exceptions"). A site with no roles has no hub cards and keeps its Last heard columns, so it sees no change.
