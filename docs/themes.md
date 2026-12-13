@@ -33,4 +33,13 @@ Font files go in a `fonts` folder beside the stylesheet (`/etc/sm-elite/fonts/`)
 }
 ```
 
+The page marks the theme in use with its name, so the stylesheet can dress one theme without touching the others: `<html data-theme-label="...">` holds the theme's name in lower case with each run of other characters as a hyphen (a custom theme named `Club Night` gives `club-night`; the built-in Neon purple gives `neon-purple`). A theme picked as the site default keeps its own name. While a theme is open in the editor the page has no label, so those rules switch off until it is saved.
+
+```css
+:root[data-theme-label="club-night"] .top {
+  background: #1d3557;
+  --text: #ffffff;  /* theme colors can be set again inside the header */
+}
+```
+
 The stylesheet and fonts come from the dashboard's own address, with its usual security headers. The page's content security policy blocks anything from another site, so `@import` of remote CSS, web fonts from a font service, and remote images in the stylesheet do not load: copy what you need into `/etc/sm-elite/`. A theme's font that the stylesheet doesn't supply falls back to the stock font, or to the same font if the browser's computer happens to have it installed.

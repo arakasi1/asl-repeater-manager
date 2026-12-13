@@ -179,6 +179,11 @@ function applyTheme(theme) {
   const scheme = luminance(theme.colors.bg) > 0.4 ? "light" : "dark";
   root.dataset.theme = scheme;
   root.style.setProperty("color-scheme", scheme);
+  // Fork feature (theme label hook): the theme's name as a slug, so a site stylesheet can dress one theme
+  // (docs/themes.md). A draft in the editor has no name, so the page drops the site's extra styling while editing.
+  const slug = String(theme.label || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  if (slug) root.dataset.themeLabel = slug;
+  else delete root.dataset.themeLabel;
   // Fork feature (graphite palette): only floating things (menus, toasts) cast a shadow.
   root.style.setProperty("--shadow", scheme === "light" ? "0 6px 16px rgba(28, 42, 51, 0.12)" : "0 6px 18px rgba(0, 0, 0, 0.4)");
   // Fork feature (theme fonts): the theme's font leads the stock list; app.css's own --sans is used without one.
