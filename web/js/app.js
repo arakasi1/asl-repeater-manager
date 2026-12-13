@@ -54,6 +54,7 @@ async function api(path, { method = "GET", body } = {}) {
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
+    await checkLogin(response.status); // Fork fix (login expiry): js/expiry.js
     throw new Error(data.error || `request failed (${response.status})`);
   }
   return data;
@@ -1744,7 +1745,10 @@ function connectSocket() {
   });
   socket.addEventListener("close", async () => {
     if (state.socket !== socket) return;
-    if (!opened && await socketNeedsLogin()) return;
+    if (!opened && await socketNeedsLogin()) {
+      if (loggedIn()) loginExpired(); // Fork fix (login expiry): js/expiry.js
+      return;
+    }
     const wait = Math.min(state.socketRetry * 2 || SOCKET_RETRY_MIN, SOCKET_RETRY_MAX);
     state.socketRetry = wait;
     setTimeout(connectSocket, wait * (0.75 + Math.random() * 0.5));
@@ -2969,10 +2973,7 @@ function renderActions() {
 async function downloadActions() {
   try {
     const response = await fetch(`${BASE}/api/actions.csv?${actionsQuery()}`, { credentials: "same-origin" });
-    if (!response.ok) {
-      const data = await response.json().catch(() => ({}));
-      throw new Error(data.error || `request failed (${response.status})`);
-    }
+    if (!response.ok) await throwRefused(response); // Fork fix (login expiry): js/expiry.js
     const match = /filename="([^"]+)"/.exec(response.headers.get("Content-Disposition") || "");
     const link = document.createElement("a");
     link.href = URL.createObjectURL(await response.blob());
@@ -3289,10 +3290,7 @@ async function downloadSettings() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ password }),
     });
-    if (!response.ok) {
-      const data = await response.json().catch(() => ({}));
-      throw new Error(data.error || `request failed (${response.status})`);
-    }
+    if (!response.ok) await throwRefused(response); // Fork fix (login expiry): js/expiry.js
     const blob = await response.blob();
     const name = /filename="([^"]+)"/.exec(response.headers.get("Content-Disposition") || "")?.[1] || "sm-elite-settings.tar.gz";
     const link = document.createElement("a");
@@ -3499,6 +3497,7 @@ async function boot() {
   wireDrawer(); // Fork feature (Find & favorites drawer): js/drawer.js
   wireNetmap(); // Fork feature (network map): js/netmap.js
   wireKey(); // Fork feature (grouped key): js/key.js
+  wireLoginExpiry(); // Fork fix (login expiry): js/expiry.js
   if (drawerLayout()) watchHeardFit(); // Fork feature (heard fit)
   if (state.boot.needs_setup) $("setup-dialog").showModal();
   // A logged-out page on a login-only site would only be refused; login reloads the page.

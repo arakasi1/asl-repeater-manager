@@ -70,6 +70,11 @@ everyone under every value, cut by ``public_site_themes`` to what a theme is
 (its key, name, colours and font), whatever the stored entries carry
 (arakasi1/sm-elite#108).
 
+When a login runs out (``login_expires`` in the startup data) is a fact about
+the requester's own login, not the site, so only a logged-in user gets it,
+under every public value; someone who isn't logged in gets nothing new
+(arakasi1/sm-elite#107).
+
 Upstream's handlers ask the questions here through small edits marked
 ``Fork feature (public limited)``. Everything is trimmed on the server: what
 the page doesn't show is still published if it is sent. The live connection's
@@ -165,6 +170,18 @@ def may_expand_map(request: web.Request) -> bool:
     fails closed through ``may_see_activity``.
     """
     return may_see_map(request)
+
+
+def login_expires(request: web.Request) -> int | None:
+    """When this request's login runs out (Unix seconds), for the startup data's ``login_expires``, or None.
+
+    Only a logged-in user gets it, under every public value: it tells them about
+    their own login and nothing about the site, and someone who isn't logged in
+    gets nothing new (arakasi1/sm-elite#107).
+    """
+    if request["user"] is None:
+        return None
+    return request.app["engine"].auth.session_expires(request.get("token"))
 
 
 def trim_bootstrap(request: web.Request, reply: dict[str, Any]) -> dict[str, Any]:

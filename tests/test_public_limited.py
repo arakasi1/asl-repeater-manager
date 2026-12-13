@@ -143,6 +143,16 @@ class LimitedAppTests(SiteApp, AioHTTPTestCase):
             _, reply = await self.ask("/api/health", "limited", token)
             self.assertIn("host", reply, role)
 
+    async def test_only_a_logged_in_user_gets_when_their_login_runs_out(self):
+        # arakasi1/sm-elite#107: someone who isn't logged in gets nothing new under any public value.
+        for public in ("read", "limited", "none"):
+            _, reply = await self.ask("/api/bootstrap", public)
+            self.assertNotIn("login_expires", reply, public)
+        token = self.log_in("viewer")
+        for public in ("read", "limited", "none"):
+            _, reply = await self.ask("/api/bootstrap", public, token)
+            self.assertGreater(reply["login_expires"], time.time(), public)
+
     async def test_limited_keeps_the_live_apis_open_like_read(self):
         status, _ = await self.ask("/api/heard", "limited")
         self.assertEqual(status, 200)
@@ -795,6 +805,7 @@ class NoRolesSiteTests(SiteApp, AioHTTPTestCase):
         self.assertFalse(LEFT_OUT & set(limited))
         self.assertEqual([(node["id"], "operator" in node) for node in limited["nodes"]], [("1998", False), ("1999", False)])
         self.assertNotIn("host", (await self.ask("/api/health", "limited"))[1])
+        self.assertFalse({"login_expires"} & (set(read) | set(limited)))  # arakasi1/sm-elite#107
 
     async def test_a_custom_site_theme_is_served_with_the_colors_it_was_saved_with(self):
         # Fork feature (link class colors, arakasi1/sm-elite#101): the class colors are filled in the browser, so a

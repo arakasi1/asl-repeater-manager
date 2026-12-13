@@ -361,6 +361,7 @@ ASSETS = (
     "js/netmap.js",  # Fork feature (network map)
     "js/key.js", "css/key.css",  # Fork feature (grouped key)
     "js/site-themes.js",  # Fork feature (site themes)
+    "js/expiry.js",  # Fork fix (login expiry)
     "css/app.css", "css/network.css", "css/verbs.css", "css/advanced.css", "css/stats.css", "css/popups.css", "css/drawer.css",
     "css/netmap.css",  # Fork feature (network map)
 )
@@ -503,6 +504,10 @@ async def bootstrap(request: web.Request) -> web.Response:
     listed = site_themes.listed(engine.auth)  # Fork feature (site themes): absent when the site has none
     if listed:
         reply["site_themes"] = limited_view.public_site_themes(listed)
+    # Fork fix (login expiry): when a logged-in user's login runs out, so the page can say so; absent otherwise.
+    expires = limited_view.login_expires(request)
+    if expires is not None:
+        reply["login_expires"] = expires
     network_map = limited_view.network_map(request)  # Fork feature (network map): absent when off
     if network_map is not None:
         reply["network_map"] = network_map

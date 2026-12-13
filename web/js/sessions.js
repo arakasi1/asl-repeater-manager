@@ -166,10 +166,7 @@ function renderSessions(data) {
 async function downloadSessions() {
   try {
     const response = await fetch(`${BASE}/api/sessions.csv?${sessionsQuery()}`, { credentials: "same-origin" });
-    if (!response.ok) {
-      const data = await response.json().catch(() => ({}));
-      throw new Error(data.error || `request failed (${response.status})`);
-    }
+    if (!response.ok) await throwRefused(response); // Fork fix (login expiry): js/expiry.js
     const match = /filename="([^"]+)"/.exec(response.headers.get("Content-Disposition") || "");
     const link = document.createElement("a");
     link.href = URL.createObjectURL(await response.blob());

@@ -1,0 +1,80 @@
+// Fork fix (login expiry, arakasi1/sm-elite#107). A login lasts a fixed time,
+// and the page only learns who is logged in from the startup data, so an open
+// tab used to keep showing the user's name and controls after the server had
+// let the login go. Two things now notice: a request refused with 401 while
+// the page thinks someone is logged in, and the login's end time
+// (login_expires in the startup data). Either one asks the startup data;
+// only an answer with nobody logged in counts, since a logged-in viewer is
+// refused operator actions with 401 too, and the page's clock may be off.
+// The page then reloads, which is the logged-out view (the login screen with
+// public = none), and opens the login dialog with a note. Logging in reloads
+// again; nothing is sent again by itself.
+//
+// Loaded before app.js, and uses its globals (state, api, $, loggedIn) only when called.
+
+const LOGIN_EXPIRED_KEY = "smelite-login-expired";
+const LOGIN_EXPIRED_TEXT = "Your login has expired. Log in again.";
+// After the end time has passed, how often to ask again while the server still says logged in.
+const LOGIN_RECHECK_MS = 60000;
+
+let loginCheck = null;
+let loginRecheckAt = 0;
+
+// Called with a refused request's status. Resolves when the page should carry
+// on as before; never resolves once the login is gone, because the page is
+// reloading and the caller's error would only flash up first.
+async function checkLogin(status) {
+  if (status !== 401 || !loggedIn()) return;
+  if (!(await askLoginStillValid())) await new Promise(() => {});
+}
+
+// A refused download, read with fetch rather than api(): checks the login as api() does, then throws the server's error.
+async function throwRefused(response) {
+  await checkLogin(response.status);
+  const data = await response.json().catch(() => ({}));
+  throw new Error(data.error || `request failed (${response.status})`);
+}
+
+// One question to the server at a time, however many refusals and ticks ask.
+function askLoginStillValid() {
+  loginCheck ||= loginStillValid().finally(() => { loginCheck = null; });
+  return loginCheck;
+}
+
+async function loginStillValid() {
+  let boot;
+  try {
+    boot = await api("/api/bootstrap");
+  } catch {
+    return true; // the server can't be asked; the next refusal or tick asks again
+  }
+  if (boot.user) {
+    state.boot.login_expires = boot.login_expires; // another tab may have logged in again
+    return true;
+  }
+  loginExpired();
+  return false;
+}
+
+function loginExpired() {
+  sessionStorage.setItem(LOGIN_EXPIRED_KEY, "1");
+  location.reload();
+}
+
+// Watches the login's end time, and after a reload shows the note when the login ran out.
+function wireLoginExpiry() {
+  if (sessionStorage.getItem(LOGIN_EXPIRED_KEY)) {
+    sessionStorage.removeItem(LOGIN_EXPIRED_KEY);
+    if (!loggedIn()) {
+      $("login-error").textContent = LOGIN_EXPIRED_TEXT;
+      $("login-dialog").showModal();
+    }
+  }
+  // Ticks rather than one long timer, which a sleeping laptop would hold back.
+  setInterval(() => {
+    const ends = state.boot?.login_expires;
+    if (!loggedIn() || !ends || Date.now() < ends * 1000 || Date.now() < loginRecheckAt) return;
+    loginRecheckAt = Date.now() + LOGIN_RECHECK_MS;
+    askLoginStillValid();
+  }, 5000);
+}

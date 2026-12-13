@@ -285,6 +285,18 @@ class AuthStore(SQLiteStore):
             return None
         return self._user_from_row(row)
 
+    def session_expires(self, token: str | None) -> int | None:
+        """When this login runs out (Unix seconds), or None when it has or never existed.
+
+        Fork fix (login expiry): the page shows the logged-out view then (arakasi1/sm-elite#107).
+        """
+        if not token:
+            return None
+        row = self._db.execute(
+            "SELECT expires FROM sessions WHERE token = ? AND expires > ?", (token, int(time.time())),
+        ).fetchone()
+        return None if row is None else int(row["expires"])
+
     def drop_session(self, token: str | None) -> None:
         if not token:
             return

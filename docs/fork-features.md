@@ -488,3 +488,12 @@ A site had one stored theme, the site default, and a custom theme existed only t
 - **Limits:** at most 20 themes; each is cleaned like the site default (colors as `#rrggbb`, a name of up to 40 characters, a plain font family name). The startup data carries each one's key, name, colors and font, and nothing else.
 - **Turn it on:** nothing to set. A site whose admin adds no theme, and whose default isn't a custom theme, sees no change. See [Themes](themes.md#site-themes).
 - **Settings:** none. The list is the `site_themes` setting in `smelite.db`, in the users group of a [settings backup](backup.md).
+
+## Expired logins (general fix)
+
+A login lasts 12 hours. Before, an open page kept showing the user's name and controls after that, and an action only answered "operator required" until the page was reloaded. Now the page notices and says so.
+
+- **When it notices:** when an action is refused as not logged in while the page shows someone logged in, and at the moment the login runs out, with no action needed. Either way the page first asks the server, so an action refused for a viewer's or a limited operator's role still shows its usual message.
+- **What happens:** the page reloads into the logged-out view, as a reload by hand would, and opens the login dialog with "Your login has expired. Log in again." With `public = none` that is the login screen, also when the live connection drops after the login has run out. After logging in again you can retry; nothing is sent again by itself.
+- **Startup data:** a logged-in user's startup data carries `login_expires`, when their own login runs out (Unix seconds). Someone who isn't logged in gets nothing new under any `public` value.
+- **Turn it on:** nothing to set. This is a general fix (see [ADR 0003](adr/0003-fork-features-are-opt-in-and-general.md), "Exceptions"), so it reaches every site, with or without node roles. Someone whose login is still valid sees no change.
