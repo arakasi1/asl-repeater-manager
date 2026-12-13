@@ -807,6 +807,17 @@ class NoRolesSiteTests(SiteApp, AioHTTPTestCase):
         _, read = await self.ask("/api/bootstrap", "read")
         self.assertEqual(read["site_theme"], {"id": "custom", "label": "Club", "colors": saved})
 
+    async def test_the_sites_themes_go_to_everyone_as_colors_label_and_font_only(self):
+        # arakasi1/sm-elite#108: public like the site default, which paints the page before anyone logs in.
+        theme = {"key": "ab12", "id": "custom", "label": "Club", "colors": {key: "#202020" for key in (
+            "bg", "bg-raise", "line", "text", "muted", "accent", "accent-ink", "local", "network", "telemetry",
+            "playback", "idle", "linked", "keyed", "danger", "heat", "warn")}, "font": "Club Sans"}
+        self.auth.set_setting("site_themes", json.dumps([{**theme, "added_by": "ada", "note": "x"}]))
+        expected = [{key: theme[key] for key in ("key", "label", "colors", "font")}]
+        for public in ("read", "limited", "none"):
+            _, reply = await self.ask("/api/bootstrap", public)
+            self.assertEqual(reply["site_themes"], expected, public)
+
 
 class LinkClassTests(SiteApp, AioHTTPTestCase):
     """Class tags (arakasi1/sm-elite#72) are how the network is used: limited sends them to everyone. Membership isn't

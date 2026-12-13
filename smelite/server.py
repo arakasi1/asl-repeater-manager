@@ -40,6 +40,7 @@ from . import netmap  # Fork feature (network map)
 from . import netmap_far  # Fork feature (network map far rings)
 from . import link_isp  # Fork feature (link ISPs)
 from . import tag_colors  # Fork feature (site tag colours)
+from . import site_themes  # Fork feature (site themes)
 from .isp_names import short_name as isp_short_name  # Fork feature (ISP short names)
 from .limit_key import limit_key  # Fork fix (per-network limits)
 from .sounds import MAX_UPLOAD_BYTES, SCOPES
@@ -82,6 +83,10 @@ def create_app(engine: Engine) -> web.Application:
     app.router.add_delete("/api/users/{name}", users_delete)
     app.router.add_post("/api/account/password", account_password)
     app.router.add_post("/api/site/theme", site_theme_set)
+    # Fork feature (site themes): the site's own custom themes, beside the default.
+    app.router.add_post("/api/site/themes", site_themes_add)
+    app.router.add_post("/api/site/themes/{key}", site_themes_rename)
+    app.router.add_delete("/api/site/themes/{key}", site_themes_delete)
     app.router.add_post("/api/site/disconnect-first", site_disconnect_first_set)
     app.router.add_get("/api/actions", actions_list)
     # Fork feature (action log): CSV download.
@@ -355,6 +360,7 @@ ASSETS = (
     "js/theme.js", "js/popups.js", "js/network.js", "js/isp.js", "js/callsigns.js", "js/verbs.js", "js/advanced.js", "js/sessions.js", "js/statspage.js", "js/drawer.js", "js/app.js",
     "js/netmap.js",  # Fork feature (network map)
     "js/key.js", "css/key.css",  # Fork feature (grouped key)
+    "js/site-themes.js",  # Fork feature (site themes)
     "css/app.css", "css/network.css", "css/verbs.css", "css/advanced.css", "css/stats.css", "css/popups.css", "css/drawer.css",
     "css/netmap.css",  # Fork feature (network map)
 )
@@ -494,6 +500,9 @@ async def bootstrap(request: web.Request) -> web.Response:
     colors = tag_colors.carried(settings.site_tag_colors, nodes) if settings.has_roles() else {}
     if colors:
         reply["site_tag_colors"] = colors
+    listed = site_themes.listed(engine.auth)  # Fork feature (site themes): absent when the site has none
+    if listed:
+        reply["site_themes"] = limited_view.public_site_themes(listed)
     network_map = limited_view.network_map(request)  # Fork feature (network map): absent when off
     if network_map is not None:
         reply["network_map"] = network_map
@@ -502,13 +511,8 @@ async def bootstrap(request: web.Request) -> web.Response:
 
 
 def _site_theme(engine: Engine) -> dict | None:
-    raw = engine.auth.get_setting("theme")
-    if not raw:
-        return None
-    try:
-        return themes.clean(json.loads(raw))
-    except ValueError:
-        return None
+    # Fork feature (site themes): with its list entry's key, so the page knows which of the site's themes it is.
+    return site_themes.default(engine.auth)
 
 
 def _disconnect_first_default(engine: Engine) -> bool:
@@ -521,10 +525,35 @@ async def site_theme_set(request: web.Request) -> web.Response:
         return web.json_response({"error": "admin required"}, status=401)
     engine: Engine = request.app["engine"]
     body = await _json(request)
-    theme = themes.clean(body.get("theme"))
-    engine.auth.set_setting("theme", None if theme is None else json.dumps(theme))
+    # Fork feature (site themes): the outgoing custom default stays in the site's themes, and a new one joins them.
+    theme = site_themes.set_default(engine.auth, body.get("theme"))
     _log(request, "set site theme", detail=themes.label(theme))
-    return web.json_response({"site_theme": theme})
+    return web.json_response(site_themes.reply(engine.auth))
+
+
+# Fork feature (site themes): admins add, rename and remove the site's own custom themes; site_themes.py does the work.
+
+def _site_themes_route(action: str, change: Callable[..., str]) -> Handler:
+    """An admin's change to the site's themes, logged as ``action`` with the detail ``change`` returns."""
+
+    async def handler(request: web.Request) -> web.Response:
+        if _require(request, "admin") is None:
+            return web.json_response({"error": "admin required"}, status=401)
+        engine: Engine = request.app["engine"]
+        body = await _json(request) if request.body_exists else {}
+        try:
+            detail = change(engine.auth, request.match_info.get("key", ""), body)
+        except site_themes.UnknownTheme:
+            return web.json_response({"error": site_themes.NOT_FOUND}, status=404)
+        _log(request, action, detail=detail)
+        return web.json_response(site_themes.reply(engine.auth))
+
+    return handler
+
+
+site_themes_add = _site_themes_route("add site theme", site_themes.add_request)
+site_themes_rename = _site_themes_route("rename site theme", site_themes.rename_request)
+site_themes_delete = _site_themes_route("remove site theme", site_themes.remove_request)
 
 
 async def site_disconnect_first_set(request: web.Request) -> web.Response:
@@ -2030,6 +2059,10 @@ AUDIT_LABELS = {
     users_delete: "remove user",
     account_password: "change password",
     site_theme_set: "set site theme",
+    # Fork feature (site themes)
+    site_themes_add: "add site theme",
+    site_themes_rename: "rename site theme",
+    site_themes_delete: "remove site theme",
     site_disconnect_first_set: "set disconnect first default",
     favorites_add: "add favorite",
     favorites_delete: "remove favorite",

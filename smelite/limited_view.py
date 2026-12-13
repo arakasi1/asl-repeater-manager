@@ -63,6 +63,13 @@ Site tag colours (``site_tag_colors`` in the startup data) go with the tags
 they colour, so ``limited`` keeps them all, a partner's included
 (arakasi1/sm-elite#101, arakasi1/sm-elite#103).
 
+The site's own custom themes (``site_themes`` in the startup data) are public
+like the site default theme, which every page gets to paint itself before
+anyone logs in: anyone may pick one in their own browser. So they go to
+everyone under every value, cut by ``public_site_themes`` to what a theme is
+(its key, name, colours and font), whatever the stored entries carry
+(arakasi1/sm-elite#108).
+
 Upstream's handlers ask the questions here through small edits marked
 ``Fork feature (public limited)``. Everything is trimmed on the server: what
 the page doesn't show is still published if it is sent. The live connection's
@@ -173,6 +180,14 @@ def trim_bootstrap(request: web.Request, reply: dict[str, Any]) -> dict[str, Any
     reply["sessions"] = False
     reply["favorites"] = []
     return reply
+
+
+def public_site_themes(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The site's themes as the startup data carries them, to everyone: each one's key, name, colours and font."""
+    return [
+        {"key": item["key"], "label": item["label"], "colors": dict(item["colors"]), **({"font": item["font"]} if item.get("font") else {})}
+        for item in entries
+    ]
 
 
 def _held_sockets(engine: Any) -> Counter[str]:

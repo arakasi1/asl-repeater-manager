@@ -3,7 +3,7 @@
 Admins find **Backup** on the Admin page. **Download backup** saves one `.tar.gz` holding:
 
 - SM-Elite's config folder: `smelite.ini`, `nodes.ini`, `commands.ini`, `dvswitch.ini`, `node_info.ini`, `asdb.txt`, and the `favorites*.ini` files
-- the users, scheduled actions, and site theme (`smelite.db`, `schedule.db`), with login sessions left out
+- the users, scheduled actions, site theme and site themes (`smelite.db`, `schedule.db`), with login sessions left out
 - the last heard list, the daily totals, the connection history and the action log (`history.db`, `totals.db`, `sessions.db`, `actions.db`)
 
 The file holds the AMI and hotspot passwords and the login password hashes, so keep it somewhere private.

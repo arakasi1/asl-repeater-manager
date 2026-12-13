@@ -477,3 +477,14 @@ The key at the foot of the page listed seven colours in one small line, and noth
 - **Keyboard:** each item is a button. Enter or Space opens the explainer, and Escape, ✕ or a click outside closes it, with focus back on the item ([Closing popups](#closing-popups-general-fix)).
 - **Who sees it:** everyone, as the key itself, including people who aren't logged in under `public = limited`: a partner's tag with a colour is in their key too.
 - **Turn it on:** give nodes a `role` in `nodes.ini`; there's no setting. **Settings**, then **Display**, then **Color key** still hides it. A site with no roles keeps the one-line key, unchanged.
+
+## Site themes
+
+A site had one stored theme, the site default, and a custom theme existed only there or in one browser's own list. When an admin made another theme the default, a custom theme that was only the default vanished from every browser's Theme menu. The site now keeps a list of custom themes on the server, beside the default.
+
+- **Theme menu:** every visitor's lists the site's themes after the built-in ones, including people who aren't logged in under any `public` value (the site default already reaches them). Anyone can pick one in their own browser, and the pick survives a rename.
+- **Admins:** **Add to site** on a browser's own custom theme, **Import a theme file to the site**, and **Rename** and **Remove** on each site theme. Making a browser's custom theme the default adds it to the list. Making another theme the default, built-in or not, leaves the list alone. Removing the default asks first, then puts the stock theme back as the default. Each change is in the action log (`add site theme`, `rename site theme`, `remove site theme`).
+- **Upgrade:** a custom theme that is the site default today becomes the list's first entry, so nothing is lost. A default written straight into `smelite.db` (`AuthStore.set_setting("theme", ...)`) is kept the same way. Beside a full list it isn't listed, and changing the default is refused until a theme is removed to make room.
+- **Limits:** at most 20 themes; each is cleaned like the site default (colors as `#rrggbb`, a name of up to 40 characters, a plain font family name). The startup data carries each one's key, name, colors and font, and nothing else.
+- **Turn it on:** nothing to set. A site whose admin adds no theme, and whose default isn't a custom theme, sees no change. See [Themes](themes.md#site-themes).
+- **Settings:** none. The list is the `site_themes` setting in `smelite.db`, in the users group of a [settings backup](backup.md).

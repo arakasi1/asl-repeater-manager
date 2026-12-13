@@ -19,6 +19,21 @@ The stock theme is still dark; an admin can make any of these the site default (
 
 Admins also see **Site default**: **Use my current theme for everyone** makes the theme in use the default for every browser that has not picked one, including people who are not logged in. **Go back to the stock dark theme** clears it. The site default is kept in `smelite.db`, so it is part of the users group in a [settings backup](backup.md).
 
+## Site themes
+
+A site keeps its own list of custom themes beside the default, so a custom theme isn't lost when another theme becomes the default. Every visitor's **Theme** menu lists the site's themes after the built-in ones, including for people who are not logged in, and anyone can pick one in their own browser. A pick follows the theme when an admin renames it; if an admin removes it, that browser goes back to the site default.
+
+Admins add, rename and remove them:
+
+- **Add to site** on one of your browser's own custom themes copies it to the site. The button goes once the site has the same theme.
+- **Import a theme file to the site**, under **Site themes**, adds an exported `.json` theme file without keeping a copy in your browser.
+- **Rename** and **Remove** are on each site theme in the list.
+- **Use my current theme for everyone** with one of your browser's custom themes in use adds it to the site's themes too, so the site default is always a built-in theme or one of the site's themes.
+- Making another theme the default, a built-in one included, leaves the list alone.
+- Removing the theme that is the site default asks first, then makes the stock dark theme the default again.
+
+A site keeps at most 20 themes. On an upgraded site, a custom theme that was the site default becomes the first of the site's themes, and so does a default written straight into `smelite.db` on the server. If the list is already full when a default is written that way, it stays the default but isn't listed, and the default can't be changed until you remove a theme to make room, so it is never lost. The list is kept in `smelite.db` with the default, so a settings backup carries it. To change a site theme's colors, edit a copy in your browser (**New custom theme** starts from the theme in use), add it to the site, and remove the old one.
+
 ## Site stylesheet and fonts
 
 A site can add its own CSS without changing SM-Elite's files: put it in `/etc/sm-elite/custom.css` (or set `stylesheet` in the `[site]` section of `smelite.ini` to another path; relative paths are beside `smelite.ini`). When the file exists, the page loads it after its own CSS, so its rules win; with no file the page is unchanged. Changes show on the next page load; no restart is needed.

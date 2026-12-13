@@ -364,6 +364,13 @@
         <button type="button" id="theme-site-set">Use my current theme for everyone</button>
         <button type="button" id="theme-site-clear" class="ghost">Go back to the stock dark theme</button>
       </div>
+      <!-- Fork feature (site themes): js/site-themes.js -->
+      <h3>Site themes</h3>
+      <p class="hint">The site's themes are listed in everyone's Theme menu, after the built-in ones. Add one of your own custom themes with its Add to site button, or import a theme file. Making another theme the default keeps them.</p>
+      <div class="theme-tools">
+        <button type="button" id="site-theme-import" class="ghost">Import a theme file to the site</button>
+        <input type="file" id="site-theme-import-file" accept=".json,application/json" hidden>
+      </div>
     </section>
     <p id="theme-status" class="hint"></p>
     <!-- Fork feature (popup close): no Done button; js/popups.js closes the dialog. -->
@@ -564,6 +571,7 @@
   <script src="js/drawer.js"></script>
   <script src="js/netmap.js"></script> <!-- Fork feature (network map) -->
   <script src="js/key.js"></script> <!-- Fork feature (grouped key) -->
+  <script src="js/site-themes.js"></script> <!-- Fork feature (site themes) -->
   <script src="js/app.js"></script>
 </body>
 </html>

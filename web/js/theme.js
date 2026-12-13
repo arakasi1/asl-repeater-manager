@@ -117,6 +117,8 @@ const BUILT_IN_THEMES = [
 const THEME_KEY = "smelite-theme";
 const CUSTOM_THEMES_KEY = "smelite-custom-themes";
 const SITE_THEME_KEY = "smelite-site-theme";
+// Fork feature (site themes): the site's own custom themes, kept here so a pick of one is on before the page paints.
+const SITE_THEMES_KEY = "smelite-site-themes";
 const HEX_COLOR = /^#[0-9a-f]{6}$/;
 // Fork feature (theme fonts): a custom theme may name a font family (smelite/themes.py FONT has the same pattern).
 const THEME_FONT = /^[A-Za-z0-9][A-Za-z0-9 _-]{0,59}$/;
@@ -163,17 +165,26 @@ function saveCustomThemes(list) {
   localStorage.setItem(CUSTOM_THEMES_KEY, JSON.stringify(list.map(({ id, label, colors, font }) => ({ id, label, colors, ...(font ? { font } : {}) })))); // font: Fork feature (theme fonts)
 }
 
+// Fork feature (site themes): picked as "site:<key>", so a rename on the server keeps the pick.
+function siteThemes() {
+  const list = readJson(SITE_THEMES_KEY, []);
+  if (!Array.isArray(list)) return [];
+  return list
+    .map((item) => ({ id: `site:${item?.key || ""}`, key: String(item?.key || ""), label: String(item?.label || "Custom"), colors: validColors(item?.colors), font: validFont(item?.font), site: true }))
+    .filter((item) => item.key && item.colors);
+}
+
 function siteTheme(site = readJson(SITE_THEME_KEY, null)) {
   if (site?.id === "custom") {
     const colors = validColors(site.colors);
-    if (colors) return { id: "site", label: site.label || "Custom", colors, font: validFont(site.font) }; // font: Fork feature (theme fonts)
+    if (colors) return { id: "site", key: site.key || "", label: site.label || "Custom", colors, font: validFont(site.font) }; // font: Fork feature (theme fonts); key: (site themes)
   }
   return BUILT_IN_THEMES.find((theme) => theme.id === site?.id) || BUILT_IN_THEMES[0];
 }
 
 function themeById(id) {
   if (!id) return siteTheme();
-  return BUILT_IN_THEMES.find((theme) => theme.id === id) || customThemes().find((theme) => theme.id === id) || null;
+  return BUILT_IN_THEMES.find((theme) => theme.id === id) || siteThemes().find((theme) => theme.id === id) || customThemes().find((theme) => theme.id === id) || null; // siteThemes: Fork feature (site themes)
 }
 
 function chosenTheme() {
@@ -282,9 +293,11 @@ function themeCard(theme, choice, label) {
       smallButton("Edit", () => editTheme(theme)),
       smallButton("Export", () => exportTheme(theme)),
       smallButton("Delete", () => deleteTheme(theme)),
+      ...siteThemeAddButton(theme), // Fork feature (site themes): admins only
     );
     card.append(tools);
   }
+  if (theme.site) card.append(...siteThemeTools(theme)); // Fork feature (site themes): admins only
   return card;
 }
 
@@ -294,6 +307,7 @@ function renderThemes() {
   list.replaceChildren(
     themeCard(site, "", `Site default (${site.label})`),
     ...BUILT_IN_THEMES.map((theme) => themeCard(theme, theme.id, theme.label)),
+    ...siteThemes().map((theme) => themeCard(theme, theme.id, theme.label)), // Fork feature (site themes)
     ...customThemes().map((theme) => themeCard(theme, theme.id, theme.label)),
   );
   const admin = state.boot?.user?.role === "admin";
@@ -401,10 +415,9 @@ function exportTheme(theme) {
 
 async function importTheme(file) {
   try {
-    const data = JSON.parse(await file.text());
-    const colors = validColors(data?.colors);
-    if (!colors) throw new Error("bad colors");
-    const theme = addCustomTheme(String(data.label || file.name.replace(/\..*$/, "")), colors, null, data.font); // Fork feature (theme fonts)
+    const data = await readThemeFile(file); // Fork feature (site themes): js/site-themes.js, shared with importSiteTheme
+    if (!data) throw new Error("bad colors");
+    const theme = addCustomTheme(data.label, data.colors, null, data.font); // Fork feature (theme fonts)
     applyTheme(theme);
     renderThemes();
     themeStatus(`Imported ${theme.label} and switched to it.`);
@@ -416,13 +429,15 @@ async function importTheme(file) {
 async function setSiteTheme(theme) {
   let body = null;
   if (theme) {
-    body = theme.custom || theme.id === "site" ? { id: "custom", label: theme.label, colors: theme.colors } : { id: theme.id };
+    body = theme.custom || theme.site || theme.id === "site" ? { id: "custom", label: theme.label, colors: theme.colors } : { id: theme.id }; // site: Fork feature (site themes)
     if (body.id === "custom" && theme.font) body.font = theme.font; // Fork feature (theme fonts)
+    if (body.id === "custom" && theme.key) body.key = theme.key; // Fork feature (site themes): which of the site's themes
   }
   try {
     const result = await api("/api/site/theme", { method: "POST", body: { theme: body } });
     state.boot.site_theme = result.site_theme;
     rememberSiteTheme(result.site_theme);
+    rememberSiteThemes(result.site_themes); // Fork feature (site themes): a custom default joins the site's themes
     renderThemes();
     themeStatus(result.site_theme ? `${siteTheme(result.site_theme).label} is now the site default.` : "The site default is the stock dark theme again.");
   } catch (error) {
@@ -439,6 +454,7 @@ function openThemes() {
 
 function wireThemes() {
   rememberSiteTheme(state.boot?.site_theme || null);
+  wireSiteThemes(); // Fork feature (site themes)
   $("theme-colors-page").replaceChildren(...themeInputs("page"));
   $("theme-colors-status").replaceChildren(...themeInputs("status"));
   // Fork feature (link class colors): every theme has them, but only a site with node roles shows class tags.
