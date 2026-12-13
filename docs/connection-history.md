@@ -40,7 +40,7 @@ Each session gets its class when it starts, from the far end and the link's dire
 4. **Member**: the far end's node number or callsign is in an allowlist (`allowlist/<node>` in the Asterisk database, as the **Who can connect** dialog edits). With node roles, the allowlists of the nodes with `role = hub` and no `operator` tag are read (with roles but no hubs, every node's but a partner's); with no roles, every configured node's. So a partner's allowlist makes no Members, and a club member is a Member on the partner's nodes too. Matches are exact (a callsign is compared without regard to case). The lists are read at startup and every 5 minutes; a list that can't be read keeps its last contents. With no allowlist there are simply no Members.
 5. **Visitor**: everyone else.
 
-With node roles the same classes also show live, as small tags on each hub card's rows and in Last heard (see [Fork features](fork-features.md#link-classes-by-direction)). The allowlists are read only while connection history is on, so with it off nobody is a Member there: someone who dialed in and isn't ours or a partner's reads Visitor.
+With node roles the same classes also show live, as small tags on each hub card's rows and in Last heard (see [Fork features](fork-features.md#link-classes-by-direction)); there a site or partner tag stands in for Club or Partner. The allowlists are read only while connection history is on, so with it off nobody is a Member there: someone who dialed in and isn't ours or a partner's reads Visitor.
 
 ### Restarts and lost nodes
 

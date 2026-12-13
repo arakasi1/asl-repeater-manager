@@ -1472,7 +1472,8 @@ function heardLength(entry) {
 }
 
 // With roles: "[HDC] 1990 · Ridge Hill RF in" via "Hub", or an outside talker and the way it came in ("Ridge Hill · Hub").
-// Fork feature (tags first, arakasi1/sm-elite#109): each From cell is its tags, number and name, then the rest.
+// Fork feature (tags first, arakasi1/sm-elite#109, #112): each From cell is who it is, its number and name, the rest,
+// then how the audio came in (RF in, app).
 function heardOriginCells(entry) {
   const from = document.createElement("td");
   if (entry.kind === "local") {
@@ -1481,7 +1482,7 @@ function heardOriginCells(entry) {
     const source = String(entry.source);
     // Fork feature (app and RF in tags): an app user wears the hub table's "app" tag, not "Direct client".
     const app = outsideName(source, entry.desc)[1] === "app";
-    from.append(...tagsFirst(siteTag(source), app ? tag("app", "app-tag") : null, classTag(entry.class))); // Fork feature (site tag, link classes)
+    from.append(...tagsFirst(...whoTags(source, entry.class))); // Fork feature (site tag, link classes, one tag for who it is)
     const link = document.createElement("span");
     link.className = "node";
     link.append(...numberThenName(source));
@@ -1498,6 +1499,7 @@ function heardOriginCells(entry) {
     }
     from.append(...statsLinks(entry.source)); // Fork feature (stats links)
     from.append(...heardIspParts(entry)); // Fork feature (link ISPs): js/isp.js
+    if (app) from.append(...appTagLast()); // Fork feature (app last): js/network.js
     from.append(...nameLine(entry.source)); // Fork feature (callsign names): js/callsigns.js
     ownerTitle(link, entry.source);
   }

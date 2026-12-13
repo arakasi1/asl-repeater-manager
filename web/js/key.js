@@ -78,7 +78,7 @@ function keyGroup(label, items) {
 }
 
 // The Links group: RF in and app, then the link classes, then each site tag the site gave a color.
-// Each is [entry id, its tag as the page draws it, what it means].
+// Each is [entry id, its tag as the page draws it, what it means, and its name when the sample isn't just that].
 function keyLinks() {
   const rf = tag("RF in", "rf-tag");
   const app = tag("app", "app-tag");
@@ -86,8 +86,24 @@ function keyLinks() {
     ["rf-in", rf, "Came in on that repeater's own receiver, in Last heard and a hub's on-the-air line. Local's color."],
     ["app", app, "Someone on a phone or computer app (IAXRPT, DVSwitch, a web transceiver), with no node number of their own. In Last heard, the hub table and a hub's on-the-air line. Network's color."],
   ];
-  for (const [name, [, meaning]] of Object.entries(LINK_CLASSES)) {
-    items.push([`class-${name}`, classTag(name), `${meaning}. A link's class, in the hub table and Last heard.`]);
+  for (const [name, [label, meaning]] of Object.entries(LINK_CLASSES)) {
+    const where = `${meaning}. A link's class, in the hub table and Last heard.`;
+    // Fork feature (one tag for who it is, arakasi1/sm-elite#112): rows show a site or partner tag in place of
+    // Club or Partner, so the key says which tag stands for which here: "HDC = Club".
+    const standIns = keyStandIns(name);
+    if (!standIns.length) {
+      items.push([`class-${name}`, classTag(name), where]);
+      continue;
+    }
+    const sample = document.createElement("span");
+    standIns.forEach((text, index) => {
+      const badge = tag(text, "op-tag");
+      tintSiteTag(badge);
+      sample.append(...(index ? [", "] : []), badge);
+    });
+    sample.append(" = ", classTag(name));
+    const these = standIns.join(", ");
+    items.push([`class-${name}`, sample, `${where} Here ${these} ${standIns.length > 1 ? "stand" : "stands"} for ${label}: a row with that tag leaves ${label} out.`, label]);
   }
   for (const text of Object.keys(state.boot.site_tag_colors || {})) {
     const site = tag(text, "op-tag");
@@ -98,6 +114,14 @@ function keyLinks() {
       : "This site's own tag, on its hubs and repeaters, in the color this site gave it."]);
   }
   return items;
+}
+
+// The tags rows show in place of a class: the site's own tag for Club, each partner's tag for Partner.
+// Only labelled nodes show a tag (siteTag in js/network.js), so only theirs count.
+function keyStandIns(name) {
+  const field = { club: "site_tag", partner: "operator" }[name];
+  if (!field) return [];
+  return [...new Set((state.boot.nodes || []).filter((node) => node.label && node[field]).map((node) => node[field]))];
 }
 
 function keyDialog() {
@@ -119,7 +143,7 @@ function openKey(dialog, entry) {
   intro.className = "hint";
   intro.textContent = "Each color means the same thing wherever it shows on this page.";
   const activity = KEY_ACTIVITY.map(([id, label, where]) => keyEntry(id, keyActivitySample(id), label, where));
-  const links = keyLinks().map(([id, sample, where]) => keyEntry(id, sample, sample.textContent, where));
+  const links = keyLinks().map(([id, sample, where, label]) => keyEntry(id, sample, label || sample.textContent, where));
   dialog.replaceChildren(dialog.querySelector(".popup-x"), heading, intro, keySection("Activity", activity), keySection("Links", links));
   dialog.showModal();
   const target = entry && dialog.querySelector(`[data-entry="${CSS.escape(entry)}"]`);

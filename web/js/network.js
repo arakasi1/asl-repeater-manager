@@ -398,11 +398,24 @@ function originParts(origin) {
   return extra === "app" ? [name, " ", tag("app", "app-tag")] : [extra ? `${name} ${extra}` : name];
 }
 
-// Fork feature (tags first, arakasi1/sm-elite#109): hub rows and Last heard read the same way on every row: the tags
-// (the site or partner tag, or app, then the link class), the node number, the name, then the rest (frequency and
-// tone, RF in, the stats links, the ISP). Each tag is followed by a space; a missing one (null) leaves nothing.
+// Fork feature (tags first, arakasi1/sm-elite#109, #112): hub rows and Last heard read the same way on every row: who
+// it is (the site or partner tag, or the link class), the node number, the name, then the rest (frequency and tone,
+// the stats links, the ISP), then how the audio came in (RF in, app). Each tag is followed by a space; a missing one
+// (null) leaves nothing.
 function tagsFirst(...tags) {
   return tags.filter(Boolean).flatMap((item) => [item, " "]);
+}
+
+// Fork feature (one tag for who it is, arakasi1/sm-elite#112): a node's site or partner tag already says it's
+// Club or Partner, so that class is left out beside it. Linked, Member and Visitor say how it's linked and stay.
+function whoTags(id, linkClass) {
+  const site = siteTag(id);
+  return [site, site && (linkClass === "club" || linkClass === "partner") ? null : classTag(linkClass)];
+}
+
+// Fork feature (app last, arakasi1/sm-elite#112): an app user's tag ends the row's first line, where RF in sits.
+function appTagLast() {
+  return ["\u00a0", tag("app", "app-tag")];
 }
 
 // One of our nodes, or a partner's, by its number, then its label as the strong text, then the rest:
@@ -510,31 +523,30 @@ function renderHubRow(card, hub, conn, favorites = favoriteNodes()) {
     }
   }
   const who = row.querySelector(".who");
-  // Fork feature (tags first, arakasi1/sm-elite#109): the tags, then the number and name, then the rest.
-  const tags = [];
+  // Fork feature (tags first, arakasi1/sm-elite#109, #112): who it is, the number and name, the rest, then app.
   let named;
+  let app = false;
   if (kind === "outside") {
     const [name, extra] = outsideName(id, "");
     named = [name];
-    if (extra === "app") {
-      tags.push(tag("app", "app-tag"));
-    } else if (conn.desc) {
+    app = extra === "app";
+    if (!app && conn.desc) {
       named.push(`\u00a0· ${conn.desc}`); // the dot stays with the number in a narrow column
     }
     // Fork feature (directory tones): an outside node's tone from AllStarLink's directory, after its description.
     if (conn.tone) named.push(` · ${toneText(conn.tone)}`);
   } else {
-    tags.push(siteTag(id));
     // Fork feature (repeater frequency, tone): one of our nodes' frequency and tone follow its name.
     named = numberThenName(id, frequencyLine(id));
   }
-  tags.push(classTag(conn.class));
-  who.replaceChildren(...tagsFirst(...tags), ...pickTarget(...named), ...statsLinks(id)); // Fork feature (stats links); fix (keyboard targets)
+  const tags = tagsFirst(...whoTags(id, conn.class)); // Fork feature (one tag for who it is)
+  who.replaceChildren(...tags, ...pickTarget(...named), ...statsLinks(id)); // Fork feature (stats links); fix (keyboard targets)
   const unusual = [conn.state, conn.mode]
     .filter((value) => value && value !== USUAL_STATE && value !== USUAL_MODE)
     .map((value) => value.toLowerCase());
   for (const value of new Set(unusual)) who.append(" ", tag(value, "conn-note"));
   who.append(...linkIspParts(hub, id)); // Fork feature (link ISPs): js/isp.js
+  if (app) who.append(...appTagLast()); // Fork feature (app last)
   // Fork feature (callsign names): an app user's name on a line of its own, a node's owner on hover (js/callsigns.js).
   who.append(...nameLine(id));
   ownerTitle(who, id);

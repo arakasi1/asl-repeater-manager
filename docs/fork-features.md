@@ -270,7 +270,7 @@ Wording fixes on sites with node roles.
 
 Every link on a site with node roles gets a class from its far end and its direction, as app_rpt reports it in each node's link list (`OUT` when this node dialed, `IN` when the far end did): **Partner** (the far end has an `operator` tag), **Club** (one of the site's own nodes, whichever end dialed), **Linked** (a hub or repeater dialed it out to an outside node, such as a net), **Member** (it dialed in and is on a club hub's allowlist; only with connection history on) or **Visitor** (everyone else). A link keeps the class it had when it opened.
 
-- **Hub rows and Last heard:** each row on a hub card carries its class as a small tag, each class in a colour of its own ([Colour with meaning](#colour-with-meaning-on-tags-and-rows)). In Last heard an outside talker's row carries the class its link had when it keyed up, and keeps it after the link drops. Someone who isn't logged in sees the tags too under `public = limited`: membership isn't a login.
+- **Hub rows and Last heard:** each row on a hub card carries its class as a small tag, each class in a colour of its own ([Colour with meaning](#colour-with-meaning-on-tags-and-rows)), except that a site or partner tag stands in for Club or Partner ([Tags first](#tags-first-in-hub-rows-and-last-heard)). In Last heard an outside talker's row carries the class its link had when it keyed up, and keeps it after the link drops. Someone who isn't logged in sees the tags too under `public = limited`: membership isn't a login.
 - **Connection history:** sessions are classed by the same rule, and Linked joins the class filter, the CSV and the daily totals (`sessions_linked`). On the Stats page Linked gets its own row in sessions by class, and a Linked node counts among the busiest outside talkers.
 - **Turn it on:** give nodes a `role` in `nodes.ini`. Member tags need the hubs' allowlists, which the dashboard reads only with connection history on, as before; with it off, someone who dialed in and isn't ours or a partner's reads Visitor. A site with no roles sees no change: no tags and no Linked class. This reaches every site with roles (see [ADR 0003](adr/0003-fork-features-are-opt-in-and-general.md), "Exceptions"). There is no setting.
 - **Hub demo:** Event 1 has dialed out to an outside net (1983), and Canyon Point to a statewide net (1986) part of the time, so they show Linked; the hub's outside node on its allowlist is a Member, and its listening post a Visitor. The stock demo has no roles, so it shows no tags.
@@ -281,7 +281,7 @@ See [Connection history](connection-history.md#class) for the rule in full.
 
 A partner's nodes carry its `operator` tag ("VRA"), while the site's own carried none, so the page read as if only the partner had a name. `site_tag` in `[site]` gives the site's own hubs and repeaters a tag of their own, such as a club's initials.
 
-- **Where it shows:** every node with a `role` and no `operator` carries the tag wherever a partner's operator tag shows: after its label on repeater tiles, hub cards, node cards, connection rows and the Move and Add picker's list of your own nodes, and first, before the link's class tag (Club) and the number, in hub rows and Last heard's RF rows ([Tags first](#tags-first-in-hub-rows-and-last-heard)).
+- **Where it shows:** every node with a `role` and no `operator` carries the tag wherever a partner's operator tag shows: after its label on repeater tiles, hub cards, node cards, connection rows and the Move and Add picker's list of your own nodes, and first, in place of the link's class tag (Club) and before the number, in hub rows and Last heard's RF rows ([Tags first](#tags-first-in-hub-rows-and-last-heard)).
 - **Display only:** it changes no class, partner rule or permission. A node with the site tag is still Club, is never a partner, and the manager verbs treat it as before.
 - **Who sees it:** everyone who sees the page, including people who aren't logged in under `public = limited`, who see partners' operator tags too.
 - **Turn it on:** `site_tag = <text>` in `[site]`, on a site with node roles. Without it, or on a site with no roles, nothing changes.
@@ -369,7 +369,7 @@ A site could only show a repeater's frequency by putting it in the label, and tw
   146.940 · PL 123.0
   1996
   ```
-  MHz is implied. A CTCSS tone shows as "PL 100.0", a DCS code as "DCS 023". Neither is cut short to fit the number; on a narrow tile the line wraps. Hub rows add them after the name ("`VRA` `Partner` 1996 · **Valley** · 146.940 · PL 123.0"). Last heard adds the frequency alone after the name of a repeater's own rows ("`HDC` 1990 · **Ridge Hill** 147.300 `RF in`"), in the tile's quieter mono style, and so does a hub card's "On the air" line, so members who name repeaters by frequency can tell two on one hill apart. Connections and Stats don't show them. A tile with neither shows just its number, as before.
+  MHz is implied. A CTCSS tone shows as "PL 100.0", a DCS code as "DCS 023". Neither is cut short to fit the number; on a narrow tile the line wraps. Hub rows add them after the name ("`VRA` 1996 · **Valley** · 146.940 · PL 123.0"). Last heard adds the frequency alone after the name of a repeater's own rows ("`HDC` 1990 · **Ridge Hill** 147.300 `RF in`"), in the tile's quieter mono style, and so does a hub card's "On the air" line, so members who name repeaters by frequency can tell two on one hill apart. Connections and Stats don't show them. A tile with neither shows just its number, as before.
 - **Who sees it:** everyone who sees the label, including people who aren't logged in under `public = limited`. The startup data carries `frequency` on each node, and `tone` only on a node that has one ("100.0" or "D023").
 - **Turn it on:** on a node in `nodes.ini` (in its stanza, or its own section under `multinodes`):
   - `frequency = <text>`, up to 16 characters; a longer value is ignored with a warning.
@@ -472,7 +472,7 @@ Every tag on a hub network was the same grey outline, and the key's colours show
 
 The key at the foot of the page listed seven colours in one small line, and nothing said where each one shows. On a site with node roles it is now grouped, larger, and explains itself.
 
-- **Groups:** **Activity** holds the status colours (Local, Network, Telemetry, Playback, Favorite activity, Connected, Transmitting). **Links** holds the tags as the page draws them: `RF in`, `app`, the link classes (Club, Partner, Linked, Member, Visitor), and each site tag given a colour in `site_tag_colors`.
+- **Groups:** **Activity** holds the status colours (Local, Network, Telemetry, Playback, Favorite activity, Connected, Transmitting). **Links** holds the tags as the page draws them: `RF in`, `app`, the link classes (Club, Partner, Linked, Member, Visitor), and each site tag given a colour in `site_tag_colors`. Club and Partner show the tag that stands for each on this site ("`HDC` = `Club`", "`VRA` = `Partner`"), since hub rows and Last heard show that tag in their place ([Tags first](#tags-first-in-hub-rows-and-last-heard)).
 - **Explainer:** clicking an item, or the **?** beside "Key", opens a popup with a sample of each colour and a line on where it shows: a tile's lamps for Local, Network, Telemetry and Playback, a Last heard row for Favorite activity and Transmitting (with a hub's on-the-air line), a linked node for Connected, and each tag. Telemetry and Playback show only on a tile's TX lamp and a full node card's TX line; Last heard has no rows for them, and the explainer says so. The samples use the page's own styles, so they follow the theme. An item opens the popup at its own entry.
 - **Keyboard:** each item is a button. Enter or Space opens the explainer, and Escape, ✕ or a click outside closes it, with focus back on the item ([Closing popups](#closing-popups-general-fix)).
 - **Who sees it:** everyone, as the key itself, including people who aren't logged in under `public = limited`: a partner's tag with a colour is in their key too.
@@ -503,19 +503,21 @@ A login lasts 12 hours. Before, an open page kept showing the user's name and co
 Our own nodes and outside nodes were written in opposite orders: a hub row read "Ridge Hill HDC · 1990 · 147.300 stats map Club" for one of our repeaters, and "1981 · N0OUT Home station Elsewhere stats map Member" for an outside node, so the tags saying whose node it is and how it's linked landed somewhere different on every row. Last heard did the same.
 
 - **What changes:** every row in a hub card and every From cell in Last heard reads in one order:
-  1. the tags: the site or partner tag (`HDC`, `VRA`) or `app`, then the link class (`Club`, `Partner`, `Linked`, `Member`, `Visitor`);
+  1. who it is: the site or partner tag (`HDC`, `VRA`), or the link class (`Club`, `Partner`, `Linked`, `Member`, `Visitor`). A site or partner tag already says the node is Club or Partner, so that class is left out beside it; Linked, Member and Visitor always show. A site with roles but no `site_tag` still shows Club on its own nodes;
   2. the node number (an app user has none: its callsign is its name);
   3. the name, still the strong text for our own nodes: their label, or an outside node's callsign and description, with the [callsign name](#callsign-names) as before (a second line for app users, on hover for owners);
-  4. the rest, in the order they had: frequency and tone, `RF in`, the **stats** and **map** links, a link note such as `monitor`, the ISP.
+  4. the rest, in the order they had: frequency and tone, the **stats** and **map** links, a link note such as `monitor`, the ISP;
+  5. how the audio came in: `RF in` on a repeater's own receiver, `app` for an app user.
 
   For example, with the hub demo's made-up nodes:
   ```
-  [HDC] [Club] 1990 · Ridge Hill · 147.300 · PL 100.0
-  [VRA] [Partner] 1996 · Valley · 146.940 · PL 123.0
+  [HDC] 1990 · Ridge Hill · 147.300 · PL 100.0
+  [VRA] 1996 · Valley · 146.940 · PL 123.0
   [Member] 1981 · N0OUT Home station Elsewhere
-  [app] [Member] N0APP
+  [Member] N0APP [app]
   ```
-  and in Last heard "`HDC` 1990 · **Ridge Hill** 147.300 `RF in`" and "`Linked` 1983 (+12 linked) · N0NET Event net control". A Linked node's count stays right after its number. The tags keep their [colours](#colour-with-meaning-on-tags-and-rows). The key's explainer draws its Last heard sample with the same code, so it reads the same way.
+  and in Last heard "`HDC` 1990 · **Ridge Hill** 147.300 `RF in`" and "`Linked` 1983 (+12 linked) · N0NET Event net control". A Linked node's count stays right after its number. The tags keep their [colours](#colour-with-meaning-on-tags-and-rows). The key keeps Club and Partner, each with the tag that stands for it on this site ("`HDC` = `Club`", "`VRA` = `Partner`"), and its explainer draws its Last heard sample with the same code, so it reads the same way.
+- **Earlier:** when this first landed, a row showed both tags ("`HDC` `Club` 1990 · Ridge Hill") and an app user's tag came first ("`app` `Member` N0APP").
 - **Not changed:** repeater tiles, hub card titles, the "On the air" line, node cards and the pickers keep the label first.
 - **Who sees it:** everyone who sees the hub cards and Last heard, including people who aren't logged in under `public = limited`.
 - **Turn it on:** give nodes a `role` in `nodes.ini`. This reaches every site with node roles, with no setting (see [ADR 0003](adr/0003-fork-features-are-opt-in-and-general.md), "Exceptions"). A site with no roles has no hub cards and keeps its Last heard columns, so it sees no change.

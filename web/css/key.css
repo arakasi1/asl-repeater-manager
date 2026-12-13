@@ -27,7 +27,9 @@
   user-select: auto;
 }
 .key-grouped .key::before { width: 0.7rem; height: 0.7rem; margin-right: 0.45rem; vertical-align: 0; }
-.key-grouped button.key-tag-item { padding-inline: 0.3rem; }
+/* Fork feature (one tag for who it is, arakasi1/sm-elite#112): the color is for "VRA = Partner", whose "=" and
+   untinted tag take the page's text color, not a button's. */
+.key-grouped button.key-tag-item { padding-inline: 0.3rem; color: var(--text); }
 /* Hover draws a border only: a fill would take the lighter colors under 4.5:1 on a light page. */
 .key-grouped button.key-item:hover { border-color: var(--line); }
 .key-grouped button:focus-visible, .key-dialog .key-entry.current { outline: 2px solid var(--accent); outline-offset: 1px; }
