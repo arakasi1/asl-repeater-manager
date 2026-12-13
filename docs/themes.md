@@ -4,7 +4,16 @@
 
 The stock **Dark** theme is near-neutral graphite with a pale steel accent, so color is left for status: amber means on the air (a local transmitter, a keyed connection, a live Last heard row, a hub's "On the air" line), and the other status colors are calmer. Telemetry and playback share one color, favorite activity is magenta so it isn't mistaken for an error, and warnings (a hot machine, a loud receiver) have their own yellow. Every built-in theme meets WCAG AA contrast for its text, status colors included, which the tests check.
 
-**Daylight** is a light theme for bright rooms and phones outdoors: quiet ink and paper colors, one cobalt blue for everything that is on the air (a local or network transmitter, a keyed connection, a live Last heard row), red only for errors, and a dark ochre for warnings. Its text meets WCAG AA contrast, including the status colors on their tinted banners. The stock theme is still dark; an admin can make Daylight the site default (below).
+Each of the others commits to one look:
+
+- **Light** uses GitHub Primer's published light colors: white panels on a pale grey page, Primer's text, border and blue accent colors, and status colors from Primer's color scales (burnt orange on the air, deep cyan for network).
+- **Daylight** is for a phone in direct sun: black on white, firm borders, every status color at 7:1 contrast or better, and one deep cobalt for everything on the air (a local or network transmitter, a keyed connection, a live Last heard row).
+- **Blue** is a night console in deep navy with ice-blue buttons.
+- **Green** is a phosphor terminal: green-black, pale phosphor text, amber on the air.
+- **Seafoam** is coastal light: sea-glass mist, white panels, deep sea-green buttons.
+- **Neon purple** is synthwave: violet-black, cyan buttons, sunset orange on the air, hot pink for favorites.
+
+The stock theme is still dark; an admin can make any of these the site default (below).
 
 **New custom theme** starts from the theme in use, has an optional **Font** (a font family name, such as `Club Sans`; blank keeps the stock font), and opens a color picker for the page colors (background, panels, borders, text, buttons) and the status colors (local, network, telemetry, playback, connected, transmitting, favorite activity, idle, errors, warnings). A custom theme saved before **Warnings** had its own color gets the stock yellow, or a dark ochre on a light background. **Transmitting** is the keyed connection row on a node card and the live last-heard row, so you can make the talking node stand out. The page changes as you pick, and a note appears when text would be hard to read. Custom themes have **Edit**, **Export**, and **Delete** buttons. Export saves a small `.json` file that anyone can bring into their own browser with **Import a theme file**.
 

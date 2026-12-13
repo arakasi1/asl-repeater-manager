@@ -32,9 +32,9 @@ const STOCK_STATUS = {
 // A light custom theme saved before warnings had a color gets a dark one, as app.css gave light pages.
 const LIGHT_WARN = "#7a5600";
 
-// Fork feature (graphite palette): every built-in theme meets WCAG AA where app.css uses its colors
-// (tests/test_themes.py). Dark is near-neutral graphite with a pale steel accent. Upstream's themes keep their look, with the status colors that failed made lighter or
-// darker, telemetry and playback sharing a color, and favorite activity moved off red.
+// Fork feature (theme rework): every built-in theme meets WCAG AA where app.css uses its colors (tests/test_themes.py),
+// and each commits to one look. Dark is near-neutral graphite with a pale steel accent. Upstream's ids are kept so a
+// browser's saved pick still works, but their colors are new.
 const BUILT_IN_THEMES = [
   {
     id: "dark", label: "Dark",
@@ -42,48 +42,54 @@ const BUILT_IN_THEMES = [
       bg: "#0d1013", "bg-raise": "#161a1e", line: "#31363b", text: "#e8ebef", muted: "#a2aab3", accent: "#b4c8de", "accent-ink": "#101418", ...STOCK_STATUS,
     },
   },
+  // GitHub Primer's light theme as published (@primer/primitives 11): its canvas, border, text and accent colors,
+  // success, danger and disabled grey; the other status colors are Primer scale steps dark enough for tinted banners.
   {
     id: "light", label: "Light",
     colors: {
-      bg: "#f4f7f8", "bg-raise": "#ffffff", line: "#d5e0e6", text: "#1c2a33", muted: "#5d7382", accent: "#0f766e", "accent-ink": "#f3fffd",
-      local: "#864c01", network: "#04608c", telemetry: "#6748ad", playback: "#6748ad", linked: "#1b7a48", keyed: "#864c01", heat: "#a02a78", idle: "#7d8b96", danger: "#b42318", warn: "#6f6200",
+      bg: "#f6f8fa", "bg-raise": "#ffffff", line: "#d1d9e0", text: "#1f2328", muted: "#59636e", accent: "#0969da", "accent-ink": "#ffffff",
+      local: "#8d3c11", network: "#00596b", telemetry: "#6223d7", playback: "#6223d7", linked: "#1a7f37", keyed: "#8d3c11", heat: "#b12f79", idle: "#818b98", danger: "#d1242f", warn: "#805900",
     },
   },
+  // Night console: deep navy, ice-blue buttons, the stock status hues lifted for the blue ground.
   {
     id: "blue", label: "Blue",
     colors: {
-      bg: "#172b6b", "bg-raise": "#1e3a8a", line: "#3b5fc4", text: "#ffffff", muted: "#bfd0f5", accent: "#93c5fd", "accent-ink": "#0b1b4a",
-      local: "#fbbf24", network: "#67e8f9", telemetry: "#c4b5fd", playback: "#c4b5fd", linked: "#6ee7b7", keyed: "#fbbf24", heat: "#f0abfc", idle: "#93a5c8", danger: "#fca5a5", warn: "#fde047",
+      bg: "#0a1424", "bg-raise": "#101e34", line: "#243a5c", text: "#e7eefa", muted: "#9fb3d1", accent: "#c6d9f5", "accent-ink": "#07111f",
+      local: "#ffb54a", network: "#5cc9f5", telemetry: "#b9a8f5", playback: "#b9a8f5", linked: "#6fd49c", keyed: "#ffb54a", heat: "#f293d2", idle: "#6b7f9e", danger: "#ff7b73", warn: "#e6e26e",
     },
   },
+  // Phosphor terminal: green-black glass, pale phosphor text, amber for on the air as on an amber screen.
   {
     id: "green", label: "Green",
     colors: {
-      bg: "#053b2d", "bg-raise": "#06523d", line: "#0b8a68", text: "#ffffff", muted: "#a7e8cf", accent: "#6ee7b7", "accent-ink": "#022c22",
-      local: "#fcd34d", network: "#7dd3fc", telemetry: "#ddd6fe", playback: "#ddd6fe", linked: "#d9f99d", keyed: "#fcd34d", heat: "#f5d0fe", idle: "#8fb8a8", danger: "#fecaca", warn: "#fef08a",
+      bg: "#060b08", "bg-raise": "#0b140e", line: "#24452f", text: "#c9f2d3", muted: "#83ad8f", accent: "#b7f0c6", "accent-ink": "#04110a",
+      local: "#ffb52e", network: "#67d4ea", telemetry: "#b2a6e8", playback: "#b2a6e8", linked: "#45d97a", keyed: "#ffb52e", heat: "#f490cf", idle: "#587a62", danger: "#ff6f62", warn: "#e4e062",
     },
   },
+  // Coastal light: sea-glass mist and white panels, deep sea-green buttons, ink-dark status colors.
   {
     id: "seafoam", label: "Seafoam",
     colors: {
-      bg: "#f5f5dc", "bg-raise": "#e8f4f0", line: "#7fb3a3", text: "#2d5a4a", muted: "#4f7466", accent: "#2d6e5c", "accent-ink": "#f5f5dc",
-      local: "#884701", network: "#015d8c", telemetry: "#7d3c98", playback: "#7d3c98", linked: "#1c7d45", keyed: "#884701", heat: "#a0306f", idle: "#769187", danger: "#a93226", warn: "#6f6200",
+      bg: "#eaf3ef", "bg-raise": "#fafdfb", line: "#bfd8ce", text: "#12302a", muted: "#456a60", accent: "#0f6b5c", "accent-ink": "#ffffff",
+      local: "#8a3d06", network: "#08507a", telemetry: "#5e3c99", playback: "#5e3c99", linked: "#3b6f12", keyed: "#8a3d06", heat: "#a3306f", idle: "#7a958c", danger: "#b3261e", warn: "#6f5a00",
     },
   },
+  // Synthwave: violet-black, cyan buttons, sunset orange on the air, hot pink for favorites.
   {
     id: "neon-purple", label: "Neon purple",
     colors: {
-      bg: "#000000", "bg-raise": "#1a0a2e", line: "#8a2be2", text: "#e0b0ff", muted: "#a884c8", accent: "#00ffff", "accent-ink": "#120020",
-      local: "#ffaa00", network: "#00d4ff", telemetry: "#c58cff", playback: "#c58cff", linked: "#00ff88", keyed: "#ffaa00", heat: "#ff66ff", idle: "#6b5a80", danger: "#ff0066", warn: "#ffee00",
+      bg: "#0c0614", "bg-raise": "#150c22", line: "#4d2c7a", text: "#f2e8ff", muted: "#bba6d8", accent: "#5ef0ff", "accent-ink": "#06121a",
+      local: "#ffa04a", network: "#86a8ff", telemetry: "#cfa2ff", playback: "#cfa2ff", linked: "#5cf2aa", keyed: "#ffa04a", heat: "#ff6ad5", idle: "#6e5a8e", danger: "#ff6b85", warn: "#ffe45e",
     },
   },
-  // Fork feature (light theme): quiet ink and paper; one cobalt means "on the air" (local, network, keyed);
-  // red is kept for errors.
+  // Fork feature (light theme): for a phone in direct sun. Black on white, firm borders, secondary text and every
+  // status color at 7:1 or better, and one deep cobalt for everything on the air (local, network, keyed).
   {
     id: "daylight", label: "Daylight",
     colors: {
-      bg: "#f4f4f1", "bg-raise": "#ffffff", line: "#d9d9d3", text: "#1a1e23", muted: "#5a6069", accent: "#27323d", "accent-ink": "#ffffff",
-      local: "#0a52a0", network: "#0a52a0", telemetry: "#594a85", playback: "#594a85", linked: "#24603f", keyed: "#0a52a0", heat: "#8a2464", idle: "#8a9097", danger: "#b3261e", warn: "#6f5600",
+      bg: "#e9e9e6", "bg-raise": "#ffffff", line: "#8a8a85", text: "#000000", muted: "#383b3f", accent: "#000000", "accent-ink": "#ffffff",
+      local: "#0036a3", network: "#0036a3", telemetry: "#4a2a8c", playback: "#4a2a8c", linked: "#0b5527", keyed: "#0036a3", heat: "#86125e", idle: "#6b6e72", danger: "#8f000d", warn: "#5a4300",
     },
   },
 ];

@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-# Fork feature (light theme): "daylight" is the fork's light theme; the rest are upstream's, unchanged.
+# Fork feature (light theme): "daylight" is the fork's sunlight theme; the rest are upstream's ids, with new colors in web/js/theme.js.
 BUILT_IN = ("dark", "light", "blue", "green", "seafoam", "neon-purple", "daylight")
 COLOR_KEYS = (
     "bg", "bg-raise", "line", "text", "muted", "accent", "accent-ink",

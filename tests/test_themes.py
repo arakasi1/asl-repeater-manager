@@ -138,6 +138,13 @@ class BuiltInThemeTests(unittest.TestCase):
         self.assertEqual(c["local"], c["network"])
         self.assertNotEqual(c["accent"], c["local"])
 
+    def test_daylight_reads_in_sun(self):
+        # Fork feature (theme rework): secondary text and every status color at AAA (7:1) on panels and the page.
+        c = _built_in_colors("daylight")
+        for key in ("muted", "local", "network", "telemetry", "linked", "heat", "danger", "warn"):
+            for ground in ("bg-raise", "bg"):
+                self.assertGreaterEqual(_contrast(c[key], c[ground]), 7, f"{key} on {ground}")
+
     def test_stock_colors_match_the_browser_side(self):
         dark = _built_in_colors("dark")
         for key, value in themes.DEFAULT_COLORS.items():
