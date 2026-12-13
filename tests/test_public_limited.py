@@ -299,6 +299,25 @@ class LiveFavoritesActivityTests(HistoryApp, AioHTTPTestCase):
         for socket in sockets:
             await socket.close()
 
+    async def showing(self, public, token=None):
+        """Whether a socket reporting that its page shows favorites counts as a viewer (arakasi1/sm-elite#118)."""
+        socket, _ = await self.open(public, token)
+        await socket.send_json({"action": "favorites", "showing": True})
+        await socket.send_json({"action": "ping"})
+        await self.read_until(socket, {"type": "pong"})
+        counted = bool(self.engine.hub.favorites)
+        await socket.send_json({"action": "favorites", "showing": False})
+        await socket.send_json({"action": "ping"})
+        await self.read_until(socket, {"type": "pong"})
+        await socket.close()
+        return counted
+
+    async def test_not_logged_in_never_counts_as_showing_favorites_with_limited(self):
+        self.assertFalse(await self.showing("limited"))
+        self.assertTrue(await self.showing("limited", self.log_in("viewer")))
+        self.assertTrue(await self.showing("limited", self.log_in("operator")))
+        self.assertTrue(await self.showing("read"))
+
 
 class LiveRxLevelTests(HistoryApp, AioHTTPTestCase):
     """The RX level meter (arakasi1/sm-elite#36) is live activity: limited sends it to everyone, like read."""

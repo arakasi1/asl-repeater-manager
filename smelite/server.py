@@ -362,6 +362,7 @@ ASSETS = (
     "js/key.js", "css/key.css",  # Fork feature (grouped key)
     "js/site-themes.js",  # Fork feature (site themes)
     "js/expiry.js",  # Fork fix (login expiry)
+    "js/favorites-shown.js",  # Fork fix (favorites on demand)
     "css/app.css", "css/network.css", "css/verbs.css", "css/advanced.css", "css/stats.css", "css/popups.css", "css/drawer.css",
     "css/netmap.css",  # Fork feature (network map)
 )
@@ -2024,6 +2025,9 @@ async def websocket(request: web.Request) -> web.WebSocketResponse:
             # Fork feature (network map far rings): a far node's "+N"; limited_view decides who may.
             elif action == "netmap-more" and limited_view.may_expand_map(request):
                 await netmap_far.expand_map(engine, socket, str(payload.get("node") or ""), clicks)
+            # Fork fix (favorites on demand): whether this page shows favorites; limited_view decides whose count.
+            elif action == "favorites" and limited_view.may_watch_favorites(request):
+                engine.hub.favorites.show(socket, payload.get("showing") is True)
     finally:
         engine.hub.remove(socket)
     return socket

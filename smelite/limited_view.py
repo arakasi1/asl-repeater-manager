@@ -75,6 +75,12 @@ the requester's own login, not the site, so only a logged-in user gets it,
 under every public value; someone who isn't logged in gets nothing new
 (arakasi1/sm-elite#107).
 
+Whether a page shows favorites (the socket action ``favorites``) decides
+whether the server asks AllStarLink about them at all. Someone who isn't logged
+in under ``limited`` gets no favorites activity, so their page never counts
+(``may_watch_favorites``) and can't make the server spend the stats budget
+(arakasi1/sm-elite#118).
+
 Upstream's handlers ask the questions here through small edits marked
 ``Fork feature (public limited)``. Everything is trimmed on the server: what
 the page doesn't show is still published if it is sent. The live connection's
@@ -129,6 +135,16 @@ def may_see_names(request: web.Request) -> bool:
     value fails closed.
     """
     return may_see_host(request)
+
+
+def may_watch_favorites(request: web.Request) -> bool:
+    """Whether this socket's "shows favorites" report counts, starting the favorites loop (arakasi1/sm-elite#118).
+
+    Whoever gets favorites activity on the socket: logged-in users always; someone
+    who isn't logged in only with public = read (with none they have no socket).
+    A new public value fails closed.
+    """
+    return request["user"] is not None or request.app["engine"].settings.public == "read"
 
 
 def may_see_activity(request: web.Request) -> bool:

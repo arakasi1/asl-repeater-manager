@@ -1,9 +1,10 @@
-"""Poll AMI, keep the last-heard log, and scan favorites stats once.
+"""Poll AMI, keep the last-heard log, and scan favorites stats while shown.
 
 Configured nodes are polled continuously while the last-heard log is on, so
 key-ups are recorded with no browser open. With the log off, AMI is only
 polled while someone is watching. Favorites activity comes from the public
-AllStar stats API at up to 30 per-node requests per minute.
+AllStar stats API at up to 30 per-node requests per minute, fetched only while
+some page shows favorites (Fork fix: favorites on demand).
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ import aiohttp
 from . import access, demo
 from . import repeater_health  # Fork feature (repeater health)
 from . import netmap  # Fork feature (network map)
+from .favorites_viewers import FavoritesViewers  # Fork fix (favorites on demand)
 from .airtime import AirTimeReader  # Fork feature (air time)
 from .actions import DONE, FAILED, REFUSED, ActionLog
 from .commands import action_command, check_command, refuses_advanced
@@ -98,6 +100,8 @@ class Hub:
         # Fork feature (network map): sockets with the map open, and the map they were last sent.
         self.map_viewers: set[Any] = set()
         self.netmap: dict | None = None
+        # Fork fix (favorites on demand): sockets whose page shows favorites; the stats loop runs only for them.
+        self.favorites = FavoritesViewers()
 
     def add(self, ws: Any, transport: Any = None) -> None:
         self.clients[ws] = set()
@@ -126,6 +130,7 @@ class Hub:
         self.host_viewers.discard(ws)  # Fork feature (repeater health)
         self.name_viewers.discard(ws)  # Fork feature (callsign names)
         self.map_viewers.discard(ws)  # Fork feature (network map)
+        self.favorites.drop(ws)  # Fork fix (favorites on demand)
 
     def subscribe(self, ws: Any, nodes: set[str]) -> None:
         if ws in self.clients:
@@ -1087,6 +1092,12 @@ class Engine:
             if not self.settings.stats_enabled:
                 await asyncio.sleep(2)
                 continue
+            # Fork fix (favorites on demand): ask about favorites only while some page shows them.
+            if not self.hub.favorites:
+                await self.hub.favorites.wait()
+                # A figure from before the pause, blended with its first sample, would still read busy.
+                self.stats.memory.clear()
+                continue
             nodes = self.stats.stale_first(self._favorite_nodes())
             if not nodes:
                 await asyncio.sleep(2)
@@ -1095,6 +1106,8 @@ class Engine:
             try:
                 # Demo fetches never await, so the limiter is also what yields to the loop.
                 await self.stats_limit.wait()
+                if not self.hub.favorites:  # Fork fix (favorites on demand): the last page hid them while we waited
+                    continue
                 activity = await self._fetch_stats(node)
                 await self.hub.publish_stats(activity.as_dict())
             except Exception:

@@ -26,6 +26,7 @@ class DemoStatsLoopTests(unittest.IsolatedAsyncioTestCase):
             Path(tmp, "favorites.ini").write_text("[general]\n" + FAVORITES)
             engine = Engine(Settings(demo=True, favorites_dir=Path(tmp)), auth=None, directory=None)
             engine.stats_limit.gap = 0.01
+            engine.hub.favorites.show(object(), True)  # a page showing favorites (arakasi1/sm-elite#118)
             ticks = 0
             published = []
 

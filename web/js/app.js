@@ -1588,6 +1588,7 @@ function applyDisplay() {
   }
   $("finder").hidden = !operator(); // Fork feature (side panel order)
   $("favorites").hidden = !operator();
+  sendFavoritesShown(); // Fork fix (favorites on demand): js/favorites-shown.js
 }
 
 function openDisplay() {
@@ -1690,6 +1691,7 @@ function connectSocket() {
     resetRepeaterHealth(); // Fork feature (repeater health): the replay brings back the dots still set
     subscribe();
     netmapResume(); // Fork feature (network map): a new socket starts with the map closed
+    sendFavoritesShown(true); // Fork fix (favorites on demand): a new socket starts with favorites not shown
     // Key-ups may have ended while the socket was down; replay only carries live ones.
     if (state.socketOpened) loadHeard();
     state.socketOpened = true;
@@ -3477,6 +3479,7 @@ async function boot() {
   wireSessions(); // Fork feature (connection history)
   wireStatsPage(); // Fork feature (stats page)
   wireDrawer(); // Fork feature (Find & favorites drawer): js/drawer.js
+  wireFavoritesShown(); // Fork fix (favorites on demand): js/favorites-shown.js
   wireNetmap(); // Fork feature (network map): js/netmap.js
   wireKey(); // Fork feature (grouped key): js/key.js
   wireLoginExpiry(); // Fork fix (login expiry): js/expiry.js

@@ -17,7 +17,7 @@ const KEY_ACTIVITY = [
   ["network", "Network", "TX Network on a repeater's tile: it's sending audio that came from the hub. The app tag, under Links, is this color too."],
   ["telemetry", "Telemetry", "TX ID on a repeater's tile, and the TX line of a node's full card, while it sends its ID or telemetry. Last heard doesn't list these."],
   ["playback", "Playback", "TX Playback on a repeater's tile, and the TX line of a node's full card, while it plays audio from a linked node. Last heard doesn't list these."],
-  ["heat", "Favorite activity", "Rows for nodes on the Favorites list, in Last heard and the hub table, and the dot on Find & favorites while one of them is busy. Someone who isn't logged in may not see these."],
+  ["heat", "Favorite activity", "Rows for nodes on the Favorites list, in Last heard and the hub table. Someone who isn't logged in may not see these."],
   ["linked", "Connected", "In Find a node and Favorites, a node in this color is linked to one of the nodes on this page right now. Those lists are for operators who are logged in. A repeater's health dot uses it too, when its machine is fine."],
   ["keyed", "Transmitting", "A row while that node is talking, in Last heard and the hub table, and a hub's line while someone is on the air."],
 ];

@@ -3,8 +3,8 @@
 // a <dialog> sliding in from the right, opened from the header's "Find &
 // favorites" button. popups.js closes it (✕, Escape, a click outside) and sends
 // focus back to the button. The panels are moved, not rebuilt, so app.js keeps
-// filling them by id. While the drawer is shut the Favorites' activity badges
-// can't be seen, so the button carries a dot while a favorite is busy.
+// filling them by id. While the drawer is shut the server doesn't ask about
+// favorites at all (js/favorites-shown.js), so the button carries no activity.
 //
 // Loaded before app.js, and uses its globals (state, $, operator) only when called.
 
@@ -28,12 +28,9 @@ function wireDrawer() {
   paintDrawer();
 }
 
-// Called whenever Favorites or their activity change. Busy is the rule that
-// colours a favorite's badge (applyStat in app.js): above 5% transmit.
+// Called whenever Favorites or their activity change.
 function paintDrawer() {
   if (!drawerLayout()) return;
   // Find a node and Favorites are for users who can control a node (applyDisplay).
   $("drawer-btn").hidden = !operator();
-  const busy = state.favorites.some((item) => !item.header && state.stats.get(item.node)?.tx_pct > 5);
-  $("drawer-dot").hidden = !busy;
 }

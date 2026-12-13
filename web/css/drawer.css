@@ -1,19 +1,6 @@
 /* Fork feature (Find & favorites drawer): only on a site with node roles (body.drawer-layout). */
-#drawer-btn { position: relative; }
-.drawer-dot {
-  position: absolute;
-  top: -0.2rem;
-  right: -0.2rem;
-  width: 0.7rem;
-  height: 0.7rem;
-  border-radius: 50%;
-  background: var(--heat);
-  box-shadow: 0 0 0 2px var(--bg);
-}
-.drawer-dot[hidden] { display: none; }
-/* Display can hide both panels, or just Favorites and with it the reason for the dot. */
-body.hide-finder.hide-favorites #drawer-btn,
-body.hide-favorites .drawer-dot { display: none; }
+/* Display can hide both panels, and with them the button. */
+body.hide-finder.hide-favorites #drawer-btn { display: none; }
 
 dialog.drawer {
   position: fixed;
