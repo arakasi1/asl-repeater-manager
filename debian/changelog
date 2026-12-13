@@ -1,3 +1,29 @@
+sm-elite (0.2.24+fork16) unstable; urgency=medium
+
+  * New look for the stock dark theme: near-neutral graphite with a pale
+    steel accent, flat panels, and no glow behind the page. Settings and
+    the account menu are outlined like the other header buttons.
+  * Amber alone means on the air, and a hub's "On the air" line now uses
+    it too, as the talker's row does. Telemetry and playback share one
+    color, and favorite activity is magenta so it isn't read as an error.
+  * Warnings have their own theme color (Warnings in the theme editor),
+    used by the header pill, health dots and the RX meter. The header
+    pill shows a warning or problem as an outline instead of a filled
+    alarm.
+  * Every built-in theme now meets WCAG AA contrast. Light, Blue, Green,
+    Seafoam and Neon purple keep their look with their failing colors
+    fixed. Custom themes keep their colors.
+  * Node numbers, frequencies, today's figures and Last heard times use
+    a monospace font, and a phone tile shows its whole frequency.
+  * Short ISP names: "CenturyLink" for "CenturyLink Communications, LLC",
+    "Starlink" for "Space Exploration Technologies Corporation", with the
+    full name on hover. Name local providers with [sessions] isp_names.
+    The stored session, the CSV and search keep the full name.
+  * Every site sees the new look. Sites without connection history see
+    no ISP change.
+
+ -- Cody Anderson <cody@arakasi.net>  Sat, 12 Dec 2026 18:08:10 -0700
+
 sm-elite (0.2.24+fork15) unstable; urgency=medium
 
   * New: a repeater's frequency on its tile and in hub rows. Add
