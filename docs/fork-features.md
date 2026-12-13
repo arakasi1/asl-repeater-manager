@@ -359,14 +359,24 @@ With node roles, Last heard has the right column to itself, as tall as the hub c
 - **Turn it on:** give nodes a `role` in `nodes.ini`. This reaches every site with node roles, with no setting (see [ADR 0003](adr/0003-fork-features-are-opt-in-and-general.md), "Exceptions"). A site with no roles keeps 5 rows and isn't offered Fit.
 - **Hub demo:** Last heard runs down to the bottom of the last hub card.
 
-## Repeater frequency
+## Repeater frequency and tone
 
-A site could only show a repeater's frequency by putting it in the label, and two repeaters on one hill with the same label couldn't be told apart.
+A site could only show a repeater's frequency by putting it in the label, and two repeaters on one hill with the same label couldn't be told apart. Nothing on the page showed a repeater's PL tone.
 
-- **Where it shows:** after the node number on the repeater's tile ("146.940 · 1996") and in hub rows ("Valley · 1996 · 146.940"), as written; MHz is implied. Last heard, Connections and Stats don't show it. The tile's number line stays one line, so tiles keep their height: a frequency too long for a narrow tile ends in "…", and its tooltip has the whole line.
-- **Who sees it:** everyone who sees the label, including people who aren't logged in under `public = limited`.
-- **Turn it on:** `frequency = <text>` on a node in `nodes.ini` (in its stanza, or its own section under `multinodes`), up to 16 characters; a longer value is ignored with a warning. A node without it, and a site with no roles, see no change. See [Configuration](configuration.md#node-roles-labels-and-operators).
-- **Hub demo:** Ridge Hill, Mesa Peak and the partner's Valley carry made-up frequencies; Canyon Point has none.
+- **Where it shows:** on the repeater's tile, the frequency as written and then the tone on a line of their own, with the node number on the next line:
+  ```
+  Valley [VRA]
+  146.940 · PL 123.0
+  1996
+  ```
+  MHz is implied. A CTCSS tone shows as "PL 100.0", a DCS code as "DCS 023". Neither is cut short to fit the number; on a narrow tile the line wraps. Hub rows add them after the number ("Valley · 1996 · 146.940 · PL 123.0"). Last heard, Connections and Stats don't show them. A tile with neither shows just its number, as before.
+- **Who sees it:** everyone who sees the label, including people who aren't logged in under `public = limited`. The startup data carries `frequency` on each node, and `tone` only on a node that has one ("100.0" or "D023").
+- **Turn it on:** on a node in `nodes.ini` (in its stanza, or its own section under `multinodes`):
+  - `frequency = <text>`, up to 16 characters; a longer value is ignored with a warning.
+  - `tone = <tone>`: a CTCSS tone in hertz with at most one decimal place, 67.0 to 254.1, or a DCS code, `D` and three octal digits. Anything else is ignored with a warning.
+
+  A node without them, and a site with no roles, see no change. See [Configuration](configuration.md#node-roles-labels-and-operators).
+- **Hub demo:** Ridge Hill, Mesa Peak and the partner's Valley carry made-up frequencies, and Ridge Hill and Valley made-up tones; Canyon Point has neither.
 
 ## Graphite palette, AA in every theme (general fix)
 
@@ -376,7 +386,7 @@ Every site gets a new stock look and built-in themes that pass WCAG AA (see [ADR
 - **Status colors:** amber is the one loud color and means on the air. A hub's "On the air" line uses it too (it was network blue while the talker's row was amber). Telemetry and playback share one color, and favorite activity is magenta in every theme, so it isn't read as an error.
 - **Warnings** get their own theme color (**Warnings** in the theme editor), used by the header pill, the health dots, the RX meter and the system dialog's usage bars. These had a fixed yellow that no theme could change. The header pill shows a warning or a problem as an outline in its color instead of a filled alarm.
 - **Every built-in theme meets AA:** Light, Blue, Green, Seafoam and Neon purple kept their look at first, with the status colors that failed made lighter or darker (they were later reworked, below). Text on a red button or badge is near-black or white, whichever reads better (white on the stock red was 3.5:1). The tests check every built-in theme.
-- **Type:** the page uses the platform's own interface font (`system-ui`) before Segoe UI. Node numbers and frequencies on the repeater tiles, today's figures, and Last heard's times and lengths use the monospace font. On a phone a tile's number drops under its frequency instead of cutting the frequency short.
+- **Type:** the page uses the platform's own interface font (`system-ui`) before Segoe UI. Node numbers and frequencies on the repeater tiles, today's figures, and Last heard's times and lengths use the monospace font.
 - **Settings:** none. A custom theme saved before this keeps its colors; its missing warning color is filled in.
 
 ## Reworked built-in themes (general fix)

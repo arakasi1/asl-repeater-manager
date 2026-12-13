@@ -761,6 +761,18 @@ class FrequencyTests(SiteApp, AioHTTPTestCase):
         self.assertEqual([node["id"] for node in limited["nodes"] if "operator" in node], [])
 
 
+class ToneTests(SiteApp, AioHTTPTestCase):
+    """A repeater's tone (arakasi1/sm-elite#95) is public, like its frequency: limited sends it to everyone, the
+    partner repeater's included, and a node without one carries no tone key."""
+
+    async def test_not_logged_in_gets_the_tones_with_limited(self):
+        _, limited = await self.ask("/api/bootstrap", "limited")
+        _, read = await self.ask("/api/bootstrap", "read")
+        tones = {node["id"]: node["tone"] for node in limited["nodes"] if "tone" in node}
+        self.assertEqual(tones, {node["id"]: node["tone"] for node in read["nodes"] if "tone" in node})
+        self.assertEqual(tones, {"1990": "100.0", "1996": "123.0"})
+
+
 class SocketCapApp(SiteApp):
     """Live connections through the real app, each arriving from the trusted local proxy for a forwarded-for address."""
 

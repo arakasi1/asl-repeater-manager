@@ -32,7 +32,7 @@ An unknown value falls back to `read`.
 | [Repeater health dots](fork-features.md#health-dot-on-repeater-tiles) (each repeater's own figures) | ✗ | ✓ | ✗ | ✓ | ✓ | ✓ |
 | Operator tags on nodes | ✗ | ✓ | ✗ | ✓ | ✓ | ✓ |
 | [Site tag](fork-features.md#site-tag) on your own nodes | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| [Repeater frequencies](fork-features.md#repeater-frequency) | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| [Repeater frequencies and tones](fork-features.md#repeater-frequency-and-tone) | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | [Callsign names](configuration.md#callsign-names) (when turned on) | ✗ | ✓ | ✗ | ✓ | ✓ | ✓ |
 | Root-helper flag, setup state and setup-code path | ✓ (for the first-run setup) | ✓ | ✗ | ✓ | ✓ | ✓ |
 | Command templates (`commands.ini`) | ✗ | ✗ | ✗ | ✗ | ✓ | ✓ |

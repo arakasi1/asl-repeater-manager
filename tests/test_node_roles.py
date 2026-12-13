@@ -151,6 +151,35 @@ class NodeRoleConfigTests(unittest.TestCase):
         self.assertEqual(settings.node_info("1991").frequency, "")
         self.assertIn("146.940 -600 PL 100.0", " ".join(logged))
 
+    def test_tone_is_a_ctcss_tone_or_dcs_code_in_one_form(self):
+        settings = load("""\
+            [1991]
+            host = mesa.example
+            role = repeater
+            tone = 100
+            [1992]
+            host = canyon.example
+            role = repeater
+            tone =  d023\x20
+            multinodes = 1994
+            [1994]
+            role = repeater
+            tone = 67.0
+            """)
+        self.assertEqual(settings.node_info("1991").tone, "100.0")
+        self.assertEqual(settings.node_info("1992").tone, "D023")
+        self.assertEqual(settings.node_info("1994").tone, "67.0")
+
+    def test_a_bad_tone_is_ignored_with_a_warning(self):
+        bad = ("PL 100.0", "100.00", "300.0", "60.0", "D089", "D23", "loud", "\u0661\u0660\u0660", "1\u00b2\u00b3")
+        settings, logged = load_logged("".join(
+            f"[{1990 + index}]\nhost = r{index}.example\nrole = repeater\ntone = {value}\n"
+            for index, value in enumerate(bad)))
+        self.assertEqual([settings.node_info(str(1990 + index)).tone for index in range(len(bad))], [""] * len(bad))
+        warnings = "\n".join(logged)
+        for value in bad:
+            self.assertIn(f"tone = {value} ", warnings)
+
     def test_unknown_node_gets_empty_info(self):
         info = load(NETWORK).node_info("41201")
         self.assertEqual((info.role, info.label, info.operator), ("", "", ""))
@@ -256,6 +285,11 @@ class BootstrapTests(BootstrapCase):
         self.assertEqual(frequencies, {"1993": "", "1994": "", "1995": "", "1997": "",
                                        "1990": "147.300", "1991": "448.500", "1992": "", "1996": "146.940"})
 
+    async def test_repeaters_tones_come_with_their_nodes_and_are_absent_when_unset(self):
+        data = await self.boot()
+        tones = {node["id"]: node["tone"] for node in data["nodes"] if "tone" in node}
+        self.assertEqual(tones, {"1990": "100.0", "1996": "123.0"})
+
 
 class BootstrapWithoutRolesTests(BootstrapCase):
     """No roles: the stock demo's nodes, and numeric order, exactly as before."""
@@ -274,6 +308,7 @@ class BootstrapWithoutRolesTests(BootstrapCase):
         self.assertEqual(demo_node["label"], "Demo repeater")
         self.assertEqual(demo_node["role"], "")
         self.assertEqual([node["frequency"] for node in data["nodes"]], ["", "", ""])
+        self.assertEqual([node for node in data["nodes"] if "tone" in node], [])
 
 
 class ScheduleNodeOrderTests(AioHTTPTestCase):

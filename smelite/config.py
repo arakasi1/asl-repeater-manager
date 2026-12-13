@@ -20,6 +20,7 @@ from .isp import DEFAULT_NAME as ISP_DATABASE
 from .callsigns import parse_setting as parse_callsign_lookup  # Fork feature (callsign names)
 from .isp_names import parse_aliases as parse_isp_names  # Fork feature (ISP short names)
 from .stats import STATS_MAX_GAP, STATS_MIN_GAP
+from .tone import parse_setting as parse_tone  # Fork feature (repeater tone)
 
 log = logging.getLogger("smelite")
 
@@ -45,6 +46,8 @@ class NodeInfo:
     rx_meter: str = ""
     # Fork feature (repeater frequency): free text shown as written on the tile and in hub rows; "" = none.
     frequency: str = ""
+    # Fork feature (repeater tone): CTCSS "100.0" or DCS "D023" (smelite/tone.py); "" = none.
+    tone: str = ""
 
 
 @dataclass
@@ -233,6 +236,7 @@ def _node_info(entry: configparser.SectionProxy) -> NodeInfo:
         key_events=_yes_no(entry, "key_events", True),
         rx_meter=_rx_meter(entry),
         frequency=_frequency(entry),
+        tone=parse_tone(entry.get("tone", ""), entry.name),  # Fork feature (repeater tone)
     )
 
 

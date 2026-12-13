@@ -111,7 +111,7 @@ function tileFor(id) {
   const named = Boolean(nodeLabel(id));
   tile.querySelector(".tile-name").replaceChildren(...labelled(id, id).filter((part) => !part.classList?.contains("sub")));
   tile.querySelector(".tile-number").textContent = named ? id : "";
-  tileFrequency(tile, id, named);
+  tileRadioLine(tile, id);
   tile.querySelector("header").append(healthDot(id));
   fillTileVerbs(tile, id); // Fork feature (manager verbs): js/verbs.js
   insertInOrder($("strip"), tile, id, "repeater");
@@ -119,18 +119,28 @@ function tileFor(id) {
   return tile;
 }
 
-// Fork feature (repeater frequency): the frequency, as written, leads the number line ("146.940 · 1996"). The line
-// stays one line, so tiles keep their height: a frequency too long for a narrow tile ends in "…", never the number.
-function tileFrequency(tile, id, named) {
-  const frequency = networkNode(id)?.frequency;
-  if (!frequency) return;
-  const line = tile.querySelector(".tile-number");
-  const shown = document.createElement("span");
-  shown.className = "tile-frequency";
-  shown.textContent = frequency;
-  line.replaceChildren(shown, named ? ` · ${id}` : "");
-  line.classList.add("with-frequency");
-  line.title = line.textContent;
+// Fork feature (repeater frequency, tone): the frequency and tone on a line of their own above the number
+// ("146.940 · PL 100.0"), so neither is cut short to fit the number.
+function tileRadioLine(tile, id) {
+  const text = frequencyLine(id);
+  if (!text) return;
+  const line = document.createElement("p");
+  line.className = "tile-frequency";
+  line.textContent = text;
+  tile.querySelector(".tile-number").before(line);
+}
+
+// Fork feature (repeater frequency, tone): one of our nodes' frequency as written, then its tone; "" for neither.
+function frequencyLine(id) {
+  const node = networkNode(id);
+  return [node?.frequency, toneText(node?.tone)].filter(Boolean).join(" · ");
+}
+
+// Fork feature (repeater tone): a served tone as hams write it, CTCSS "100.0" as "PL 100.0", DCS "D023" as "DCS 023",
+// kept on one line where a narrow tile wraps.
+function toneText(tone) {
+  if (!tone) return "";
+  return tone.startsWith("D") ? `DCS\u00a0${tone.slice(1)}` : `PL\u00a0${tone}`;
 }
 
 function renderTile(snap) {
@@ -460,8 +470,8 @@ function renderHubRow(card, hub, conn) {
     }
     who.replaceChildren(...pickTarget(...parts), ...statsLinks(id)); // Fork feature (stats links); fix (keyboard targets)
   } else {
-    // Fork feature (repeater frequency): one of our nodes' frequency follows its number.
-    const number = [id, networkNode(id)?.frequency].filter(Boolean).join(" · ");
+    // Fork feature (repeater frequency, tone): one of our nodes' frequency and tone follow its number.
+    const number = [id, frequencyLine(id)].filter(Boolean).join(" · ");
     who.replaceChildren(...pickTarget(...labelled(id, number)), ...statsLinks(id)); // Fork feature (stats links); fix (keyboard targets)
   }
   const unusual = [conn.state, conn.mode]

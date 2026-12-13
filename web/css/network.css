@@ -23,10 +23,18 @@
 .tile.offline { border-color: var(--danger); }
 .tile.offline .lamps { opacity: 0.45; }
 /* The name and the number on lines of their own; a tile with no label keeps the number line's height. */
-.tile-number { min-height: 1.2em; font-size: 0.8rem; line-height: 1.2; color: var(--muted); font-family: var(--mono); }
-/* A repeater's frequency leads the number line, on one line: a long one is cut short, the number never is (#87). */
-.tile-number.with-frequency { display: flex; white-space: pre; }
-.tile-frequency { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tile-number, .tile-frequency { font-size: 0.8rem; line-height: 1.2; color: var(--muted); font-family: var(--mono); }
+.tile-number { min-height: 1.2em; }
+/* A repeater's frequency and tone on their own line above the number, never cut short (#87, #95). With no label the
+   number is in the name, so the frequency line takes the empty number line's place. */
+.tile-frequency { overflow-wrap: anywhere; }
+.tile-frequency + .tile-number:empty { display: none; }
+/* The frequency line and the number below it take the tile's full width, under the health dot and menu as well as
+   the name, so "146.640− · PL 100.0" fits on one line where the title column alone is too narrow. */
+.tile header:has(.tile-frequency) { flex-wrap: wrap; row-gap: 0; }
+.tile header:has(.tile-frequency) .tile-title { display: contents; }
+.tile header:has(.tile-frequency) .tile-name { flex: 1; min-width: 0; }
+.tile header:has(.tile-frequency) :is(.tile-frequency, .tile-number) { flex-basis: 100%; order: 1; }
 /* Today's figures, one per line: label left, value right, at the foot of the tile so they line up along a row. */
 .tile-counts { display: grid; grid-template-columns: 1fr auto; gap: 0.05rem 0.6rem; margin: auto 0 0; font-size: 0.8rem; }
 .tile-counts[hidden] { display: none; }
@@ -204,9 +212,6 @@ tr.keyed td .call-name { color: inherit; }
 
 @media (max-width: 640px) {
   .strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  /* Fork feature (graphite palette): on a phone the number drops under the frequency, which is never cut. */
-  .tile-number.with-frequency { flex-wrap: wrap; }
-  .tile-frequency { overflow: visible; }
 }
 /* One column no wider than the screen, so the strip and hub cards fit a phone;
    wide tables elsewhere (full cards, Favorites) scroll inside their own panel. */
