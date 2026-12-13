@@ -358,7 +358,7 @@ async def icon(request: web.Request) -> web.StreamResponse:
 # (callsign names) callsigns.js.
 ASSETS = (
     "js/theme.js", "js/popups.js", "js/network.js", "js/isp.js", "js/callsigns.js", "js/verbs.js", "js/advanced.js", "js/sessions.js", "js/statspage.js", "js/drawer.js", "js/app.js",
-    "js/netmap.js",  # Fork feature (network map)
+    "js/netmap.js", "js/shown-report.js",  # Fork feature (network map)
     "js/key.js", "css/key.css",  # Fork feature (grouped key)
     "js/site-themes.js",  # Fork feature (site themes)
     "js/expiry.js",  # Fork fix (login expiry)

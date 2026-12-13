@@ -456,6 +456,7 @@ function pruneCards() {
   const host = $("nodes");
   for (const card of [...host.children]) {
     if (card.id === "network") continue; // Fork feature (repeater strip): network.js prunes inside it.
+    if (card.id === "netmap-section") continue; // Fork feature (network map): js/netmap.js places it
     if (!state.selected.includes(card.dataset.node)) card.remove();
   }
   pruneNetwork(); // Fork feature (repeater strip)
@@ -579,7 +580,7 @@ function cardFor(id) {
     card.querySelector("header .name").after(healthDot(id)); // Fork feature (repeater health): js/network.js
   }
   const later = [...$("nodes").querySelectorAll(".card")].find((other) => compareNodes(id, other.dataset.node) < 0);
-  $("nodes").insertBefore(card, later || null);
+  $("nodes").insertBefore(card, later || netmapBelowCards()); // Fork feature (network map): js/netmap.js
   return card;
 }
 

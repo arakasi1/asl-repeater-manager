@@ -1,11 +1,15 @@
 // Fork feature (network map, arakasi1/sm-elite#99). With [site] network_map set,
-// a popup draws our nodes and their direct links as a bubble map, live. The
-// server builds the map (smelite/netmap.py) and sends it as "netmap" messages
-// while the popup is open: our nodes, the nodes linked to them (app users as
-// small satellite dots), each link's mode, the talkers and the links the audio
-// crosses. The talker's bubble glows in the Transmitting colour and dashes run
-// along the audio's path from its source outward; a monitor link gets an
-// arrowhead at the end that listens. With prefers-reduced-motion the path is
+// a "Network map" section right after the hub cards, above any node cards
+// (after the node cards on a site without hubs), draws our nodes and their direct links as a bubble map, live.
+// It opens and closes in place, closed at first, and each browser keeps its
+// choice (arakasi1/sm-elite#117). The server builds the map (smelite/netmap.py)
+// and sends it as "netmap" messages while the page says the map is open, which
+// it does only while the section is open and the tab is visible, so a page in
+// the background costs no polls and no far-ring crawl. It carries our nodes,
+// the nodes linked to them (app users as small satellite dots), each link's
+// mode, the talkers and the links the audio crosses. The talker's bubble
+// glows in the Transmitting colour and dashes run along the audio's path from
+// its source outward; a monitor link gets an arrowhead at the end that listens. With prefers-reduced-motion the path is
 // highlighted and nothing moves (css/netmap.css).
 //
 // Far rings (arakasi1/sm-elite#100), with network_map = asl: the server adds
@@ -17,8 +21,8 @@
 // (it only queues it within the shared budget). Past the server's node cap the
 // map says so and links to AllStarLink's own chart.
 //
-// The layout spreads out from one node: the header's button centres the hub
-// with the most links, a tile's or hub card's "Map" centres that node. The
+// The layout spreads out from one node: at first the hub with the most links;
+// a tile's or hub card's "Map" opens the section and centres that node. The
 // centre's links go all the way round it; every other node's fan out beyond
 // it, away from the node before, each branch's slice as wide as the nodes
 // below it need, so a branch stays together. Groups the centre doesn't reach
@@ -26,9 +30,12 @@
 // link and moved in place, so a running animation isn't restarted.
 //
 // Loaded before app.js; uses its globals (state, $, networkNode, nodeLabel,
-// nodeName, labelled, whenLabel) and network.js's (outsideName, statsLinks, classTag, tag, STATS_BASE),
-// and verbs.js's menuItem, only when called. app.js calls wireNetmap, onNetmap
-// and netmapResume; network.js calls netmapMenu once per tile and hub card.
+// nodeName, labelled, whenLabel, allNodeIds) and network.js's (outsideName,
+// statsLinks, classTag, tag, STATS_BASE, networkRole), and verbs.js's menuItem,
+// only when called. app.js calls wireNetmap, onNetmap and netmapResume, and
+// inserts node cards before netmapBelowCards(); network.js calls netmapMenu
+// once per tile and hub card. js/shown-report.js tells the server whether the
+// map is open.
 
 const NETMAP_SVG = "http://www.w3.org/2000/svg";
 // Bubble radii in CSS pixels: the drawing is laid out at the stage's own size, so text never scales down.
@@ -36,16 +43,22 @@ const NETMAP_RADIUS = { hub: 20, ours: 15, outside: 9, far: 7, app: 5 };
 const NETMAP_HIT = 14; // a 28 px target round the small bubbles (WCAG 2.5.8)
 const NETMAP_MARGIN = { x: 64, y: 46 };
 const NETMAP_MAX_SCALE = 170; // pixels per link at the most, so a small network doesn't sprawl
+const NETMAP_OPEN_KEY = "smelite-netmap-open";
 const netmapState = {
-  data: null, root: "", selected: "", dialog: null, frame: 0, nodes: new Map(), links: new Map(), audio: new Map(),
-  more: new Map(),
+  data: null, root: "", selected: "", section: null, frame: 0, nodes: new Map(), links: new Map(),
+  audio: new Map(), more: new Map(),
 };
 
 function wireNetmap() {
-  const button = $("netmap-btn");
-  if (!button || !state.boot?.network_map) return;
-  button.hidden = false;
-  button.addEventListener("click", () => openNetmap(""));
+  if (!state.boot?.network_map) return;
+  const section = netmapSection();
+  section.open = localStorage.getItem(NETMAP_OPEN_KEY) === "yes";
+  section.addEventListener("toggle", () => {
+    if (section.open) localStorage.setItem(NETMAP_OPEN_KEY, "yes");
+    else localStorage.removeItem(NETMAP_OPEN_KEY);
+    netmapSync();
+    netmapDraw();
+  });
 }
 
 // A "Map" item in a tile's ⋯ or a hub card's More, which listeners get too: built here when the verbs gave none.
@@ -80,7 +93,7 @@ function netmapMenu(host, id, kind) {
   menu.querySelector(".menu-panel").append(menuItem("Map", `Network map centred on ${name}`, menu, () => openNetmap(id)));
 }
 
-// ---- The popup ----
+// ---- The section ----
 
 function netmapEl(tag, className, text) {
   const node = document.createElement(tag);
@@ -95,13 +108,14 @@ function netmapSvg(tag, attrs = {}) {
   return node;
 }
 
-function netmapDialog() {
-  if (netmapState.dialog) return netmapState.dialog;
-  const dialog = netmapEl("dialog", "netmap-dialog");
-  dialog.setAttribute("aria-labelledby", "netmap-title");
+// Built once, right after the hub cards, so a full node card shown below them doesn't push it down; on a site
+// without hubs, last in the nodes column, after the node cards. app.js's pruning leaves it alone.
+function netmapSection() {
+  const section = netmapEl("details", "netmap-section panel");
+  section.id = "netmap-section";
+  const summary = netmapEl("summary", "netmap-summary");
+  summary.append(netmapEl("h2", "", "Network map"));
   const head = netmapEl("header", "netmap-head");
-  const title = netmapEl("h2", "", "Network map");
-  title.id = "netmap-title";
   const air = netmapEl("p", "netmap-air", "Quiet");
   air.setAttribute("aria-live", "polite");
   const scope = netmapEl("p", "netmap-scope muted");
@@ -109,7 +123,7 @@ function netmapDialog() {
   whole.type = "button";
   whole.addEventListener("click", () => netmapCentre(""));
   scope.append(netmapEl("span", "netmap-centre"), whole, netmapEl("span", "netmap-far"));
-  head.append(title, air, scope);
+  head.append(air, scope);
   const stage = netmapEl("div", "netmap-stage");
   const svg = netmapSvg("svg", { class: "netmap-svg", role: "group" });
   const defs = netmapSvg("defs");
@@ -127,13 +141,22 @@ function netmapDialog() {
   stage.append(svg, empty);
   const info = netmapEl("section", "netmap-info");
   info.setAttribute("aria-label", "Selected node");
-  dialog.append(head, stage, info, netmapKey());
-  document.body.append(dialog);
-  popup(dialog); // Fork feature (popup close): ✕, Escape, a click outside, focus back to the opener
-  dialog.addEventListener("close", () => netmapSend(false));
+  section.append(summary, head, stage, info, netmapKey());
+  if (netmapAfterHubs()) $("network").after(section);
+  else $("nodes").append(section);
   new ResizeObserver(() => netmapDraw()).observe(stage);
-  netmapState.dialog = dialog;
-  return dialog;
+  netmapState.section = section;
+  return section;
+}
+
+function netmapAfterHubs() {
+  return allNodeIds().some((id) => networkRole(id) === "hub");
+}
+
+// app.js inserts a node card that sorts last before this: the section on a site without hubs, so the cards stay
+// above it; nothing (the end of the column) on a site with hubs, where the section sits above the cards.
+function netmapBelowCards() {
+  return netmapState.section && !netmapAfterHubs() ? netmapState.section : null;
 }
 
 // The key below the map, drawn with the map's own marks.
@@ -161,16 +184,19 @@ function netmapKey() {
   return key;
 }
 
+// A tile's or hub card's Map: open the section (kept open, like a click on its heading), centre the node, go there.
 function openNetmap(root) {
-  const dialog = netmapDialog();
+  const section = netmapState.section;
+  if (!section) return;
   netmapState.root = root;
   netmapState.selected = root;
-  if (!dialog.open) {
-    dialog.showModal();
-    dialog.querySelector(".popup-x")?.focus(); // not Whole network, which Enter would press by mistake
-  }
-  netmapSend(true);
+  section.open = true; // its toggle event keeps the choice
+  netmapSync();
   netmapDraw();
+  const summary = section.querySelector("summary");
+  summary.focus({ preventScroll: true }); // the menu that had focus has closed
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  section.scrollIntoView({ block: "start", behavior: still ? "auto" : "smooth" });
 }
 
 function netmapCentre(id) {
@@ -179,19 +205,19 @@ function netmapCentre(id) {
   netmapDraw();
 }
 
-function netmapSend(open) {
-  if (state.socket?.readyState === WebSocket.OPEN) state.socket.send(JSON.stringify({ action: "netmap", open }));
-}
+// Tell the server the map is open only while the section is open and the tab is visible, so a page nobody
+// looks at stops counting as a viewer (local polls, the far rings' crawl). Sent only on a change (js/shown-report.js).
+const netmapSync = shownReport("netmap", "open", () => Boolean(netmapState.section?.open));
 
-// A new socket starts with the map closed: ask again while the popup is open.
+// A new socket starts with the map closed: ask again while the section is open and in view.
 function netmapResume() {
-  if (netmapState.dialog?.open) netmapSend(true);
+  netmapSync(true);
 }
 
 // The websocket's netmap message.
 function onNetmap(data) {
   netmapState.data = data;
-  if (!netmapState.dialog?.open || netmapState.frame) return;
+  if (!netmapState.section?.open || netmapState.frame) return;
   netmapState.frame = requestAnimationFrame(() => {
     netmapState.frame = 0;
     netmapDraw();
@@ -391,10 +417,10 @@ function netmapRadius(node) {
 // ---- Drawing ----
 
 function netmapDraw() {
-  const dialog = netmapState.dialog;
-  if (!dialog?.open) return;
+  const section = netmapState.section;
+  if (!section?.open) return;
   const data = netmapState.data;
-  const stage = dialog.querySelector(".netmap-stage");
+  const stage = section.querySelector(".netmap-stage");
   const svg = stage.querySelector("svg");
   const width = stage.clientWidth;
   const height = stage.clientHeight;
@@ -412,8 +438,8 @@ function netmapDraw() {
   netmapDrawAudio(svg, data, place, byId);
   const extras = netmapDrawMore(svg, data, place, byId);
   netmapDrawNodes(svg, data, place, root, talkers, carrying, extras);
-  netmapHead(dialog, data, root, talkers);
-  netmapInfo(dialog, data, root, talkers);
+  netmapHead(section, data, root, talkers);
+  netmapInfo(section, data, root, talkers);
 }
 
 // Where a line between two bubbles starts and ends: at their edges, so an arrowhead lands on the rim.
@@ -701,8 +727,8 @@ function netmapRole(node) {
 }
 
 // The talker line and what the map is centred on.
-function netmapHead(dialog, data, root, talkers) {
-  const air = dialog.querySelector(".netmap-air");
+function netmapHead(section, data, root, talkers) {
+  const air = section.querySelector(".netmap-air");
   const names = [...talkers].map(([id, kind]) => {
     const node = data.nodes.find((item) => item.id === id) || { id };
     const name = node.ours ? nodeLabel(id) || id : node.app ? id : outsideName(id, node.desc).join(" ");
@@ -712,15 +738,15 @@ function netmapHead(dialog, data, root, talkers) {
   if (air.textContent !== text) air.textContent = text;
   air.classList.toggle("live", names.length > 0);
   const centred = Boolean(netmapState.root) && netmapState.root === root;
-  dialog.querySelector(".netmap-centre").textContent = centred
+  section.querySelector(".netmap-centre").textContent = centred
     ? `Centred on ${nodeName(root)}` : `${data.nodes.length} nodes, ${data.links.length} links`;
-  dialog.querySelector(".netmap-whole").hidden = !centred;
-  netmapFarLine(dialog, data, root);
+  section.querySelector(".netmap-whole").hidden = !centred;
+  netmapFarLine(section, data, root);
 }
 
 // With far rings: when AllStarLink's stats were read (the oldest answer drawn), and a link out past the node cap.
-function netmapFarLine(dialog, data, root) {
-  const line = dialog.querySelector(".netmap-far");
+function netmapFarLine(section, data, root) {
+  const line = section.querySelector(".netmap-far");
   const read = data.nodes.filter((node) => node.asof).map((node) => node.asof);
   if (state.boot?.network_map !== "asl" || !data.nodes.some((node) => !node.ours && !node.app)) {
     line.replaceChildren();
@@ -735,8 +761,8 @@ function netmapFarLine(dialog, data, root) {
 }
 
 // What's known about the selected bubble, with its stats links and a button to centre it.
-function netmapInfo(dialog, data, root, talkers) {
-  const box = dialog.querySelector(".netmap-info");
+function netmapInfo(section, data, root, talkers) {
+  const box = section.querySelector(".netmap-info");
   const id = netmapState.selected;
   const node = data.nodes.find((item) => item.id === id);
   if (!node) {

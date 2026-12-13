@@ -1,16 +1,24 @@
-/* Fork feature (network map, arakasi1/sm-elite#99): the bubble map popup (js/netmap.js).
+/* Fork feature (network map, arakasi1/sm-elite#99): the bubble map, a section of the page that opens in place
+   (arakasi1/sm-elite#117, js/netmap.js).
    Amber (--keyed, Transmitting in the key) is the one loud colour: the talker and the audio's path. Links are quiet
    lines, our bubbles carry a lighter fill than outside nodes, and app users are small dots. */
-dialog.netmap-dialog {
-  width: min(64rem, 96vw);
-  height: min(48rem, 92dvh);
-  padding: 1rem 1rem 0.8rem;
+.netmap-section { scroll-margin-top: 0.6rem; }
+/* Spaced by margins, not flex: not every browser lays out a <details> as a flex box. */
+.netmap-section[open] > :not(summary) { margin-top: 0.5rem; }
+/* The heading is the button: the whole line, with a chevron that turns when open. */
+.netmap-summary { display: flex; align-items: center; gap: 0.45rem; cursor: pointer; list-style: none; }
+.netmap-summary::-webkit-details-marker { display: none; }
+.netmap-summary::before {
+  content: "";
+  width: 0.45rem;
+  height: 0.45rem;
+  border: solid var(--muted);
+  border-width: 0 2px 2px 0;
+  transform: rotate(-45deg);
+  transition: transform 0.15s;
 }
-dialog.netmap-dialog[open] { display: flex; flex-direction: column; gap: 0.5rem; }
-/* The shared ✕ (css/popups.css) floats in a block dialog; in this column it is pinned to the corner instead. */
-.netmap-dialog > .popup-x { flex: none; align-self: flex-end; margin: -0.4rem -0.4rem -2.1rem 0; }
-.netmap-head { padding-right: 2.6rem; }
-.netmap-head h2 { margin: 0; font-size: 1.15rem; }
+.netmap-section[open] > .netmap-summary::before { transform: rotate(45deg); }
+.netmap-summary h2 { margin: 0; }
 .netmap-air { margin: 0.25rem 0 0; font-weight: 600; color: var(--muted); }
 .netmap-air.live { color: var(--keyed); }
 .netmap-scope { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.6rem; margin: 0.15rem 0 0; font-size: 0.85rem; }
@@ -18,8 +26,8 @@ dialog.netmap-dialog[open] { display: flex; flex-direction: column; gap: 0.5rem;
 
 .netmap-stage {
   position: relative;
-  flex: 1 1 auto;
-  min-height: 15rem;
+  /* Tall enough to spread a hub's links out, short enough to see the heading and key with it. */
+  height: clamp(22rem, 70vh, 40rem);
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -134,28 +142,20 @@ dialog.netmap-dialog[open] { display: flex; flex-direction: column; gap: 0.5rem;
 .netmap-more-btn:hover .count { fill: var(--text); }
 .netmap-more-btn:focus-visible .pill { stroke: var(--accent); stroke-width: 2; stroke-dasharray: 4 3; }
 
-/* A phone: the map is a sheet from the bottom edge, nearly the whole screen. */
+/* A phone: the column's full width, taller than wide so the groups stack, and touch-sized controls. */
 @media (max-width: 640px) {
-  dialog.netmap-dialog {
-    position: fixed;
-    inset: auto 0 0;
-    width: 100%;
-    max-width: 100%;
-    min-width: 0;
-    height: 94dvh;
-    max-height: 94dvh;
-    margin: 0;
-    padding: 0.9rem 0.7rem calc(0.6rem + env(safe-area-inset-bottom));
-    border-width: 1px 0 0;
-    border-radius: 14px 14px 0 0;
-  }
+  .netmap-section { padding: 0.5rem 0.6rem 0.7rem; }
+  .netmap-summary { min-height: 44px; }
+  /* The talker line over the scope, each with the full width. */
+  .netmap-head { flex-direction: column; align-items: flex-start; gap: 0.2rem; }
+  /* The stage runs to the section's edges, for every pixel of width a phone has. */
+  .netmap-stage { height: clamp(26rem, 72dvh, 36rem); margin-inline: -0.6rem; border-inline: 0; border-radius: 0; }
   .netmap-whole, .netmap-centre-btn { min-height: 44px; }
-  .netmap-dialog > .popup-x { margin-bottom: -2.9rem; }
-  .netmap-head { padding-right: 3.2rem; }
 }
 
 /* Reduced motion: the path is a solid amber line and the talker a steady ring; nothing moves. */
 @media (prefers-reduced-motion: reduce) {
+  .netmap-summary::before { transition: none; }
   .netmap-flow { animation: none; stroke-dasharray: none; stroke-width: 3.5; }
   .netmap-node.talker .halo { animation: none; opacity: 0.55; transform: scale(1.15); }
 }

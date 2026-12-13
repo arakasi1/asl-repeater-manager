@@ -142,6 +142,34 @@ class PollingTests(MapApp):
         await socket.close()
 
 
+class HiddenTabTests(MapApp):
+    """The page says the map is closed while its tab is hidden (arakasi1/sm-elite#117), so it stops counting."""
+
+    async def test_a_page_whose_tab_hides_stops_counting_and_gets_the_map_again_when_shown(self):
+        front = await self.client.ws_connect("/ws")
+        back = await self.client.ws_connect("/ws")
+        await self.open_map(front)
+        await self.open_map(back)
+        self.assertEqual(len(self.engine.hub.map_viewers), 2)
+        # One tab goes to the background: it says closed, and only the other still gets the changes.
+        await self.open_map(back, False)
+        self.assertEqual(len(self.engine.hub.map_viewers), 1)
+        await self.poll(snap(HUB, conn(RIDGE, "IN")))
+        self.assertEqual(len(await self.maps(front)), 1)
+        self.assertEqual(await self.maps(back), [])
+        # The last one hides too: nobody is looking, so nothing is polled for the map.
+        await self.open_map(front, False)
+        self.assertEqual(self.engine.hub.map_viewers, set())
+        self.assertEqual(self.engine._polled(set()), set())
+        # Back in front: it counts again and gets the map as it is now, at once.
+        shown = await self.open_map(back)
+        self.assertEqual(len(self.engine.hub.map_viewers), 1)
+        self.assertEqual([[link["b"] for link in item["links"]] for item in shown], [[RIDGE]])
+        self.assertEqual(self.engine._polled(set()), set(OURS))
+        await front.close()
+        await back.close()
+
+
 class NoRolesTests(MapApp):
     """The stock demo's nodes, with no roles: the map works the same, with no labels or roles to add."""
 
