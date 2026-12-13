@@ -114,6 +114,7 @@ function tileFor(id) {
   tileRadioLine(tile, id);
   tile.querySelector("header").append(healthDot(id));
   fillTileVerbs(tile, id); // Fork feature (manager verbs): js/verbs.js
+  netmapMenu(tile, id, "tile"); // Fork feature (network map): js/netmap.js
   insertInOrder($("strip"), tile, id, "repeater");
   paintTileCounts(tile);
   return tile;
@@ -339,6 +340,7 @@ function hubCardFor(id) {
   card.querySelector(".hub-name").replaceChildren(...labelled(id, id));
   fillHubVerbs(card, id); // Fork feature (manager verbs): js/verbs.js
   fillHubMenu(card, id); // Fork feature (Advanced drawer): js/advanced.js
+  netmapMenu(card, id, "hub"); // Fork feature (network map): js/netmap.js
   insertInOrder($("hub-cards"), card, id, "hub");
   paintHubCounts(card);
   return card;

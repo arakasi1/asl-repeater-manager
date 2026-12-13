@@ -419,3 +419,16 @@ App users and node owners showed as bare callsigns, with no name or place.
 - **Who sees it:** everyone who may watch, except someone who isn't logged in with `public = limited`, who gets no names at all.
 - **Turn it on:** `callsign_lookup = callook` in `[database]`. Off by default, since it fetches from the internet ([ADR 0003](adr/0003-fork-features-are-opt-in-and-general.md)). With it off nothing is asked, stored or sent, on a site with roles or without.
 - **Settings:** `callsign_lookup` in `[database]`. See [Configuration: Callsign names](configuration.md#callsign-names).
+
+## Network map
+
+The node card's link map draws one node's direct links, and AllStarLink's bubble chart, which shows the whole tree, is an image on another site. The network map is the dashboard's own bubble map of your nodes and their links, live.
+
+- **What it shows:** your hubs and repeaters (or, on a site with no roles, your nodes), each node linked to them, and app users as small dots beside the node they're on. Hubs are the largest bubbles; outside nodes are small, with their callsign under the number. A link still connecting is dotted. A monitor link, where one end only listens, has an arrowhead at the end that listens.
+- **Who is talking:** the talker's bubble glows in the Transmitting colour, and dashes run along every link the audio crosses, from its source outward: back through the hub it came in on and out to everything that hub carries it to. The line above the map names the talker ("On the air: Ridge Hill RF in"). With reduced motion turned on in the browser or the system, the path is a solid line and the glow a steady ring; nothing moves.
+- **Opening it:** the header's **Network map** button opens the whole network, centred on the hub with the most links. **Map** in a hub card's **More** menu, or a repeater tile's **⋯** menu, opens it centred on that node; people who can't control the node get a menu with just **Map**. It's a popup that closes like every other: ✕, Escape or a click outside.
+- **A bubble:** click or tap one (or Tab to it and press Enter) for its name, callsign, description, frequency, its links and its **stats** and **map** links to AllStarLink; **Centre here** redraws the map around it. Its PL tone shows there too where the dashboard knows one.
+- **Live:** the server builds the map from the snapshots it already polls and sends it on the live connection, only to pages with the map open, and only when it changes. While a page has it open, every node of yours is polled, watched or not.
+- **Who sees it:** everyone who may watch the network, including people who aren't logged in under `public = limited`: the map holds what the hub table shows (links, their classes and modes, who is keyed) and nothing it hides (addresses, host figures, operator tags). With `public = none`, nobody until they log in.
+- **Turn it on:** `network_map = local` in `[site]`. `asl` is meant for AllStarLink's network beyond your links, from its stats; until that's built, it draws the same as `local`. With `no` (the default) the page has no map button or menu, and node cards keep the link map as before.
+- **Hub demo:** the map is on, so the scripted links, moves and talkers show on it.

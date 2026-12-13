@@ -102,6 +102,7 @@ class LimitedAppTests(SiteApp, AioHTTPTestCase):
             "title", "callsign", "location", "welcome", "demo", "public", "needs_setup", "setup_code_file",
             "admin_tools", "dvswitch", "user", "nodes", "network", "sessions", "stats_page", "groups",
             "favorites", "commands", "site_theme", "disconnect_first_default",
+            "network_map",  # the hub demo turns the map on
         })
         self.assertEqual(reply["needs_setup"], True)
         self.assertEqual(reply["setup_code_file"], str(Path(self.tmp.name) / "setup-code"))
@@ -612,6 +613,71 @@ class LinkIspTests(HistoryApp, AioHTTPTestCase):
         self.assertIn(self.APP, texts[-1])
         for text in texts:
             self.assertNotIn("Example", text)
+
+
+class NetworkMapTests(SiteApp, AioHTTPTestCase):
+    """The network map (arakasi1/sm-elite#99) carries what the hub table shows: limited sends it to everyone."""
+
+    HUB, OUTSIDE = "1993", "1981"
+
+    def settings(self):
+        settings = load_settings(HUB_DEMO)
+        settings.network_map = "local"
+        return settings
+
+    async def get_application(self):
+        app = await super().get_application()
+        link = {"node": self.OUTSIDE, "desc": "Station", "ip": "192.0.2.7", "reconnects": 0, "direction": "IN",
+                "elapsed": "00:10:00", "state": "ESTABLISHED", "mode": "Transceive", "ptt": True, "since_key": 1,
+                "since_unkey": -1}
+        partner = {**link, "node": PARTNER_HUB, "ptt": False}
+
+        async def answer(node_id):
+            return {"node": node_id, "desc": "Hub", "online": True, "rx_keyed": False, "tx_keyed": True,
+                    "vars": {"cpu_temp": "50"}, "conns": [link, partner] if node_id == self.HUB else []}
+
+        self.engine._poll_node = answer
+        app.router.add_get("/ws", websocket)
+        return app
+
+    async def live_map(self, public, token=None):
+        self.engine.settings.public = public
+        socket = await self.client.ws_connect("/ws", headers={"Cookie": f"smelite={token}"} if token else {})
+        await socket.send_json({"action": "netmap", "open": True})
+        await self.engine._poll_group([self.HUB], set())
+        while (message := await socket.receive_json(timeout=5))["type"] != "netmap" or not message["data"]["links"]:
+            pass
+        await socket.close()
+        return message["data"]
+
+    async def test_not_logged_in_gets_the_map_with_limited_and_it_holds_nothing_the_hub_table_hides(self):
+        _, startup = await self.ask("/api/bootstrap", "limited")
+        self.assertEqual(startup["network_map"], "local")
+        limited = await self.live_map("limited")
+        self.assertEqual(limited, await self.live_map("read"))
+        text = json.dumps(limited)
+        for hidden in ("192.0.2.7", "\"ip\"", "VRA", "\"operator\"", "cpu_temp", "elapsed", "since"):
+            self.assertNotIn(hidden, text)
+        self.assertEqual(limited["talkers"], [{"node": self.OUTSIDE, "kind": "link"}])
+
+    async def test_a_public_value_this_view_does_not_know_opens_no_map_without_a_login(self):
+        # limited_view decides who may open the map, and a new public value fails closed.
+        self.engine.settings.public = "members"
+        socket = await self.client.ws_connect("/ws")
+        await socket.send_json({"action": "netmap", "open": True})
+        await self.engine._poll_group([self.HUB], set())
+        await socket.send_json({"action": "ping"})
+        kinds = []
+        while (message := await socket.receive_json(timeout=5))["type"] != "pong":
+            kinds.append(message["type"])
+        await socket.close()
+        self.assertNotIn("netmap", kinds)
+
+    async def test_with_none_only_a_logged_in_user_gets_the_map_setting(self):
+        _, startup = await self.ask("/api/bootstrap", "none")
+        self.assertNotIn("network_map", startup)
+        _, startup = await self.ask("/api/bootstrap", "none", self.log_in("viewer"))
+        self.assertEqual(startup["network_map"], "local")
 
 
 class NoRolesHistoryTests(HistoryApp, AioHTTPTestCase):

@@ -1,0 +1,675 @@
+// Fork feature (network map, arakasi1/sm-elite#99). With [site] network_map set,
+// a popup draws our nodes and their direct links as a bubble map, live. The
+// server builds the map (smelite/netmap.py) and sends it as "netmap" messages
+// while the popup is open: our nodes, the nodes linked to them (app users as
+// small satellite dots), each link's mode, the talkers and the links the audio
+// crosses. The talker's bubble glows in the Transmitting colour and dashes run
+// along the audio's path from its source outward; a monitor link gets an
+// arrowhead at the end that listens. With prefers-reduced-motion the path is
+// highlighted and nothing moves (css/netmap.css).
+//
+// The layout spreads out from one node: the header's button centres the hub
+// with the most links, a tile's or hub card's "Map" centres that node. The
+// centre's links go all the way round it; every other node's fan out beyond
+// it, away from the node before, each branch's slice as wide as the nodes
+// below it need, so a branch stays together. Groups the centre doesn't reach
+// sit beside its own, below it on a phone. Elements are kept per node and per
+// link and moved in place, so a running animation isn't restarted.
+//
+// Loaded before app.js; uses its globals (state, $, networkNode, nodeLabel,
+// nodeName, labelled) and network.js's (outsideName, statsLinks, classTag, tag),
+// and verbs.js's menuItem, only when called. app.js calls wireNetmap, onNetmap
+// and netmapResume; network.js calls netmapMenu once per tile and hub card.
+
+const NETMAP_SVG = "http://www.w3.org/2000/svg";
+// Bubble radii in CSS pixels: the drawing is laid out at the stage's own size, so text never scales down.
+const NETMAP_RADIUS = { hub: 20, ours: 15, outside: 9, app: 5 };
+const NETMAP_HIT = 14; // a 28 px target round the small bubbles (WCAG 2.5.8)
+const NETMAP_MARGIN = { x: 64, y: 46 };
+const NETMAP_MAX_SCALE = 170; // pixels per link at the most, so a small network doesn't sprawl
+const netmapState = {
+  data: null, root: "", selected: "", dialog: null, frame: 0, nodes: new Map(), links: new Map(), audio: new Map(),
+};
+
+function wireNetmap() {
+  const button = $("netmap-btn");
+  if (!button || !state.boot?.network_map) return;
+  button.hidden = false;
+  button.addEventListener("click", () => openNetmap(""));
+}
+
+// A "Map" item in a tile's ⋯ or a hub card's More, which listeners get too: built here when the verbs gave none.
+function netmapMenu(host, id, kind) {
+  if (!state.boot?.network_map) return;
+  const name = nodeLabel(id) || id;
+  let menu = host.querySelector(kind === "tile" ? ".tile-menu" : ".hub-menu");
+  if (!menu) {
+    menu = document.createElement("details");
+    menu.className = `menu ${kind === "tile" ? "tile-menu" : "hub-menu"}`;
+    const summary = document.createElement("summary");
+    summary.textContent = kind === "tile" ? "⋯" : "More";
+    summary.title = `Map of ${name}`;
+    if (kind === "tile") summary.setAttribute("aria-label", `Actions for ${name}`);
+    const panel = document.createElement("div");
+    panel.className = "menu-panel";
+    panel.setAttribute("role", "menu");
+    menu.append(summary, panel);
+    menu.addEventListener("click", (event) => event.stopPropagation());
+    menu.addEventListener("toggle", () => {
+      if (!menu.open) return;
+      for (const other of document.querySelectorAll("details.menu[open]")) {
+        if (other !== menu) other.open = false;
+      }
+      // The panel hangs left from its button; near the left edge (a phone's first column) slide it back on screen.
+      panel.style.right = "";
+      const left = panel.getBoundingClientRect().left;
+      if (left < 8) panel.style.right = `${left - 8}px`;
+    });
+    (kind === "tile" ? host.querySelector("header") : host.querySelector(".hub-actions")).append(menu);
+  }
+  menu.querySelector(".menu-panel").append(menuItem("Map", `Network map centred on ${name}`, menu, () => openNetmap(id)));
+}
+
+// ---- The popup ----
+
+function netmapEl(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function netmapSvg(tag, attrs = {}) {
+  const node = document.createElementNS(NETMAP_SVG, tag);
+  for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
+  return node;
+}
+
+function netmapDialog() {
+  if (netmapState.dialog) return netmapState.dialog;
+  const dialog = netmapEl("dialog", "netmap-dialog");
+  dialog.setAttribute("aria-labelledby", "netmap-title");
+  const head = netmapEl("header", "netmap-head");
+  const title = netmapEl("h2", "", "Network map");
+  title.id = "netmap-title";
+  const air = netmapEl("p", "netmap-air", "Quiet");
+  air.setAttribute("aria-live", "polite");
+  const scope = netmapEl("p", "netmap-scope muted");
+  const whole = netmapEl("button", "ghost netmap-whole", "Whole network");
+  whole.type = "button";
+  whole.addEventListener("click", () => netmapCentre(""));
+  scope.append(netmapEl("span", "netmap-centre"), whole);
+  head.append(title, air, scope);
+  const stage = netmapEl("div", "netmap-stage");
+  const svg = netmapSvg("svg", { class: "netmap-svg", role: "group" });
+  const defs = netmapSvg("defs");
+  for (const [id, className] of [["netmap-arrow", "netmap-arrow"], ["netmap-arrow-hot", "netmap-arrow hot"]]) {
+    const marker = netmapSvg("marker", {
+      id, class: className, viewBox: "0 0 10 10", refX: "9", refY: "5", markerWidth: "9", markerHeight: "9",
+      markerUnits: "userSpaceOnUse", orient: "auto",
+    });
+    marker.append(netmapSvg("path", { d: "M0 0 L10 5 L0 10 z" }));
+    defs.append(marker);
+  }
+  svg.append(defs, netmapSvg("g", { class: "netmap-links" }), netmapSvg("g", { class: "netmap-audio" }),
+    netmapSvg("g", { class: "netmap-nodes" }));
+  const empty = netmapEl("p", "netmap-empty muted", "Waiting for the nodes' first polls…");
+  stage.append(svg, empty);
+  const info = netmapEl("section", "netmap-info");
+  info.setAttribute("aria-label", "Selected node");
+  dialog.append(head, stage, info, netmapKey());
+  document.body.append(dialog);
+  popup(dialog); // Fork feature (popup close): ✕, Escape, a click outside, focus back to the opener
+  dialog.addEventListener("close", () => netmapSend(false));
+  new ResizeObserver(() => netmapDraw()).observe(stage);
+  netmapState.dialog = dialog;
+  return dialog;
+}
+
+// The key below the map, drawn with the map's own marks.
+function netmapKey() {
+  const key = netmapEl("p", "netmap-key muted");
+  const item = (text, draw) => {
+    const swatch = netmapSvg("svg", { class: "netmap-swatch", viewBox: "0 0 28 14", "aria-hidden": "true" });
+    swatch.append(...draw());
+    const span = netmapEl("span", "netmap-key-item");
+    span.append(swatch, text);
+    key.append(span);
+  };
+  item("Talking", () => [netmapSvg("circle", { cx: 14, cy: 7, r: 5, class: "key-talker" })]);
+  item("Audio", () => [netmapSvg("line", { x1: 2, y1: 7, x2: 26, y2: 7, class: "key-audio" })]);
+  item("Listens only", () => [netmapSvg("line", { x1: 2, y1: 7, x2: 24, y2: 7, class: "key-link", "marker-end": "url(#netmap-arrow)" })]);
+  item("Connecting", () => [netmapSvg("line", { x1: 2, y1: 7, x2: 26, y2: 7, class: "key-connecting" })]);
+  item("App user", () => [netmapSvg("circle", { cx: 14, cy: 7, r: 3.5, class: "key-app" })]);
+  return key;
+}
+
+function openNetmap(root) {
+  const dialog = netmapDialog();
+  netmapState.root = root;
+  netmapState.selected = root;
+  if (!dialog.open) {
+    dialog.showModal();
+    dialog.querySelector(".popup-x")?.focus(); // not Whole network, which Enter would press by mistake
+  }
+  netmapSend(true);
+  netmapDraw();
+}
+
+function netmapCentre(id) {
+  netmapState.root = id;
+  netmapState.selected = id;
+  netmapDraw();
+}
+
+function netmapSend(open) {
+  if (state.socket?.readyState === WebSocket.OPEN) state.socket.send(JSON.stringify({ action: "netmap", open }));
+}
+
+// A new socket starts with the map closed: ask again while the popup is open.
+function netmapResume() {
+  if (netmapState.dialog?.open) netmapSend(true);
+}
+
+// The websocket's netmap message.
+function onNetmap(data) {
+  netmapState.data = data;
+  if (!netmapState.dialog?.open || netmapState.frame) return;
+  netmapState.frame = requestAnimationFrame(() => {
+    netmapState.frame = 0;
+    netmapDraw();
+  });
+}
+
+// ---- Layout ----
+
+function netmapKind(node) {
+  if (node.app) return "app";
+  if (!node.ours) return "outside";
+  return networkNode(node.id)?.role === "repeater" ? "ours" : "hub";
+}
+
+// The default centre: the hub (or, with no roles, the node) of ours with the most links.
+function netmapDefaultRoot(data, degree) {
+  const ours = data.nodes.filter((node) => node.ours);
+  const hubs = ours.filter((node) => netmapKind(node) === "hub");
+  const pool = hubs.length ? hubs : ours;
+  let best = pool[0]?.id || data.nodes[0]?.id || "";
+  for (const node of pool) if ((degree.get(node.id) || 0) > (degree.get(best) || 0)) best = node.id;
+  return best;
+}
+
+function netmapLayout(data, width, height) {
+  const byId = new Map(data.nodes.map((node) => [node.id, node]));
+  const near = new Map(data.nodes.map((node) => [node.id, []]));
+  const satellites = new Map();
+  const degree = new Map();
+  for (const link of data.links) {
+    const a = byId.get(link.a);
+    const b = byId.get(link.b);
+    if (!a || !b) continue;
+    degree.set(link.a, (degree.get(link.a) || 0) + 1);
+    degree.set(link.b, (degree.get(link.b) || 0) + 1);
+    if (a.app || b.app) {
+      const [user, owner] = a.app ? [a, b] : [b, a];
+      if (!satellites.has(user.id)) satellites.set(user.id, owner.id);
+      continue;
+    }
+    near.get(link.a).push(link.b);
+    near.get(link.b).push(link.a);
+  }
+  const order = new Map(data.nodes.map((node, index) => [node.id, index]));
+  for (const list of near.values()) list.sort((x, y) => order.get(x) - order.get(y));
+  const root = byId.has(netmapState.root) && !byId.get(netmapState.root).app ? netmapState.root : netmapDefaultRoot(data, degree);
+  // Breadth first from the centre, then from each node it doesn't reach: one tree per group of linked nodes.
+  const parent = new Map();
+  const depth = new Map();
+  const children = new Map(data.nodes.map((node) => [node.id, []]));
+  const walk = (start) => {
+    parent.set(start, null);
+    depth.set(start, 0);
+    const queue = [start];
+    while (queue.length) {
+      const id = queue.shift();
+      for (const next of near.get(id) || []) {
+        if (parent.has(next)) continue;
+        parent.set(next, id);
+        depth.set(next, depth.get(id) + 1);
+        children.get(id).push(next);
+        queue.push(next);
+      }
+    }
+  };
+  const trees = [];
+  for (const id of [root, ...data.nodes.map((node) => node.id)]) {
+    if (!id || byId.get(id)?.app || parent.has(id)) continue;
+    walk(id);
+    trees.push(id);
+  }
+  const weight = new Map();
+  const weigh = (id) => {
+    const total = children.get(id).reduce((sum, child) => sum + weigh(child), 0);
+    weight.set(id, Math.max(1, total));
+    return weight.get(id);
+  };
+  // Each node's children fan out around it, away from its own parent: all the way round a tree's first node,
+  // elsewhere a slice that widens with the nodes below them. Laid out in units, then fitted to the stage.
+  const fan = (unit, id, x, y, from, to) => {
+    const kids = children.get(id);
+    const total = kids.reduce((sum, kid) => sum + weight.get(kid), 0);
+    let start = from;
+    for (const kid of kids) {
+      const share = ((to - from) * weight.get(kid)) / total;
+      const angle = start + share / 2;
+      const reach = 1 / (1 + 0.15 * (depth.get(kid) - 1));
+      const at = { x: x + Math.cos(angle) * reach, y: y + Math.sin(angle) * reach, angle, ring: depth.get(kid) };
+      unit.set(kid, at);
+      const span = Math.min(1.7 * Math.PI, 0.8 * weight.get(kid));
+      fan(unit, kid, at.x, at.y, angle - span / 2, angle + span / 2);
+      start += share;
+    }
+  };
+  // The centre's tree in the middle; the others, which it doesn't reach, beside it in a row below it on a tall
+  // stage, or a column to its right on a wide one.
+  const unit = new Map();
+  const tall = height > width;
+  let main = null;
+  let cursor = 0; // where the next group goes along the current row (tall) or column (wide)
+  let lane = 0; // where the current row or column starts across
+  let reach = 0; // how far the current row or column reaches across
+  let limit = 0; // a row or column wraps past the centre's group, or 2.5 units if that's smaller
+  for (const top of trees) {
+    weigh(top);
+    const tree = new Map([[top, { x: 0, y: 0, angle: 0, ring: 0 }]]);
+    fan(tree, top, 0, 0, -Math.PI / 2, (3 * Math.PI) / 2);
+    const box = netmapBox(tree.values(), 0.45);
+    let dx = 0;
+    let dy = 0;
+    if (!main) {
+      main = box;
+      cursor = tall ? main.left : main.top;
+      lane = reach = tall ? main.bottom : main.right;
+      limit = tall ? Math.max(main.right, main.left + 2.5) : Math.max(main.bottom, main.top + 2.5);
+    } else {
+      const start = tall ? main.left : main.top;
+      const size = tall ? box.right - box.left : box.bottom - box.top;
+      if (cursor > start && cursor + size > limit) {
+        cursor = start;
+        lane = reach;
+      }
+      dx = tall ? cursor - box.left : lane - box.left;
+      dy = tall ? lane - box.top : cursor - box.top;
+      reach = Math.max(reach, lane + (tall ? box.bottom - box.top : box.right - box.left));
+      cursor += size;
+    }
+    for (const [id, at] of tree) unit.set(id, { ...at, x: at.x + dx, y: at.y + dy });
+  }
+  const xs = [...unit.values()].map((at) => at.x);
+  const ys = [...unit.values()].map((at) => at.y);
+  const [left, right, top, bottom] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  // One scale both ways where it fits, stretched a little to use a tall phone or a wide desk; never sprawling.
+  const sx = (width - 2 * NETMAP_MARGIN.x) / Math.max(right - left, 0.01);
+  const sy = (height - 2 * NETMAP_MARGIN.y) / Math.max(bottom - top, 0.01);
+  const scale = Math.min(sx, sy);
+  const fx = Math.min(sx, scale * 1.4, NETMAP_MAX_SCALE);
+  const fy = Math.min(sy, scale * 1.4, NETMAP_MAX_SCALE);
+  const place = new Map();
+  for (const [id, at] of unit) {
+    place.set(id, { ...at, x: width / 2 + (at.x - (left + right) / 2) * fx, y: height / 2 + (at.y - (top + bottom) / 2) * fy });
+  }
+  // A label goes outward from the centre on a node at the end of a branch, else in the widest gap between its links.
+  const around = (id) => (near.get(id) || []).filter((other) => place.has(other))
+    .map((other) => Math.atan2(place.get(other).y - place.get(id).y, place.get(other).x - place.get(id).x));
+  for (const [id, at] of place) {
+    at.labelAt = at.ring && !children.get(id).length ? at.angle : netmapGap(around(id), at.ring ? at.angle : Math.PI / 2);
+  }
+  // App users orbit the node they're on, in the widest gap left between its links and its label.
+  const orbiting = new Map();
+  for (const [user, owner] of satellites) {
+    if (!place.has(owner)) continue;
+    const list = orbiting.get(owner) || [];
+    list.push(user);
+    orbiting.set(owner, list);
+  }
+  for (const [owner, users] of orbiting) {
+    const at = place.get(owner);
+    const out = netmapGap([...around(owner), at.labelAt - 0.5, at.labelAt, at.labelAt + 0.5], at.labelAt + Math.PI);
+    const reach = netmapRadius(byId.get(owner)) + 13;
+    users.forEach((user, index) => {
+      const angle = out + (index - (users.length - 1) / 2) * 0.55;
+      place.set(user, { x: at.x + Math.cos(angle) * reach, y: at.y + Math.sin(angle) * reach, angle, labelAt: angle, ring: at.ring });
+    });
+  }
+  return { root, place, byId };
+}
+
+// The middle of the widest gap between some directions (radians), or ``fallback`` with none.
+function netmapGap(angles, fallback) {
+  if (!angles.length) return fallback;
+  const turn = 2 * Math.PI;
+  const sorted = angles.map((angle) => ((angle % turn) + turn) % turn).sort((a, b) => a - b);
+  let best = { size: -1, at: fallback };
+  sorted.forEach((angle, index) => {
+    const next = index + 1 < sorted.length ? sorted[index + 1] : sorted[0] + turn;
+    if (next - angle > best.size) best = { size: next - angle, at: (angle + next) / 2 };
+  });
+  return best.at;
+}
+
+// The units a tree takes, with room round it for labels.
+function netmapBox(points, pad) {
+  const list = [...points];
+  const xs = list.map((at) => at.x);
+  const ys = list.map((at) => at.y);
+  return {
+    left: Math.min(...xs) - pad, right: Math.max(...xs) + pad, top: Math.min(...ys) - pad, bottom: Math.max(...ys) + pad,
+  };
+}
+
+function netmapRadius(node) {
+  return NETMAP_RADIUS[netmapKind(node)];
+}
+
+// ---- Drawing ----
+
+function netmapDraw() {
+  const dialog = netmapState.dialog;
+  if (!dialog?.open) return;
+  const data = netmapState.data;
+  const stage = dialog.querySelector(".netmap-stage");
+  const svg = stage.querySelector("svg");
+  const width = stage.clientWidth;
+  const height = stage.clientHeight;
+  stage.querySelector(".netmap-empty").hidden = Boolean(data?.nodes?.length);
+  if (!data || !width || !height) return;
+  svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+  svg.setAttribute("width", width);
+  svg.setAttribute("height", height);
+  const { root, place, byId } = netmapLayout(data, width, height);
+  if (!byId.has(netmapState.selected)) netmapState.selected = root;
+  const talkers = new Map((data.talkers || []).map((item) => [item.node, item.kind]));
+  const carrying = new Set((data.audio || []).flat());
+  svg.setAttribute("aria-label", `Network map: ${data.nodes.length} nodes, ${data.links.length} links`);
+  netmapDrawLinks(svg, data, place, byId);
+  netmapDrawAudio(svg, data, place, byId);
+  netmapDrawNodes(svg, data, place, root, talkers, carrying);
+  netmapHead(dialog, data, root, talkers);
+  netmapInfo(dialog, data, root, talkers);
+}
+
+// Where a line between two bubbles starts and ends: at their edges, so an arrowhead lands on the rim.
+function netmapEnds(place, byId, from, to) {
+  const a = place.get(from);
+  const b = place.get(to);
+  if (!a || !b) return null;
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const length = Math.hypot(dx, dy) || 1;
+  const ra = netmapRadius(byId.get(from)) + 1;
+  const rb = netmapRadius(byId.get(to)) + 2;
+  if (length <= ra + rb) return null;
+  return { x1: a.x + (dx * ra) / length, y1: a.y + (dy * ra) / length, x2: b.x - (dx * rb) / length, y2: b.y - (dy * rb) / length };
+}
+
+function netmapLine(group, store, key, attrs) {
+  let line = store.get(key);
+  if (!line) {
+    line = netmapSvg("line");
+    store.set(key, line);
+    group.append(line);
+  }
+  for (const [name, value] of Object.entries(attrs)) {
+    if (value === null) line.removeAttribute(name);
+    else line.setAttribute(name, typeof value === "number" ? value.toFixed(1) : value);
+  }
+  return line;
+}
+
+function netmapPrune(store, keep) {
+  for (const [key, element] of store) {
+    if (!keep.has(key)) {
+      element.remove();
+      store.delete(key);
+    }
+  }
+}
+
+function netmapDrawLinks(svg, data, place, byId) {
+  const group = svg.querySelector(".netmap-links");
+  const keep = new Set();
+  for (const link of data.links) {
+    // A monitor link is drawn toward the end that listens, for its arrowhead.
+    const listener = link.mode === "monitor" ? link.listener : "";
+    const [from, to] = listener === link.a ? [link.b, link.a] : [link.a, link.b];
+    const ends = netmapEnds(place, byId, from, to);
+    if (!ends) continue;
+    const key = `${link.a}|${link.b}`;
+    keep.add(key);
+    netmapLine(group, netmapState.links, key, {
+      ...ends,
+      class: `netmap-link mode-${link.mode}`,
+      "marker-end": listener ? "url(#netmap-arrow)" : null,
+    });
+  }
+  netmapPrune(netmapState.links, keep);
+}
+
+function netmapDrawAudio(svg, data, place, byId) {
+  const group = svg.querySelector(".netmap-audio");
+  const keep = new Set();
+  const listens = new Set(data.links.filter((link) => link.mode === "monitor" && link.listener)
+    .map((link) => (link.listener === link.a ? `${link.b}>${link.a}` : `${link.a}>${link.b}`)));
+  for (const [from, to] of data.audio || []) {
+    const ends = netmapEnds(place, byId, from, to);
+    if (!ends) continue;
+    const key = `${from}>${to}`;
+    keep.add(key);
+    netmapLine(group, netmapState.audio, key, {
+      ...ends, class: "netmap-flow", "marker-end": listens.has(key) ? "url(#netmap-arrow-hot)" : null,
+    });
+  }
+  netmapPrune(netmapState.audio, keep);
+}
+
+function netmapNodeEl(group, id) {
+  let node = netmapState.nodes.get(id);
+  if (node) return node;
+  node = netmapSvg("g", { tabindex: "0", role: "button" });
+  node.dataset.id = id;
+  node.append(
+    netmapSvg("circle", { class: "halo" }),
+    netmapSvg("circle", { class: "ring" }),
+    netmapSvg("circle", { class: "bubble" }),
+    netmapSvg("circle", { class: "hit" }),
+    netmapSvg("text", { class: "name" }),
+    netmapSvg("text", { class: "sub" }),
+    netmapSvg("title"),
+  );
+  node.addEventListener("click", () => netmapSelect(id));
+  node.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    event.preventDefault();
+    netmapSelect(id);
+  });
+  netmapState.nodes.set(id, node);
+  group.append(node);
+  return node;
+}
+
+function netmapSelect(id) {
+  netmapState.selected = id;
+  netmapDraw();
+}
+
+// A bubble's two lines: ours by label then number, an outside node by number then callsign, an app user by callsign.
+function netmapNames(node) {
+  if (node.app) return [node.id, ""];
+  if (node.ours) {
+    const label = nodeLabel(node.id);
+    return label ? [label, node.id] : [node.id, netmapShort(node.desc || "")];
+  }
+  const [, extra] = outsideName(node.id, node.desc);
+  return [node.id, extra || ""];
+}
+
+function netmapShort(text) {
+  return text.length > 18 ? `${text.slice(0, 17)}…` : text;
+}
+
+function netmapDrawNodes(svg, data, place, root, talkers, carrying) {
+  const group = svg.querySelector(".netmap-nodes");
+  const keep = new Set();
+  const labels = [];
+  for (const node of data.nodes) {
+    const at = place.get(node.id);
+    if (!at) continue;
+    keep.add(node.id);
+    const kind = netmapKind(node);
+    const radius = NETMAP_RADIUS[kind];
+    const element = netmapNodeEl(group, node.id);
+    const talking = talkers.has(node.id);
+    const classes = ["netmap-node", `kind-${kind}`];
+    if (node.ours && !node.online) classes.push("offline");
+    if (talking) classes.push("talker");
+    else if (carrying.has(node.id)) classes.push("carrying");
+    if (node.id === root) classes.push("root");
+    if (node.id === netmapState.selected) classes.push("selected");
+    element.setAttribute("class", classes.join(" "));
+    element.setAttribute("transform", `translate(${at.x.toFixed(1)} ${at.y.toFixed(1)})`);
+    const [halo, ring, bubble, hit, name, sub, title] = element.children;
+    halo.setAttribute("r", radius + 5);
+    ring.setAttribute("r", radius + 4);
+    bubble.setAttribute("r", radius);
+    hit.setAttribute("r", Math.max(radius, NETMAP_HIT));
+    const [first, second] = netmapNames(node);
+    name.textContent = first;
+    sub.textContent = node.ours && !node.online ? "offline" : second;
+    labels.push({ at, radius, gap: radius + (kind === "app" ? 3 : 7), name, sub });
+    const doing = talking ? (talkers.get(node.id) === "rf" ? "talking on its own receiver" : "talking")
+      : node.ours && !node.online ? "offline" : carrying.has(node.id) ? "carrying the audio" : "";
+    const label = [first, second, netmapRole(node), doing].filter(Boolean).join(", ");
+    element.setAttribute("aria-label", label);
+    title.textContent = label;
+  }
+  netmapPrune(netmapState.nodes, keep);
+  netmapPlaceLabels(labels, Number(svg.getAttribute("width")), Number(svg.getAttribute("height")));
+}
+
+// Each label goes beside, above or below its bubble: toward labelAt first, then wherever it clears the bubbles,
+// the labels placed before it (ours come first) and the stage's edges.
+function netmapPlaceLabels(labels, width, height) {
+  const taken = labels.map(({ at, radius }) => netmapRect(at.x - radius, at.y - radius, at.x + radius, at.y + radius));
+  for (const { at, gap, name, sub } of labels) {
+    const two = Boolean(sub.textContent);
+    const wide = Math.max(name.getComputedTextLength(), two ? sub.getComputedTextLength() : 0);
+    const tall = two ? 26 : 13;
+    const spots = {
+      below: { x: 0, y: gap + 11, anchor: "middle", box: [-wide / 2, gap, wide / 2, gap + tall + 2] },
+      above: { x: 0, y: -gap - (two ? 15 : 4), anchor: "middle", box: [-wide / 2, -gap - tall - 2, wide / 2, -gap] },
+      right: { x: gap, y: two ? -2 : 4, anchor: "start", box: [gap, -12, gap + wide, two ? 15 : 6] },
+      left: { x: -gap, y: two ? -2 : 4, anchor: "end", box: [-gap - wide, -12, -gap, two ? 15 : 6] },
+    };
+    const side = Math.cos(at.labelAt);
+    const down = Math.sin(at.labelAt) >= 0;
+    const vertical = down ? ["below", "above"] : ["above", "below"];
+    const sides = side >= 0 ? ["right", "left"] : ["left", "right"];
+    const order = Math.abs(side) > 0.55 ? [sides[0], ...vertical, sides[1]] : [vertical[0], ...sides, vertical[1]];
+    const boxes = order.map((key) => {
+      const [x1, y1, x2, y2] = spots[key].box;
+      return { key, rect: netmapRect(at.x + x1, at.y + y1, at.x + x2, at.y + y2) };
+    });
+    const inside = boxes.filter(({ rect }) => rect.x1 >= 0 && rect.y1 >= 0 && rect.x2 <= width && rect.y2 <= height);
+    const pick = inside.find(({ rect }) => !taken.some((other) => netmapOverlap(rect, other))) || inside[0] || boxes[0];
+    taken.push(pick.rect);
+    const spot = spots[pick.key];
+    for (const [line, dy] of [[name, 0], [sub, 13]]) {
+      line.setAttribute("x", spot.x);
+      line.setAttribute("y", spot.y + dy);
+      line.setAttribute("text-anchor", spot.anchor);
+    }
+  }
+}
+
+function netmapRect(x1, y1, x2, y2) {
+  return { x1, y1, x2, y2 };
+}
+
+function netmapOverlap(a, b) {
+  return a.x1 < b.x2 && b.x1 < a.x2 && a.y1 < b.y2 && b.y1 < a.y2;
+}
+
+function netmapRole(node) {
+  if (node.app) return "app user";
+  if (!node.ours) return "outside node";
+  const role = networkNode(node.id)?.role;
+  return role === "hub" ? "hub" : role === "repeater" ? "repeater" : "our node";
+}
+
+// The talker line and what the map is centred on.
+function netmapHead(dialog, data, root, talkers) {
+  const air = dialog.querySelector(".netmap-air");
+  const names = [...talkers].map(([id, kind]) => {
+    const node = data.nodes.find((item) => item.id === id) || { id };
+    const name = node.ours ? nodeLabel(id) || id : node.app ? id : outsideName(id, node.desc).join(" ");
+    return kind === "rf" ? `${name} RF in` : name;
+  });
+  const text = names.length ? `On the air: ${names.join(", ")}` : "Quiet";
+  if (air.textContent !== text) air.textContent = text;
+  air.classList.toggle("live", names.length > 0);
+  const centred = Boolean(netmapState.root) && netmapState.root === root;
+  dialog.querySelector(".netmap-centre").textContent = centred
+    ? `Centred on ${nodeName(root)}` : `${data.nodes.length} nodes, ${data.links.length} links`;
+  dialog.querySelector(".netmap-whole").hidden = !centred;
+}
+
+// What's known about the selected bubble, with its stats links and a button to centre it.
+function netmapInfo(dialog, data, root, talkers) {
+  const box = dialog.querySelector(".netmap-info");
+  const id = netmapState.selected;
+  const node = data.nodes.find((item) => item.id === id);
+  if (!node) {
+    box.replaceChildren();
+    return;
+  }
+  const head = netmapEl("p", "netmap-info-name");
+  if (node.ours && nodeLabel(id)) head.append(...labelled(id, id));
+  else {
+    const [first, second] = netmapNames(node);
+    head.append(netmapEl("strong", "", first));
+    // Ours with no label shows its description in full on the next line instead.
+    if (second && !node.ours) head.append(" ", netmapEl("span", "sub", second));
+  }
+  head.append(" ", tag(netmapRole(node), "netmap-role"));
+  const links = data.links.filter((link) => link.a === id || link.b === id);
+  // An outside node's class is on its link to ours, as the hub table shows it.
+  const badge = !node.ours ? classTag(links.find((link) => link.class)?.class) : null;
+  if (badge) head.append(" ", badge);
+  const facts = [];
+  if (talkers.has(id)) facts.push(talkers.get(id) === "rf" ? "Talking on its own receiver" : "Talking");
+  else if (node.ours && !node.online) facts.push("Offline");
+  const frequency = node.ours ? networkNode(id)?.frequency : "";
+  if (frequency) facts.push(frequency);
+  const tone = netmapTone(node);
+  if (tone) facts.push(toneText(tone)); // js/network.js: "PL 100.0" or "DCS 023"
+  const detail = netmapEl("p", "netmap-info-detail muted");
+  const desc = node.ours && nodeLabel(id) ? node.desc : node.app ? "" : node.desc;
+  detail.textContent = [...facts, desc].filter(Boolean).join(" · ");
+  const linkedTo = netmapEl("p", "netmap-info-links muted");
+  const others = links.map((link) => (link.a === id ? link.b : link.a));
+  linkedTo.textContent = others.length
+    ? `Linked to ${others.map((other) => nodeLabel(other) || other).join(", ")}`
+    : "No links";
+  linkedTo.append(...statsLinks(id));
+  box.replaceChildren(head, detail, linkedTo);
+  if (id !== root && !node.app) {
+    const centre = netmapEl("button", "ghost netmap-centre-btn", "Centre here");
+    centre.type = "button";
+    centre.addEventListener("click", () => netmapCentre(id));
+    box.append(centre);
+  }
+}
+
+// A node's tone: its own tone setting (arakasi1/sm-elite#95), or a tone on the map's node (#98), when there is one.
+function netmapTone(node) {
+  return (node.ours && networkNode(node.id)?.tone) || node.tone || "";
+}

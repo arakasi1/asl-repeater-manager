@@ -21,6 +21,7 @@ import aiohttp
 
 from . import access, demo
 from . import repeater_health  # Fork feature (repeater health)
+from . import netmap  # Fork feature (network map)
 from .airtime import AirTimeReader  # Fork feature (air time)
 from .actions import DONE, FAILED, REFUSED, ActionLog
 from .commands import action_command, check_command, refuses_advanced
@@ -92,6 +93,9 @@ class Hub:
         # Fork feature (callsign names): names known so far, sent only to sockets that may see them.
         self.names: dict[str, dict] = {}
         self.name_viewers: set[Any] = set()
+        # Fork feature (network map): sockets with the map open, and the map they were last sent.
+        self.map_viewers: set[Any] = set()
+        self.netmap: dict | None = None
 
     def add(self, ws: Any, transport: Any = None) -> None:
         self.clients[ws] = set()
@@ -119,6 +123,7 @@ class Hub:
         self.without_activities.discard(ws)
         self.host_viewers.discard(ws)  # Fork feature (repeater health)
         self.name_viewers.discard(ws)  # Fork feature (callsign names)
+        self.map_viewers.discard(ws)  # Fork feature (network map)
 
     def subscribe(self, ws: Any, nodes: set[str]) -> None:
         if ws in self.clients:
@@ -219,6 +224,27 @@ class Hub:
         for key in list(self.names)[: max(0, len(self.names) - callsigns.MAX_NAMES)]:
             del self.names[key]
         await self.publish({"type": "names", "data": names}, skip=set(self.clients) - self.name_viewers)
+
+    async def open_map(self, ws: Any, current: dict) -> None:
+        """Fork feature (network map): send this socket the map, ``current`` at once and then each change."""
+        if ws not in self.clients:
+            return
+        self.map_viewers.add(ws)
+        if current != self.netmap:
+            await self.publish_netmap(current)  # every page with it open, this one among them
+        elif not await self._send(ws, {"type": "netmap", "data": current}):
+            self.remove(ws)
+
+    def close_map(self, ws: Any) -> None:
+        """Fork feature (network map): stop sending this socket the map."""
+        self.map_viewers.discard(ws)
+
+    async def publish_netmap(self, payload: dict) -> None:
+        """Fork feature (network map): the map to the sockets that have it open, on change only."""
+        if payload == self.netmap:
+            return
+        self.netmap = payload
+        await self.publish({"type": "netmap", "data": payload}, skip=set(self.clients) - self.map_viewers)
 
     async def publish_today(self, payload: dict) -> None:
         """Fork feature (daily totals): today's counters for every node, on change only."""
@@ -566,7 +592,8 @@ class Engine:
     def _polled(self, watched: set[str]) -> set[str]:
         polled = set(watched)
         # Fork feature (connection history): sessions are recorded with no page open, like Last heard.
-        if self._recording() or self.sessions is not None:
+        # Fork feature (network map): and while a page has the map open, so it shows every node of ours.
+        if self._recording() or self.sessions is not None or self.hub.map_viewers:
             polled |= set(self.settings.monitored_ids())
         elif watched:
             # Hub membership needs every hub and repeater, whichever of them the page shows.
@@ -616,6 +643,7 @@ class Engine:
             await self.hub.publish_node(snapshot)
             if self.callsigns is not None:  # Fork feature (callsign names): who is on the page
                 await self.callsigns.observe(str(conn.get("node", "")) for conn in snapshot.get("conns") or [])
+            await netmap.publish(self)  # Fork feature (network map)
             # Fork feature (repeater health): the dot, from the vars the socket never carries.
             await self._publish_health(snapshot)
             # Fork feature (node roles): hub membership.

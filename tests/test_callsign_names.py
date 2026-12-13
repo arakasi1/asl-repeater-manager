@@ -36,6 +36,11 @@ BOOTSTRAP_KEYS = {
 }
 
 
+def bootstrap_keys(settings):
+    """The startup data's keys: BOOTSTRAP_KEYS, and network_map where the network map is on (the hub demo's is)."""
+    return BOOTSTRAP_KEYS | ({"network_map"} if settings.network_map != "no" else set())
+
+
 def callook(name, line2, kind="PERSON"):
     """A callook.info answer for a licence, in the shape it serves (with the street address it also sends)."""
     return {"status": "VALID", "type": kind, "current": {"callsign": "X", "operClass": "GENERAL"},
@@ -244,7 +249,7 @@ class NamesTests(NamesApp, AioHTTPTestCase):
         self.history.add(Keyup(node=HUB, source=APP, desc="", started=time.time() - 10, ended=time.time() - 6))
         texts = [json.dumps(self.engine.hub.snapshots)]
         response = await self.client.get("/api/bootstrap")
-        self.assertEqual(set(await response.json()), BOOTSTRAP_KEYS)
+        self.assertEqual(set(await response.json()), bootstrap_keys(self.engine.settings))
         for path in ("/api/bootstrap", f"/api/heard?nodes={HUB}"):
             response = await self.client.get(path)
             texts.append(await response.text())
@@ -427,7 +432,7 @@ class OffTests(NamesApp, AioHTTPTestCase):
         self.assertEqual(self.callook.asked, [])
         self.assertFalse((self.data / callsigns.CACHE_FILE).exists())
         response = await self.client.get("/api/bootstrap")
-        self.assertEqual(set(await response.json()), BOOTSTRAP_KEYS)
+        self.assertEqual(set(await response.json()), bootstrap_keys(self.engine.settings))
         await socket.close()
 
 

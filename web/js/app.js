@@ -1687,6 +1687,7 @@ function connectSocket() {
     state.socketRetry = 0;
     resetRepeaterHealth(); // Fork feature (repeater health): the replay brings back the dots still set
     subscribe();
+    netmapResume(); // Fork feature (network map): a new socket starts with the map closed
     // Key-ups may have ended while the socket was down; replay only carries live ones.
     if (state.socketOpened) loadHeard();
     state.socketOpened = true;
@@ -1718,6 +1719,8 @@ function connectSocket() {
       onRepeaterHealth(message.node, message.data);
     } else if (message.type === "names") { // Fork feature (callsign names): js/callsigns.js
       onNames(message.data);
+    } else if (message.type === "netmap") { // Fork feature (network map): js/netmap.js
+      onNetmap(message.data);
     }
   });
   socket.addEventListener("close", async () => {
@@ -3475,6 +3478,7 @@ async function boot() {
   wireSessions(); // Fork feature (connection history)
   wireStatsPage(); // Fork feature (stats page)
   wireDrawer(); // Fork feature (Find & favorites drawer): js/drawer.js
+  wireNetmap(); // Fork feature (network map): js/netmap.js
   if (drawerLayout()) watchHeardFit(); // Fork feature (heard fit)
   if (state.boot.needs_setup) $("setup-dialog").showModal();
   // A logged-out page on a login-only site would only be refused; login reloads the page.

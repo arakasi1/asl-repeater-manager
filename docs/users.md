@@ -34,6 +34,7 @@ An unknown value falls back to `read`.
 | [Site tag](fork-features.md#site-tag) on your own nodes | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | [Repeater frequencies and tones](fork-features.md#repeater-frequency-and-tone) | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | [Callsign names](configuration.md#callsign-names) (when turned on) | ✗ | ✓ | ✗ | ✓ | ✓ | ✓ |
+| [Network map](fork-features.md#network-map), when it's on | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Root-helper flag, setup state and setup-code path | ✓ (for the first-run setup) | ✓ | ✗ | ✓ | ✓ | ✓ |
 | Command templates (`commands.ini`) | ✗ | ✗ | ✗ | ✗ | ✓ | ✓ |
 | Control bar, manager verbs, Find a node, Favorites panel, Schedule, Announce | ✗ | ✗ | ✗ | ✗ | ✓ | ✓ |

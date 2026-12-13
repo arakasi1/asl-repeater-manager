@@ -1,0 +1,127 @@
+/* Fork feature (network map, arakasi1/sm-elite#99): the bubble map popup (js/netmap.js).
+   Amber (--keyed, Transmitting in the key) is the one loud colour: the talker and the audio's path. Links are quiet
+   lines, our bubbles carry a lighter fill than outside nodes, and app users are small dots. */
+dialog.netmap-dialog {
+  width: min(64rem, 96vw);
+  height: min(48rem, 92dvh);
+  padding: 1rem 1rem 0.8rem;
+}
+dialog.netmap-dialog[open] { display: flex; flex-direction: column; gap: 0.5rem; }
+/* The shared ✕ (css/popups.css) floats in a block dialog; in this column it is pinned to the corner instead. */
+.netmap-dialog > .popup-x { flex: none; align-self: flex-end; margin: -0.4rem -0.4rem -2.1rem 0; }
+.netmap-head { padding-right: 2.6rem; }
+.netmap-head h2 { margin: 0; font-size: 1.15rem; }
+.netmap-air { margin: 0.25rem 0 0; font-weight: 600; color: var(--muted); }
+.netmap-air.live { color: var(--keyed); }
+.netmap-scope { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.6rem; margin: 0.15rem 0 0; font-size: 0.85rem; }
+.netmap-whole { padding: 0.2rem 0.6rem; font-size: 0.8rem; }
+
+.netmap-stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 15rem;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+}
+.netmap-svg { position: absolute; inset: 0; display: block; }
+.netmap-empty { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; }
+
+/* Links: quiet lines; connecting ones dotted; a monitor link's arrowhead marks the end that listens. */
+.netmap-link { stroke: color-mix(in srgb, var(--muted) 60%, transparent); stroke-width: 1.5; }
+.netmap-link.mode-connecting { stroke: var(--idle); stroke-dasharray: 2 4; }
+.netmap-arrow path { fill: color-mix(in srgb, var(--muted) 80%, transparent); }
+.netmap-arrow.hot path { fill: var(--keyed); }
+
+/* The audio's path: dashes running from the source outward. */
+.netmap-flow {
+  stroke: var(--keyed);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-dasharray: 7 7;
+  animation: netmap-flow 0.7s linear infinite;
+}
+@keyframes netmap-flow { to { stroke-dashoffset: -14; } }
+
+/* Bubbles */
+.netmap-node { cursor: pointer; outline: none; }
+.netmap-node .bubble { fill: var(--bg-raise); stroke: var(--muted); stroke-width: 1.25; }
+.netmap-node.kind-hub .bubble { fill: color-mix(in srgb, var(--text) 14%, var(--bg-raise)); stroke: var(--text); stroke-width: 2; }
+.netmap-node.kind-ours .bubble { fill: color-mix(in srgb, var(--text) 9%, var(--bg-raise)); stroke: var(--text); stroke-width: 1.5; }
+.netmap-node.kind-app .bubble { fill: var(--muted); stroke: none; }
+.netmap-node .hit { fill: transparent; }
+.netmap-node .halo, .netmap-node .ring { fill: none; stroke: none; }
+.netmap-node.offline .bubble { fill: var(--bg); stroke: var(--idle); stroke-dasharray: 3 3; }
+.netmap-node.carrying .bubble { stroke: var(--keyed); stroke-width: 2.5; }
+.netmap-node.talker .bubble { fill: color-mix(in srgb, var(--keyed) 32%, var(--bg-raise)); stroke: var(--keyed); stroke-width: 2.5; }
+.netmap-node.kind-app.talker .bubble { fill: var(--keyed); }
+.netmap-node.talker .halo {
+  stroke: var(--keyed);
+  stroke-width: 2;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: netmap-glow 1.4s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+@keyframes netmap-glow {
+  from { opacity: 0.9; transform: scale(0.8); }
+  to { opacity: 0; transform: scale(1.7); }
+}
+.netmap-node.selected .ring, .netmap-node:focus-visible .ring { stroke: var(--accent); stroke-width: 2; }
+.netmap-node:focus-visible .ring { stroke-dasharray: 4 3; }
+
+/* Labels: text colours on the stage, with a halo of the stage's colour so a line under them never cuts a letter. */
+.netmap-node text {
+  paint-order: stroke;
+  stroke: var(--bg);
+  stroke-width: 3.5px;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.netmap-node .name { fill: var(--text); font-size: 12px; font-weight: 600; }
+.netmap-node:is(.kind-outside, .kind-app) .name { font-family: var(--mono); font-weight: 500; font-size: 11px; }
+.netmap-node.kind-app .name { fill: var(--muted); font-size: 10.5px; }
+.netmap-node .sub { fill: var(--muted); font-size: 10.5px; font-family: var(--mono); }
+.netmap-node.talker .name { fill: var(--keyed); }
+
+/* The selected bubble, under the map; a fixed height so the map doesn't jump as the selection changes. */
+.netmap-info { min-height: 4.4rem; font-size: 0.9rem; }
+.netmap-info p { margin: 0.1rem 0; }
+.netmap-info .sub { color: var(--muted); font-family: var(--mono); }
+.netmap-role { font-size: 0.75rem; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 0.3rem; }
+.netmap-centre-btn { margin-top: 0.3rem; padding: 0.25rem 0.7rem; font-size: 0.85rem; }
+
+.netmap-key { display: flex; flex-wrap: wrap; gap: 0.2rem 0.9rem; margin: 0; font-size: 0.78rem; }
+.netmap-key-item { display: inline-flex; align-items: center; gap: 0.3rem; }
+.netmap-swatch { width: 28px; height: 14px; overflow: visible; }
+.netmap-swatch .key-talker { fill: color-mix(in srgb, var(--keyed) 32%, var(--bg-raise)); stroke: var(--keyed); stroke-width: 2; }
+.netmap-swatch .key-audio { stroke: var(--keyed); stroke-width: 3; stroke-dasharray: 5 4; }
+.netmap-swatch .key-link { stroke: color-mix(in srgb, var(--muted) 60%, transparent); stroke-width: 1.5; }
+.netmap-swatch .key-connecting { stroke: var(--idle); stroke-width: 1.5; stroke-dasharray: 2 4; }
+.netmap-swatch .key-app { fill: var(--muted); }
+
+/* A phone: the map is a sheet from the bottom edge, nearly the whole screen. */
+@media (max-width: 640px) {
+  dialog.netmap-dialog {
+    position: fixed;
+    inset: auto 0 0;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    height: 94dvh;
+    max-height: 94dvh;
+    margin: 0;
+    padding: 0.9rem 0.7rem calc(0.6rem + env(safe-area-inset-bottom));
+    border-width: 1px 0 0;
+    border-radius: 14px 14px 0 0;
+  }
+  .netmap-whole, .netmap-centre-btn { min-height: 44px; }
+  .netmap-dialog > .popup-x { margin-bottom: -2.9rem; }
+  .netmap-head { padding-right: 3.2rem; }
+}
+
+/* Reduced motion: the path is a solid amber line and the talker a steady ring; nothing moves. */
+@media (prefers-reduced-motion: reduce) {
+  .netmap-flow { animation: none; stroke-dasharray: none; stroke-width: 3.5; }
+  .netmap-node.talker .halo { animation: none; opacity: 0.55; transform: scale(1.15); }
+}

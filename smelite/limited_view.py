@@ -42,6 +42,13 @@ callook.info) are about people, not the network's activity, so ``limited`` never
 sends them: they ride only the socket's ``names`` messages, which go only where
 ``may_see_names`` allows (arakasi1/sm-elite#97).
 
+The network map (``network_map`` in the startup data, ``netmap`` messages on
+the socket) is built from the same snapshots as the hub table and carries only
+what it shows: links, their classes, modes and states, and who is keyed, with
+no addresses, host vars or operator tags. So ``limited`` sends it to everyone
+who may watch the network; with ``none``, someone who isn't logged in gets
+neither (arakasi1/sm-elite#99).
+
 Upstream's handlers ask the questions here through small edits marked
 ``Fork feature (public limited)``. Everything is trimmed on the server: what
 the page doesn't show is still published if it is sent. The live connection's
@@ -59,6 +66,7 @@ from typing import Any
 from aiohttp import web
 
 from .limit_key import limit_key
+from .netmap import is_on as map_is_on
 
 # Bootstrap keys about how the site is set up, not about the network.
 SITE_KEYS = ("admin_tools", "needs_setup", "setup_code_file")
@@ -106,6 +114,26 @@ def may_see_activity(request: web.Request) -> bool:
     one fails closed until it is added here.
     """
     return request["user"] is not None or request.app["engine"].settings.public in ("read", "limited")
+
+
+def network_map(request: web.Request) -> str | None:
+    """The network map's setting for this request's startup data, or None to leave the key out.
+
+    None when the map is off, and for someone who isn't logged in wherever the
+    startup data carries no activity (``may_see_activity``: public = none).
+    """
+    settings = request.app["engine"].settings
+    if not map_is_on(settings) or not may_see_activity(request):
+        return None
+    return settings.network_map
+
+
+def may_see_map(request: web.Request) -> bool:
+    """Whether this socket may open the network map: whoever gets its setting in the startup data.
+
+    So someone who isn't logged in may with read or limited, and a new public value fails closed.
+    """
+    return network_map(request) is not None
 
 
 def trim_bootstrap(request: web.Request, reply: dict[str, Any]) -> dict[str, Any]:

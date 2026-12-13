@@ -1,0 +1,304 @@
+"""The network map (fork feature, arakasi1/sm-elite#99), through the HTTP app.
+
+``[site] network_map`` (``no``, ``local`` or ``asl``; default ``no``) turns on
+a bubble map of our nodes and their links. Its near layer is built on the
+server from the snapshots the engine already polls and sent as ``netmap``
+messages to pages that open it. What someone who isn't logged in gets under
+``public = limited`` is in test_public_limited.py.
+"""
+
+import tempfile
+import unittest
+from pathlib import Path
+
+from aiohttp import web
+from aiohttp.test_utils import AioHTTPTestCase
+
+from smelite.astdb import NodeDirectory
+from smelite.auth import AuthStore
+from smelite.config import NodeConfig, load_settings
+from smelite.monitor import Engine
+from smelite.server import bootstrap, forwarded, guard, headers, websocket
+
+REPO = Path(__file__).resolve().parents[1]
+HUB_DEMO = REPO / "config" / "hub-demo" / "smelite.ini"
+STOCK = REPO / "config" / "smelite.ini"
+
+
+class NetworkMapSettingTests(unittest.TestCase):
+    def load(self, site):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "smelite.ini"
+            path.write_text(f"[site]\n{site}", encoding="utf-8")
+            return load_settings(path).network_map
+
+    def test_off_unless_set_and_unknown_values_fall_back_to_off(self):
+        self.assertEqual(self.load("title = Demo\n"), "no")
+        self.assertEqual(self.load("network_map = Local\n"), "local")
+        self.assertEqual(self.load("network_map = asl\n"), "asl")
+        self.assertEqual(self.load("network_map = no\n"), "no")
+        with self.assertLogs("smelite", "WARNING"):
+            self.assertEqual(self.load("network_map = everything\n"), "no")
+
+
+
+class MapApp(AioHTTPTestCase):
+    """The hub demo's nodes on a real (not demo) engine with the map set to MODE, fed fake polls."""
+
+    MODE = "local"
+    CONFIG = HUB_DEMO
+
+    def settings(self):
+        settings = load_settings(self.CONFIG)
+        settings.network_map = self.MODE
+        return settings
+
+    async def get_application(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        data = Path(self.tmp.name)
+        settings = self.settings()
+        settings.demo = False
+        settings.data_dir = data
+        settings.history_enabled = False
+        settings.sessions_enabled = False
+        self.auth = AuthStore(data / "smelite.db")
+        self.engine = Engine(settings, auth=self.auth, directory=NodeDirectory(data / "astdb.txt", data / "private.txt", "", 15))
+        self.polls = {}
+
+        async def poll_node(node):
+            return self.polls.get(node) or snap(node)
+
+        self.engine._poll_node = poll_node
+        app = web.Application(middlewares=[forwarded, headers, guard])
+        app["engine"] = self.engine
+        app.router.add_get("/api/bootstrap", bootstrap)
+        app.router.add_get("/ws", websocket)
+        return app
+
+    async def asyncTearDown(self):
+        await super().asyncTearDown()
+        self.auth.close()
+        self.tmp.cleanup()
+
+    async def get(self, path):
+        response = await self.client.get(path)
+        return await response.json()
+
+    async def poll(self, *snapshots):
+        """The engine polls these snapshots, in order, as it would on a live site."""
+        for snapshot in snapshots:
+            self.polls[snapshot["node"]] = snapshot
+            await self.engine._poll_group([snapshot["node"]], self.engine.hub.wanted())
+
+    async def open_map(self, socket, open_=True):
+        """Open (or close) the map, once the server has acted on it: the maps it sent on opening."""
+        await socket.send_json({"action": "netmap", "open": open_})
+        return await self.maps(socket)
+
+    async def messages(self, socket):
+        """Every message the socket has been sent so far, read up to a ping's pong."""
+        await socket.send_json({"action": "ping"})
+        found = []
+        while True:
+            message = await socket.receive_json(timeout=5)
+            if message["type"] == "pong":
+                return found
+            found.append(message)
+
+    async def maps(self, socket):
+        return [message["data"] for message in await self.messages(socket) if message["type"] == "netmap"]
+
+
+class StartupDataTests(MapApp):
+    async def test_the_startup_data_names_the_map_setting(self):
+        self.assertEqual((await self.get("/api/bootstrap"))["network_map"], "local")
+        self.engine.settings.network_map = "asl"
+        self.assertEqual((await self.get("/api/bootstrap"))["network_map"], "asl")
+
+
+class MapOffTests(MapApp):
+    MODE = "no"
+
+    async def test_no_map_key_in_the_startup_data(self):
+        self.assertNotIn("network_map", await self.get("/api/bootstrap"))
+
+    async def test_opening_the_map_sends_nothing_and_polls_nothing_more(self):
+        socket = await self.client.ws_connect("/ws")
+        self.assertEqual(await self.open_map(socket), [])
+        await self.poll(snap(HUB, conn(OUTSIDE, "IN", ptt=True)))
+        self.assertEqual(await self.maps(socket), [])
+        self.assertEqual(self.engine._polled(set()), set())
+        await socket.close()
+
+
+class PollingTests(MapApp):
+    async def test_every_node_is_polled_while_a_page_has_the_map_open(self):
+        self.assertEqual(self.engine._polled(set()), set())
+        socket = await self.client.ws_connect("/ws")
+        await self.open_map(socket)
+        self.assertEqual(self.engine._polled(set()), set(OURS))
+        await self.open_map(socket, False)
+        self.assertEqual(self.engine._polled(set()), set())
+        await socket.close()
+
+
+class NoRolesTests(MapApp):
+    """The stock demo's nodes, with no roles: the map works the same, with no labels or roles to add."""
+
+    CONFIG = STOCK
+
+    def settings(self):
+        return stock_nodes(super().settings())
+
+    async def test_the_map_lists_the_stock_nodes(self):
+        self.assertEqual((await self.get("/api/bootstrap"))["network_map"], "local")
+        socket = await self.client.ws_connect("/ws")
+        await self.open_map(socket)
+        await self.poll(snap("1999", conn("1998", "OUT")), snap("1998", conn("1999", "IN")))
+        latest = (await self.maps(socket))[-1]
+        self.assertEqual(latest["nodes"], [{"id": node, "ours": True, "online": True, "desc": f"Node {node}"}
+                                           for node in ("1998", "1999")])
+        self.assertEqual(latest["links"], [{"a": "1998", "b": "1999", "mode": "transceive"}])
+        await socket.close()
+
+
+class NoRolesMapOffTests(MapApp):
+    """A stock site with the setting off: the startup data and the socket are as before."""
+
+    MODE = "no"
+    CONFIG = STOCK
+
+    def settings(self):
+        return stock_nodes(super().settings())
+
+    async def test_no_map_in_the_startup_data_or_on_the_socket(self):
+        startup = await self.get("/api/bootstrap")
+        self.assertNotIn("network_map", startup)
+        socket = await self.client.ws_connect("/ws")
+        await socket.send_json({"action": "subscribe", "nodes": ["1998"]})
+        self.assertEqual(await self.open_map(socket), [])
+        await self.poll(snap("1998", conn("1999", "IN")))
+        self.assertEqual({message["type"] for message in await self.messages(socket)}, {"snapshot"})
+        await socket.close()
+
+
+# The hub demo's made-up nodes: the hub, two of its repeaters, an outside station, an app user and a listening post.
+HUB, RIDGE, MESA = "1993", "1990", "1991"
+OUTSIDE, APP, LISTENER, VISITOR = "1981", "N0APP", "1982", "1984"
+OURS = ["1993", "1994", "1995", "1997", "1990", "1991", "1992", "1996"]  # in nodes.ini's order
+
+
+class NearLayerTests(MapApp):
+    async def test_an_open_map_gets_our_nodes_their_links_and_app_users(self):
+        socket = await self.client.ws_connect("/ws")
+        await self.open_map(socket)
+        await self.poll(
+            snap(HUB, conn(RIDGE, "IN"), conn(OUTSIDE, "IN"), conn(APP, "IN"), conn(LISTENER, "IN", mode="Monitor"),
+                 conn(MESA, "OUT", state="CONNECTING", mode="Connecting")),
+            snap(RIDGE, conn(HUB, "OUT")),
+        )
+        latest = (await self.maps(socket))[-1]
+        self.assertEqual(latest["nodes"], [
+            *({"id": node, "ours": True, "online": node in (HUB, RIDGE),
+               **({"desc": f"Node {node}"} if node in (HUB, RIDGE) else {})} for node in OURS),
+            {"id": OUTSIDE, "desc": f"Station {OUTSIDE}"},
+            {"id": LISTENER, "desc": f"Station {LISTENER}"},
+            {"id": APP, "desc": f"Station {APP}", "app": True},
+        ])
+        self.assertEqual(latest["links"], [
+            # Classes as the hub table shows them (no allowlists read here, so the outside links are visitors).
+            {"a": HUB, "b": RIDGE, "mode": "transceive", "class": "club"},
+            {"a": HUB, "b": MESA, "mode": "connecting"},
+            {"a": HUB, "b": OUTSIDE, "mode": "transceive", "class": "visitor"},
+            # The listening post dialed the hub in monitor mode: it listens, the hub doesn't hear it.
+            {"a": HUB, "b": LISTENER, "mode": "monitor", "listener": LISTENER, "class": "visitor"},
+            {"a": HUB, "b": APP, "mode": "transceive", "class": "visitor"},
+        ])
+        self.assertEqual((latest["talkers"], latest["audio"]), ([], []))
+        await socket.close()
+
+    async def test_sent_on_change_only_so_timers_and_row_order_send_nothing(self):
+        socket = await self.client.ws_connect("/ws")
+        await self.poll(snap(HUB, conn(RIDGE, "IN"), conn(OUTSIDE, "IN")))
+        self.assertEqual(len(await self.open_map(socket)), 1)  # the map as it is, on opening
+        later = conn(OUTSIDE, "IN")
+        later["elapsed"], later["since_unkey"] = "00:10:05", 4
+        await self.poll(snap(HUB, later, conn(RIDGE, "IN")))
+        self.assertEqual(await self.maps(socket), [])
+        await self.poll(snap(HUB, conn(RIDGE, "IN")))
+        maps = await self.maps(socket)
+        self.assertEqual([[link["b"] for link in item["links"]] for item in maps], [[RIDGE]])
+        # Closed, it gets no more.
+        await self.open_map(socket, False)
+        await self.poll(snap(HUB))
+        self.assertEqual(await self.maps(socket), [])
+        await socket.close()
+
+    async def latest(self, *snapshots):
+        socket = await self.client.ws_connect("/ws")
+        await self.open_map(socket)
+        await self.poll(*snapshots)
+        maps = await self.maps(socket)
+        await socket.close()
+        return maps[-1]
+
+    async def test_a_repeater_keyed_on_its_receiver_is_the_talker_and_its_audio_goes_out_through_the_hub(self):
+        latest = await self.latest(
+            snap(RIDGE, conn(HUB, "OUT"), rx=True),
+            snap(MESA, conn(HUB, "OUT", ptt=True)),
+            snap(HUB, conn(RIDGE, "IN", ptt=True), conn(MESA, "IN"), conn(OUTSIDE, "IN"), conn(APP, "IN"),
+                 conn(LISTENER, "IN", mode="Monitor"), conn(VISITOR, "OUT", mode="Monitor")),
+        )
+        self.assertEqual(latest["talkers"], [{"node": RIDGE, "kind": "rf"}])
+        # Out to everything linked to the hub, except the net the hub only listens to.
+        self.assertEqual(latest["audio"], [[RIDGE, HUB], [HUB, MESA], [HUB, OUTSIDE], [HUB, LISTENER], [HUB, APP]])
+
+    async def test_an_outside_talker_is_heard_through_the_hub_but_not_where_our_node_says_it_is_not(self):
+        latest = await self.latest(
+            snap(RIDGE, conn(HUB, "OUT", ptt=True)),
+            snap(MESA, conn(HUB, "OUT")),  # its own poll hasn't caught up: no audio drawn to it
+            snap(HUB, conn(RIDGE, "IN"), conn(MESA, "IN"), conn(OUTSIDE, "IN", ptt=True), conn(APP, "IN"),
+                 conn(LISTENER, "IN", mode="Monitor")),
+        )
+        self.assertEqual(latest["talkers"], [{"node": OUTSIDE, "kind": "link"}])
+        self.assertEqual(latest["audio"], [[HUB, RIDGE], [OUTSIDE, HUB], [HUB, LISTENER], [HUB, APP]])
+
+    async def test_one_of_ours_heard_keyed_with_nothing_behind_it_yet_is_the_talker(self):
+        latest = await self.latest(snap(RIDGE, conn(HUB, "OUT")), snap(HUB, conn(RIDGE, "IN", ptt=True)))
+        self.assertEqual((latest["talkers"], latest["audio"]), ([{"node": RIDGE, "kind": "link"}], [[RIDGE, HUB]]))
+
+    async def test_a_monitor_link_between_two_of_ours_keeps_its_arrow_whichever_side_says_so(self):
+        # The repeater dialed the hub in monitor mode; only the repeater's row says so.
+        latest = await self.latest(snap(HUB, conn(RIDGE, "IN")), snap(RIDGE, conn(HUB, "OUT", mode="Monitor")))
+        self.assertEqual([{key: link[key] for key in ("a", "b", "mode", "listener")} for link in latest["links"]],
+                         [{"a": HUB, "b": RIDGE, "mode": "monitor", "listener": RIDGE}])
+
+    async def test_a_page_that_has_not_opened_the_map_gets_none(self):
+        socket = await self.client.ws_connect("/ws")
+        await socket.send_json({"action": "subscribe", "nodes": [HUB]})
+        await self.poll(snap(HUB, conn(OUTSIDE, "IN")))
+        self.assertEqual(await self.maps(socket), [])
+        await socket.close()
+
+
+def stock_nodes(settings):
+    """The stock demo's nodes, which its config leaves to demo mode, as plain stanzas with no roles."""
+    settings.nodes = [NodeConfig(node=node, host="demo", port=0, user="demo", password="") for node in ("1998", "1999")]
+    return settings
+
+
+def conn(node, direction, ptt=False, mode="Transceive", state="ESTABLISHED"):
+    return {
+        "node": node, "desc": f"Station {node}", "ip": "192.0.2.7", "reconnects": 0, "direction": direction,
+        "elapsed": "00:10:00", "state": state, "mode": mode, "ptt": ptt, "since_key": 1 if ptt else -1,
+        "since_unkey": -1,
+    }
+
+
+def snap(node, *conns, rx=False, online=True):
+    return {"node": node, "desc": f"Node {node}", "online": online, "rx_keyed": rx, "tx_keyed": False,
+            "conns": list(conns)}
+
+
+if __name__ == "__main__":
+    unittest.main()

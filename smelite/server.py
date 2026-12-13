@@ -36,6 +36,7 @@ from .statspage import stats_on, stats_page
 from .verbs import UNDO_SECONDS, Change, Verbs
 from . import sysinfo
 from . import limited_view  # Fork feature (public limited)
+from . import netmap  # Fork feature (network map)
 from . import link_isp  # Fork feature (link ISPs)
 from .isp_names import short_name as isp_short_name  # Fork feature (ISP short names)
 from .limit_key import limit_key  # Fork fix (per-network limits)
@@ -350,7 +351,9 @@ async def icon(request: web.Request) -> web.StreamResponse:
 # (callsign names) callsigns.js.
 ASSETS = (
     "js/theme.js", "js/popups.js", "js/network.js", "js/isp.js", "js/callsigns.js", "js/verbs.js", "js/advanced.js", "js/sessions.js", "js/statspage.js", "js/drawer.js", "js/app.js",
+    "js/netmap.js",  # Fork feature (network map)
     "css/app.css", "css/network.css", "css/verbs.css", "css/advanced.css", "css/stats.css", "css/popups.css", "css/drawer.css",
+    "css/netmap.css",  # Fork feature (network map)
 )
 
 
@@ -483,6 +486,9 @@ async def bootstrap(request: web.Request) -> web.Response:
     today = engine.today_counters(time.time()) if limited_view.may_see_activity(request) else None
     if today is not None:
         reply["today"] = today
+    network_map = limited_view.network_map(request)  # Fork feature (network map): absent when off
+    if network_map is not None:
+        reply["network_map"] = network_map
     # Fork feature (public limited): with limited, someone who isn't logged in gets no operator tags or setup facts.
     return web.json_response(limited_view.trim_bootstrap(request, reply))
 
@@ -1969,6 +1975,9 @@ async def websocket(request: web.Request) -> web.WebSocketResponse:
                 requested = {str(node) for node in nodes if str(node) in known} if isinstance(nodes, list) else set()
                 engine.hub.subscribe(socket, requested)
                 await engine.hub.replay(socket)
+            # Fork feature (network map): the page opened or closed the map; limited_view decides who may.
+            elif action == "netmap" and limited_view.may_see_map(request):
+                await netmap.open_map(engine, socket, payload.get("open") is True)
     finally:
         engine.hub.remove(socket)
     return socket
