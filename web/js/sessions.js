@@ -150,7 +150,12 @@ function renderSessions(data) {
     line.insertCell().textContent = row.keyups;
     line.insertCell().textContent = row.talk_seconds ? lengthLabel(row.talk_seconds) : "—";
     if (data.private) line.insertCell().textContent = row.ip || "—";
-    if (isp) line.insertCell().textContent = row.isp || "—";
+    if (isp) {
+      // Fork feature (ISP short names): the short name, with the full one on hover; the CSV keeps the full name.
+      const cell = line.insertCell();
+      cell.textContent = row.isp_short || row.isp || "—";
+      if (row.isp && cell.textContent !== row.isp) cell.title = row.isp;
+    }
     // Times, lengths and node names read badly split over two lines; Who takes the slack.
     for (const index of [1, 2, 3, 7]) line.cells[index].style.whiteSpace = "nowrap";
   }

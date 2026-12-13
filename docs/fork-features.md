@@ -377,3 +377,11 @@ Every site gets a new stock look and built-in themes that pass WCAG AA (see [ADR
 - **Type:** the page uses the platform's own interface font (`system-ui`) before Segoe UI. Node numbers and frequencies on the repeater tiles, today's figures, and Last heard's times and lengths use the monospace font. On a phone a tile's number drops under its frequency instead of cutting the frequency short.
 - **Settings:** none. A custom theme saved before this keeps its colors; its missing warning color is filled in.
 
+## ISP short names
+
+DB-IP names each network by its owner's formal name, so the page showed "CenturyLink Communicati…" and "Space Exploration Techn…", cut mid-word.
+
+- **What changes:** wherever the page shows a session's ISP (hub rows, repeater tiles, Last heard's app users, and the Connections page's ISP column), it shows a short name, with the full name on hover: "CenturyLink", "Starlink", "TDS Telecom". A site's own names come first, then a built-in list of national providers, then the full name without its trailing corporate words ("Inc", "LLC", "Communications"). A short name still too long for a card is cut at a word. The stored session, the CSV and a search by ISP keep the full name.
+- **Who sees it:** the same people who see ISPs: admins, and operators for their nodes' sessions. `GET /api/isps` sends each ISP as `{"name", "short"}`, and `GET /api/sessions` adds `isp_short` only beside an `isp` it already sends. Nothing new reaches viewers or anyone not logged in.
+- **Turn it on:** nothing to do; it applies wherever ISPs show (connection history on, with the ISP database). A site with no roles sees it in Last heard and on the Connections page, the only places it has ISPs. The national names and the trimming are built in; there is no switch to turn them off.
+- **Settings** in `[sessions]`: `isp_names`, one indented `Full name = Short name` line each (default none). See [Connection history: Short names](connection-history.md#short-names).

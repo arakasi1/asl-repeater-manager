@@ -17,6 +17,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .isp import DEFAULT_NAME as ISP_DATABASE
+from .isp_names import parse_aliases as parse_isp_names  # Fork feature (ISP short names)
 from .stats import STATS_MAX_GAP, STATS_MIN_GAP
 
 log = logging.getLogger("smelite")
@@ -135,6 +136,8 @@ class Settings:
     sessions_days: int = 90
     # Fork feature (ISP lookup): DB-IP's IP to ASN Lite file; sessions get an ISP only while it exists.
     isp_database: Path = Path("data") / ISP_DATABASE
+    # Fork feature (ISP short names): the site's own short names, full name (lower case) to short name.
+    isp_names: dict[str, str] = field(default_factory=dict)
     admin_enabled: bool = False
     admin_config_dir: Path = Path("/etc/asterisk")
     admin_log_file: Path = Path("/var/log/asterisk/messages.log")
@@ -447,6 +450,7 @@ def load_settings(path: Path) -> Settings:
     settings.sessions_days = max(1, int(sessions.get("keep_days", settings.sessions_days)))
     isp_database = sessions.get("isp_database", "").strip()
     settings.isp_database = resolve(isp_database) if isp_database else settings.data_dir / ISP_DATABASE
+    settings.isp_names = parse_isp_names(sessions.get("isp_names", ""))  # Fork feature (ISP short names)
 
     admin = parser["admin"] if parser.has_section("admin") else {}
     settings.admin_enabled = admin.get("enabled", "no").strip().lower() in {"yes", "true", "1"}

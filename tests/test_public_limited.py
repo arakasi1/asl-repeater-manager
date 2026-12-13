@@ -517,7 +517,9 @@ class LinkIspTests(HistoryApp, AioHTTPTestCase):
         await self.engine._poll_group([self.HUB], {self.HUB})
         self.history.add(Keyup(node=self.HUB, source=self.APP, desc="", started=time.time() - 10, ended=time.time() - 6))
         _, admin = await self.call("GET", "/api/isps", None, "limited", self.log_in("admin"))
-        self.assertEqual(json.loads(admin)["links"], {self.HUB: {self.OUTSIDE: "Example Telecom", self.APP: "Example Mobile"}})
+        self.assertEqual(json.loads(admin)["links"], {self.HUB: {
+            self.OUTSIDE: {"name": "Example Telecom", "short": "Example Telecom"},
+            self.APP: {"name": "Example Mobile", "short": "Example Mobile"}}})
         status, text = await self.call("GET", "/api/isps", None, "limited")
         self.assertEqual((status, json.loads(text)), (401, {"error": "login required"}))
         self.engine.settings.public = "limited"

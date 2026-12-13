@@ -44,15 +44,23 @@ class FakeIsp:
 # (CGNAT), so it gets none even though the database has an answer.
 ISPS = {
     "44.1.0.81": "Example Telecom",
-    "44.1.0.40": "Example Mobile Networks Incorporated",
+    "44.1.0.40": "Space Exploration Technologies Corporation",
     "44.1.0.90": "Example Fiber",
     "100.64.0.91": "Tailnet Provider",
-    "44.1.0.83": "Example Cable",
+    "44.1.0.83": "EXAMPLE CABLE COMMUNICATIONS, LLC",
     "44.1.0.41": "Guest Wireless",
     "44.1.0.85": "Far Away Broadband",
     "44.1.0.93": "Hub Provider",
 }
-NAMES = set(ISPS.values())
+# How /api/isps sends them: the full name and the short one the page shows (smelite.isp_names).
+TELECOM = {"name": "Example Telecom", "short": "Example Telecom"}
+MOBILE = {"name": "Space Exploration Technologies Corporation", "short": "Starlink"}
+FIBER = {"name": "Example Fiber", "short": "Example Fiber"}
+CABLE = {"name": "EXAMPLE CABLE COMMUNICATIONS, LLC", "short": "Example Cable"}
+GUEST_ISP = {"name": "Guest Wireless", "short": "Guest Wireless"}
+FAR_ISP = {"name": "Far Away Broadband", "short": "Far Away Broadband"}
+# Neither the full names nor the short ones may reach anyone who doesn't see ISPs.
+NAMES = set(ISPS.values()) | {"Starlink", "Example Cable"}
 
 
 def conn(node, ip, direction="IN", ptt=False):
@@ -181,12 +189,12 @@ class LinkIspTests(IspApp, AioHTTPTestCase):
         status, reply = await self.isps(self.log_in("boss", "admin"), self.overs)
         self.assertEqual(status, 200, reply)
         self.assertEqual(reply["links"], {
-            HUB: {OUTSIDE: "Example Telecom", APP: "Example Mobile Networks Incorporated", RIDGE: "Example Fiber"},
-            EVENT: {NET: "Example Cable", GUEST: "Guest Wireless"},
-            CANYON: {FAR: "Far Away Broadband"},
+            HUB: {OUTSIDE: TELECOM, APP: MOBILE, RIDGE: FIBER},
+            EVENT: {NET: CABLE, GUEST: GUEST_ISP},
+            CANYON: {FAR: FAR_ISP},
         })
         # A node's over gets none, and neither does the app user's from before its session.
-        self.assertEqual(reply["heard"], {self.app_over: "Example Mobile Networks Incorporated", self.guest_over: "Guest Wireless"})
+        self.assertEqual(reply["heard"], {self.app_over: MOBILE, self.guest_over: GUEST_ISP})
 
     async def test_an_operator_on_every_node_sees_what_an_admin_sees(self):
         _, admin = await self.isps(self.log_in("boss", "admin"), self.overs)
@@ -197,9 +205,9 @@ class LinkIspTests(IspApp, AioHTTPTestCase):
         status, reply = await self.isps(self.log_in("op", "operator", [HUB]), self.overs)
         self.assertEqual(status, 200, reply)
         self.assertEqual(reply["links"], {
-            HUB: {OUTSIDE: "Example Telecom", APP: "Example Mobile Networks Incorporated", RIDGE: "Example Fiber"},
+            HUB: {OUTSIDE: TELECOM, APP: MOBILE, RIDGE: FIBER},
         })
-        self.assertEqual(reply["heard"], {self.app_over: "Example Mobile Networks Incorporated"})
+        self.assertEqual(reply["heard"], {self.app_over: MOBILE})
 
     async def test_a_link_from_a_tailnet_address_has_no_isp_stored_or_shown(self):
         _, reply = await self.isps(self.log_in("boss", "admin"))
@@ -207,6 +215,30 @@ class LinkIspTests(IspApp, AioHTTPTestCase):
         _, text = await self.get("/api/sessions", token=self.log_in("op", "operator"))
         mesa = [item for item in json.loads(text)["items"] if item["remote"] == MESA]
         self.assertEqual([(item["ip"], item["isp"]) for item in mesa], [("100.64.0.91", "")])
+
+    async def test_the_sites_own_short_names_come_first(self):
+        # A site's [sessions] isp_names (full names held in lower case) beats the built-in table and the trimming.
+        self.engine.settings.isp_names = {"space exploration technologies corporation": "Sat Internet",
+                                          "example fiber": "The Fiber Co-op"}
+        _, reply = await self.isps(self.log_in("boss", "admin"), [self.app_over])
+        self.assertEqual(reply["links"][HUB][APP], {"name": MOBILE["name"], "short": "Sat Internet"})
+        self.assertEqual(reply["links"][HUB][RIDGE], {"name": "Example Fiber", "short": "The Fiber Co-op"})
+        self.assertEqual(reply["links"][EVENT][NET], CABLE)
+        self.assertEqual(reply["heard"][self.app_over]["short"], "Sat Internet")
+
+    async def test_the_connections_page_gets_short_names_only_beside_the_isp(self):
+        _, text = await self.get("/api/sessions", token=self.log_in("op", "operator"))
+        items = {item["remote"]: item for item in json.loads(text)["items"]}
+        self.assertEqual((items[APP]["isp"], items[APP]["isp_short"]), (MOBILE["name"], "Starlink"))
+        self.assertEqual((items[NET]["isp"], items[NET]["isp_short"]), (CABLE["name"], "Example Cable"))
+        self.assertEqual((items[MESA]["isp"], items[MESA]["isp_short"]), ("", ""))
+        # An operator limited to the hub gets other nodes' sessions without the ISP or its short name.
+        _, text = await self.get("/api/sessions", token=self.log_in("op2", "operator", [HUB]))
+        items = json.loads(text)["items"]
+        self.assertTrue(items)
+        for item in items:
+            self.assertEqual("isp" in item, item["node"] == HUB, item)
+            self.assertEqual("isp_short" in item, item["node"] == HUB, item)
 
     async def test_a_link_kept_on_the_hub_end_is_not_shown_on_the_repeaters_side(self):
         # Ridge's own view of its hub link carries the hub's address, but the session (and its ISP) is the hub's.
@@ -219,7 +251,7 @@ class LinkIspTests(IspApp, AioHTTPTestCase):
         odd = ["junk", f"{HUB}:{APP}", f"{HUB}:{APP}:soon", f"1234:{APP}:{time.time()}", f"{HUB}:bad name:{time.time()}"]
         status, reply = await self.isps(token, [*odd, self.app_over])
         self.assertEqual(status, 200, reply)
-        self.assertEqual(reply["heard"], {self.app_over: "Example Mobile Networks Incorporated"})
+        self.assertEqual(reply["heard"], {self.app_over: MOBILE})
 
     async def test_only_so_many_heard_rows_are_looked_up_per_call(self):
         token = self.log_in("boss", "admin")
@@ -227,7 +259,7 @@ class LinkIspTests(IspApp, AioHTTPTestCase):
         _, reply = await self.isps(token, [*filler, self.app_over])
         self.assertEqual(reply["heard"], {})
         _, reply = await self.isps(token, [self.app_over, *filler])
-        self.assertEqual(reply["heard"], {self.app_over: "Example Mobile Networks Incorporated"})
+        self.assertEqual(reply["heard"], {self.app_over: MOBILE})
 
     async def test_viewers_and_visitors_get_no_isp_anywhere(self):
         audiences = [("viewer", "read", self.log_in("look", "viewer")), ("visitor", "read", None),
@@ -243,6 +275,7 @@ class LinkIspTests(IspApp, AioHTTPTestCase):
             types = {json.loads(text).get("type") for text in texts[3:]}
             self.assertLessEqual({"snapshot", "network_view", "heard"}, types, name)
             self.assertTrue(any(APP in text for text in texts[1:2]), name)
+            self.assertNotIn("isp_short", texts[2], name)
             for text in texts:
                 for isp in NAMES:
                     self.assertNotIn(isp, text, (name, text[:200]))
@@ -292,13 +325,14 @@ class NoRolesTests(IspApp, AioHTTPTestCase):
     async def test_an_app_users_over_gets_its_isp_for_an_admin(self):
         status, reply = await self.isps(self.log_in("boss", "admin"), [self.over])
         self.assertEqual(status, 200, reply)
-        self.assertEqual(reply["heard"], {self.over: "Example Mobile Networks Incorporated"})
-        self.assertEqual(reply["links"], {self.NODE: {OUTSIDE: "Example Telecom", APP: "Example Mobile Networks Incorporated"}})
+        self.assertEqual(reply["heard"], {self.over: MOBILE})
+        self.assertEqual(reply["links"], {self.NODE: {OUTSIDE: TELECOM, APP: MOBILE}})
 
     async def test_a_visitor_gets_none(self):
         self.assertEqual((await self.isps(None, [self.over]))[0], 403)
         for text in await self.socket_text():
-            self.assertNotIn("Example", text)
+            for isp in NAMES:
+                self.assertNotIn(isp, text)
 
 
 if __name__ == "__main__":

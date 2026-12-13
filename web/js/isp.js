@@ -8,8 +8,9 @@
 // renderHeard) only when called.
 
 const linkIsps = { links: {}, heard: {}, asked: null, timer: null, busy: false };
-// Longer names are cut, with the full name in the tooltip.
-const ISP_SHORT = 24;
+// Fork feature (ISP short names): the server sends each ISP's short name; one still longer than this is cut at a
+// word, with the full name in the tooltip.
+const ISP_SHORT = 22;
 // The server looks up at most this many Last heard rows per call (link_isp.MAX_HEARD).
 const ISP_HEARD_MAX = 100;
 
@@ -73,13 +74,21 @@ async function fetchIsps() {
   renderHeard();
 }
 
-// [" ", tag] for an ISP, or nothing, so callers can spread it into append().
-function ispParts(name) {
-  if (!name) return [];
+// A short name still too long for a row, cut at the last word that fits (mid-word only for one long word).
+function ispCut(name) {
+  if (name.length <= ISP_SHORT) return name;
+  const head = name.slice(0, ISP_SHORT - 1);
+  const space = head.lastIndexOf(" ");
+  return `${(space > 0 ? head.slice(0, space) : head).replace(/[\s,.&-]+$/, "")}…`;
+}
+
+// [" ", tag] for an ISP ({name, short} from /api/isps), or nothing, so callers can spread it into append().
+function ispParts(isp) {
+  if (!isp?.name) return [];
   const span = document.createElement("span");
   span.className = "isp-tag";
-  span.textContent = name.length > ISP_SHORT ? `${name.slice(0, ISP_SHORT - 1).trimEnd()}…` : name;
-  span.title = `ISP: ${name}`;
+  span.textContent = ispCut(isp.short || isp.name);
+  span.title = `ISP: ${isp.name}`;
   return [" ", span];
 }
 
@@ -92,11 +101,14 @@ function linkIspParts(node, remote) {
 function tileIspParts(snap) {
   const entry = state.network?.repeaters?.[String(snap.node)];
   if (!entry?.hubs || entry.hubs.length) return [];
-  const names = new Set((snap.conns || [])
-    .filter((conn) => conn.class === "linked")
-    .map((conn) => linkIsps.links[String(snap.node)]?.[String(conn.node)])
-    .filter(Boolean));
-  return [...names].flatMap(ispParts);
+  // One tag per name shown, however many of its links the tile has.
+  const isps = new Map();
+  for (const conn of snap.conns || []) {
+    const isp = conn.class === "linked" ? linkIsps.links[String(snap.node)]?.[String(conn.node)] : null;
+    const shown = isp?.short || isp?.name;
+    if (shown && !isps.has(shown)) isps.set(shown, isp);
+  }
+  return [...isps.values()].flatMap(ispParts);
 }
 
 // A Last heard row: only an app user's, from the session it was in when it talked.

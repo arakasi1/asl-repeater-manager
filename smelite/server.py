@@ -37,6 +37,7 @@ from .verbs import UNDO_SECONDS, Change, Verbs
 from . import sysinfo
 from . import limited_view  # Fork feature (public limited)
 from . import link_isp  # Fork feature (link ISPs)
+from .isp_names import short_name as isp_short_name  # Fork feature (ISP short names)
 from .limit_key import limit_key  # Fork fix (per-network limits)
 from .sounds import MAX_UPLOAD_BYTES, SCOPES
 
@@ -1055,6 +1056,11 @@ async def sessions_list(request: web.Request) -> web.Response:
         "total": store.count(**filters),
         "items": [public_view(item, private) for item in store.find(limit, **filters)],
     }
+    # Fork feature (ISP short names): the page shows the short name, with the full one as its tooltip. Only where
+    # the ISP itself is sent; the CSV keeps the full name.
+    for item in payload["items"]:
+        if "isp" in item:
+            item["isp_short"] = isp_short_name(item["isp"], engine.settings.isp_names)
     if private:
         # Fork feature (ISP lookup): whether there is a database, for the ISP column and DB-IP's credit.
         isp = engine.sessions.isp
@@ -1100,7 +1106,8 @@ async def link_isps(request: web.Request) -> web.Response:
     if engine.sessions is None:
         return web.json_response({"enabled": False})
     heard = link_isp.heard_rows(request.query.get("heard", ""), engine.settings.monitored_ids())
-    return web.json_response({"enabled": True, **link_isp.found(engine.sessions, engine.session_store, private, heard)})
+    found = link_isp.found(engine.sessions, engine.session_store, private, heard, engine.settings.isp_names)
+    return web.json_response({"enabled": True, **found})
 
 
 def _local_zone() -> str:
