@@ -78,7 +78,7 @@ function menuItem(label, title, menu, onClick) {
 }
 
 // Fork feature (network map, ISP in parentheses: arakasi1/sm-elite#117, #113): a tile's ⋯ or a hub card's More for
-// items everyone gets (js/netmap.js's Map, js/network.js's AllStarLink pages): the menu the verbs built, or a new one,
+// items everyone gets (js/netmap.js's Network map, js/network.js's AllStarLink pages): the menu the verbs built, or a new one,
 // titled ``title``, when they built none.
 function actionsMenu(host, id, kind, title) {
   let menu = host.querySelector(kind === "tile" ? ".tile-menu" : ".hub-menu");

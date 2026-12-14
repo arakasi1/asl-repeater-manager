@@ -22,7 +22,7 @@
 // map says so and links to AllStarLink's own chart.
 //
 // The layout spreads out from one node: at first the hub with the most links;
-// a tile's or hub card's "Map" opens the section and centres that node. The
+// a tile's or hub card's "Network map" item opens the section and centres that node. The
 // centre's links go all the way round it; every other node's fan out beyond
 // it, away from the node before, each branch's slice as wide as the nodes
 // below it need, so a branch stays together. Groups the centre doesn't reach
@@ -61,12 +61,12 @@ function wireNetmap() {
   });
 }
 
-// A "Map" item in a tile's ⋯ or a hub card's More, which listeners get too (js/verbs.js's actionsMenu).
+// A "Network map" item in a tile's ⋯ or a hub card's More, which listeners get too (js/verbs.js's actionsMenu).
 function netmapMenu(host, id, kind) {
   if (!state.boot?.network_map) return;
   const name = nodeLabel(id) || id;
-  const menu = actionsMenu(host, id, kind, `Map of ${name}`);
-  menu.querySelector(".menu-panel").append(menuItem("Map", `Network map centred on ${name}`, menu, () => openNetmap(id)));
+  const menu = actionsMenu(host, id, kind, `Network map of ${name}`);
+  menu.querySelector(".menu-panel").append(menuItem("Network map", `Network map centred on ${name}`, menu, () => openNetmap(id)));
 }
 
 // ---- The section ----
@@ -160,7 +160,7 @@ function netmapKey() {
   return key;
 }
 
-// A tile's or hub card's Map: open the section (kept open, like a click on its heading), centre the node, go there.
+// A tile's or hub card's Network map item: open the section (kept open, like a click on its heading), centre the node, go there.
 function openNetmap(root) {
   const section = netmapState.section;
   if (!section) return;

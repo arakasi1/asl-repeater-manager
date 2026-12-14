@@ -622,7 +622,7 @@ function ownRepeater(id) {
 }
 
 // Fork feature (ISP in parentheses, arakasi1/sm-elite#113): the links our own repeater's hub rows lost, in its tile's
-// ⋯ menu, for everyone who saw them there. Named for AllStarLink so they don't read as the network map's Map item.
+// ⋯ menu, for everyone who saw them there. Named for AllStarLink so they don't read as the network map's own menu item.
 function tileStatsMenu(tile, id) {
   const text = String(id);
   if (!ownRepeater(text) || !/^\d+$/.test(text)) return;
