@@ -14,7 +14,7 @@ from smelite.history import HistoryStore, Keyup
 from smelite.monitor import HEARD_PASSES, HEARD_ROW_BUDGET, Engine
 from smelite.server import heard
 
-HUB, RIDGE, MESA = "1993", "1990", "1991"
+HUB, RIDGE, MESA, CANYON = "1993", "1990", "1991", "1992"
 OUTSIDE = "1981"
 
 
@@ -25,6 +25,8 @@ def network_settings(**kwargs):
         NodeConfig(node=RIDGE, host="ridge", port=0, user="demo", password="", label="Ridge Hill",
                    network=NodeInfo(role="repeater")),
         NodeConfig(node=MESA, host="mesa", port=0, user="demo", password="", label="Mesa Peak",
+                   network=NodeInfo(role="repeater")),
+        NodeConfig(node=CANYON, host="canyon", port=0, user="demo", password="", label="Canyon Point",
                    network=NodeInfo(role="repeater")),
     ], **kwargs)
 
@@ -182,6 +184,40 @@ class NetworkHeardApiTests(HeardCase):
         self.assertEqual((live["node"], live["source"], live["hubs"]), (RIDGE, "local", [HUB]))
 
 
+class MissedRelayHeardApiTests(HeardCase):
+    """An echo from a hub that kept no record of it: the hub's poll missed a short relay, or it was the hub's own audio."""
+
+    settings = network_settings()
+
+    async def test_a_short_relay_the_hub_missed_is_one_rf_row_with_the_hub_under_via(self):
+        # A quarter-second RF key-up on Canyon Point, passed on by the hub 0.36 s later; the hub's poll missed it.
+        origin = store(self.history, CANYON, "local", 100.933, 101.173)
+        store(self.history, MESA, HUB, 101.291, 101.741, "Hub")
+        store(self.history, RIDGE, HUB, 101.294, 101.734, "Hub")
+        data = await self.heard()
+        [rf] = data["items"]
+        self.assertEqual((rf["id"], rf["node"], rf["source"]), (origin, CANYON, "local"))
+        self.assertEqual(rf["hubs"], [HUB])
+        self.assertEqual(rf["heard_on"], [CANYON, HUB, RIDGE, MESA])
+        # As if the hub had recorded it: a page watching only the hub lists it, once the hub has rows of its own.
+        talker = store(self.history, HUB, OUTSIDE, 90.0, 95.0, "W7TKG Home station")
+        data = await self.heard(f"?nodes={HUB}")
+        self.assertEqual([item["id"] for item in data["items"]], [origin, talker])
+
+    async def test_the_hubs_own_audio_on_several_repeaters_is_one_row(self):
+        # An ID from the hub, with no RF before it.
+        # Stored to a tenth of a second: Canyon Point and Mesa Peak start together, and go in config order.
+        store(self.history, CANYON, HUB, 200.0, 205.8, "Hub")
+        first = store(self.history, MESA, HUB, 200.0, 205.8, "Hub")
+        store(self.history, RIDGE, HUB, 200.1, 205.9, "Hub")
+        data = await self.heard()
+        [audio] = data["items"]
+        self.assertEqual((audio["id"], audio["node"], audio["source"], audio["kind"]), (first, MESA, HUB, "link"))
+        self.assertEqual(audio["heard_on"], [MESA, RIDGE, CANYON])
+        # Not a transmission the hub heard: no hub under Via, and it counts for no hub.
+        self.assertEqual(audio["hubs"], [])
+
+
 class StockHeardApiTests(HeardCase):
     """No roles and unlinked nodes: the same rows as before, short key-ups now kept and tagged."""
 
@@ -255,6 +291,27 @@ class HeardFeedTests(unittest.IsolatedAsyncioTestCase):
         sent = len(self.hub_page.heard())
         await self.poll(HUB, links=[(RIDGE, False), (MESA, False)])
         self.assertTrue(all(not message["done"] for message in self.hub_page.heard()[sent:]))
+
+    async def test_a_relay_the_hub_missed_reaches_its_pages_when_it_ends(self):
+        canyon_page = HeardFeedSocket()
+        self.engine.hub.add(canyon_page)
+        self.engine.hub.subscribe(canyon_page, {CANYON})
+        await self.poll(CANYON, rx=True, links=[(HUB, False)])
+        self.engine.keys.open[(CANYON, "local")].started -= 0.3
+        await self.poll(CANYON, links=[(HUB, False)])
+        [first] = canyon_page.heard()[-1]["done"]
+        self.assertEqual((first["node"], first["hubs"], first["heard_on"]), (CANYON, [], [CANYON]))
+        # The hub's poll missed the relay; Ridge Hill and Mesa Peak record it after the key-up ended.
+        await self.poll(RIDGE, links=[(HUB, True)])
+        await self.poll(MESA, links=[(HUB, True)])
+        await self.poll(RIDGE, links=[(HUB, False)])
+        await self.poll(MESA, links=[(HUB, False)])
+        # Sent again, with the hub, once: not again when Mesa Peak's echo ends after Ridge Hill's.
+        for page in (canyon_page, self.hub_page, self.mesa_page):
+            [again] = [item for message in page.heard() for item in message["done"] if item["hubs"]]
+            self.assertEqual((again["id"], again["hubs"]), (first["id"], [HUB]))
+            self.assertEqual(again["heard_on"], [CANYON, HUB, RIDGE, MESA])
+        self.assertEqual(sum(bool(message["done"]) for message in canyon_page.heard()), 2)
 
     async def test_a_page_joining_later_gets_live_transmissions(self):
         await self.poll(RIDGE, rx=True)

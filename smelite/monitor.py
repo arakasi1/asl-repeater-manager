@@ -377,6 +377,9 @@ class Engine:
         # Fork feature (last heard by origin): key-ups that ended in the last HEARD_CONTEXT seconds,
         # to place the echoes of a transmission.
         self._heard_recent: list[dict] = []
+        # Fork fix (missed relays, arakasi1/sm-elite#137): the nodes each of those transmissions was sent with,
+        # and the hubs it was counted for.
+        self._heard_sent: dict[int, tuple[set[str], set[str]]] = {}
         # Fork feature (not since joining): each hub link's last over, for its row on the hub card.
         self.last_overs = LastOvers(history)
         self.network = NetworkTracker({node: settings.node_info(node) for node in settings.monitored_ids()})
@@ -734,9 +737,44 @@ class Engine:
         self._heard_recent = recent + [keyup.as_dict(now) for keyup in finished]
         merged = self._transmissions([*self._heard_recent, *self._live_rows(now)], now)
         done = [item for item in merged if item["id"] is not None and item["id"] in stored]
-        await self.hub.publish_heard(done, [item for item in merged if item["live"]])
+        grown, gained = self._heard_grown(merged, stored, now)  # Fork fix (missed relays)
+        await self.hub.publish_heard([*done, *grown], [item for item in merged if item["live"]])
         if self.daily is not None:
-            await self._count_totals([keyup.as_dict(now) for keyup in finished if keyup.id in stored], done, now)
+            await self._count_totals([keyup.as_dict(now) for keyup in finished if keyup.id in stored], [*done, *gained], now)
+
+    def _heard_grown(self, merged: list[dict], stored: set, now: float) -> tuple[list[dict], list[dict]]:
+        """Fork fix (missed relays): sent transmissions heard on more nodes since, as they are now and as hubs gained.
+
+        Echoes that start after their origin ended (a relay a hub missed, folded into the RF key-up it
+        passed on) join a transmission already sent. Once one of them has ended it is sent again, and
+        counted again only for the hubs it gained, so the live counts match a rebuild.
+        """
+        if not self.network.hubs:
+            return [], []
+        current = {item["id"]: item for item in merged if item["id"] is not None and not item["live"]}
+        for key in stored.intersection(current):
+            self._heard_sent[key] = (set(current[key]["heard_on"]), set(current[key]["hubs"]))
+        grown, gained = [], []
+        # Only ended echoes decide what a transmission gained: a live one can still turn out not to be its own.
+        # Live RF key-ups stay in, so a relay goes to the same key-up here as in the rows sent.
+        live_rf = [row for row in self._live_rows(now) if row["kind"] == "local"]
+        for item in self._transmissions([*self._heard_recent, *live_rf], now) if stored else ():
+            now_item = current.get(item["id"])
+            before = self._heard_sent.get(item["id"])
+            if now_item is None or before is None or item["id"] in stored:
+                continue
+            heard, hubs = before
+            if not set(item["heard_on"]) <= heard:
+                grown.append(now_item)
+                heard = heard | set(now_item["heard_on"])
+            new = [hub for hub in item["hubs"] if hub not in hubs]
+            if new:
+                gained.append({**now_item, "hubs": new})
+            self._heard_sent[item["id"]] = (heard, hubs | set(new))
+        # Kept while the key-up it started with is among the recent ones, whether or not it is a transmission now.
+        recent = {row["id"] for row in self._heard_recent}
+        self._heard_sent = {key: value for key, value in self._heard_sent.items() if key in recent}
+        return grown, gained
 
     def _live_rows(self, now: float) -> list[dict]:
         return [keyup.as_dict(now) for keyup in self.keys.open.values()]

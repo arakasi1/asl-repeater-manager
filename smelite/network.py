@@ -208,6 +208,11 @@ class NetworkTracker:
 # can start up to a poll late against its echoes, and an event-timed one by network lag.
 ECHO_SLACK = 1.0
 KERCHUNK_SECONDS = 1.5
+# Fork fix (missed relays, arakasi1/sm-elite#137): a hub only polls, so it can miss a short relay of an RF
+# key-up that its other repeaters record exactly. Such a relay starts 0.3-0.6 s after the key-up and lasts
+# about 0.2 s longer. This allows a second for both, so the hub's own audio (an ID right after a kerchunk)
+# isn't taken for a relay.
+RELAY_LAG = 1.0
 
 
 def is_echo(row: Mapping[str, Any], watched: set[str]) -> bool:
@@ -260,6 +265,84 @@ def _orphans(rows: Sequence[Mapping[str, Any]], echoes: Sequence[Mapping[str, An
     return found
 
 
+def _unrecorded(
+    rows: Sequence[Mapping[str, Any]],
+    echoes: Sequence[Mapping[str, Any]],
+    hubs: Collection[str],
+    rank: Mapping[str, int],
+    now: float,
+) -> list[list[Mapping[str, Any]]]:
+    """Echoes from one of our hubs with no row on that hub around them, as overlapping groups.
+
+    A group is the same audio on several nodes, oldest first: stored rows are to a tenth of a
+    second, so ties go in ``rank`` order, the longest first where a node stored two at once.
+    """
+    by_node = _by_key(rows, "node", now)
+    by_hub: dict[str, list[Mapping[str, Any]]] = {}
+    for echo in echoes:
+        hub = str(echo["source"])
+        if hub not in hubs:
+            continue
+        start, end = _span(echo, now)
+        index = by_node.get(hub)
+        if index is None or not index.overlapping(start - ECHO_SLACK, end + ECHO_SLACK):
+            by_hub.setdefault(hub, []).append(echo)
+    groups: list[list[Mapping[str, Any]]] = []
+    for found in by_hub.values():
+        group: list[Mapping[str, Any]] = []
+        group_end = 0.0
+        for echo in sorted(found, key=lambda row: (
+            float(row["started"]), rank.get(str(row["node"]), len(rank)), float(row["started"]) - _span(row, now)[1]
+        )):
+            start, end = _span(echo, now)
+            if group and start <= group_end:
+                group.append(echo)
+                group_end = max(group_end, end)
+                continue
+            group = [echo]
+            group_end = end
+            groups.append(group)
+    return groups
+
+
+def _relayed(
+    group: Sequence[Mapping[str, Any]],
+    locals_: _ByTime | None,
+    hubs: Collection[str],
+    rank: Mapping[str, int],
+    now: float,
+) -> Mapping[str, Any] | None:
+    """The RF key-up on another repeater that a hub passed on as ``group``, if one fits RELAY_LAG.
+
+    The relay starts at most RELAY_LAG after the key-up and lasts at most RELAY_LAG longer; the latest
+    such key-up to start wins, the first in ``rank`` order of those starting together.
+    """
+    if locals_ is None:
+        return None
+    start = float(group[0]["started"])
+    end = max(_span(echo, now)[1] for echo in group)
+    carried = {str(echo["node"]) for echo in group}
+    fits = [
+        row for row in locals_.overlapping(start - RELAY_LAG, start)
+        if start - RELAY_LAG <= float(row["started"]) <= start
+        and end - start <= _span(row, now)[1] - float(row["started"]) + RELAY_LAG
+        and str(row["node"]) not in carried and str(row["node"]) not in hubs
+    ]
+    return max(fits, key=lambda row: (float(row["started"]), -rank.get(str(row["node"]), len(rank))), default=None)
+
+
+def _hub_record(hub: str, origin: Mapping[str, Any], group: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    """The row the hub would have stored for passing on ``origin``, spanning its relay; never shown."""
+    live = any(echo.get("ended") is None for echo in group)
+    return {
+        "node": hub,
+        "source": str(origin["node"]),
+        "kind": "link",
+        "started": float(group[0]["started"]),
+        "ended": None if live else max(float(echo["ended"]) for echo in group),
+    }
+
+
 def transmissions(
     rows: Sequence[Mapping[str, Any]],
     watched: Sequence[str],
@@ -276,7 +359,11 @@ def transmissions(
     is not a row of its own, and adds its node to ``heard_on`` of every
     transmission it overlaps that reached its source. An echo with no row on
     its source node around it (that node couldn't be read) is shown as its own
-    transmission instead, as it was before echoes were merged. ``hubs`` is the
+    transmission instead, as it was before echoes were merged. Given ``hubs``
+    (fork fix: missed relays), echoes from a hub with no row on it are a relay
+    it missed of an RF key-up on another repeater (``_relayed``), merged as if
+    the hub had recorded it, or else the hub's own audio: one transmission at
+    the first of them. ``hubs`` is the
     origin's own node when it is a hub, else the hubs that heard the origin
     directly. ``repeaters`` limits kerchunks to those nodes (None: any node).
     Rows keep the origin's fields, newest first.
@@ -284,7 +371,30 @@ def transmissions(
     ours = set(watched)
     rank = {node: index for index, node in enumerate(watched)}
     echoes = [row for row in rows if is_echo(row, ours)]
+    # Fork fix (missed relays): a relay the hub's poll missed is merged as if the hub had recorded it,
+    # and the hub's own audio is one row on the first node that carried it, listing the others.
+    audio, records = [], []
+    if hubs:
+        relayable = ours.intersection(repeaters) if repeaters is not None else ours
+        locals_ = _by_key([row for row in rows if row.get("kind") == "local" and str(row["node"]) in relayable],
+                          "kind", now).get("local")
+        for group in _unrecorded(rows, echoes, hubs, rank, now):
+            origin = _relayed(group, locals_, hubs, rank, now)
+            if origin is None:
+                audio.append(group)
+            else:
+                records.append(_hub_record(str(group[0]["source"]), origin, group))
+        rows, echoes = [*rows, *records], [*echoes, *records]
     alone = {id(row) for row in _orphans(rows, echoes, now)}
+    carried: dict[int, list[str]] = {}
+    for group in audio:
+        # Like any echo with no row on its source, it waits a moment while all of it is live and new.
+        if all(echo.get("ended") is None and now - float(echo["started"]) < ECHO_SLACK for echo in group):
+            continue
+        alone.difference_update(id(echo) for echo in group)
+        alone.add(id(group[0]))
+        others = (str(echo["node"]) for echo in group[1:] if echo["node"] != group[0]["node"])
+        carried[id(group[0])] = list(dict.fromkeys(others))
     # Echoes by the node they came from, so each origin only looks at the ones around it.
     by_source = _by_key(echoes, "source", now)
     found = []
@@ -294,10 +404,10 @@ def transmissions(
         start, end = _span(origin, now)
         start, end = start - ECHO_SLACK, end + ECHO_SLACK
         home = str(origin["node"])
-        heard = [home]
-        direct = {home}
+        heard = [home, *carried.get(id(origin), ())]
+        direct = set(heard)
         # Follow the audio outward: the nodes that heard the origin, then those that heard them.
-        reached = deque([home])
+        reached = deque(heard)
         while reached:
             source = reached.popleft()
             index = by_source.get(source)

@@ -19,6 +19,7 @@ from smelite.totals import DailyTotals, TotalsStore, day_bounds, day_of, zone
 
 DENVER = ZoneInfo("America/Denver")
 HUB, RIDGE, MESA = "1993", "1990", "1991"
+EVENT_1, CANYON = "1994", "1992"
 OUTSIDE, VISITOR = "1981", "1982"
 
 
@@ -195,6 +196,19 @@ class RebuildTests(TotalsCase):
         restarted.count([], [{**row(HUB, OUTSIDE, noon + 700, 2.0), "hubs": [HUB]}])
         self.assertEqual(restarted.today(noon + 800)["nodes"][HUB]["outside_talkers"], 1)
 
+    def test_a_relay_the_hub_missed_counts_for_it_and_its_own_audio_does_not(self):
+        noon = at("2026-12-09T12:00:00")
+        # A short RF key-up on Ridge Hill that the hub passed on to Mesa Peak without recording it.
+        self.heard(RIDGE, "local", noon, 0.3)
+        self.heard(MESA, HUB, noon + 0.4, 0.5)
+        # The hub's ID on both repeaters.
+        self.heard(RIDGE, HUB, noon + 60, 5.8)
+        self.heard(MESA, HUB, noon + 60, 5.8)
+        self.totals.rebuild(self.history, noon + 600)
+        nodes = self.totals.today(noon + 600)["nodes"]
+        self.assertEqual((nodes[HUB]["transmissions"], nodes[HUB]["transmission_seconds"]), (1, 0.3))
+        self.assertEqual((nodes[RIDGE]["keyups"], nodes[MESA]["keyups"]), (1, 0))
+
     def test_rebuild_replaces_counts_already_made_today(self):
         noon = at("2026-12-09T12:00:00")
         self.heard(RIDGE, "local", noon, 5.0)
@@ -274,6 +288,17 @@ def network_settings():
     ])
 
 
+def relay_settings():
+    """Two hubs and three repeaters, for relays a hub's poll missed."""
+    settings = network_settings()
+    settings.nodes.insert(1, NodeConfig(node=EVENT_1, host="hub", port=0, user="demo", password="", label="Event 1",
+                                        network=NodeInfo(role="hub")))
+    for node, label in ((MESA, "Mesa Peak"), (CANYON, "Canyon Point")):
+        settings.nodes.append(NodeConfig(node=node, host=label, port=0, user="demo", password="", label=label,
+                                         network=NodeInfo(role="repeater")))
+    return settings
+
+
 def stock_settings():
     return Settings(demo=True, nodes=[
         NodeConfig(node=node, host="demo", port=0, user="demo", password="") for node in ("1998", "1999")
@@ -326,6 +351,51 @@ class EngineTests(unittest.IsolatedAsyncioTestCase):
         engine.hub.subscribe(late, {HUB})
         await engine.hub.replay(late)
         self.assertEqual(late.today()[-1]["nodes"][RIDGE]["keyups"], 1)
+
+    async def test_a_relay_the_hub_missed_counts_for_the_hub_once_live_as_on_a_rebuild(self):
+        engine, page = self.engine(relay_settings())
+        await self.poll(engine, RIDGE, rx=True, links=[(HUB, False)])
+        engine.keys.open[(RIDGE, "local")].started -= 0.3
+        await self.poll(engine, RIDGE, links=[(HUB, False)])
+        self.assertEqual(page.today()[-1]["nodes"][HUB]["transmissions"], 0)
+        # Mesa Peak records the hub passing it on; the hub's poll missed it.
+        await self.poll(engine, MESA, links=[(HUB, True)])
+        await self.poll(engine, MESA, links=[(HUB, False)])
+        self.assertEqual(page.today()[-1]["nodes"][HUB]["transmissions"], 1)
+        await engine.rebuild_totals()
+        self.assertEqual(engine.daily.today(time.time())["nodes"][HUB]["transmissions"], 1)
+
+    async def assert_hub_counts(self, engine, page, expected):
+        """Today's transmissions per hub, live and after a rebuild."""
+        nodes = page.today()[-1]["nodes"]
+        self.assertEqual({hub: nodes[hub]["transmissions"] for hub in expected}, expected)
+        await engine.rebuild_totals()
+        nodes = engine.daily.today(time.time())["nodes"]
+        self.assertEqual({hub: nodes[hub]["transmissions"] for hub in expected}, expected)
+
+    async def test_relays_two_hubs_missed_count_for_each_hub_live(self):
+        engine, page = self.engine(relay_settings())
+        await self.poll(engine, CANYON, rx=True)
+        engine.keys.open[(CANYON, "local")].started -= 0.3
+        await self.poll(engine, CANYON)
+        # Each hub passes it on to a repeater; neither hub's poll caught it, and Mesa Peak's relay ends last.
+        await self.poll(engine, RIDGE, links=[(HUB, True)])
+        await self.poll(engine, MESA, links=[(EVENT_1, True)])
+        await self.poll(engine, RIDGE, links=[(HUB, False)])
+        await self.poll(engine, MESA, links=[(EVENT_1, False)])
+        await self.assert_hub_counts(engine, page, {HUB: 1, EVENT_1: 1})
+
+    async def test_a_relay_counts_once_when_another_rf_key_up_starts_before_it(self):
+        engine, page = self.engine(relay_settings())
+        await self.poll(engine, CANYON, rx=True)
+        engine.keys.open[(CANYON, "local")].started -= 0.3
+        await self.poll(engine, CANYON)
+        # Ridge Hill keys up before the relay reaches Mesa Peak, and is still keyed when it ends: the relay is its.
+        await self.poll(engine, RIDGE, rx=True)
+        await self.poll(engine, MESA, links=[(HUB, True)])
+        await self.poll(engine, MESA, links=[(HUB, False)])
+        await self.poll(engine, RIDGE)
+        await self.assert_hub_counts(engine, page, {HUB: 1})
 
     async def test_restart_rebuilds_today_from_last_heard(self):
         engine, _page = self.engine(network_settings())

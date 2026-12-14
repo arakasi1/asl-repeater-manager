@@ -1331,9 +1331,10 @@ function onHeard(message) {
     return;
   }
   checkAlerts(message);
-  const known = new Set(state.heard.map((entry) => entry.id));
-  const fresh = (message.done || []).filter((entry) => !known.has(entry.id));
-  state.heard = [...fresh, ...state.heard].sort((a, b) => b.started - a.started).slice(0, 100);
+  // Fork fix (missed relays, arakasi1/sm-elite#137): a row sent again, heard on more nodes, replaces the one shown.
+  const fresh = new Map((message.done || []).map((entry) => [entry.id, entry]));
+  const kept = state.heard.filter((entry) => !fresh.has(entry.id));
+  state.heard = [...fresh.values(), ...kept].sort((a, b) => b.started - a.started).slice(0, 100);
   state.heardLive = stampLive(message.live); // Fork feature (last heard by origin)
   state.heardEnabled = true;
   renderHeard();
@@ -1507,7 +1508,10 @@ function heardOriginCells(entry) {
   from.append(...heardWho(entry)); // Fork feature (tags first, name columns, stacked rows): js/network.js
   const hubs = (entry.hubs || []).map((id) => nodeLabel(id) || id).join(", ");
   const where = document.createElement("td");
-  if ((entry.hubs || []).includes(String(entry.node))) {
+  if (entry.kind !== "local" && networkNode(entry.source)?.role === "hub") {
+    // Fork fix (missed relays, arakasi1/sm-elite#137): the hub's own audio, one row, lists every node that carried it.
+    where.textContent = (entry.heard_on || [entry.node]).map((id) => nodeLabel(id) || id).join(", ");
+  } else if ((entry.hubs || []).includes(String(entry.node))) {
     where.textContent = hubs;
   } else {
     // Fork feature (linked wording): the Via header says it, so the cell is just the names.

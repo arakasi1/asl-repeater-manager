@@ -153,6 +153,118 @@ class TransmissionTests(unittest.TestCase):
         self.assertEqual(one["hubs"], [HUB])
 
 
+class MissedRelayTests(unittest.TestCase):
+    """Echoes from a hub with no record of them: a short relay its poll missed, or the hub's own audio."""
+
+    def relay(self, rows, rf_start, rf_end, lag=0.4, seconds=0.5):
+        """Canyon Point's RF key-up, and the hub passing it on to the other repeaters ``lag`` seconds later."""
+        origin = rows.add(CANYON, "local", rf_start, rf_end)
+        rows.add(MESA, HUB, rf_start + lag, rf_start + lag + seconds)
+        rows.add(RIDGE, HUB, rf_start + lag, rf_start + lag + seconds)
+        return origin
+
+    def test_a_relay_starting_up_to_a_second_after_the_rf_key_up_is_folded_into_it(self):
+        for lag in (0.0, 0.3, 0.6, 1.0):
+            rows = Rows()
+            origin = self.relay(rows, 100.0, 100.2, lag=lag)
+            [one] = merge(rows, repeaters=[RIDGE, MESA, CANYON])
+            self.assertEqual((one["id"], one["hubs"], one["heard_on"]), (origin, [HUB], [CANYON, HUB, RIDGE, MESA]))
+
+    def test_a_relay_starting_later_than_that_is_the_hubs_own_audio(self):
+        rows = Rows()
+        origin = self.relay(rows, 100.0, 100.2, lag=1.2)
+        audio, rf = merge(rows, repeaters=[RIDGE, MESA, CANYON])
+        self.assertEqual((rf["id"], rf["hubs"], rf["heard_on"]), (origin, [], [CANYON]))
+        self.assertEqual((audio["node"], audio["source"], audio["heard_on"], audio["hubs"]), (RIDGE, HUB, [RIDGE, MESA], []))
+
+    def test_the_hubs_id_right_after_a_kerchunk_is_not_taken_for_its_relay(self):
+        rows = Rows()
+        rows.add(CANYON, "local", 100.0, 100.1)
+        rows.add(MESA, HUB, 100.5, 106.3)
+        rows.add(RIDGE, HUB, 100.5, 106.3)
+        audio, rf = merge(rows, repeaters=[RIDGE, MESA, CANYON])
+        self.assertEqual((rf["node"], rf["hubs"], rf["kerchunk"]), (CANYON, [], True))
+        self.assertEqual((audio["source"], audio["heard_on"]), (HUB, [RIDGE, MESA]))
+
+    def test_rf_on_a_node_that_is_not_a_repeater_is_not_relayed(self):
+        rows = Rows()
+        rows.add(EVENT_1, "local", 100.0, 100.2)
+        rows.add(MESA, HUB, 100.4, 100.9)
+        rows.add(RIDGE, HUB, 100.4, 100.9)
+        audio, rf = merge(rows, repeaters=[RIDGE, MESA, CANYON])
+        self.assertEqual((rf["node"], rf["hubs"]), (EVENT_1, [EVENT_1]))
+        self.assertEqual((audio["source"], audio["heard_on"]), (HUB, [RIDGE, MESA]))
+
+    def test_an_echo_whose_hub_has_a_record_merges_as_before(self):
+        # The hub recorded an outside talker, so the kerchunk on Canyon Point just before is not what it passed on.
+        rows = Rows()
+        kerchunk = rows.add(CANYON, "local", 100.0, 100.2)
+        talker = rows.add(HUB, OUTSIDE, 100.4, 104.0)
+        rows.add(MESA, HUB, 100.4, 104.0)
+        rows.add(RIDGE, HUB, 100.4, 104.1)
+        later, first = merge(rows, repeaters=[RIDGE, MESA, CANYON])
+        self.assertEqual((later["id"], later["hubs"], later["heard_on"]), (talker, [HUB], [HUB, RIDGE, MESA]))
+        self.assertEqual((first["id"], first["hubs"], first["heard_on"]), (kerchunk, [], [CANYON]))
+
+    def test_the_hubs_own_audio_is_one_row_however_many_repeaters_carried_it(self):
+        rows = Rows()
+        first = rows.add(RIDGE, HUB, 200.0, 205.8)
+        rows.add(MESA, HUB, 200.0, 205.8)
+        rows.add(CANYON, HUB, 200.1, 205.9)
+        # The hub's next ID later on is a row of its own.
+        rows.add(RIDGE, HUB, 300.0, 302.0)
+        later, audio = merge(rows, repeaters=[RIDGE, MESA, CANYON])
+        self.assertEqual((audio["id"], audio["heard_on"], audio["hubs"]), (first, [RIDGE, MESA, CANYON], []))
+        self.assertEqual(later["heard_on"], [RIDGE])
+
+    def test_the_hubs_own_audio_on_a_linked_hub_counts_for_it_as_before(self):
+        # An event hub linked to the hub records the ID as well; on its own row it counted for that hub.
+        rows = Rows()
+        rows.add(RIDGE, HUB, 200.0, 205.8)
+        rows.add(EVENT_1, HUB, 200.0, 205.8)
+        rows.add(MESA, HUB, 200.0, 205.8)
+        [audio] = merge(rows, repeaters=[RIDGE, MESA, CANYON])
+        self.assertEqual((audio["node"], audio["source"]), (EVENT_1, HUB))
+        self.assertEqual((audio["heard_on"], audio["hubs"]), ([EVENT_1, RIDGE, MESA], [EVENT_1]))
+
+    def test_the_hubs_own_audio_stays_one_row_when_a_node_stored_it_twice(self):
+        # Each repeater stored a 19 s echo and a 0 s one starting together.
+        rows = Rows()
+        for node in (CANYON, MESA, RIDGE):
+            rows.add(node, HUB, 200.0, 200.0)
+            rows.add(node, HUB, 200.0, 219.0)
+        [audio] = merge(rows, repeaters=[RIDGE, MESA, CANYON])
+        self.assertEqual((audio["node"], audio["seconds"]), (RIDGE, 19.0))
+        self.assertEqual(audio["heard_on"], [RIDGE, MESA, CANYON])
+
+    def test_of_two_rf_key_ups_starting_together_the_first_in_display_order_gets_the_relay(self):
+        for order in ((MESA, RIDGE), (RIDGE, MESA)):
+            rows = Rows()
+            for node in order:
+                rows.add(node, "local", 100.0, 100.2)
+            rows.add(CANYON, HUB, 100.4, 100.9)
+            merged = merge(rows, repeaters=[RIDGE, MESA, CANYON])
+            self.assertEqual({item["node"]: item["hubs"] for item in merged}, {RIDGE: [HUB], MESA: []})
+
+    def test_the_hubs_own_audio_waits_a_moment_like_any_echo(self):
+        rows = Rows()
+        rows.add(RIDGE, HUB, 999.5)
+        rows.add(MESA, HUB, 999.6)
+        self.assertEqual(merge(rows), [])
+        rows = Rows()
+        rows.add(RIDGE, HUB, 990.0)
+        rows.add(MESA, HUB, 999.6)
+        [one] = merge(rows)
+        self.assertEqual((one["node"], one["heard_on"], one["live"]), (RIDGE, [RIDGE, MESA], True))
+
+    def test_a_live_relay_folds_into_the_rf_key_up_before_it(self):
+        rows = Rows()
+        origin = rows.add(CANYON, "local", 999.0, 999.3)
+        rows.add(RIDGE, HUB, 999.4)
+        [one] = merge(rows, repeaters=[RIDGE, MESA, CANYON])
+        self.assertEqual((one["id"], one["hubs"], one["heard_on"]), (origin, [HUB], [CANYON, HUB, RIDGE]))
+
+
 class NoRolesTests(unittest.TestCase):
     def test_unlinked_nodes_keep_every_row_as_it_was(self):
         rows = Rows()
@@ -179,6 +291,18 @@ class NoRolesTests(unittest.TestCase):
         [one] = transmissions(rows.rows, ["1998", "1999"], now=1000.0)
         self.assertEqual((one["node"], one["source"], one["heard_on"], one["hubs"]), ("1999", "1998", ["1999"], []))
         self.assertFalse(one["kerchunk"])
+
+    def test_echoes_from_a_node_with_no_row_stay_one_row_each_without_roles(self):
+        # The rows of a relay a hub missed, on a site whose nodes have no roles: nothing is folded or grouped.
+        rows = Rows()
+        rows.add(CANYON, "local", 100.0, 100.2)
+        rows.add(MESA, HUB, 100.4, 100.9)
+        rows.add(RIDGE, HUB, 100.4, 100.9)
+        merged = transmissions(rows.rows, WATCHED, now=1000.0)
+        self.assertEqual(
+            [(item["node"], item["source"], item["heard_on"], item["hubs"]) for item in merged],
+            [(MESA, HUB, [MESA], []), (RIDGE, HUB, [RIDGE], []), (CANYON, "local", [CANYON], [])],
+        )
 
 
 if __name__ == "__main__":
