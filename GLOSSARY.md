@@ -38,6 +38,12 @@ Terms for the fork's network view (issue #25). The DARC network is the first it 
 **TX key-up**
 : The transmitter keying, for any reason: local repeat, link audio, IDs, telemetry. app_rpt's `KeyupsToday` counts these, so SM-Elite doesn't show it as key-ups.
 
+**Favorite**
+: A node on the site's shared watch list, kept in a favorites file and grouped under Headings. The list is for watching other nodes' activity. On a site with node roles, linking happens on the hub cards and repeater tiles, where favorites are offered as targets, never from the list itself. Not a link, and not tied to one user.
+
+**Heading**
+: A favorites entry with no node: a group title, or a command that isn't a link. It sits where the file puts it and is never linked to.
+
 **Kerchunk**
 : An RF key-up on a repeater shorter than the kerchunk threshold (1.5 s by default). Counted and tagged, not dropped. Not app_rpt's "kerchunks" (`KerchunksToday`), which counts local overs of any length that reach a courtesy tone.
 

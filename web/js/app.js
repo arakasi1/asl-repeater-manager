@@ -812,8 +812,10 @@ function renderFavorites() {
     cell.append(sort);
     if (state.sortKey === column[1]) cell.setAttribute("aria-sort", state.sortDir > 0 ? "ascending" : "descending");
     cell.addEventListener("click", () => {
+      // Fork fix (headings in place, arakasi1/sm-elite#129): a third click goes back to file order.
+      const back = state.sortKey === column[1] && state.sortDir < 0;
       state.sortDir = state.sortKey === column[1] ? -state.sortDir : 1;
-      state.sortKey = column[1];
+      state.sortKey = back ? "file" : column[1];
       renderFavorites();
     });
     header.append(cell);
@@ -827,14 +829,16 @@ function renderFavorites() {
   table.append(thead);
   const body = document.createElement("tbody");
   const linked = linkedIds();
-  const rows = state.favorites.filter((item) => !item.header);
-  const headers = state.favorites.filter((item) => item.header);
-  const sorted = [...rows].sort((a, b) => compareFav(a, b));
-  for (const item of [...headers, ...sorted]) {
+  // Fork fix (headings in place, arakasi1/sm-elite#129): in file order Headings sit where the file puts them;
+  // sorted by a column they're left out, since the groups they name no longer hold.
+  const items = state.sortKey === "file"
+    ? state.favorites
+    : state.favorites.filter((item) => !item.header).sort((a, b) => compareFav(a, b));
+  for (const item of items) {
     if (item.header) {
       const row = document.createElement("tr");
       const cell = document.createElement("td");
-      cell.colSpan = operator() ? 8 : 7;
+      cell.colSpan = header.children.length;
       cell.textContent = item.label;
       row.append(cell);
       body.append(row);

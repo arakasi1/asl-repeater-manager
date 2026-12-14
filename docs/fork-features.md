@@ -604,3 +604,12 @@ On a site with node roles, linking happens on the hub cards and repeater tiles, 
 - **Who sees it:** operators and admins, the only people who get the drawer. The page receives nothing new.
 - **Turn it on:** give nodes a `role` in `nodes.ini`; there is no setting. A site with no roles sees no change: a click puts the node in Target, a double-click, Connect and Monitor link from the control bar's local node, and a linked favorite is coloured without a label.
 - **Hub demo:** log in as an operator, open **Find & favorites** and add node 1983 (Event 1's net): it reads "in Event 1". Double-clicking it, or any favorite, sends nothing.
+
+## Headings in place in Favorites (general fix)
+
+A favorites file can hold Headings: entries with no node, either a group title or a command that isn't a link (Supermon-format files often have both). Favorites stacked every Heading at the top of the table, above all the nodes, so group titles like "Nets" and "Neighbours" named nothing.
+
+- **What changes:** in file order, the order the table opens in, each Heading sits where the file puts it, across the row above the entries it names. A `[<node>]` section's Headings sit within that section, and sections come in the order the file first names them. Sorted by a column, the table leaves Headings out, since the groups they name no longer hold together. Clicking the sorted column a third time (ascending, descending, then file order) goes back to file order, with the Headings in place; before, the only way back was to reload the page.
+- **Not changed:** a file with no Headings looks as before. Headings are still never linked to or run, and the file isn't changed.
+- **Who sees it:** everyone who sees Favorites: operators and admins, in the side panel or, on a site with node roles, in the [Find & favorites](#find--favorites-drawer) drawer.
+- **Turn it on:** nothing to set. This is a general fix (see [ADR 0003](adr/0003-fork-features-are-opt-in-and-general.md), "Exceptions").
