@@ -19,3 +19,13 @@
 /* A thumb-sized target with Touch on, on a touch screen, and on a phone-width page. */
 body.touch .popup-x { width: 2.8rem; height: 2.8rem; }
 @media (pointer: coarse), (max-width: 640px) { .popup-x { width: 2.8rem; height: 2.8rem; } }
+/* Fork fix (login expiry, arakasi1/sm-elite#125): the note in a dialog whose unsaved work holds off the reload, kept in view while it scrolls. */
+.login-expired-note {
+  position: sticky;
+  top: 0;
+  margin: 0 0 0.6rem;
+  padding: 0.4rem 0;
+  background: var(--bg-raise);
+  color: var(--danger);
+  font-weight: 600;
+}

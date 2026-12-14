@@ -8,7 +8,7 @@ The first visit asks for the admin account (see [Install](install.md) for the se
 
 The control bar shows only for operators and admins, and lists only the nodes their account may control. On a site with [node roles](fork-features.md#advanced-controls-announce-and-schedule-on-hub-menus), operators use the manager verbs instead, and only admins get the control bar, in a popup opened from **Settings ▾ → Advanced controls…**; Disconnect all, DTMF, Monitor, Local monitor and `commands.ini` commands are refused to operators there. Someone who isn't logged in can watch when `public = read` or `public = limited` in `[server]`; with `public = none` they see nothing until they log in. See [Who sees what](#who-sees-what).
 
-A login lasts 12 hours. When it runs out, an open page says "Your login has expired. Log in again.", shows the logged-out view and opens the login dialog; nothing you tried is sent again by itself ([Expired logins](fork-features.md#expired-logins-general-fix)).
+A login lasts 12 hours. When it runs out, an open page says "Your login has expired. Log in again.", shows the logged-out view and opens the login dialog; nothing you tried is sent again by itself. A dialog with unsaved typing in it stays open until you close it, so you can copy your work first ([Expired logins](fork-features.md#expired-logins-general-fix)).
 
 Anyone logged in can change their own password with **Account** in the header. It asks for the current password, and logs out every other browser signed in as that user.
 

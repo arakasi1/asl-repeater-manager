@@ -10,6 +10,11 @@
 // public = none), and opens the login dialog with a note. Logging in reloads
 // again; nothing is sent again by itself.
 //
+// Fork fix (unsaved work, arakasi1/sm-elite#125): a reload skips the prompts a
+// dialog shows before discarding typed work, so while an open dialog holds
+// unsaved work (popupUnsaved), the page says so in that dialog and reloads
+// only once it closes. A refused action meanwhile fails with the expired note.
+//
 // Loaded before app.js, and uses its globals (state, api, $, loggedIn) only when called.
 
 const LOGIN_EXPIRED_KEY = "smelite-login-expired";
@@ -19,13 +24,18 @@ const LOGIN_RECHECK_MS = 60000;
 
 let loginCheck = null;
 let loginRecheckAt = 0;
+// The dialog whose unsaved work holds off the reload, once the login is gone.
+let loginHeldBy = null;
 
 // Called with a refused request's status. Resolves when the page should carry
-// on as before; never resolves once the login is gone, because the page is
-// reloading and the caller's error would only flash up first.
+// on as before. Once the login is gone it never resolves while the page
+// reloads, since the caller's error would only flash up first; while unsaved
+// work holds off the reload, it throws the expired note for the caller to show.
 async function checkLogin(status) {
   if (status !== 401 || !loggedIn()) return;
-  if (!(await askLoginStillValid())) await new Promise(() => {});
+  if (await askLoginStillValid()) return;
+  if (loginHeldBy) throw new Error(LOGIN_EXPIRED_TEXT);
+  await new Promise(() => {});
 }
 
 // A refused download, read with fetch rather than api(): checks the login as api() does, then throws the server's error.
@@ -56,9 +66,31 @@ async function loginStillValid() {
   return false;
 }
 
+// Every refusal and tick that finds the login gone comes here; only the first one acts.
 function loginExpired() {
-  sessionStorage.setItem(LOGIN_EXPIRED_KEY, "1");
-  location.reload();
+  if (loginHeldBy) return;
+  holdOffOrReload();
+}
+
+function holdOffOrReload() {
+  const dialog = [...document.querySelectorAll("dialog[open]")].find(popupUnsaved);
+  loginHeldBy = dialog || null;
+  if (!dialog) {
+    sessionStorage.setItem(LOGIN_EXPIRED_KEY, "1");
+    location.reload();
+    return;
+  }
+  if (!dialog.querySelector(".login-expired-note")) {
+    const note = document.createElement("p");
+    note.className = "login-expired-note";
+    note.setAttribute("role", "alert");
+    note.textContent = "Your login has expired. Copy anything here you want to keep before closing; the page then reloads so you can log in again.";
+    const x = dialog.querySelector(":scope > .popup-x");
+    if (x) x.after(note);
+    else dialog.prepend(note);
+  }
+  // Its own buttons still ask before discarding; whichever way it closes, look again.
+  dialog.addEventListener("close", holdOffOrReload, { once: true });
 }
 
 // Watches the login's end time, and after a reload shows the note when the login ran out.
@@ -73,7 +105,7 @@ function wireLoginExpiry() {
   // Ticks rather than one long timer, which a sleeping laptop would hold back.
   setInterval(() => {
     const ends = state.boot?.login_expires;
-    if (!loggedIn() || !ends || Date.now() < ends * 1000 || Date.now() < loginRecheckAt) return;
+    if (!loggedIn() || loginHeldBy || !ends || Date.now() < ends * 1000 || Date.now() < loginRecheckAt) return;
     loginRecheckAt = Date.now() + LOGIN_RECHECK_MS;
     askLoginStillValid();
   }, 5000);
