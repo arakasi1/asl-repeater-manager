@@ -77,7 +77,7 @@ function keyGroup(label, items) {
   return group;
 }
 
-// The Links group: RF in and app, then the link classes, then each site tag the site gave a color.
+// The Links group: RF in and app, then the link classes. A tag standing in for Club or Partner notes the color the site gave it.
 // Each is [entry id, its tag as the page draws it, what it means, and its name when the sample isn't just that].
 function keyLinks() {
   const rf = tag("RF in", "rf-tag");
@@ -103,15 +103,19 @@ function keyLinks() {
     });
     sample.append(" = ", classTag(name));
     const these = standIns.join(", ");
-    items.push([`class-${name}`, sample, `${where} Here ${these} ${standIns.length > 1 ? "stand" : "stands"} for ${label}: a row with that tag leaves ${label} out.`, label]);
-  }
-  for (const text of Object.keys(state.boot.site_tag_colors || {})) {
-    const site = tag(text, "op-tag");
-    tintSiteTag(site);
-    const partner = (state.boot.nodes || []).some((node) => node.operator === text);
-    items.push([`site-${text}`, site, partner
-      ? `A partner's tag, on the hubs and repeaters ${text} runs, in the color this site gave it.`
-      : "This site's own tag, on its hubs and repeaters, in the color this site gave it."]);
+    // Fork fix (a coloured tag shows once, arakasi1/sm-elite#122): the colour a site gave a stand-in tag is noted here,
+    // not in an entry of its own.
+    const colored = standIns.filter((text) => state.boot.site_tag_colors?.[text]);
+    const tags = colored.join(", ");
+    let colorNote = "";
+    if (colored.length && name === "club") {
+      colorNote = ` On its hubs and repeaters, ${tags} is drawn in the color this site gave it.`;
+    } else if (colored.length > 1) {
+      colorNote = ` ${tags} are drawn on the hubs and repeaters each runs, in the color this site gave them.`;
+    } else if (colored.length) {
+      colorNote = ` ${tags} is drawn on the hubs and repeaters ${tags} runs, in the color this site gave it.`;
+    }
+    items.push([`class-${name}`, sample, `${where} Here ${these} ${standIns.length > 1 ? "stand" : "stands"} for ${label}: a row with that tag leaves ${label} out.${colorNote}`, label]);
   }
   return items;
 }
