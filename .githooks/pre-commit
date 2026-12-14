@@ -13,4 +13,4 @@ for file in web/js/*.js; do
 done
 
 echo "pre-commit: unit tests"
-PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -q 2>&1 | tail -20
+tests/run.sh
