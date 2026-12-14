@@ -367,6 +367,7 @@ ASSETS = (
     "js/expiry.js",  # Fork fix (login expiry)
     "js/favorites-shown.js",  # Fork fix (favorites on demand)
     "js/favorites-change.js",  # Fork feature (favorites version check)
+    "js/keyed.js",  # Fork feature (Keyed column)
     "css/app.css", "css/network.css", "css/verbs.css", "css/advanced.css", "css/stats.css", "css/popups.css", "css/drawer.css",
     "css/netmap.css",  # Fork feature (network map)
 )

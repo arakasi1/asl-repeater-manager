@@ -18,7 +18,7 @@ One AllStar dashboard that keeps the part of each existing monitor that is actua
 | From | What SM-Elite keeps |
 | --- | --- |
 | Allmon3 | One process owns AMI and pushes full JSON snapshots. Monitoring is open, control requires a login. Transmit state is local, network, telemetry, playback, or idle. Voters are data, not HTML. |
-| AllScan | Favorites use the Supermon `label[]` / `cmd[]` file. Activity (transmit percent, Rx%, link count) comes from the AllStar stats service, paced once on the server, without connecting to those nodes. |
+| AllScan | Favorites use the Supermon `label[]` / `cmd[]` file. Activity (transmit percent, Rx%, link count, how long ago it was last keyed) comes from the AllStar stats service, paced once on the server, without connecting to those nodes. |
 | supermon-ng | Connect, monitor, local monitor, disconnect, permanent links, DTMF, and command templates on one bar. The node status block shows weather and SkywarnPlus alerts as the node reports them; machine stats move to the header pill. One websocket carries every node. |
 
 Everything is original code, apart from the node status updater, which comes from supermon-ng (see [Node status block](docs/node-status.md)). The pieces that age badly stay out: per-button PHP permission files, HTML built inside the poller, a websocket port per node, one AMI session per browser, and shell commands as the control path.
@@ -39,7 +39,7 @@ Everything is original code, apart from the node status updater, which comes fro
 - **Display**: each browser picks which panels, node-card lines, and connection columns it shows, plus how many last heard rows. Handy for a kiosk screen that only needs the node cards.
 - **[Themes](docs/themes.md)**: dark, light, blue, green, seafoam, and neon purple, plus custom themes you build, share as a file, or set as the site default.
 - **Find a node**: for operators and admins, search the AllStar node directory by callsign, city, hub name, or number, with your own [private node names](docs/node-names.md) mixed in. Theme, Display, Touch, and Alerts live under **Settings**; account tools under your name.
-- **Favorites** (operators and admins) from a Supermon `favorites.ini`, with live activity for each favorite. Click one to put it in Target, or double-click to connect; on a site with node roles the drawer only watches ([Favorites on sites with roles](docs/fork-features.md#favorites-on-sites-with-roles)).
+- **Favorites** (operators and admins) from a Supermon `favorites.ini`, with live activity for each favorite, including how long ago its receiver last keyed. Click one to put it in Target, or double-click to connect; on a site with node roles the drawer only watches ([Favorites on sites with roles](docs/fork-features.md#favorites-on-sites-with-roles)).
 - **Link map**: a diagram of each node's connections, folded into its card.
 - **Who can connect**: edit the node's allow and deny lists, and drop a denied node that is linked right now.
 - **[Announce](docs/announce.md)**: type text and play it with Piper text-to-speech, or upload your own MP3 or WAV, on this node only or on every connected link. Polite mode waits until nobody is talking. Save announcements and replay them later.

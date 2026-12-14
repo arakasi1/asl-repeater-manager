@@ -6,6 +6,10 @@ socket action ``favorites``). A local fake server stands in for
 stats.allstarlink.org, and the shared limiter is a gate the test opens one turn
 at a time, so nothing waits on wall-clock time: a fetch that must not happen is
 checked by the limiter's turns after the server has answered a ping.
+
+The Keyed column (arakasi1/sm-elite#128) rides the same ``stats`` message: each
+favorite's activity carries ``last_keyed``, worked out from the node's stats post,
+and ``rx_keyed``, whether that post says its own receiver is keyed now.
 """
 
 import asyncio
@@ -38,6 +42,7 @@ class FakeStats:
 
     def __init__(self):
         self.asked = []
+        self.data = {}  # node -> fields of stats.data that replace the default reply's
         app = web.Application()
         app.router.add_get("/api/stats/{node}", self.answer)
         self.server = TestServer(app, port=0)
@@ -45,7 +50,8 @@ class FakeStats:
     async def answer(self, request):
         node = request.match_info["node"]
         self.asked.append(node)
-        return web.json_response({"stats": {"node": node, "data": {"links": [], "apprptuptime": 600}}})
+        data = self.data.get(node, {"links": [], "apprptuptime": 600})
+        return web.json_response({"stats": {"node": node, "data": data}})
 
     def url(self):
         return str(self.server.make_url("/api/stats/{node}")).replace("%7B", "{").replace("%7D", "}")
@@ -154,6 +160,17 @@ class FavoritesApp(AioHTTPTestCase):
             if message["type"] == "stats":
                 await self.until(lambda: self.limiter.turns > turns)  # the loop is back at the limiter
                 return message["data"]["node"]
+
+    async def first_activity(self, socket):
+        """Show favorites and return the first favorite's (27339's) activity as the ``stats`` message carries it."""
+        await self.show(socket)
+        await self.until(lambda: self.limiter.turns == 1)
+        await self.messages(socket)
+        self.limiter.gate.release()
+        while (message := await socket.receive_json(timeout=5))["type"] != "stats":
+            pass
+        self.assertEqual(message["data"]["node"], "27339")
+        return message["data"]
 
     async def refused_then_operator(self, public, token=None):
         """A socket's "shows favorites" report starts nothing; an operator's report then does, so the loop was able to."""
@@ -282,6 +299,99 @@ class FavoritesOnDemandTests(FavoritesApp):
         await socket.close()
 
 
+def posted(keytime, uptime, keyed=0, ago=30):
+    """A stats post made ``ago`` seconds before now; returns its fields and the time it was posted."""
+    time_posted = int(time.time()) - ago
+    return {"links": [], "keyed": keyed, "keytime": keytime, "apprptuptime": uptime, "time": str(time_posted)}, time_posted
+
+
+class KeyedTests(FavoritesApp):
+    """``last_keyed``: when the favorite's own receiver last keyed, or null when its stats can't say."""
+
+    async def keyed(self, data):
+        self.fake.data["27339"] = data
+        socket = await self.connect("read", self.log_in("operator"))
+        activity = await self.first_activity(socket)
+        await socket.close()
+        return activity
+
+    async def test_a_node_keyed_now_was_keyed_when_the_key_up_began(self):
+        data, at = posted(keytime=4, uptime=7200, keyed=1)
+        activity = await self.keyed(data)
+        self.assertEqual((activity["keyed"], activity["rx_keyed"], activity["last_keyed"]), (True, True, at - 4))
+
+    async def test_a_node_keyed_minutes_ago_counts_from_its_post_not_from_our_check(self):
+        data, at = posted(keytime=600, uptime=86400, ago=300)
+        activity = await self.keyed(data)
+        self.assertEqual((activity["keyed"], activity["last_keyed"]), (False, at - 600))
+
+    async def test_a_hub_with_no_radio_has_no_keyed_time(self):
+        # app_rpt sets the last-keyed time at startup, so on a node with no receiver keytime tracks uptime.
+        data, _ = posted(keytime=86398, uptime=86400)
+        self.assertIsNone((await self.keyed(data))["last_keyed"])
+
+    async def test_a_repeater_not_keyed_since_restart_has_no_keyed_time(self):
+        data, _ = posted(keytime=3655, uptime=3600)
+        self.assertIsNone((await self.keyed(data))["last_keyed"])
+
+    async def test_a_key_up_just_over_a_minute_after_startup_counts(self):
+        data, at = posted(keytime=3500, uptime=3600)
+        self.assertEqual((await self.keyed(data))["last_keyed"], at - 3500)
+
+    async def without(self, missing):
+        data, _ = posted(keytime=60, uptime=3600)
+        del data[missing]
+        return (await self.keyed(data))["last_keyed"]
+
+    async def test_no_keytime_gives_no_keyed_time(self):
+        self.assertIsNone(await self.without("keytime"))
+
+    async def test_no_post_time_gives_no_keyed_time(self):
+        self.assertIsNone(await self.without("time"))
+
+    async def test_no_uptime_gives_no_keyed_time(self):
+        # Without it, a hub's startup keytime can't be told from a real key-up.
+        self.assertIsNone(await self.without("apprptuptime"))
+
+    async def test_a_reply_without_the_fields_gives_no_keyed_time(self):
+        socket = await self.connect("read", self.log_in("operator"))
+        self.assertIsNone((await self.first_activity(socket))["last_keyed"])
+        await socket.close()
+
+    async def test_unreadable_fields_give_no_keyed_time_and_the_rest_still_arrives(self):
+        data, _ = posted(keytime="soon", uptime=3600)
+        data["time"] = "yesterday"
+        data["links"] = ["2001", "2002"]
+        activity = await self.keyed(data)
+        self.assertEqual((activity["last_keyed"], activity["links"], activity["error"]), (None, 2, None))
+
+    async def test_link_audio_lights_the_dot_but_not_the_receiver(self):
+        # Transmitting 8 s of the last 10 with its receiver unkeyed: link audio, which Keyed never counts.
+        data, _ = posted(keytime=600, uptime=86400)
+        data["totaltxtime"] = 8
+        self.fake.data["27339"] = data
+        socket = await self.connect("read", self.log_in("operator"))
+        await self.show(socket)
+        await self.until(lambda: self.limiter.turns == 1)  # past the loop's reset of figures from before it started
+        self.engine.stats.memory["27339"] = stats._Memory(txtime=0, keyups=0, at=time.time() - 10, average=0)
+        await self.messages(socket)
+        self.limiter.gate.release()
+        while (message := await socket.receive_json(timeout=5))["type"] != "stats":
+            pass
+        await socket.close()
+        activity = message["data"]
+        self.assertEqual(activity["node"], "27339")
+        self.assertEqual((activity["keyed"], activity["rx_keyed"]), (True, False))
+
+    async def test_the_receiver_is_keyed_when_its_stats_say_1(self):
+        data, _ = posted(keytime=4, uptime=7200, keyed="1")
+        self.assertIs((await self.keyed(data))["rx_keyed"], True)
+
+    async def test_a_keyed_flag_of_string_0_is_not_keyed(self):
+        data, _ = posted(keytime=4, uptime=7200, keyed="0")
+        self.assertIs((await self.keyed(data))["rx_keyed"], False)
+
+
 class NoRolesFavoritesOnDemandTests(FavoritesApp):
     """The stock demo's nodes, with no roles: the same rule, and the startup data is unchanged."""
 
@@ -308,6 +418,13 @@ class NoRolesFavoritesOnDemandTests(FavoritesApp):
 
     async def test_a_viewers_page_starts_nothing(self):
         await self.refused_then_operator("read", self.log_in("viewer"))
+
+    async def test_a_favorites_activity_carries_its_keyed_time(self):
+        data, at = posted(keytime=90, uptime=86400)
+        self.fake.data["27339"] = data
+        socket = await self.connect("read", self.log_in("operator"))
+        self.assertEqual((await self.first_activity(socket))["last_keyed"], at - 90)
+        await socket.close()
 
     async def test_the_startup_data_carries_nothing_new(self):
         self.engine.settings.public = "read"

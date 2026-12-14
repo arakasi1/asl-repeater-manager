@@ -807,7 +807,7 @@ function renderFavorites() {
   const table = document.createElement("table");
   const thead = document.createElement("thead");
   const header = document.createElement("tr");
-  for (const column of [["#", "tx"], ["Node", "node"], ["Name", "label"], ["Call", "call"], ["Where", "location"], ["Rx%", "busy"], ["Links", "links"]]) {
+  for (const column of [["#", "tx"], ["Node", "node"], ["Name", "label"], ["Call", "call"], ["Where", "location"], ["Rx%", "busy"], ["Links", "links"], ["Keyed", "keyed"]]) { // Fork feature (Keyed column)
     const cell = document.createElement("th");
     // Fork fix (keyboard targets): a sort button the keyboard reaches; the cell's click still sorts.
     const sort = document.createElement("button");
@@ -815,6 +815,7 @@ function renderFavorites() {
     sort.className = "sort";
     sort.textContent = column[0];
     if (column[1] === "tx") sort.setAttribute("aria-label", "Activity");
+    if (column[1] === "keyed") sort.title = KEYED_HINT; // Fork feature (Keyed column): js/keyed.js
     cell.append(sort);
     if (state.sortKey === column[1]) cell.setAttribute("aria-sort", state.sortDir > 0 ? "ascending" : "descending");
     cell.addEventListener("click", () => {
@@ -882,9 +883,14 @@ function renderFavorites() {
     call.textContent = item.call || "";
     const where = document.createElement("td");
     where.textContent = item.location || "";
+    // Fork feature (Keyed column): cells found by class, so a column added before them doesn't move them.
     const busy = document.createElement("td");
+    busy.className = "fav-busy";
     const links = document.createElement("td");
-    row.append(swatch, nodeCell, name, call, where, busy, links);
+    links.className = "fav-links";
+    const keyed = document.createElement("td");
+    keyed.className = "fav-keyed";
+    row.append(swatch, nodeCell, name, call, where, busy, links, keyed);
     if (operator()) {
       const remove = document.createElement("td");
       const button = document.createElement("button");
@@ -921,6 +927,7 @@ function compareFav(a, b) {
     if (key === "node") return Number(item.node) || 0;
     return (item[key] || "").toLowerCase();
   };
+  if (key === "keyed") return compareKeyed(statA, statB, state.sortDir); // Fork feature (Keyed column): js/keyed.js
   const left = value(a, statA);
   const right = value(b, statB);
   if (left < right) return -1 * state.sortDir;
@@ -931,8 +938,8 @@ function compareFav(a, b) {
 function applyStat(row, stat) {
   if (!row || !stat) return;
   const mark = row.querySelector(".swatch");
-  const busy = row.children[5];
-  const links = row.children[6];
+  const busy = row.querySelector(".fav-busy"); // Fork feature (Keyed column): by class, not position
+  const links = row.querySelector(".fav-links");
   if (stat.tx_pct > 5) {
     mark.className = "swatch";
     mark.style.background = heatColor(stat.tx_pct);
@@ -953,6 +960,7 @@ function applyStat(row, stat) {
   }
   busy.textContent = stat.busy_pct === null || stat.busy_pct === undefined ? "" : `${stat.busy_pct}%`;
   links.textContent = stat.links ? String(stat.links) : "";
+  paintKeyed(row.querySelector(".fav-keyed"), stat); // Fork feature (Keyed column): js/keyed.js
 }
 
 function paintFavoriteLinks() {
@@ -3498,6 +3506,7 @@ async function boot() {
   await loadHeard();
   refreshHealth();
   setInterval(refreshHealth, 15000);
+  setInterval(paintKeyedAges, 1000); // Fork feature (Keyed column): ages count on between stats checks
   setInterval(() => {
     if (state.heardLive.some(heardOnPage)) renderHeard(); // Fork feature (last heard by origin)
   }, 1000);

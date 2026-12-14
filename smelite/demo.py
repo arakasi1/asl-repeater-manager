@@ -137,6 +137,9 @@ def voter(node: str, now: float | None = None) -> dict[str, Any]:
 
 def stats_for(node: str, now: float | None = None) -> Activity:
     now = time.time() if now is None else now
+    # Fork feature (Keyed column): when each receiver last keyed; 27339 keys for the first half of every 24 s.
+    keyed_at = {"27339": int(now) - int(now) % 24, "28404": int(now) - 12 * 60 - 7, "512511": int(now) - 3 * 3600,
+                "1998": int(now) - 45, "1999": int(now) - 2 * 86400 - 600}
     table = {
         "27339": Activity("27339", tx_pct=72 if int(now) % 24 < 12 else 18, busy_pct=14, links=42, active=True, web=True, keyed=int(now) % 24 < 12, updated=now),
         "28404": Activity("28404", tx_pct=8, busy_pct=6, links=9, active=True, web=False, keyed=False, updated=now),
@@ -145,7 +148,10 @@ def stats_for(node: str, now: float | None = None) -> Activity:
         "1998": Activity("1998", tx_pct=20, busy_pct=4, links=3, active=True, web=False, keyed=False, updated=now),
         "1999": Activity("1999", tx_pct=0, busy_pct=1, links=0, active=True, web=False, keyed=False, updated=now),
     }
-    return table.get(node, Activity(node, active=False, error="no demo stats", updated=now))
+    activity = table.get(node, Activity(node, active=False, error="no demo stats", updated=now))
+    activity.last_keyed = keyed_at.get(node)
+    activity.rx_keyed = activity.keyed  # the demo's keyed favorites are keyed on their own receivers
+    return activity
 
 
 # Fork feature (hub demo network): read-only repeater logins refuse commands.

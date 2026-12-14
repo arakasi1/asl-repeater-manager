@@ -44,6 +44,9 @@ Terms for the fork's network view (issue #25). The DARC network is the first it 
 **Heading**
 : A favorites entry with no node: a group title, or a command that isn't a link. It sits where the file puts it and is never linked to.
 
+**Keyed**
+: In the favorites table, how long ago a node's own receiver last keyed, as the node reports it to AllStarLink's stats. It covers whatever receiver the node has (a repeater's RF, a hotspot's radio, or software on that channel, such as a parrot or a bridge), never audio arriving over links, so a hub with no radio, or a node nobody has keyed since app_rpt last started, has no Keyed time. Not a Key-up: we don't watch these nodes, so we can't say it was a user on RF.
+
 **Kerchunk**
 : An RF key-up on a repeater shorter than the kerchunk threshold (1.5 s by default). Counted and tagged, not dropped. Not app_rpt's "kerchunks" (`KerchunksToday`), which counts local overs of any length that reach a courtesy tone.
 

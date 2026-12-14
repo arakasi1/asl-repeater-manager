@@ -39,6 +39,8 @@ class Sample:
     web: bool = False
     at: float = 0.0
     error: str | None = None
+    last_keyed: int | None = None  # Fork feature (Keyed column)
+    rx_keyed: bool = False  # Fork feature (Keyed column)
 
 
 @dataclass
@@ -52,6 +54,9 @@ class Activity:
     keyed: bool = False
     error: str | None = None
     updated: float = 0.0
+    last_keyed: int | None = None  # Fork feature (Keyed column): epoch seconds of the receiver's last key
+    # Fork feature (Keyed column): the node's own receiver is keyed, by its stats alone; ``keyed`` also covers busy link audio.
+    rx_keyed: bool = False
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -64,6 +69,8 @@ class Activity:
             "keyed": self.keyed,
             "error": self.error,
             "updated": self.updated,
+            "last_keyed": self.last_keyed,  # Fork feature (Keyed column)
+            "rx_keyed": self.rx_keyed,  # Fork feature (Keyed column)
         }
 
 
@@ -101,6 +108,46 @@ def fold_activity(previous: _Memory | None, sample: Sample, now: float) -> tuple
     return _Memory(sample.txtime, sample.keyups, now, average), average
 
 
+# Fork feature (Keyed column): app_rpt sets the last-keyed time when it starts, so a keytime
+# this close to uptime is that startup value, not a key-up.
+KEYTIME_STARTUP_SLACK = 60
+
+
+def _number(value: Any) -> float | None:
+    """A stats field as a finite number, or None when it is missing or unreadable."""
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) else None
+
+
+def last_keyed(data: dict[str, Any], now: float) -> int | None:
+    """When the node's own receiver last keyed (epoch seconds), from its latest stats post.
+
+    ``keytime`` counts from the post's ``time``, not from our fetch, so the age stays right
+    between checks. None when a field is missing, the post time isn't a plausible Unix time,
+    or ``keytime`` reaches back to app_rpt's start (a node with no radio, or one nobody has
+    keyed since its last restart).
+    """
+    keytime = _number(data.get("keytime"))
+    uptime = _number(data.get("apprptuptime"))
+    posted = _number(data.get("time"))
+    if keytime is None or uptime is None or posted is None or keytime < 0:
+        return None
+    if not 1e9 < posted <= now + 60 or keytime >= uptime - KEYTIME_STARTUP_SLACK:
+        return None
+    return int(min(posted, now) - keytime)
+
+
+# Fork feature (Keyed column): the Keyed column's "now", which link audio must not set.
+def receiver_keyed(data: dict[str, Any]) -> bool:
+    """The stats post says the node's own receiver is keyed; a string "0" is not, unlike ``bool("0")``."""
+    return data.get("keyed") in (True, 1, "1", "true", "True")
+
+
 def parse_stats_payload(node: str, payload: dict[str, Any], now: float) -> Sample:
     """Normalize the public stats JSON into one sample."""
     stats = payload.get("stats") or {}
@@ -124,6 +171,8 @@ def parse_stats_payload(node: str, payload: dict[str, Any], now: float) -> Sampl
         active=status.lower() == "active",
         web=bool(info.get("access_webtransceiver")),
         at=now,
+        last_keyed=last_keyed(data, now),  # Fork feature (Keyed column)
+        rx_keyed=receiver_keyed(data),  # Fork feature (Keyed column)
     )
 
 
@@ -152,6 +201,8 @@ class StatsCache:
             web=sample.web,
             keyed=sample.keyed or tx_pct > 5,
             updated=now,
+            last_keyed=sample.last_keyed,  # Fork feature (Keyed column)
+            rx_keyed=sample.rx_keyed,  # Fork feature (Keyed column)
         )
         return self.remember(activity)
 
