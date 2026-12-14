@@ -42,6 +42,16 @@
 .netmap-arrow path { fill: color-mix(in srgb, var(--muted) 80%, transparent); }
 .netmap-arrow.hot path { fill: var(--keyed); }
 
+/* Fork fix (arakasi1/sm-elite#119): a leader from a bubble to its label placed further out; thinner than a link,
+   dashed (longer dashes than a connecting link's dots), and it ends short of the label, so it doesn't read as one.
+   75% keeps its dashes at 3:1 on the stage in every built-in theme. */
+.netmap-leader {
+  stroke: color-mix(in srgb, var(--muted) 75%, transparent);
+  stroke-width: 1;
+  stroke-dasharray: 3 2;
+  pointer-events: none;
+}
+
 /* The audio's path: dashes running from the source outward. */
 .netmap-flow {
   stroke: var(--keyed);
@@ -157,5 +167,6 @@
 @media (prefers-reduced-motion: reduce) {
   .netmap-summary::before { transition: none; }
   .netmap-flow { animation: none; stroke-dasharray: none; stroke-width: 3.5; }
+  /* The scale is NETMAP_GLOW in js/netmap.js, which keeps the labels past this ring (arakasi1/sm-elite#119). */
   .netmap-node.talker .halo { animation: none; opacity: 0.55; transform: scale(1.15); }
 }

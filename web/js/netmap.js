@@ -41,12 +41,25 @@ const NETMAP_SVG = "http://www.w3.org/2000/svg";
 // Bubble radii in CSS pixels: the drawing is laid out at the stage's own size, so text never scales down.
 const NETMAP_RADIUS = { hub: 20, ours: 15, outside: 9, far: 7, app: 5 };
 const NETMAP_HIT = 14; // a 28 px target round the small bubbles (WCAG 2.5.8)
+// The farthest a node draws past its bubble: a talker's glow, with reduced motion a steady ring this many times its
+// halo's radius (css/netmap.css). A label keeps NETMAP_CLEAR pixels past its own node's glow and from other labels
+// and bubbles, more than its halo (the stage-coloured stroke round its letters) reaches (#119).
+const NETMAP_GLOW = 1.15;
+const NETMAP_CLEAR = 3;
+// How far out past the near ring a label may go, in rings (pixels), when nearer spots are taken; and how far past it
+// a label gets a leader line to its bubble, so it can't be read as a neighbour's.
+const NETMAP_RINGS = [0, 8, 18, 30, 44, 60, 78];
+const NETMAP_LEADER = 6;
+// A leader line crossing a label or a link line (or coming within NETMAP_CLEAR of a link) counts as much as this much
+// overlap (square pixels) when a label's spot is scored, about a small corner of a label; one through another bubble
+// counts twice that.
+const NETMAP_CROSSING = 40;
 const NETMAP_MARGIN = { x: 64, y: 46 };
 const NETMAP_MAX_SCALE = 170; // pixels per link at the most, so a small network doesn't sprawl
 const NETMAP_OPEN_KEY = "smelite-netmap-open";
 const netmapState = {
   data: null, root: "", selected: "", section: null, frame: 0, nodes: new Map(), links: new Map(),
-  audio: new Map(), more: new Map(),
+  audio: new Map(), more: new Map(), leaders: new Map(), measure: null,
 };
 
 function wireNetmap() {
@@ -112,6 +125,7 @@ function netmapSection() {
     defs.append(marker);
   }
   svg.append(defs, netmapSvg("g", { class: "netmap-links" }), netmapSvg("g", { class: "netmap-audio" }),
+    netmapSvg("g", { class: "netmap-leaders" }), // Fork fix (arakasi1/sm-elite#119)
     netmapSvg("g", { class: "netmap-more" }), netmapSvg("g", { class: "netmap-nodes" }));
   const empty = netmapEl("p", "netmap-empty muted", "Waiting for the nodes' first polls…");
   stage.append(svg, empty);
@@ -410,10 +424,10 @@ function netmapDraw() {
   const talkers = new Map((data.talkers || []).map((item) => [item.node, item.kind]));
   const carrying = new Set((data.audio || []).flat());
   svg.setAttribute("aria-label", `Network map: ${data.nodes.length} nodes, ${data.links.length} links`);
-  netmapDrawLinks(svg, data, place, byId);
+  const links = netmapDrawLinks(svg, data, place, byId);
   netmapDrawAudio(svg, data, place, byId);
   const extras = netmapDrawMore(svg, data, place, byId);
-  netmapDrawNodes(svg, data, place, root, talkers, carrying, extras);
+  netmapDrawNodes(svg, data, place, root, talkers, carrying, extras, links);
   netmapHead(section, data, root, talkers);
   netmapInfo(section, data, root, talkers);
 }
@@ -455,9 +469,11 @@ function netmapPrune(store, keep) {
   }
 }
 
+// Returns the lines drawn ([x1, y1, x2, y2]), for the labels' leaders to keep off (arakasi1/sm-elite#119).
 function netmapDrawLinks(svg, data, place, byId) {
   const group = svg.querySelector(".netmap-links");
   const keep = new Set();
+  const lines = [];
   for (const link of data.links) {
     // A monitor link is drawn toward the end that listens, for its arrowhead.
     const listener = link.mode === "monitor" ? link.listener : "";
@@ -466,6 +482,7 @@ function netmapDrawLinks(svg, data, place, byId) {
     if (!ends) continue;
     const key = `${link.a}|${link.b}`;
     keep.add(key);
+    lines.push([ends.x1, ends.y1, ends.x2, ends.y2]);
     netmapLine(group, netmapState.links, key, {
       ...ends,
       class: `netmap-link mode-${link.mode}${link.far ? " far" : ""}`,
@@ -473,6 +490,7 @@ function netmapDrawLinks(svg, data, place, byId) {
     });
   }
   netmapPrune(netmapState.links, keep);
+  return lines;
 }
 
 function netmapDrawAudio(svg, data, place, byId) {
@@ -607,7 +625,7 @@ function netmapShort(text) {
   return text.length > 18 ? `${text.slice(0, 17)}…` : text;
 }
 
-function netmapDrawNodes(svg, data, place, root, talkers, carrying, extras = []) {
+function netmapDrawNodes(svg, data, place, root, talkers, carrying, extras = [], links = []) {
   const group = svg.querySelector(".netmap-nodes");
   const keep = new Set();
   const labels = [];
@@ -638,7 +656,10 @@ function netmapDrawNodes(svg, data, place, root, talkers, carrying, extras = [])
     const [first, second] = netmapNames(node);
     name.textContent = first;
     sub.textContent = node.ours && !node.online ? "offline" : second;
-    labels.push({ at, radius, gap: radius + (kind === "app" ? 3 : 7), name, sub });
+    // A label clears its own node's glow (the halo's radius, scaled, and half its 2 px stroke), and other labels
+    // clear the node's selection ring (its radius and half its stroke), which the centre always shows.
+    const glow = (radius + 5) * NETMAP_GLOW + 1;
+    labels.push({ id: node.id, at, radius, rim: radius + 5, gap: Math.ceil(glow) + NETMAP_CLEAR, name, sub });
     const doing = talking ? (talkers.get(node.id) === "rf" ? "talking on its own receiver" : "talking")
       : node.ours && !node.online ? "offline" : carrying.has(node.id) ? "carrying the audio"
         : node.keyed ? `keyed as of ${whenLabel(node.asof)}` : "";
@@ -647,51 +668,235 @@ function netmapDrawNodes(svg, data, place, root, talkers, carrying, extras = [])
     title.textContent = label;
   }
   netmapPrune(netmapState.nodes, keep);
-  netmapPlaceLabels(labels, Number(svg.getAttribute("width")), Number(svg.getAttribute("height")), extras);
+  const leaders = netmapPlaceLabels(labels, Number(svg.getAttribute("width")), Number(svg.getAttribute("height")), extras, links);
+  const lines = svg.querySelector(".netmap-leaders");
+  for (const [id, [x1, y1, x2, y2]] of leaders) {
+    netmapLine(lines, netmapState.leaders, id, { x1, y1, x2, y2, class: "netmap-leader", "data-id": id });
+  }
+  netmapPrune(netmapState.leaders, new Set(leaders.keys()));
 }
 
-// Each label goes beside, above or below its bubble: toward labelAt first, then wherever it clears the bubbles,
-// the labels placed before it (ours come first) and the stage's edges.
-function netmapPlaceLabels(labels, width, height, extras = []) {
-  const taken = labels.map(({ at, radius }) => netmapRect(at.x - radius, at.y - radius, at.x + radius, at.y + radius));
-  taken.push(...extras); // the "+N" bubbles
-  for (const { at, gap, name, sub } of labels) {
-    const two = Boolean(sub.textContent);
-    const wide = Math.max(name.getComputedTextLength(), two ? sub.getComputedTextLength() : 0);
-    const tall = two ? 26 : 13;
-    const spots = {
-      below: { x: 0, y: gap + 11, anchor: "middle", box: [-wide / 2, gap, wide / 2, gap + tall + 2] },
-      above: { x: 0, y: -gap - (two ? 15 : 4), anchor: "middle", box: [-wide / 2, -gap - tall - 2, wide / 2, -gap] },
-      right: { x: gap, y: two ? -2 : 4, anchor: "start", box: [gap, -12, gap + wide, two ? 15 : 6] },
-      left: { x: -gap, y: two ? -2 : 4, anchor: "end", box: [-gap - wide, -12, -gap, two ? 15 : 6] },
-    };
-    const side = Math.cos(at.labelAt);
-    const down = Math.sin(at.labelAt) >= 0;
-    const vertical = down ? ["below", "above"] : ["above", "below"];
-    const sides = side >= 0 ? ["right", "left"] : ["left", "right"];
-    const order = Math.abs(side) > 0.55 ? [sides[0], ...vertical, sides[1]] : [vertical[0], ...sides, vertical[1]];
-    const boxes = order.map((key) => {
-      const [x1, y1, x2, y2] = spots[key].box;
-      return { key, rect: netmapRect(at.x + x1, at.y + y1, at.x + x2, at.y + y2) };
-    });
-    const inside = boxes.filter(({ rect }) => rect.x1 >= 0 && rect.y1 >= 0 && rect.x2 <= width && rect.y2 <= height);
-    const pick = inside.find(({ rect }) => !taken.some((other) => netmapOverlap(rect, other))) || inside[0] || boxes[0];
-    taken.push(pick.rect);
-    const spot = spots[pick.key];
+// Each label goes beside, above or below its bubble, toward labelAt first: the first spot that clears every bubble
+// and its selection ring, the other labels and leaders, the "+N" pills and the stage's edges. Fork fix
+// (arakasi1/sm-elite#119): on a crowded stage all four could be taken, and the label went on the first anyway. It
+// now tries the corners too, then spots further out all the way round, nearest first, and where none is clear takes
+// the one that covers least. Labels are placed in turn (ours first); any that still cover something are placed
+// again against the others' final places. A label placed away from its bubble gets a leader line to it, which
+// mustn't cross another label or a link line (links) either. Returns the leaders, by node.
+function netmapPlaceLabels(labels, width, height, extras = [], links = []) {
+  const circles = labels.map(({ at, rim }) => ({ x: at.x, y: at.y, r: rim, box: netmapRect(at.x - rim, at.y - rim, at.x + rim, at.y + rim) }));
+  const spots = labels.map((label) => netmapKeep(netmapLabelSpots(label))); // most labels need only the first few
+  const choose = (index, picked) => {
+    const { at, radius, gap } = labels[index];
+    const taken = [...extras, ...picked.map(({ rect }) => rect)];
+    const around = { taken, circles, links, leaders: picked.map(({ leader }) => leader).filter(Boolean) };
+    let best = null;
+    for (const spot of spots[index]) {
+      const [x1, y1, x2, y2] = spot.box;
+      const rect = netmapRect(at.x + x1, at.y + y1, at.x + x2, at.y + y2);
+      const inside = rect.x1 >= 0 && rect.y1 >= 0 && rect.x2 <= width && rect.y2 <= height;
+      if (!inside && best?.inside) continue;
+      const leader = netmapLeader(at, radius, rect, gap);
+      // A spot that can't beat the best one so far needn't be scored in full.
+      const covers = netmapScore(rect, leader, index, around, best && inside === best.inside ? best.covers : Infinity);
+      const item = { spot, rect, leader, covers, inside };
+      if (!covers && inside) return item;
+      if (!best || (inside && !best.inside) || (inside === best.inside && covers < best.covers)) best = item;
+    }
+    return best;
+  };
+  const picks = [];
+  labels.forEach((_, index) => picks.push(choose(index, picks)));
+  picks.forEach((pick, index) => {
+    if (pick.covers) picks[index] = choose(index, picks.filter((_, other) => other !== index));
+  });
+  const leaders = new Map();
+  labels.forEach(({ id, name, sub }, index) => {
+    const { spot, leader } = picks[index];
     for (const [line, dy] of [[name, 0], [sub, 13]]) {
       line.setAttribute("x", spot.x);
       line.setAttribute("y", spot.y + dy);
       line.setAttribute("text-anchor", spot.anchor);
     }
+    if (leader) leaders.set(id, leader);
+  });
+  return leaders;
+}
+
+// How much of label index's box (rect), with NETMAP_CLEAR round it, lands on what's around it: 0 is clear. The other
+// labels and the "+N" pills (taken) and the bubbles it comes within NETMAP_CLEAR of count by the area covered; a leader
+// crossing it, and its own leader (or null) crossing a label or a link line, NETMAP_CROSSING each, and another bubble
+// twice that (a leader into a bubble reads as a link to it; one on a link could be read as one too). It stops
+// counting, and returns what it has, once that reaches enough (the best spot's score so far, which this one then
+// can't beat): on a crowded stage most spots are out of the running after the first sum.
+function netmapScore(rect, leader, index, { taken, circles, links, leaders }, enough = Infinity) {
+  const near = netmapRect(rect.x1 - NETMAP_CLEAR, rect.y1 - NETMAP_CLEAR, rect.x2 + NETMAP_CLEAR, rect.y2 + NETMAP_CLEAR);
+  const boxes = taken.reduce((sum, other) => sum + netmapCovers(near, other), 0);
+  if (boxes >= enough) return boxes;
+  let covers = boxes + circles.reduce((sum, { x, y, r, box }, other) => {
+    const area = other === index ? 0 : netmapCovers(near, box); // a bubble it doesn't overlap can't be near it
+    return area && netmapDistance(rect, x, y) < r + NETMAP_CLEAR ? sum + area : sum;
+  }, 0);
+  if (covers >= enough) return covers;
+  covers += NETMAP_CROSSING * leaders.filter((line) => netmapCrosses(line, near)).length;
+  if (leader && covers < enough) {
+    covers += NETMAP_CROSSING * taken.filter((other) => netmapCrosses(leader, other)).length
+      + 2 * NETMAP_CROSSING * circles.filter(({ x, y, r, box }, other) => other !== index && netmapCrosses(leader, box)
+        && netmapToLine(leader, x, y) < r).length;
+    if (covers < enough) covers += NETMAP_CROSSING * links.filter((line) => netmapMeets(leader, line, NETMAP_CLEAR)).length;
   }
+  return covers;
+}
+
+// A leader from a bubble's rim to a label more than NETMAP_LEADER past the near ring (gap), else null.
+function netmapLeader(at, radius, rect, gap) {
+  const x = Math.max(rect.x1, Math.min(at.x, rect.x2));
+  const y = Math.max(rect.y1, Math.min(at.y, rect.y2));
+  const length = Math.hypot(x - at.x, y - at.y);
+  if (length <= gap + NETMAP_LEADER) return null;
+  const [dx, dy] = [(x - at.x) / length, (y - at.y) / length];
+  return [at.x + dx * (radius + 2), at.y + dy * (radius + 2), x - dx * 2, y - dy * 2];
+}
+
+// Whether a line ([x1, y1, x2, y2]) crosses a rectangle (Liang-Barsky clipping).
+function netmapCrosses([x1, y1, x2, y2], rect) {
+  // Most lines are nowhere near: skip the clipping for them.
+  if (Math.max(x1, x2) < rect.x1 || Math.min(x1, x2) > rect.x2 || Math.max(y1, y2) < rect.y1 || Math.min(y1, y2) > rect.y2) return false;
+  let [from, to] = [0, 1];
+  for (const [p, q] of [[x1 - x2, x1 - rect.x1], [x2 - x1, rect.x2 - x1], [y1 - y2, y1 - rect.y1], [y2 - y1, rect.y2 - y1]]) {
+    if (!p) {
+      if (q < 0) return false;
+      continue;
+    }
+    const t = q / p;
+    if (p < 0) from = Math.max(from, t);
+    else to = Math.min(to, t);
+    if (from > to) return false;
+  }
+  return true;
+}
+
+// Whether two lines ([x1, y1, x2, y2]) cross or come within margin of each other.
+function netmapMeets(a, b, margin) {
+  const [ax1, ay1, ax2, ay2] = a;
+  const [bx1, by1, bx2, by2] = b;
+  // Most lines are nowhere near: skip the rest for them.
+  if (Math.max(ax1, ax2) + margin < Math.min(bx1, bx2) || Math.max(bx1, bx2) + margin < Math.min(ax1, ax2)
+    || Math.max(ay1, ay2) + margin < Math.min(by1, by2) || Math.max(by1, by2) + margin < Math.min(ay1, ay2)) return false;
+  const side = ([x1, y1, x2, y2], x, y) => Math.sign((x2 - x1) * (y - y1) - (y2 - y1) * (x - x1));
+  if (side(a, bx1, by1) * side(a, bx2, by2) < 0 && side(b, ax1, ay1) * side(b, ax2, ay2) < 0) return true;
+  return Math.min(netmapToLine(a, bx1, by1), netmapToLine(a, bx2, by2), netmapToLine(b, ax1, ay1), netmapToLine(b, ax2, ay2)) < margin;
+}
+
+// How far a point is from a line ([x1, y1, x2, y2]).
+function netmapToLine([x1, y1, x2, y2], x, y) {
+  const [dx, dy] = [x2 - x1, y2 - y1];
+  const along = Math.max(0, Math.min(1, ((x - x1) * dx + (y - y1) * dy) / (dx * dx + dy * dy || 1)));
+  return Math.hypot(x1 + along * dx - x, y1 + along * dy - y);
+}
+
+// The ink of a label's lines, from the font each is drawn in: its box relative to the anchor point (the first
+// line's baseline) for a text-anchor of start, middle or end.
+function netmapInk(name, sub) {
+  netmapState.measure ||= document.createElement("canvas").getContext("2d");
+  const context = netmapState.measure;
+  const lines = [[name, 0], [sub, 13]].filter(([line]) => line.textContent).map(([line, dy]) => {
+    const style = getComputedStyle(line);
+    context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    return { dy, metrics: context.measureText(line.textContent) };
+  });
+  const box = (shift) => lines.reduce(([x1, y1, x2, y2], { dy, metrics }) => {
+    const start = -shift * metrics.width;
+    return [
+      Math.min(x1, start - metrics.actualBoundingBoxLeft), Math.min(y1, dy - metrics.actualBoundingBoxAscent),
+      Math.max(x2, start + metrics.actualBoundingBoxRight), Math.max(y2, dy + metrics.actualBoundingBoxDescent),
+    ];
+  }, [Infinity, Infinity, -Infinity, -Infinity]);
+  return { start: box(0), middle: box(0.5), end: box(1) };
+}
+
+// Where a label may go round its bubble, in the order to try them, each with its text's anchor and the box its ink
+// takes (relative to the bubble's centre). Every spot is at least gap from the centre, past the node's own glow.
+// A generator: the spots further out are worked out only for a label that gets that far.
+function* netmapLabelSpots({ at, gap, name, sub }) {
+  const ink = netmapInk(name, sub);
+  const two = Boolean(sub.textContent);
+  const corner = Math.ceil(gap * 0.75); // a corner's label starts this far across and down, about gap out
+  const spot = (x, y, anchor) => {
+    const [x1, y1, x2, y2] = ink[anchor];
+    return { x, y, anchor, box: [x + x1, y + y1, x + x2, y + y2] };
+  };
+  const named = {
+    below: spot(0, gap + 11, "middle"),
+    above: spot(0, -gap - (two ? 15 : 4), "middle"),
+    right: spot(gap, two ? -2 : 4, "start"),
+    left: spot(-gap, two ? -2 : 4, "end"),
+    belowRight: spot(corner, corner + 11, "start"),
+    belowLeft: spot(-corner, corner + 11, "end"),
+    aboveRight: spot(corner, -corner - (two ? 15 : 4), "start"),
+    aboveLeft: spot(-corner, -corner - (two ? 15 : 4), "end"),
+  };
+  const away = (angle) => Math.abs(Math.atan2(Math.sin(angle - at.labelAt), Math.cos(angle - at.labelAt)));
+  const side = Math.cos(at.labelAt);
+  const down = Math.sin(at.labelAt) >= 0;
+  const vertical = down ? ["below", "above"] : ["above", "below"];
+  const sides = side >= 0 ? ["right", "left"] : ["left", "right"];
+  const order = Math.abs(side) > 0.55 ? [sides[0], ...vertical, sides[1]] : [vertical[0], ...sides, vertical[1]];
+  // The corners after the sides, nearest labelAt first.
+  const corners = { belowRight: Math.PI / 4, belowLeft: (3 * Math.PI) / 4, aboveLeft: (-3 * Math.PI) / 4, aboveRight: -Math.PI / 4 };
+  order.push(...Object.keys(corners).sort((a, b) => away(corners[a]) - away(corners[b])));
+  yield* order.map((key) => named[key]);
+  // Then 24 ways round, nearest labelAt first, in rings further and further out: centred text whose box is gap from
+  // the centre along the way (pushed out until its nearest corner is), then each ring further out.
+  const [mx1, my1, mx2, my2] = ink.middle;
+  const [wide, high] = [mx2 - mx1, my2 - my1];
+  const ways = Array.from({ length: 24 }, (_, k) => (k * Math.PI) / 12).sort((a, b) => away(a) - away(b));
+  const centreAt = (angle, reach) => [Math.cos(angle) * (reach + wide / 2), Math.sin(angle) * (reach + high / 2)];
+  const boxAt = ([cx, cy]) => netmapRect(cx - wide / 2, cy - high / 2, cx + wide / 2, cy + high / 2);
+  const reaches = ways.map((angle) => {
+    let reach = gap;
+    for (let near = netmapDistance(boxAt(centreAt(angle, reach)), 0, 0); near < gap; near = netmapDistance(boxAt(centreAt(angle, reach)), 0, 0)) {
+      reach += gap - near + 1;
+    }
+    return reach;
+  });
+  for (const further of NETMAP_RINGS) {
+    for (const [index, angle] of ways.entries()) {
+      const [cx, cy] = centreAt(angle, reaches[index] + further);
+      yield spot(cx - (mx1 + mx2) / 2, cy - (my1 + my2) / 2, "middle");
+    }
+  }
+}
+
+// A generator's values, each worked out when first asked for and kept, so they can be gone through again.
+function netmapKeep(values) {
+  const kept = [];
+  return {
+    *[Symbol.iterator]() {
+      for (let index = 0; ; index += 1) {
+        if (index === kept.length) {
+          const next = values.next();
+          if (next.done) return;
+          kept.push(next.value);
+        }
+        yield kept[index];
+      }
+    },
+  };
 }
 
 function netmapRect(x1, y1, x2, y2) {
   return { x1, y1, x2, y2 };
 }
 
-function netmapOverlap(a, b) {
-  return a.x1 < b.x2 && b.x1 < a.x2 && a.y1 < b.y2 && b.y1 < a.y2;
+// The area two rectangles share (0 when they don't touch).
+function netmapCovers(a, b) {
+  return Math.max(0, Math.min(a.x2, b.x2) - Math.max(a.x1, b.x1)) * Math.max(0, Math.min(a.y2, b.y2) - Math.max(a.y1, b.y1));
+}
+
+// How far a rectangle is from a point (0 when the point is inside it).
+function netmapDistance(rect, x, y) {
+  return Math.hypot(Math.max(rect.x1 - x, 0, x - rect.x2), Math.max(rect.y1 - y, 0, y - rect.y2));
 }
 
 function netmapRole(node) {
