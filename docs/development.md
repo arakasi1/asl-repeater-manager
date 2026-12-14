@@ -37,6 +37,19 @@ Its `nodes.ini` gives every node a `role` and `label` (the event hubs through ho
 
 It keeps its users and history in `data/hub-demo/`, apart from the stock demo's. Run it on another port with `--port` to keep both open.
 
+### Throwaway demos for checks
+
+`tools/demo.sh` starts a demo on a copy of `config/`, with its own empty data folder, so you can run several side by side or change a setting without touching the repo:
+
+```bash
+tools/demo.sh start hub 8701 --public none    # or: start stock 8700; --data data/hub-demo seeds users and history
+tools/demo.sh login 8701 operator             # creates demo-operator if needed, prints the session cookie
+tools/demo.sh list
+tools/demo.sh stop 8701
+```
+
+It runs the code of the checkout it lives in, keeps its files under `$SMELITE_DEMO_STATE` (default `/tmp/smelite-demos/<port>/`), and stops a demo only by the PID it saved.
+
 ## Tests
 
 ```bash
@@ -71,6 +84,7 @@ Push a tag that matches the changelog upstream version, for example `git tag v0.
 - `debian/` Debian packaging
 - `deploy/` package build script, config generator, Apache snippet, root helper, node status updater
 - `docs/` the documentation pages linked from the README
+- `tools/` development helpers: `demo.sh` for throwaway demos
 - `data/` SQLite users and login sessions, last heard, daily totals, connection history, the action log, scheduled actions, and the node directory cache for the demo
 - `images/` screenshots for the README
 

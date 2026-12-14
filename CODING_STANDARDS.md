@@ -21,3 +21,7 @@ An edit to a file that came from upstream is as small as the feature allows and 
 ## Test the no-roles case
 
 A change to the page or the API includes a test that a site with no `role` keys behaves as before, unless ADR 0003's Exceptions list the change as a general fix.
+
+## Commit messages match the final change
+
+Each ticket's commit message describes the change as it finally stands, fixups included. A fixup that adds, drops or reverses behaviour leaves the original message wrong (it still names the removed spacing rule, or misses the padding trim a later decision added). Compare the message line by line with the diff and flag anything it claims that the diff no longer does, and any user-visible change it leaves out.
