@@ -192,6 +192,12 @@ function loggedIn() {
   return Boolean(state.boot?.user);
 }
 
+// Fork fix (public none, arakasi1/sm-elite#120): with public = none, a page that isn't logged in is refused
+// everything but the startup data and the health check, so it asks for nothing else. Logging in reloads the page.
+function loginRequired() {
+  return state.boot?.public === "none" && !loggedIn();
+}
+
 function closeMenus() {
   for (const menu of document.querySelectorAll("details.menu[open]")) menu.open = false;
 }
@@ -1130,6 +1136,11 @@ function stampLive(entries) {
 
 async function loadHeard() {
   if (!state.selected.length) return;
+  if (loginRequired()) { // Fork fix (public none): Last heard stays off, as when the request is refused
+    state.heardEnabled = false;
+    renderHeard();
+    return;
+  }
   // Buffer websocket heard while the HTTP snapshot is in flight so a late
   // response cannot wipe completions that arrived during reconnect.
   const buffered = [];
@@ -3461,7 +3472,8 @@ async function boot() {
   // A logged-out page on a login-only site would only be refused; login reloads the page.
   if (state.boot.public !== "none" || state.boot.user) connectSocket();
   // Fork feature (public limited): someone who isn't logged in has no favorites to load or watch.
-  if (state.favFile && (state.boot.public !== "limited" || state.boot.user)) await loadFavorites(state.favFile);
+  // Fork fix (public none): nor with none.
+  if (state.favFile && !loginRequired() && (state.boot.public !== "limited" || state.boot.user)) await loadFavorites(state.favFile);
   await loadHeard();
   refreshHealth();
   setInterval(refreshHealth, 15000);
