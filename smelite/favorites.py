@@ -79,6 +79,17 @@ def parse_favorites(text: str) -> list[Favorite]:
     return items
 
 
+def _quote_cmd(cmd: str) -> str:
+    """Fork fix (favorites Edit list): a command is written back exactly as read, never with its quotes changed.
+
+    Single quotes keep a command holding a double quote readable by Supermon; one holding both kinds goes in double
+    quotes, which ``_unquote`` reads back as it was (it strips only the outer pair).
+    """
+    if '"' in cmd and "'" not in cmd:
+        return f"'{cmd}'"
+    return f'"{cmd}"'
+
+
 def render_favorites(items: list[Favorite]) -> str:
     lines = [
         "; SM-Elite favorites. Compatible with Supermon and AllScan.",
@@ -95,9 +106,8 @@ def render_favorites(items: list[Favorite]) -> str:
         suffix = "[]" if listed else ""
         for item in group:
             label = item.label.replace('"', "'")
-            cmd = item.cmd.replace('"', "'")
             lines.append(f'label{suffix} = "{label}"')
-            lines.append(f'cmd{suffix} = "{cmd}"')
+            lines.append(f"cmd{suffix} = {_quote_cmd(item.cmd)}")
     return "\n".join(lines).rstrip() + "\n"
 
 

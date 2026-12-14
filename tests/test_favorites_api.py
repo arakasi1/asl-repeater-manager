@@ -1,7 +1,9 @@
 """The favorites HTTP API and the file on disk, through the real middlewares (fork feature, spec #127)."""
 
+import errno
 import tempfile
 from pathlib import Path
+from unittest import mock
 
 from aiohttp import web
 from aiohttp.test_utils import AioHTTPTestCase
@@ -11,7 +13,8 @@ from smelite.astdb import NodeDirectory
 from smelite.auth import AuthStore
 from smelite.config import load_settings
 from smelite.monitor import Engine
-from smelite.server import favorites_add, favorites_delete, favorites_get, guard
+from smelite.favorites import parse_favorites
+from smelite.server import favorites_add, favorites_delete, favorites_edit, favorites_get, guard
 
 STOCK = Path(__file__).resolve().parent.parent / "config" / "smelite.ini"
 FILE_TEXT = """\
@@ -48,6 +51,7 @@ class FavoritesApp(AioHTTPTestCase):
         app.router.add_get("/api/favorites", favorites_get)
         app.router.add_post("/api/favorites", favorites_add)
         app.router.add_delete("/api/favorites", favorites_delete)
+        app.router.add_patch("/api/favorites", favorites_edit)
         return app
 
     async def asyncTearDown(self):
@@ -163,4 +167,220 @@ class FavoritesVersionTests(FavoritesApp):
                 ):
                     status, reply = await self.call(method, body, token)
                     self.assertEqual((status, reply), (401, {"error": "operator required"}), (method, token, version))
+        self.assertEqual(self.path.read_bytes(), before)
+
+
+# A Supermon-format file with Headings, a command that isn't a link, commands holding quotes, and a node section
+# with plain keys. Every command here must come back exactly as written after any edit.
+EDIT_TEXT = """\
+; kept by hand
+[general]
+label[] = "Nets"
+cmd[] = ""
+label[] = "Net hub"
+cmd[] = "rpt cmd %node% ilink 3 27339"
+label[] = "Say time"
+cmd[] = 'rpt localplay %node% "time of day"'
+label[] = "Neighbour"
+cmd[] = "rpt cmd %node% ilink 3 28404 ; it's \\"ours\\""
+
+[1998]
+label = "Local net"
+cmd = "rpt cmd %node% ilink 3 42235"
+"""
+COMMANDS = [
+    ("general", ""),
+    ("general", "rpt cmd %node% ilink 3 27339"),
+    ("general", 'rpt localplay %node% "time of day"'),
+    ("general", 'rpt cmd %node% ilink 3 28404 ; it\'s \\"ours\\"'),
+    ("1998", "rpt cmd %node% ilink 3 42235"),
+]
+
+
+class FavoritesEditTests(FavoritesApp):
+    """arakasi1/sm-elite#131: Edit list's rename, move, Add heading and remove, on a site without roles."""
+
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        self.path.write_text(EDIT_TEXT, encoding="utf-8")
+
+    def entries(self):
+        return [(item.section, item.label, item.cmd) for item in parse_favorites(self.path.read_text(encoding="utf-8"))]
+
+    def labels(self, section="general"):
+        return [label for where, label, _ in self.entries() if where == section]
+
+    def commands(self):
+        return sorted((section, cmd) for section, _, cmd in self.entries())
+
+    def logged(self):
+        return [(row["action"], row["target"], row["detail"], row["result"]) for row in reversed(self.log.recent())]
+
+    async def edit(self, token, **body):
+        return await self.call("PATCH", {"file": "favorites.ini", "version": await self.version(token), **body}, token)
+
+    async def test_rename_changes_the_label_only_and_keeps_its_place(self):
+        token = self.log_in("operator")
+        self.assertFalse(self.engine.settings.has_roles())  # a site with no role keys
+        status, reply = await self.edit(token, section="general", at=1, label="Net hub (evenings)")
+        self.assertEqual((status, reply), (200, {"ok": True}))
+        self.assertEqual(self.labels(), ["Nets", "Net hub (evenings)", "Say time", "Neighbour"])
+        self.assertEqual(self.commands(), sorted(COMMANDS))
+        # A Heading, a command that isn't a link and a node section's single entry rename the same way.
+        for section, at, label in (("general", 0, "Nets and hubs"), ("general", 2, "Time"), ("1998", 0, "Our net")):
+            status, _ = await self.edit(token, section=section, at=at, label=label)
+            self.assertEqual(status, 200, label)
+        self.assertEqual(self.labels(), ["Nets and hubs", "Net hub (evenings)", "Time", "Neighbour"])
+        self.assertEqual(self.labels("1998"), ["Our net"])
+        self.assertEqual(self.commands(), sorted(COMMANDS))
+        self.assertEqual(self.logged(), [
+            ("edit favorite", "27339", "favorites.ini", "done"),
+            ("edit favorite", "Nets", "favorites.ini", "done"),
+            ("edit favorite", "Say time", "favorites.ini", "done"),
+            ("edit favorite", "42235", "favorites.ini", "done"),
+        ])
+
+    async def test_commands_and_the_node_section_come_back_as_they_were(self):
+        token = self.log_in("operator")
+        status, _ = await self.edit(token, section="general", at=3, label="Neighbour")
+        self.assertEqual(status, 200)
+        self.assertEqual(self.commands(), sorted(COMMANDS))
+        text = self.path.read_text(encoding="utf-8")
+        # The node section keeps its plain Supermon keys; general keeps label[] / cmd[].
+        self.assertIn('[1998]\nlabel = "Local net"\ncmd = "rpt cmd %node% ilink 3 42235"\n', text)
+        self.assertIn('label[] = "Nets"\ncmd[] = ""\n', text)
+        # A command without a double quote is written as before.
+        self.assertIn('cmd[] = "rpt cmd %node% ilink 3 27339"\n', text)
+
+    async def test_a_label_is_one_line_and_never_empty(self):
+        token = self.log_in("operator")
+        before = self.path.read_bytes()
+        for label in ("", "   "):
+            status, _ = await self.edit(token, section="general", at=1, label=label)
+            self.assertEqual(status, 400, repr(label))
+        self.assertEqual(self.path.read_bytes(), before)
+        # A label can't smuggle in a command line of its own.
+        status, _ = await self.edit(token, section="general", at=1, label='Hub\ncmd[] = "rpt cmd %node% ilink 3 1"')
+        self.assertEqual(status, 200)
+        self.assertEqual(self.commands(), sorted(COMMANDS))
+        self.assertEqual(len(self.entries()), len(COMMANDS))
+
+    async def test_move_up_and_down_within_the_section(self):
+        token = self.log_in("operator")
+        status, _ = await self.edit(token, section="general", at=3, move="up")
+        self.assertEqual(status, 200)
+        self.assertEqual(self.labels(), ["Nets", "Net hub", "Neighbour", "Say time"])
+        status, _ = await self.edit(token, section="general", at=0, move="down")
+        self.assertEqual(status, 200)
+        self.assertEqual(self.labels(), ["Net hub", "Nets", "Neighbour", "Say time"])
+        self.assertEqual(self.commands(), sorted(COMMANDS))
+        self.assertEqual(self.logged(), [
+            ("move favorite", "28404", "favorites.ini", "done"),
+            ("move favorite", "Nets", "favorites.ini", "done"),
+        ])
+
+    async def test_a_move_at_the_sections_end_changes_nothing(self):
+        token = self.log_in("operator")
+        before = self.path.read_bytes()
+        # Up from the top, down from the bottom of general (never into [1998]), and either way in a one-entry section.
+        for section, at, move in (("general", 0, "up"), ("general", 3, "down"), ("1998", 0, "up"), ("1998", 0, "down")):
+            status, _ = await self.edit(token, section=section, at=at, move=move)
+            self.assertEqual(status, 200, (section, at, move))
+        self.assertEqual(self.path.read_bytes(), before)
+        self.assertEqual(self.logged(), [])
+
+    async def test_add_heading_writes_an_empty_command_at_the_end_of_general(self):
+        token = self.log_in("operator")
+        status, reply = await self.call("POST", {"file": "favorites.ini", "heading": "Linked systems",
+                                                 "version": await self.version(token)}, token)
+        self.assertEqual((status, reply), (200, {"ok": True}))
+        self.assertEqual(self.labels(), ["Nets", "Net hub", "Say time", "Neighbour", "Linked systems"])
+        self.assertIn('label[] = "Linked systems"\ncmd[] = ""\n', self.path.read_text(encoding="utf-8"))
+        self.assertEqual(self.commands(), sorted(COMMANDS + [("general", "")]))
+        _, listed = await self.call("GET", token=token)
+        self.assertEqual(listed["items"][4]["label"], "Linked systems")
+        self.assertTrue(listed["items"][4]["header"])
+        self.assertEqual(self.logged(), [("add heading", "Linked systems", "favorites.ini", "done")])
+
+    async def test_add_heading_needs_a_label_and_only_goes_in_general_for_now(self):
+        token = self.log_in("operator")
+        before = self.path.read_bytes()
+        for body in ({"heading": ""}, {"heading": "Ours", "section": "1998"}):
+            status, _ = await self.call("POST", {"file": "favorites.ini", "version": await self.version(token), **body}, token)
+            self.assertEqual(status, 400, body)
+        self.assertEqual(self.path.read_bytes(), before)
+
+    async def test_remove_by_place_takes_a_heading_or_one_entry(self):
+        token = self.log_in("operator")
+        status, _ = await self.call("DELETE", {"file": "favorites.ini", "section": "general", "at": 0,
+                                               "version": await self.version(token)}, token)
+        self.assertEqual(status, 200)
+        self.assertEqual(self.labels(), ["Net hub", "Say time", "Neighbour"])
+        status, _ = await self.call("DELETE", {"file": "favorites.ini", "section": "1998", "at": 0,
+                                               "version": await self.version(token)}, token)
+        self.assertEqual(status, 200)
+        self.assertEqual(self.labels("1998"), [])
+        self.assertNotIn("[1998]", self.path.read_text(encoding="utf-8"))
+        self.assertEqual(self.commands(), sorted(COMMANDS[1:4]))
+        self.assertEqual(self.logged(), [
+            ("remove favorite", "Nets", "favorites.ini", "done"),
+            ("remove favorite", "42235", "favorites.ini", "done"),
+        ])
+
+    async def test_an_entry_that_isnt_there_is_refused(self):
+        token = self.log_in("operator")
+        before = self.path.read_bytes()
+        for body in ({"section": "general", "at": 4, "label": "x"}, {"section": "1999", "at": 0, "label": "x"},
+                     {"section": "general", "at": -1, "move": "up"}, {"section": "general", "at": "1", "label": "x"},
+                     {"section": "general", "at": 1, "move": "sideways"}, {"section": "general", "at": 1}):
+            status, _ = await self.edit(token, **body)
+            self.assertEqual(status, 400, body)
+        status, _ = await self.call("DELETE", {"file": "favorites.ini", "section": "general", "at": 9,
+                                               "version": await self.version(token)}, token)
+        self.assertEqual(status, 400)
+        self.assertEqual(self.path.read_bytes(), before)
+
+    async def test_a_remove_that_cant_be_saved_answers_a_clean_error(self):
+        token = self.log_in("operator")
+        before = self.path.read_bytes()
+        for body in ({"section": "general", "at": 0}, {"node": "27339"}):
+            current = await self.version(token)
+            with mock.patch.object(Path, "write_text", side_effect=OSError(errno.ENOSPC, "No space left on device")):
+                status, reply = await self.call("DELETE", {"file": "favorites.ini", "version": current, **body}, token)
+            self.assertEqual((status, reply), (500, {"error": "could not save favorites.ini: No space left on device"}), body)
+        self.assertEqual(self.path.read_bytes(), before)
+
+    async def test_every_change_from_an_old_version_is_refused_and_logged(self):
+        token = self.log_in("operator")
+        loaded = await self.version(token)
+        self.path.write_text(EDIT_TEXT + "; edited in a shell\n", encoding="utf-8")
+        before = self.path.read_bytes()
+        for method, body in (
+            ("PATCH", {"section": "general", "at": 1, "label": "Renamed"}),
+            ("PATCH", {"section": "general", "at": 1, "move": "down"}),
+            ("POST", {"heading": "Linked systems"}),
+            ("DELETE", {"section": "general", "at": 0}),
+        ):
+            status, reply = await self.call(method, {"file": "favorites.ini", "version": loaded, **body}, token)
+            self.assertEqual(status, 409, body)
+            self.assertIn("changed", reply["error"])
+        self.assertEqual(self.path.read_bytes(), before)
+        self.assertEqual([(action, result) for action, _, _, result in self.logged()], [
+            ("edit favorite", "refused"), ("move favorite", "refused"),
+            ("add heading", "refused"), ("remove favorite", "refused"),
+        ])
+
+    async def test_viewers_and_visitors_may_not_edit(self):
+        viewer = self.log_in("viewer")
+        current = await self.version(viewer)
+        before = self.path.read_bytes()
+        for token in (viewer, None):
+            for method, body in (
+                ("PATCH", {"section": "general", "at": 1, "label": "Renamed"}),
+                ("PATCH", {"section": "general", "at": 1, "move": "down"}),
+                ("POST", {"heading": "Linked systems"}),
+                ("DELETE", {"section": "general", "at": 0}),
+            ):
+                status, reply = await self.call(method, {"file": "favorites.ini", "version": current, **body}, token)
+                self.assertEqual((status, reply), (401, {"error": "operator required"}), (method, body, token))
         self.assertEqual(self.path.read_bytes(), before)

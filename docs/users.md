@@ -41,7 +41,7 @@ An unknown value falls back to `read`.
 | [Network map's far rings](fork-features.md#network-map-far-rings) and their **+N**, with `asl` | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Root-helper flag, setup state and setup-code path | ✓ (for the first-run setup) | ✓ | ✗ | ✓ | ✓ | ✓ |
 | Command templates (`commands.ini`) | ✗ | ✗ | ✗ | ✗ | ✓ | ✓ |
-| Control bar, manager verbs, Find a node, Favorites panel, Schedule, Announce | ✗ | ✗ | ✗ | ✗ | ✓ | ✓ |
+| Control bar, manager verbs, Find a node, Favorites panel and its [Edit list](fork-features.md#edit-list-in-favorites-general-change), Schedule, Announce | ✗ | ✗ | ✗ | ✗ | ✓ | ✓ |
 | Users, action log, admin tools, backups | ✗ | ✗ | ✗ | ✗ | ✗ | ✓ |
 
 With `limited`, everything is left out by the server itself, not just hidden by the page: anything sent to someone who isn't logged in counts as published. The page hides the health pill and repeater health dots and the **Connections** button when the server leaves them out. With `limited`, connection history and favorites answer "login required" to someone who isn't logged in, and the live connection sends them no favorites activity and no callsign names. IP addresses and ISPs never go to anyone below an operator account, whatever the setting.

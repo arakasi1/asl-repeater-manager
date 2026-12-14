@@ -66,6 +66,9 @@ button.danger { background: var(--danger); color: var(--danger-ink, #111); } /* 
 dialog input, dialog select { width: 100%; }
 .fav-tools input { width: 7rem; }
 .fav-tools select { width: auto; max-width: 12rem; }
+/* Fork feature (favorites Edit list): js/favorites-edit.js */
+.fav-tools button.on { border-color: var(--accent); }
+.fav-edit-actions { display: flex; flex-wrap: wrap; gap: 0.3rem; }
 input, select {
   background: var(--bg);
   border: 1px solid var(--line);

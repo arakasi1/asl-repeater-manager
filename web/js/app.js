@@ -791,6 +791,7 @@ function renderFavorites() {
     });
     tools.append(node, label, add);
   }
+  tools.append(...favoritesEditTools()); // Fork feature (favorites Edit list): js/favorites-edit.js
   head.append(tools);
   host.append(head);
   const scan = document.createElement("p");
@@ -804,6 +805,11 @@ function renderFavorites() {
     scan.textContent = "Activity scan uses the AllStar stats service. Nodes are not connected just to see if they are busy.";
   }
   host.append(scan);
+  if (favoritesEditOn()) { // Fork feature (favorites Edit list): the list itself, in file order, without activity
+    renderFavoritesEdit(host);
+    paintDrawer();
+    return;
+  }
   const table = document.createElement("table");
   const thead = document.createElement("thead");
   const header = document.createElement("tr");
@@ -827,11 +833,7 @@ function renderFavorites() {
     });
     header.append(cell);
   }
-  if (operator()) {
-    const cell = document.createElement("th");
-    cell.textContent = "";
-    header.append(cell);
-  }
+  // Fork feature (favorites Edit list): no Remove column; Edit list removes an entry, and asks first.
   thead.append(header);
   table.append(thead);
   const body = document.createElement("tbody");
@@ -891,23 +893,6 @@ function renderFavorites() {
     const keyed = document.createElement("td");
     keyed.className = "fav-keyed";
     row.append(swatch, nodeCell, name, call, where, busy, links, keyed);
-    if (operator()) {
-      const remove = document.createElement("td");
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "ghost";
-      button.textContent = "Remove";
-      button.addEventListener("click", async () => {
-        if (!confirm(`Remove ${item.node} from favorites?`)) return;
-        try {
-          await changeFavorites("DELETE", { node: item.node });
-        } catch (error) {
-          showResult("Favorites", error.message);
-        }
-      });
-      remove.append(button);
-      row.append(remove);
-    }
     applyStat(row, state.stats.get(item.node));
     body.append(row);
   }

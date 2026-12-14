@@ -255,7 +255,7 @@ tr.keyed td .call-name { color: inherit; }
    with an older row's date) scrolls inside it instead of widening the page. */
 .layout .side .panel { overflow-x: auto; }
 /* Favorites in the side column (an operator's): its eight columns get tighter cell padding, and the outer cells none
-   (the panel's own padding gives it), so the Remove buttons fit the panel with names still breaking between words. */
+   (the panel's own padding gives it), so the table fits the panel with names still breaking between words. */
 @media (min-width: 981px) {
   .layout .side #favorites table :is(th, td) { padding-left: 0.25rem; padding-right: 0.25rem; }
   .layout .side #favorites table :is(th, td):first-child { padding-left: 0; }

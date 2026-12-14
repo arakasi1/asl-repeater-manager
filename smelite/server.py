@@ -27,8 +27,9 @@ from .ami import AmiError
 from .astdb import search_directory
 from .auth import User, setup_code, setup_code_matches
 from .commands import NODE_RE, CommandError, action_command, check_command, refuses_advanced
-from .favorites import Favorite, add_favorite, list_files, load_file, remove_favorite, save_file
+from .favorites import GENERAL, Favorite, add_favorite, list_files, load_file, remove_favorite, save_file
 from .favorites_version import StaleFavorites, load_current, read_versioned  # Fork feature (favorites version check)
+from .favorites_edit import add_heading, move_entry, remove_entry, rename_entry, target as entry_target  # Fork feature (favorites Edit list)
 from .monitor import Engine
 from .schedule import ACTIONS as SCHEDULE_ACTIONS, Job, validate
 from .sessions import CLASSES as SESSION_CLASSES, PRIVATE as SESSION_PRIVATE, STATES as SESSION_STATES, public_view
@@ -95,6 +96,7 @@ def create_app(engine: Engine) -> web.Application:
     app.router.add_get("/api/favorites", favorites_get)
     app.router.add_post("/api/favorites", favorites_add)
     app.router.add_delete("/api/favorites", favorites_delete)
+    app.router.add_patch("/api/favorites", favorites_edit)  # Fork feature (favorites Edit list)
     app.router.add_post("/api/favorites/watch", favorites_watch)
     app.router.add_get("/api/heard", heard)
     # Fork feature (daily totals).
@@ -368,6 +370,7 @@ ASSETS = (
     "js/favorites-shown.js",  # Fork fix (favorites on demand)
     "js/favorites-change.js",  # Fork feature (favorites version check)
     "js/keyed.js",  # Fork feature (Keyed column)
+    "js/favorites-edit.js",  # Fork feature (favorites Edit list)
     "css/app.css", "css/network.css", "css/verbs.css", "css/advanced.css", "css/stats.css", "css/popups.css", "css/drawer.css",
     "css/netmap.css",  # Fork feature (network map)
 )
@@ -941,7 +944,7 @@ def _favorite_view(engine: Engine, item: Favorite) -> dict:
         "label": item.label,
         "node": item.node,
         "header": item.header,
-        "only": None if item.section == "general" else item.section,
+        "only": None if item.section == GENERAL else item.section,  # Fork feature (favorites Edit list)
         "call": row.get("call", ""),
         "detail": row.get("desc", ""),
         "location": row.get("location", ""),
@@ -976,12 +979,19 @@ async def favorites_add(request: web.Request) -> web.Response:
     # Fork feature (favorites version check): refused with a 409 when the file changed since the page loaded it.
     items = load_current(engine.settings.favorites_dir, name, body.get("version"), missing_ok=True)
     node = str(body.get("node") or "").strip()
-    items = add_favorite(items, node, str(body.get("label") or ""))
+    if "heading" in body:  # Fork feature (favorites Edit list): Add heading; only [general] until "Show on" (#134)
+        if body.get("section", GENERAL) != GENERAL:
+            raise ValueError("a Heading can only be added for every node")
+        items, heading = add_heading(items, body.get("heading"))
+        target = heading.label
+    else:
+        items = add_favorite(items, node, str(body.get("label") or ""))
+        target = node
     try:
         save_file(engine.settings.favorites_dir, name, items)
     except OSError as exc:
         return web.json_response({"error": f"could not save {name}: {exc.strerror or exc}"}, status=500)
-    _log(request, "add favorite", target=node, detail=name)
+    _log(request, _favorites_add_label(body), target=target, detail=name)
     return web.json_response({"ok": True})
 
 
@@ -997,9 +1007,48 @@ async def favorites_delete(request: web.Request) -> web.Response:
     except FileNotFoundError:
         return web.json_response({"error": "favorites file was not found"}, status=404)
     node = str(body.get("node") or "").strip()
-    items = remove_favorite(items, node)
-    save_file(engine.settings.favorites_dir, name, items)
+    if "at" in body:  # Fork feature (favorites Edit list): one entry by its place, so a Heading can go too
+        items, entry = remove_entry(items, body.get("section"), body.get("at"))
+        node = entry_target(entry)
+    else:
+        items = remove_favorite(items, node)
+    try:  # Fork feature (favorites Edit list): a clean error, as Add and Edit give
+        save_file(engine.settings.favorites_dir, name, items)
+    except OSError as exc:
+        return web.json_response({"error": f"could not save {name}: {exc.strerror or exc}"}, status=500)
     _log(request, "remove favorite", target=node, detail=name)
+    return web.json_response({"ok": True})
+
+
+async def favorites_edit(request: web.Request) -> web.Response:
+    """Fork feature (favorites Edit list): rename an entry (``label``) or move it up or down its section (``move``).
+
+    The entry is named by ``section`` and its place ``at`` in it, which the version check makes safe. A move at the
+    section's end changes nothing and isn't logged.
+    """
+    if _require(request, "operator") is None:
+        return web.json_response({"error": "operator required"}, status=401)
+    engine: Engine = request.app["engine"]
+    body = await _json(request)
+    name = str(body.get("file") or engine.favorite_file)
+    # Read, check and save with no await in between, so no other change can land between the check and the write.
+    try:
+        current = load_current(engine.settings.favorites_dir, name, body.get("version"))
+    except FileNotFoundError:
+        return web.json_response({"error": "favorites file was not found"}, status=404)
+    if "move" in body:
+        items, entry = move_entry(current, body.get("section"), body.get("at"), body.get("move"))
+    elif "label" in body:
+        items, entry = rename_entry(current, body.get("section"), body.get("at"), body.get("label"))
+    else:
+        raise ValueError("nothing to change")
+    if items is current:
+        return web.json_response({"ok": True})
+    try:
+        save_file(engine.settings.favorites_dir, name, items)
+    except OSError as exc:
+        return web.json_response({"error": f"could not save {name}: {exc.strerror or exc}"}, status=500)
+    _log(request, _favorites_edit_label(body), target=entry_target(entry), detail=name)
     return web.json_response({"ok": True})
 
 
@@ -2060,6 +2109,14 @@ def _command_label(body: dict) -> str:
     return "command" if action == "custom" else action.replace("_", " ") or "command"
 
 
+def _favorites_add_label(body: dict) -> str:
+    return "add heading" if "heading" in body else "add favorite"  # Fork feature (favorites Edit list)
+
+
+def _favorites_edit_label(body: dict) -> str:
+    return "move favorite" if "move" in body else "edit favorite"  # Fork feature (favorites Edit list)
+
+
 def _pause_label(body: dict) -> str:
     return "resume schedule" if body.get("enabled") else "pause schedule"
 
@@ -2078,8 +2135,9 @@ AUDIT_LABELS = {
     site_themes_rename: "rename site theme",
     site_themes_delete: "remove site theme",
     site_disconnect_first_set: "set disconnect first default",
-    favorites_add: "add favorite",
+    favorites_add: _favorites_add_label,  # Fork feature (favorites Edit list): or "add heading"
     favorites_delete: "remove favorite",
+    favorites_edit: _favorites_edit_label,  # Fork feature (favorites Edit list)
     access_post: _access_label,
     admin_file_save: "save file",
     admin_restore: "restore file",

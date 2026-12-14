@@ -232,7 +232,8 @@ class HistoryAndFavoritesTests(HistoryApp, AioHTTPTestCase):
             self.assertEqual(status, 401, path)
             self.assertEqual(json.loads(text), {"error": "login required"}, path)
         # Writing favorites already needed an operator account; with limited the refusal comes first.
-        for method in ("POST", "DELETE"):
+        # PATCH is Edit list's rename and move (arakasi1/sm-elite#131), on the same path.
+        for method in ("POST", "DELETE", "PATCH"):
             status, text = await self.call(method, "/api/favorites", {"node": "1990"}, "limited")
             self.assertEqual((status, json.loads(text)), (401, {"error": "login required"}), method)
 
