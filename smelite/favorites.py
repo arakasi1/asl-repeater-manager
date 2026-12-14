@@ -137,7 +137,7 @@ def save_file(directory: Path, name: str, items: list[Favorite]) -> None:
     path.write_text(render_favorites(items), encoding="utf-8")
 
 
-def add_favorite(items: list[Favorite], node: str, label: str) -> list[Favorite]:
+def add_favorite(items: list[Favorite], node: str, label: str, section: str = GENERAL) -> list[Favorite]:
     if not re.fullmatch(r"\d{1,8}", node):
         raise ValueError("node number is invalid")
     label = label.strip() or node
@@ -148,6 +148,7 @@ def add_favorite(items: list[Favorite], node: str, label: str) -> list[Favorite]
         label=label,
         cmd=f"rpt cmd %node% ilink 3 {node}",
         node=node,
+        section=section,  # Fork feature (per-node favorites): [general], or one local node's section
     ))
     return items
 

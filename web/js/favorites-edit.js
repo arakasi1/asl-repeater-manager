@@ -40,7 +40,9 @@ function favoritesEditTools() {
   heading.addEventListener("click", () => {
     const label = prompt("Heading (a group title, such as Nets):", "");
     if (label === null || !label.trim()) return;
-    favoritesEditChange("POST", { heading: label.trim() }, { control: "heading" });
+    // js/drawer.js: on a site with roles, "Show on" may put the Heading in one node's section.
+    favoritesEditChange("POST", { heading: label.trim(), ...favoritesShowOnBody() }, { control: "heading" })
+      .then((done) => done && favoritesShowOnDone());
   });
   return [toggle, heading];
 }
@@ -95,25 +97,28 @@ function renderFavoritesEdit(host) {
       name.append(only);
     }
     const what = item.node || `the heading ${item.label}`;
+    // js/drawer.js: on a site with roles, another node's own entries are greyed out, with the reason on hover.
+    const locked = favoritesSectionLocked(place.section);
     const cell = document.createElement("td");
     const actions = document.createElement("div");
     actions.className = "fav-edit-actions";
+    if (locked) actions.title = locked; // some browsers show no hover on a disabled button
     cell.append(actions);
     actions.append(
       favoritesEditButton("▲", "up", `Move ${what} up`, place.at === 0, () =>
-        favoritesEditChange("PATCH", { ...entry, move: "up" }, { section: place.section, at: place.at - 1, control: "up" })),
+        favoritesEditChange("PATCH", { ...entry, move: "up" }, { section: place.section, at: place.at - 1, control: "up" }), locked),
       favoritesEditButton("▼", "down", `Move ${what} down`, place.last, () =>
-        favoritesEditChange("PATCH", { ...entry, move: "down" }, { section: place.section, at: place.at + 1, control: "down" })),
+        favoritesEditChange("PATCH", { ...entry, move: "down" }, { section: place.section, at: place.at + 1, control: "down" }), locked),
       favoritesEditButton("Rename", "rename", `Rename ${what}`, false, () => {
         const label = prompt(`New name for ${item.label || item.node}:`, item.label);
         if (label === null || !label.trim() || label.trim() === item.label) return;
         favoritesEditChange("PATCH", { ...entry, label: label.trim() }, { ...entry, control: "rename" });
-      }),
+      }, locked),
       favoritesEditButton("Remove", "remove", `Remove ${what}`, false, () => {
         const question = item.node ? `Remove ${item.node} from favorites?` : `Remove the heading "${item.label}"?`;
         if (!confirm(question)) return;
         favoritesEditChange("DELETE", entry, { ...entry, control: "remove" });
-      }),
+      }, locked),
     );
     row.append(node, name, cell);
     body.append(row);
@@ -123,28 +128,32 @@ function renderFavoritesEdit(host) {
   favoritesEditRefocus();
 }
 
-function favoritesEditButton(text, control, label, disabled, onClick) {
+// `locked`, when set, is why the entry can't be changed here (js/drawer.js): the button is greyed out and says so.
+function favoritesEditButton(text, control, label, disabled, onClick, locked = "") {
   const button = document.createElement("button");
   button.type = "button";
   button.className = "ghost";
   button.dataset.edit = control;
   button.textContent = text;
-  button.disabled = disabled;
+  button.disabled = disabled || Boolean(locked);
   if (text !== label) button.setAttribute("aria-label", label);
-  button.title = label;
+  button.title = locked || label;
   button.addEventListener("click", onClick);
   return button;
 }
 
+// True when the change was saved.
 async function favoritesEditChange(method, body, focus) {
   favoritesEditFocus = focus;
   try {
     // False when someone else changed the file first: the list has reloaded with a message.
-    if (!await changeFavorites(method, body)) favoritesEditFocus = null;
+    if (await changeFavorites(method, body)) return true;
+    favoritesEditFocus = null;
   } catch (error) {
     favoritesEditFocus = null;
     showResult("Favorites", error.message);
   }
+  return false;
 }
 
 // Puts focus back on the control just used, now on the entry's new place. At a section's end (▲ at the top) or after

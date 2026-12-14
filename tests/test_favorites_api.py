@@ -17,6 +17,7 @@ from smelite.favorites import parse_favorites
 from smelite.server import favorites_add, favorites_delete, favorites_edit, favorites_get, guard
 
 STOCK = Path(__file__).resolve().parent.parent / "config" / "smelite.ini"
+HUB_DEMO = Path(__file__).resolve().parent.parent / "config" / "hub-demo" / "smelite.ini"
 FILE_TEXT = """\
 ; a comment the server keeps on a read
 [general]
@@ -28,10 +29,12 @@ cmd[] = "rpt cmd %node% ilink 3 27339"
 class FavoritesApp(AioHTTPTestCase):
     """The stock demo's config (no roles), as a real site, with an action log and a favorites folder."""
 
+    CONFIG = STOCK
+
     async def get_application(self):
         self.tmp = tempfile.TemporaryDirectory()
         data = Path(self.tmp.name)
-        settings = load_settings(STOCK)
+        settings = load_settings(self.CONFIG)
         settings.demo = False
         settings.data_dir = data
         settings.sessions_enabled = False
@@ -60,9 +63,10 @@ class FavoritesApp(AioHTTPTestCase):
         self.log.close()
         self.tmp.cleanup()
 
-    def log_in(self, role):
-        self.auth.create_user(role, "long-password", role)
-        return self.auth.create_session(self.auth.get_user(role))
+    def log_in(self, role, name=None, nodes=None):
+        name = name or role
+        self.auth.create_user(name, "long-password", role, nodes)
+        return self.auth.create_session(self.auth.get_user(name))
 
     async def call(self, method, body=None, token=None, file="favorites.ini"):
         headers = {"Cookie": f"smelite={token}"} if token else {}
@@ -302,10 +306,10 @@ class FavoritesEditTests(FavoritesApp):
         self.assertTrue(listed["items"][4]["header"])
         self.assertEqual(self.logged(), [("add heading", "Linked systems", "favorites.ini", "done")])
 
-    async def test_add_heading_needs_a_label_and_only_goes_in_general_for_now(self):
+    async def test_add_heading_needs_a_label(self):
         token = self.log_in("operator")
         before = self.path.read_bytes()
-        for body in ({"heading": ""}, {"heading": "Ours", "section": "1998"}):
+        for body in ({"heading": ""}, {"heading": "   "}):
             status, _ = await self.call("POST", {"file": "favorites.ini", "version": await self.version(token), **body}, token)
             self.assertEqual(status, 400, body)
         self.assertEqual(self.path.read_bytes(), before)
@@ -384,3 +388,205 @@ class FavoritesEditTests(FavoritesApp):
                 status, reply = await self.call(method, {"file": "favorites.ini", "version": current, **body}, token)
                 self.assertEqual((status, reply), (401, {"error": "operator required"}), (method, body, token))
         self.assertEqual(self.path.read_bytes(), before)
+
+
+def placed(path):
+    """Each entry of the file on disk as (section, label, cmd)."""
+    return [(item.section, item.label, item.cmd) for item in parse_favorites(path.read_text(encoding="utf-8"))]
+
+
+class FavoritesShowOnTests(FavoritesApp):
+    """arakasi1/sm-elite#134: on a site with roles, Add and Add heading can put an entry in one of our nodes' sections."""
+
+    CONFIG = HUB_DEMO
+
+    def logged(self):
+        return [(row["action"], row["target"], row["detail"], row["result"]) for row in reversed(self.log.recent())]
+
+    async def add(self, token, **body):
+        return await self.call("POST", {"file": "favorites.ini", "version": await self.version(token), **body}, token)
+
+    async def test_add_and_add_heading_with_a_section_write_to_that_nodes_section(self):
+        token = self.log_in("operator")
+        self.assertTrue(self.engine.settings.has_roles())
+        status, reply = await self.add(token, node="28404", label="Outside net", section="1995")
+        self.assertEqual((status, reply), (200, {"ok": True}))
+        status, reply = await self.add(token, heading="Event nets", section="1995")
+        self.assertEqual((status, reply), (200, {"ok": True}))
+        self.assertEqual(placed(self.path), [
+            ("general", "Net hub", "rpt cmd %node% ilink 3 27339"),
+            ("1995", "Outside net", "rpt cmd %node% ilink 3 28404"),
+            ("1995", "Event nets", ""),
+        ])
+        self.assertIn('[1995]\nlabel[] = "Outside net"\n', self.path.read_text(encoding="utf-8"))
+        _, listed = await self.call("GET", token=token)
+        self.assertEqual([(item["label"], item["only"]) for item in listed["items"]],
+                         [("Net hub", None), ("Outside net", "1995"), ("Event nets", "1995")])
+        self.assertEqual(self.logged(), [
+            ("add favorite", "28404", "favorites.ini", "done"),
+            ("add heading", "Event nets", "favorites.ini", "done"),
+        ])
+
+    async def test_without_a_section_they_write_to_general(self):
+        token = self.log_in("operator")
+        for body in ({"node": "28404"}, {"node": "42235", "section": "general"}, {"node": "512511", "section": ""},
+                     {"heading": "Nets"}, {"heading": "Neighbours", "section": None}):
+            status, _ = await self.add(token, **body)
+            self.assertEqual(status, 200, body)
+        self.assertEqual([section for section, _, _ in placed(self.path)], ["general"] * 6)
+
+    async def test_a_section_that_isnt_one_of_our_nodes_is_refused(self):
+        token = self.log_in("operator")
+        before = self.path.read_bytes()
+        # An outside node, a section name that isn't a node, and a number that isn't ours.
+        for section in ("27339", "general2", 1234):
+            for body in ({"node": "28404", "section": section}, {"heading": "Nets", "section": section}):
+                status, reply = await self.add(token, **body)
+                self.assertEqual((status, reply), (403, {"error": "not allowed on this node"}), body)
+        self.assertEqual(self.path.read_bytes(), before)
+        self.assertEqual({(action, result) for action, _, _, result in self.logged()},
+                         {("add favorite", "refused"), ("add heading", "refused")})
+
+    async def test_an_operator_limited_to_some_nodes_may_use_only_those(self):
+        token = self.log_in("operator", "limited", ["1994"])
+        before = self.path.read_bytes()
+        for body in ({"node": "28404", "section": "1995"}, {"heading": "Nets", "section": "1995"}):
+            status, reply = await self.add(token, **body)
+            self.assertEqual((status, reply), (403, {"error": "not allowed on this node"}), body)
+        self.assertEqual(self.path.read_bytes(), before)
+        for body in ({"node": "28404", "section": "1994"}, {"heading": "Nets", "section": "1994"}):
+            status, _ = await self.add(token, **body)
+            self.assertEqual(status, 200, body)
+        self.assertEqual([section for section, _, _ in placed(self.path)], ["general", "1994", "1994"])
+
+    async def test_a_section_still_needs_the_current_version_and_an_operator(self):
+        token = self.log_in("operator")
+        loaded = await self.version(token)
+        self.path.write_text(FILE_TEXT + "; edited in a shell\n", encoding="utf-8")
+        before = self.path.read_bytes()
+        for body in ({"node": "28404", "section": "1995"}, {"heading": "Nets", "section": "1995"}):
+            status, reply = await self.call("POST", {"file": "favorites.ini", "version": loaded, **body}, token)
+            self.assertEqual(status, 409, body)
+            self.assertIn("changed", reply["error"])
+        viewer = self.log_in("viewer")
+        current = await self.version(viewer)
+        for who in (viewer, None):
+            status, reply = await self.call("POST", {"file": "favorites.ini", "version": current, "node": "28404",
+                                                     "section": "1995"}, who)
+            self.assertEqual((status, reply), (401, {"error": "operator required"}), who)
+        self.assertEqual(self.path.read_bytes(), before)
+
+
+SECTIONS_TEXT = FILE_TEXT + """
+[1994]
+label[] = "Valley net"
+cmd[] = "rpt cmd %node% ilink 3 42235"
+
+[1995]
+label[] = "Outside net"
+cmd[] = "rpt cmd %node% ilink 3 28404"
+label[] = "Event nets"
+cmd[] = ""
+"""
+
+
+class FavoritesSectionGateTests(FavoritesApp):
+    """arakasi1/sm-elite#134: renaming, moving or removing an entry in a node's section needs that node, as adding does."""
+
+    CONFIG = HUB_DEMO
+
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        self.path.write_text(SECTIONS_TEXT, encoding="utf-8")
+
+    async def change(self, token, method, **body):
+        return await self.call(method, {"file": "favorites.ini", "version": await self.version(token), **body}, token)
+
+    async def test_an_operator_limited_to_one_node_may_not_change_another_nodes_entries(self):
+        token = self.log_in("operator", "limited", ["1994"])
+        before = self.path.read_bytes()
+        for method, body in (
+            ("PATCH", {"section": "1995", "at": 0, "label": "Renamed"}),
+            ("PATCH", {"section": "1995", "at": 0, "move": "down"}),
+            ("DELETE", {"section": "1995", "at": 1}),
+            ("DELETE", {"node": "28404"}),  # the table's Remove, by node
+        ):
+            status, reply = await self.change(token, method, **body)
+            self.assertEqual((status, reply), (403, {"error": "not allowed on this node"}), (method, body))
+        self.assertEqual(self.path.read_bytes(), before)
+        self.assertEqual([(row["action"], row["result"]) for row in reversed(self.log.recent())], [
+            ("edit favorite", "refused"), ("move favorite", "refused"),
+            ("remove favorite", "refused"), ("remove favorite", "refused"),
+        ])
+
+    async def test_an_operator_limited_to_one_node_may_change_its_entries_and_general(self):
+        token = self.log_in("operator", "limited", ["1994"])
+        for method, body in (
+            ("PATCH", {"section": "1994", "at": 0, "label": "Our net"}),
+            ("PATCH", {"section": "general", "at": 0, "label": "Hub net"}),
+            ("PATCH", {"section": "general", "at": 0, "move": "down"}),
+            ("DELETE", {"node": "42235"}),
+            ("DELETE", {"section": "general", "at": 0}),
+        ):
+            status, _ = await self.change(token, method, **body)
+            self.assertEqual(status, 200, (method, body))
+        self.assertEqual(placed(self.path), [
+            ("1995", "Outside net", "rpt cmd %node% ilink 3 28404"),
+            ("1995", "Event nets", ""),
+        ])
+
+    async def test_a_section_for_a_node_that_isnt_ours_is_open_to_any_operator(self):
+        # Left over from a Supermon file: no node of ours controls it, so it must stay possible to clean up.
+        self.path.write_text(SECTIONS_TEXT + '\n[27339]\nlabel[] = "Old net"\ncmd[] = "rpt cmd %node% ilink 3 2560"\n'
+                             'label[] = "Old heading"\ncmd[] = ""\n', encoding="utf-8")
+        token = self.log_in("operator", "limited", ["1994"])
+        for method, body in (
+            ("PATCH", {"section": "27339", "at": 0, "label": "Old net (gone)"}),
+            ("PATCH", {"section": "27339", "at": 0, "move": "down"}),
+            ("DELETE", {"section": "27339", "at": 0}),
+            ("DELETE", {"node": "2560"}),
+        ):
+            status, _ = await self.change(token, method, **body)
+            self.assertEqual(status, 200, (method, body))
+        self.assertEqual([label for section, label, _ in placed(self.path) if section == "27339"], [])
+
+    async def test_an_operator_of_every_node_may_change_any_section(self):
+        token = self.log_in("operator")
+        status, _ = await self.change(token, "PATCH", section="1995", at=1, move="up")
+        self.assertEqual(status, 200)
+        status, _ = await self.change(token, "DELETE", section="1995", at=1)
+        self.assertEqual(status, 200)
+        self.assertEqual([label for section, label, _ in placed(self.path) if section == "1995"], ["Event nets"])
+
+
+class NoRolesShowOnTests(FavoritesApp):
+    """arakasi1/sm-elite#134 on a site with no role keys: no entry may be shown on one node, not even our own."""
+
+    async def test_a_section_is_refused_and_general_works_as_before(self):
+        token = self.log_in("operator")
+        self.assertFalse(self.engine.settings.has_roles())
+        before = self.path.read_bytes()
+        # 1998 is one of this site's nodes and the operator may control it; only the missing roles refuse it.
+        for body in ({"node": "28404", "section": "1998"}, {"heading": "Nets", "section": "1998"}):
+            status, reply = await self.call("POST", {"file": "favorites.ini", "version": await self.version(token),
+                                                     **body}, token)
+            self.assertEqual(status, 400, body)
+            self.assertIn("node roles", reply["error"])
+        self.assertEqual(self.path.read_bytes(), before)
+        refused = [(row["action"], row["result"]) for row in reversed(self.log.recent())]
+        self.assertEqual(refused, [("add favorite", "refused"), ("add heading", "refused")])
+        status, _ = await self.call("POST", {"file": "favorites.ini", "version": await self.version(token),
+                                             "node": "28404", "section": "general"}, token)
+        self.assertEqual(status, 200)
+        self.assertEqual([section for section, _, _ in placed(self.path)], ["general", "general"])
+
+    async def test_a_node_sections_entries_have_no_node_gate(self):
+        # Without roles a section isn't "Show on", so an operator limited to 1999 still edits [1998] as before.
+        self.path.write_text(EDIT_TEXT, encoding="utf-8")
+        token = self.log_in("operator", "limited", ["1999"])
+        for method, body in (("PATCH", {"section": "1998", "at": 0, "label": "Our net"}),
+                             ("DELETE", {"section": "1998", "at": 0})):
+            status, _ = await self.call(method, {"file": "favorites.ini", "version": await self.version(token), **body},
+                                        token)
+            self.assertEqual(status, 200, (method, body))
+        self.assertNotIn("[1998]", self.path.read_text(encoding="utf-8"))

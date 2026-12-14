@@ -290,8 +290,11 @@ function openPicker(job) {
   note.hidden = !fromHubs;
   note.textContent = fromHubs ? "Its links are made from the hubs, so it can only move into a hub." : "";
   dialog.querySelector(".pick-more").hidden = fromHubs;
+  // Fork feature (per-node favorites, arakasi1/sm-elite#134): [general] entries, plus this node's own section only.
+  const offered = (item) => !item.only || String(item.only) === String(job.node);
   const favorites = state.favorites
     .filter((item) => item.node && NODE_NUMBER.test(item.node) && !linked.has(item.node) && !networkNode(item.node))
+    .filter(offered)
     .map((item) => ({ id: item.node, parts: pickActivity(pickLine(item.node, item.call, item.detail || item.label)) }));
   pickList(dialog.querySelector(".pick-favorites"), favorites, "Favorites");
   for (const button of dialog.querySelectorAll(".pick-favorites button[data-node]")) {

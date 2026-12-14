@@ -779,17 +779,19 @@ function renderFavorites() {
     add.addEventListener("click", async () => {
       const typed = [node.value, label.value];
       try {
-        if (!await changeFavorites("POST", { node: typed[0].trim(), label: typed[1].trim() })) {
+        // Fork feature (per-node favorites): js/drawer.js adds the "Show on" section, if one node is chosen.
+        if (!await changeFavorites("POST", { node: typed[0].trim(), label: typed[1].trim(), ...favoritesShowOnBody() })) {
           [$("fav-node").value, $("fav-label").value] = typed; // kept on the reloaded list, to try again
           return;
         }
         node.value = "";
         label.value = "";
+        favoritesShowOnDone();
       } catch (error) {
         showResult("Favorite", error.message);
       }
     });
-    tools.append(node, label, add);
+    tools.append(node, label, ...favoritesShowOn(), add); // Fork feature (per-node favorites): roles sites only
   }
   tools.append(...favoritesEditTools()); // Fork feature (favorites Edit list): js/favorites-edit.js
   head.append(tools);

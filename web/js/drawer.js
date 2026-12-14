@@ -74,3 +74,54 @@ function paintDrawer() {
   // Find a node and Favorites are for users who can control a node (applyDisplay).
   $("drawer-btn").hidden = !operator();
 }
+
+// Fork feature (per-node favorites, arakasi1/sm-elite#134). On a site with node roles, Add and Add
+// heading can show an entry on one of our nodes only (its [<node>] section), so a per-hub list doesn't
+// clutter the other cards' pickers. One "Show on" choice in the Favorites header serves both. It lists
+// only the nodes this account may control, and the server checks the same. The choice holds across
+// reloads of the list until an Add or Add heading succeeds, then goes back to every node.
+let favoritesShowOnChoice = "";
+
+function favoritesShowOnNodes() {
+  if (!state.boot?.network || !operator()) return [];
+  return (state.boot.nodes || []).filter((node) => canCommand(node.id));
+}
+
+// The header's "Show on" control, or nothing on a site without roles.
+function favoritesShowOn() {
+  const nodes = favoritesShowOnNodes();
+  if (!nodes.length) return [];
+  const select = document.createElement("select");
+  select.id = "fav-show-on";
+  select.title = "Show the entry you add on every node, or in one node's Add and Move pickers only";
+  select.append(new Option("every node", ""));
+  for (const node of nodes) select.append(new Option(nodeName(node.id), node.id));
+  select.value = favoritesShowOnChoice;
+  favoritesShowOnChoice = select.value; // "" when the chosen node is no longer listed
+  select.addEventListener("change", () => { favoritesShowOnChoice = select.value; });
+  const label = document.createElement("label");
+  label.className = "fav-show-on";
+  label.append("Show on ", select);
+  return [label];
+}
+
+// What an Add or Add heading sends: a section only when one node is chosen.
+function favoritesShowOnBody() {
+  return favoritesShowOnChoice ? { section: favoritesShowOnChoice } : {};
+}
+
+function favoritesShowOnDone() {
+  favoritesShowOnChoice = "";
+  const select = $("fav-show-on");
+  if (select) select.value = "";
+}
+
+// Why Edit list can't change an entry in `section`, or "" when it can. The server's rule: on a site with roles, an
+// entry in one of our nodes' sections is changed only by someone who may control that node, while [general] and a
+// section for a node that isn't ours stay open to every operator.
+function favoritesSectionLocked(section) {
+  if (!state.boot?.network || section === "general") return "";
+  const ours = (state.boot.nodes || []).some((node) => String(node.id) === String(section));
+  if (!ours || canCommand(String(section))) return "";
+  return `Shown on ${nodeName(section)} only, and only someone who may control that node can change it`;
+}

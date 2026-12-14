@@ -976,16 +976,15 @@ async def favorites_add(request: web.Request) -> web.Response:
     engine: Engine = request.app["engine"]
     body = await _json(request)
     name = str(body.get("file") or engine.favorite_file)
+    section = _favorites_section(request, body)  # Fork feature (per-node favorites): [general] or one of our nodes
     # Fork feature (favorites version check): refused with a 409 when the file changed since the page loaded it.
     items = load_current(engine.settings.favorites_dir, name, body.get("version"), missing_ok=True)
     node = str(body.get("node") or "").strip()
-    if "heading" in body:  # Fork feature (favorites Edit list): Add heading; only [general] until "Show on" (#134)
-        if body.get("section", GENERAL) != GENERAL:
-            raise ValueError("a Heading can only be added for every node")
-        items, heading = add_heading(items, body.get("heading"))
+    if "heading" in body:  # Fork feature (favorites Edit list): Add heading
+        items, heading = add_heading(items, body.get("heading"), section)
         target = heading.label
     else:
-        items = add_favorite(items, node, str(body.get("label") or ""))
+        items = add_favorite(items, node, str(body.get("label") or ""), section)
         target = node
     try:
         save_file(engine.settings.favorites_dir, name, items)
@@ -993,6 +992,31 @@ async def favorites_add(request: web.Request) -> web.Response:
         return web.json_response({"error": f"could not save {name}: {exc.strerror or exc}"}, status=500)
     _log(request, _favorites_add_label(body), target=target, detail=name)
     return web.json_response({"ok": True})
+
+
+def _favorites_section(request: web.Request, body: dict) -> str:
+    """Fork feature (per-node favorites): the section an Add or Add heading writes to, ``[general]`` by default.
+
+    "Show on" one node is for a site with node roles, and only for one of our nodes the user may control (the same
+    gate as the node's other controls). The section is fixed once the entry exists.
+    """
+    section = str(body.get("section") or GENERAL).strip()
+    if section == GENERAL:
+        return GENERAL
+    if not request.app["engine"].settings.has_roles():
+        raise ValueError("a favorite can be shown on one node only on a site with node roles")
+    _access_node(request, section, "operator")
+    return section
+
+
+def _favorites_entry_gate(request: web.Request, section: object) -> None:
+    """Fork feature (per-node favorites): an entry in one of our nodes' sections is changed only by someone who may
+    control that node, the same gate as adding there. ``[general]`` and a section for a node that isn't ours (left
+    over from a Supermon file, so it can still be cleaned up) are open to every operator. A site without node roles
+    has no "Show on", so its sections have no gate."""
+    settings = request.app["engine"].settings
+    if isinstance(section, str) and settings.has_roles() and section in settings.monitored_ids():
+        _access_node(request, section, "operator")
 
 
 async def favorites_delete(request: web.Request) -> web.Response:
@@ -1008,9 +1032,13 @@ async def favorites_delete(request: web.Request) -> web.Response:
         return web.json_response({"error": "favorites file was not found"}, status=404)
     node = str(body.get("node") or "").strip()
     if "at" in body:  # Fork feature (favorites Edit list): one entry by its place, so a Heading can go too
+        _favorites_entry_gate(request, body.get("section"))  # Fork feature (per-node favorites)
         items, entry = remove_entry(items, body.get("section"), body.get("at"))
         node = entry_target(entry)
     else:
+        for item in items:  # Fork feature (per-node favorites): by node, the gate of the section it is in
+            if item.node == node:
+                _favorites_entry_gate(request, item.section)
         items = remove_favorite(items, node)
     try:  # Fork feature (favorites Edit list): a clean error, as Add and Edit give
         save_file(engine.settings.favorites_dir, name, items)
@@ -1031,6 +1059,7 @@ async def favorites_edit(request: web.Request) -> web.Response:
     engine: Engine = request.app["engine"]
     body = await _json(request)
     name = str(body.get("file") or engine.favorite_file)
+    _favorites_entry_gate(request, body.get("section"))  # Fork feature (per-node favorites)
     # Read, check and save with no await in between, so no other change can land between the check and the write.
     try:
         current = load_current(engine.settings.favorites_dir, name, body.get("version"))
