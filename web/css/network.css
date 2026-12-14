@@ -255,9 +255,10 @@ tr.keyed td .call-name { color: inherit; }
    with an older row's date) scrolls inside it instead of widening the page. */
 .layout .side .panel { overflow-x: auto; }
 /* Favorites in the side column (an operator's): its eight columns get tighter cell padding, and the outer cells none
-   (the panel's own padding gives it), so the table fits the panel with names still breaking between words. */
+   (the panel's own padding gives it), so the table fits the panel with names still breaking between words.
+   Fork fix (favorites follow-ups, arakasi1/sm-elite#135): 0.15rem, so it fits at 1,280 px with Call and Where filled. */
 @media (min-width: 981px) {
-  .layout .side #favorites table :is(th, td) { padding-left: 0.25rem; padding-right: 0.25rem; }
+  .layout .side #favorites table :is(th, td) { padding-left: 0.15rem; padding-right: 0.15rem; }
   .layout .side #favorites table :is(th, td):first-child { padding-left: 0; }
   .layout .side #favorites table :is(th, td):last-child { padding-right: 0; }
 }

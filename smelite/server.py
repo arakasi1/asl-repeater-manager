@@ -965,7 +965,7 @@ async def favorites_get(request: web.Request) -> web.Response:
     return web.json_response({
         "file": name,
         "version": version,  # Fork feature (favorites version check)
-        "items": [_favorite_view(engine, item) for item in items],
+        "items": [_favorites_mark_locked(request, _favorite_view(engine, item), item) for item in items],
         "stats": {node: engine.hub.activities.get(node) for node in (item.node for item in items if item.node) if node in engine.hub.activities},
     })
 
@@ -1014,9 +1014,24 @@ def _favorites_entry_gate(request: web.Request, section: object) -> None:
     control that node, the same gate as adding there. ``[general]`` and a section for a node that isn't ours (left
     over from a Supermon file, so it can still be cleaned up) are open to every operator. A site without node roles
     has no "Show on", so its sections have no gate."""
-    settings = request.app["engine"].settings
-    if isinstance(section, str) and settings.has_roles() and section in settings.monitored_ids():
+    if _favorites_gated(request, section):
         _access_node(request, section, "operator")
+
+
+def _favorites_gated(request: web.Request, section: object) -> bool:
+    """Fork feature (per-node favorites): whether ``section`` is one of our nodes' on a site with node roles."""
+    settings = request.app["engine"].settings
+    return isinstance(section, str) and settings.has_roles() and section in settings.monitored_ids()
+
+
+def _favorites_mark_locked(request: web.Request, view: dict, item: Favorite) -> dict:
+    """Fork fix (favorites follow-ups, arakasi1/sm-elite#135): ``locked`` on an entry an operator may not change, by
+    ``_favorites_entry_gate``'s rule, so the page needn't know every node (it isn't told about ``menu = no`` ones).
+    Absent for everyone and everything else."""
+    user = _require(request, "operator")
+    if user is not None and _favorites_gated(request, item.section) and not user.can_command(item.section):
+        view["locked"] = True
+    return view
 
 
 async def favorites_delete(request: web.Request) -> web.Response:

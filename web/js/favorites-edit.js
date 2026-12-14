@@ -98,7 +98,7 @@ function renderFavoritesEdit(host) {
     }
     const what = item.node || `the heading ${item.label}`;
     // js/drawer.js: on a site with roles, another node's own entries are greyed out, with the reason on hover.
-    const locked = favoritesSectionLocked(place.section);
+    const locked = favoritesEntryLocked(item);
     const cell = document.createElement("td");
     const actions = document.createElement("div");
     actions.className = "fav-edit-actions";

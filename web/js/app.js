@@ -1039,7 +1039,8 @@ async function runFinder(query) {
   const note = $("finder-note");
   const host = $("finder-results");
   if (query.length < 2) {
-    note.textContent = operator()
+    // Fork fix (favorites follow-ups): only for people whose click fills the target (js/drawer.js).
+    note.textContent = operator() && drawerTargets()
       ? "Searches the AllStar node directory. Click a node to put it in the target box."
       : "Searches the AllStar node directory.";
     host.replaceChildren();

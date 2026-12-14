@@ -559,6 +559,41 @@ class FavoritesSectionGateTests(FavoritesApp):
         self.assertEqual([label for section, label, _ in placed(self.path) if section == "1995"], ["Event nets"])
 
 
+class FavoritesLockedTests(FavoritesApp):
+    """arakasi1/sm-elite#135: the list tells an operator which entries they may not change, by the server's own rule, so
+    the page greys out a `menu = no` node's entries too (the startup data doesn't list that node)."""
+
+    CONFIG = HUB_DEMO
+
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        for node in self.engine.settings.nodes:
+            if node.node == "1990":
+                node.menu = False  # still one of our nodes; only the page's menu leaves it out
+        self.path.write_text(SECTIONS_TEXT + '\n[1990]\nlabel[] = "Ridge net"\ncmd[] = "rpt cmd %node% ilink 3 2560"\n'
+                             '\n[27339]\nlabel[] = "Old net"\ncmd[] = "rpt cmd %node% ilink 3 2135"\n', encoding="utf-8")
+
+    async def locked(self, token):
+        status, reply = await self.call("GET", token=token)
+        self.assertEqual(status, 200, reply)
+        return [(item["label"], item.get("locked")) for item in reply["items"]]
+
+    async def test_a_limited_operator_sees_other_nodes_entries_locked(self):
+        token = self.log_in("operator", "limited", ["1994"])
+        self.assertEqual(await self.locked(token), [
+            ("Net hub", None), ("Valley net", None), ("Outside net", True), ("Event nets", True),
+            ("Ridge net", True), ("Old net", None),
+        ])
+        # The server refuses what it marks, the menu = no node's entry included.
+        status, reply = await self.call("PATCH", {"file": "favorites.ini", "version": await self.version(token),
+                                                  "section": "1990", "at": 0, "label": "Renamed"}, token)
+        self.assertEqual((status, reply), (403, {"error": "not allowed on this node"}))
+
+    async def test_nothing_is_locked_for_an_operator_of_every_node_or_marked_for_viewers(self):
+        for token in (self.log_in("operator"), self.log_in("admin"), self.log_in("viewer")):
+            self.assertEqual({locked for _, locked in await self.locked(token)}, {None})
+
+
 class NoRolesShowOnTests(FavoritesApp):
     """arakasi1/sm-elite#134 on a site with no role keys: no entry may be shown on one node, not even our own."""
 
@@ -584,6 +619,8 @@ class NoRolesShowOnTests(FavoritesApp):
         # Without roles a section isn't "Show on", so an operator limited to 1999 still edits [1998] as before.
         self.path.write_text(EDIT_TEXT, encoding="utf-8")
         token = self.log_in("operator", "limited", ["1999"])
+        _, listed = await self.call("GET", token=token)
+        self.assertFalse(any("locked" in item for item in listed["items"]))  # arakasi1/sm-elite#135
         for method, body in (("PATCH", {"section": "1998", "at": 0, "label": "Our net"}),
                              ("DELETE", {"section": "1998", "at": 0})):
             status, _ = await self.call(method, {"file": "favorites.ini", "version": await self.version(token), **body},

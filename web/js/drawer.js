@@ -116,12 +116,11 @@ function favoritesShowOnDone() {
   if (select) select.value = "";
 }
 
-// Why Edit list can't change an entry in `section`, or "" when it can. The server's rule: on a site with roles, an
-// entry in one of our nodes' sections is changed only by someone who may control that node, while [general] and a
-// section for a node that isn't ours stay open to every operator.
-function favoritesSectionLocked(section) {
-  if (!state.boot?.network || section === "general") return "";
-  const ours = (state.boot.nodes || []).some((node) => String(node.id) === String(section));
-  if (!ours || canCommand(String(section))) return "";
-  return `Shown on ${nodeName(section)} only, and only someone who may control that node can change it`;
+// Why Edit list can't change an entry, or "" when it can. The server's rule: on a site with roles, an entry in one of
+// our nodes' sections is changed only by someone who may control that node, while [general] and a section for a node
+// that isn't ours stay open to every operator. The server marks such entries `locked` (arakasi1/sm-elite#135), since
+// the startup data leaves out `menu = no` nodes.
+function favoritesEntryLocked(item) {
+  if (!item.locked) return "";
+  return `Shown on ${nodeName(item.only)} only, and only someone who may control that node can change it`;
 }
