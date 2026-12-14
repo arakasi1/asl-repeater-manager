@@ -32,7 +32,7 @@ Admins add, rename and remove them:
 - Making another theme the default, a built-in one included, leaves the list alone.
 - Removing the theme that is the site default asks first, then makes the stock dark theme the default again.
 
-A site keeps at most 20 themes. On an upgraded site, a custom theme that was the site default becomes the first of the site's themes, and so does a default written straight into `smelite.db` on the server. If the list is already full when a default is written that way, it stays the default but isn't listed, and the default can't be changed until you remove a theme to make room, so it is never lost. The list is kept in `smelite.db` with the default, so a settings backup carries it. To change a site theme's colors, edit a copy in your browser (**New custom theme** starts from the theme in use), add it to the site, and remove the old one.
+A site keeps at most 20 themes. On an upgraded site, a custom theme that was the site default becomes the first of the site's themes, and so does a default written straight into `smelite.db` on the server. If the list is already full when a default is written that way, it stays the default but isn't listed, and the default can't be changed until you remove a theme to make room, so it is never lost. A list written into `smelite.db` by hand with more than 20 themes shows only its first 20, and the next change from the page keeps only those. The list is kept in `smelite.db` with the default, so a settings backup carries it. To change a site theme's colors, edit a copy in your browser (**New custom theme** starts from the theme in use), add it to the site, and remove the old one.
 
 ## Site stylesheet and fonts
 
