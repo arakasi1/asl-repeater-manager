@@ -145,6 +145,8 @@ class ActionLogTests(unittest.TestCase):
         self.assertEqual(self.log.choices(since=4500.0), {"users": ["op"], "actions": ["disconnect"], "nodes": ["1998"]})
 
     def test_export_has_every_matching_row_newest_first(self):
+        # More rows than recent()'s 1000 cap. Each add() commits, so skip the disk syncs.
+        self.log._db.execute("PRAGMA synchronous = OFF")
         for n in range(1500):
             self.log.add("op", "connect", now=1000.0 + n)
         self.log.add("ada", "speak", now=9000.0)

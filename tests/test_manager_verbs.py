@@ -115,7 +115,7 @@ class VerbCase(AioHTTPTestCase):
         self.log = ActionLog(data / "actions.db")
         self.engine = Engine(settings, auth, NodeDirectory(data / "astdb.txt", data / "asdb.txt", "", 15), None, self.log)
         read_only = frozenset({PARTNER}) if self.control == "direct" else demo_network.READ_ONLY
-        self.links = self.engine.demo_links = LiveLinks(connect_seconds=0.3, read_only=read_only)
+        self.links = self.engine.demo_links = LiveLinks(connect_seconds=0.15, read_only=read_only)
         self.engine.verbs.confirm_poll = 0.05
         self.sent = []
         self.on_send = None
@@ -146,6 +146,14 @@ class VerbCase(AioHTTPTestCase):
     async def post(self, verb, user="ada", **body):
         response = await self.client.post(f"/api/network/{verb}", json=body, headers={"Cookie": f"smelite={self.tokens[user]}"})
         return response.status, await response.json()
+
+    async def until(self, check):
+        """Wait on state, not the clock: the demo links come up after ``connect_seconds``."""
+        for _ in range(500):
+            if check():
+                return
+            await asyncio.sleep(0.01)
+        self.fail("timed out waiting for the demo links")
 
     def linked(self, a):
         return {conn["node"]: conn["state"] for conn in demo.snapshot(a, links=self.links)["conns"]}
@@ -233,7 +241,7 @@ class HubControlTests(VerbCase):
         # Someone else moves it on to Event 2 (another browser, or the node's own console).
         demo.command_result(f"rpt cmd {EVENT_2} ilink 13 {CANYON}", EVENT_2, self.links)
         demo.command_result(f"rpt cmd {EVENT_1} ilink 11 {CANYON}", EVENT_1, self.links)
-        await asyncio.sleep(0.4)
+        await self.until(lambda: self.linked(CANYON) == {EVENT_2: "ESTABLISHED"})
         self.sent.clear()
         status, data = await self.post("undo")
         self.assertEqual(status, 400)
@@ -368,7 +376,7 @@ class HubControlTests(VerbCase):
 
     async def test_a_second_change_waits_for_the_first(self):
         first = asyncio.create_task(self.post("move", node=CANYON, target=EVENT_1))
-        await asyncio.sleep(0.05)
+        await self.until(lambda: self.sent)
         status, data = await self.post("move", node=CANYON, target=EVENT_2)
         self.assertEqual(status, 400)
         self.assertIn("still running", data["error"])
@@ -539,7 +547,7 @@ class PartnerHubTests(VerbCase):
         self.join()
         await self.post("move", node=PARTNER_HUB, target=OUTSIDE)
         demo.command_result(f"rpt cmd {PARTNER_HUB} ilink 13 {EVENT_2}", PARTNER_HUB, self.links)
-        await asyncio.sleep(0.4)
+        await self.until(lambda: self.linked(PARTNER_HUB).get(EVENT_2) == "ESTABLISHED")
         self.sent.clear()
         status, data = await self.post("undo")
         self.assertEqual(status, 400)
