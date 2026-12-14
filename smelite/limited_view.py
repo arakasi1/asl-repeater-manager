@@ -76,10 +76,11 @@ under every public value; someone who isn't logged in gets nothing new
 (arakasi1/sm-elite#107).
 
 Whether a page shows favorites (the socket action ``favorites``) decides
-whether the server asks AllStarLink about them at all. Someone who isn't logged
-in under ``limited`` gets no favorites activity, so their page never counts
-(``may_watch_favorites``) and can't make the server spend the stats budget
-(arakasi1/sm-elite#118).
+whether the server asks AllStarLink about them at all (arakasi1/sm-elite#118).
+Only operators' and admins' pages show favorites, so only their reports count
+(``may_watch_favorites``), under every public value: a viewer or someone who
+isn't logged in can't make the server spend the stats budget, even with a
+hand-written client (arakasi1/sm-elite#124).
 
 Upstream's handlers ask the questions here through small edits marked
 ``Fork feature (public limited)``. Everything is trimmed on the server: what
@@ -140,11 +141,12 @@ def may_see_names(request: web.Request) -> bool:
 def may_watch_favorites(request: web.Request) -> bool:
     """Whether this socket's "shows favorites" report counts, starting the favorites loop (arakasi1/sm-elite#118).
 
-    Whoever gets favorites activity on the socket: logged-in users always; someone
-    who isn't logged in only with public = read (with none they have no socket).
-    A new public value fails closed.
+    Only an operator's or admin's, the people whose page shows favorites, under
+    every public value (arakasi1/sm-elite#124). A viewer, someone who isn't logged
+    in, or a role added later never counts; what each of them is sent is unchanged.
     """
-    return request["user"] is not None or request.app["engine"].settings.public == "read"
+    user = request["user"]
+    return user is not None and user.allows("operator")
 
 
 def may_see_activity(request: web.Request) -> bool:

@@ -312,11 +312,14 @@ class LiveFavoritesActivityTests(HistoryApp, AioHTTPTestCase):
         await socket.close()
         return counted
 
-    async def test_not_logged_in_never_counts_as_showing_favorites_with_limited(self):
-        self.assertFalse(await self.showing("limited"))
-        self.assertTrue(await self.showing("limited", self.log_in("viewer")))
-        self.assertTrue(await self.showing("limited", self.log_in("operator")))
-        self.assertTrue(await self.showing("read"))
+    async def test_only_operators_and_admins_count_as_showing_favorites(self):
+        # Only they see favorites on the page, so only their reports count, under every value (arakasi1/sm-elite#124).
+        viewer, operator, admin = self.log_in("viewer"), self.log_in("operator"), self.log_in("admin")
+        for public in ("read", "limited", "someday"):  # a value added later fails closed
+            self.assertFalse(await self.showing(public), public)
+            self.assertFalse(await self.showing(public, viewer), public)
+            self.assertTrue(await self.showing(public, operator), public)
+            self.assertTrue(await self.showing(public, admin), public)
 
 
 class LiveRxLevelTests(HistoryApp, AioHTTPTestCase):

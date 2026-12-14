@@ -8,8 +8,9 @@ favorites drawer is open, on a site without them an operator's page shows the
 Favorites panel, and in both cases the tab is visible. The loop fetches only
 while at least one connected page shows them, and parks on ``wait`` otherwise.
 
-Who may count is ``limited_view.may_watch_favorites``: someone who isn't logged
-in under ``public = limited`` gets no favorites activity, so they never count.
+Who may count is ``limited_view.may_watch_favorites``: only operators and
+admins, whose pages show favorites, under every ``public`` value. A viewer or
+someone who isn't logged in never counts (arakasi1/sm-elite#124).
 """
 
 from __future__ import annotations

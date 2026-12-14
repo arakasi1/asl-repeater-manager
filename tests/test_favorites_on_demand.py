@@ -155,6 +155,20 @@ class FavoritesApp(AioHTTPTestCase):
                 await self.until(lambda: self.limiter.turns > turns)  # the loop is back at the limiter
                 return message["data"]["node"]
 
+    async def refused_then_operator(self, public, token=None):
+        """A socket's "shows favorites" report starts nothing; an operator's report then does, so the loop was able to."""
+        refused = await self.connect(public, token)
+        await self.show(refused)
+        await self.settle()
+        self.assertEqual((bool(self.engine.hub.favorites), self.limiter.turns, self.fake.asked), (False, 0, []), (public, token))
+        operator = await self.connect(public, self.log_in("operator"))
+        await self.show(operator)
+        await self.until(lambda: self.limiter.turns == 1)
+        self.assertEqual(await self.fetch_one(operator), "27339")
+        self.assertFalse(refused.closed)  # ignored silently, not shut
+        for socket in (refused, operator):
+            await socket.close()
+
 
 class FavoritesOnDemandTests(FavoritesApp):
     async def test_no_page_showing_favorites_means_no_request(self):
@@ -251,6 +265,22 @@ class FavoritesOnDemandTests(FavoritesApp):
         for socket in (anonymous, operator):
             await socket.close()
 
+    async def test_someone_not_logged_in_cannot_start_it_with_read(self):
+        await self.refused_then_operator("read")
+
+    async def test_a_viewer_cannot_start_it_with_read(self):
+        await self.refused_then_operator("read", self.log_in("viewer"))
+
+    async def test_a_viewer_cannot_start_it_with_limited(self):
+        await self.refused_then_operator("limited", self.log_in("viewer"))
+
+    async def test_an_admins_page_starts_the_requests(self):
+        socket = await self.connect("limited", self.log_in("admin"))
+        await self.show(socket)
+        await self.until(lambda: self.limiter.turns == 1)
+        self.assertEqual(await self.fetch_one(socket), "27339")
+        await socket.close()
+
 
 class NoRolesFavoritesOnDemandTests(FavoritesApp):
     """The stock demo's nodes, with no roles: the same rule, and the startup data is unchanged."""
@@ -265,6 +295,19 @@ class NoRolesFavoritesOnDemandTests(FavoritesApp):
         await self.until(lambda: self.limiter.turns == 1)
         self.assertEqual(await self.fetch_one(socket), "27339")
         await socket.close()
+
+    async def test_an_admins_page_showing_favorites_starts_the_requests(self):
+        socket = await self.connect("read", self.log_in("admin"))
+        await self.show(socket)
+        await self.until(lambda: self.limiter.turns == 1)
+        self.assertEqual(await self.fetch_one(socket), "27339")
+        await socket.close()
+
+    async def test_a_page_not_logged_in_starts_nothing(self):
+        await self.refused_then_operator("read")
+
+    async def test_a_viewers_page_starts_nothing(self):
+        await self.refused_then_operator("read", self.log_in("viewer"))
 
     async def test_the_startup_data_carries_nothing_new(self):
         self.engine.settings.public = "read"
