@@ -63,7 +63,7 @@ function compareKeyed(statA, statB, direction) {
 
 // Ages count on between stats checks, which reach each favorite only every few seconds to minutes.
 function paintKeyedAges() {
-  for (const row of document.querySelectorAll("#favorites tr[data-node]")) {
+  for (const row of document.querySelectorAll("#favorites tr[data-node], #verb-picker .pick-favorites button[data-node]")) {
     paintKeyed(row.querySelector(".fav-keyed"), state.stats.get(row.dataset.node));
   }
 }

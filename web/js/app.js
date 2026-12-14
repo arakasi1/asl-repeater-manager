@@ -959,7 +959,7 @@ function applyStat(row, stat) {
     mark.textContent = "·";
   }
   busy.textContent = stat.busy_pct === null || stat.busy_pct === undefined ? "" : `${stat.busy_pct}%`;
-  links.textContent = stat.links ? String(stat.links) : "";
+  if (links) links.textContent = stat.links ? String(stat.links) : ""; // Fork feature (favorites on sites with roles): pickers have no Links
   paintKeyed(row.querySelector(".fav-keyed"), stat); // Fork feature (Keyed column): js/keyed.js
 }
 
@@ -976,6 +976,7 @@ function paintStats(stat) {
   state.stats.set(stat.node, stat);
   const row = document.querySelector(`#favorites tr[data-node="${nodeAttr(stat.node)}"]`);
   applyStat(row, stat);
+  paintPickerStat(stat); // Fork feature (favorites on sites with roles): js/verbs.js
   paintDrawer(); // Fork feature (Find & favorites drawer): js/drawer.js
   const line = $("scan-line");
   if (line && !stat.error) {

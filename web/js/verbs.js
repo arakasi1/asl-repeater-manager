@@ -261,6 +261,8 @@ function verbPicker() {
   });
   document.body.append(dialog);
   popup(dialog); // Fork feature (popup close)
+  // However it closes (a pick, ✕, Escape, a click outside), the page may stop showing favorites.
+  dialog.addEventListener("close", () => sendFavoritesShown()); // js/favorites-shown.js
   return dialog;
 }
 
@@ -290,9 +292,45 @@ function openPicker(job) {
   dialog.querySelector(".pick-more").hidden = fromHubs;
   const favorites = state.favorites
     .filter((item) => item.node && NODE_NUMBER.test(item.node) && !linked.has(item.node) && !networkNode(item.node))
-    .map((item) => ({ id: item.node, parts: [pickLine(item.node, item.call, item.detail || item.label)] }));
+    .map((item) => ({ id: item.node, parts: pickActivity(pickLine(item.node, item.call, item.detail || item.label)) }));
   pickList(dialog.querySelector(".pick-favorites"), favorites, "Favorites");
+  for (const button of dialog.querySelectorAll(".pick-favorites button[data-node]")) {
+    applyStat(button, state.stats.get(button.dataset.node));
+  }
   dialog.showModal();
+  sendFavoritesShown(); // js/favorites-shown.js: favorites are checked while the picker shows them
+}
+
+// Fork feature (favorites on sites with roles, arakasi1/sm-elite#133). Each favorite in the picker carries
+// its activity, as in the Favorites table: the transmitting dot, Rx% and Keyed, painted by app.js's
+// applyStat as the server's stats arrive. The server checks favorites only while some page shows them,
+// so an open picker that lists favorites counts as showing them (js/favorites-shown.js).
+function pickActivity(text) {
+  const mark = document.createElement("span");
+  mark.className = "swatch";
+  const line = document.createElement("span");
+  line.className = "pick-line";
+  line.textContent = text;
+  const busy = document.createElement("span");
+  busy.className = "fav-busy";
+  const keyed = document.createElement("span");
+  keyed.className = "fav-keyed";
+  const activity = document.createElement("span");
+  activity.className = "pick-activity";
+  activity.append(busy, keyed);
+  return [mark, line, activity];
+}
+
+function pickerShowsFavorites() {
+  const dialog = $("verb-picker");
+  return Boolean(dialog?.open && !dialog.querySelector(".pick-more").hidden
+    && dialog.querySelector(".pick-favorites button[data-node]"));
+}
+
+function paintPickerStat(stat) {
+  const dialog = $("verb-picker");
+  if (!dialog?.open) return;
+  applyStat(dialog.querySelector(`.pick-favorites button[data-node="${nodeAttr(stat.node)}"]`), stat);
 }
 
 function ourDesc(id) {

@@ -4,7 +4,8 @@
 // favorites" button. popups.js closes it (✕, Escape, a click outside) and sends
 // focus back to the button. The panels are moved, not rebuilt, so app.js keeps
 // filling them by id. While the drawer is shut the server doesn't ask about
-// favorites at all (js/favorites-shown.js), so the button carries no activity.
+// favorites at all (js/favorites-shown.js), unless an Add or Move picker is
+// open, so the button carries no activity.
 //
 // Loaded before app.js, and uses its globals (state, $, operator) only when called.
 

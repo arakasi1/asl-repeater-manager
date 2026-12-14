@@ -32,3 +32,12 @@
 .verb-picker button.pick { width: 100%; text-align: left; overflow-wrap: anywhere; }
 .verb-picker .pick-results { max-height: 16rem; overflow-y: auto; }
 .verb-picker .pick-ask:empty { display: none; }
+
+/* Fork feature (favorites on sites with roles): each favorite's activity in the picker, as in the Favorites
+   table, labelled since the picker has no column headings. Empty until its stats arrive. */
+.verb-picker .pick-favorites button.pick { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 0.5rem; }
+/* On a phone the line wraps beside the dot, and the activity goes under it when there's no room left. */
+.verb-picker .pick-line { flex: 1 1 12rem; min-width: 0; }
+.verb-picker .pick-activity { display: flex; gap: 0.6rem; margin-left: auto; color: var(--muted); font-size: 0.85rem; white-space: nowrap; }
+.verb-picker .fav-busy:not(:empty)::before { content: "Rx "; }
+.verb-picker .fav-keyed:not(:empty)::before { content: "Keyed "; }
