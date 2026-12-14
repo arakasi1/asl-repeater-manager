@@ -1,3 +1,30 @@
+sm-elite (0.2.24+fork21) unstable; urgency=medium
+
+  * If your login runs out while a dialog holds unsaved typing (an Admin
+    file edit, announcement text), the dialog now says so and the page
+    waits for you to close it before going to the login screen, so you
+    can copy your work first. A Save refused after expiry says why.
+    Applies to every site.
+  * A side panel whose table is wider than the panel now scrolls inside
+    it instead of making the whole page scroll sideways, and Favorites
+    fits its panel at 1280 px. Applies to every site.
+  * Only operators and admins count as having favorites open, on the
+    server as on the page, so nobody else can keep the favorites checks
+    running. Applies to every site.
+  * With `public = none`, the page no longer asks for Last heard or
+    favorites before you log in (no more refused requests at startup).
+  * With the network map on, the menu item reads "Network map", and on
+    phones labels no longer cover each other or other bubbles; a label
+    placed away from its bubble gets a dashed line to it.
+  * On sites with node roles:
+    - Beside the hub cards, Last heard's Length column fits: an older
+      row's date sits above its time, a kerchunk tag above its length,
+      and Via wraps.
+    - The key shows a coloured site or partner tag once, in its Club or
+      Partner entry.
+
+ -- Cody Anderson <cody@arakasi.net>  Sun, 13 Dec 2026 21:19:37 -0700
+
 sm-elite (0.2.24+fork20) unstable; urgency=medium
 
   * The dashboard now asks AllStarLink about favorites only while someone
