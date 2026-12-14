@@ -54,6 +54,14 @@ body.drawer-layout:is(.heard-off, .hide-heard).hide-voters .layout .side { displ
 /* Fork feature (favorites on sites with roles): a linked favorite names our nodes it's linked to, on a line
    under its number, in the text's own weight so the linked colour stays on the number. */
 #favorites td.node .linked-where { display: block; min-width: 6rem; font-size: 0.78rem; font-weight: 400; }
+/* Fork feature (per-node favorites): an entry for one node says so on a muted line of its own, like the one above. */
+#favorites td.node .only-where { display: block; min-width: 6rem; font-size: 0.78rem; font-weight: 400; color: var(--muted); }
+/* Edit list's Show on menu takes the width of its longest label, not the cell's. */
+#favorites table.fav-edit select { width: auto; }
+/* In a drawer of full width, each entry's buttons stay on one line beside the menu, as they were without it. */
+@media (min-width: 46rem) {
+  body.drawer-layout #favorites table.fav-edit .fav-edit-actions { flex-wrap: nowrap; }
+}
 
 /* Fork feature (per-node favorites): "Show on" sits in the Favorites header's row, its text beside the menu. */
 dialog label.fav-show-on { flex-direction: row; align-items: center; gap: 0.35rem; margin: 0; }

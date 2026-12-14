@@ -4,7 +4,9 @@
 // (favorite or Heading) gets ▲ / ▼, Rename and Remove, plus an Add heading
 // button. Every change saves straight away through changeFavorites, so it
 // carries the version check. An entry is named by its section and its place in
-// it; moves stay inside the section. Commands are never changed or run here.
+// it; ▲ / ▼ stay inside the section, and on a site with node roles a Show on
+// menu (js/drawer.js) moves an entry to another. Commands are never changed or
+// run here.
 //
 // Loaded before app.js; uses its globals (state, $, operator, changeFavorites,
 // renderFavorites, showResult) only when called.
@@ -63,7 +65,9 @@ function renderFavoritesEdit(host) {
   const table = document.createElement("table");
   table.className = "fav-edit";
   const head = document.createElement("tr");
-  for (const title of ["Node", "Name", ""]) {
+  // js/drawer.js: on a site with roles, a Show on column says where each entry belongs and changes it.
+  const showOn = favoritesShowOnColumn();
+  for (const title of showOn ? ["Node", "Name", "Show on", ""] : ["Node", "Name", ""]) {
     const cell = document.createElement("th");
     cell.textContent = title;
     head.append(cell);
@@ -89,7 +93,7 @@ function renderFavoritesEdit(host) {
     } else {
       name.textContent = item.label || item.detail || "";
     }
-    if (item.only) {
+    if (item.only && !showOn) {
       const only = document.createElement("span");
       only.className = "muted small";
       only.textContent = ` · ${item.only} only`;
@@ -120,7 +124,15 @@ function renderFavoritesEdit(host) {
         favoritesEditChange("DELETE", entry, { ...entry, control: "remove" });
       }, locked),
     );
-    row.append(node, name, cell);
+    row.append(node, name);
+    if (showOn) {
+      const where = document.createElement("td");
+      const to = (section) => favoritesEditChange("PATCH", { ...entry, to: section },
+        { section, at: places.filter((other) => other.section === section).length, control: "show-on" });
+      where.append(favoritesShowOnMenu(item, place.section, locked, to));
+      row.append(where);
+    }
+    row.append(cell);
     body.append(row);
   });
   table.append(thead, body);
@@ -173,7 +185,7 @@ function favoritesEditRefocus() {
     host.querySelector('button[data-edit="toggle"]')?.focus();
     return;
   }
-  const button = target.querySelector(`button[data-edit="${focus.control}"]:not(:disabled)`)
+  const button = target.querySelector(`[data-edit="${focus.control}"]:not(:disabled)`)
     || target.querySelector("button:not(:disabled)");
   button?.focus();
 }

@@ -866,6 +866,7 @@ function renderFavorites() {
     // Fork feature (favorites on sites with roles): js/drawer.js decides what a click does, and says where it's linked.
     const targets = drawerTargets();
     nodeCell.replaceChildren(...(targets ? pickTarget(item.node) : [item.node])); // Fork fix (keyboard targets)
+    nodeCell.append(...favoriteOnlyLine(item)); // Fork feature (per-node favorites): "Event 2 only", roles sites only
     markFavoriteLinked(nodeCell, item.node, linked.has(item.node));
     if (targets) {
       nodeCell.title = item.only
@@ -876,7 +877,7 @@ function renderFavorites() {
     if (drawerConnects()) nodeCell.addEventListener("dblclick", () => selectFavorite(item, { connect: true }));
     const name = document.createElement("td");
     name.textContent = item.label || item.detail || "";
-    if (item.only) {
+    if (item.only && !drawerLayout()) { // Fork feature (per-node favorites): with roles, the node cell says it
       const only = document.createElement("span");
       only.className = "muted small";
       only.textContent = ` · ${item.only} only`;

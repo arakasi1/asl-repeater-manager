@@ -56,7 +56,7 @@ function linkedWhere(id) {
   return places.join(", ");
 }
 
-// Marks a Favorites node cell linked or not, and on a site with roles says where.
+// Marks a Favorites node cell linked or not, and on a site with roles says where, above any "… only" line.
 function markFavoriteLinked(cell, id, linked) {
   cell.classList.toggle("linked", linked);
   cell.querySelector(".linked-where")?.remove();
@@ -65,7 +65,21 @@ function markFavoriteLinked(cell, id, linked) {
   const note = document.createElement("span");
   note.className = "linked-where";
   note.textContent = where;
-  cell.append(note);
+  const only = cell.querySelector(".only-where");
+  if (only) only.before(note);
+  else cell.append(note);
+}
+
+// Fork feature (per-node favorites, arakasi1/sm-elite#136). On a site with roles, an entry in one node's section
+// says so on a muted line under its number, "Event 2 only", by the node's label (its number when the page has no
+// label for it). Without roles, the Name cell's "· 1995 only" stays as it was (app.js).
+function favoriteOnlyLine(item) {
+  if (!drawerLayout() || !item.only) return [];
+  const line = document.createElement("span");
+  line.className = "only-where";
+  line.textContent = `${nodeLabel(item.only) || item.only} only`;
+  line.title = `Offered only in ${nodeName(item.only)}'s Add or Move picker`;
+  return [line];
 }
 
 // Called whenever Favorites or their activity change.
@@ -94,7 +108,7 @@ function favoritesShowOn() {
   const select = document.createElement("select");
   select.id = "fav-show-on";
   select.title = "Show the entry you add on every node, or in one node's Add and Move pickers only";
-  select.append(new Option("every node", ""));
+  select.append(new Option("All", ""));
   for (const node of nodes) select.append(new Option(nodeName(node.id), node.id));
   select.value = favoritesShowOnChoice;
   favoritesShowOnChoice = select.value; // "" when the chosen node is no longer listed
@@ -114,6 +128,31 @@ function favoritesShowOnDone() {
   favoritesShowOnChoice = "";
   const select = $("fav-show-on");
   if (select) select.value = "";
+}
+
+// Edit list's Show on (arakasi1/sm-elite#136), on a site with roles only: where the entry belongs, All or one node by
+// its label, as a menu of All and the nodes this account may control, the same list as the header's. An entry in a
+// section the menu doesn't offer (a menu = no node, one this account can't control, or one that isn't ours) shows it
+// too, so the menu reads right. Choosing another moves the entry to the end of that section; the server checks the
+// old and the new node.
+function favoritesShowOnColumn() {
+  return drawerLayout() && operator();
+}
+
+function favoritesShowOnMenu(item, section, locked, onChange) {
+  const select = document.createElement("select");
+  select.dataset.edit = "show-on";
+  select.setAttribute("aria-label", `Show ${item.node || `the heading ${item.label}`} on`);
+  select.append(new Option("All", "general"));
+  for (const node of favoritesShowOnNodes()) select.append(new Option(nodeLabel(node.id) || node.id, node.id));
+  if (![...select.options].some((option) => option.value === section)) {
+    select.append(new Option(nodeLabel(section) || section, section));
+  }
+  select.value = section;
+  select.disabled = Boolean(locked);
+  select.title = locked || "Show this entry on every node, or in one node's Add and Move pickers only";
+  select.addEventListener("change", () => onChange(select.value).then((done) => { if (!done) select.value = section; }));
+  return select;
 }
 
 // Why Edit list can't change an entry, or "" when it can. The server's rule: on a site with roles, an entry in one of

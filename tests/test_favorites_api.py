@@ -627,3 +627,125 @@ class NoRolesShowOnTests(FavoritesApp):
                                         token)
             self.assertEqual(status, 200, (method, body))
         self.assertNotIn("[1998]", self.path.read_text(encoding="utf-8"))
+
+
+class FavoritesShowOnChangeTests(FavoritesApp):
+    """arakasi1/sm-elite#136: Edit list's Show on moves an entry to the end of another section, [general] or one of our
+    nodes', with the version check, both nodes' gate and an action log row naming both sections."""
+
+    CONFIG = HUB_DEMO
+
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        self.path.write_text(SECTIONS_TEXT, encoding="utf-8")
+
+    def logged(self):
+        return [(row["action"], row["target"], row["detail"], row["result"]) for row in reversed(self.log.recent())]
+
+    async def show_on(self, token, section, at, to):
+        return await self.call("PATCH", {"file": "favorites.ini", "version": await self.version(token),
+                                         "section": section, "at": at, "to": to}, token)
+
+    async def test_an_entry_moves_to_the_end_of_another_section_and_back(self):
+        token = self.log_in("operator")
+        status, reply = await self.show_on(token, "general", 0, "1994")
+        self.assertEqual((status, reply), (200, {"ok": True}))
+        self.assertEqual(placed(self.path), [
+            ("1994", "Valley net", "rpt cmd %node% ilink 3 42235"),
+            ("1994", "Net hub", "rpt cmd %node% ilink 3 27339"),
+            ("1995", "Outside net", "rpt cmd %node% ilink 3 28404"),
+            ("1995", "Event nets", ""),
+        ])
+        self.assertIn('[1994]\nlabel[] = "Valley net"\ncmd[] = "rpt cmd %node% ilink 3 42235"\n'
+                      'label[] = "Net hub"\ncmd[] = "rpt cmd %node% ilink 3 27339"\n', self.path.read_text(encoding="utf-8"))
+        _, listed = await self.call("GET", token=token)
+        self.assertEqual([(item["label"], item["only"]) for item in listed["items"]],
+                         [("Valley net", "1994"), ("Net hub", "1994"), ("Outside net", "1995"), ("Event nets", "1995")])
+        # A Heading moves the same way, and back to every node at the end of [general].
+        for section, at, to in (("1995", 1, "1994"), ("1994", 1, "general")):
+            status, _ = await self.show_on(token, section, at, to)
+            self.assertEqual(status, 200, (section, at, to))
+        self.assertEqual(placed(self.path), [
+            ("general", "Net hub", "rpt cmd %node% ilink 3 27339"),
+            ("1994", "Valley net", "rpt cmd %node% ilink 3 42235"),
+            ("1994", "Event nets", ""),
+            ("1995", "Outside net", "rpt cmd %node% ilink 3 28404"),
+        ])
+        self.assertEqual(self.logged(), [
+            ("move favorite", "27339", "favorites.ini, [general] to [1994]", "done"),
+            ("move favorite", "Event nets", "favorites.ini, [1995] to [1994]", "done"),
+            ("move favorite", "27339", "favorites.ini, [1994] to [general]", "done"),
+        ])
+
+    async def test_an_entry_from_a_plain_key_section_is_written_as_a_list_entry(self):
+        self.path.write_text(FILE_TEXT + '\n[1995]\nlabel = "Outside net"\ncmd = "rpt cmd %node% ilink 3 28404"\n',
+                             encoding="utf-8")
+        token = self.log_in("operator")
+        status, _ = await self.show_on(token, "1995", 0, "1994")
+        self.assertEqual(status, 200)
+        text = self.path.read_text(encoding="utf-8")
+        self.assertIn('[1994]\nlabel[] = "Outside net"\ncmd[] = "rpt cmd %node% ilink 3 28404"\n', text)
+        self.assertNotIn("[1995]", text)
+
+    async def test_the_same_section_changes_nothing_and_isnt_logged(self):
+        token = self.log_in("operator")
+        before = self.path.read_bytes()
+        status, reply = await self.show_on(token, "1995", 0, "1995")
+        self.assertEqual((status, reply), (200, {"ok": True}))
+        self.assertEqual(self.path.read_bytes(), before)
+        self.assertEqual(self.logged(), [])
+
+    async def test_an_old_version_is_refused(self):
+        token = self.log_in("operator")
+        loaded = await self.version(token)
+        self.path.write_text(SECTIONS_TEXT + "; edited in a shell\n", encoding="utf-8")
+        before = self.path.read_bytes()
+        status, reply = await self.call("PATCH", {"file": "favorites.ini", "version": loaded, "section": "general",
+                                                  "at": 0, "to": "1994"}, token)
+        self.assertEqual(status, 409)
+        self.assertIn("changed", reply["error"])
+        self.assertEqual(self.path.read_bytes(), before)
+        self.assertEqual([(action, result) for action, _, _, result in self.logged()], [("move favorite", "refused")])
+
+    async def test_both_nodes_must_be_ones_the_operator_may_control(self):
+        token = self.log_in("operator", "limited", ["1994"])
+        before = self.path.read_bytes()
+        # From a node they may not control, to one they may not, and to a section that isn't one of our nodes.
+        for section, at, to in (("1995", 0, "general"), ("1995", 0, "1994"), ("general", 0, "1995"),
+                                ("1994", 0, "27339"), ("general", 0, "general2")):
+            status, reply = await self.show_on(token, section, at, to)
+            self.assertEqual((status, reply), (403, {"error": "not allowed on this node"}), (section, to))
+        self.assertEqual(self.path.read_bytes(), before)
+        self.assertEqual({(action, result) for action, _, _, result in self.logged()}, {("move favorite", "refused")})
+        for section, at, to in (("general", 0, "1994"), ("1994", 0, "general")):
+            status, _ = await self.show_on(token, section, at, to)
+            self.assertEqual(status, 200, (section, to))
+        self.assertEqual([(section, label) for section, label, _ in placed(self.path)][:2],
+                         [("general", "Valley net"), ("1994", "Net hub")])
+
+    async def test_viewers_and_visitors_may_not_change_it(self):
+        viewer = self.log_in("viewer")
+        before = self.path.read_bytes()
+        for token in (viewer, None):
+            status, reply = await self.call("PATCH", {"file": "favorites.ini", "version": await self.version(viewer),
+                                                      "section": "general", "at": 0, "to": "1994"}, token)
+            self.assertEqual((status, reply), (401, {"error": "operator required"}), token)
+        self.assertEqual(self.path.read_bytes(), before)
+
+
+class NoRolesShowOnChangeTests(FavoritesApp):
+    """arakasi1/sm-elite#136 on a site with no role keys: no section change at all, not even to [general]."""
+
+    async def test_a_section_change_is_refused(self):
+        self.path.write_text(EDIT_TEXT, encoding="utf-8")
+        token = self.log_in("operator")
+        self.assertFalse(self.engine.settings.has_roles())
+        before = self.path.read_bytes()
+        for section, at, to in (("general", 1, "1998"), ("1998", 0, "general")):
+            status, reply = await self.call("PATCH", {"file": "favorites.ini", "version": await self.version(token),
+                                                      "section": section, "at": at, "to": to}, token)
+            self.assertEqual(status, 400, (section, to))
+            self.assertIn("node roles", reply["error"])
+        self.assertEqual(self.path.read_bytes(), before)
+        refused = [(row["action"], row["result"]) for row in reversed(self.log.recent())]
+        self.assertEqual(refused, [("move favorite", "refused"), ("move favorite", "refused")])

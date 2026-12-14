@@ -29,7 +29,7 @@ from .auth import User, setup_code, setup_code_matches
 from .commands import NODE_RE, CommandError, action_command, check_command, refuses_advanced
 from .favorites import GENERAL, Favorite, add_favorite, list_files, load_file, remove_favorite, save_file
 from .favorites_version import StaleFavorites, load_current, read_versioned  # Fork feature (favorites version check)
-from .favorites_edit import add_heading, move_entry, remove_entry, rename_entry, target as entry_target  # Fork feature (favorites Edit list)
+from .favorites_edit import add_heading, move_entry, remove_entry, rename_entry, show_on, target as entry_target  # Fork feature (favorites Edit list)
 from .monitor import Engine
 from .schedule import ACTIONS as SCHEDULE_ACTIONS, Job, validate
 from .sessions import CLASSES as SESSION_CLASSES, PRIVATE as SESSION_PRIVATE, STATES as SESSION_STATES, public_view
@@ -995,10 +995,11 @@ async def favorites_add(request: web.Request) -> web.Response:
 
 
 def _favorites_section(request: web.Request, body: dict) -> str:
-    """Fork feature (per-node favorites): the section an Add or Add heading writes to, ``[general]`` by default.
+    """Fork feature (per-node favorites): the section an Add or Add heading writes to, ``[general]`` by default, or
+    Edit list's Show on moves an entry to.
 
     "Show on" one node is for a site with node roles, and only for one of our nodes the user may control (the same
-    gate as the node's other controls). The section is fixed once the entry exists.
+    gate as the node's other controls).
     """
     section = str(body.get("section") or GENERAL).strip()
     if section == GENERAL:
@@ -1064,10 +1065,11 @@ async def favorites_delete(request: web.Request) -> web.Response:
 
 
 async def favorites_edit(request: web.Request) -> web.Response:
-    """Fork feature (favorites Edit list): rename an entry (``label``) or move it up or down its section (``move``).
+    """Fork feature (favorites Edit list): rename an entry (``label``), move it up or down its section (``move``), or,
+    on a site with node roles, move it to the end of another section (``to``: ``general`` or one of our nodes).
 
     The entry is named by ``section`` and its place ``at`` in it, which the version check makes safe. A move at the
-    section's end changes nothing and isn't logged.
+    section's end, or to the section it is in, changes nothing and isn't logged.
     """
     if _require(request, "operator") is None:
         return web.json_response({"error": "operator required"}, status=401)
@@ -1075,6 +1077,7 @@ async def favorites_edit(request: web.Request) -> web.Response:
     body = await _json(request)
     name = str(body.get("file") or engine.favorite_file)
     _favorites_entry_gate(request, body.get("section"))  # Fork feature (per-node favorites)
+    to = _favorites_show_on_to(request, body) if "to" in body else None  # Fork feature (per-node favorites): Show on
     # Read, check and save with no await in between, so no other change can land between the check and the write.
     try:
         current = load_current(engine.settings.favorites_dir, name, body.get("version"))
@@ -1082,6 +1085,8 @@ async def favorites_edit(request: web.Request) -> web.Response:
         return web.json_response({"error": "favorites file was not found"}, status=404)
     if "move" in body:
         items, entry = move_entry(current, body.get("section"), body.get("at"), body.get("move"))
+    elif to is not None:
+        items, entry = show_on(current, body.get("section"), body.get("at"), to)
     elif "label" in body:
         items, entry = rename_entry(current, body.get("section"), body.get("at"), body.get("label"))
     else:
@@ -1092,8 +1097,18 @@ async def favorites_edit(request: web.Request) -> web.Response:
         save_file(engine.settings.favorites_dir, name, items)
     except OSError as exc:
         return web.json_response({"error": f"could not save {name}: {exc.strerror or exc}"}, status=500)
-    _log(request, _favorites_edit_label(body), target=entry_target(entry), detail=name)
+    detail = name if to is None else f"{name}, [{entry.section}] to [{to}]"  # Fork feature (per-node favorites)
+    _log(request, _favorites_edit_label(body), target=entry_target(entry), detail=detail)
     return web.json_response({"ok": True})
+
+
+def _favorites_show_on_to(request: web.Request, body: dict) -> str:
+    """Fork feature (per-node favorites, arakasi1/sm-elite#136): the section Edit list's Show on moves an entry to. Only
+    on a site with node roles, even to ``[general]``, and only to a node the user may control (``_favorites_section``);
+    the entry's own section has passed ``_favorites_entry_gate``."""
+    if not request.app["engine"].settings.has_roles():
+        raise ValueError("a favorite can be shown on one node only on a site with node roles")
+    return _favorites_section(request, {"section": body.get("to")})
 
 
 async def favorites_watch(request: web.Request) -> web.Response:
@@ -2158,7 +2173,8 @@ def _favorites_add_label(body: dict) -> str:
 
 
 def _favorites_edit_label(body: dict) -> str:
-    return "move favorite" if "move" in body else "edit favorite"  # Fork feature (favorites Edit list)
+    # Fork feature (favorites Edit list): Show on's change of section (per-node favorites) is a move too.
+    return "move favorite" if "move" in body or "to" in body else "edit favorite"
 
 
 def _pause_label(body: dict) -> str:

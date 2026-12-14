@@ -1,4 +1,5 @@
-"""Fork feature (favorites Edit list): rename, move, add a Heading and remove one entry of a favorites list.
+"""Fork feature (favorites Edit list): rename, move, add a Heading and remove one entry of a favorites list, and on a
+site with node roles change the section it is in (``show_on``).
 
 An entry is named by its section and its place among that section's entries, as the page lists them. That is safe
 only because every change is checked against the file's version first (``favorites_version``). Each function takes
@@ -59,6 +60,16 @@ def move_entry(items: list[Favorite], section: object, at: object, move: object)
     items = list(items)
     items[index], items[other] = items[other], items[index]
     return items, entry
+
+
+def show_on(items: list[Favorite], section: object, at: object, to: str) -> tuple[list[Favorite], Favorite]:
+    """Fork feature (per-node favorites, arakasi1/sm-elite#136): the list with the entry moved to the end of section
+    ``to``, written as a ``label[]`` / ``cmd[]`` entry there; unchanged (the same list) when it is already in ``to``."""
+    index = _place(items, section, at)
+    entry = items[index]
+    if entry.section == to:
+        return items, entry
+    return [*items[:index], *items[index + 1:], Favorite(entry.label, entry.cmd, entry.node, to)], entry
 
 
 def add_heading(items: list[Favorite], label: object, section: str = GENERAL) -> tuple[list[Favorite], Favorite]:
