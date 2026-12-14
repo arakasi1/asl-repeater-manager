@@ -28,6 +28,7 @@ from .astdb import search_directory
 from .auth import User, setup_code, setup_code_matches
 from .commands import NODE_RE, CommandError, action_command, check_command, refuses_advanced
 from .favorites import Favorite, add_favorite, list_files, load_file, remove_favorite, save_file
+from .favorites_version import StaleFavorites, load_current, read_versioned  # Fork feature (favorites version check)
 from .monitor import Engine
 from .schedule import ACTIONS as SCHEDULE_ACTIONS, Job, validate
 from .sessions import CLASSES as SESSION_CLASSES, PRIVATE as SESSION_PRIVATE, STATES as SESSION_STATES, public_view
@@ -275,6 +276,8 @@ async def guard(request: web.Request, handler):
         response = web.json_response({"error": str(exc)}, status=400)
     except ValueError as exc:
         response = web.json_response({"error": str(exc)}, status=400)
+    except StaleFavorites as exc:  # Fork feature (favorites version check)
+        response = web.json_response({"error": str(exc)}, status=409)
     except AmiError as exc:
         response = web.json_response({"error": f"Asterisk did not accept the request: {exc}"}, status=502)
     except web.HTTPException as exc:
@@ -363,6 +366,7 @@ ASSETS = (
     "js/site-themes.js",  # Fork feature (site themes)
     "js/expiry.js",  # Fork fix (login expiry)
     "js/favorites-shown.js",  # Fork fix (favorites on demand)
+    "js/favorites-change.js",  # Fork feature (favorites version check)
     "css/app.css", "css/network.css", "css/verbs.css", "css/advanced.css", "css/stats.css", "css/popups.css", "css/drawer.css",
     "css/netmap.css",  # Fork feature (network map)
 )
@@ -949,13 +953,14 @@ async def favorites_get(request: web.Request) -> web.Response:
         return web.json_response({"error": "login required"}, status=401)
     name = request.query.get("file") or engine.favorite_file
     try:
-        items = load_file(engine.settings.favorites_dir, name)
+        items, version = read_versioned(engine.settings.favorites_dir, name)  # Fork feature (favorites version check)
     except FileNotFoundError:
         return web.json_response({"error": "favorites file was not found"}, status=404)
     except ValueError as exc:
         return web.json_response({"error": str(exc)}, status=400)
     return web.json_response({
         "file": name,
+        "version": version,  # Fork feature (favorites version check)
         "items": [_favorite_view(engine, item) for item in items],
         "stats": {node: engine.hub.activities.get(node) for node in (item.node for item in items if item.node) if node in engine.hub.activities},
     })
@@ -967,10 +972,8 @@ async def favorites_add(request: web.Request) -> web.Response:
     engine: Engine = request.app["engine"]
     body = await _json(request)
     name = str(body.get("file") or engine.favorite_file)
-    try:
-        items = load_file(engine.settings.favorites_dir, name)
-    except FileNotFoundError:
-        items = []
+    # Fork feature (favorites version check): refused with a 409 when the file changed since the page loaded it.
+    items = load_current(engine.settings.favorites_dir, name, body.get("version"), missing_ok=True)
     node = str(body.get("node") or "").strip()
     items = add_favorite(items, node, str(body.get("label") or ""))
     try:
@@ -988,7 +991,8 @@ async def favorites_delete(request: web.Request) -> web.Response:
     body = await _json(request)
     name = str(body.get("file") or engine.favorite_file)
     try:
-        items = load_file(engine.settings.favorites_dir, name)
+        # Fork feature (favorites version check): refused with a 409 when the file changed since the page loaded it.
+        items = load_current(engine.settings.favorites_dir, name, body.get("version"))
     except FileNotFoundError:
         return web.json_response({"error": "favorites file was not found"}, status=404)
     node = str(body.get("node") or "").strip()

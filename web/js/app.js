@@ -10,6 +10,7 @@ const state = {
   favorites: [],
   favFile: "favorites.ini",
   favError: "",
+  favVersion: "", // Fork feature (favorites version check): js/favorites-change.js
   selected: [],
   target: "",
   local: "",
@@ -55,7 +56,9 @@ async function api(path, { method = "GET", body } = {}) {
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
     await checkLogin(response.status); // Fork fix (login expiry): js/expiry.js
-    throw new Error(data.error || `request failed (${response.status})`);
+    const error = new Error(data.error || `request failed (${response.status})`);
+    error.status = response.status; // Fork feature (favorites version check): a 409 reloads the list
+    throw error;
   }
   return data;
 }
@@ -774,11 +777,14 @@ function renderFavorites() {
     add.type = "button";
     add.textContent = "Add";
     add.addEventListener("click", async () => {
+      const typed = [node.value, label.value];
       try {
-        await api("/api/favorites", { method: "POST", body: { file: state.favFile, node: node.value.trim(), label: label.value.trim() } });
+        if (!await changeFavorites("POST", { node: typed[0].trim(), label: typed[1].trim() })) {
+          [$("fav-node").value, $("fav-label").value] = typed; // kept on the reloaded list, to try again
+          return;
+        }
         node.value = "";
         label.value = "";
-        await loadFavorites(state.favFile);
       } catch (error) {
         showResult("Favorite", error.message);
       }
@@ -888,8 +894,7 @@ function renderFavorites() {
       button.addEventListener("click", async () => {
         if (!confirm(`Remove ${item.node} from favorites?`)) return;
         try {
-          await api("/api/favorites", { method: "DELETE", body: { file: state.favFile, node: item.node } });
-          await loadFavorites(state.favFile);
+          await changeFavorites("DELETE", { node: item.node });
         } catch (error) {
           showResult("Favorites", error.message);
         }
@@ -1117,8 +1122,7 @@ function renderFinder(items) {
         smallButton(saved.has(item.node) ? "Saved" : "+ Favorite", async () => {
           try {
             const label = [item.call, item.desc].filter(Boolean).join(" ");
-            await api("/api/favorites", { method: "POST", body: { file: state.favFile, node: item.node, label } });
-            await loadFavorites(state.favFile);
+            await changeFavorites("POST", { node: item.node, label });
             renderFinder(items);
           } catch (error) {
             showResult("Favorite", error.message);
@@ -1662,12 +1666,14 @@ async function loadFavorites(file) {
     await api("/api/favorites/watch", { method: "POST", body: { file } });
     const data = await api(`/api/favorites?file=${encodeURIComponent(file)}`);
     state.favorites = data.items || [];
+    state.favVersion = data.version || ""; // Fork feature (favorites version check): js/favorites-change.js
     state.favError = "";
     for (const [node, stat] of Object.entries(data.stats || {})) {
       if (stat) state.stats.set(node, stat);
     }
   } catch (error) {
     state.favorites = [];
+    state.favVersion = ""; // Fork feature (favorites version check)
     state.favError = error.message;
   }
   renderFavorites();

@@ -613,3 +613,13 @@ A favorites file can hold Headings: entries with no node, either a group title o
 - **Not changed:** a file with no Headings looks as before. Headings are still never linked to or run, and the file isn't changed.
 - **Who sees it:** everyone who sees Favorites: operators and admins, in the side panel or, on a site with node roles, in the [Find & favorites](#find--favorites-drawer) drawer.
 - **Turn it on:** nothing to set. This is a general fix (see [ADR 0003](adr/0003-fork-features-are-opt-in-and-general.md), "Exceptions").
+
+## Favorites version check (general change)
+
+A favorites file is shared by the whole site, and Add and Remove rewrote it from whatever the server read at that moment. A page open since before someone else's change, or before an admin edited the file by hand, could act on a list it no longer showed. Now a change made from an old copy of the file is refused.
+
+- **The version:** loading the favorites also loads the file's version, a hash of its text. Any change to the text counts, including an edit made in a shell and a settings backup restored on the Admin page, not only changes made through Favorites.
+- **Changes:** **Add**, **Remove** and Find a node's **+ Favorite** send the version the page loaded. When the file has changed since, the server refuses the change with HTTP 409 and leaves the file as it is. The page reloads the list and says it changed, so you can try again on the list as it is now; **Add** keeps the node and name you typed. A site with no favorites file yet still starts one with the first **Add**.
+- **The action log:** a refused change is logged as a refused **add favorite** or **remove favorite**, with the reason.
+- **Who sees it:** operators and admins, the only people who may change favorites. Viewers, and people who aren't logged in, are refused as before.
+- **Turn it on:** nothing to set. It reaches every site that keeps favorites, with or without node roles, and changes nothing until two changes to the same file cross.
