@@ -251,6 +251,16 @@ tr.keyed td .call-name { color: inherit; }
   .layout { grid-template-columns: minmax(0, 1fr); }
   .layout :is(.card, .side .panel) { overflow-x: auto; }
 }
+/* Fork fix (side panel scroll, arakasi1/sm-elite#121): wider too, a side panel's table wider than the panel (Last heard
+   with an older row's date) scrolls inside it instead of widening the page. */
+.layout .side .panel { overflow-x: auto; }
+/* Favorites in the side column (an operator's): its eight columns get tighter cell padding, and the outer cells none
+   (the panel's own padding gives it), so the Remove buttons fit the panel with names still breaking between words. */
+@media (min-width: 981px) {
+  .layout .side #favorites table :is(th, td) { padding-left: 0.25rem; padding-right: 0.25rem; }
+  .layout .side #favorites table :is(th, td):first-child { padding-left: 0; }
+  .layout .side #favorites table :is(th, td):last-child { padding-right: 0; }
+}
 
 /* Fork feature (phone layout): only for sites with node roles, so the stock page is unchanged.
    The page already runs strip, hub cards, Last heard, then Find a node and Favorites;
@@ -340,6 +350,18 @@ tr.keyed td .call-name { color: inherit; }
   :is(.hub-conns, #heard table.heard) .who-number { justify-self: end; }
   :is(.hub-conns, #heard table.heard) .who-name > .who-main:first-child > .who-dot:first-child { display: none; }
   :is(.hub-conns, #heard table.heard).who-stacked .who-name { grid-column: 1 / -1; }
+}
+
+/* Fork fix (Last heard's Length, arakasi1/sm-elite#121): beside the hub cards Last heard's four columns are wider than
+   its panel, so an older row's date goes on a line above its time, a kerchunk tag above its length, and Via wraps;
+   the table's outer cells lose their outer padding, which the panel's own padding already gives. A table still too
+   wide scrolls sideways inside the panel (css/drawer.css). */
+@media (min-width: 981px) {
+  #heard table.heard:has(.who-cols) .when-date { display: block; }
+  #heard table.heard:has(.who-cols) .kerchunk-tag { display: block; width: fit-content; margin-left: auto; }
+  #heard table.heard:has(.who-cols) td.hub { white-space: normal; }
+  #heard table.heard:has(.who-cols) :is(th, td):first-child { padding-left: 0; }
+  #heard table.heard:has(.who-cols) :is(th, td):last-child { padding-right: 0; }
 }
 
 /* Fork feature (stacked rows, arakasi1/sm-elite#115): 640 px and narrower, a hub row and Last heard's From cell stack:

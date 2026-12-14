@@ -32,7 +32,9 @@ dialog.drawer[open] { animation: drawer-in 220ms cubic-bezier(0.16, 1, 0.3, 1); 
   /* Fork feature (heard fit): the column takes its height from the page beside it, not from
      Last heard's rows; js/app.js drops the rows that don't fit. */
   body.drawer-layout.heard-fit .side { contain: size; min-height: 24rem; }
-  body.drawer-layout.heard-fit .side > #heard { flex: 1 1 0; min-height: 0; overflow: hidden; }
+  /* Fork fix (Last heard's Length, arakasi1/sm-elite#121): rows past the bottom are dropped, but a table wider than
+     the column scrolls sideways rather than being cut off. */
+  body.drawer-layout.heard-fit .side > #heard { flex: 1 1 0; min-height: 0; overflow-x: auto; overflow-y: hidden; }
   /* Fork feature (heard fit to the window, arakasi1/sm-elite#105): beside a short page the columns still run down
      to the key at the window's bottom, so Last heard isn't cut short; a taller page beside it sets the height. */
   body.drawer-layout.heard-fit:not(.heard-off, .hide-heard) { display: flex; flex-direction: column; }

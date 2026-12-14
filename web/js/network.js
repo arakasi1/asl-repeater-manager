@@ -570,6 +570,19 @@ function heardWho(entry) {
   return [whoColumns(tagsFirst(...whoTags(source, entry.class)), app ? [] : id, name)];
 }
 
+// Fork fix (Last heard's Length, arakasi1/sm-elite#121): Last heard's When on every site, whenLabel's text with an
+// older row's date in an element of its own, so a role site's Last heard beside the hub cards can put the date on a
+// line above the time (css/network.css). Called by app.js's renderHeard.
+function whenParts(epoch) {
+  const label = whenLabel(epoch);
+  const day = new Date(epoch * 1000).toLocaleDateString([], { month: "short", day: "numeric" });
+  if (!label.startsWith(`${day} `)) return [label];
+  const date = document.createElement("span");
+  date.className = "when-date";
+  date.textContent = day;
+  return [date, label.slice(day.length)];
+}
+
 // Fork feature (app and RF in tags): audio that came in on a repeater's own receiver.
 function rfInTag() {
   const span = tag("RF in", "rf-tag");

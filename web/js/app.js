@@ -1376,7 +1376,7 @@ function renderHeard() {
     // Fork feature (favorite rows): js/network.js
     if (network && favorites.has(String(entry.kind === "local" ? entry.node : entry.source))) row.classList.add("favorite");
     const when = document.createElement("td");
-    when.textContent = entry.live ? "Now" : whenLabel(entry.started);
+    when.append(...(entry.live ? ["Now"] : whenParts(entry.started))); // Fork fix (Last heard's Length): js/network.js
     when.title = entry.live ? "Keyed right now" : agoLabel(entry.started);
     row.append(when);
     if (network) {
@@ -1430,7 +1430,8 @@ function heardLimit() {
 
 function fitHeard(host, body) {
   document.body.classList.add("heard-fit");
-  const limit = host.getBoundingClientRect().bottom - parseFloat(getComputedStyle(host).paddingBottom);
+  // Fork fix (Last heard's Length): the client box's bottom, above a sideways scrollbar.
+  const limit = host.getBoundingClientRect().top + host.clientTop + host.clientHeight - parseFloat(getComputedStyle(host).paddingBottom);
   const rows = [...body.rows];
   let keep = rows.length;
   while (keep > 1 && rows[keep - 1].getBoundingClientRect().bottom > limit) keep -= 1;
