@@ -1,3 +1,42 @@
+sm-elite (0.2.24+fork22) unstable; urgency=medium
+
+  * Favorites gets a Keyed column: how long ago each favorite's own
+    receiver last keyed ("now" while it's keyed, then 45s, 12m, 3h, 2d),
+    from its AllStarLink stats, with the exact age on hover. Its own
+    receiver is a radio, or software on that channel such as a parrot or
+    a bridge, never audio arriving over links. A hub with no radio, or a
+    node nobody has keyed since app_rpt started, shows "—" instead of an
+    age that only counts its uptime. Sorting by it puts the most recent
+    first. Applies to every site.
+  * Headings in a favorites file now sit above the groups they name when
+    the table is in file order, and drop out when it's sorted by a
+    column. A third click on a column header goes back to file order.
+    Applies to every site.
+  * Edit list in the Favorites header lets operators and admins rename
+    entries, move them up and down within their section, remove them
+    and add Headings. Each change saves at once, and the file keeps its
+    Supermon label[]/cmd[] format with every command exactly as it was
+    (saving no longer turns double quotes in a command into single
+    ones). Remove has moved into Edit list, so the live table has no
+    Remove column. Applies to every site.
+  * A change to favorites made from an old copy of the list (someone
+    else changed it, or the file was edited by hand) is refused, and the
+    list reloads so you can try again. Applies to every site.
+  * On sites with node roles:
+    - The Favorites drawer is for watching: double-click no longer
+      connects, and Find a node has no Connect or Monitor button. Admins
+      can still click a favorite to fill the Advanced controls target.
+    - A linked favorite says where it's linked ("in Event 1", "on Mesa
+      Peak").
+    - The Add and Move pickers show each favorite's transmitting dot,
+      Rx% and Keyed while they're open.
+    - Add and Add heading can put an entry on one of our nodes (Show
+      on). A picker on a node offers the entries for every node plus
+      that node's own. An operator limited to some nodes can't change
+      entries that belong to the others.
+
+ -- Cody Anderson <cody@arakasi.net>  Mon, 14 Dec 2026 15:01:05 -0700
+
 sm-elite (0.2.24+fork21) unstable; urgency=medium
 
   * If your login runs out while a dialog holds unsaved typing (an Admin
