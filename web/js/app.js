@@ -848,13 +848,17 @@ function renderFavorites() {
     swatch.append(mark);
     const nodeCell = document.createElement("td");
     nodeCell.className = "node";
-    nodeCell.replaceChildren(...pickTarget(item.node)); // Fork fix (keyboard targets)
-    if (linked.has(item.node)) nodeCell.classList.add("linked");
-    nodeCell.title = item.only
-      ? `Click to control local node ${item.only} and target ${item.node}`
-      : "Click to put this node in Target";
-    nodeCell.addEventListener("click", () => selectFavorite(item));
-    nodeCell.addEventListener("dblclick", () => selectFavorite(item, { connect: true }));
+    // Fork feature (favorites on sites with roles): js/drawer.js decides what a click does, and says where it's linked.
+    const targets = drawerTargets();
+    nodeCell.replaceChildren(...(targets ? pickTarget(item.node) : [item.node])); // Fork fix (keyboard targets)
+    markFavoriteLinked(nodeCell, item.node, linked.has(item.node));
+    if (targets) {
+      nodeCell.title = item.only
+        ? `Click to control local node ${item.only} and target ${item.node}`
+        : "Click to put this node in Target";
+      nodeCell.addEventListener("click", () => selectFavorite(item));
+    }
+    if (drawerConnects()) nodeCell.addEventListener("dblclick", () => selectFavorite(item, { connect: true }));
     const name = document.createElement("td");
     name.textContent = item.label || item.detail || "";
     if (item.only) {
@@ -945,7 +949,9 @@ function applyStat(row, stat) {
 function paintFavoriteLinks() {
   const linked = linkedIds();
   for (const cell of document.querySelectorAll("#favorites td.node")) {
-    cell.classList.toggle("linked", linked.has(cell.textContent));
+    // Fork feature (favorites on sites with roles): the cell may also say where, so the row names the node.
+    const id = cell.parentElement.dataset.node;
+    markFavoriteLinked(cell, id, linked.has(id));
   }
 }
 
@@ -1059,8 +1065,8 @@ function renderFinder(items) {
   host.replaceChildren();
   const linked = linkedIds();
   const saved = new Set(state.favorites.map((item) => item.node).filter(Boolean));
-  // Fork feature (Advanced drawer): Monitor is admin-only on a hub network.
-  const monitor = !state.boot.network || admin();
+  // Fork feature (favorites on sites with roles): on a hub network nothing in the drawer links, Monitor included.
+  const monitor = drawerConnects();
   const table = document.createElement("table");
   table.className = "finder";
   const head = document.createElement("tr");
@@ -1076,11 +1082,15 @@ function renderFinder(items) {
     const row = document.createElement("tr");
     const node = document.createElement("td");
     node.className = "node";
-    node.replaceChildren(...pickTarget(item.node)); // Fork fix (keyboard targets)
-    node.title = "Click to target, double-click to connect";
+    // Fork feature (favorites on sites with roles): js/drawer.js; on such a site nothing here connects.
+    const targets = drawerTargets();
+    const connects = drawerConnects();
+    node.replaceChildren(...(targets ? pickTarget(item.node) : [item.node])); // Fork fix (keyboard targets)
+    if (connects) node.title = "Click to target, double-click to connect";
+    else if (targets) node.title = "Click to put this node in Target";
     if (linked.has(item.node)) node.classList.add("linked");
-    node.addEventListener("click", () => chooseTarget(item.node));
-    node.addEventListener("dblclick", () => chooseTarget(item.node, { connect: true }));
+    if (targets) node.addEventListener("click", () => chooseTarget(item.node));
+    if (connects) node.addEventListener("dblclick", () => chooseTarget(item.node, { connect: true }));
     const call = document.createElement("td");
     call.textContent = item.call || "";
     const name = document.createElement("td");
@@ -1092,10 +1102,10 @@ function renderFinder(items) {
       const actions = document.createElement("td");
       actions.className = "row-actions";
       actions.append(
-        smallButton(linked.has(item.node) ? "Linked" : "Connect", () => {
+        ...(connects ? [smallButton(linked.has(item.node) ? "Linked" : "Connect", () => {
           chooseTarget(item.node);
           sendCommand("connect");
-        }, linked.has(item.node)),
+        }, linked.has(item.node))] : []),
         ...(monitor ? [smallButton("Monitor", () => { // Fork feature (Advanced drawer)
           chooseTarget(item.node);
           sendCommand("monitor");

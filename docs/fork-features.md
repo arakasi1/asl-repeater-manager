@@ -593,3 +593,14 @@ Beside the hub cards, Last heard's four columns were wider than its column, and 
 - **Not changed:** at 980 px and narrower, Last heard on a site with node roles looks as before, with stacked rows on a phone ([stacked rows](#stacked-rows-on-phones-in-hub-rows-and-last-heard)). A site with no roles reads When on one line, date and time together, as before. The time format and its seconds are unchanged.
 - **Who sees it:** everyone who sees Last heard, including people who aren't logged in under `public = limited`.
 - **Turn it on:** nothing to set. The side panels' sideways scroll reaches every site, and Favorites' tighter padding every site that shows Favorites in the side column (with node roles it is in the drawer instead); the date, kerchunk tag, Via and padding changes reach every site with node roles.
+
+## Favorites on sites with roles
+
+On a site with node roles, linking happens on the hub cards and repeater tiles, through Add and Move, where it's plain which of our nodes does it. The [Find & favorites](#find--favorites-drawer) drawer still had an older connect path: double-clicking a favorite or a Find a node result, or pressing Connect on a search result, sent a connect from the folded control bar's local node, which operators never chose and can't see. And a linked favorite was only coloured, without saying which of our nodes it was linked to.
+
+- **The drawer is for watching:** for everyone, double-clicking a favorite or a Find a node result no longer connects, and Find a node results have no **Connect** or **Monitor** button; before, admins still had **Monitor** there. Find a node keeps **+ Favorite**. An admin monitors from [Advanced controls](#advanced-controls-announce-and-schedule-on-hub-menus).
+- **A click:** an admin's click on a favorite or a search result still puts the node in [Advanced controls](#advanced-controls-announce-and-schedule-on-hub-menus)' Target. For operators, who have no Advanced controls, the node is plain text and a click does nothing.
+- **Where it's linked:** a favorite linked to one of our nodes names it by its label, under the number in the linked colour: "in Event 2" for a hub, "on Mesa Peak" for a repeater. A favorite linked to several names each one, in `nodes.ini` order ("in Hub, on Ridge Hill"). It follows the same live links as the colour, so it reads only our nodes the page shows.
+- **Who sees it:** operators and admins, the only people who get the drawer. The page receives nothing new.
+- **Turn it on:** give nodes a `role` in `nodes.ini`; there is no setting. A site with no roles sees no change: a click puts the node in Target, a double-click, Connect and Monitor link from the control bar's local node, and a linked favorite is coloured without a label.
+- **Hub demo:** log in as an operator, open **Find & favorites** and add node 1983 (Event 1's net): it reads "in Event 1". Double-clicking it, or any favorite, sends nothing.
