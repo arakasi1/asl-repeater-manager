@@ -1329,23 +1329,56 @@ def _access_node(request: web.Request, local: str, role: str):
 async def access_get(request: web.Request) -> web.Response:
     engine: Engine = request.app["engine"]
     local = request.query.get("node", "").strip()
-    _access_node(request, local, "operator")
+    # Fork feature (operators' allow list): on a hub network a repeater's lists are an admin's.
+    _access_node(request, local, "operator" if not engine.settings.has_roles() or _is_hub(engine, local) else "admin")
     lists = await engine.access_lists(local)
     return web.json_response({"node": local, "allow": lists["allowlist"], "deny": lists["denylist"]})
+
+
+def _is_hub(engine: Engine, node: str) -> bool:
+    return node in engine.settings.monitored_ids() and engine.settings.node_info(node).role == "hub"
+
+
+async def _check_operators_change(engine: Engine, local: str, remote: str, add: bool) -> None:
+    """Fork feature (operators' allow list): answer 403 to a change that is an admin's.
+
+    Those are removing one of the site's own nodes, which couldn't dial the hub
+    any more, and turning the allow list on or off. The first entry shuts out every other node, the site's own repeaters
+    included, and without the last one anybody may connect. A list that can't
+    be read counts as empty, so nothing is changed blindly.
+    """
+    if not add and remote in engine.settings.monitored_ids():
+        raise web.HTTPForbidden(text=json.dumps({"error": "admin required: this is one of the site's own nodes"}),
+                                content_type="application/json")
+    listed = {row["node"] for row in (await engine.access_lists(local))["allowlist"]}
+    if add and not listed:
+        error = "admin required: the allow list is empty, and its first entry would shut out every other node"
+    elif not add and listed <= {remote}:
+        error = "admin required: without its last entry the allow list is off, and any node can connect"
+    else:
+        return
+    raise web.HTTPForbidden(text=json.dumps({"error": error}), content_type="application/json")
 
 
 async def access_post(request: web.Request) -> web.Response:
     engine: Engine = request.app["engine"]
     body = await _json(request)
     local = str(body.get("node") or "").strip()
-    _access_node(request, local, "admin")
     remote = str(body.get("target") or "").strip()
     which = str(body.get("list") or "")
     add = str(body.get("action") or "add") == "add"
+    # Fork feature (operators' allow list): operators keep a hub's allow list; its deny list is an admin's, and so are
+    # both lists of any other node.
+    shared = _is_hub(engine, local) and which.strip().lower() in {"allow", "allowlist"}
+    user = _access_node(request, local, "operator" if shared else "admin")
     if add and remote == local:
         raise ValueError("a node cannot be listed against itself")
     comment = str(body.get("comment") or "")
-    await engine.access_change(local, which, remote, comment, add)
+    # One change to a node's lists at a time, an admin's too, so the list an operator's was checked against still stands.
+    async with engine.access_locks[local]:
+        if not user.allows("admin"):
+            await _check_operators_change(engine, local, remote, add)
+        await engine.access_change(local, which, remote, comment, add)
     # Fork feature (action log): the same name a refusal is logged by.
     _log(request, _access_label(body), node=local, target=remote, detail=comment if add else "")
     detail = ""

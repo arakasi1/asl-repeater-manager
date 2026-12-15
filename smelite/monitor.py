@@ -14,6 +14,7 @@ import logging
 import re
 import sqlite3
 import time
+from collections import defaultdict
 from collections.abc import Awaitable, Callable, Iterable
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
@@ -523,6 +524,8 @@ class Engine:
         )
         self.dvswitch = DVSwitch(settings.dvswitch_file, demo=settings.demo)
         self._demo_access: dict[tuple[str, str], dict[str, str]] = {}
+        # Fork feature (operators' allow list): held from checking a node's lists until they are changed.
+        self.access_locks: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
         # Fork feature (manager verbs): the hub demo's links, changed by the link commands it accepts.
         # Fork feature (linked wording): with a repeater that leaves the hub for a Linked node now and then.
         self.demo_links = demo.demo_network.LiveLinks(links=demo.demo_network.RUNNING_LINKS, gates=demo.demo_network.GATES)

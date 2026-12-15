@@ -45,6 +45,7 @@ function fillHubMenu(card, id) {
   panel.setAttribute("role", "menu");
   panel.append(
     menuItem("Announce", "", menu, () => announceOn(id)),
+    menuItem("Who can connect…", "", menu, () => accessOn(id)),
     ...(admin() ? [menuItem("Schedule", "", menu, () => scheduleOn(id))] : []), // operators have Scheduled links… only
   );
   menu.append(summary, panel);
@@ -56,6 +57,32 @@ function fillHubMenu(card, id) {
     }
   });
   card.querySelector(".hub-actions").append(menu);
+}
+
+// Who can connect for this hub. Operators add and remove nodes on its allow list; the rest is for admins, which
+// the server decides (access_post in smelite/server.py).
+async function accessOn(hub) {
+  if (setLocalNode(hub)) await openAccess();
+}
+
+// Whether this user may take ``target`` off ``which`` list ("allow" or "deny") of the open Who can connect. An operator
+// may on a hub's allow list, but not one of the site's own nodes, nor the last entry, which turns the list off.
+function mayRemoveAccess(which, target, entries) {
+  return admin() || (networkNode(state.access.node)?.role === "hub" && which === "allow" && entries > 1 && !networkNode(target));
+}
+
+// The dialog on a site with roles: the node by name, and for an operator a form that only adds to the allow list.
+function fitAccess(node, allow) {
+  if (!state.boot?.network) return;
+  $("access-title").textContent = `Who can connect to ${nodeName(node)}`;
+  const form = $("access-form");
+  const adds = admin() || allow.length > 0;
+  form.hidden = !adds;
+  for (const field of [form.list, form.disconnect]) field.closest("label").hidden = !admin();
+  $("access-readonly").hidden = admin();
+  $("access-readonly").textContent = adds
+    ? "You can add and remove nodes on the allow list. Only admins can remove the site's own nodes, change the deny list or turn the allow list off."
+    : "The allow list is off while it is empty. Only admins can turn it on or change the deny list.";
 }
 
 async function announceOn(hub) {

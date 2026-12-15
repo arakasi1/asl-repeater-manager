@@ -2067,7 +2067,7 @@ function renderAccess() {
       const label = document.createElement("span");
       label.textContent = [row.node, row.desc, row.comment && `“${row.comment}”`].filter(Boolean).join(" · ");
       line.append(label);
-      if (admin()) {
+      if (mayRemoveAccess(which, row.node, rows.length)) { // Fork feature (operators' allow list): js/advanced.js
         line.append(smallButton("Remove", () => changeAccess({ list: which, target: row.node, action: "remove" })));
       }
       host.append(line);
@@ -2075,12 +2075,15 @@ function renderAccess() {
   }
   $("access-form").hidden = !admin();
   $("access-readonly").hidden = admin();
+  fitAccess(node, allow); // Fork feature (operators' allow list): js/advanced.js
 }
 
 async function changeAccess(body) {
   const { node, allow } = state.access;
   if (body.action === "remove" && body.list === "allow" && allow.length === 1) {
     if (!confirm(`Removing the last allow-list entry opens ${node} to every node again (except the deny list). Continue?`)) return false;
+  } else if (state.boot?.network && body.action === "remove" && !confirm(`Remove ${body.target} from the ${body.list} list of ${nodeName(node)}?`)) {
+    return false; // Fork feature (operators' allow list): one slip in a long list would shut a member out.
   }
   try {
     state.access = await api("/api/access", { method: "POST", body: { node, ...body } });
@@ -2101,7 +2104,7 @@ function wireAccess() {
     const form = event.target;
     const { node, allow } = state.access;
     const target = form.target.value.trim();
-    const list = form.list.value;
+    const list = admin() ? form.list.value : "allow"; // Fork feature (operators' allow list)
     const extra = [];
     if (list === "allow" && !allow.length) {
       if (!confirm(`This turns on allow-list mode for ${node}: every node not on the allow list will be refused when it tries to connect in. Continue?`)) return;
