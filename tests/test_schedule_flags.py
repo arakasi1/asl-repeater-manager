@@ -152,9 +152,9 @@ class FailureFlagTests(FlagApp, AioHTTPTestCase):
 
     async def test_run_now_flags_a_failure_too(self):
         self.refuse()
-        page, _ = await self.open_page("ada")
+        page, _ = await self.open_page("op")
         job = self.job()
-        await self.call("POST", f"/api/schedule/{job.id}/run", "op", {})
+        await self.call("POST", f"/api/schedule/{job.id}/run", "ada", {})
         self.assertEqual(await self.flags(page), [{REPEATER: self.REFUSED}])
 
     async def test_opening_the_schedule_clears_the_flag_for_that_user_only(self):

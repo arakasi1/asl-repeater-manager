@@ -2426,7 +2426,7 @@ function renderScheduleList() {
       ...(offered.has(job.action) ? [ // Fork feature (Advanced drawer)
         smallButton(job.enabled ? "Pause" : "Resume", () => toggleJob(job)),
         smallButton("Run now", () => runJob(job)),
-      ] : []),
+      ] : pauseForGood(job)), // Fork feature (scheduled verbs): js/schedule-verbs.js
       smallButton("Remove", () => removeJob(job)),
     );
   }

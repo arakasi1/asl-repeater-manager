@@ -27,7 +27,7 @@ from .admin import ASTERISK_ACTIONS, POWER_ACTIONS, AdminError
 from .ami import AmiError
 from .astdb import search_directory
 from .auth import User, setup_code, setup_code_matches
-from .commands import NODE_RE, CommandError, action_command, check_command, refuses_advanced
+from .commands import NODE_RE, CommandError, action_command, check_command, refuses_advanced, refuses_scheduled
 from .favorites import GENERAL, Favorite, add_favorite, list_files, load_file, remove_favorite, save_file
 from .favorites_version import StaleFavorites, load_current, read_versioned  # Fork feature (favorites version check)
 from .favorites_edit import add_heading, move_entry, remove_entry, rename_entry, show_on, target as entry_target  # Fork feature (favorites Edit list)
@@ -1843,7 +1843,7 @@ async def schedule_get(request: web.Request) -> web.Response:
              # Fork feature (scheduled verbs): the nodes Link to and Remove from hub can be set on.
              **({"nodes": schedule_verbs.nodes_for(engine.verbs, key, nodes)} if key in VERB_ACTIONS else {})}
             for key, label in SCHEDULE_ACTIONS.items()
-            if not refuses_advanced(engine.settings, user, key)
+            if not refuses_scheduled(engine.settings, user, key)
             and (key not in VERB_ACTIONS or engine.settings.has_roles())
         ],
         "commands": [{"label": item.label, "command": item.command} for item in engine.settings.commands],
@@ -1880,7 +1880,7 @@ async def _job_from_body(request: web.Request) -> Job:
     node = str(body.get("node") or "").strip()
     user = _access_node(request, node, "operator")
     # Fork feature (Advanced drawer).
-    _refuse_advanced(request, user, str(body.get("action") or ""))
+    _refuse_scheduled(request, user, str(body.get("action") or ""))
     days = body.get("days")
     job = Job(
         node=node,
@@ -1909,7 +1909,7 @@ async def _job_from_body(request: web.Request) -> Job:
 
 def _refuse_job(request: web.Request, user: User, job: Job) -> None:
     """Fork feature (scheduled verbs): answer 403 when ``user`` may not save, resume or run this action."""
-    _refuse_advanced(request, user, job.action)
+    _refuse_scheduled(request, user, job.action)
     _refuse_nodes(user, schedule_verbs.check(request.app["engine"].verbs, job))
 
 
@@ -2058,6 +2058,18 @@ def _refuse_advanced(request: web.Request, user: User, action: str) -> None:
     """Answer 403 when ``action`` is admin-only on this hub network and ``user`` is not an admin."""
     if refuses_advanced(request.app["engine"].settings, user, action):
         raise web.HTTPForbidden(text=json.dumps({"error": ADVANCED_REFUSED}), content_type="application/json")
+
+
+# Fork feature (scheduled verbs): commands.refuses_scheduled decides; this is what a refused Connect or Disconnect says.
+PLAIN_REFUSED = ("admin required: only admins may schedule Connect and Disconnect here. "
+                 "Use Link to, Remove from hub or a scheduled link")
+
+
+def _refuse_scheduled(request: web.Request, user: User, action: str) -> None:
+    """Answer 403 when ``user`` may not add, edit, resume or run now a scheduled ``action`` on this hub network."""
+    _refuse_advanced(request, user, action)
+    if refuses_scheduled(request.app["engine"].settings, user, action):
+        raise web.HTTPForbidden(text=json.dumps({"error": PLAIN_REFUSED}), content_type="application/json")
 
 
 # Fork feature (manager verbs): Link to, Add, Remove, Disconnect and Undo, only

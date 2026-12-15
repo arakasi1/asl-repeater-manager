@@ -1591,7 +1591,8 @@ class Engine:
         if barred := self.owner_barred(job.owner, [job.node]):
             return f"skipped: {barred}"
         owner = self.auth.get_user(job.owner)
-        # Fork feature (Advanced drawer): rechecked when it runs, for jobs saved before roles were set.
+        # Fork feature (Advanced drawer): rechecked when it runs, for jobs saved before roles were set. Not
+        # refuses_scheduled: an operator's plain Connect or Disconnect keeps running.
         if refuses_advanced(self.settings, owner, job.action):
             return f"skipped: only admins may schedule {ACTIONS.get(job.action, job.action).lower()} on a hub network"
         return ""
