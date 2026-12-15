@@ -22,7 +22,7 @@ from smelite.auth import AuthStore
 from smelite.config import load_settings
 from smelite.history import LOCAL, LOCAL_DESC, HistoryStore, Keyup
 from smelite.monitor import Engine
-from smelite.schedule import ScheduleStore
+from smelite.schedule import Job, ScheduleStore
 from smelite.server import heard as heard_api
 from smelite.server import sessions_list as sessions_api
 from smelite.server import forwarded, guard, headers
@@ -526,6 +526,20 @@ class RenameTests(RenameCase):
         self.addCleanup(store.close)
         self.assertEqual(store.flags.unseen("op", [MESA, RENUMBERED]), {RENUMBERED: {"at": AT, "reason": "newer"}})
 
+    async def test_scheduled_actions_on_and_to_the_node_follow_it_to_the_new_number(self):
+        # Fork feature (scheduled verbs).
+        store = ScheduleStore(self.data / "schedule.db")
+        for node, target in ((MESA, HUB), (HUB, MESA), (HUB, "1981")):
+            store.add(Job(node=node, action="connect", at="20:00", days=[1], owner="op", target=target))
+        store.close()
+        code, output = self.rename("--rename", f"{MESA}={RENUMBERED}")
+        self.assertEqual(code, 0, output)
+        self.assertIn(f"Schedule: 1 scheduled action on {MESA}, 1 scheduled action to {MESA}.", output)
+        store = ScheduleStore(self.data / "schedule.db")
+        self.addCleanup(store.close)
+        self.assertEqual([(job.node, job.target) for job in sorted(store.jobs(), key=lambda job: job.id)],
+                         [(RENUMBERED, HUB), (HUB, RENUMBERED), (HUB, "1981")])
+
     async def test_refused_when_the_new_number_has_records_unless_told_to_merge(self):
         self.seed()
         # The service already ran a day under the new number.
@@ -738,8 +752,6 @@ class RenamedColumnsTests(unittest.TestCase):
                                   if row[1] in self.NODE_COLUMNS}
         # The old number's air-time reading is deleted rather than moved: the new number's counters are its own.
         dropped = {(TOTALS_DB, "airtime", "node")}
-        # Scheduled jobs are settings, not history: the report says to change them by hand.
-        dropped |= {(SCHEDULE_DB, "jobs", "node"), (SCHEDULE_DB, "jobs", "target")}
         self.assertLessEqual(dropped, found)
         self.assertEqual(found - dropped, {(spec.file, spec.table, spec.column) for spec in RENAMED})
 

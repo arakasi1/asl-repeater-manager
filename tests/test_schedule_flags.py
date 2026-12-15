@@ -78,9 +78,9 @@ class FlagApp:
         return response.status, await response.json()
 
     def job(self, node=REPEATER, owner="op", **fields):
-        return self.store.add(Job(node=node, action="connect", at="20:00", days=[1], owner=owner, target="1981", **fields))
+        return self.store.add(Job(node=node, action="connect", at="20:00", days=[1], owner=owner, target="1986", **fields))
 
-    def refuse(self, reason="1981 is not in connect targets"):
+    def refuse(self, reason="1986 is not in connect targets"):
         """Asterisk, or the gate in front of it, refuses every command from now on."""
         async def refused(_command, _local):
             return f"Error: {reason}"
@@ -112,7 +112,7 @@ class FlagApp:
 
 
 class FailureFlagTests(FlagApp, AioHTTPTestCase):
-    REFUSED = "Connect 1981: failed: 1981 is not in connect targets"
+    REFUSED = "Connect 1986: failed: 1986 is not in connect targets"
 
     async def test_a_failed_job_flags_its_node_until_the_schedule_is_opened(self):
         self.refuse()
@@ -130,7 +130,7 @@ class FailureFlagTests(FlagApp, AioHTTPTestCase):
         self.auth.delete_user("gone")
         await self.engine.run_due(DUE)
         _, flags = await self.open_page("op")
-        self.assertEqual(flags, [{REPEATER: "Connect 1981: skipped: the account gone was removed"}])
+        self.assertEqual(flags, [{REPEATER: "Connect 1986: skipped: the account gone was removed"}])
 
     async def test_a_job_that_breaks_unexpectedly_flags_its_node(self):
         async def broken(_command, _local):
@@ -141,7 +141,7 @@ class FailureFlagTests(FlagApp, AioHTTPTestCase):
         with self.assertLogs("smelite", "ERROR"):
             await self.engine.run_due(DUE)
         _, flags = await self.open_page("op")
-        self.assertEqual(flags, [{REPEATER: "Connect 1981: failed: unexpected error, see the service's log"}])
+        self.assertEqual(flags, [{REPEATER: "Connect 1986: failed: unexpected error, see the service's log"}])
 
     async def test_a_job_that_works_flags_nothing(self):
         page, _ = await self.open_page("op")

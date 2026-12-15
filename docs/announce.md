@@ -1,6 +1,6 @@
 # Announce
 
-Operators open **Announce** in the control bar to type text and play it with Piper text-to-speech, or to play a saved sound, on this node's radio only or on this node and every connected link. When the account can control more than one node, a **Node** menu picks which local node to announce on (it starts on the control bar's local node). A saved sound can also be played by a [scheduled action](schedule.md).
+Operators open **Announce** in the control bar to type text and play it with Piper text-to-speech, or to play a saved sound, on this node's radio only or on this node and every connected link. When the account can control more than one node, a **Node** menu picks which local node to announce on (it starts on the control bar's local node). A saved sound can also be played by a [scheduled action](schedule.md), which on a site with node roles waits for a quiet moment too.
 
 On a site with [node roles](fork-features.md#advanced-controls-announce-and-schedule-on-hub-menus), Announce is in each hub card's **More** menu and plays on that hub. There, when the root helper isn't usable (`[admin] enabled = no`, or no sudoers rule), admins see why saving and uploading are unavailable instead of the Save and Upload controls; typed speech and saved sounds still play.
 

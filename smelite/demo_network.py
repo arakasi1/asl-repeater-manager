@@ -219,7 +219,8 @@ class LiveLinks:
 
     It starts as the script's ``LINKS`` (or ``links``). A connect (ilink 2, 3, 8 and their
     permanent forms) adds a link that shows as CONNECTING for
-    ``connect_seconds``; a disconnect (1 or 11) drops it whichever side
+    ``connect_seconds``, in place of one in another mode, and does nothing when
+    there is already one in that mode; a disconnect (1 or 11) drops it whichever side
     dialed, and 6 drops all of the node's links. A part-time link that is
     dropped stays dropped. Only commands to the network's nodes change anything.
     """
@@ -249,7 +250,8 @@ class LiveLinks:
             self.links = [link for link in self.links if node not in (link.caller, link.callee)]
         elif code % 10 == 1 and other:
             self.links = [link for link in self.links if link not in between]
-        elif code % 10 in LINK_MODES and other and not any(link.up(now) for link in between):
+        elif code % 10 in LINK_MODES and other and not any(
+                link.up(now) and link.mode == LINK_MODES[code % 10] for link in between):
             self.links = [link for link in self.links if link not in between]
             self.links.append(Link(node, other, LINK_MODES[code % 10], made=now, connecting=self.connect_seconds,
                                    permanent=code > 10))

@@ -31,7 +31,8 @@ from .favorites import GENERAL, Favorite, add_favorite, list_files, load_file, r
 from .favorites_version import StaleFavorites, load_current, read_versioned  # Fork feature (favorites version check)
 from .favorites_edit import add_heading, move_entry, remove_entry, rename_entry, show_on, target as entry_target  # Fork feature (favorites Edit list)
 from .monitor import Engine
-from .schedule import ACTIONS as SCHEDULE_ACTIONS, Job, validate
+from . import schedule_verbs  # Fork feature (scheduled verbs)
+from .schedule import ACTIONS as SCHEDULE_ACTIONS, VERB_ACTIONS, Job, validate
 from .sessions import CLASSES as SESSION_CLASSES, PRIVATE as SESSION_PRIVATE, STATES as SESSION_STATES, public_view
 from .sessions import Private as SessionPrivate
 from .statspage import stats_on, stats_page
@@ -373,6 +374,7 @@ ASSETS = (
     "js/keyed.js",  # Fork feature (Keyed column)
     "js/favorites-edit.js",  # Fork feature (favorites Edit list)
     "js/schedule-flags.js",  # Fork feature (failure flags)
+    "js/schedule-verbs.js",  # Fork feature (scheduled verbs)
     "css/app.css", "css/network.css", "css/verbs.css", "css/advanced.css", "css/stats.css", "css/popups.css", "css/drawer.css",
     "css/netmap.css",  # Fork feature (network map)
 )
@@ -1827,8 +1829,12 @@ async def schedule_get(request: web.Request) -> web.Response:
         "nodes": nodes,
         "actions": [
             # Fork feature (Advanced drawer): only the actions this user may schedule.
-            {"id": key, "label": label} for key, label in SCHEDULE_ACTIONS.items()
+            {"id": key, "label": label,
+             # Fork feature (scheduled verbs): the nodes Move and Remove from hub can be set on.
+             **({"nodes": schedule_verbs.nodes_for(engine.verbs, key, nodes)} if key in VERB_ACTIONS else {})}
+            for key, label in SCHEDULE_ACTIONS.items()
             if not refuses_advanced(engine.settings, user, key)
+            and (key not in VERB_ACTIONS or engine.settings.has_roles())
         ],
         "commands": [{"label": item.label, "command": item.command} for item in engine.settings.commands],
         "sounds": [entry["name"] for entry in engine.sounds.library()],
@@ -1880,12 +1886,24 @@ async def _job_from_body(request: web.Request) -> Job:
         note=str(body.get("note") or ""),
         date=str(body.get("date") or ""),
     )
-    return validate(
+    validate(
         job,
         nodes=engine.settings.monitored_ids(),
         commands={item.command for item in engine.settings.commands},
         sounds={entry["name"] for entry in engine.sounds.library()},
+        verbs=engine.settings.has_roles(),
     )
+    # Fork feature (scheduled verbs).
+    _refuse_job(request, user, job)
+    schedule_verbs.check(engine.verbs, job)
+    return job
+
+
+def _refuse_job(request: web.Request, user: User, job: Job) -> None:
+    """Fork feature (scheduled verbs): answer 403 when ``user`` may not save, resume or run this action."""
+    _refuse_advanced(request, user, job.action)
+    if schedule_verbs.refused_node(user, job, request.app["engine"].settings.monitored_ids()):
+        raise web.HTTPForbidden(text=json.dumps({"error": "not allowed on this node"}), content_type="application/json")
 
 
 def _job_summary(job: Job) -> str:
@@ -1934,6 +1952,8 @@ async def schedule_update(request: web.Request) -> web.Response:
     _refuse_advanced(request, request["user"], job.action)
     body = await _json(request)
     enabled = bool(body.get("enabled"))
+    if enabled:  # Fork feature (scheduled verbs): nor a Move or Remove they couldn't save; pausing one sends nothing.
+        _refuse_job(request, request["user"], job)
     engine.schedule.set_enabled(job.id, enabled)
     # Fork feature (action log): the same name a refusal is logged by.
     _log(request, _pause_label(body), node=job.node, target=f"#{job.id}",
@@ -1953,9 +1973,8 @@ async def schedule_delete(request: web.Request) -> web.Response:
 async def schedule_run(request: web.Request) -> web.Response:
     engine: Engine = request.app["engine"]
     job = _schedule_job(request)
-    # Fork feature (Advanced drawer).
-    _refuse_advanced(request, request["user"], job.action)
-    result = await engine.run_scheduled(job, by=request["user"].name, peer=request.remote or "")
+    _refuse_job(request, request["user"], job)
+    result = await engine.run_now(job, by=request["user"].name, peer=request.remote or "")  # Fork feature (scheduled verbs)
     return web.json_response({"result": result, "job": engine.schedule.get(job.id).as_dict()})
 
 

@@ -20,15 +20,19 @@ from .schedule_flags import ScheduleFlags  # Fork feature (failure flags)
 from .store import SQLiteStore
 
 ACTIONS = {
+    "move": "Move",  # Fork feature (scheduled verbs)
     "connect": "Connect",
     "monitor": "Monitor",
     "local_monitor": "Local monitor",
     "disconnect": "Disconnect",
+    "remove": "Remove from hub",  # Fork feature (scheduled verbs)
     "disconnect_all": "Disconnect all",
     "play": "Play sound",
     "command": "Command",
 }
 LINK_ACTIONS = {"connect", "monitor", "local_monitor", "disconnect"}
+# Fork feature (scheduled verbs): only on sites with node roles; schedule_verbs.py carries them out.
+VERB_ACTIONS = {"move", "remove"}
 DAY_NAMES = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 TIME_RE = re.compile(r"([01]\d|2[0-3]):([0-5]\d)")
 DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -110,11 +114,15 @@ def days_label(days: list[int]) -> str:
     return " ".join(DAY_NAMES[day] for day in sorted(days))
 
 
-def validate(job: Job, *, nodes: list[str], commands: set[str], sounds: set[str], today: date | None = None) -> Job:
-    """Clean a job from the API, raising ValueError with a message the page can show."""
+def validate(job: Job, *, nodes: list[str], commands: set[str], sounds: set[str], today: date | None = None,
+             verbs: bool = False) -> Job:
+    """Clean a job from the API, raising ValueError with a message the page can show.
+
+    Fork feature (scheduled verbs): ``verbs`` is whether the site has the manager verbs, so also Move and Remove from hub.
+    """
     if job.node not in nodes:
         raise ValueError("pick one of this server's nodes")
-    if job.action not in ACTIONS:
+    if job.action not in ACTIONS or (job.action in VERB_ACTIONS and not verbs):  # Fork feature (scheduled verbs)
         raise ValueError("pick an action")
     if not TIME_RE.fullmatch(job.at):
         raise ValueError("pick a time")
@@ -135,7 +143,7 @@ def validate(job: Job, *, nodes: list[str], commands: set[str], sounds: set[str]
             raise ValueError("pick at least one day, or a date for a one-time action")
         job.days = days
     job.target = job.target.strip()
-    if job.action in LINK_ACTIONS:
+    if job.action in LINK_ACTIONS | VERB_ACTIONS:  # Fork feature (scheduled verbs): those have a target too.
         if not NODE_RE.fullmatch(job.target):
             raise ValueError("the target must be a node number")
         if job.target == job.node:

@@ -1248,8 +1248,10 @@ RENAMED = (
     RenamedSessions(SESSIONS_DB, "sessions", "node", "Connection history", "session", "on {node}"),
     RenamedSessions(SESSIONS_DB, "sessions", "remote", "Connection history", "session",
                     "of {node} linked into other nodes"),
-    # Fork feature (failure flags): the scheduled jobs themselves stay; their new number is the user's to choose.
-    Renamed(SCHEDULE_DB, "flags", "node", "Schedule", "failure flag", "on {node}"),
+    # Fork feature (scheduled verbs): an action left on the old number would fail every week.
+    Renamed(SCHEDULE_DB, "jobs", "node", "Schedule", "scheduled action", "on {node}"),
+    Renamed(SCHEDULE_DB, "jobs", "target", "Schedule", "scheduled action", "to {node}"),
+    Renamed(SCHEDULE_DB, "flags", "node", "Schedule", "failure flag", "on {node}"),  # Fork feature (failure flags)
 )
 # Per-day highs, not amounts, so a merge keeps the higher of the two.
 HIGHEST = PEAKS | LONGEST
@@ -1353,8 +1355,7 @@ class RenamePlan:
                 found.append(f"  Merge: {self.old}'s key-ups and sessions join {self.new}'s.")
         if not self.watched:
             found.append(f"  {self.new} isn't one of this dashboard's nodes: add it to nodes.ini to see its history.")
-        found.append("  Left alone: the action log, scheduled jobs, users' node limits and favorites; change those"
-                     " yourself.")
+        found.append("  Left alone: the action log, users' node limits and favorites; change those yourself.")
         return found
 
     def apply(self) -> None:

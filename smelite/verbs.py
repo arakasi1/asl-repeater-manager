@@ -398,14 +398,50 @@ class Verbs:
         gone = {frozenset((link.a, link.b)) for link in drop}
         self.refuse_loop(add, [link for link in await self.hub_links() if frozenset((link.a, link.b)) not in gone])
 
+    # ---- what is already so ----
+
+    async def already_moved(self, node: str, target: str) -> bool:
+        """Whether a Move there has nothing left to do: the link is up, in transceive, and the only one the node dialed out.
+
+        Raises VerbError, saying how, when the two are linked some other way: a Move can't change that.
+        """
+        links = await self._links(node)
+        conn = links.get(target)
+        if conn is None:
+            return False
+        mode = conn.get("mode") or "Transceive"
+        others = [self.name(other) for other in self.dialed_out(node, links) if other != target]
+        if not is_established(conn):
+            how = "the link is still connecting"
+        elif mode != "Transceive":
+            how = f"in {mode} mode"
+        elif others:
+            how = f"also to {' and '.join(others)}"
+        else:
+            return True
+        raise VerbError(f"{self.name(node)} is linked to {self.name(target)}, but {how}")
+
+    async def answering(self, node: str) -> dict[str, dict]:
+        """A node's links now, refusing when it can't be read: no links would look the same."""
+        snapshot = await self.read(node)
+        if not snapshot or not snapshot.get("online"):
+            raise VerbError(f"{self.name(node)} isn't answering, so its links can't be read")
+        return _conns(snapshot)
+
     # ---- the verbs ----
 
-    async def move(self, node: Any, target: Any) -> Change:
-        """Put a repeater or a partner hub into a hub or onto an outside node, replacing every link it dialed out."""
+    def check_move(self, node: Any, target: Any) -> tuple[str, str]:
+        """The node and target of a Move, refusing one that could never be made, whatever is linked now."""
         node = self._movable(node)
         target = _number(target, "where to move it")
         if target == node or target in self.repeaters:
             raise VerbError("pick a hub or a node outside the network")
+        self._connect(Link(node, target))  # Refused when nothing can send it.
+        return node, target
+
+    async def move(self, node: Any, target: Any) -> Change:
+        """Put a repeater or a partner hub into a hub or onto an outside node, replacing every link it dialed out."""
+        node, target = self.check_move(node, target)
         links = await self._links(node)
         if target in links:
             raise VerbError(f"{self.name(node)} is already linked to {self.name(target)}")
@@ -472,10 +508,13 @@ class Verbs:
         raise VerbError(f"{self.name(node)} isn't one of the repeaters or partner hubs. "
                         f"Use Link to… to link {self.name(hub)} to it")
 
+    def check_remove(self, hub: Any, node: Any) -> tuple[str, str]:
+        """The hub and node of a Remove, refusing one that could never be made, whatever is linked now."""
+        return self._hub(hub), _number(node, "the node to remove")
+
     async def remove(self, hub: Any, node: Any) -> Change:
         """Drop one connection from a hub, always asking first (arakasi1/sm-elite#110)."""
-        hub = self._hub(hub)
-        node = _number(node, "the node to remove")
+        hub, node = self.check_remove(hub, node)
         conn = _conns(await self.read(hub)).get(node)
         if conn is None:
             raise VerbError(f"{self.name(node)} is not connected to {self.name(hub)}")
@@ -555,9 +594,10 @@ class Verbs:
 
     # ---- carrying a change out ----
 
-    async def carry_out(self, change: Change, user: str) -> Outcome:
+    async def carry_out(self, change: Change, user: str, *, undo: bool = True) -> Outcome:
         """Send a planned change for ``user``; a success becomes that user's Undo, replacing the last.
 
+        With ``undo`` False (a change the schedule makes) that user's Undo is left as it is.
         Raises VerbError while another change to one of its nodes is still running.
         """
         busy = sorted(self._busy & change.touches, key=list(self.roles).index)
@@ -568,6 +608,8 @@ class Verbs:
             outcome = await self._send_change(change)
         finally:
             self._busy -= change.touches
+        if not undo:
+            return outcome
         self._undo.pop(user, None)
         if outcome.ok and change.undoable:
             self._undo[user] = (self.clock() + UNDO_KEEP, change)

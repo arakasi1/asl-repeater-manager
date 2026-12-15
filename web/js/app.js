@@ -2339,6 +2339,8 @@ const SCHEDULE_FIELDS = {
   monitor: ["target", "permanent"],
   local_monitor: ["target", "permanent"],
   disconnect: ["target"],
+  move: ["target"], // Fork feature (scheduled verbs): js/schedule-verbs.js
+  remove: ["target"],
   disconnect_all: [],
   play: ["sound", "scope"],
   command: ["command"],
@@ -2367,6 +2369,7 @@ async function loadSchedule() {
 }
 
 function scheduleWhat(job) {
+  if (scheduledVerb(job)) return scheduledVerb(job); // Fork feature (scheduled verbs): js/schedule-verbs.js
   if (job.action === "play") {
     return `Play ${job.sound} on ${job.scope === "links" ? "the node and its links" : "this node"}`;
   }
@@ -2465,6 +2468,7 @@ function updateScheduleForm() {
   const once = form.querySelector("input[name=repeat]:checked").value === "once";
   for (const box of form.querySelectorAll("input[name=day]")) box.disabled = once;
   form.date.disabled = !once;
+  fitScheduleVerb(form); // Fork feature (scheduled verbs): js/schedule-verbs.js
 }
 
 function resetScheduleForm() {
@@ -2472,7 +2476,8 @@ function resetScheduleForm() {
   const form = $("schedule-form");
   form.reset();
   form.node.replaceChildren(...info.nodes.map((id) => new Option(nodeName(id), id, false, id === state.local))); // Fork feature (node roles)
-  form.kind.replaceChildren(...info.actions.map((item) => new Option(item.label, item.id)));
+  form.kind.replaceChildren();
+  fillScheduleKinds(form); // Fork feature (scheduled verbs): js/schedule-verbs.js
   form.sound.replaceChildren(...info.sounds.map((name) => new Option(name, name)));
   form.template.replaceChildren(...info.commands.map((item) => new Option(item.label, item.command)));
   if (/^[0-9]{1,8}$/.test(state.target)) form.target.value = state.target;
@@ -2488,6 +2493,7 @@ function editJob(job) {
   if (job) {
     if (![...form.node.options].some((option) => option.value === job.node)) form.node.append(new Option(nodeName(job.node), job.node)); // Fork feature (node roles)
     form.node.value = job.node;
+    fillScheduleKinds(form); // Fork feature (scheduled verbs)
     form.kind.value = job.action;
     form.target.value = job.target;
     form.permanent.checked = job.permanent;
@@ -2556,6 +2562,10 @@ function wireSchedule() {
     return wrap;
   }));
   const form = $("schedule-form");
+  form.node.addEventListener("change", () => { // Fork feature (scheduled verbs): js/schedule-verbs.js
+    fillScheduleKinds(form);
+    updateScheduleForm();
+  });
   form.kind.addEventListener("change", updateScheduleForm);
   form.template.addEventListener("change", updateScheduleForm);
   for (const radio of form.querySelectorAll("input[name=repeat]")) radio.addEventListener("change", updateScheduleForm);

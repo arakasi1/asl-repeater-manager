@@ -1,5 +1,5 @@
 // Fork feature (manager verbs). With node roles configured, people who may
-// control a node get Move and Disconnect in a menu on each repeater tile, Add
+// control a node get Move, Disconnect and Schedule in a menu on each repeater tile, Add
 // (our repeaters and partner hubs) and Link to… (an outside node or another hub)
 // on each hub card, Move on a partner hub's card (a hub with an operator tag),
 // and a ✕ on each hub connection.
@@ -38,7 +38,7 @@ function fillTileVerbs(tile, id) {
   menu.className = "menu tile-menu";
   const summary = document.createElement("summary");
   summary.textContent = "⋯";
-  summary.title = `Move or disconnect ${name}`;
+  summary.title = `Move, disconnect or schedule ${name}`;
   summary.setAttribute("aria-label", `Actions for ${name}`);
   const panel = document.createElement("div");
   panel.className = "menu-panel";
@@ -48,6 +48,7 @@ function fillTileVerbs(tile, id) {
       () => openPicker({ kind: "move", node: id, title: `Move ${nodeName(id)} to…`, host: slot })),
     menuItem("Disconnect", `Take ${name} off every link`, menu,
       (item) => runVerb("disconnect", { node: id }, slot, item)),
+    menuItem("Schedule", `Schedule a change on ${name}`, menu, () => scheduleOn(id)), // js/advanced.js
   );
   menu.append(summary, panel);
   // Like every menu, a click outside closes it (wireMenus), and so does Escape, back to its button (popups.js).

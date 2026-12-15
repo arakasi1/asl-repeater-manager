@@ -3,7 +3,8 @@
 // open it from Settings ▾ → Advanced controls…, a popup holding the bar
 // (Connect, Monitor, Local monitor, Disconnect, Disconnect all, DTMF, More
 // commands, Who can connect), so it takes no row on the page. Announce and
-// Schedule move to a menu on each hub card, with that hub as the node. The
+// Schedule move to a menu on each hub card, with that hub as the node, and
+// Schedule also to each repeater tile's menu (js/verbs.js). The
 // server refuses Disconnect all and DTMF to non-admins.
 //
 // Loaded after verbs.js and before app.js; uses app.js globals (state, $, api,
@@ -82,7 +83,8 @@ function helperNote(show) {
   note.hidden = !show;
 }
 
-async function scheduleOn(hub) {
-  if (!setLocalNode(hub)) return;
+// Opens the schedule with this node picked: from a hub card's More, a repeater tile's ⋯ (js/verbs.js) or a ⚠.
+async function scheduleOn(id) {
+  if (!setLocalNode(id)) return;
   await openSchedule();
 }

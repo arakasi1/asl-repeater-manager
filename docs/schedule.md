@@ -2,7 +2,7 @@
 
 Operators open **Schedule** in the control bar to add an action: pick the node, the action (connect, monitor, local monitor, disconnect, disconnect all, play a saved sound, or a command from `commands.ini`), the time, and either the days of the week it repeats on or a single date. A Tuesday net might be a permanent connect to the net's hub at 19:55 and a disconnect at 21:05; a special event net can run once on its date.
 
-On a site with [node roles](fork-features.md#advanced-controls-announce-and-schedule-on-hub-menus), Schedule is in each hub card's **More** menu and opens with that hub picked as the node. There, Disconnect all, Monitor, Local monitor and commands from `commands.ini` are for admins only: operators aren't offered them and can't add, Run now, pause or resume one, and one an operator added earlier is skipped when it comes due.
+On a site with [node roles](fork-features.md#advanced-controls-announce-and-schedule-on-hub-menus), Schedule is in each hub card's **More** menu and each repeater tile's **⋯** menu, and opens with that node picked. There, Disconnect all, Monitor, Local monitor and commands from `commands.ini` are for admins only: operators aren't offered them and can't add, Run now, pause or resume one, and one an operator added earlier is skipped when it comes due. Such a site also gets [Move and Remove from hub](#move-and-remove-from-hub).
 
 - Times use the clock and time zone of the machine the dashboard runs on, shown at the top of the dialog. A node on another machine, or in another time zone, doesn't change them.
 - Under each action's days and time, the list shows its next run, for example "next: Sun Dec 20, 19:45 MST", on the same clock. A paused action, or a one-time action whose time has passed, shows none.
@@ -15,3 +15,26 @@ On a site with [node roles](fork-features.md#advanced-controls-announce-and-sche
 - When daylight saving time starts, actions set in the skipped hour run as the clocks jump forward; when it ends, actions in the repeated hour run once.
 - On a site with node roles, an action that fails or is skipped puts a **⚠** on its node's hub card or repeater tile, for the people who may control that node. Hover it for the time and the reason, or click it to open Schedule with that node picked. Opening Schedule clears it for you; others keep theirs until they open it, and the next failure brings it back. See [Fork features](fork-features.md#failure-flag-for-scheduled-actions).
 - Every run is in the [action log](action-log.md), with its result.
+
+## Move and Remove from hub
+
+On a site with [node roles](fork-features.md#manager-verbs-move-add-remove-disconnect-undo), two more actions do at a set time what the buttons do:
+
+- **Move** puts a repeater or a partner hub into a hub, or onto an outside node, and replaces every link it dialed out. The new link is confirmed before the old ones are dropped.
+- **Remove from hub** drops the link between a hub and a node in it, like the ✕ on the hub's card. Set it on either of the two.
+
+Nobody is asked when they run, even when a button would ask first: saving the action is the answer. They leave your Undo alone, so a Move on the schedule can't be undone with it, and one you made by hand still can. You can schedule only what your account could do with the buttons: both nodes must be ones you may control, and so must every hub a Move takes the node out of when it runs, or it is skipped. A Move that can never work is refused when you save it, for example one to an outside node for a repeater whose links are made from the hubs.
+
+## What the result says
+
+On a site with node roles, each action that changes links reads the node's links before and after:
+
+- **Already in place, nothing sent:** the links were already as the action would leave them, so no command went out and the node didn't announce "already connected" on the air. For a Connect or a Monitor the link must be up in that mode: a monitor link doesn't count for a Connect. For a Move it must also be the only link the node dialed out. Whether the link is permanent isn't compared, since connecting again wouldn't change it.
+- **Done:** the command was sent, and the links were read back as asked.
+- **Failed:** the node or its gate refused, or the links weren't as asked within 12 seconds, with what they were instead. A Connect that was too slow isn't cancelled, so the node may still bring it up. A Move whose new link doesn't come up is cancelled and keeps the old links.
+
+app_rpt shows a local monitor link as a normal one, so a Local monitor is sent every time, and reading it back only checks that the link is up. A Command isn't read back. When a node's links can't be read, its Connect, Monitor or Disconnect is sent anyway and the result says it wasn't checked.
+
+A **Play sound** waits until nobody is talking on the node, on its own receiver or on a link, and plays once it has been quiet for a moment. This works with no page open. If the node stays busy for 5 minutes, it gives up and is recorded as failed. Other actions set for the same time don't wait for it. **Run now** on a busy node answers that the sound is waiting, and the last run column shows how it went. An action that is removed, edited or paused while it waits doesn't play, nor does one whose owner may no longer control the node.
+
+On a site without node roles none of this applies: each action is sent when it comes due, and the result is the node's reply.
