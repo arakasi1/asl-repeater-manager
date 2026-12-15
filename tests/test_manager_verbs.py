@@ -18,7 +18,7 @@ from smelite.config import NodeConfig, NodeInfo, Settings
 from smelite.demo_network import LiveLinks
 from smelite.monitor import Engine
 from smelite.server import VERB_ROUTES, guard
-from smelite.verbs import read_permanence
+from smelite.verbs import VerbError, read_permanence
 
 HUB, EVENT_1, EVENT_2 = "1993", "1994", "1995"
 RIDGE, MESA, CANYON, PARTNER = "1990", "1991", "1992", "1996"
@@ -141,7 +141,7 @@ class VerbCase(AioHTTPTestCase):
         self.engine = Engine(settings, auth, NodeDirectory(data / "astdb.txt", data / "asdb.txt", "", 15), None, self.log)
         read_only = frozenset({PARTNER}) if self.control == "direct" else demo_network.READ_ONLY
         self.links = self.engine.demo_links = LiveLinks(connect_seconds=0.15, read_only=read_only)
-        self.engine.verbs.confirm_poll = 0.05
+        self.engine.verbs.confirm_poll = self.engine.verbs.left_seconds = 0.05
         self.sent = []
         self.on_send = self.on_lstats = None
         answer = self.engine.run_command
@@ -171,6 +171,15 @@ class VerbCase(AioHTTPTestCase):
         self.tmp.cleanup()
 
     async def post(self, verb, user="ada", **body):
+        """Ask for a verb. With ``confirm=True`` say yes to its question, as the page does: with the question itself."""
+        if body.get("confirm") is True:
+            status, data = await self.request(verb, user, {key: value for key, value in body.items() if key != "confirm"})
+            if "confirm" not in data:
+                return status, data
+            body["confirm"] = data["confirm"]
+        return await self.request(verb, user, body)
+
+    async def request(self, verb, user, body):
         response = await self.client.post(f"/api/network/{verb}", json=body, headers={"Cookie": f"smelite={self.tokens[user]}"})
         return response.status, await response.json()
 
@@ -980,6 +989,156 @@ class LinkToTests(VerbCase):
         self.assertEqual(status, 400)
         self.assertIn("Valley Hub has changed since (now in Hub)", data["error"])
         self.assertEqual(self.sent, [])
+
+
+class MeanwhileTests(VerbCase):
+    """Two people at once: what is sent is planned from the links as they are when it is sent."""
+
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        self.links.links = [link for link in self.links.links if link.window is None]
+
+    def dialed(self, node):
+        return {other for other, conn in conns(node, self.links, time.time()).items() if conn["direction"] == "OUT"}
+
+    def first_plan_waits(self):
+        """Have the next plan's reading of the links take until the returned event is set."""
+        go, reads = asyncio.Event(), 0
+        answer = demo.command_result
+
+        async def slow(command, local):
+            nonlocal reads
+            reads += 1
+            if reads == 1:
+                await go.wait()
+            return answer(command, local, self.links)
+
+        self.on_lstats = slow
+        return go
+
+    async def test_a_change_planned_before_another_one_is_planned_again(self):
+        await self.post("link", node=EVENT_2, target=OUTSIDE)
+        question = f"Event 2 is linked to {OUTSIDE}. Replace it with {MONITOR}?"
+        go = self.first_plan_waits()
+        second = asyncio.create_task(self.post("link", node=EVENT_2, target=MONITOR, confirm=question))
+        await asyncio.sleep(0.05)
+        self.assertTrue((await self.post("link", node=EVENT_2, target=STATEWIDE, confirm=True))[1]["ok"])
+        go.set()
+        # Its Yes was to replacing another link, so it is asked again, and the hub never has two.
+        self.assertEqual((await second)[1], {"ok": False, "confirm": f"Event 2 is linked to {STATEWIDE}. Replace it with {MONITOR}?"})
+        self.assertEqual(self.dialed(EVENT_2), {STATEWIDE})
+
+    async def test_a_move_planned_before_another_one_drops_where_the_repeater_is_now(self):
+        go = self.first_plan_waits()
+        second = asyncio.create_task(self.post("move", node=CANYON, target=EVENT_2))
+        await asyncio.sleep(0.05)
+        self.assertTrue((await self.post("move", node=CANYON, target=EVENT_1))[1]["ok"])
+        go.set()
+        self.assertTrue((await second)[1]["ok"])
+        self.assertEqual(set(self.linked(CANYON)), {EVENT_2})
+
+    async def test_a_yes_to_one_question_is_no_yes_to_another(self):
+        _, asked = await self.post("link", node=EVENT_1, target=MONITOR)
+        await self.post("link", node=EVENT_1, target=STATEWIDE, confirm=True)
+        self.sent.clear()
+        for answer, question in ((asked["confirm"], STATEWIDE), (True, STATEWIDE)):
+            _, data = await self.request("link", "ada", {"node": EVENT_1, "target": MONITOR, "confirm": answer})
+            self.assertEqual(data, {"ok": False, "confirm": f"Event 1 is linked to {question}. Replace it with {MONITOR}?"})
+        self.assertEqual((self.sent, self.dialed(EVENT_1)), ([], {STATEWIDE}))
+
+    async def test_an_undo_undoes_only_the_change_it_was_asked_for(self):
+        await self.post("link", node=EVENT_2, target=OUTSIDE)
+        verbs = self.engine.verbs
+        last = verbs.last_change("ada")
+        await verbs.carry_out(lambda: verbs.move(CANYON, EVENT_1), "ada")  # from another page of theirs
+        with self.assertRaisesRegex(VerbError, "nothing to undo"):
+            await verbs.undo("ada", last)
+
+
+    async def test_an_undo_pressed_in_time_is_made_however_long_it_takes_to_plan(self):
+        await self.post("link", node=EVENT_2, target=OUTSIDE)
+        verbs, now, read = self.engine.verbs, time.monotonic, self.engine.verbs.read
+        passed = 0.0
+        verbs.clock = lambda: now() + passed
+        passed = 10.0
+
+        async def slow(node):
+            nonlocal passed
+            passed += 4
+            return await read(node)
+
+        verbs.read, verbs.confirm_seconds = slow, 60
+        self.assertEqual((await self.post("undo"))[1]["ok"], True)
+        self.assertEqual(self.dialed(EVENT_2), set())
+
+    async def test_one_slow_hub_is_waited_for_once(self):
+        read, at_once, most = self.engine.verbs.read, 0, 0
+
+        async def counted(node):
+            nonlocal at_once, most
+            at_once += 1
+            most = max(most, at_once)
+            await asyncio.sleep(0.01)
+            at_once -= 1
+            return await read(node)
+
+        self.engine.verbs.read = counted
+        await self.engine.verbs.move(CANYON, EVENT_1)
+        self.assertEqual(most, 5)  # the repeater and every hub
+
+
+class FourHubsTests(VerbCase):
+    nodes = [node(number, "hub", label) for number, label in
+             ((HUB, "Hub"), (EVENT_1, "Event 1"), (EVENT_2, "Event 2"), (PARTNER_HUB, "Event 3"))]
+
+    async def test_two_links_at_once_that_close_a_loop_between_them_are_not_both_made(self):
+        # No hub is in both of them, so neither would wait for the other.
+        self.links.links = [demo_network.Link(EVENT_1, EVENT_2), demo_network.Link(PARTNER_HUB, HUB)]
+        read = self.engine.verbs.read
+
+        async def slow(number):
+            found = await read(number)
+            await asyncio.sleep(0.01)  # so both are planned before either is sent
+            return found
+
+        self.engine.verbs.read = slow
+        answers = await asyncio.gather(self.post("link", node=HUB, target=EVENT_1),
+                                       self.post("link", node=EVENT_2, target=PARTNER_HUB))
+        self.assertEqual(sorted(status for status, _ in answers), [200, 400])
+        self.assertEqual([data["error"] for status, data in answers if status == 400],
+                         ["another link between two hubs is still being made"])
+        self.assertEqual(len(self.links.links), 3)
+
+
+class HalfDoneTests(VerbCase):
+    """The new link came up, but not every old one could be dropped."""
+
+    control = "direct"
+
+    async def test_a_move_that_dropped_only_some_links_can_be_undone(self):
+        demo.command_result(f"rpt cmd {CANYON} ilink 13 {OUTSIDE}", CANYON, self.links)
+        await self.until(lambda: self.linked(CANYON).get(OUTSIDE) == "ESTABLISHED")
+        self.on_send = lambda command, local: "Error: refused" if command.endswith(f"ilink 11 {OUTSIDE}") else None
+        _, data = await self.post("move", node=CANYON, target=EVENT_1)
+        self.assertEqual((data["ok"], data["undo"]), (False, 10.0), data)
+        self.assertEqual(set(self.linked(CANYON)), {EVENT_1, OUTSIDE})
+        _, data = await self.post("undo")
+        self.assertTrue(data["ok"], data)
+        self.assertEqual(set(self.linked(CANYON)), {HUB, OUTSIDE})
+
+    async def test_undo_of_one_that_is_still_in_two_hubs(self):
+        self.on_send = lambda command, local: "Error: refused" if command.endswith(f"ilink 11 {HUB}") else None
+        _, data = await self.post("move", node=CANYON, target=EVENT_1)
+        self.assertEqual((data["ok"], data["undo"]), (False, 10.0), data)
+        _, data = await self.post("undo")
+        self.assertTrue(data["ok"], data)
+        self.assertEqual(set(self.linked(CANYON)), {HUB})
+
+    async def test_a_disconnect_that_dropped_nothing_leaves_nothing_to_undo(self):
+        self.on_send = lambda command, local: "Error: refused"
+        _, data = await self.post("disconnect", node=CANYON, confirm=True)
+        self.assertEqual((data["ok"], data["undo"]), (False, 0), data)
+        self.assertEqual((await self.post("undo"))[0], 400)
 
 
 class NoRolesTests(VerbCase):

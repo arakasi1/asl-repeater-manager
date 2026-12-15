@@ -16,6 +16,7 @@ from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import asdict
 from datetime import date, datetime
 from pathlib import Path
+from typing import Any  # Fork feature (manager verbs)
 from urllib.parse import urlparse
 
 from aiohttp import BodyPartReader, WSCloseCode, WSMsgType, web
@@ -32,11 +33,11 @@ from .favorites_version import StaleFavorites, load_current, read_versioned  # F
 from .favorites_edit import add_heading, move_entry, remove_entry, rename_entry, show_on, target as entry_target  # Fork feature (favorites Edit list)
 from .monitor import Engine
 from . import schedule_verbs  # Fork feature (scheduled verbs)
-from .schedule import ACTIONS as SCHEDULE_ACTIONS, VERB_ACTIONS, Job, validate
+from .schedule import ACTIONS as SCHEDULE_ACTIONS, TIME_RE, VERB_ACTIONS, Job, validate
 from .sessions import CLASSES as SESSION_CLASSES, PRIVATE as SESSION_PRIVATE, STATES as SESSION_STATES, public_view
 from .sessions import Private as SessionPrivate
 from .statspage import stats_on, stats_page
-from .verbs import UNDO_SECONDS, Change, VerbError, Verbs
+from .verbs import UNDO_SECONDS, Change, VerbError, Verbs, refused
 from . import sysinfo
 from . import limited_view  # Fork feature (public limited)
 from . import netmap  # Fork feature (network map)
@@ -44,6 +45,7 @@ from . import netmap_far  # Fork feature (network map far rings)
 from . import link_isp  # Fork feature (link ISPs)
 from . import tag_colors  # Fork feature (site tag colours)
 from . import site_themes  # Fork feature (site themes)
+from . import link_alerts  # Fork feature (scheduled link alerts)
 from . import scheduled_links  # Fork feature (scheduled links)
 from .scheduled_links import Run, ScheduledLink
 from .isp_names import short_name as isp_short_name  # Fork feature (ISP short names)
@@ -143,6 +145,7 @@ def create_app(engine: Engine) -> web.Application:
     app.router.add_post("/api/schedule/{id}/run", schedule_run)
     # Fork feature (scheduled links).
     app.router.add_get("/api/scheduled-links", scheduled_links_get)
+    app.router.add_get("/api/scheduled-links/alerts", scheduled_links_alerts)
     app.router.add_post("/api/scheduled-links", scheduled_links_add)
     app.router.add_put("/api/scheduled-links/{id}", scheduled_links_edit)
     app.router.add_post("/api/scheduled-links/{id}", scheduled_links_pause)
@@ -383,6 +386,7 @@ ASSETS = (
     "js/favorites-edit.js",  # Fork feature (favorites Edit list)
     "js/schedule-flags.js",  # Fork feature (failure flags)
     "js/schedule-verbs.js",  # Fork feature (scheduled verbs)
+    "js/link-alerts.js",  # Fork feature (scheduled link alerts)
     "js/scheduled-links.js", "css/scheduled-links.css",  # Fork feature (scheduled links)
     "css/app.css", "css/network.css", "css/verbs.css", "css/advanced.css", "css/stats.css", "css/popups.css", "css/drawer.css",
     "css/netmap.css",  # Fork feature (network map)
@@ -1906,17 +1910,14 @@ async def _job_from_body(request: web.Request) -> Job:
         sounds={entry["name"] for entry in engine.sounds.library()},
         verbs=engine.settings.has_roles(),
     )
-    # Fork feature (scheduled verbs).
-    _refuse_job(request, user, job)
-    schedule_verbs.check(engine.verbs, job)
+    _refuse_job(request, user, job)  # Fork feature (scheduled verbs).
     return job
 
 
 def _refuse_job(request: web.Request, user: User, job: Job) -> None:
     """Fork feature (scheduled verbs): answer 403 when ``user`` may not save, resume or run this action."""
     _refuse_advanced(request, user, job.action)
-    if schedule_verbs.refused_node(user, job, request.app["engine"].settings.monitored_ids()):
-        raise web.HTTPForbidden(text=json.dumps({"error": "not allowed on this node"}), content_type="application/json")
+    _refuse_nodes(user, schedule_verbs.check(request.app["engine"].verbs, job))
 
 
 def _job_summary(job: Job) -> str:
@@ -2029,7 +2030,7 @@ async def scheduled_links_get(request: web.Request) -> web.Response:
     now = datetime.fromtimestamp(engine.clock()).astimezone()
     return web.json_response({
         "links": [_link_payload(engine, user, link) for link in engine.scheduled_links.links() if shown(link)],
-        "running": [run.as_dict() for run in engine.scheduled_links.runs() if shown(run)],
+        "running": [run.as_dict() for run in engine.scheduled_links.under_way() if shown(run)],
         "nodes": [node for node in engine.settings.display_order()
                   if user.can_command(node) and engine.settings.node_info(node).role],
         "timezone": now.tzname() or "",
@@ -2068,15 +2069,40 @@ def _check_scheduled_link(request: web.Request, link: ScheduledLink, now: float)
     scheduled_links.validate(
         link,
         others=[other for other in engine.scheduled_links.links() if other.id != link.id],
-        runs=engine.scheduled_links.runs(),
+        runs=engine.scheduled_links.under_way(),
         verbs=engine.verbs,
         now=now,
         today=date.fromtimestamp(now),
     )
 
 
-async def _link_from_body(request: web.Request, now: float, link_id: int | None = None) -> ScheduledLink:
-    """A checked scheduled link from the request, owned by the user saving it."""
+async def scheduled_links_alerts(request: web.Request) -> web.Response:
+    """Fork feature (scheduled link alerts): what a link with the form's name, nodes and start would say, and what its node can play."""
+    engine: Engine = request.app["engine"]
+    _linker(request)
+    name, node, target, start = (str(request.query.get(key) or "").strip() for key in ("name", "node", "target", "start"))
+    # An alert is a play, so the same right as for the sounds API.
+    _access_node(request, node, "operator")
+    offer = await engine.link_alerts.offer(node)
+    target = target if NODE_RE.fullmatch(target) else ""
+    start = start if TIME_RE.fullmatch(start) else ""
+    return web.json_response({
+        "alerts": [{"which": which, "title": link_alerts.TITLES[which],
+                    "text": link_alerts.standard(which, scheduled_links.clean_name(name), node, target, start, engine.verbs)}
+                   for which in link_alerts.alerts_of(node, engine.verbs)],
+        "lead_seconds": engine.settings.alert_lead_minutes * 60,
+        "repeater": node in engine.verbs.repeaters,
+        "why": offer.why,
+        "no_speech": offer.no_speech,
+        "sounds": [sound for sound, seconds in offer.sounds.items()
+                   if seconds is not None and seconds <= link_alerts.MAX_SECONDS],
+        "max_chars": engine.sounds.max_chars,
+    })
+
+
+async def _link_from_body(request: web.Request, now: float, old: ScheduledLink | None = None) -> ScheduledLink:
+    """A checked scheduled link from the request, owned by the user saving it. Alerts it doesn't name stay as in ``old``."""
+    engine: Engine = request.app["engine"]
     user = _linker(request)
     body = await _json(request)
     days = body.get("days")
@@ -2089,9 +2115,14 @@ async def _link_from_body(request: web.Request, now: float, link_id: int | None 
         days=days if isinstance(days, list) else [],
         owner=user.name,
         date=str(body.get("date") or ""),
-        id=link_id,
+        id=old.id if old else None,
     )
-    _check_scheduled_link(request, link, now)
+    _check_scheduled_link(request, link, now)  # with the right to play on the node, as for the sounds API
+    if "alerts" in body:
+        link.alerts = link_alerts.from_page(body["alerts"], link.node, engine.verbs, max_chars=engine.sounds.max_chars,
+                                            sounds=(await engine.link_alerts.offer(link.node)).sounds)
+    elif old:
+        link.alerts = old.alerts
     return link
 
 
@@ -2114,10 +2145,11 @@ async def scheduled_links_add(request: web.Request) -> web.Response:
 async def scheduled_links_edit(request: web.Request) -> web.Response:
     now = request.app["engine"].clock()
     old = _scheduled_link(request)
-    link = await _link_from_body(request, now, old.id)
+    link = await _link_from_body(request, now, old)
     request.app["engine"].scheduled_links.update(link, now)
     _log(request, "edit scheduled link", node=link.node, target=link.target,
-         detail=f"was {old.name} · {old.node} to {old.target} · {old.when()}; now {link.name} · {link.when()}")
+         detail=f"was {old.name} · {old.node} to {old.target} · {old.when()}; now {link.name} · {link.when()}"
+         + (" · alerts changed" if link.alerts != old.alerts else ""))
     return await _link_reply(request, link.id)
 
 
@@ -2235,25 +2267,41 @@ def _verb_user(request: web.Request, node: str) -> User:
 
 def _refuse_nodes(user: User, nodes: Iterable[str]) -> None:
     """Answer 403 unless the user may act on every one of our nodes a change touches."""
-    if not all(user.can_command(node) for node in nodes):
+    if refused(user, nodes):
         raise web.HTTPForbidden(text=json.dumps({"error": "not allowed on this node"}), content_type="application/json")
 
 
-async def _run_change(request: web.Request, action: str, user: User, change: Change, confirmed: bool) -> web.Response:
-    """Check the user may act on every node the change touches, ask the change's question first, then do it."""
+class _Question(Exception):
+    """A change asks something that the request doesn't answer."""
+
+
+async def _run_change(request: web.Request, action: str, user: User, plan: Callable[[], Awaitable[Change]],
+                      answered: Any) -> web.Response:
+    """Check the user may act on every node the change touches, ask the change's question first, then do it.
+
+    ``answered`` is the question the user said yes to, in full: when the links changed since, the change asks another one.
+    """
     engine: Engine = request.app["engine"]
-    _refuse_nodes(user, change.touches)
-    if change.confirm and not confirmed:
-        return web.json_response({"ok": False, "confirm": change.confirm})
-    outcome = await engine.verbs.carry_out(change, user.name)
-    _log(request, action, node=change.node, target=change.target,
+
+    async def agreed() -> Change:
+        change = await plan()
+        _refuse_nodes(user, change.touches)
+        if change.confirm and change.confirm != answered:
+            raise _Question(change.confirm)
+        return change
+
+    try:
+        outcome = await engine.verbs.carry_out(agreed, user.name)
+    except _Question as question:
+        return web.json_response({"ok": False, "confirm": str(question)})
+    _log(request, action, node=outcome.change.node, target=outcome.change.target,
          detail=" · ".join(filter(None, [*outcome.commands, outcome.error])), result=DONE if outcome.ok else FAILED)
     return web.json_response({
         "ok": outcome.ok,
         "message": outcome.message,
         "error": outcome.error,
         "commands": outcome.commands,
-        "undo": UNDO_SECONDS if outcome.ok and change.undoable else 0,
+        "undo": UNDO_SECONDS if outcome.undo else 0,
     })
 
 
@@ -2267,8 +2315,7 @@ def _verb_route(action: str, plan: Callable[[Verbs, dict], Awaitable[Change]]) -
         engine: Engine = request.app["engine"]
         body = await _json(request)
         user = _verb_user(request, str(body.get("node") or "").strip())
-        change = await plan(engine.verbs, body)
-        return await _run_change(request, action, user, change, bool(body.get("confirm")))
+        return await _run_change(request, action, user, lambda: plan(engine.verbs, body), body.get("confirm"))
 
     return handler
 
@@ -2285,8 +2332,8 @@ async def network_undo(request: web.Request) -> web.Response:
     if user is None:
         raise web.HTTPUnauthorized(text=json.dumps({"error": "operator required"}), content_type="application/json")
     body = await _json(request) if request.body_exists else {}
-    change = await engine.verbs.undo(user.name)
-    return await _run_change(request, UNDO, user, change, bool(body.get("confirm")))
+    last = engine.verbs.last_change(user.name)
+    return await _run_change(request, UNDO, user, lambda: engine.verbs.undo(user.name, last), body.get("confirm"))
 
 
 # Each verb by route: its name in the action log, and how it is planned from the request body.

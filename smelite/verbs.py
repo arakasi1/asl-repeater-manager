@@ -41,25 +41,35 @@ to on its own card plans the same links as its Move, after asking; another hub
 can link to it only while it sits in no hub.
 
 Planning reads every node fresh rather than trusting the last poll: nothing
-is polled while no page is open. A successful change can be undone by the
-same user for a short while; Undo is planned afresh too, and refused when a
-node the change moved has been moved again since.
+is polled while no page is open. What is read can change while a plan is made,
+so ``carry_out`` plans once more when it keeps every other change off the
+nodes, and sends that one. A repeater's or partner hub's links are read from our
+hubs too: while a link is redialed, only the end that dialed it shows it.
+
+A successful change can be undone by the same user for a short while, and so can
+the part that was done of one whose new link came up but whose drops didn't all
+work. Undo is planned afresh too, and refused when a node the change moved has
+been moved again since.
 
 Scheduled links (scheduled_links_runner.py) start with the same Move and Link to
 (``take``), and end with changes of their own (``plan``). ``carry_out`` with
-``undo=False`` leaves their owner's Undo alone.
+``undo=False`` leaves their owner's Undo alone, and with ``wait`` it waits its
+turn, as nobody is there to press the button again.
 """
 
 from __future__ import annotations
 
 import asyncio
+import math
 import time
 from collections import deque
-from collections.abc import Awaitable, Callable, Iterable, Mapping
+from collections.abc import Awaitable, Callable, Iterable, Iterator, Mapping, Set
+from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
-from typing import Any
+from typing import Any, NamedTuple
 
-from .ami import AmiError
+from .ami import AmiError, AmiNotSent
+from .auth import User
 from .commands import NODE_RE, check_command, ilink
 from .config import NodeInfo
 from .link_class import OUTGOING
@@ -70,6 +80,14 @@ UNDO_SECONDS = 10.0
 UNDO_KEEP = UNDO_SECONDS + 5.0
 CONFIRM_SECONDS = 12.0
 CONFIRM_POLL = 0.5
+# How long a link has to be missing from every read before it has left: one read can come at a bad moment.
+LEFT_SECONDS = 3.0
+# How long a hub that went silent is still known not to have had a node, from its last good read.
+TRUSTED_SECONDS = 600.0
+# How long a scheduled change waits for another one to the same nodes: several repeaters moving into one hub take turns.
+BUSY_SECONDS = 120.0
+# What every change that joins two of our hubs holds beside its nodes. Two of them can close a loop without sharing a node.
+HUB_LINKS = "hub links"
 # app_rpt's ilink codes; the permanent form is 10 more.
 MODE_CODES = {"Transceive": 3, "Monitor": 2, "Local Monitor": 8}
 PERMANENT = 10
@@ -80,6 +98,10 @@ MARKS_PERMANENT_AT = 49
 
 class VerbError(ValueError):
     """The verb can't be done as asked; nothing was sent."""
+
+
+class Unread(VerbError):
+    """A node's links couldn't be read just now, so it can't be told what to do; nothing was sent."""
 
 
 class VerbBusy(VerbError):
@@ -126,9 +148,9 @@ class Change:
     Disconnect, for Link to when it replaces a link, and for the others when it
     would leave a repeater in no hub.
 
-    ``made`` and ``dropped`` are the links it makes and drops, and ``hubs_after``
-    the hubs each repeater or partner hub it touches will be in: what Undo
-    checks and reverses. ``cleared`` is set when it leaves ``node`` with no
+    ``made`` and ``dropped`` are the links it makes and drops, ``kept`` those it
+    should have dropped but couldn't, and ``hubs_after`` the hubs each repeater
+    or partner hub it touches will be in: what Undo checks and reverses. ``cleared`` is set when it leaves ``node`` with no
     dialed-out link but those made: Undo is then refused if it has dialed
     another since. An Undo is itself not ``undoable``.
     """
@@ -143,6 +165,7 @@ class Change:
     made: list[Link] = field(default_factory=list)
     dropped: list[Link] = field(default_factory=list)
     hubs_after: dict[str, set[str]] = field(default_factory=dict)
+    kept: list[Link] = field(default_factory=list)
     cleared: bool = False
     undoable: bool = True
 
@@ -151,7 +174,9 @@ class Change:
 class Outcome:
     """How carrying out a change went: the commands sent, and the error when it stopped short.
 
-    ``connected`` is set once every new link is up, so also when a drop after that failed.
+    ``connected`` is set once every new link is up, so also when a drop after that failed. ``change`` is what was
+    done, as far as it was, and ``undo`` whether the user can undo that. ``unheard`` is set when a new link failed
+    only because a node couldn't be asked, not because it refused or the link didn't come up.
     """
 
     ok: bool
@@ -159,6 +184,17 @@ class Outcome:
     commands: list[str]
     error: str = ""
     connected: bool = False
+    change: Change | None = None
+    undo: bool = False
+    unheard: bool = False
+
+
+class Reply(NamedTuple):
+    """Asterisk's ``error`` for a command, "" when it was accepted, and whether the command ``reached`` it: None when
+    the answer was lost, so it may have."""
+
+    error: str = ""
+    reached: bool | None = True
 
 
 def _number(value: Any, what: str) -> str:
@@ -166,6 +202,11 @@ def _number(value: Any, what: str) -> str:
     if not NODE_RE.fullmatch(text):
         raise VerbError(f"{what} must be a node number")
     return text
+
+
+def refused(user: User, nodes: Iterable[str]) -> str:
+    """The first of ``nodes`` this user may not control, "" when they may make a change that acts on them all."""
+    return next((node for node in sorted(nodes) if not user.can_command(node)), "")
 
 
 def _conns(snapshot: dict | None) -> dict[str, dict]:
@@ -235,8 +276,11 @@ class Verbs:
         self.clock = clock
         self.confirm_seconds = CONFIRM_SECONDS
         self.confirm_poll = CONFIRM_POLL
+        self.left_seconds = LEFT_SECONDS
         self._undo: dict[str, tuple[float, Change]] = {}
         self._busy: set[str] = set()
+        # When each node was last read, and what it was linked to then, up or not.
+        self._noted: dict[str, tuple[float, frozenset[str]]] = {}
 
     # ---- names and checks ----
 
@@ -307,25 +351,48 @@ class Verbs:
         up = [link for link in add if link.up]
         return {node: (set(now) - hubs(drop, node)) | hubs(up, node) for node, now in before.items()}
 
-    async def _links(self, node: str) -> dict[str, dict]:
-        """A node's links now; for a repeater that can't be read, the hubs that hold it."""
-        own = _conns(await self.read(node))
-        if own or node not in self.repeaters:
-            return own
-        return (await self._held_by_hubs(node))[0]
+    async def _read(self, node: str) -> dict:
+        snapshot = await self.read(node)
+        self.note(snapshot)
+        return snapshot
 
-    async def _held_by_hubs(self, repeater: str) -> tuple[dict[str, dict], bool]:
-        """A repeater's links to our hubs as the hubs see them, and whether every hub answered."""
-        found = {}
-        every_hub = True
-        for hub in self.hubs:
-            snapshot = await self.read(hub)
-            every_hub = every_hub and bool(snapshot and snapshot.get("online"))
-            conn = _conns(snapshot).get(repeater)
+    def note(self, snapshot: Mapping[str, Any] | None) -> None:
+        """Remember what a node was linked to, from its snapshot: read here, or polled for the page."""
+        if snapshot and snapshot.get("online"):
+            self._noted[str(snapshot.get("node"))] = self.clock(), frozenset(_conns(dict(snapshot)))
+
+    def had(self, hub: str, node: str) -> bool | None:
+        """Whether a hub that is silent now had the node when it was last read; None when that is too long ago."""
+        when, linked = self._noted.get(hub, (-math.inf, frozenset()))
+        return node in linked if self.clock() - when <= TRUSTED_SECONDS else None
+
+    async def _links(self, node: str) -> dict[str, dict]:
+        """A node's links now. Those of a repeater or partner hub to our hubs are read from both ends."""
+        if not self._moves(node):
+            return _conns(await self._read(node))
+        own, (held, _silent) = await asyncio.gather(self._read(node), self._held_by_hubs(node))
+        return self._both_ends(_conns(own), held)
+
+    @staticmethod
+    def _both_ends(own: dict[str, dict], held: dict[str, dict]) -> dict[str, dict]:
+        """A node's links as it sees them (``own``) and as our hubs do (``held``).
+
+        The end that dialed a link knows more: it shows the link while it redials it, and in what mode it dialed.
+        """
+        return own | {hub: conn for hub, conn in held.items() if hub not in own or _direction(conn) == "IN"}
+
+    async def _held_by_hubs(self, node: str) -> tuple[dict[str, dict], set[str]]:
+        """A repeater's or partner hub's links to our hubs as the hubs see them, and the hubs that didn't answer."""
+        found, silent = {}, set()
+        hubs = [hub for hub in self.hubs if hub != node]
+        # At the same time, so that one slow hub is waited for once.
+        for hub, snapshot in zip(hubs, await asyncio.gather(*map(self._read, hubs)), strict=True):
+            if not snapshot or not snapshot.get("online"):
+                silent.add(hub)
+            conn = _conns(snapshot).get(node)
             if conn is not None:
-                # The hub's side of the link: what it dialed, the repeater received.
-                found[hub] = {**conn, "direction": {"OUT": "IN", "IN": "OUT"}.get(_direction(conn), "")}
-        return found, every_hub
+                found[hub] = self._turned(conn)
+        return found, silent
 
     def _hubs_in(self, links: dict[str, dict]) -> list[str]:
         return [hub for hub in self.hubs if is_established(links.get(hub))]
@@ -374,10 +441,9 @@ class Verbs:
 
     async def _linked(self, link: Link) -> bool:
         """Whether the link is there now, up or still connecting, as either of our ends sees it."""
-        for end, other in ((link.a, link.b), (link.b, link.a)):
-            if end in self.roles and other in await self._links(end):
-                return True
-        return False
+        ends = [(end, other) for end, other in ((link.a, link.b), (link.b, link.a)) if end in self.roles]
+        return any(other in links for (_end, other), links in
+                   zip(ends, await asyncio.gather(*(self._links(end) for end, _other in ends)), strict=True))
 
     # ---- loops between our hubs ----
 
@@ -390,8 +456,8 @@ class Verbs:
         Each hub is read, so a link shows as long as one of its ends answers.
         """
         found: dict[frozenset[str], Link] = {}
-        for hub in self.hubs:
-            for other in _conns(await self.read(hub)):
+        for hub, snapshot in zip(self.hubs, await asyncio.gather(*map(self._read, self.hubs)), strict=True):
+            for other in _conns(snapshot):
                 if other in self.hubs:
                     found.setdefault(frozenset((hub, other)), Link(hub, other))
         return list(found.values())
@@ -442,9 +508,9 @@ class Verbs:
 
     async def answering(self, node: str) -> dict[str, dict]:
         """A node's links now, refusing when it can't be read: no links would look the same."""
-        snapshot = await self.read(node)
+        snapshot = await self._read(node)
         if not snapshot or not snapshot.get("online"):
-            raise VerbError(f"{self.name(node)} isn't answering, so its links can't be read")
+            raise Unread(f"{self.name(node)} isn't answering, so its links can't be read")
         return _conns(snapshot)
 
     # ---- where a node may go, whatever its links are now ----
@@ -470,39 +536,100 @@ class Verbs:
 
     # ---- the links now, for a change that is undone long after it was made ----
 
-    async def links_now(self, node: str) -> dict[str, dict]:
-        """``answering``, but a repeater only the hubs control is read from them when it isn't answering itself.
+    async def links_now(self, node: str, *sure_of: str) -> dict[str, dict]:
+        """A node's links now, raising Unread when they can't be read: no links would look the same.
 
-        It is in no hub then when every hub answers and none has it.
+        A repeater only the hubs control is read from them when it isn't
+        answering itself. Whether it is linked to one of ``sure_of`` is for
+        that hub to say, so that one has to answer. With none given, it is in
+        no hub when every hub answers and none has it.
         """
-        try:
-            return await self.answering(node)
-        except VerbError:
-            if node not in self.repeaters or self.repeaters[node].control != "hub":
-                raise
-            found, every_hub = await self._held_by_hubs(node)
-            if found or every_hub:
-                return found
-            raise
+        return (await self.placed(node, *sure_of))[0]
 
-    async def comes_up(self, link: Link) -> bool:
-        """Whether the link is up within ``confirm_seconds``, as the node that commands it sees it."""
-        return await self._comes_up(self._connect(link))
+    async def placed(self, node: str, *sure_of: str) -> tuple[dict[str, dict], set[str]]:
+        """``links_now``, and the hubs of ours that the node may be in without its showing: those that didn't answer, or
+        any when it is the node that doesn't, since only that one shows a link it is redialing."""
+        if not self._moves(node):
+            return await self.answering(node), set()
+        snapshot, (held, silent) = await asyncio.gather(self._read(node), self._held_by_hubs(node))
+        links = self._both_ends(_conns(snapshot), held)
+        silent -= set(links)
+        from_hubs = node in self.repeaters and self.repeaters[node].control == "hub"
+        if not (snapshot and snapshot.get("online")) and not (from_hubs and (held or sure_of or not silent)):
+            raise Unread(f"{self.name(node)} isn't answering, so its links can't be read")
+        unsure = [hub for hub in sure_of if hub in silent]
+        if from_hubs and unsure:
+            raise Unread(f"{self.name(unsure[0])} isn't answering, so it can't be told whether {self.name(node)} is linked to it")
+        if not links and not (snapshot and snapshot.get("online")):
+            silent = set(self.hubs) - {node}
+        return links, silent
 
-    async def goes_away(self, link: Link) -> bool:
-        """Whether the link is gone within ``confirm_seconds``, as the node that commands it sees it."""
-        step = self._drop(link)
-        deadline = self.clock() + self.confirm_seconds
+    async def has_left(self, node: str, other: str, wait: float = 0.0) -> bool:
+        """Whether ``node`` has no link to ``other`` any more, not even one being redialed.
+
+        It has when every read for ``left_seconds`` says so; that may begin up
+        to ``wait`` seconds from now. Raises Unread when it can't be told.
+        """
+        async def linked() -> bool:
+            return other in await self.links_now(node, other)
+
+        return await self._stays_away(linked, wait)
+
+    async def are_apart(self, hub: str, node: str) -> bool:
+        """``has_left`` for a hub and whatever node may be linked to it, as either of them sees it."""
+        async def linked() -> bool:
+            await self.answering(hub)
+            return await self._between(hub, node) is not None
+
+        return await self._stays_away(linked)
+
+    async def _between(self, hub: str, node: str) -> dict | None:
+        """The link of a hub and a node as the hub has it, or else turned round from the node's side: a repeater or
+        partner hub that is redialing is the only one to show it."""
+        conn = _conns(await self._read(hub)).get(node)
+        if conn is None and self._moves(node):
+            conn = _conns(await self._read(node)).get(hub)
+            return conn and self._turned(conn)
+        return conn
+
+    @staticmethod
+    def _turned(conn: dict) -> dict:
+        """A link as the other end has it: what one dialed, the other received."""
+        return {**conn, "direction": {"OUT": "IN", "IN": "OUT"}.get(_direction(conn), "")}
+
+    async def _stays_away(self, there: Callable[[], Awaitable[bool]], wait: float = 0.0) -> bool:
+        deadline = self.clock() + wait
+        missing = None
         while True:
             try:
-                snapshot = await self.read(step.local)
-                if snapshot and snapshot.get("online") and step.remote not in _conns(snapshot):
-                    return True
-            except AmiError:
-                pass
-            if self.clock() >= deadline:
-                return False
+                linked = await there()
+            except (VerbError, AmiError) as exc:
+                if self.clock() >= deadline:
+                    raise Unread(str(exc)) from exc
+                missing = None
+            else:
+                if not linked:
+                    if missing is None:
+                        missing = self.clock()
+                    elif self.clock() - missing >= self.left_seconds:
+                        return True
+                elif self.clock() >= deadline:
+                    return False
+                else:
+                    missing = None
             await asyncio.sleep(self.confirm_poll)
+
+    async def comes_up(self, link: Link, patience: float = 0.0) -> bool:
+        """Whether the link is up within ``confirm_seconds``, as the node that commands it sees it.
+
+        Up to ``patience`` seconds in which that node can't be read don't count.
+        """
+        return bool(await self._comes_up(self._connect(link), patience))
+
+    async def found_in(self, hub: str, node: str) -> Link | None:
+        """The node's link to a hub, as that hub shows it now; None when it shows none. Raises Unread."""
+        conn = (await self.answering(hub)).get(node)
+        return None if conn is None else (await self.as_they_are(node, {hub: self._turned(conn)}))[0]
 
     # ---- the verbs ----
 
@@ -548,11 +675,7 @@ class Verbs:
     async def link(self, hub: Any, target: Any) -> Change:
         """Have a hub dial an outside node or another hub, replacing every link it dialed out; asks before replacing."""
         hub, target = self.check_link(hub, target)
-        snapshot = await self.read(hub)
-        if not snapshot or not snapshot.get("online"):
-            # What it dialed isn't known, so the link could be its second.
-            raise VerbError(f"{self.name(hub)} isn't answering, so its links can't be read")
-        links = _conns(snapshot)
+        links = await self.links_now(hub)  # refuses a silent one: what it dialed isn't known, so the link could be its second
         if target in links:
             raise VerbError(f"{self.name(hub)} is already linked to {self.name(target)}")
         replaced = await self.as_they_are(hub, self.dialed_out(hub, links))
@@ -596,7 +719,7 @@ class Verbs:
     async def remove(self, hub: Any, node: Any) -> Change:
         """Drop one connection from a hub, always asking first (arakasi1/sm-elite#110)."""
         hub, node = self.check_remove(hub, node)
-        conn = _conns(await self.read(hub)).get(node)
+        conn = await self._between(hub, node)
         if conn is None:
             raise VerbError(f"{self.name(node)} is not connected to {self.name(hub)}")
         dropped = await self.as_they_are(hub, {node: conn})
@@ -629,8 +752,16 @@ class Verbs:
         change.cleared = True
         return change
 
-    async def undo(self, user: str) -> Change:
+    def last_change(self, user: str) -> Change | None:
+        """What ``undo`` would undo for this user; None once that is too long ago."""
+        until, change = self._undo.get(user, (-math.inf, None))
+        return change if self.clock() <= until else None
+
+    async def undo(self, user: str, of: Change | None = None) -> Change:
         """Undo the user's last change while it is fresh, planned against the links now.
+
+        With ``of`` (``last_change``) it is refused when that isn't the last one any more. It was fresh when that was
+        asked for, so however long the planning takes doesn't matter then.
 
         Refused when a repeater or partner hub the change moved is no longer in
         the hubs it left it in, or has dialed another node, when a hub it
@@ -641,10 +772,10 @@ class Verbs:
         uses it up.
         """
         kept = self._undo.get(user)
-        if kept is None or self.clock() > kept[0]:
+        if kept is None or (self.clock() > kept[0] if of is None else kept[1] is not of):
             raise VerbError("there is nothing to undo")
         done = kept[1]
-        known = {link.b for link in (*done.made, *done.dropped)}
+        known = {link.b for link in (*done.made, *done.dropped, *done.kept)}
         hubs_now = {}
         # A hub that Link to changed isn't in hubs_after: which hubs join it since is no reason to refuse.
         for changed in dict.fromkeys([*done.hubs_after, *([done.node] if done.cleared else [])]):
@@ -658,8 +789,9 @@ class Verbs:
                 where = ", ".join(self.name(other) for other in dict.fromkeys([*hubs, *elsewhere])) or "no hub"
                 now = "in" if changed in done.hubs_after else "linked to"
                 raise VerbError(f"{self.name(changed)} has changed since (now {now} {where}), so it was not undone")
-        add = [link for link in done.dropped if not await self._linked(link)]
-        drop = [link for link in done.made if await self._linked(link)]
+        linked = await asyncio.gather(*map(self._linked, (*done.dropped, *done.made)))
+        add = [link for link, there in zip(done.dropped, linked) if not there]
+        drop = [link for link, there in zip(done.made, linked[len(done.dropped):], strict=True) if there]
         if not add and not drop:
             raise VerbError("there is nothing left to undo")
         await self._refuse_live_loop(add, drop)
@@ -675,52 +807,97 @@ class Verbs:
 
     # ---- carrying a change out ----
 
-    async def carry_out(self, change: Change, user: str, *, undo: bool = True) -> Outcome:
-        """Send a planned change for ``user``; a success becomes that user's Undo, replacing the last.
+    @contextmanager
+    def hold(self, nodes: Set[str]) -> Iterator[None]:
+        """Keep every other change off these nodes; VerbBusy while one to any of them is running.
+
+        A scheduled link's alert holds the nodes that hear it too, so that none of them dials an outside node meanwhile.
+        """
+        taken = self._busy & nodes
+        if taken:
+            busy = next((node for node in self.roles if node in taken), None)
+            raise VerbBusy(f"a change to {self.name(busy)} is still running" if busy
+                           else "another link between two hubs is still being made")
+        held = set(nodes)
+        self._busy |= held
+        try:
+            yield
+        finally:
+            self._busy -= held
+
+    def _holds(self, change: Change) -> set[str]:
+        """What ``hold`` keeps for a change: its nodes, and ``HUB_LINKS`` when it joins two hubs."""
+        return change.touches | ({HUB_LINKS} if any(map(self._joins_hubs, change.made)) else set())
+
+    async def carry_out(self, plan: Callable[[], Awaitable[Change]], user: str, *, undo: bool = True, wait: float = 0.0,
+                        sending: Callable[[], None] = lambda: None) -> Outcome:
+        """Send the change that ``plan`` makes for ``user``; it becomes that user's Undo, replacing the last.
+
+        ``plan`` is called again once every other change is kept off the nodes it
+        acts on, and that plan is the one sent: the links the first was made from
+        may have changed meanwhile. So whatever a change needs to go ahead (the
+        user's rights, the answer to its question) belongs in ``plan``, which
+        raises to send nothing.
 
         With ``undo`` False (a change the schedule makes) that user's Undo is left as it is.
-        Raises VerbBusy while another change to one of its nodes is still running.
+        While another change to one of the nodes runs, this waits up to ``wait`` seconds, and then raises VerbBusy. It
+        also has that much patience with a node that can't be read while a new link is to come up. ``sending`` is
+        called just before anything is sent.
         """
-        busy = sorted(self._busy & change.touches, key=list(self.roles).index)
-        if busy:
-            raise VerbBusy(f"a change to {self.name(busy[0])} is still running")
-        self._busy |= change.touches
-        try:
-            outcome = await self._send_change(change)
-        finally:
-            self._busy -= change.touches
-        if not undo:
-            return outcome
-        self._undo.pop(user, None)
-        if outcome.ok and change.undoable:
-            self._undo[user] = (self.clock() + UNDO_KEEP, change)
+        deadline = self.clock() + wait
+        nodes = self._holds(await plan())
+        while True:
+            try:
+                with self.hold(nodes):
+                    change = await plan()
+                    if self._holds(change) <= nodes:
+                        sending()
+                        outcome = await self._send_change(change, wait)
+                        break
+                nodes |= self._holds(change)
+            except VerbBusy:
+                if self.clock() >= deadline:
+                    raise
+                await asyncio.sleep(self.confirm_poll)
+        if undo:
+            self._undo.pop(user, None)
+            if outcome.connected and outcome.change.undoable:
+                self._undo[user] = (self.clock() + UNDO_KEEP, outcome.change)
+                outcome.undo = True
         return outcome
 
-    async def _send(self, step: Step, sent: list[str]) -> str:
-        """Asterisk's error for the command, or "" when it was accepted."""
+    async def _send(self, step: Step, sent: list[str]) -> Reply:
         command = step.command
         sent.append(command)
         try:
             reply = await self.run(command, step.local)
         except AmiError as exc:
-            return str(exc) or "Asterisk did not answer"
+            return Reply(str(exc) or "Asterisk did not answer", False if isinstance(exc, AmiNotSent) else None)
         first = reply.strip().splitlines()[0] if reply.strip() else ""
-        return first[7:] or "command was rejected" if first.startswith("Error: ") else ""
+        return Reply(first[7:] or "command was rejected") if first.startswith("Error: ") else Reply()
 
-    async def _comes_up(self, step: Step) -> bool:
-        """Whether the link a connect step made is established within ``confirm_seconds``."""
-        deadline = self.clock() + self.confirm_seconds
+    async def _comes_up(self, step: Step, patience: float = 0.0) -> bool | None:
+        """Whether the link a connect step made is established within ``confirm_seconds``, to which ``patience`` adds
+        the time its node can't be read; None when that is still so."""
+        began = looked = self.clock()
+        blind = 0.0
         while True:
             try:
-                if is_established(_conns(await self.read(step.local)).get(step.remote)):
-                    return True
+                snapshot = await self._read(step.local)
             except AmiError:
-                pass
-            if self.clock() >= deadline:
-                return False
+                snapshot = None
+            if is_established(_conns(snapshot).get(step.remote)):
+                return True
+            now = self.clock()
+            silent = not (snapshot and snapshot.get("online"))
+            if silent:
+                blind = min(patience, blind + now - looked)
+            looked = now
+            if now - began - blind >= self.confirm_seconds:
+                return None if silent else False
             await asyncio.sleep(self.confirm_poll)
 
-    async def _send_change(self, change: Change) -> Outcome:
+    async def _send_change(self, change: Change, patience: float = 0.0) -> Outcome:
         sent: list[str] = []
         made: list[Step] = []
 
@@ -730,22 +907,34 @@ class Verbs:
                 await self._send(Step(step.local, step.remote, 11), sent)
 
         for step in change.connects:
-            error = await self._send(step, sent)
-            if error:
+            error, reached = await self._send(step, sent)
+            if error and reached is not None:
                 await take_back()
                 kept = " Nothing was dropped." if change.drops else ""
-                return Outcome(False, change.message, sent, f"{self.name(step.local)} refused the link: {error}.{kept}")
+                return Outcome(False, change.message, sent, f"{self.name(step.local)} refused the link: {error}.{kept}",
+                               change=change, unheard=not reached)
+            # With its answer lost the command may have been carried out all the same, so the links tell.
             made.append(step)
-            if step.wait and not await self._comes_up(step):
+            if step.wait and not (up := await self._comes_up(step, patience)):
                 await take_back()
                 return Outcome(False, change.message, sent,
                                f"The link from {self.name(step.local)} to {self.name(step.remote)} did not come up "
-                               f"within {self.confirm_seconds:.0f} s. It was cancelled and nothing was dropped.")
-        for step in change.drops:
-            error = await self._send(step, sent)
+                               f"within {self.confirm_seconds:.0f} s. It was cancelled and nothing was dropped.",
+                               change=change, unheard=up is None or reached is None)
+        for at, step in enumerate(change.drops):
+            error = (await self._send(step, sent)).error
             if error:
                 kept = " The new link is up, so it is now on both." if change.connects else ""
                 return Outcome(False, change.message, sent,
                                f"{self.name(step.local)} could not drop {self.name(step.remote)}: {error}.{kept}",
-                               connected=True)
-        return Outcome(True, change.message, sent, connected=True)
+                               connected=True, change=self._as_far_as(change, at))
+        return Outcome(True, change.message, sent, connected=True, change=change)
+
+    def _as_far_as(self, change: Change, dropped: int) -> Change:
+        """The change as it was done when only its first ``dropped`` drops were: what there is to undo."""
+        kept = change.dropped[dropped:]
+        still_in = {node: hubs | {end for link in kept if node in (link.a, link.b) for end in (link.a, link.b)
+                                  if end in self.hubs and end != node and link.up}
+                    for node, hubs in change.hubs_after.items()}
+        return replace(change, dropped=change.dropped[:dropped], kept=kept, hubs_after=still_in,
+                       undoable=change.undoable and bool(change.made or dropped))

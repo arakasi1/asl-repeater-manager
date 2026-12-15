@@ -147,19 +147,22 @@ function fillRowVerbs(card, row, hub, id) {
 
 async function runVerb(verb, body, askHost, button = null) {
   if (button) button.disabled = true;
-  const working = verbToast("Working…", { lasting: true });
+  let working = verbToast("Working…", { lasting: true });
   try {
     let data = await api(`/api/network/${verb}`, { method: "POST", body });
-    if (data.confirm) {
+    // The Yes goes back with the question it answers. When the links changed meanwhile, the server asks another one.
+    while (data.confirm) {
       working.remove();
-      if (!await askInline(askHost, data.confirm)) return null;
-      verbToast("Working…", { lasting: true, replaces: working });
-      data = await api(`/api/network/${verb}`, { method: "POST", body: { ...body, confirm: true } });
+      const question = data.confirm;
+      if (!await askInline(askHost, question)) return null;
+      working = verbToast("Working…", { lasting: true });
+      data = await api(`/api/network/${verb}`, { method: "POST", body: { ...body, confirm: question } });
     }
     // Whatever happened, the server's Undo now belongs to this change, or is gone.
     for (const old of document.querySelectorAll(".verb-toast.undoable")) old.remove();
     if (data.ok) verbToast(data.message, { undo: data.undo });
-    else verbToast(data.error || "That did not work.", { failed: true });
+    // A change done in part can be undone too.
+    else verbToast(data.error || "That did not work.", { failed: true, undo: data.undo });
     return data;
   } catch (error) {
     verbToast(error.message, { failed: true });
@@ -200,8 +203,7 @@ function askInline(host, question) {
   });
 }
 
-function verbToast(text, { undo = 0, failed = false, lasting = false, replaces = null } = {}) {
-  replaces?.remove();
+function verbToast(text, { undo = 0, failed = false, lasting = false } = {}) {
   // The server keeps one Undo per user, for the latest change only.
   if (undo) for (const old of document.querySelectorAll(".verb-toast.undoable")) old.remove();
   const box = document.createElement("div");

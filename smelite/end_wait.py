@@ -154,6 +154,17 @@ class EndWait:
         """Whether an end is waiting, or so near that silence from now on counts for it."""
         return any(run.made and run.phase in BEFORE_END and run.ends - self.pause - EARLY <= now for run in runs)
 
+    def is_near(self, run: Run, now: float, ahead: float) -> bool:
+        """Whether the end may go ahead within ``ahead`` seconds, going by what was heard so far."""
+        waited = now - run.ends
+        if waited < -ahead:
+            return False
+        if waited + ahead >= self.limit:
+            return True
+        own = local(run, self.verbs) if run.phase == LOCAL_WAIT or waited + ahead >= self.local_after else None
+        counted = [own] if run.phase == LOCAL_WAIT and own is not None else filter(None, [on_hub(run, self.verbs), own])
+        return any(self.ear.silence(traffic, now) >= self.pause - ahead for traffic in counted)
+
     def judge(self, run: Run, now: float, coming: str) -> tuple[str, str]:
         """The phase a run whose end time has passed is in now, and why.
 

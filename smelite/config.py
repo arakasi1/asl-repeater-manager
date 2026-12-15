@@ -147,6 +147,8 @@ class Settings:
     end_pause_minutes: float = 2.0
     end_local_minutes: float = 10.0
     end_limit_minutes: float = 60.0
+    # Fork feature (scheduled link alerts): how long before a start its warning plays.
+    alert_lead_minutes: float = 2.0
     # Fork feature (connection history): off, since it stores visitors' IP addresses.
     sessions_enabled: bool = False
     sessions_days: int = 90
@@ -473,9 +475,9 @@ def load_settings(path: Path) -> Settings:
     else:
         log.warning("[history] stats_page %r is not auto, yes or no; using auto", stats_page)
 
-    # Fork feature (scheduled links): how the end of one waits for a pause (end_wait.py).
+    # Fork feature (scheduled links): how the end of one waits for a pause (end_wait.py), and when a start is announced.
     links = parser["scheduled_links"] if parser.has_section("scheduled_links") else {}
-    for key in ("end_pause_minutes", "end_local_minutes", "end_limit_minutes"):
+    for key in ("end_pause_minutes", "end_local_minutes", "end_limit_minutes", "alert_lead_minutes"):
         setattr(settings, key, _positive("scheduled_links", links, key, getattr(settings, key), "minutes"))
 
     sessions = parser["sessions"] if parser.has_section("sessions") else {}

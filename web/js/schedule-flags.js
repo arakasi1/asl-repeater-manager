@@ -7,7 +7,7 @@
 // Loaded before app.js; uses app.js globals (api, nodeLabel, whenLabel)
 // and advanced.js's scheduleOn only when called.
 
-// Each flagged node's {at, reason}: the newest failure this user hasn't seen.
+// Each flagged node's {at, reason, kind}: the newest failure this user hasn't seen.
 let scheduleFlags = {};
 
 // The websocket's schedule_flags message: every flag this user has now, on connecting and on each change.
@@ -26,8 +26,8 @@ function scheduleFlag(id) {
     event.stopPropagation();
     // The ⚠ goes once the schedule is open, so focus comes back to the card's own menu when it closes.
     button.closest("article")?.querySelector(".hub-menu > summary, .tile-menu > summary")?.focus();
-    // A scheduled link's failure names it, and is listed in its own dialog (js/scheduled-links.js).
-    if (scheduleFlags[id]?.reason.startsWith("Scheduled link ")) openScheduledLinks(id);
+    // Scheduled links have a dialog of their own (js/scheduled-links.js).
+    if (scheduleFlags[id]?.kind === "link") openScheduledLinks(id);
     else scheduleOn(id);
   });
   paintScheduleFlag(button);

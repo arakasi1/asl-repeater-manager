@@ -17,6 +17,7 @@ import time
 from collections.abc import Awaitable, Callable, Iterable
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
+from functools import partial  # Fork feature (failure flags)
 from typing import Any
 
 import aiohttp
@@ -30,9 +31,12 @@ from .actions import DONE, FAILED, REFUSED, ActionLog
 from .commands import action_command, check_command, refuses_advanced
 from . import limited_view  # Fork feature (next scheduled link)
 from . import schedule_verbs  # Fork feature (scheduled verbs)
-from .schedule import ACTIONS, VERB_ACTIONS, Job, ScheduleStore, due_minutes, next_run
+from .schedule import ACTIONS, VERB_ACTIONS, Job, ScheduleStore, due_minutes, next_run  # Fork feature (scheduled verbs): two more
+# Fork feature (scheduled links), with their pause, alerts and run summaries.
 from .end_wait import Ear, EndWait
+from .link_alert_player import AlertPlayer, OwnAsterisk, on_this_machine
 from .run_summaries import RunSummaries
+from .schedule_flags import ACTION, LINK  # Fork feature (failure flags)
 from .scheduled_links import Run, ScheduledLinkStore, next_on_hubs
 from .scheduled_links_runner import ScheduledLinkRunner
 from .admin import ASTERISK_ACTIONS, AdminTools
@@ -57,13 +61,15 @@ from .sessions import CLASS_METRICS, SessionStore, SessionTracker, parse_allowli
 from .network import NetworkTracker, transmissions
 from .parser import build_snapshot, describe_node, node_status, parse_voter, tx_state
 from .stats import RETRY_AFTER_MAX, STATS_NODE_URL, Sample, StatsCache, StatsLimiter, parse_stats_payload
-from .verbs import Verbs
+from .verbs import Verbs, refused
 
 log = logging.getLogger("smelite")
 
 _UPTIME_RE = re.compile(r"(\d+)")
 POLITE_POLL = 0.5
 POLITE_CLEAR = 1.5
+# Fork feature (scheduled links): a command that links two nodes, in any mode, permanently or not.
+LINKS_TO = re.compile(r"rpt cmd (\d+) ilink 1?[238] (\d+)")
 # Fork feature (scheduled verbs): how long Run now waits for a play before answering that it's still waiting.
 RUN_NOW_WAIT = 5.0
 SEND_TIMEOUT = 2.0
@@ -525,13 +531,18 @@ class Engine:
             read=lambda node: self._poll_node(node),
         )
         self.hub = Hub()
-        # Fork feature (scheduled links): started by the schedule loop; each tick runs on its own.
+        # Fork feature (scheduled links): it has a loop of its own, and each tick is a task of its own.
         self.scheduled_links = scheduled_links
         pause = settings.end_pause_minutes * 60
         self.ear = Ear(self._transmissions, self._live_rows, keep=pause + 60)
+        # Fork feature (scheduled link alerts).
+        self.link_alerts = AlertPlayer(
+            [OwnAsterisk(self.sounds, here=self.on_own_asterisk, play=self.play_sound, name=self.verbs.name)],
+            self.verbs, clock=lambda: self.clock(), clear=self.wait_until_clear)
         self.link_runner = None if scheduled_links is None else ScheduledLinkRunner(
-            scheduled_links, self.verbs, barred=self.owner_barred, record=self.record, flag=self.flag_failure,
+            scheduled_links, self.verbs, barred=self.owner_barred, record=self.record, flag=partial(self.flag_failure, kind=LINK),
             changed=self._runs_changed, dropped=self._run_dropped,
+            alerts=self.link_alerts, lead=settings.alert_lead_minutes * 60,
             actions=lambda: schedule.jobs() if schedule is not None else (),
             wait=EndWait(self.ear, self.verbs, pause=pause, local_after=settings.end_local_minutes * 60,
                          limit=settings.end_limit_minutes * 60))
@@ -594,7 +605,7 @@ class Engine:
         if self.link_runner is None or self.daily is None or not self._recording() or not self.settings.has_roles():
             return None
         return RunSummaries(
-            self.totals.run_summaries, self.daily, self.history, runs=self.scheduled_links.runs,
+            self.totals.run_summaries, self.daily, self.history, runs=self.scheduled_links.under_way,
             linked=lambda a, b: self.network.linked(a, b, time.time()),
             live=lambda: [keyup.started for keyup in self.keys.open.values()],
         )
@@ -623,6 +634,8 @@ class Engine:
             asyncio.create_task(self._directory_loop(), name="directory"),
             asyncio.create_task(self._schedule_loop(), name="schedule"),
         ]
+        if self.link_runner is not None:  # Fork feature (scheduled links)
+            self._tasks.append(asyncio.create_task(self._scheduled_links_loop(), name="scheduled links"))
         # Fork feature (connection history): allowlists, saving and pruning.
         if self.sessions is not None:
             self._tasks.append(asyncio.create_task(self._sessions_loop(), name="sessions"))
@@ -668,6 +681,7 @@ class Engine:
         for task in [*self._tasks, *waiting]:
             task.cancel()
         await asyncio.gather(*self._tasks, *waiting, return_exceptions=True)
+        await self.link_alerts.close()  # Fork feature (scheduled link alerts)
         # Fork feature (exact key-ups): before Last heard closes.
         await self.key_listener.close()
         await self.rx_meter.close()  # Fork feature (RX level meter)
@@ -790,6 +804,7 @@ class Engine:
         for node_id in nodes:
             cfg = self.settings.node_by_id(node_id)
             snapshot = await self._poll_node(node_id)
+            self.verbs.note(snapshot)  # Fork feature (scheduled links): what a hub had, should it fall silent
             # Fork feature (link classes): the class on each link, before anyone sees it.
             if self.link_classes is not None:
                 snapshot = self.link_classes.observe(snapshot)
@@ -1375,7 +1390,6 @@ class Engine:
         last = time.time()
         while not self.stop.is_set():
             await asyncio.sleep(10)
-            self.tick_scheduled_links()  # Fork feature (scheduled links)
             try:
                 now = time.time()
                 if now < last - 3600:
@@ -1396,6 +1410,12 @@ class Engine:
                     last = done if index + 1 == len(minutes) else moment.timestamp()
             except Exception:
                 log.exception("schedule: cycle failed; retrying")
+
+    async def _scheduled_links_loop(self) -> None:
+        """Fork feature (scheduled links): apart from the schedule's loop, which waits for each action it runs."""
+        while not self.stop.is_set():
+            await asyncio.sleep(10)
+            self.tick_scheduled_links()
 
     def tick_scheduled_links(self) -> None:
         """Fork feature (scheduled links): let the runner do what is due, without waiting for it."""
@@ -1540,15 +1560,15 @@ class Engine:
         what = " ".join(filter(None, [ACTIONS.get(job.action, job.action), job.target or job.sound or job.template]))
         await self.flag_failure(job.node, f"{what}: {result}")
 
-    async def flag_failure(self, node: str, reason: str, when: float | None = None) -> None:
+    async def flag_failure(self, node: str, reason: str, when: float | None = None, kind: str = ACTION) -> None:
         """Fork feature (failure flags): something scheduled on ``node`` failed or was skipped, with the reason to show.
 
-        Any scheduler may call it. Only sites with node roles have a card or tile to flag.
+        ``kind`` is what: an action of the Schedule dialog, or a scheduled link. Any scheduler may call it. Only sites with node roles have a card or tile to flag.
         """
         if self.schedule is None or not self.settings.has_roles():
             return
         try:
-            self.schedule.flags.add(node, reason, time.time() if when is None else when)
+            self.schedule.flags.add(node, reason, time.time() if when is None else when, kind)
             await self.hub.publish_flags()
         except sqlite3.Error as exc:
             log.warning("schedule: could not flag %s: %s", node, exc)
@@ -1558,8 +1578,8 @@ class Engine:
         owner = self.auth.get_user(name)
         if owner is None:
             return f"the account {name} was removed"
-        ours = self.settings.monitored_ids()
-        barred = next((node for node in nodes if node not in ours or not owner.can_command(node)), "")
+        nodes, ours = list(nodes), self.settings.monitored_ids()
+        barred = next((node for node in nodes if node not in ours), "") or refused(owner, nodes)
         return f"{name} may not control {barred}" if barred else ""
 
     def _barred(self, job: Job) -> str:
@@ -1593,10 +1613,8 @@ class Engine:
             return barred
         if job.action in VERB_ACTIONS:  # Fork feature (scheduled verbs): checked for whoever pressed Run now too.
             users = [user for name in (job.owner, by) if name and (user := self.auth.get_user(name))]
-            for user in users:
-                if barred := schedule_verbs.refused_node(user, job, self.settings.monitored_ids()):
-                    return f"skipped: {user.name} may not control {barred}"
-            return await schedule_verbs.run_verb(self.verbs, job, users)
+            # Run now doesn't wait for another change to its nodes: whoever pressed it can press it again.
+            return await schedule_verbs.run_verb(self.verbs, job, users, **({"wait": 0.0} if by else {}))
         try:
             if job.action == "play":
                 if self._plays_when_clear(job):  # Fork feature (scheduled verbs): minutes may pass, so check again.
@@ -1655,15 +1673,24 @@ class Engine:
         if lowered.startswith("error") or "fail" in lowered:
             raise AmiError(result)
 
+    async def on_own_asterisk(self, node: str) -> bool:
+        """Fork feature (scheduled link alerts): whether the node runs on the Asterisk on this machine, which can play its files."""
+        if self.settings.demo:
+            return self.demo_links.can_play(node)
+        cfg = self.settings.node_by_id(node)
+        return cfg is not None and await on_this_machine(cfg.host)
+
     def node_busy(self, local: str) -> bool:
         return _keyed(self.hub.snapshots.get(local) or {})
 
-    async def wait_until_clear(self, local: str) -> None:
+    async def wait_until_clear(self, local: str, wait: float | None = None, *timing: Callable[..., Any]) -> None:
         """Fork feature (scheduled verbs): return once the node has been unkeyed for a moment.
 
         It reads the node itself, since nothing polls it while no page is open, so
-        ``node_busy`` can't be trusted then. Raises StayedBusy after POLITE_WAIT.
+        ``node_busy`` can't be trusted then. Raises StayedBusy after ``wait``
+        seconds (POLITE_WAIT). ``timing`` is the clock and the sleep to go by.
         """
+        amount = "5 minutes" if wait is None else f"{round(wait)} seconds" if wait < 120 else f"{round(wait / 60)} minutes"
         silent = False
 
         async def busy() -> bool:
@@ -1672,10 +1699,10 @@ class Engine:
             silent = not snapshot.get("online")
             return silent or _keyed(snapshot)
 
-        if not await self._clears(busy):
+        if not await self._clears(busy, wait, *timing):
             name = self.verbs.name(local)
             raise StayedBusy(f"{name} isn't answering, so it can't be told whether it is busy" if silent
-                             else f"{name} stayed busy for 5 minutes")
+                             else f"{name} stayed busy for {amount}")
 
     async def play_sound(
         self, local: str, path: str, scope: str, actor: str, polite: bool = False, label: str = "",
@@ -1702,17 +1729,20 @@ class Engine:
         if result.lower().startswith("error"):
             raise AmiError(result)
 
-    async def _clears(self, busy: Callable[[], Awaitable[bool]]) -> bool:
-        """Fork feature (scheduled verbs): wait for ``busy`` to stay False for POLITE_CLEAR; False when it doesn't within POLITE_WAIT."""
-        deadline = time.monotonic() + POLITE_WAIT
+    async def _clears(self, busy: Callable[[], Awaitable[bool]], wait: float | None = None,
+                      clock: Callable[[], float] = time.monotonic,
+                      sleep: Callable[[float], Awaitable[None]] = asyncio.sleep) -> bool:
+        """Fork feature (scheduled verbs): wait for ``busy`` to stay False for POLITE_CLEAR; False when it doesn't within
+        ``wait`` seconds (POLITE_WAIT)."""
+        deadline = clock() + (POLITE_WAIT if wait is None else wait)
         clear_since = None
-        while time.monotonic() < deadline:
-            await asyncio.sleep(POLITE_POLL)
+        while clock() < deadline:
+            await sleep(POLITE_POLL)
             if await busy():
                 clear_since = None
             elif clear_since is None:
-                clear_since = time.monotonic()
-            elif time.monotonic() - clear_since >= POLITE_CLEAR:
+                clear_since = clock()
+            elif clock() - clear_since >= POLITE_CLEAR:
                 return True
         return False
 
@@ -1748,6 +1778,14 @@ class Engine:
         return done
 
     async def run_command(self, command: str, local: str) -> str:
+        """Fork feature (scheduled links): ``_run_command``, and the runner told of each link someone makes."""
+        reply = await self._run_command(command, local)
+        made = LINKS_TO.fullmatch(" ".join(command.split()))
+        if made and self.link_runner is not None and not reply.startswith("Error: "):
+            self.link_runner.linked_by_hand(*made.groups())
+        return reply
+
+    async def _run_command(self, command: str, local: str) -> str:
         if self.settings.demo:
             # Fork feature (manager verbs): link commands change the demo's links.
             return demo.command_result(command, local, self.demo_links, self.clock())

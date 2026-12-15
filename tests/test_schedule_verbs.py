@@ -1,5 +1,6 @@
 """Scheduled Move and Remove from hub (fork feature): the verbs on the schedule, links read back, plays that wait."""
 
+import asyncio
 import unittest
 from dataclasses import replace
 from datetime import datetime
@@ -124,6 +125,34 @@ class ScheduledMoveTests(ScheduleCase):
         self.assertEqual({entry[-1] for entry in self.entries()}, {"refused"})
 
 
+    async def busy(self, meanwhile):
+        """Run a scheduled Move of Canyon Point while another change to it runs, which does ``meanwhile``."""
+        verbs = self.engine.verbs
+        with verbs.hold({CANYON}):
+            run = asyncio.create_task(self.run_job("move", CANYON, EVENT_1))
+            await asyncio.sleep(0.2)
+            self.assertFalse(run.done())
+            meanwhile()
+        return await run
+
+    def put(self, hub):
+        self.links.links = [link for link in self.links.links if CANYON not in (link.caller, link.callee)] + [Link(hub, CANYON)]
+
+    async def test_it_waits_for_another_change_and_goes_by_the_links_then(self):
+        result = await self.busy(lambda: self.put(EVENT_2))
+        self.assertTrue(result.startswith("Moved Canyon Point to Event 1"), result)
+        self.assertEqual((set(self.linked(CANYON)), self.flags()), ({EVENT_1}, {}))
+
+    async def test_what_another_change_did_already_is_in_place(self):
+        self.assertEqual(await self.busy(lambda: self.put(EVENT_1)), IN_PLACE)
+        self.assertEqual(self.sent, [])
+
+    async def test_run_now_does_not_wait_for_another_change(self):
+        with self.engine.verbs.hold({CANYON}):
+            result = await self.engine.run_now(self.job("move", CANYON, EVENT_1), by="ada", peer="")
+        self.assertEqual(result, "failed: a change to Canyon Point is still running")
+
+
 class ScheduledRemoveTests(ScheduleCase):
     async def test_it_drops_the_node_from_the_hub_whichever_of_the_two_it_is_set_on(self):
         for on, other in ((HUB, CANYON), (CANYON, HUB)):
@@ -144,6 +173,24 @@ class ScheduledRemoveTests(ScheduleCase):
             result = await self.run_job("remove", HUB, CANYON)
         self.assertEqual(result, "failed: Hub isn't answering, so its links can't be read")
         self.assertIn(HUB, self.flags())
+
+
+class RemoveWhileRedialingTests(ScheduleCase):
+    control = "direct"
+
+    async def test_a_link_only_the_repeater_shows_is_dropped(self):
+        poll = self.engine._poll_node
+
+        async def redialing(node):
+            # Canyon Point dialed the hub, and the link is down for a moment.
+            snapshot = await poll(node)
+            conns = [conn for conn in snapshot["conns"] if {node, conn["node"]} != {HUB, CANYON} or conn["direction"] == "OUT"]
+            return {**snapshot, "conns": conns}
+
+        self.engine._poll_node = redialing
+        result = await self.run_job("remove", HUB, CANYON)
+        self.assertTrue(result.startswith("Removed Canyon Point from Hub"), result)
+        self.assertEqual((self.sent, self.linked(CANYON)), ([(CANYON, f"rpt cmd {CANYON} ilink 11 {HUB}")], {}))
 
 
 class ReadBackTests(ScheduleCase):

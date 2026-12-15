@@ -9,12 +9,17 @@ Each one has a name, a node, where to link it, a start and an end, and the days 
 
 ## What happens
 
-- **At the start** the node is moved or linked as [Move and Link to](fork-features.md#manager-verbs-move-add-remove-disconnect-undo) do it. The new link comes up first, then every link the node had dialed out is dropped. Links dialed into it stay. If the new link is refused or doesn't come up, the node stays where it was.
-- **At the end** it [waits for a pause](#the-end-waits-for-a-pause), so it doesn't cut a conversation short. The scheduled link is dropped, and then the old links are made again as they were: transceive or monitor, permanent or not. The node is alone for a moment in between, so it is never in two hubs at once. A node that had no link before has none again.
+- **At the start** the node is moved or linked as [Move and Link to](fork-features.md#manager-verbs-move-add-remove-disconnect-undo) do it. The new link comes up first, then every link the node had dialed out is dropped. Links dialed into it stay. If the new link is refused or doesn't come up, the node stays where it was. An old link that can't be dropped bridges two hubs, so that is tried again every 10 seconds for as long as the node is on its target, and the node gets a **⚠**.
+- **At the end** it [waits for a pause](#the-end-waits-for-a-pause), so it doesn't cut a conversation short. The scheduled link is dropped, and then the old links are made again as they were: transceive or monitor, permanent or not. The node is alone for a moment in between, so it is never in two hubs at once. A node that had no link before has none again. A repeater with `control = direct` dials its old hub itself, also when it was the hub that had dialed it, so a gate in front of that repeater must allow the hub as a link target.
 - **Already there at the start?** Nothing is sent, and the end leaves that link alone. If the node is linked to its target in some other way (as a monitor, or while it is in another hub too), nothing is sent either, and after 2 minutes the start is skipped with a message that says how.
-- **Moved by hand during the window?** It stays where it was put.
+- **Moved by hand during the window?** It stays where it was put. That also goes for a move made while the dashboard was stopped, and for one made while the end is being tried again, even back onto the target. An old link that someone links again during the window stays too.
+- **A link that drops for a moment** is still there. A node has left its target only when its link has been missing for a few seconds, at both ends where both are yours, and isn't being redialed.
 - **An old link that doesn't come up** doesn't keep the node on the target. It is made anyway, and a permanent one keeps trying.
-- An end that is refused, or whose node isn't answering, is tried again every 10 seconds for up to 12 hours.
+- **A node that can't be read for a moment** costs no start: as long as nothing came of it, a start is tried again every 10 seconds for 2 minutes. After that it is skipped with a **⚠**. A start that is refused isn't tried again.
+- An end that is refused, or whose node isn't answering, is tried again every 10 seconds for up to 12 hours. An old link that a node takes but doesn't even keep dialing is made again for about 5 minutes. Then the node gets a **⚠**, and someone has to link it by hand.
+- **The next scheduled link on the node** doesn't wait for such an end. Once the node has left the earlier target, the next one starts on time, and the links that were still to be made come back at its end, unless someone has moved the node since: then it goes back to where they put it. If the earlier target is a hub that isn't answering, it may still have the node. Its link is dropped as soon as it answers, also when the later ones are over by then, for up to 12 hours. After that the node gets a **⚠**. A link to it that somebody makes on the dashboard meanwhile stays. While the node can't be taken off the earlier target, the next one waits, and is skipped after 2 minutes.
+- **A hub that isn't answering** costs no start. A repeater or partner hub that shows no hub it is in may be in that one, so a start waits for it, for 90 seconds at most, and not at all if it was read in the last 10 minutes and didn't have the node. Then the node is linked, and the [action log](action-log.md) says what couldn't be told. If the node turns out to be in that hub when it answers, that link is dropped like any other old one, and comes back at the end. One that somebody made on the dashboard meanwhile stays. If the scheduled link's owner may not control that hub, the node goes back there at once instead, with a **⚠**. At the end only the target and the old hub have to answer, and a hub that had the node when it was last read, not more than 10 minutes ago: someone may have put it there. A hub that was silent all along and then turns out to have the node as well, once that is back in another hub, has its link dropped.
+- **One that can't be read**, after a damaged restore for example, is paused with a **⚠**, and the others go on. Edit it or remove it.
 - An old link is not made again if it would now close a loop between your hubs, if its partner hub has joined another hub since, or if someone has linked the node elsewhere as well.
 
 While a hub or repeater is out on a scheduled link to an outside node, people who are logged in see its name in place of **Linked** on the hub's row, and on the repeater's tile. Anyone else sees **Linked**.
@@ -61,6 +66,63 @@ end_limit_minutes = 60
 
 They can be fractions, such as `1.5`. A value that isn't a number above 0 is ignored with a warning in the log.
 
+## What it says on the air
+
+A scheduled link tells the people on its node what is about to happen. Nothing has to be set up: each alert has a standard message made from the scheduled link's name, its two nodes and its start.
+
+| Linked | Before the start | At the end, once the pause has come | After it has left |
+| --- | --- | --- | --- |
+| A repeater to one of your hubs | on the repeater's own RF | on the repeater's own RF | on the repeater's own RF, once its old links are made again |
+| A repeater to an outside node | the same | the same | the same |
+| One of your hubs to an outside node | on the hub, to its links | nothing: the outside node would hear it | on the hub, to its links, before its old links are made again |
+| One of your hubs to another, or to a partner hub | on the hub that is linked, to its links | nothing | the same |
+| A partner hub to one of your hubs, or to an outside node | on the partner hub, to its links | nothing | the same |
+
+They always play on the node that is linked, the one picked under **Node**, never on its target. With labels Canyon Point and Event 1, they say:
+
+- "Sunday Evening Net starts at 7:45 PM. Canyon Point will be linked to Event 1."
+- "Sunday Evening Net is ending here. Canyon Point is leaving Event 1 now."
+- "Sunday Evening Net has ended here. Canyon Point is no longer linked to Event 1."
+
+A node with no label is read digit by digit.
+
+**On the air** in the dialog shows the words. For each alert you can keep the standard message, write your own words (up to the same length as typed speech in [Announce](announce.md)), pick a saved sound of up to 60 seconds, or turn it off. The standard message follows later changes to the name, time or labels; your own words don't. The warning before the start can play at any time from 2 minutes before it, so your own words should name the time rather than say "in 2 minutes". Typed speech uses the first installed voice.
+
+### Outside nodes never hear them
+
+What a hub plays goes to everything linked to it, through your other hubs too. So right before each one the dashboard reads the links again, from the hub on through every one of your nodes they lead to. The alert is skipped when:
+
+- the hub, or any of those nodes, has dialed an outside node, also if that link is still connecting, or the start is about to drop it;
+- it can't tell who dialed a link to an outside node;
+- one of those nodes isn't answering, so its links aren't known.
+
+People who dialed in to your hubs are your own users, and do hear it. While an alert plays, which takes a few seconds, Move and Link to on the nodes that hear it are refused with "a change to … is still running". An outside node linked at that moment with Advanced controls or by a command can still hear the rest of it.
+
+### On time, or not at all
+
+- The warning before the start waits until nobody is talking on the node. If it can't be over before the start, it isn't played. The start never waits for it.
+- At the end, the drop waits for a repeater's warning: at most 30 seconds until it is ready and nobody is talking, and then its length. On a hub, the old links wait in the same way for the confirmation, since they may lead to an outside node again. A repeater's confirmation waits for up to a minute, and holds up nothing.
+- When something else starts on the same hub or node, the alerts at the end are over half a minute before that, or aren't played. None is played when the end comes at the 60-minute limit, except the confirmation.
+- Right before it plays, it is checked again that the scheduled link is still on and unchanged, that its owner may still control the node, and that the node is still where the alert says.
+- None is played twice, also not after a restart.
+
+The lead time is a setting, in minutes:
+
+```ini
+[scheduled_links]
+; How long before a start its warning plays.
+alert_lead_minutes = 2
+```
+
+### When one isn't played
+
+The link is made or dropped all the same, and the [action log](action-log.md) has a `scheduled link alert` with the reason. Each one that did play is there too, with its words.
+
+- **Skipped:** nothing has to be put right, so there is no **⚠**. The node stayed busy, an outside node would have heard it, the owner may no longer control the node, speech isn't installed on the dashboard's machine (see [Announce](announce.md)), or the node can't play anything.
+- **Failed:** someone has to put something right, so the node gets a [**⚠**](fork-features.md#failure-flag-for-scheduled-actions). The saved sound is gone or has become too long, making the speech failed, or Asterisk refused to play it.
+
+**Which nodes can play:** those of the Asterisk on the dashboard's own machine, since it plays files from there: the node's `host` in `nodes.ini` has to be `127.0.0.1` or another address or name of that machine. A repeater with its own Asterisk elsewhere can't, so its alerts are skipped. The dialog says so when you pick it.
+
 ## What is next, on the hub card
 
 Each hub card shows the next scheduled link on that hub: "Next: Sunday Evening Net, Sun Dec 20, 19:45 MST". It counts the ones where the hub dials out and the ones that bring a node into it, so a link between two of your hubs is on both cards. A repeater's link to an outside node is on no hub's card. Paused ones don't count. If two start at the same time, the first by name shows.
@@ -93,7 +155,7 @@ Paused ones don't count until they are resumed.
 These never touch a run in progress. It ends as it would have, by the end time it started with, and the node is put back. To end it sooner, move the node by hand.
 
 - **Pause** keeps it without running it. Windows that pass while it is paused are not reported as missed.
-- **Edit** changes it from the next start, and turns it on again.
+- **Edit** changes it from the next start, and turns it on again. A run in progress keeps the alerts it started with.
 - **Remove** asks first.
 
 ## What was heard during each run
@@ -135,7 +197,7 @@ The figures come from [Last heard](last-heard.md), so they need it on. They incl
 
 - Operators and admins, for what they could do themselves with Move and Link to: the account must be allowed on the node, and on the target if it is one of yours. Saving, editing and resuming all check this.
 - It runs with the permissions its owner has when it starts. The owner is whoever added or last edited it. If they have lost access, or may not control a hub the node would leave, the start is skipped. Resuming checks the owner too, and doesn't change who it is.
-- The end always runs, so a node isn't stranded when its owner loses access during the window.
+- The end always runs, so a node isn't stranded when its owner loses access during the window. It is not announced then: an alert is a play, and takes its owner's right to play on the node.
 - Operators see the scheduled links of the nodes they may control, at either end. Admins see all of them.
 
 ## When something goes wrong

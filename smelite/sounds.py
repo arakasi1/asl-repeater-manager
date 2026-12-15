@@ -44,6 +44,10 @@ class SoundError(ValueError):
     """A sound request was refused."""
 
 
+class SoundBusy(SoundError):
+    """Fork feature (scheduled link alerts): another sound is being prepared; trying again later works."""
+
+
 def clean_text(text: str, limit: int) -> str:
     text = "".join(ch if unicodedata.category(ch)[0] != "C" else " " for ch in text)
     text = " ".join(text.split())
@@ -195,7 +199,7 @@ class Sounds:
         if self.demo:
             return str(tts_dir() / "demo"), round(len(text) / 14, 1)
         if self._lock.locked():
-            raise SoundError("another announcement is being prepared; try again in a moment")
+            raise SoundBusy("another announcement is being prepared; try again in a moment")
         async with self._lock:
             folder = ensure_tts_dir(tts_dir())
             fd, base = tempfile.mkstemp(prefix="tts-", dir=folder)

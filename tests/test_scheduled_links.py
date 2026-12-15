@@ -19,6 +19,7 @@ from smelite.astdb import NodeDirectory
 from smelite.auth import AuthStore
 from smelite.config import NodeConfig, NodeInfo, Settings
 from smelite.demo_network import Link as DemoLink, LiveLinks
+from smelite.link_alerts import ALERTS, OFF, Say
 from smelite.monitor import Engine
 from smelite.schedule import ScheduleStore
 from smelite.scheduled_links import ScheduledLink, ScheduledLinkStore
@@ -28,6 +29,7 @@ RIDGE, MESA, CANYON, PARTNER = "1990", "1991", "1992", "1996"
 PARTNER_HUB = "1997"
 OUTSIDE, OTHER, EVENT_GUEST, STATEWIDE = "1981", "1982", "1983", "1986"
 SUNDAY = 6
+SILENT = {which: Say(OFF) for which in ALERTS}
 
 
 def at(clock, day=17):
@@ -83,7 +85,7 @@ class RunnerCase(unittest.IsolatedAsyncioTestCase):
         # The network itself doesn't restart with the dashboard.
         self.engine.demo_links = self.links
         self.engine.clock = lambda: self.now
-        self.engine.verbs.confirm_poll = 0.01
+        self.engine.verbs.confirm_poll = self.engine.verbs.left_seconds = 0.01
         self.engine.verbs.confirm_seconds = 0.05
         self.sent = []
         self.on_send = None
@@ -107,6 +109,7 @@ class RunnerCase(unittest.IsolatedAsyncioTestCase):
 
     def schedule(self, node, target, start="19:45", end="21:00", name="Sunday Net", owner="ada", **more):
         more.setdefault("days", [SUNDAY])
+        more.setdefault("alerts", dict(SILENT))  # what they say on the air is test_link_alerts.py's
         return self.store.add(ScheduledLink(name, node, target, start, end, more.pop("days"), owner, **more), self.now)
 
     def hear_silence(self):
@@ -240,6 +243,14 @@ class HubControlTests(RunnerCase):
         self.assertEqual(set(self.linked(EVENT_1)), {OTHER})
         self.assertIn(f"{STATEWIDE} was not linked again: Event 1 has been linked to {OTHER} since",
                       self.flags()[EVENT_1])
+
+    async def test_its_flag_leads_to_the_dialog_of_scheduled_links(self):
+        self.schedule(CANYON, EVENT_1)
+        self.on_send = lambda command, local: "Error: no"
+        await self.tick("19:45")
+        await self.engine.flag_failure(MESA, "an action failed")
+        flags = self.engine.schedule.flags.unseen("ada", self.engine.settings.monitored_ids())
+        self.assertEqual({node: flag["kind"] for node, flag in flags.items()}, {CANYON: "link", MESA: "action"})
 
     async def test_a_refused_start_keeps_the_old_link_and_is_flagged(self):
         link = self.schedule(CANYON, EVENT_1)
@@ -391,7 +402,7 @@ class HubControlTests(RunnerCase):
 
     async def test_the_owners_undo_is_left_alone(self):
         verbs = self.engine.verbs
-        await verbs.carry_out(await verbs.move(MESA, EVENT_2), "ada")
+        await verbs.carry_out(lambda: verbs.move(MESA, EVENT_2), "ada")
         self.schedule(CANYON, EVENT_1)
         await self.tick("19:45")
         self.assertEqual((await verbs.undo("ada")).node, MESA)
@@ -436,8 +447,8 @@ class OwnerTests(RunnerCase):
         verbs._busy.add(CANYON)
         self.now = at("19:45")
         tick = asyncio.create_task(self.engine.link_runner.tick(self.now))
-        while not self.store.runs():
-            await asyncio.sleep(0.001)
+        await asyncio.sleep(0.05)
+        self.assertFalse(tick.done())
         meanwhile()
         verbs._busy.clear()
         await tick
@@ -450,7 +461,7 @@ class OwnerTests(RunnerCase):
         self.schedule(CANYON, EVENT_1, owner="op")
         await self.start_behind(lambda: self.moved_by_hand(EVENT_2))  # op may not control Event 2
         self.assertEqual((self.sent, set(self.linked(CANYON)), self.store.runs()), ([], {EVENT_2}, []))
-        self.assertEqual(self.entries(), [("scheduled link start", CANYON, EVENT_1, "failed")])
+        self.assertEqual(self.entries(), [("scheduled link start", CANYON, EVENT_1, "refused")])
         self.assertIn(f"op may not control {EVENT_2}", self.flags()[CANYON])
 
     async def test_a_start_that_fails_while_waiting_leaves_what_a_person_made(self):
@@ -690,6 +701,7 @@ class DirectControlTests(RunnerCase):
 
 ROUTES = (
     ("GET", "/api/scheduled-links", server.scheduled_links_get),
+    ("GET", "/api/scheduled-links/alerts", server.scheduled_links_alerts),
     ("POST", "/api/scheduled-links", server.scheduled_links_add),
     ("PUT", "/api/scheduled-links/{id}", server.scheduled_links_edit),
     ("POST", "/api/scheduled-links/{id}", server.scheduled_links_pause),
@@ -724,7 +736,8 @@ class SiteCase(RunnerCase):
                                              json=body if method in ("POST", "PUT") else None)
         return response.status, await response.json()
 
-    NET = {"name": "Sunday Net", "node": CANYON, "target": EVENT_1, "start": "19:45", "end": "21:00", "days": [SUNDAY]}
+    NET = {"name": "Sunday Net", "node": CANYON, "target": EVENT_1, "start": "19:45", "end": "21:00", "days": [SUNDAY],
+           "alerts": {which: {"play": OFF} for which in ALERTS}}
 
     async def save(self, user="ada", **changes):
         return await self.call("POST", user=user, **{**self.NET, **changes})

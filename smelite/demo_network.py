@@ -212,6 +212,22 @@ def links_at(now: float, links: LiveLinks | None = None) -> list[Link]:
 
 LINK_COMMAND = re.compile(r"^rpt cmd (\S+) ilink (\d+)(?: (\S+))?$")
 LINK_MODES = {2: "Monitor", 3: "Transceive", 8: "Local Monitor"}
+PLAY_COMMAND = re.compile(r"^rpt (localplay|playback) (\S+) (\S+)$")
+
+
+# Fork feature (scheduled link alerts): what was played, so a test sees who heard it.
+@dataclass(frozen=True)
+class Play:
+    """A sound ``node`` was told to play at ``at``: on itself only, or on its links too.
+
+    ``heard_by`` is every other node it reached over the links up then, outside nodes included.
+    """
+
+    at: float
+    node: str
+    links: bool
+    sound: str
+    heard_by: frozenset[str]
 
 
 class LiveLinks:
@@ -223,17 +239,50 @@ class LiveLinks:
     there is already one in that mode; a disconnect (1 or 11) drops it whichever side
     dialed, and 6 drops all of the node's links. A part-time link that is
     dropped stays dropped. Only commands to the network's nodes change anything.
+
+    ``plays`` are the last sounds played (localplay and playback). A node in
+    ``mute`` can't: it stands for one whose Asterisk is elsewhere, or whose
+    gate refuses to play. A read-only one can't either.
     """
 
     def __init__(self, connect_seconds: float = 1.0, read_only: frozenset[str] = READ_ONLY,
-                 links: tuple[Link, ...] = LINKS):
+                 links: tuple[Link, ...] = LINKS, mute: frozenset[str] = frozenset()):
         self.links = list(links)
         self.connect_seconds = connect_seconds
         self.read_only = read_only
+        self.mute = mute
+        self.plays: deque[Play] = deque(maxlen=200)
 
     def refuses(self, node: str | None) -> bool:
         """Whether ``node``'s simulated AMI login is read-only."""
         return node in self.read_only
+
+    def can_play(self, node: str | None) -> bool:
+        """Whether ``node`` takes playback commands."""
+        return node not in self.read_only | self.mute
+
+    def play(self, command: str, local: str | None, now: float) -> bool:
+        """Note a playback command sent through ``local``'s login; False when the node refuses it."""
+        match = PLAY_COMMAND.match(" ".join(command.split()))
+        if not match:
+            return True
+        if not self.can_play(local):
+            return False
+        how, node, sound = match.groups()
+        if node == local:
+            linked = how == "playback"
+            self.plays.append(Play(now, node, linked, sound, self._hearing(node, now) if linked else frozenset()))
+        return True
+
+    def _hearing(self, node: str, now: float) -> frozenset[str]:
+        """Every node that hears what ``node`` sends to its links; outside nodes are not simulated past one hop."""
+        links = self.at(now)
+        found, ahead = {node}, [node]
+        while ahead:
+            new = set(_neighbors(ahead.pop(), links)) - found
+            found |= new
+            ahead += new & NODES
+        return frozenset(found - {node})
 
     def at(self, now: float) -> list[Link]:
         """The links up at ``now``."""

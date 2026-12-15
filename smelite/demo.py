@@ -170,6 +170,8 @@ def command_result(
         stats = demo_network.lstats(command, local, now, links)
         if stats is not None:
             return stats
+        if not links.play(command, local, now):  # Fork feature (scheduled link alerts)
+            return demo_network.REFUSED
         links.apply(command, local, now)
     elif demo_network.refuses(local):
         return demo_network.REFUSED

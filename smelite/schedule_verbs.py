@@ -24,7 +24,7 @@ from .auth import User
 from .commands import NODE_RE
 from .network import is_established
 from .schedule import VERB_ACTIONS, Job
-from .verbs import VerbError, Verbs
+from .verbs import BUSY_SECONDS, Change, VerbError, Verbs, refused
 
 IN_PLACE = "already in place, nothing sent"
 # The mode a snapshot shows for a link each action makes. app_rpt lists a local monitor link as transceive
@@ -40,23 +40,17 @@ def nodes_for(verbs: Verbs, action: str, nodes: Iterable[str]) -> list[str]:
             or (action == "remove" and node in verbs.hubs)]
 
 
-def check(verbs: Verbs, job: Job) -> None:
-    """Refuse a Move or Remove from hub that could never be made; what is linked now doesn't matter yet."""
-    if job.action == "move":
-        verbs.check_move(job.node, job.target)
-    elif job.action == "remove":
-        verbs.check_remove(*_ends(verbs, job))
+def check(verbs: Verbs, job: Job) -> set[str]:
+    """Our nodes that a Move or Remove from hub acts on, for the permission check when one is scheduled or run.
 
-
-def refused_node(user: User, job: Job, ours: Iterable[str]) -> str:
-    """The node that keeps ``user`` from a scheduled Move or Remove, as from the buttons; "" when they may.
-
-    Both ends count when both are ``ours``. The hubs a Move takes the node out of
-    are known only when it runs, and checked then.
+    Refuses one that could never be made; what is linked now doesn't matter
+    yet. The hubs a Move takes the node out of are known only when it runs, and
+    checked then. None for any other action.
     """
     if job.action not in VERB_ACTIONS:
-        return ""
-    return next((node for node in (job.node, job.target) if node in ours and not user.can_command(node)), "")
+        return set()
+    ends = verbs.check_move(job.node, job.target) if job.action == "move" else verbs.check_remove(*_ends(verbs, job))
+    return set(ends) & set(verbs.roles)
 
 
 def _ends(verbs: Verbs, job: Job) -> tuple[str, str]:
@@ -66,8 +60,16 @@ def _ends(verbs: Verbs, job: Job) -> tuple[str, str]:
 
 # ---- running one ----
 
-async def run_verb(verbs: Verbs, job: Job, users: Iterable[User]) -> str:
-    """Carry out a scheduled Move or Remove from hub, when ``users`` may act on every node it touches; the result."""
+class _Settled(Exception):
+    """Nothing is to be sent, with the result that says why."""
+
+
+async def run_verb(verbs: Verbs, job: Job, users: Iterable[User], wait: float = BUSY_SECONDS) -> str:
+    """Carry out a scheduled Move or Remove from hub, when ``users`` may act on every node it touches; the result.
+
+    While another change to one of those nodes runs, it waits its turn for up to
+    ``wait`` seconds, and then goes by the links there are.
+    """
     if job.action == "move":
         async def done() -> bool:
             return await verbs.already_moved(job.node, job.target)
@@ -78,19 +80,28 @@ async def run_verb(verbs: Verbs, job: Job, users: Iterable[User]) -> str:
         hub, node = _ends(verbs, job)
 
         async def done() -> bool:
-            return node not in await verbs.answering(hub)
+            return await verbs.are_apart(hub, node)
 
         plan = verbs.remove
         ends = (hub, node)
-    try:
-        if await done():
-            return IN_PLACE
-        change = await plan(*ends)
+
+    def check_users(nodes: Iterable[str]) -> None:
         for user in users:
-            barred = sorted(node for node in change.touches if not user.can_command(node))
-            if barred:
-                return f"skipped: {user.name} may not control {barred[0]}"
-        outcome = await verbs.carry_out(change, job.owner, undo=False)
+            if barred := refused(user, nodes):
+                raise _Settled(f"skipped: {user.name} may not control {barred}")
+
+    async def agreed() -> Change:
+        check_users(check(verbs, job))
+        if await done():
+            raise _Settled(IN_PLACE)
+        change = await plan(*ends)
+        check_users(change.touches)
+        return change
+
+    try:
+        outcome = await verbs.carry_out(agreed, job.owner, undo=False, wait=wait)
+    except _Settled as settled:
+        return str(settled)
     except (VerbError, AmiError) as exc:
         return f"failed: {exc}"
     sent = " · ".join(outcome.commands)

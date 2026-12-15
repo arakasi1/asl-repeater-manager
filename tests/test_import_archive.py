@@ -549,7 +549,7 @@ class RenameTests(RenameCase):
         self.assertIn(f"Schedule: 1 failure flag on {MESA}", output)
         store = ScheduleStore(self.data / "schedule.db")
         self.addCleanup(store.close)
-        self.assertEqual(store.flags.unseen("op", [MESA, RENUMBERED]), {RENUMBERED: {"at": AT, "reason": "newer"}})
+        self.assertEqual(store.flags.unseen("op", [MESA, RENUMBERED]), {RENUMBERED: {"at": AT, "reason": "newer", "kind": "action"}})
 
     async def test_scheduled_actions_on_and_to_the_node_follow_it_to_the_new_number(self):
         # Fork feature (scheduled verbs).

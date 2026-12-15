@@ -14,7 +14,8 @@
 //
 // Loaded before app.js; uses app.js globals (state, api, canCommand, nodeLabel,
 // nodeName, networkNode, smallButton, whenLabel, ...), verbs.js's actionsMenu,
-// menuItem and askInline, and schedule-flags.js's scheduleSeen only when called.
+// menuItem and askInline, schedule-flags.js's scheduleSeen and link-alerts.js
+// only when called.
 
 const linksDialog = { info: null, editing: null, node: "" };
 
@@ -121,6 +122,7 @@ function scheduledLinksDialog() {
     : "Visitors see the name and start time on the hub's card without logging in.";
   const form = dialog.querySelector("form");
   form.addEventListener("change", updateLinksForm);
+  linkAlertsField(form); // js/link-alerts.js
   form.addEventListener("submit", saveScheduledLink);
   dialog.querySelector(".links-cancel").addEventListener("click", () => editScheduledLink(null));
   document.body.append(dialog);
@@ -277,6 +279,10 @@ async function removeScheduledLink(link, ask) {
 
 const OTHER_NODE = "other";
 
+function linksTarget(form) {
+  return form.hub.value === OTHER_NODE ? form.number.value.trim() : form.hub.value;
+}
+
 function updateLinksForm() {
   const form = scheduledLinksDialog().querySelector("form");
   const node = form.node.value;
@@ -327,6 +333,7 @@ function editScheduledLink(link) {
   dialog.querySelector(".links-cancel").hidden = !link;
   dialog.querySelector(".links-error").textContent = "";
   updateLinksForm();
+  setLinkAlerts(form, link);
   if (link) form.scrollIntoView({ block: "nearest" });
 }
 
@@ -344,11 +351,12 @@ async function saveScheduledLink(event) {
       body: {
         name: form.name.value,
         node: form.node.value,
-        target: form.hub.value === OTHER_NODE ? form.number.value.trim() : form.hub.value,
+        target: linksTarget(form),
         start: form.start.value,
         end: form.end.value,
         days: once ? [] : [...form.querySelectorAll("input[name=day]:checked")].map((box) => Number(box.value)),
         date: once ? form.date.value : "",
+        alerts: linkAlertsBody(),
       },
     });
     const running = editing ? stillRunning(link) : "";

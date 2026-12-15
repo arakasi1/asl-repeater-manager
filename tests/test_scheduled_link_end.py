@@ -407,11 +407,11 @@ class PollingTests(EndCase):
         await self.until("20:59:50")
         read = self.engine.verbs.links_now
 
-        async def slow(node):
+        async def slow(node, *sure_of):
             # Reading the links of a real node takes a moment, and its polls go on meanwhile.
             for polled in self.engine.network.nodes():
                 self.engine.ear.polled({"node": polled, "online": True}, at("21:00") + 0.2)
-            return await read(node)
+            return await read(node, *sure_of)
 
         self.engine.verbs.links_now = slow
         await self.until("21:00")

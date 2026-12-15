@@ -59,7 +59,7 @@ _Avoid_: long QSO (a long one is just a QSO; a planned one is a Net)
 : A key-up with no other key-up on the same hub within `qso_quiet_seconds` before or after it; kerchunks don't answer it. Judged across the whole hub, so a reply on another repeater in that hub answers it; a repeater in no hub is judged on its own. Whatever its length. The page says "unanswered".
 
 **Scheduled link**
-: A named window (days, a start and an end) during which one node is linked somewhere and then put back: one of our hubs to an outside node or to another of our hubs, or a repeater or partner hub into one of our hubs (or to an outside node). At the start it drops every link the node dialed out; at the end, after a pause in traffic, it drops the scheduled link and restores what it dropped. Its figures are what was heard in its window.
+: A named window (days, a start and an end) during which one node is linked somewhere and then put back: one of our hubs to an outside node or to another of our hubs, or a repeater or partner hub into one of our hubs (or to an outside node). At the start it drops every link the node dialed out; at the end, after a pause in traffic, it drops the scheduled link and restores what it dropped. It says so on the air with **alerts**: warnings and a confirmation, on a repeater's own RF or to a hub's links, which an outside node a hub dialed never hears. Its figures are what was heard in its window.
 _Avoid_: net, event (a Net is what people use scheduled links for; Event 1 and 2 are hubs)
 
 **Net**

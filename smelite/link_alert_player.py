@@ -1,0 +1,356 @@
+"""Plays scheduled links' alerts (fork feature, arakasi1/sm-elite#151), on time or not at all.
+
+An alert is got ready first, which can be slow, and played once the node has
+been unkeyed for a moment, which is quick. How a node plays is a ``Speaker``:
+``OwnAsterisk`` for the nodes of the Asterisk the dashboard runs beside, with
+its own speech and sounds. The first speaker that can play on a node does.
+
+An alert is never late. It has to be over ``by`` a given time, and it waits for
+the node no longer than it is told to; after that it isn't played at all. Right
+before it plays, ``still`` says whether it still applies.
+
+**Outside nodes never hear one.** What a hub plays goes to everything linked to
+it, through our other hubs too. So before each play the links are read afresh,
+from the hub on through every node of ours they lead to (``_reach``). One
+outside node that the hub or any of those dialed, or may have dialed, and it
+isn't played; the same when one of our nodes can't be read. Whoever dialed in is
+that hub's own user and does hear it. While it plays, all those nodes are kept
+from being linked elsewhere (``Verbs.hold``), and it doesn't begin when a
+scheduled start on one of them would come before it is over.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import socket
+import time
+import wave
+from collections.abc import Awaitable, Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+from typing import Protocol
+
+from .ami import AmiError
+from .link_alerts import MAX_SECONDS, OFF, SOUND, Say
+from .network import is_established
+from .sounds import SoundBusy, SoundError, Sounds
+from .verbs import VerbBusy, VerbError, Verbs
+
+log = logging.getLogger("smelite")
+
+# How long before it is due an alert is got ready.
+AHEAD = 60.0
+# How old a prepared alert may be when it is asked for: rendered speech is removed after 7 minutes. One that couldn't be
+# prepared isn't tried again for as long.
+FRESH = 240.0
+# app_rpt starts a sound a moment after it is told to, so it isn't over until this long after its own length.
+TAIL = 5.0
+# How long after something is in the way it is looked at again.
+RETRY = 1.0
+
+LOCAL, LINKS = "local", "links"
+
+
+class Skip(Exception):
+    """The alert isn't played, and nothing is wrong that someone has to put right."""
+
+
+class Broken(Exception):
+    """The alert can't be played until someone puts something right."""
+
+
+@dataclass(frozen=True)
+class Alert:
+    """One alert of a scheduled link (``of`` tells them apart), in full: ``say`` is never off, and ``text`` is what to speak."""
+
+    of: tuple[str, int, str]
+    node: str
+    scope: str
+    owner: str
+    say: Say
+    text: str
+
+    @property
+    def what(self) -> str:
+        return f"the sound {self.say.sound}" if self.say.play == SOUND else f'"{self.text}"'
+
+
+@dataclass(frozen=True)
+class Clip:
+    """An alert that is ready: how long it takes, what plays it at once, and for how many seconds it stays good.
+
+    After it is asked for it can still be minutes before it plays, so ``keeps`` leaves room for that.
+    """
+
+    seconds: float
+    play: Callable[[], Awaitable[None]]
+    keeps: float = FRESH
+
+
+@dataclass(frozen=True)
+class Offer:
+    """What a node can play: ``why`` it can't play anything, ``no_speech`` why it can't speak, and its saved sounds
+    with their lengths in seconds (None when that can't be read)."""
+
+    why: str = ""
+    no_speech: str = ""
+    sounds: Mapping[str, float | None] = field(default_factory=dict)
+
+
+class Speaker(Protocol):
+    """One way to play on a node."""
+
+    async def offer(self, node: str) -> Offer:
+        """What ``node`` can play this way."""
+
+    async def prepare(self, alert: Alert) -> Clip:
+        """Get an alert ready for a node that can play it; may take a minute. Raises Skip, Broken or ValueError."""
+
+
+# ---- the dashboard's own Asterisk ----
+
+class OwnAsterisk:
+    """The dashboard's speech and sounds library, for the nodes of the Asterisk on the same machine: it plays files there.
+
+    ``here(node)`` tells which those are, and ``play(node, path, scope, actor)`` has Asterisk play a file.
+    """
+
+    def __init__(self, sounds: Sounds, *, here: Callable[[str], Awaitable[bool]],
+                 play: Callable[[str, str, str, str], Awaitable[object]], name: Callable[[str], str]):
+        self.sounds = sounds
+        self.here = here
+        self.play = play
+        self.name = name
+        self._turn = asyncio.Lock()
+
+    async def offer(self, node: str) -> Offer:
+        if not await self.here(node):
+            return Offer(f"{self.name(node)} isn't on the dashboard's own Asterisk, so nothing can be played there")
+        return Offer("", "" if self.sounds.tts_ready() else "speech isn't installed on the dashboard's machine",
+                     {entry["name"]: self._seconds(entry) for entry in self.sounds.library()})
+
+    def _seconds(self, entry: Mapping) -> float | None:
+        """A sound's length; the library doesn't know a .wav file's."""
+        if entry["seconds"] is not None:
+            return entry["seconds"]
+        try:
+            with wave.open(f"{self.sounds.resolve(entry['name'])}.wav", "rb") as sound:
+                return round(sound.getnframes() / sound.getframerate(), 1)
+        except (OSError, EOFError, ValueError, ZeroDivisionError, wave.Error):
+            return None
+
+    async def prepare(self, alert: Alert) -> Clip:
+        if alert.say.play == SOUND:
+            path = self.sounds.resolve(alert.say.sound)
+            seconds = (await self.offer(alert.node)).sounds.get(alert.say.sound)
+            if seconds is None:
+                raise Broken(f"the length of the sound {alert.say.sound} can't be read")
+        else:
+            path, seconds = await self._speak(alert.text)
+
+        async def play() -> None:
+            await self.play(alert.node, path, alert.scope, alert.owner)
+
+        return Clip(seconds, play)
+
+    async def _speak(self, text: str) -> tuple[str, float]:
+        # One at a time: several repeaters can join a net in the same minute, and someone may be using Announce.
+        async with self._turn:
+            while True:
+                try:
+                    return await self.sounds.speak(text, next(iter(self.sounds.voices()), ""))
+                except SoundBusy:
+                    await asyncio.sleep(RETRY)
+
+
+async def on_this_machine(host: str) -> bool:
+    """Whether ``host``, a name or an address, is this machine: one of its addresses can be bound here."""
+    try:
+        found = await asyncio.get_running_loop().getaddrinfo(host, 0, type=socket.SOCK_DGRAM)
+    except (OSError, UnicodeError):
+        return False
+    for family, kind, protocol, _name, address in found:
+        try:
+            with socket.socket(family, kind, protocol) as probe:
+                probe.bind(address)
+            return True
+        except OSError:
+            continue
+    return False
+
+
+# ---- playing one ----
+
+class AlertPlayer:
+    """Plays alerts through the first of ``speakers`` that can.
+
+    ``clear(node, seconds, clock, sleep)`` waits until a node is unkeyed
+    (``Engine.wait_until_clear``). ``clock`` is the time scheduled links go by.
+    """
+
+    def __init__(self, speakers: Sequence[Speaker], verbs: Verbs, *, clock: Callable[[], float],
+                 clear: Callable[..., Awaitable[None]]):
+        self.speakers = speakers
+        self.verbs = verbs
+        self.clock = clock
+        self.clear = clear
+        # How waits are measured; a test has both go by its own clock.
+        self.monotonic: Callable[[], float] = time.monotonic
+        self.sleep: Callable[[float], Awaitable[None]] = asyncio.sleep
+        self._ready: dict[Alert, tuple[float, asyncio.Task[Clip]]] = {}
+
+    async def offer(self, node: str) -> Offer:
+        """What ``node`` can play, by the first speaker that can play there at all."""
+        return (await self._speaker(node))[1]
+
+    async def _speaker(self, node: str) -> tuple[Speaker | None, Offer]:
+        nowhere = Offer("nothing here can play on it")
+        for speaker in self.speakers:
+            offer = await speaker.offer(node)
+            if not offer.why:
+                return speaker, offer
+            nowhere = offer
+        return None, nowhere
+
+    # ---- ahead of time ----
+
+    def prepare(self, alert: Alert) -> asyncio.Task[Clip]:
+        """Get the alert ready in the background, unless it is or was a moment ago."""
+        now = self.monotonic()
+        self._ready = {kept: (since, task) for kept, (since, task) in self._ready.items()
+                       if not task.done() or now - since <= self._keeps(task)}
+        if alert not in self._ready:
+            task = asyncio.create_task(self._prepare(alert), name="scheduled link alert")
+            # Why it failed is told when it is to play, if it still is by then.
+            task.add_done_callback(lambda done: done.cancelled() or done.exception())
+            self._ready[alert] = now, task
+        return self._ready[alert][1]
+
+    @staticmethod
+    def _keeps(done: asyncio.Task[Clip]) -> float:
+        return FRESH if done.cancelled() or done.exception() else done.result().keeps
+
+    async def _prepare(self, alert: Alert) -> Clip:
+        speaker, offer = await self._speaker(alert.node)
+        if speaker is None:
+            raise Skip(offer.why)
+        if alert.say.play == SOUND and alert.say.sound not in offer.sounds:
+            raise Broken(f"the sound {alert.say.sound} is no longer there")
+        if alert.say.play != SOUND and offer.no_speech:
+            raise Skip(offer.no_speech)
+        try:
+            clip = await speaker.prepare(alert)
+        except (SoundError, AmiError, OSError) as exc:
+            raise Broken(str(exc)) from exc
+        if clip.seconds > MAX_SECONDS:
+            raise Broken(f"it takes {clip.seconds:g} seconds, and {MAX_SECONDS:g} is the most")
+        return clip
+
+    async def close(self) -> None:
+        """Stop what is still being prepared."""
+        tasks = [task for _since, task in self._ready.values()]
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+    # ---- on the air ----
+
+    async def play(self, alert: Alert, *, by: float, before: str, wait: float, still: Callable[[], Awaitable[str]],
+                   starts: Callable[[set[str], float], str], sending: Callable[[], None], played: Callable[[], None]) -> None:
+        """Play the alert when its node is clear, and return once it is over. Raises Skip or Broken when it isn't played.
+
+        It is over ``by`` then, which is when ``before`` (in words) happens, and
+        begins within ``wait`` seconds. ``still`` says why it no longer applies,
+        "" when it does, and ``starts(nodes, until)`` what is scheduled to start
+        on any of these nodes before then, "" for nothing. ``sending`` is called
+        just before it is sent and ``played`` as soon as it has been.
+        """
+        latest = self.monotonic() + min(wait, by - self.clock())
+        clip = await self._clip(alert, latest)
+        lasts = clip.seconds + TAIL
+        latest = min(latest, self.monotonic() + by - self.clock() - lasts)
+        why = f"there was no time for it before {before}"
+        while (room := latest - self.monotonic()) > 0:
+            await self._unkeyed(alert.node, room)
+            if gone := await still():
+                raise Skip(gone)
+            if self.monotonic() > latest:
+                break
+            if alert.scope == LOCAL:
+                await self._send(alert, clip, sending, played)
+                await self.sleep(lasts)
+                return
+            reached = await self._reach(alert.node)
+            if why := starts(reached, self.clock() + lasts):
+                await self.sleep(RETRY)
+                continue
+            try:
+                with self.verbs.hold(reached):
+                    # Read again now that nothing can change them: a link made during the first look doesn't slip by.
+                    if await self._reach(alert.node) <= reached and self.monotonic() <= latest:
+                        try:
+                            await self._send(alert, clip, sending, played)
+                        except Broken:
+                            await self.sleep(lasts)  # an error doesn't prove that Asterisk isn't playing it
+                            raise
+                        await self.sleep(lasts)
+                        return
+                    why = "the links kept changing"
+            except VerbBusy as exc:
+                why = str(exc)
+            await self.sleep(RETRY)
+        raise Skip(why)
+
+    async def _clip(self, alert: Alert, latest: float) -> Clip:
+        task = self.prepare(alert)
+        await asyncio.sleep(0)
+        while not task.done():
+            if self.monotonic() >= latest:
+                raise Skip("it wasn't ready in time")
+            await self.sleep(0.5)
+        return task.result()
+
+    async def _unkeyed(self, node: str, room: float) -> None:
+        try:
+            await self.clear(node, room, self.monotonic, self.sleep)
+        except ValueError as exc:  # StayedBusy
+            raise Skip(str(exc)) from exc
+
+    async def _send(self, alert: Alert, clip: Clip, sending: Callable[[], None], played: Callable[[], None]) -> None:
+        sending()
+        try:
+            await clip.play()
+        except (AmiError, ValueError, OSError) as exc:
+            raise Broken(str(exc).removeprefix("Error: ") or "Asterisk did not answer") from exc
+        played()
+
+    async def _reach(self, hub: str) -> set[str]:
+        """Our nodes that hear what ``hub`` plays to its links; raises Skip when an outside node one of them dialed would too."""
+        reached = {hub: True}  # and whether a link that is up leads there
+        unread: dict[str, str] = {}
+        ahead = [hub]
+        while ahead:
+            node = ahead.pop()
+            try:
+                links = await self.verbs.answering(node)
+            except (VerbError, AmiError) as exc:
+                unread[node] = str(exc)
+                continue
+            for other, conn in links.items():
+                if other in self.verbs.roles:
+                    if other not in reached:
+                        ahead.append(other)
+                    reached[other] = reached.get(other, False) or is_established(conn)
+                elif (dialed := str(conn.get("direction") or "").upper()) != "IN":
+                    raise Skip(f"{other} would hear it: {self.verbs.name(node)} " + (
+                        "is linked to it" if dialed == "OUT" else "has a link to it, and who dialed isn't known"))
+        for node, why in unread.items():
+            # A link still trying to reach a node that is down carries nothing.
+            if reached[node]:
+                raise Skip(f"who would hear it isn't known: {why}")
+        return set(reached)
+
+
+def wanted(say: Say) -> bool:
+    """Whether the alert is on."""
+    return say.play != OFF

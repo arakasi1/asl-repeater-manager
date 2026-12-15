@@ -15,6 +15,15 @@
 .links-item .verb-slot { flex-basis: 100%; }
 .links-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 0 0.6rem; }
 .links-fields label[hidden] { display: none; }
+/* What it says on the air (js/link-alerts.js). */
+.links-alerts { margin: 0.8rem 0 0; min-width: 0; padding: 0.4rem 0.7rem 0.6rem; border: 1px solid var(--line); border-radius: 8px; }
+.links-alerts .hint { margin: 0.2rem 0 0.4rem; }
+.links-alert + .links-alert { margin-top: 0.7rem; padding-top: 0.5rem; border-top: 1px solid var(--line); }
+.links-alert select, .links-alert textarea { width: 100%; }
+.links-alert textarea { font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 0.45rem 0.6rem; margin-top: 0.4rem; resize: vertical; }
+.links-alert-sound { margin-top: 0.4rem; }
+.links-alert-standard { margin: 0.3rem 0 0; font-size: 0.9rem; overflow-wrap: anywhere; }
+.links-alert [hidden] { display: none; }
 /* A scheduled link's name can be long; the class tags it stands in for are one word. */
 .scheduled-link-tag { display: inline-block; max-width: 11rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 @media (max-width: 640px) {

@@ -1,0 +1,475 @@
+"""Scheduled links through bad luck at random (fork feature, arakasi1/sm-elite#148).
+
+Each round is one scheduled link on the demo network. Links drop for a moment, nodes refuse commands, take them without
+doing anything, lose their reply or fall silent, the dashboard stops anywhere and comes back, and a person moves the
+node. Then all that ends, and the round checks the rule: the link the run made is gone, what it dropped is back, and
+what a person did last stands.
+
+``OutageRound`` has no refusals and nobody meddles, only nodes that can't be read, for a moment, for most of the time
+there is to start, or (a hub that has nothing to do with it) all evening. Then every start has to happen as well, also of
+a second scheduled link right after the first, no two hubs stay bridged, and the node ends up where it began.
+
+The rounds run on a clock of their own that jumps to whatever is next, so the real waits (12 s for a link to come up)
+take no time, and each round is the same every time. To look for more: ``CHANCE_ROUNDS=1000``, from ``CHANCE_FROM=0``.
+"""
+
+import asyncio
+import contextvars
+import logging
+import os
+import random
+import selectors
+import unittest
+from unittest import mock
+
+from test_scheduled_links import CANYON, EVENT_1, EVENT_2, HUB, OTHER, OUTSIDE, PARTNER_HUB, STATEWIDE, RunnerCase, at
+
+from smelite import demo_network
+from smelite.ami import AmiError, AmiNotSent
+from smelite.verbs import CONFIRM_POLL, CONFIRM_SECONDS, LEFT_SECONDS, VerbBusy, VerbError
+
+ROUNDS, FROM = int(os.environ.get("CHANCE_ROUNDS", 30)), int(os.environ.get("CHANCE_FROM", 0))
+BY_HAND = contextvars.ContextVar("by_hand", default=False)
+# Who is linked where, and where a person may put it meanwhile. With control = hub a repeater only goes into hubs.
+ROUTES = {
+    "hub": [(CANYON, EVENT_1, (HUB, EVENT_2)), (EVENT_1, OUTSIDE, (OTHER, STATEWIDE)), (PARTNER_HUB, HUB, (EVENT_2, OTHER))],
+    "direct": [(CANYON, EVENT_1, (HUB, EVENT_2, OTHER)), (CANYON, STATEWIDE, (HUB, EVENT_2, OTHER))],
+}
+
+
+class JumpingLoop(asyncio.SelectorEventLoop):
+    """An event loop whose clock jumps to the next thing to do instead of waiting for it."""
+
+    def __init__(self):
+        super().__init__(selectors.SelectSelector())
+        self.jumped = 0.0
+        select = self._selector.select
+
+        def jump(timeout=None):
+            found = select(0)
+            if not found and timeout:
+                self.jumped += timeout
+            return found
+
+        self._selector.select = jump
+
+    def time(self):
+        return self.jumped
+
+
+class Round(RunnerCase):
+    """One scheduled link, with the luck of ``seed``."""
+
+    def __init__(self, seed, control):
+        super().__init__()
+        self.seed, self.control, self.luck = seed, control, random.Random(f"{control} {seed}")
+        self.down, self.silent = set(), set()  # links being redialed, and nodes that don't answer
+        self.faults = True
+        self.story = []
+        self.hand, self.taken_off = None, False
+        self._began = None
+        self._closes = []
+
+    def addCleanup(self, function, /, *args, **kwargs):
+        self._closes.append((function, args, kwargs))  # unittest doesn't run this one, so ``close`` does it
+
+    def close(self):
+        for function, args, kwargs in reversed(self._closes):
+            function(*args, **kwargs)
+
+    # The time is the loop's.
+    @property
+    def now(self):
+        return self._began + asyncio.get_running_loop().time()
+
+    @now.setter
+    def now(self, when):
+        if self._began is None:
+            self._began = when - asyncio.get_running_loop().time()
+
+    def tell(self, what):
+        self.story.append(f"{self.now - at('19:45'):6.1f} {what}")
+
+    def start_service(self):
+        super().start_service()
+        self.up_since = self.now
+        verbs = self.engine.verbs
+        verbs.clock = asyncio.get_running_loop().time
+        verbs.confirm_poll, verbs.confirm_seconds, verbs.left_seconds = CONFIRM_POLL, CONFIRM_SECONDS, LEFT_SECONDS
+        poll, send = self.engine._poll_node, self.engine.run_command
+
+        async def seen(node):
+            await asyncio.sleep(0.05)
+            if node in self.silent:
+                return {"node": node, "online": False, "conns": []}
+            snapshot = await poll(node)
+            conns = []
+            for conn in snapshot["conns"]:
+                if frozenset({node, conn["node"]}) in self.down:
+                    if conn["direction"] != "OUT":
+                        continue  # only the end that dialed it shows that it is being redialed
+                    conn["state"] = "CONNECTING"
+                conns.append(conn)
+            if self.faults and self.luck.random() < 0.02:
+                conns = []
+                self.tell(f"{node} says it has no links")
+            return {**snapshot, "conns": conns}
+
+        async def sent(command, local):
+            await asyncio.sleep(0.05)
+            if local in self.silent:
+                raise AmiError("Asterisk manager is not answering")
+            if " ilink " not in command:
+                return await send(command, local)
+            far = command.split()[-1]
+            pair = frozenset({local, far})
+            if pair in self.down and " ilink 11 " in command:
+                if self.linked(local).get(far, ("",))[0] != "OUT":
+                    return "OK"  # this end has no such link just now
+                self.down.discard(pair)
+            luck = self.luck.random() if self.faults else 1.0
+            self.tell(f"{command.removeprefix('rpt cmd ')} {'' if luck >= 0.3 else round(luck, 2)}")
+            if luck < 0.06:
+                return "Error: refused"
+            if luck < 0.12:
+                return "OK"  # and does nothing
+            if luck < 0.15:
+                raise AmiError("Asterisk did not answer")
+            if luck < 0.18:
+                self.stop.set()
+                await asyncio.sleep(3600)
+            reply = await send(command, local)
+            if luck < 0.21:
+                raise AmiError("Asterisk did not answer")
+            if luck < 0.24:
+                self.stop.set()
+                await asyncio.sleep(3600)
+            return reply
+
+        self.engine._poll_node, self.engine.run_command = seen, sent
+
+    def dialed(self):
+        """What the node dialed or, as it sits in one hub, is in."""
+        return {far for far, (direction, *_) in self.linked(self.node).items() if far not in self.engine.verbs.repeaters
+                and (direction == "OUT" or (self.node != EVENT_1 and far in self.engine.verbs.hubs))}
+
+    def put(self, place):
+        """Link the node to ``place`` only, or to nothing, as a person would."""
+        for far in self.dialed():
+            self.drop(self.node, far)
+            self.down.discard(frozenset({self.node, far}))
+        if place:
+            from_hub = self.node == CANYON and self.control == "hub"
+            self.dial(*((place, self.node) if from_hub else (self.node, place)))
+        self.hand = place
+        self.taken_off = self.taken_off or not place
+        self.tell(f"by hand: {place or 'off every link'}")
+
+    async def by_hand(self, places):
+        """A person moves the node, when no other change to it is going on."""
+        place = self.luck.choice(places)
+        while True:
+            try:
+                with self.engine.verbs.hold({self.node, *({place} & set(self.engine.verbs.roles))}):
+                    self.put(place)
+                    return
+            except VerbBusy:
+                await asyncio.sleep(2)
+
+    async def play(self):
+        """Run the round, and return what is wrong at the end, "" for nothing."""
+        self.node, self.target, places = self.luck.choice(ROUTES[self.control])
+        self.links.connect_seconds = 1.0
+        for link in list(self.links.links):
+            if link.window is None and link.caller == CANYON and self.control == "hub":
+                self.drop(CANYON, HUB)
+                self.dial(HUB, CANYON)
+        before, self.stop = self.dialed(), asyncio.Event()
+        others = set(self.linked(self.node)) - before
+        self.schedule(self.node, self.target, "19:45", "19:48")
+        await asyncio.sleep(at("19:44:55") - self.now)
+        touched = linked = False
+        hands, ticks = set(), set()
+        quiet_from = at("19:48") + self.luck.choice([-60, 10, 60, 240])
+        meddles = self.luck.random() < 0.5
+        while self.now < quiet_from + 180:
+            self.faults = self.now < quiet_from
+            if not self.faults:
+                self.down.clear()
+                self.silent.clear()
+            elif self.luck.random() < 0.15 and self.linked(self.node):
+                self.down ^= {frozenset({self.node, self.luck.choice(sorted(self.linked(self.node)))})}
+            elif self.luck.random() < 0.1:
+                self.silent ^= {self.luck.choice([self.node, self.target, HUB])} & set(self.engine.verbs.roles)
+            if self.faults and meddles and self.luck.random() < 0.08:
+                touched = True
+                hands.add(asyncio.create_task(self.by_hand([*places, self.target, ""])))
+            self.hear_silence()
+            ticks.add(asyncio.create_task(self.engine.link_runner.tick(self.now)))
+            linked = linked or self.target in self.linked(self.node)
+            if not touched and max(quiet_from, self.up_since) + 40 < self.now < at("19:48") and self.target in (on := self.dialed()) and len(on) > 1:
+                return f"it is on the target and still on {on - {self.target}}"
+            try:
+                await asyncio.wait_for(self.stop.wait(), 10)
+            except TimeoutError:
+                continue
+            for task in ticks:
+                task.cancel()
+            await asyncio.gather(*ticks, return_exceptions=True)
+            self.tell("stopped")
+            ticks.clear()
+            self.stop.clear()
+            await self.engine.close()
+            if meddles and self.luck.random() < 0.3:
+                touched = True
+                self.put(self.luck.choice([*places, self.target, ""]))
+            await asyncio.sleep(self.luck.choice([1, 15, 100]))
+            self.start_service()
+        await asyncio.gather(*ticks, *hands)
+        return self.wrong(before, others, touched, linked)
+
+    def wrong(self, before, others, touched, linked):
+        after = self.dialed()
+        if self.store.under_way():
+            return f"the run never ended: {self.store.under_way()[0]}"
+        if not others <= set(self.linked(self.node)):
+            return "a link someone else dialed was dropped"
+        if not touched:
+            if after != before:
+                return f"it was on {before} and is on {after}"
+            return "" if linked or self.flags() else "it was never linked, and nobody was told"
+        if self.hand and self.hand != self.target:
+            return "" if after == {self.hand} else f"someone put it on {self.hand}, and it is on {after}"
+        if not self.hand:
+            return f"someone took it off, and it is on {after}" if self.target in after or len(after) > 1 else ""
+        # Put on the target by hand while the run may have had it there too, so it isn't clear whose link it is. But the
+        # node is in one place, and someone is told when it is in none.
+        told = not before or self.taken_off or self.flags()
+        return "" if len(after) == 1 or not after and told else f"it is on {after}"
+
+
+class OutageRound(Round):
+    """One or two scheduled links of a node in a row, with nodes that can't be read."""
+
+    NODES = {CANYON: ((EVENT_1, EVENT_2), (HUB, "")), PARTNER_HUB: ((EVENT_1, EVENT_2), (HUB, "")), EVENT_1: ((OUTSIDE, OTHER), ("1983",))}
+
+    def start_service(self):
+        super().start_service()
+        self.faults = False
+        poll, send = self.engine._poll_node, self.engine.run_command
+
+        def out(node):
+            return any(node in nodes and begins <= self.now < ends for nodes, begins, ends in self.outages)
+
+        async def seen(node):
+            self.reads += 1
+            if out(node) or self.reads in self.missed:
+                await asyncio.sleep(0.05)
+                return {"node": node, "online": False, "conns": []}
+            return await poll(node)
+
+        async def sent(command, local):
+            if out(local):
+                await asyncio.sleep(0.05)
+                raise self.luck.choice([AmiNotSent, AmiError])("Asterisk manager is not answering")
+            if self.now < self.deaf_until and self.now > at("19:48") and " ilink 13 " in command and {
+                    local, command.split()[-1]} == {self.node, self.home}:
+                return "OK"  # and it isn't even dialed
+            return await send(command, local)
+
+        self.engine._poll_node, self.engine.run_command = seen, sent
+
+    def __init__(self, seed, control):
+        super().__init__(seed, f"{control} outage")
+        self.control = control
+        self.outages, self.missed, self.reads = [], set(), 0
+        self.home, self.deaf_until = "", 0.0
+
+    def be_out(self, nodes, begins, seconds):
+        self.outages.append((frozenset(nodes), begins, begins + seconds))
+        self.story.append(f"{begins - at('19:45'):6.1f} out for {seconds:.0f} s: {', '.join(sorted(nodes))}")
+
+    async def play(self):
+        luck, hubs = self.luck, [HUB, EVENT_1, EVENT_2, PARTNER_HUB]
+        self.node = luck.choice(sorted(self.NODES))
+        targets, homes = self.NODES[self.node]
+        self.links.connect_seconds = luck.choice([1.0, 5.0])
+        self.home = home = luck.choice(homes)
+        self.drop(CANYON, HUB)
+        if home and self.node != EVENT_1:
+            self.dial(*(HUB, self.node) if luck.random() < 0.6 else (self.node, HUB))
+        before = self.dialed()
+        windows = [(targets[0], "19:45", "19:50")] + ([(targets[1], "19:50", "19:55")] if luck.random() < 0.5 else [])
+        self.target = targets[0]
+        for number, (target, start, end) in enumerate(windows):
+            self.schedule(self.node, target, start, end, name=f"Net {number + 1}")
+        # What has to answer for a start to be made at all. In hub mode a repeater's own login isn't needed.
+        for target, start, _end in windows:
+            kind = luck.choice(["none", "one read", "all", "one node", "home"])
+            begins = at(start) + luck.choice([-20, -5, 0, luck.uniform(0, 12), luck.uniform(0, 12)])
+            if kind == "all":
+                self.be_out([*self.engine.verbs.roles], begins, luck.choice([1, 15, 40]))
+            elif kind == "one node":
+                self.be_out([luck.choice([self.node, target] if target in hubs else [self.node])], begins, luck.choice([1, 15, 40]))
+            elif kind == "home" and home in hubs:
+                # The hub it is in restarts: silent, and its link is down for as long.
+                self.be_out([home], begins, seconds := luck.choice([15, 60, 150]))
+                self.asleep = frozenset({self.node, home}), begins, begins + seconds + luck.choice([0, 20])
+            elif kind == "one read":
+                self.missed |= {luck.randrange(1, 400)}
+        others = [hub for hub in hubs if hub not in {self.node, home, *targets}]
+        if others and luck.random() < 0.4:
+            self.be_out([luck.choice(others)], at("19:40"), 7200)
+        if home and luck.random() < 0.3:
+            # The way back doesn't work yet when it is first tried, so a second start finds an end that isn't over.
+            self.deaf_until = at(luck.choice(["19:52", "19:54"]))
+            self.story.append(f"can't be linked back before {self.deaf_until - at('19:45'):.0f}")
+        if self.node == CANYON and self.control == "hub" and luck.random() < 0.2:
+            self.be_out([CANYON], at("19:44"), luck.choice([60, 7200]))
+        await asyncio.sleep(at("19:44:55") - self.now)
+        reached, ticks, bridged = set(), set(), 0
+        while self.now < at("20:04"):
+            if sleeps := getattr(self, "asleep", None):
+                pair, begins, ends = sleeps
+                (self.down.add if begins <= self.now < ends else self.down.discard)(pair)
+            self.hear_silence()
+            ticks.add(asyncio.create_task(self.engine.link_runner.tick(self.now)))
+            on = self.dialed()
+            reached |= on
+            bridged = bridged + 1 if len(on) > 1 and not any(node in nodes for nodes, *_ in self.outages for node in on
+                                                             if self.silent_now(node)) else 0
+            if bridged > 15:
+                return f"it has been on {on} for {bridged * 10} s"
+            await asyncio.sleep(10)
+        await asyncio.gather(*ticks)
+        if missed := [target for target, *_ in windows if target not in reached]:
+            return f"it was never on {missed}: {list(self.flags().values())}"
+        if self.store.under_way():
+            return f"a run never ended: {self.store.under_way()[0]}"
+        return "" if self.dialed() == before else f"it was on {before} and is on {self.dialed()}"
+
+    def silent_now(self, node):
+        return any(node in nodes and begins <= self.now < ends for nodes, begins, ends in self.outages)
+
+
+class HandOverRound(OutageRound):
+    """Two or three nets in a row on one node, with hubs that are away over the end of one or more, and perhaps a person
+    who moves the node between the nets. It ends up where it began or where it was put, on that alone."""
+
+    async def play(self):
+        luck, hubs = self.luck, [HUB, EVENT_1, EVENT_2, PARTNER_HUB]
+        self.node = luck.choice([CANYON, CANYON, PARTNER_HUB, EVENT_1])
+        targets, places = {
+            CANYON: ([EVENT_1, EVENT_2, EVENT_1], [PARTNER_HUB, HUB, EVENT_2]),
+            PARTNER_HUB: ([EVENT_1, EVENT_2, EVENT_1], [HUB, OTHER, EVENT_2]),
+            EVENT_1: ([OUTSIDE, OTHER, STATEWIDE], ["1234", "1983"]),
+        }[self.node]
+        self.home = home = "1983" if self.node == EVENT_1 else HUB
+        if self.node != EVENT_1:
+            self.drop(CANYON, HUB)
+            self.dial(*(HUB, self.node) if luck.random() < 0.6 else (self.node, HUB))
+        expected = self.dialed()
+        windows = [("19:45", "19:50"), ("19:54", "19:58"), ("20:02", "20:06")][:luck.choice([2, 2, 3])]
+        for number, (target, (start, end)) in enumerate(zip(targets, windows), 1):
+            self.schedule(self.node, target, start, end, name=f"Net {number}")
+        self.target, asleep, spoiled = targets[0], [], set()
+        over = at(windows[-1][1])
+        for _ in range(luck.choice([1, 1, 2])):
+            # A hub goes away during a net, and with it its link to the node, and comes back who knows when.
+            hub = luck.choice([hub for hub in sorted({home, *targets}) if hub in hubs] or [HUB])
+            begins = luck.uniform(at("19:46"), over - 30)
+            seconds = luck.choice([60, 200, over + 120 - begins, luck.uniform(60, 1000)])
+            self.be_out([hub], begins, seconds)
+            asleep.append((frozenset({self.node, hub}), begins, begins + seconds + luck.choice([0, 20])))
+            # With the hubs making the links, one to a hub that is away can't be made at all.
+            spoiled |= {number for number, (target, (start, end)) in enumerate(zip(targets, windows))
+                        if target == hub and begins < at(start) + 120 and begins + seconds > at(start)}
+        moved_at = luck.uniform(at("19:50:20"), at("19:53:30")) if luck.random() < 0.5 else None
+        hand, blind = None, False
+        await asyncio.sleep(at("19:44:55") - self.now)
+        reached, ticks, put = {}, set(), set()
+        while self.now < over + 1500:
+            self.down -= {pair for pair, *_ in asleep}
+            self.down |= {pair for pair, begins, ends in asleep if begins <= self.now < ends}
+            self.hear_silence()
+            ticks.add(asyncio.create_task(self.engine.link_runner.tick(self.now)))
+            for number, (start, end) in enumerate(windows):
+                if at(start) < self.now < at(end):
+                    reached.setdefault(number, set()).update(self.dialed())
+            if moved_at is not None and self.now >= moved_at:
+                moved_at = None
+                place = luck.choice([place for place in places if not self.silent_now(place)])
+                verbs = self.engine.verbs
+
+                async def by_hand(place=place):
+                    nonlocal hand, blind
+                    for _ in range(20):
+                        try:
+                            move = verbs.link if self.node == EVENT_1 else verbs.move
+                            # What a Move can't see or drop, as that hub is away, is still there when it comes back.
+                            blind = place != home and self.silent_now(home) and home in self.dialed()
+                            if (outcome := await verbs.carry_out(lambda: move(self.node, place), "ada", wait=30)).connected:
+                                hand = place
+                                blind = blind or not outcome.ok
+                                self.tell(f"by hand: {place}{' blindly' if blind else ''}")
+                                return
+                        except VerbError as exc:
+                            if "already linked" in str(exc):
+                                hand = hand or ""  # it was there, and nobody did anything
+                                return
+                        await asyncio.sleep(1)
+
+                put.add(asyncio.create_task(by_hand()))
+            await asyncio.sleep(10)
+        await asyncio.gather(*ticks, *put)
+        if missed := [number + 1 for number in range(len(windows))
+                      if number not in spoiled and targets[number] not in reached.get(number, ())]:
+            return f"net {missed} never happened: {list(self.flags().values())}"
+        if self.store.runs():
+            return f"a run never ended: {self.store.runs()[0]}"
+        expected = {hand} if hand else expected
+        # After a Move that couldn't see where the node was, either may be meant, but it has to be somewhere.
+        return "" if self.dialed() == expected or blind and self.dialed() and self.dialed() <= {hand, home} else f"it should be on {expected} and is on {self.dialed()}"
+
+
+class ChanceTests(unittest.TestCase):
+    def rounds(self, control, kind=Round):
+        logging.disable(logging.CRITICAL)
+        self.addCleanup(logging.disable, logging.NOTSET)
+        for name, value in (("TRAFFIC", []), ("TRAFFIC_CYCLE", 1e9)):
+            patch = mock.patch.object(demo_network, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+        for seed in range(FROM, FROM + ROUNDS):
+            one = kind(seed, control)
+            with self.subTest(seed=seed), asyncio.Runner(loop_factory=JumpingLoop) as runner:
+                async def play():
+                    await one.asyncSetUp()
+                    try:
+                        return await one.play()
+                    finally:
+                        await one.asyncTearDown()
+
+                try:
+                    wrong = runner.run(play())
+                finally:
+                    one.close()
+                self.assertEqual(wrong, "", "\n".join([f"{control} {seed}: {one.node} to {one.target}", *one.story]))
+
+    def test_with_links_made_from_the_hubs(self):
+        self.rounds("hub")
+
+    def test_with_repeaters_that_dial_for_themselves(self):
+        self.rounds("direct")
+
+    def test_every_start_happens_through_an_outage(self):
+        for control in ("hub", "direct"):
+            self.rounds(control, OutageRound)
+
+    def test_one_net_after_another_with_hubs_away_and_moves_by_hand(self):
+        for control in ("hub", "direct"):
+            self.rounds(control, HandOverRound)
+
+
+if __name__ == "__main__":
+    unittest.main()
