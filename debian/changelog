@@ -1,3 +1,55 @@
+sm-elite (0.2.24+fork24) unstable; urgency=medium
+
+  * Before upgrading, keep a copy of totals.db: the stored daily counts
+    are converted once, the first time the service starts, and an older
+    version would misread them.
+  * The Schedule list shows each action's next run, and the dialog says
+    its times use the dashboard's clock. Applies to every site.
+  * Key-ups no longer include kerchunks anywhere: in /api/totals, on the
+    Stats page and in the stored days. Applies to every site.
+  * import-archive --rename also moves scheduled actions to the new node
+    number, and asks you to start the service once first if the stored
+    counts aren't converted yet. Applies to every site.
+  * On sites with node roles:
+    - Scheduled links: a repeater or hub is linked somewhere for a set
+      time, on chosen days or one date, and then put back where it was.
+      The end waits for a pause in the traffic. Set them up from a
+      repeater tile or hub card; the hub card shows the next one, also
+      to people who aren't logged in. See docs/scheduled-links.md.
+    - Scheduled links are announced on the air before the start and
+      around the end, with a standard message, your own words or a saved
+      sound, and never to an outside node. A repeater on another machine
+      needs an allstar-ami-gate that offers speak and play; without one
+      its alerts are skipped and the link still changes.
+    - The Stats page lists each run of a scheduled link: key-ups,
+      kerchunks and talk time per repeater, how many outside talkers
+      spoke, and unanswered key-ups. Logged-in users only.
+    - Link to… replaces Move, and hub cards have it too. It replaces
+      every link the node dialed out, an outside node included, and asks
+      first, naming them. Links dialed into the node stay. A link that
+      would make a loop between your hubs is refused. Undo brings back
+      every dropped link; on app_rpt 3.10.9 and older they all come back
+      permanent, because it doesn't say which were.
+    - Add on a hub card takes only your own repeaters and partner hubs.
+    - The exclusive setting is gone; exclusive = no is ignored with a
+      warning.
+    - Schedule opens from repeater tiles too, and can run Link to and
+      Remove from hub. It checks the links afterwards, sends nothing
+      when they are already as asked, and waits for a quiet moment
+      before playing a sound. Only admins can schedule a plain Connect
+      or Disconnect; existing ones keep running.
+    - A ⚠ on the hub card or repeater tile says that a scheduled action
+      or link failed or was skipped, until you open the dialog.
+    - The page says key-ups and kerchunks side by side, instead of overs.
+      QSO lengths replace detected nets, kerchunks no longer keep a QSO
+      going, and net_minutes is ignored with a warning. Unanswered
+      key-ups are counted. Past days keep their old QSO figures until
+      you run import-archive --recount.
+    - A key-up heard by two linked hubs is no longer counted on the
+      second one as if it had started there.
+
+ -- Cody Anderson <cody@arakasi.net>  Tue, 15 Dec 2026 08:43:06 -0700
+
 sm-elite (0.2.24+fork23) unstable; urgency=medium
 
   * Favorites in the side column fits its panel at 1280 px again, with
