@@ -1,3 +1,21 @@
+sm-elite (0.2.24+fork25) unstable; urgency=medium
+
+  * Who can connect shows the callsigns in the allow and deny lists, which
+    it left out before, beside the node numbers, with a count of each. Add
+    and Remove take callsigns too. Callsigns are for people who connect
+    with an app. Applies to every site.
+  * On sites with node roles:
+    - Operators can add and remove nodes and callsigns on a hub's allow
+      list, from Who can connect in the hub card's More menu. Only admins
+      can change the deny list or a repeater's lists, remove the site's
+      own nodes, or add the first or remove the last allow list entry.
+    - Schedule is for admins only. Operators use Scheduled links. Actions
+      an operator added earlier keep running, but only an admin can see,
+      change or remove them, and the warning sign for a failed one goes
+      to admins only.
+
+ -- Cody Anderson <cody@arakasi.net>  Tue, 15 Dec 2026 10:42:49 -0700
+
 sm-elite (0.2.24+fork24) unstable; urgency=medium
 
   * Before upgrading, keep a copy of totals.db: the stored daily counts
