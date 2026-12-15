@@ -177,7 +177,8 @@ function linksPath(item) {
 
 function runningItem(run) {
   const item = document.createElement("li");
-  item.append(linksText("strong", "", run.name), ` is running: ${linksPath(run)}, until ${run.ends_label}`);
+  item.append(linksText("strong", "", run.name), ` is running: ${linksPath(run)}, ${run.waiting
+    ? `waiting for a pause since ${run.ends_label}` : `until ${run.ends_label}`}`);
   return item;
 }
 
@@ -247,7 +248,8 @@ function scheduledLinkItem(link, inGroup = false) {
 // Pausing, editing and removing leave a run in progress alone, so say when it ends.
 function stillRunning(link) {
   const run = linksDialog.info.running.find((item) => item.link === link.id);
-  return run ? ` The run in progress still ends ${run.ends_label}.` : "";
+  if (!run) return "";
+  return ` The run in progress still ends ${run.waiting ? "at the next pause" : run.ends_label}.`;
 }
 
 async function changeScheduledLink(link, options, done) {

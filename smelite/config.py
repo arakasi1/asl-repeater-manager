@@ -143,6 +143,10 @@ class Settings:
     nodestat_seconds: float = 5.0
     # Fork feature (QSOs): the quiet that ends a QSO on a hub.
     qso_quiet_seconds: float = 300.0
+    # Fork feature (scheduled links): the end's pause, when it listens only locally, and when it goes anyway.
+    end_pause_minutes: float = 2.0
+    end_local_minutes: float = 10.0
+    end_limit_minutes: float = 60.0
     # Fork feature (connection history): off, since it stores visitors' IP addresses.
     sessions_enabled: bool = False
     sessions_days: int = 90
@@ -280,13 +284,18 @@ def _yes_no(entry: configparser.SectionProxy, key: str, default: bool) -> bool:
 
 # Fork feature (air time, QSOs): a positive number of seconds from [history]; else a warning and the default.
 def _seconds(history: configparser.SectionProxy | dict[str, str], key: str, default: float) -> float:
+    return _positive("history", history, key, default, "s")
+
+
+# Fork feature (scheduled links): the same from any section, in any unit.
+def _positive(section: str, values: configparser.SectionProxy | dict[str, str], key: str, default: float, unit: str) -> float:
     try:
-        value = float(history.get(key, default))
+        value = float(values.get(key, default))
     except ValueError:
         value = math.nan
     if math.isfinite(value) and value > 0:
         return value
-    log.warning("[history] %s %r is not usable; using %g s", key, history.get(key), default)
+    log.warning("[%s] %s %r is not usable; using %g %s", section, key, values.get(key), default, unit)
     return default
 
 
@@ -463,6 +472,11 @@ def load_settings(path: Path) -> Settings:
         settings.stats_page = stats_page
     else:
         log.warning("[history] stats_page %r is not auto, yes or no; using auto", stats_page)
+
+    # Fork feature (scheduled links): how the end of one waits for a pause (end_wait.py).
+    links = parser["scheduled_links"] if parser.has_section("scheduled_links") else {}
+    for key in ("end_pause_minutes", "end_local_minutes", "end_limit_minutes"):
+        setattr(settings, key, _positive("scheduled_links", links, key, getattr(settings, key), "minutes"))
 
     sessions = parser["sessions"] if parser.has_section("sessions") else {}
     settings.sessions_enabled = sessions.get("enabled", "no").strip().lower() in {"yes", "true", "1"}

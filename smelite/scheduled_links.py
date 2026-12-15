@@ -37,6 +37,9 @@ EVERY_DAY = list(range(7))
 # Where a run is. Each is saved before the commands it stands for are sent, so a restart knows what may have been.
 STARTING = "starting"  # taking the node to the target; its old links may or may not be dropped yet
 LINKED = "linked"  # on the target until the end
+WAITING = "waiting"  # past its end, waiting for a pause on the hub (end_wait.py)
+LOCAL_WAIT = "waiting locally"  # the same, listening only to the node's own people
+LEAVING = "leaving"  # the wait is over, so the end goes ahead; still linked
 ENDING = "ending"  # dropping the scheduled link and making the old ones again
 UNDOING = "undoing"  # the same, after a start that failed
 
@@ -148,7 +151,8 @@ class Run:
 
     def as_dict(self) -> dict[str, Any]:
         return {"link": self.link_id, "name": self.name, "node": self.node, "target": self.target,
-                "ends": self.ends, "ends_label": run_label(self.ends), "made": self.made}
+                "ends": self.ends, "ends_label": run_label(self.ends), "made": self.made,
+                "waiting": self.phase in (WAITING, LOCAL_WAIT)}
 
 
 def next_on_hubs(links: Iterable[ScheduledLink], hubs: Collection[str], now: float,

@@ -8,15 +8,15 @@ that won't come up is 12 s or more, and a tick meanwhile leaves that work alone.
 the old ones are dropped (ADR 0002), so a start that fails leaves the node where
 it was. A node already on the target is sent nothing, and the end leaves its link.
 
-**The end** goes the other way round, and only if the node is still on the target:
-it drops the scheduled link first and then makes the old ones again. Confirming
-them first would put the node in two hubs at once, or bridge an outside net into
-the hub, for as long as an old link takes; and one that won't come up must not
-keep the node on the target. So the node is alone for a moment. That cuts nobody
-off from control: a repeater with ``control = direct`` is commanded over its own
-AMI login, not over its links, and a hub keeps the repeaters and callers in it.
-An old link that doesn't come up is left trying (a permanent one is redialed)
-and reported.
+**The end** waits for a pause in the traffic first (end_wait.py). Then, if the node
+is still on the target, it goes the other way round: it drops the scheduled link
+first and then makes the old ones again. Confirming them first would put the node
+in two hubs at once, or bridge an outside net into the hub, for as long as an old
+link takes; and one that won't come up must not keep the node on the target. So
+the node is alone for a moment. That cuts nobody off from control: a repeater
+with ``control = direct`` is commanded over its own AMI login, not over its links,
+and a hub keeps the repeaters and callers in it. An old link that doesn't come up
+is left trying (a permanent one is redialed) and reported.
 
 **Restarts.** A run's phase and dropped links are saved before the commands they
 stand for are sent, and every step first reads the links that are there. So a run
@@ -38,9 +38,12 @@ from datetime import tzinfo
 from typing import Any
 
 from .actions import DONE, FAILED, REFUSED
-from .schedule import run_label
+from .end_wait import CLEAR_BEFORE, EndWait
+from .schedule import ACTIONS, LINK_ACTIONS, VERB_ACTIONS, Job, next_run, run_label
 from .schedule_verbs import IN_PLACE
-from .scheduled_links import ENDING, LINKED, STARTING, UNDOING, Run, ScheduledLink, ScheduledLinkStore, seats
+from .scheduled_links import (
+    ENDING, LEAVING, LINKED, LOCAL_WAIT, STARTING, UNDOING, WAITING, Run, ScheduledLink, ScheduledLinkStore, seats,
+)
 from .verbs import Change, Link, Outcome, VerbBusy, VerbError, Verbs
 
 log = logging.getLogger("smelite")
@@ -51,10 +54,16 @@ LATE_START = 120.0
 GIVE_UP = 12 * 3600.0
 # How long a change waits for another one to the same nodes: several repeaters moving into one hub take turns.
 BUSY_SECONDS = 120.0
+# How long a scheduled action waits for an end due in the same minute on its nodes, when that one takes its time.
+MAKE_WAY = 30.0
+# The scheduled actions that change links. A sound or a command is no reason to cut a conversation short.
+LINKING = LINK_ACTIONS | VERB_ACTIONS | {"disconnect_all"}
+# The phases in which the node is still on the target.
+ON_TARGET = (LINKED, WAITING, LOCAL_WAIT, LEAVING)
 
 UNEXPECTED = "an unexpected error, see the service's log"
 
-START, END, RESTORE = "scheduled link start", "scheduled link end", "scheduled link restore"
+START, WAIT, END, RESTORE = "scheduled link start", "scheduled link wait", "scheduled link end", "scheduled link restore"
 
 
 class ScheduledLinkRunner:
@@ -63,19 +72,25 @@ class ScheduledLinkRunner:
     ``barred`` says why an owner may not act on some nodes now, ``record`` writes
     the action log and ``flag`` raises the ⚠ on a node (``Engine.owner_barred``,
     ``record`` and ``flag_failure``). ``changed`` is called whenever a run starts,
-    moves on or ends.
+    moves on or ends. ``wait`` decides when an end goes ahead, and ``actions``
+    are the Schedule dialog's, which an end makes way for.
     """
 
     def __init__(self, store: ScheduledLinkStore, verbs: Verbs, *, barred: Callable[[str, Iterable[str]], str],
                  record: Callable[..., None], flag: Callable[[str, str, float], Awaitable[None]],
-                 changed: Callable[[], Awaitable[None]], zone: tzinfo | None = None):
+                 changed: Callable[[], Awaitable[None]], wait: EndWait, actions: Callable[[], Iterable[Job]],
+                 zone: tzinfo | None = None):
         self.store = store
         self.verbs = verbs
         self.barred = barred
         self.record = record
         self.flag = flag
         self.changed = changed
+        self.wait = wait
+        self.actions = actions
         self.zone = zone
+        # Whether an end is waiting or near, so every hub and repeater must be polled, page open or not.
+        self.listening = False
         # Starts ("link", id) and runs ("run", id) a tick is working on.
         self._working: set[tuple[str, int]] = set()
         # Why a start that is due hasn't happened yet, by scheduled link.
@@ -83,7 +98,9 @@ class ScheduledLinkRunner:
 
     async def tick(self, now: float) -> None:
         """End and start what is due at ``now``; returns when that is done."""
-        runs = [run for run in self.store.runs() if ("run", run.id) not in self._working
+        under_way = self.store.runs()
+        self.listening = self.wait.listens(under_way, now)
+        runs = [run for run in under_way if ("run", run.id) not in self._working
                 and (run.phase != LINKED or run.ends <= now)]
         ends = {run.id: self._work(("run", run.id), self._continue(run, now)) for run in runs}
         work = list(ends.values())
@@ -105,7 +122,7 @@ class ScheduledLinkRunner:
         """The name of the scheduled link that made each link now up: {node that was linked: {target: name}}."""
         found: dict[str, dict[str, str]] = {}
         for run in self.store.runs():
-            if run.made and run.phase in (LINKED, ENDING):
+            if run.made and run.phase in (*ON_TARGET, ENDING):
                 found.setdefault(run.node, {})[run.target] = run.name
         return found
 
@@ -125,7 +142,8 @@ class ScheduledLinkRunner:
         task.add_done_callback(lambda _done: self._working.discard(key))
         return task
 
-    def _meets(self, run: Run, link: ScheduledLink) -> bool:
+    def _meets(self, run: Run, link: ScheduledLink | Job) -> bool:
+        """Whether the two share a node, or both join two of our hubs, which can close a loop."""
         hubs = set(self.verbs.hubs)
         return bool({run.node, run.target} & {link.node, link.target}) or {run.node, run.target, link.node, link.target} <= hubs
 
@@ -138,16 +156,54 @@ class ScheduledLinkRunner:
                 log.warning("scheduled links: the clock went back; carrying on from now with %s", link.name)
             self.store.set_enabled(link.id, True, now)
             return None
-        missed = None
-        begins = link.next_start(link.checked, self.zone)
-        while begins is not None and begins <= now - LATE_START:
-            missed = begins
-            begins = link.next_start(begins, self.zone)
+        missed, begins = self._upcoming(link, link.checked, now)
         if missed is not None:
             self.store.checked(link, missed)
             why = self._waiting.pop(link.id, "") or "the dashboard wasn't running at its start time"
             await self._skipped(link, now, f"{why} ({run_label(missed, self.zone)})")
         return begins if begins is not None and begins <= now else None
+
+    def _upcoming(self, link: ScheduledLink, checked: float, now: float) -> tuple[float | None, float | None]:
+        """The link's starts after ``checked``: the last one it is too late for now, and the first one it isn't."""
+        missed = None
+        begins = link.next_start(checked, self.zone)
+        while begins is not None and begins <= now - LATE_START:
+            missed = begins
+            begins = link.next_start(begins, self.zone)
+        return missed, begins
+
+    def _coming(self, run: Run, now: float) -> str:
+        """What else starts on the run's nodes within ``CLEAR_BEFORE``, or is due already; "" for nothing.
+
+        Next week's start of the run's own link counts like any other.
+        """
+        for link in self.store.links():
+            if link.enabled and self._meets(run, link):
+                checked = now if link.checked is None else min(now, link.checked)
+                begins = self._upcoming(link, checked, now)[1]
+                if begins is not None and begins - CLEAR_BEFORE <= now:
+                    return f'"{link.name}" starts {run_label(begins, self.zone)}'
+        for job in self.actions():
+            if job.enabled and job.action in LINKING and self._meets(run, job):
+                # From a minute back, so that one due this minute is still to come.
+                begins = next_run(job.days, job.date, job.at, now - 60, self.zone)
+                if begins is not None and begins - CLEAR_BEFORE <= now:
+                    what = " ".join(filter(None, [ACTIONS[job.action], job.target and self.verbs.name(job.target)]))
+                    return f"the scheduled {what} on {self.verbs.name(job.node)} runs {run_label(begins, self.zone)}"
+        return ""
+
+    async def make_way(self, job: Job, now: float) -> None:
+        """Return once no run whose end has come is still on the nodes of a scheduled action that is due, or ``MAKE_WAY`` passed.
+
+        The tick of the same minute ends such a run without waiting for a pause (``_coming``). One whose end has
+        failed already isn't waited for: that can take hours.
+        """
+        if job.action not in LINKING:
+            return
+        deadline = self.verbs.clock() + MAKE_WAY
+        while self.verbs.clock() < deadline and any(
+                run.ends <= now and run.tried is None and self._meets(run, job) for run in self.store.runs()):
+            await asyncio.sleep(self.verbs.confirm_poll)
 
     # ---- the start ----
 
@@ -274,7 +330,8 @@ class ScheduledLinkRunner:
         """Carry on with a run that a stop cut short, or whose end is due."""
         try:
             if run.phase != STARTING or run.ends <= now:
-                await self._end(run, now)
+                if await self._may_end(run, now):
+                    await self._end(run, now)
                 return
             try:
                 await self.verbs.links_now(run.node)
@@ -284,6 +341,36 @@ class ScheduledLinkRunner:
         except Exception:
             log.exception("scheduled links: %s failed", run.name)
             await self._trouble(run, now, UNEXPECTED)
+
+    async def _may_end(self, run: Run, now: float) -> bool:
+        """Whether the end goes ahead now, or waits for a pause: judged each tick, and logged once for each phase it passes."""
+        if not run.made or run.phase not in (LINKED, WAITING, LOCAL_WAIT):
+            return True
+        try:
+            if run.target not in await self.verbs.links_now(run.node):
+                return True  # moved by hand, so nothing will be dropped
+        except VerbError:
+            pass  # not answering: it isn't known to be quiet either, so the wait goes on
+        while True:
+            coming = self._coming(run, now)
+            phase, why = self.wait.judge(run, now, coming)
+            if phase == run.phase:
+                return False
+            run.phase = phase
+            self.store.save(run)
+            if phase == LEAVING:
+                self._log(run, END, now, why)
+                await self._pause_came(run, now, coming)
+                return True
+            self._log(run, WAIT, now, why)
+            self.store.report(run.link_id, now, why)
+
+    async def _pause_came(self, run: Run, now: float, coming: str) -> None:
+        """Between the wait and the drop, forced ends included: the place for a spoken warning.
+
+        ``coming`` is what else is about to start here, so there is a minute at most; "" for nothing. A restart after
+        this goes straight to the drop.
+        """
 
     async def _end(self, run: Run, now: float) -> None:
         """End the run, or have the next ticks try again when a node isn't answering."""
@@ -295,11 +382,11 @@ class ScheduledLinkRunner:
     async def _let_go(self, run: Run, now: float) -> None:
         """Drop the scheduled link if the node is still on it, then make the links the start dropped again."""
         node, target = self.verbs.name(run.node), self.verbs.name(run.target)
-        if run.phase == LINKED and not run.made:
+        if run.phase in ON_TARGET and not run.made:
             await self._over(run, now, f"{node} was on {target} before it started, so it was left there")
             return
         links = await self.verbs.links_now(run.node)
-        if run.phase == LINKED and run.target not in links:
+        if run.phase in ON_TARGET and run.target not in links:
             await self._moved_by_hand(run, now, links)
             return
         if run.phase != UNDOING:

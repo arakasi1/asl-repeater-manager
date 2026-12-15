@@ -104,10 +104,17 @@ class RunnerCase(unittest.IsolatedAsyncioTestCase):
         more.setdefault("days", [SUNDAY])
         return self.store.add(ScheduledLink(name, node, target, start, end, more.pop("days"), owner, **more), self.now)
 
+    def hear_silence(self):
+        """Every node was polled for the last minutes, and nobody keyed: an end that is due goes ahead."""
+        for ago in range(150, -1, -10):
+            for node in self.engine.network.nodes():
+                self.engine.ear.polled({"node": node, "online": True}, self.now - ago)
+
     async def tick(self, clock, day=17):
         """The time is now this, and the engine's loop comes round."""
         self.now = at(clock, day)
         self.sent.clear()
+        self.hear_silence()
         await self.engine.link_runner.tick(self.now)
 
     def linked(self, node):
@@ -154,6 +161,7 @@ class HubControlTests(RunnerCase):
         self.assertEqual(set(self.linked(CANYON)), {HUB})
         self.assertEqual(self.entries(), [
             ("scheduled link start", CANYON, EVENT_1, "done"),
+            ("scheduled link end", CANYON, EVENT_1, "done"),  # why it goes now
             ("scheduled link end", CANYON, EVENT_1, "done"),
             ("scheduled link restore", CANYON, HUB, "done"),
             ("scheduled link end", CANYON, EVENT_1, "done"),
@@ -537,6 +545,7 @@ class RestartTests(RunnerCase):
                     self.engine.run_command = stop
                     for clock in ("19:45", "21:00"):
                         self.now = at(clock)
+                        self.hear_silence()
                         try:
                             await self.engine.link_runner.tick(self.now)
                         except asyncio.CancelledError:

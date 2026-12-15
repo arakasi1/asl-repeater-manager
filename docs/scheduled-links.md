@@ -10,7 +10,7 @@ Each one has a name, a node, where to link it, a start and an end, and the days 
 ## What happens
 
 - **At the start** the node is moved or linked as [Move and Link to](fork-features.md#manager-verbs-move-add-remove-disconnect-undo) do it. The new link comes up first, then every link the node had dialed out is dropped. Links dialed into it stay. If the new link is refused or doesn't come up, the node stays where it was.
-- **At the end** the scheduled link is dropped, and then the old links are made again as they were: transceive or monitor, permanent or not. The node is alone for a moment in between, so it is never in two hubs at once. A node that had no link before has none again.
+- **At the end** it [waits for a pause](#the-end-waits-for-a-pause), so it doesn't cut a conversation short. The scheduled link is dropped, and then the old links are made again as they were: transceive or monitor, permanent or not. The node is alone for a moment in between, so it is never in two hubs at once. A node that had no link before has none again.
 - **Already there at the start?** Nothing is sent, and the end leaves that link alone. If the node is linked to its target in some other way (as a monitor, or while it is in another hub too), nothing is sent either, and after 2 minutes the start is skipped with a message that says how.
 - **Moved by hand during the window?** It stays where it was put.
 - **An old link that doesn't come up** doesn't keep the node on the target. It is made anyway, and a permanent one keeps trying.
@@ -20,6 +20,46 @@ Each one has a name, a node, where to link it, a start and an end, and the days 
 While a hub or repeater is out on a scheduled link to an outside node, people who are logged in see its name in place of **Linked** on the hub's row, and on the repeater's tile. Anyone else sees **Linked**.
 
 A net made of several links is several scheduled links. Give them the same name, days and times, and the dialog lists them under one heading. Each keeps its own **Edit**, **Pause** and **Remove**.
+
+## The end waits for a pause
+
+From its end time, a scheduled link ends as soon as one of these is true:
+
+1. **A pause:** nobody has keyed up on the hub for 2 minutes. If it has been that quiet already, it ends at the end time.
+2. **A local pause:** after 10 minutes without a pause, only local key-ups count, so an outside net that keeps talking doesn't hold your node. It ends once there have been none for 2 minutes, which can be at once.
+3. **Something else is about to start:** 1 minute before the next scheduled link, or a scheduled action that changes links, on the same hub or node, so that it finds the links put back. Only ones that are on count. Plays and commands don't. Two links that each join two of your hubs count as related too, since together they could make a loop.
+4. **The limit:** 60 minutes after the end time, whoever is talking.
+
+Which key-ups count depends on what is linked:
+
+| Linked | The hub, for the first 10 minutes | Local, after that |
+| --- | --- | --- |
+| A repeater to one of your hubs | everything heard on that hub | the repeater's own receiver |
+| A repeater to an outside node | everything the repeater hears | the repeater's own receiver |
+| One of your hubs to an outside node | everything heard on your hub | everything except what comes from that outside node |
+| A partner hub to one of your hubs | everything heard on either hub | everything the partner hub hears except what comes from your hub |
+| One of your hubs to a partner hub | everything heard on either hub | everything your hub hears except what comes from the partner hub |
+| One of your hubs to another | everything heard on either hub | the same: your own people are on both sides |
+
+- Kerchunks don't count. While someone is keyed it can't be told yet whether it is a kerchunk, so the end waits until they let go; if it was one, the pause goes on as if it hadn't happened.
+- **One ends as another starts:** when the next scheduled link or action on the node or hub starts at the end time itself, there is no time to wait. The end goes at once, and then the other one starts.
+- **After a restart** the 10 and 60 minutes still run from the end time. The 2 minutes of quiet start again, since nobody was listening. A node that stopped answering is not taken for a quiet one either.
+- A node that was already on its target, or was moved by hand, has nothing to drop, so it doesn't wait.
+- The key-ups are heard with no page open. With Last heard turned off, the dashboard polls the hubs and repeaters for this only from shortly before an end until it is done.
+
+The times are settings, in minutes, in `smelite.ini`:
+
+```ini
+[scheduled_links]
+; How long nobody may have keyed up before the end goes ahead.
+end_pause_minutes = 2
+; How long after the end time only local key-ups count.
+end_local_minutes = 10
+; How long after the end time it goes whoever is talking.
+end_limit_minutes = 60
+```
+
+They can be fractions, such as `1.5`. A value that isn't a number above 0 is ignored with a warning in the log.
 
 ## What is next, on the hub card
 
@@ -32,10 +72,10 @@ The line says what starts next, not what is on now. From the minute one starts, 
 ## Times
 
 - Times use the clock and time zone of the machine the dashboard runs on, shown at the top of the dialog. Each scheduled link shows its next run, and the hub cards use the same clock.
-- The dashboard looks every 10 seconds, so a start or an end can be up to 10 seconds late.
+- The dashboard looks every 10 seconds, so a start can be up to 10 seconds late, and an end up to 10 seconds after its pause has come.
 - An end earlier than the start is on the next day. The days are the days it starts: Sunday 23:00 to 01:00 ends on Monday.
 - When the clocks change, starts and ends follow the [Schedule](schedule.md) dialog's rules. A window that lies wholly inside the skipped hour doesn't run that day.
-- If the dashboard isn't running at the start, the start is skipped, unless it is back within 2 minutes. If it stops during the window, it carries on when it is back, and does the end even if that time has passed.
+- If the dashboard isn't running at the start, the start is skipped, unless it is back within 2 minutes. If it stops during the window, it carries on when it is back, and does the end even if that time has passed, after [a pause](#the-end-waits-for-a-pause).
 - A one-time link turns itself off as it starts. Edit it to give it a new date.
 
 ## What is refused
@@ -50,7 +90,7 @@ Paused ones don't count until they are resumed.
 
 ## Pausing, editing and removing
 
-These never touch a run in progress. It ends at the time it started with, and the node is put back. To end it sooner, move the node by hand.
+These never touch a run in progress. It ends as it would have, by the end time it started with, and the node is put back. To end it sooner, move the node by hand.
 
 - **Pause** keeps it without running it. Windows that pass while it is paused are not reported as missed.
 - **Edit** changes it from the next start, and turns it on again.
@@ -65,6 +105,6 @@ These never touch a run in progress. It ends at the time it started with, and th
 
 ## When something goes wrong
 
-Every start, end and restored link is in the [action log](action-log.md) as `scheduled link start`, `scheduled link end` or `scheduled link restore`, with the commands sent and the reason for any failure. A start that failed or was skipped, an end that has to be tried again, and an old link that didn't come back put a [**⚠**](fork-features.md#failure-flag-for-scheduled-actions) on the node's hub card or repeater tile. Clicking it opens this dialog.
+Every start, wait, end and restored link is in the [action log](action-log.md) as `scheduled link start`, `scheduled link wait`, `scheduled link end` or `scheduled link restore`, with the commands sent and the reason for any failure. The waits say what they wait for, once when the wait begins and once when only local key-ups count. The first `scheduled link end` says why it went then: the pause it found, or what forced it. A start that failed or was skipped, an end that has to be tried again, and an old link that didn't come back put a [**⚠**](fork-features.md#failure-flag-for-scheduled-actions) on the node's hub card or repeater tile. Clicking it opens this dialog.
 
 Scheduled links are kept in `scheduled_links.db`. They are in the accounts part of a [settings backup](backup.md). Restoring one never brings back a run that was in progress when it was made, and leaves a run in progress now alone.

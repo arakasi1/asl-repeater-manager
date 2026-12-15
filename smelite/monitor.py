@@ -31,6 +31,7 @@ from .commands import action_command, check_command, refuses_advanced
 from . import limited_view  # Fork feature (next scheduled link)
 from . import schedule_verbs  # Fork feature (scheduled verbs)
 from .schedule import ACTIONS, VERB_ACTIONS, Job, ScheduleStore, due_minutes, next_run
+from .end_wait import Ear, EndWait
 from .scheduled_links import ScheduledLinkStore, next_on_hubs
 from .scheduled_links_runner import ScheduledLinkRunner
 from .admin import ASTERISK_ACTIONS, AdminTools
@@ -525,9 +526,13 @@ class Engine:
         self.hub = Hub()
         # Fork feature (scheduled links): started by the schedule loop; each tick runs on its own.
         self.scheduled_links = scheduled_links
+        pause = settings.end_pause_minutes * 60
+        self.ear = Ear(self._transmissions, self._live_rows, keep=pause + 60)
         self.link_runner = None if scheduled_links is None else ScheduledLinkRunner(
             scheduled_links, self.verbs, barred=self.owner_barred, record=self.record, flag=self.flag_failure,
-            changed=self.publish_link_names)
+            changed=self.publish_link_names, actions=lambda: schedule.jobs() if schedule is not None else (),
+            wait=EndWait(self.ear, self.verbs, pause=pause, local_after=settings.end_local_minutes * 60,
+                         limit=settings.end_limit_minutes * 60))
         self._link_ticks: set[asyncio.Task] = set()
         # Fork feature (callsign names): off unless [database] callsign_lookup is set.
         self.callsigns = callsigns.CallsignNames.for_site(
@@ -730,6 +735,9 @@ class Engine:
         elif watched:
             # Hub membership needs every hub and repeater, whichever of them the page shows.
             polled |= set(self.network.nodes())
+        # Fork feature (scheduled links): an end that waits for a pause has to hear the key-ups, page open or not.
+        if self.link_runner is not None and self.link_runner.listening:
+            polled |= set(self.network.nodes())
         return polled
 
     def _poll_interval(self, polled: set[str]) -> float:
@@ -800,7 +808,20 @@ class Engine:
                     payload = await self._poll_voter(voter_node)
                     await self.hub.publish_voter(node_id, voter_node, payload)
 
+    def _listen(self, snapshot: dict) -> None:
+        """Fork feature (scheduled links): tell the ear a node was polled, and its key-ups while Last heard records none."""
+        if self.link_runner is None or not self.network.active:
+            return
+        if self._recording():
+            self.ear.polled(snapshot, time.time())
+        elif self.link_runner.listening:
+            now = self.clock()
+            self.ear.polled(snapshot, now)
+            finished, _changed = self.keys.observe(snapshot, now)
+            self.ear.heard(finished, now)
+
     async def _record(self, snapshot: dict) -> None:
+        self._listen(snapshot)
         if not self._recording():
             return
         now = time.time()
@@ -827,6 +848,7 @@ class Engine:
     async def _keyups_done(self, finished: list[Keyup], changed: bool, now: float) -> None:
         if not changed or not self._recording():
             return
+        self.ear.heard(finished, now)  # Fork feature (scheduled links)
         # Fork feature (last heard by origin): the stored ids, to publish whole transmissions.
         stored = set()
         for keyup in finished:
@@ -1397,6 +1419,8 @@ class Engine:
             if not job.runs_at(moment):
                 continue
             try:
+                if self.link_runner is not None:  # Fork feature (scheduled links): one that ends now goes first.
+                    await self.link_runner.make_way(job, self.clock())
                 if self._plays_when_clear(job):  # Fork feature (scheduled verbs): the other actions don't wait for it.
                     self.start_play(job)
                 else:
