@@ -99,7 +99,7 @@ class EventKeyupTests(KeyEventCase):
         # Last heard keeps tenths of a second.
         self.assertEqual(self.rows(), [(1.0, 1.0)])
         today = self.today()
-        self.assertEqual((today["keyups"], today["kerchunks"]), (1, 1))
+        self.assertEqual((today["keyups"], today["kerchunks"]), (0, 1))
 
     async def test_start_and_end_are_when_the_events_arrived_not_when_polled_or_settled(self):
         await self.up(0)
@@ -138,7 +138,7 @@ class EventKeyupTests(KeyEventCase):
         await self.rx(3.0, 0)
         await self.settle(9.0)
         self.assertEqual(self.rows(), [(1.0, 2.0), (2.2, 3.0)])
-        self.assertEqual(self.today()["keyups"], 2)
+        self.assertEqual(self.today()["kerchunks"], 2)
 
     async def test_a_pair_in_one_read_with_one_time_is_still_one_kerchunk(self):
         await self.up(0)
@@ -190,7 +190,7 @@ class HandoverTests(KeyEventCase):
         await self.poll(2.3, False)
         self.assertEqual(self.rows(), [(1.0, 2.0)])
         await self.poll(2.7, False)
-        self.assertEqual(self.today()["keyups"], 1)
+        self.assertEqual(self.today()["kerchunks"], 1)
 
     async def test_a_drop_while_waiting_out_the_debounce_ends_at_the_0(self):
         await self.up(0)
@@ -219,7 +219,7 @@ class HandoverTests(KeyEventCase):
         await self.settle(4.2)
         await self.poll(4.4, False)
         self.assertEqual(self.rows(), [(1.0, 1.8), (3.0, 4.0)])
-        self.assertEqual(self.today()["keyups"], 2)
+        self.assertEqual(self.today()["kerchunks"], 2)
 
     async def test_a_rekey_before_the_poll_saw_the_drop_ends_the_polls_key_up_at_the_0(self):
         await self.poll(1.0, True)
@@ -280,7 +280,7 @@ class DeafLoginTests(KeyEventCase):
         self.assertEqual(len(logs.records), 1)
         self.assertIn(RIDGE, logs.output[0])
         self.assertEqual(self.rows(), [(0.8, 2.0), (5.0, 5.4)])
-        self.assertEqual(self.today()["keyups"], 2)
+        self.assertEqual(self.today()["kerchunks"], 2)
 
     async def test_a_short_key_up_that_shows_it_counts_once_ending_where_the_poll_saw_it_end(self):
         await self.up(0)
@@ -391,22 +391,22 @@ class TotalsTests(KeyEventCase):
         with mock.patch("smelite.monitor.time.time", return_value=NOON + when):
             await self.engine._record({"node": HUB, "online": True, "rx_keyed": False, "conns": [conn]})
 
-    async def over(self, start, end):
+    async def key_up(self, start, end):
         await self.rx(start, 1)
         await self.hub_poll(start + 0.3, True, 0.3)
         await self.rx(end, 0)
         await self.settle(end + 0.2)
         await self.hub_poll(end + 0.3, False, 0.3)
 
-    async def test_overs_kerchunks_talk_time_and_qsos_match_after_a_recount(self):
+    async def test_key_ups_kerchunks_talk_time_and_qsos_match_after_a_recount(self):
         await self.up(0)
-        await self.over(10.0, 14.0)
+        await self.key_up(10.0, 14.0)
         await self.rx(16.0, 1)
         await self.rx(16.03, 0)
         await self.settle(16.2)
-        await self.over(20.0, 25.0)
+        await self.key_up(20.0, 25.0)
         live = self.engine.daily.today(NOON + 600)["nodes"]
-        self.assertEqual({key: live[RIDGE][key] for key in ("keyups", "kerchunks")}, {"keyups": 3, "kerchunks": 1})
+        self.assertEqual({key: live[RIDGE][key] for key in ("keyups", "kerchunks")}, {"keyups": 2, "kerchunks": 1})
         self.assertAlmostEqual(live[RIDGE]["talk_seconds"], 9.0, places=1)
         self.assertEqual(live[HUB]["qsos"], 1)
         self.engine.daily.rebuild(self.history, NOON + 600)

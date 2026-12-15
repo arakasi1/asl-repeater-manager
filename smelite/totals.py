@@ -2,8 +2,10 @@
 
 Last heard keeps key-ups for ``keep_days``; these totals outlive them. Every
 node gets its own receiver's key-ups, kerchunks and talk time, and its
-transmitter's on-air time. With node roles, each hub also gets the
-transmissions it heard directly, their length, and how many outside nodes
+transmitter's on-air time. A key-up is never a kerchunk, so the two counts
+together are every keying. With node roles, a hub's key-ups and kerchunks are
+the transmissions it heard directly instead, its own receiver's and outside
+talkers' included, and it also gets their length, how many outside nodes
 talked, and its QSOs (``qsos.py``), with each repeater counting the QSOs it
 took part in. Nets are the QSOs lasting ``net_minutes`` or more: each QSO's
 length is kept in ``qso_lengths``, and the counts are split when read, by the
@@ -17,7 +19,8 @@ the rest (``observe_tx``). The last reading per node is kept in ``airtime``, so
 a restart neither loses nor repeats any.
 
 The ``daily`` table is one row per (day, node, metric), so later features add
-metrics (sessions by class) without a schema change.
+metrics (sessions by class) without a schema change. A change to what stored
+figures mean is a step in ``totals_versions.py``.
 """
 
 from __future__ import annotations
@@ -33,12 +36,15 @@ from .airtime import Reading, TxCounters, counted
 from .network import ECHO_SLACK, is_kerchunk, transmissions
 from .qsos import NET_MINUTES, QSO_QUIET, Lengths, QsoCounter
 from .store import SQLiteStore
+from .totals_versions import convert
 
 NODE_METRICS = ("keyups", "kerchunks", "talk_seconds", "tx_seconds")
+# On a hub these count the transmissions it heard directly; on any other node, its own receiver's.
+HEARD_METRICS = ("keyups", "kerchunks")
 HUB_METRICS = (
-    "transmissions", "transmission_seconds", "outside_talkers",
-    # QSOs: the kerchunks among the transmissions (overs are the rest), QSOs and their lengths.
-    "transmission_kerchunks", "qsos", "qso_seconds", "qso_longest_seconds",
+    "transmission_seconds", "outside_talkers",
+    # QSOs and their lengths.
+    "qsos", "qso_seconds", "qso_longest_seconds",
     # Nets: worked out from qso_lengths as the counts are read, and left out of the QSO figures.
     "nets", "net_seconds",
 )
@@ -46,7 +52,7 @@ HUB_METRICS = (
 REPEATER_METRICS = ("qsos", "nets")
 # Fork feature (connection history): sessions per class, on the node they're on, by the day they connected.
 SESSION_METRICS = ("sessions_club", "sessions_partner", "sessions_linked", "sessions_member", "sessions_visitor")
-COUNTS = {"keyups", "kerchunks", "transmissions", "outside_talkers", "transmission_kerchunks", "qsos", "nets", *SESSION_METRICS}
+COUNTS = {"keyups", "kerchunks", "outside_talkers", "qsos", "nets", *SESSION_METRICS}
 # Distinct per day, so they can't be summed over days; ranges give the busiest day.
 PEAKS = {"outside_talkers"}
 # The longest of any day, under its own name.
@@ -95,6 +101,11 @@ def rounded(metric: str, value: float) -> float | int:
     return int(round(value)) if metric in COUNTS else round(value, 1)
 
 
+def keeps(node: str, metric: str, keep: Sequence[str], hubs: Sequence[str]) -> bool:
+    """Whether replacing a day leaves this figure as stored: ``keep`` names it, and it isn't what a hub heard."""
+    return metric in keep and not (node in hubs and metric in HEARD_METRICS)
+
+
 _ADD = (
     "INSERT INTO daily (day, node, metric, value) VALUES (?, ?, ?, ?)"
     " ON CONFLICT (day, node, metric) DO UPDATE SET value = value + excluded.value"
@@ -130,6 +141,11 @@ class _Counted(NamedTuple):
     days: set[str]
 
 
+def heard_as(kerchunk: Any) -> str:
+    """The count a keying goes to: a kerchunk is never a key-up."""
+    return "kerchunks" if kerchunk else "keyups"
+
+
 class TotalsStore(SQLiteStore):
     # Backups from before air time have no airtime table; _init adds it after a restore.
     tables = ("daily",)
@@ -163,6 +179,7 @@ class TotalsStore(SQLiteStore):
             """
         )
         self._db.commit()
+        convert(self._db)
 
     def add(self, amounts: Mapping[tuple[str, str, str], float]) -> None:
         """Add to (day, node, metric) values."""
@@ -216,22 +233,25 @@ class TotalsStore(SQLiteStore):
 
     def replace_day(
         self, day: str, values: Mapping[tuple[str, str], float], keep: Sequence[str] = (), lengths: Lengths | None = None,
-        nodes: Sequence[str] | None = None,
+        nodes: Sequence[str] | None = None, hubs: Sequence[str] = (),
     ) -> None:
         """Replace one day's values, except the metrics in ``keep``, and its QSOs' lengths.
 
         With ``nodes``, only theirs, and the lengths of QSOs on their hubs: other nodes' records stay as stored.
+        On ``hubs``, key-ups and kerchunks are replaced even when ``keep`` names them (``keeps``).
         """
-        marks = ",".join("?" for _ in keep) or "''"
+        marks, heard = (",".join("?" for _ in names) or "''" for names in (keep, hubs))
+        replaced = f"(metric NOT IN ({marks}) OR (node IN ({heard}) AND metric IN (?, ?)))"
         mine, mine_lengths, named = "", "", ()
         if nodes is not None:
             names, named = ",".join("?" for _ in nodes) or "''", tuple(nodes)
             mine, mine_lengths = f" AND node IN ({names})", f" AND hub IN ({names}) AND node IN ({names})"
         with self._db:
-            self._db.execute(f"DELETE FROM daily WHERE day = ? AND metric NOT IN ({marks}){mine}", (day, *keep, *named))
+            self._db.execute(f"DELETE FROM daily WHERE day = ? AND {replaced}{mine}",
+                             (day, *keep, *hubs, *HEARD_METRICS, *named))
             self._db.executemany(
                 "INSERT INTO daily (day, node, metric, value) VALUES (?, ?, ?, ?)",
-                [(day, node, metric, value) for (node, metric), value in values.items() if value and metric not in keep],
+                [(day, node, metric, value) for (node, metric), value in values.items() if value and not keeps(node, metric, keep, hubs)],
             )
             self._db.execute(f"DELETE FROM qso_lengths WHERE day = ?{mine_lengths}", (day, *named, *named))
             self._put_lengths((key, seconds) for key, seconds in (lengths or {}).items() if key[0] == day)
@@ -357,10 +377,10 @@ class DailyTotals:
             if row.get("kind") != "local":
                 continue
             key = (self.day(float(row["started"])), str(row["node"]))
-            amounts[(*key, "keyups")] += 1
             amounts[(*key, "talk_seconds")] += float(row.get("seconds") or 0)
-            if is_kerchunk(row, self.kerchunk_seconds, self.repeaters):
-                amounts[(*key, "kerchunks")] += 1
+            # A hub's own receiver is among the transmissions it heard, counted below.
+            if row["node"] not in self.hubs:
+                amounts[(*key, heard_as(is_kerchunk(row, self.kerchunk_seconds, self.repeaters)))] += 1
         talkers: dict[tuple[str, str, str], float] = {}
         for item in done:
             day = self.day(float(item["started"]))
@@ -368,10 +388,8 @@ class DailyTotals:
             for hub in item.get("hubs") or ():
                 if hub not in self.hubs:
                     continue
-                amounts[(day, hub, "transmissions")] += 1
+                amounts[(day, hub, heard_as(item.get("kerchunk")))] += 1
                 amounts[(day, hub, "transmission_seconds")] += float(item.get("seconds") or 0)
-                if item.get("kerchunk"):
-                    amounts[(day, hub, "transmission_kerchunks")] += 1
                 if outside is not None:
                     heard = seen.setdefault((day, hub), set())
                     heard.add(outside)

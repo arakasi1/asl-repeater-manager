@@ -17,6 +17,7 @@ sudo systemctl start sm-elite
 ```
 
 - **Dry run first:** `--dry-run` reads everything and prints what it would import, node by node, and writes nothing. It only reads the stores, so it may run while the service is up.
+- **After an upgrade, start the service once first:** it brings the daily totals up to date. The import refuses totals left by an older version (exit 1), in a dry run too, and changes nothing.
 - **The service must be stopped:** an import refuses to run while the service (or another import) holds the stores, and says so. While an import runs, the service waits for it to finish before it starts.
 - **Run it as the data folder's owner:** the import refuses to run as anyone else (root included), since files it created would be unreadable to the service.
 - **Leave Asterisk running:** with connection history on, the import reads today's allowlists from Asterisk over AMI, as the service does, to tell Members from Visitors ([below](#what-the-logs-cant-tell)).
@@ -24,13 +25,13 @@ sudo systemctl start sm-elite
 
 ## What it imports
 
-- **Each node's own receiver:** every `RXKEY,MAIN` to `RXUNKEY,MAIN` is a key-up, counted into that node's key-ups, kerchunks and talk time for the day it started, by the same kerchunk rule as live counting (`[history] kerchunk_seconds`; with node roles, only repeaters' key-ups can be kerchunks). The Stats page shows them as overs and kerchunks.
+- **Each node's own receiver:** every `RXKEY,MAIN` to `RXUNKEY,MAIN` is counted into that node's key-ups or kerchunks, and its talk time, for the day it started, by the same kerchunk rule as live counting (`[history] kerchunk_seconds`; with node roles, only repeaters have kerchunks). A hub that has a receiver of its own gets that receiver's key-ups only, until a [recount](#recounting-past-days-qsos-and-nets) counts everything it heard.
 - **Links, into connection history:** with `[sessions] enabled = yes`, each link becomes a session, from its connect (`LINK` when the far end called in, `LINKTRX`, `LINKMONITOR` or `LINKLOCALMONITOR` when the node dialed out) to its `LINKDISC`. Its key-ups and talk time are the key-ups logged from that far end (`RXKEY,<far end>` to `RXUNKEY`) while it was up. App users keep their callsigns as logged. A link between two of the dashboard's nodes is kept once, on the hub end (or the node first in `nodes.ini`), as live; it's read from that node's logs, so without them it isn't imported. Each session is classed by the live rule (Club, Partner, Linked, Member or Visitor; see [Class](connection-history.md#class)) and counted by class in the daily totals, as live sessions are. With connection history off, no sessions are imported and no allowlists are read.
 - **Key-ups, into Last heard:** each node's own key-ups, and its key-ups from links, with their length, as the live dashboard records them, so Last heard shows each transmission with the nodes that heard it. With node roles, a key-up from a link carries that link's class, like live ones. With `[history] enabled = no`, none are imported.
 - **Only the days before the dashboard's own records:** for each node and each store, the import fills only days before the first day that store holds for the node (`--window`, [below](#filling-part-of-a-day), fills part of a day), and never today (the service recounts today's totals from Last heard when it starts). The first day is the first day with key-ups, kerchunks or talk time for the totals (an earlier session count doesn't move it: a link that was up for days when the service started counts its session on the day it connected), the day the first session connected for connection history, and the first key-up for Last heard. A node a store has nothing for gets every day before today. Running the import again changes nothing.
 - **Only what the service would keep:** sessions and key-ups older than `[sessions] keep_days` and `[history] keep_days` are left out, since the service would remove them as soon as it starts. The report counts them.
 - **Only the dashboard's nodes:** logs of nodes the dashboard doesn't watch are left out, and the report lists them.
-- **Not imported:** air time (a separate [`--tx`](#transmitter-time-from-the-logs) run fills it), and a hub's transmissions and QSOs. Once the import has filled Last heard, [`--recount`](#recounting-past-days-qsos-and-nets) counts those from it. Other events app_rpt logs (DTMF, TELEMETRY and the rest) are skipped, and the report counts them by name. Lines that can't be read are skipped and counted.
+- **Not imported:** air time (a separate [`--tx`](#transmitter-time-from-the-logs) run fills it), and what a hub heard from its links (its other key-ups and kerchunks) and its QSOs. Once the import has filled Last heard, [`--recount`](#recounting-past-days-qsos-and-nets) counts those from it. Other events app_rpt logs (DTMF, TELEMETRY and the rest) are skipped, and the report counts them by name. Lines that can't be read are skipped and counted.
 
 A live session's start is the time of the poll that first saw the link, less the link's own timer, so a link that was already up when the dashboard started (a hub's permanent link to a repeater, say) dates that node's first session back to when the link came up. Connection history on that node is then filled only up to that day. [`--window`](#filling-part-of-a-day) fills the hours the plain import leaves out.
 
@@ -83,7 +84,7 @@ sudo systemctl start sm-elite
 
 ## Recounting past days' QSOs and nets
 
-The service recounts only today from Last heard (when it starts). `--recount` recounts the past days: their hub figures (transmissions, overs, outside talkers), QSOs and nets, from the Last heard rows still stored. Use it for:
+The service recounts only today from Last heard (when it starts). `--recount` recounts the past days: their hub figures (key-ups and kerchunks heard directly, their length, outside talkers), QSOs and nets, from the Last heard rows still stored. Use it for:
 
 - **Days counted before QSO lengths were kept** (before 0.2.24+fork12): their long QSOs can't be told apart as [nets](last-heard.md#nets), so a net reads as one long QSO. A recount keeps each QSO's length, so the nets show.
 - **Days filled by the import:** they have each node's key-ups but no hub figures. Recount them after the import.
@@ -100,10 +101,10 @@ sudo systemctl start sm-elite
 
 - **Which days:** every day from the first day Last heard holds to yesterday. `--recount FROM..TO` narrows it, with the same days as `--map` (either end may be left open: `--recount 2026-12-01..`). Today is left to the service.
 - **What it recounts:** each day is counted the way the service counts today, with the same `[history] qso_quiet_seconds`, `kerchunk_seconds` and `net_minutes`, and the evening before to see whether the first traffic goes on from the day before. A QSO counts on the day it started, so one going on past midnight is followed into the next day, as live counting does.
-- **What stays as stored:** each node's key-ups, kerchunks and talk time (an imported day took them from the full activity logs, which may hold more than Last heard), air time, and sessions by class. So do the records of nodes no longer in `nodes.ini`.
+- **What stays as stored:** key-ups and kerchunks of every node that isn't a hub, and each node's talk time (an imported day took them from the full activity logs, which may hold more than Last heard), air time, and sessions by class. So do the records of nodes no longer in `nodes.ini`.
 - **Days left alone:** a day with no Last heard rows, so a day whose rows were pruned is never zeroed, and the oldest days, those starting more than `[history] keep_days` ago, since pruning may have removed their morning. The report names both.
-- **The report:** one line for each day that changes, before and after, for example `2026-12-11 Hub: 140 overs, 9 QSOs → 140 overs, 8 QSOs · 1 net`, then how many days were recounted and how many changed. Running it again reports nothing to change.
-- **Dry run and the service:** as with the import, `--dry-run` prints the report and writes nothing, and may run while the service is up; a real run refuses while the service holds the stores. Both read the stores as they are, so a store left by an older version, whose layout the service hasn't brought up to date yet, is refused (exit 1): start the service once first.
+- **The report:** one line for each day that changes, before and after, for example `2026-12-11 Hub: 140 key-ups, 12 kerchunks, 9 QSOs → 140 key-ups, 12 kerchunks, 8 QSOs · 1 net`, then how many days were recounted and how many changed. Running it again reports nothing to change.
+- **Dry run and the service:** as with the import, `--dry-run` prints the report and writes nothing, and may run while the service is up; a real run refuses while the service holds the stores. Both read the stores as they are, so a store left by an older version, which the service hasn't brought up to date yet, is refused (exit 1): start the service once first.
 - **Without node roles** there are no hubs, so there are no QSOs or hub figures to recount: it says so and changes nothing.
 
 ## Splitting a node that served as repeater and hub
@@ -183,4 +184,4 @@ The import gives each imported link the class the live dashboard would have, as 
 | `--tx [FROM..TO]` | with a folder: fill each node's transmitter time from the logs, for days that have none (every day, or the days given); nothing else is imported |
 | `--window FROM..TO` | with a folder: fill connection history and Last heard between two times (days, or local times like `2026-12-07T10:30`), part of a day included, skipping what the stores hold; daily key-up totals are left alone |
 
-The exit code is 0 when done, 1 when refused (stores in use, wrong user, a rename onto a number with records and no `--merge`, or a split whose roles don't fit or whose hub has records and no `--merge`), and 2 for bad options or a missing folder or config.
+The exit code is 0 when done, 1 when refused (stores in use, wrong user, a rename onto a number with records and no `--merge`, a store from an older version that the service has yet to convert, or a split whose roles don't fit or whose hub has records and no `--merge`), and 2 for bad options or a missing folder or config.

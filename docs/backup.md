@@ -12,6 +12,6 @@ To restore, choose a backup file. The page shows where and when it was made and 
 
 - **Config files** are written through the [root helper](admin.md#root-access), each replaced file first copied to `/var/backups/smelite`, and SM-Elite restarts a few seconds later to load them. Check `nodes.ini` and `smelite.ini` when moving to a different node.
 - **Users and scheduled actions** replace every account and schedule, and log everyone out, you included. Log back in with an account from the backup. A backup whose accounts include no admin is refused.
-- **Last heard, daily totals, connection history and the action log** replace those lists, and today's counts are recounted from the restored Last heard. [Connection history](connection-history.md) holds IP addresses when it is on.
+- **Last heard, daily totals, connection history and the action log** replace those lists, and today's counts are recounted from the restored Last heard. Daily totals from an older version are [converted](fork-features.md#key-ups-and-kerchunks-counted-apart) as they come in, as when the service upgrades. [Connection history](connection-history.md) holds IP addresses when it is on.
 
 Restoring is recorded in the [action log](action-log.md).

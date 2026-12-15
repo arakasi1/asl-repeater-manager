@@ -351,8 +351,8 @@ class RecountTests(SplitCase):
         daily = self.daily()
         self.assertEqual({key: daily.get(key, 0) for key in kept}, kept)
         # The hub heard four transmissions in one stretch: R's two, the outsider's and Ridge Hill's.
-        self.assertEqual((daily[(DAY, H, "transmissions")], daily[(DAY, H, "qsos")]), (4, 1))
-        self.assertNotIn((DAY, R, "transmissions"), daily)
+        self.assertEqual((daily[(DAY, H, "keyups")], daily[(DAY, H, "qsos")]), (4, 1))
+        self.assertNotIn((DAY, R, "transmission_seconds"), daily)
 
     def recount(self):
         out, err = io.StringIO(), io.StringIO()

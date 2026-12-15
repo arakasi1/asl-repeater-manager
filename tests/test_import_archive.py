@@ -166,7 +166,7 @@ class ImportCase(unittest.IsolatedAsyncioTestCase):
 
 
 class TotalsImportTests(ImportCase):
-    async def test_repeater_key_ups_become_overs_kerchunks_and_talk_by_day(self):
+    async def test_repeater_key_ups_kerchunks_and_talk_by_day(self):
         self.log(RIDGE, "20261202",
                  "20261202080000,STARTUP",
                  "20261202090000,RXKEY,MAIN",
@@ -181,7 +181,7 @@ class TotalsImportTests(ImportCase):
         body = await self.totals("2026-12-02", "2026-12-03")
         days = [period["nodes"][RIDGE] for period in body["periods"]]
         self.assertEqual([(day["keyups"], day["kerchunks"], day["talk_seconds"]) for day in days],
-                         [(2, 1, 13.0), (1, 0, 5.0)])
+                         [(1, 1, 13.0), (1, 0, 5.0)])
 
     async def test_a_hubs_own_key_ups_count_but_only_a_repeater_kerchunks(self):
         self.log(HUB, "20261202", "20261202090000,RXKEY,MAIN", "20261202090001,RXUNKEY,MAIN")
@@ -189,7 +189,7 @@ class TotalsImportTests(ImportCase):
         self.assertEqual(self.run_import()[0], 0)
         nodes = (await self.totals("2026-12-02", "2026-12-02"))["total"]
         self.assertEqual((nodes[HUB]["keyups"], nodes[HUB]["kerchunks"]), (1, 0))
-        self.assertEqual((nodes[MESA]["keyups"], nodes[MESA]["kerchunks"]), (1, 1))
+        self.assertEqual((nodes[MESA]["keyups"], nodes[MESA]["kerchunks"]), (0, 1))
 
     async def test_imported_totals_reach_a_logged_in_viewer_and_someone_not_logged_in_with_limited(self):
         self.log(RIDGE, "20261202", "20261202090000,RXKEY,MAIN", "20261202090005,RXUNKEY,MAIN")
@@ -298,7 +298,7 @@ class OnlyEarlierDaysTests(ImportCase):
                  "20261202091000,RXKEY,MAIN", "20261202091001,RXUNKEY,MAIN")
         code, output = self.run_import("--dry-run")
         self.assertEqual(code, 0, output)
-        self.assertIn(f"{RIDGE}: 2026-12-02 to 2026-12-02 (1 day): 2 key-ups (1 kerchunk), 0:00:13 talk", output)
+        self.assertIn(f"{RIDGE}: 2026-12-02 to 2026-12-02 (1 day): 1 key-up, 1 kerchunk, 0:00:13 talk", output)
         self.assertIn("Dry run: nothing written.", output)
         self.assertFalse((self.data / "totals.db").exists())
         self.assertEqual((await self.totals("2026-12-02", "2026-12-02"))["total"][RIDGE]["keyups"], 0)
@@ -342,7 +342,7 @@ class StockSiteTests(ImportCase):
         self.log("1999", "20261202", "20261202090000,RXKEY,MAIN", "20261202090009,RXUNKEY,MAIN")
         self.assertEqual(self.run_import()[0], 0)
         nodes = (await self.totals("2026-12-02", "2026-12-02"))["total"]
-        self.assertEqual(nodes["1998"], {"keyups": 1, "kerchunks": 1, "talk_seconds": 1.0, "tx_seconds": 0})
+        self.assertEqual(nodes["1998"], {"keyups": 0, "kerchunks": 1, "talk_seconds": 1.0, "tx_seconds": 0})
         self.assertEqual(nodes["1999"], {"keyups": 1, "kerchunks": 0, "talk_seconds": 9.0, "tx_seconds": 0})
 
 
@@ -484,6 +484,18 @@ class RenameTests(RenameCase):
         self.assertEqual(status, 200, body)
         self.assertEqual(sorted((item["node"], item["remote"]) for item in body["items"]),
                          [(RENUMBERED, "1981"), (HUB, RENUMBERED)])
+
+    async def test_totals_still_to_be_converted_are_refused(self):
+        # Before version 1 a repeater's key-ups held its kerchunks and a hub had other names for both.
+        self.seed()
+        with contextlib.closing(sqlite3.connect(self.data / "totals.db")) as db:
+            db.execute("PRAGMA user_version = 0")
+        for options in ((), ("--merge",), ("--dry-run",)):
+            code, output = self.rename("--rename", f"{MESA}={RENUMBERED}", *options)
+            self.assertEqual(code, 1, output)
+            self.assertIn("start the service once to bring it up to date", output)
+        TotalsStore(self.data / "totals.db").close()
+        self.assertEqual(self.rename("--rename", f"{MESA}={RENUMBERED}")[0], 0)
 
     async def test_the_old_numbers_history_is_served_under_the_new_one(self):
         self.seed()
@@ -628,15 +640,15 @@ class HubRenameTests(RenameCase):
     async def test_a_merge_keeps_the_higher_of_each_days_highs(self):
         totals = TotalsStore(self.data / "totals.db")
         for node, (longest, talkers) in ((HUB, (40.0, 2)), ("1994", (70.0, 1))):
-            totals.add({(DAY, node, "qsos"): 1, (DAY, node, "transmissions"): 4})
+            totals.add({(DAY, node, "qsos"): 1, (DAY, node, "keyups"): 4})
             totals.raise_to({(DAY, node, "qso_longest_seconds"): longest, (DAY, node, "outside_talkers"): talkers})
         totals.close()
         code, output = self.rename("--rename", f"{HUB}=1994", "--merge")
         self.assertEqual(code, 0, output)
         served = (await self.served("1994"))["totals"]
-        self.assertEqual({metric: served[metric] for metric in ("qsos", "transmissions", "qso_longest_seconds",
+        self.assertEqual({metric: served[metric] for metric in ("qsos", "keyups", "qso_longest_seconds",
                                                                  "outside_talkers_peak")},
-                         {"qsos": 2, "transmissions": 8, "qso_longest_seconds": 70.0, "outside_talkers_peak": 2})
+                         {"qsos": 2, "keyups": 8, "qso_longest_seconds": 70.0, "outside_talkers_peak": 2})
         self.assertEqual((await self.served(HUB))["totals"]["qsos"], 0)
 
     async def test_the_nets_move_with_the_hub_and_its_repeaters(self):

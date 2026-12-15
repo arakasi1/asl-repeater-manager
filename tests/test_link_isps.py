@@ -174,40 +174,40 @@ class LinkIspTests(IspApp, AioHTTPTestCase):
         await super().asyncSetUp()
         await self.poll()
         now = time.time()
-        # An app user's over on the hub during its session, a node's, the second app user's on the event hub, and
-        # an over by the app user from before this session (an hour ago), when nothing was known about its address.
-        self.app_over = heard_key(HUB, APP, round(now - 10, 1))
-        self.node_over = heard_key(HUB, OUTSIDE, round(now - 20, 1))
-        self.guest_over = heard_key(EVENT, GUEST, round(now - 15, 1))
-        self.old_over = heard_key(HUB, APP, round(now - 3600, 1))
-        for key in (self.app_over, self.node_over, self.guest_over, self.old_over):
+        # An app user's key-up on the hub during its session, a node's, the second app user's on the event hub, and
+        # a key-up by the app user from before this session (an hour ago), when nothing was known about its address.
+        self.app_keyup = heard_key(HUB, APP, round(now - 10, 1))
+        self.node_keyup = heard_key(HUB, OUTSIDE, round(now - 20, 1))
+        self.guest_keyup = heard_key(EVENT, GUEST, round(now - 15, 1))
+        self.old_keyup = heard_key(HUB, APP, round(now - 3600, 1))
+        for key in (self.app_keyup, self.node_keyup, self.guest_keyup, self.old_keyup):
             node, source, started = key.split(":")
             self.history.add(Keyup(node=node, source=source, desc="", started=float(started), ended=float(started) + 4))
-        self.overs = (self.app_over, self.node_over, self.guest_over, self.old_over)
+        self.keyups = (self.app_keyup, self.node_keyup, self.guest_keyup, self.old_keyup)
 
     async def test_an_admin_gets_every_links_isp_and_app_users_in_last_heard(self):
-        status, reply = await self.isps(self.log_in("boss", "admin"), self.overs)
+        status, reply = await self.isps(self.log_in("boss", "admin"), self.keyups)
         self.assertEqual(status, 200, reply)
         self.assertEqual(reply["links"], {
             HUB: {OUTSIDE: TELECOM, APP: MOBILE, RIDGE: FIBER},
             EVENT: {NET: CABLE, GUEST: GUEST_ISP},
             CANYON: {FAR: FAR_ISP},
         })
-        # A node's over gets none, and neither does the app user's from before its session.
-        self.assertEqual(reply["heard"], {self.app_over: MOBILE, self.guest_over: GUEST_ISP})
+        # A node's key-up gets none, and neither does the app user's from before its session.
+        self.assertEqual(reply["heard"], {self.app_keyup: MOBILE, self.guest_keyup: GUEST_ISP})
 
     async def test_an_operator_on_every_node_sees_what_an_admin_sees(self):
-        _, admin = await self.isps(self.log_in("boss", "admin"), self.overs)
-        status, reply = await self.isps(self.log_in("op", "operator"), self.overs)
+        _, admin = await self.isps(self.log_in("boss", "admin"), self.keyups)
+        status, reply = await self.isps(self.log_in("op", "operator"), self.keyups)
         self.assertEqual((status, reply), (200, admin))
 
     async def test_an_operator_limited_to_one_hub_sees_isps_only_there(self):
-        status, reply = await self.isps(self.log_in("op", "operator", [HUB]), self.overs)
+        status, reply = await self.isps(self.log_in("op", "operator", [HUB]), self.keyups)
         self.assertEqual(status, 200, reply)
         self.assertEqual(reply["links"], {
             HUB: {OUTSIDE: TELECOM, APP: MOBILE, RIDGE: FIBER},
         })
-        self.assertEqual(reply["heard"], {self.app_over: MOBILE})
+        self.assertEqual(reply["heard"], {self.app_keyup: MOBILE})
 
     async def test_a_link_from_a_tailnet_address_has_no_isp_stored_or_shown(self):
         _, reply = await self.isps(self.log_in("boss", "admin"))
@@ -220,11 +220,11 @@ class LinkIspTests(IspApp, AioHTTPTestCase):
         # A site's [sessions] isp_names (full names held in lower case) beats the built-in table and the trimming.
         self.engine.settings.isp_names = {"space exploration technologies corporation": "Sat Internet",
                                           "example fiber": "The Fiber Co-op"}
-        _, reply = await self.isps(self.log_in("boss", "admin"), [self.app_over])
+        _, reply = await self.isps(self.log_in("boss", "admin"), [self.app_keyup])
         self.assertEqual(reply["links"][HUB][APP], {"name": MOBILE["name"], "short": "Sat Internet"})
         self.assertEqual(reply["links"][HUB][RIDGE], {"name": "Example Fiber", "short": "The Fiber Co-op"})
         self.assertEqual(reply["links"][EVENT][NET], CABLE)
-        self.assertEqual(reply["heard"][self.app_over]["short"], "Sat Internet")
+        self.assertEqual(reply["heard"][self.app_keyup]["short"], "Sat Internet")
 
     async def test_the_connections_page_gets_short_names_only_beside_the_isp(self):
         _, text = await self.get("/api/sessions", token=self.log_in("op", "operator"))
@@ -249,17 +249,17 @@ class LinkIspTests(IspApp, AioHTTPTestCase):
     async def test_heard_rows_that_dont_parse_or_name_unknown_nodes_are_ignored(self):
         token = self.log_in("boss", "admin")
         odd = ["junk", f"{HUB}:{APP}", f"{HUB}:{APP}:soon", f"1234:{APP}:{time.time()}", f"{HUB}:bad name:{time.time()}"]
-        status, reply = await self.isps(token, [*odd, self.app_over])
+        status, reply = await self.isps(token, [*odd, self.app_keyup])
         self.assertEqual(status, 200, reply)
-        self.assertEqual(reply["heard"], {self.app_over: MOBILE})
+        self.assertEqual(reply["heard"], {self.app_keyup: MOBILE})
 
     async def test_only_so_many_heard_rows_are_looked_up_per_call(self):
         token = self.log_in("boss", "admin")
         filler = [heard_key(HUB, f"N0X{index:03d}", 1.0) for index in range(200)]
-        _, reply = await self.isps(token, [*filler, self.app_over])
+        _, reply = await self.isps(token, [*filler, self.app_keyup])
         self.assertEqual(reply["heard"], {})
-        _, reply = await self.isps(token, [self.app_over, *filler])
-        self.assertEqual(reply["heard"], {self.app_over: MOBILE})
+        _, reply = await self.isps(token, [self.app_keyup, *filler])
+        self.assertEqual(reply["heard"], {self.app_keyup: MOBILE})
 
     async def test_viewers_and_visitors_get_no_isp_anywhere(self):
         audiences = [("viewer", "read", self.log_in("look", "viewer")), ("visitor", "read", None),
@@ -271,7 +271,7 @@ class LinkIspTests(IspApp, AioHTTPTestCase):
                 (await self.get("/api/sessions", public, token))[1],
                 *await self.socket_text(public, token),
             ]
-            # They do get the links and the app user's over, just not the ISPs behind them.
+            # They do get the links and the app user's key-up, just not the ISPs behind them.
             types = {json.loads(text).get("type") for text in texts[3:]}
             self.assertLessEqual({"snapshot", "network_view", "heard"}, types, name)
             self.assertTrue(any(APP in text for text in texts[1:2]), name)
@@ -279,20 +279,20 @@ class LinkIspTests(IspApp, AioHTTPTestCase):
             for text in texts:
                 for isp in NAMES:
                     self.assertNotIn(isp, text, (name, text[:200]))
-            status, reply = await self.isps(token, self.overs, public)
+            status, reply = await self.isps(token, self.keyups, public)
             self.assertEqual((status, reply), (403, {"error": "operator login required"}), name)
 
     async def test_the_refusal_is_the_same_with_no_isps_known_or_history_off(self):
         token = self.log_in("look", "viewer")
-        _, before = await self.isps(token, self.overs)
+        _, before = await self.isps(token, self.keyups)
         self.engine.sessions = None
-        self.assertEqual(await self.isps(token, self.overs), (403, before))
-        self.assertEqual(await self.isps(None, self.overs), (403, before))
+        self.assertEqual(await self.isps(token, self.keyups), (403, before))
+        self.assertEqual(await self.isps(None, self.keyups), (403, before))
 
     async def test_with_history_off_operators_are_told_so(self):
         token = self.log_in("boss", "admin")
         self.engine.sessions = None
-        self.assertEqual(await self.isps(token, self.overs), (200, {"enabled": False}))
+        self.assertEqual(await self.isps(token, self.keyups), (200, {"enabled": False}))
 
     async def test_the_startup_data_is_unchanged(self):
         # Nothing ISP-related is added to the startup data: the page asks /api/isps when it may see them.
@@ -318,18 +318,18 @@ class NoRolesTests(IspApp, AioHTTPTestCase):
         await super().asyncSetUp()
         self.polls = {self.NODE: [conn(OUTSIDE, "44.1.0.81", "OUT"), conn(APP, "44.1.0.40")]}
         await self.poll()
-        self.over = heard_key(self.NODE, APP, round(time.time() - 10, 1))
-        self.history.add(Keyup(node=self.NODE, source=APP, desc="", started=float(self.over.split(":")[2]),
+        self.keyup = heard_key(self.NODE, APP, round(time.time() - 10, 1))
+        self.history.add(Keyup(node=self.NODE, source=APP, desc="", started=float(self.keyup.split(":")[2]),
                                ended=time.time() - 6))
 
-    async def test_an_app_users_over_gets_its_isp_for_an_admin(self):
-        status, reply = await self.isps(self.log_in("boss", "admin"), [self.over])
+    async def test_an_app_users_key_up_gets_its_isp_for_an_admin(self):
+        status, reply = await self.isps(self.log_in("boss", "admin"), [self.keyup])
         self.assertEqual(status, 200, reply)
-        self.assertEqual(reply["heard"], {self.over: MOBILE})
+        self.assertEqual(reply["heard"], {self.keyup: MOBILE})
         self.assertEqual(reply["links"], {self.NODE: {OUTSIDE: TELECOM, APP: MOBILE}})
 
     async def test_a_visitor_gets_none(self):
-        self.assertEqual((await self.isps(None, [self.over]))[0], 403)
+        self.assertEqual((await self.isps(None, [self.keyup]))[0], 403)
         for text in await self.socket_text():
             for isp in NAMES:
                 self.assertNotIn(isp, text)

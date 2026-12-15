@@ -8,18 +8,18 @@ from smelite.config import Settings, load_settings
 from smelite.history import HistoryStore, Keyup
 from smelite.monitor import Engine
 from smelite.totals import TotalsStore
-from test_qsos import EVENT, HUB, MESA, RIDGE, QsoCase, at, network_settings, over, stock_settings
+from test_qsos import EVENT, HUB, MESA, RIDGE, QsoCase, at, network_settings, keyup, stock_settings
 from test_stats_page import StatsApiCase
 from test_stats_page import stock_settings as stats_stock_settings
 
 
 def net(started, minutes, repeaters=(RIDGE, MESA)):
-    """Overs every four minutes for ``minutes``: one QSO that long, never quiet for five minutes."""
+    """Key-ups every four minutes for ``minutes``: one QSO that long, never quiet for five minutes."""
     last = started + minutes * 60 - 5
     count = int((last - started) // 240) + 1
-    items = [over(repeaters[index % len(repeaters)], started + index * 240) for index in range(count)]
+    items = [keyup(repeaters[index % len(repeaters)], started + index * 240) for index in range(count)]
     if items[-1]["started"] < last:
-        items.append(over(repeaters[0], last))
+        items.append(keyup(repeaters[0], last))
     return items
 
 
@@ -27,7 +27,7 @@ class CountTests(QsoCase):
     def test_a_qso_lasting_net_minutes_is_a_net_and_a_shorter_one_a_qso(self):
         noon = at("2026-12-09T12:00:00")
         self.send(*net(noon, 31))
-        self.send(over(RIDGE, noon + 3600), over(MESA, noon + 3630))
+        self.send(keyup(RIDGE, noon + 3600), keyup(MESA, noon + 3630))
         now = noon + 7200
         self.assertEqual((self.on(now, HUB), self.on(now, HUB, "nets")), (1, 1))
 
@@ -53,7 +53,7 @@ class CountTests(QsoCase):
     def test_each_hub_counts_its_own_nets(self):
         noon = at("2026-12-09T12:00:00")
         self.send(*net(noon, 31))
-        self.send(over(EVENT, noon, hubs=[EVENT]), over(EVENT, noon + 30, hubs=[EVENT]))
+        self.send(keyup(EVENT, noon, hubs=[EVENT]), keyup(EVENT, noon + 30, hubs=[EVENT]))
         self.assertEqual((self.on(noon + 7200, HUB, "nets"), self.on(noon + 7200, EVENT, "nets")), (1, 0))
         self.assertEqual(self.on(noon + 7200, EVENT), 1)
 
@@ -62,14 +62,14 @@ class RepeaterTests(QsoCase):
     def test_a_repeater_counts_the_nets_it_took_part_in_apart_from_its_qsos(self):
         noon = at("2026-12-09T12:00:00")
         self.send(*net(noon, 45, repeaters=(RIDGE,)))
-        self.send(over(MESA, noon + 3600), over(RIDGE, noon + 3630))
+        self.send(keyup(MESA, noon + 3600), keyup(RIDGE, noon + 3630))
         now = noon + 7200
         self.assertEqual((self.on(now, RIDGE), self.on(now, RIDGE, "nets")), (1, 1))
         self.assertEqual((self.on(now, MESA), self.on(now, MESA, "nets")), (1, 0))
 
     def test_a_repeater_joining_a_net_late_took_part_in_the_net(self):
         noon = at("2026-12-09T12:00:00")
-        self.send(*net(noon, 45, repeaters=(RIDGE,)), over(MESA, noon + 45 * 60 + 60))
+        self.send(*net(noon, 45, repeaters=(RIDGE,)), keyup(MESA, noon + 45 * 60 + 60))
         self.assertEqual((self.on(noon + 7200, MESA), self.on(noon + 7200, MESA, "nets")), (0, 1))
 
 
@@ -79,7 +79,7 @@ class LengthTests(QsoCase):
     def test_net_length_apart_from_the_qsos(self):
         noon = at("2026-12-09T12:00:00")
         self.send(*net(noon, 31))
-        self.send(over(RIDGE, noon + 3600), over(MESA, noon + 3630))
+        self.send(keyup(RIDGE, noon + 3600), keyup(MESA, noon + 3630))
         now = noon + 7200
         figures = [self.on(now, HUB, metric) for metric in ("qso_seconds", "qso_longest_seconds", "net_seconds")]
         self.assertEqual(figures, [35, 35, 31 * 60])

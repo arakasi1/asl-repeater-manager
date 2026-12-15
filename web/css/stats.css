@@ -65,7 +65,9 @@
 .stats-talkers table.heard td:first-child { white-space: normal; min-width: 8rem; }
 
 @media (max-width: 640px) {
-  .stats-row:not(.stats-short) { grid-template-columns: 1fr auto; }
+  .stats-row:not(.stats-short) { grid-template-columns: minmax(5rem, 1fr) auto; }
+  /* Long figures ("1,204 key-ups · 310 kerchunks (was ...)") wrap rather than squeeze the bar away. */
+  .stats-row:not(.stats-short) .stats-row-value { white-space: normal; }
   .stats-row:not(.stats-short) .stats-row-name { grid-column: 1 / -1; }
   .stats-row:not(.stats-short) .stats-track { grid-column: 1; }
   .stats-row.stats-short { grid-template-columns: 4.5rem 1fr auto; }

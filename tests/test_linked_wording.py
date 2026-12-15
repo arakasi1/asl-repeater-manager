@@ -46,11 +46,11 @@ class LastHeardCountTests(ClassApp):
         body = await self.get(f"/api/heard?nodes={RIDGE}")
         return [(item["source"], item.get("class"), item.get("linked")) for item in [*body["live"], *body["items"]]]
 
-    async def test_a_nets_over_keeps_the_count_it_had_when_it_keyed(self):
+    async def test_a_nets_key_up_keeps_the_count_it_had_when_it_keyed(self):
         # Ridge Hill's net has 113 behind it, and a visitor of its own talks too.
         await self.poll(counted(RIDGE, 115, conn(NET, "OUT", ptt=True), conn(VISITOR_NODE, "IN", ptt=True)))
         self.assertEqual(sorted(await self.heard(), key=str), [(NET, "linked", 113), (VISITOR_NODE, "visitor", None)])
-        # The net grows while it talks, then the over ends and the link drops: the row keeps its count.
+        # The net grows while it talks, then the key-up ends and the link drops: the row keeps its count.
         await self.poll(counted(RIDGE, 131, conn(NET, "OUT", ptt=True), conn(VISITOR_NODE, "IN")))
         await self.poll(counted(RIDGE, 1, conn(VISITOR_NODE, "IN")))
         self.assertEqual(sorted(await self.heard(), key=str), [(NET, "linked", 113), (VISITOR_NODE, "visitor", None)])

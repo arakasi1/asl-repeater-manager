@@ -144,22 +144,22 @@ class NetworkTracker:
             add(other, "link", str(conn.get("desc") or ""))
         return heard
 
-    def live_view(self, now: float, last_over: Callable[[str, str], float | None] | None = None) -> dict[str, Any]:
+    def live_view(self, now: float, last_keyup: Callable[[str, str], float | None] | None = None) -> dict[str, Any]:
         """The ``network_view`` websocket message body: each hub's talkers, and the repeaters that need a card.
 
-        Given ``last_over(hub, node)`` (fork feature: not since joining), it also
-        has ``last_over``: for each hub, its links with no over since they joined
-        and when that node's last over on the hub ended, where there was one.
+        Given ``last_keyup(hub, node)`` (fork feature: not since joining), it also
+        has ``last_keyup``: for each hub, its links with no key-up since they
+        joined and when that node's last key-up on the hub ended, where there was one.
         """
         view = {
             "on_air": {hub: self.on_air(hub, now) for hub in self.hubs},
             "cards": [repeater for repeater in self.repeaters if self.needs_card(repeater, now)],
         }
-        if last_over is not None:
-            view["last_over"] = {hub: self._quiet_links(hub, now, last_over) for hub in self.hubs}
+        if last_keyup is not None:
+            view["last_keyup"] = {hub: self._quiet_links(hub, now, last_keyup) for hub in self.hubs}
         return view
 
-    def _quiet_links(self, hub: str, now: float, last_over: Callable[[str, str], float | None]) -> dict[str, float]:
+    def _quiet_links(self, hub: str, now: float, last_keyup: Callable[[str, str], float | None]) -> dict[str, float]:
         snapshot = _usable(self._seen.get(hub), now)
         found: dict[str, float] = {}
         for conn in (snapshot or {}).get("conns") or []:
@@ -167,7 +167,7 @@ class NetworkTracker:
             since = conn.get("since_unkey")
             if conn.get("ptt") or (since is not None and float(since) >= 0):
                 continue
-            ended = last_over(hub, node)
+            ended = last_keyup(hub, node)
             if ended is not None:
                 found[node] = round(ended, 1)
         return found

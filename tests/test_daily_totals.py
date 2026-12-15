@@ -80,24 +80,34 @@ class CountTests(TotalsCase):
         noon = at("2026-12-09T12:00:00")
         self.totals.count([row(RIDGE, "local", noon, 6.0)], [])
         self.totals.count([row(RIDGE, "local", noon + 60, 1.0), row(HUB, RIDGE, noon + 60, 1.0)], [])
-        self.assertEqual(self.today(noon + 90, RIDGE), {"keyups": 2, "kerchunks": 1, "talk_seconds": 7.0, "tx_seconds": 0})
+        self.assertEqual(self.today(noon + 90, RIDGE), {"keyups": 1, "kerchunks": 1, "talk_seconds": 7.0, "tx_seconds": 0})
         # A link key-up is not the node's own talk.
         self.assertEqual(self.today(noon + 90, HUB)["keyups"], 0)
 
     def test_with_roles_only_repeaters_count_kerchunks(self):
         noon = at("2026-12-09T12:00:00")
         self.totals = DailyTotals(self.store, self.watched, self.hubs, DENVER, kerchunk_seconds=1.5, repeaters=[RIDGE, MESA])
-        self.totals.count([row(RIDGE, "local", noon, 1.0), row(HUB, "local", noon + 60, 1.0)], [])
-        self.assertEqual(self.today(noon + 90, RIDGE)["kerchunks"], 1)
-        self.assertEqual((self.today(noon + 90, HUB)["keyups"], self.today(noon + 90, HUB)["kerchunks"]), (1, 0))
+        short = row(HUB, "local", noon + 60, 1.0)
+        self.totals.count([row(RIDGE, "local", noon, 1.0), short], [{**short, "hubs": [HUB], "kerchunk": False}])
+        for node, figures in ((RIDGE, (0, 1)), (HUB, (1, 0))):
+            self.assertEqual((self.today(noon + 90, node)["keyups"], self.today(noon + 90, node)["kerchunks"]), figures)
 
     def test_without_roles_any_nodes_short_key_up_is_a_kerchunk(self):
         noon = at("2026-12-09T12:00:00")
         self.totals = DailyTotals(self.store, ["1998", "1999"], [], DENVER, kerchunk_seconds=1.5)
         self.totals.count([row("1999", "local", noon, 1.0)], [])
-        self.assertEqual(self.today(noon + 90, "1999")["kerchunks"], 1)
+        self.assertEqual((self.today(noon + 90, "1999")["keyups"], self.today(noon + 90, "1999")["kerchunks"]), (0, 1))
 
-    def test_hubs_count_transmissions_talk_and_distinct_outside_talkers(self):
+    def test_a_hubs_own_receiver_counts_once_with_everything_else_it_heard(self):
+        noon = at("2026-12-09T12:00:00")
+        own = row(HUB, "local", noon, 4.0)
+        kerchunk = {**row(RIDGE, "local", noon + 30, 1.0), "hubs": [HUB], "kerchunk": True}
+        talker = {**row(HUB, OUTSIDE, noon + 60, 10.0), "hubs": [HUB]}
+        self.totals.count([own], [{**own, "hubs": [HUB]}, kerchunk, talker])
+        hub = self.today(noon + 90, HUB)
+        self.assertEqual((hub["keyups"], hub["kerchunks"], hub["talk_seconds"], hub["transmission_seconds"]), (2, 1, 4.0, 15.0))
+
+    def test_hubs_count_key_ups_talk_and_distinct_outside_talkers(self):
         noon = at("2026-12-09T12:00:00")
         rf = {**row(RIDGE, "local", noon, 4.0), "hubs": [HUB]}
         talker = {**row(HUB, OUTSIDE, noon + 30, 10.0), "hubs": [HUB]}
@@ -109,19 +119,19 @@ class CountTests(TotalsCase):
             self.totals.count([], [item])
         hub = self.today(noon + 200, HUB)
         self.assertEqual(
-            (hub["transmissions"], hub["transmission_seconds"], hub["outside_talkers"]), (4, 19.0, 2)
+            (hub["keyups"], hub["transmission_seconds"], hub["outside_talkers"]), (4, 19.0, 2)
         )
-        self.assertNotIn("transmissions", self.today(noon + 200, RIDGE))
+        self.assertNotIn("transmission_seconds", self.today(noon + 200, RIDGE))
 
     def test_a_key_up_spanning_midnight_counts_on_the_day_it_started(self):
         late = at("2026-12-09T23:59:50")
         self.totals.count([row(RIDGE, "local", late, 30.0)], [{**row(HUB, OUTSIDE, late, 30.0), "hubs": [HUB]}])
         after = at("2026-12-10T00:00:30")
         self.assertEqual(self.today(after, RIDGE)["keyups"], 0)
-        self.assertEqual(self.today(after, HUB)["transmissions"], 0)
+        self.assertEqual(self.today(after, HUB)["keyups"], 0)
         yesterday = self.totals.today(at("2026-12-09T23:59:59"))["nodes"]
         self.assertEqual((yesterday[RIDGE]["keyups"], yesterday[RIDGE]["talk_seconds"]), (1, 30.0))
-        self.assertEqual((yesterday[HUB]["transmissions"], yesterday[HUB]["outside_talkers"]), (1, 1))
+        self.assertEqual((yesterday[HUB]["keyups"], yesterday[HUB]["outside_talkers"]), (1, 1))
 
 
 class TransmitterTests(TotalsCase):
@@ -187,10 +197,10 @@ class RebuildTests(TotalsCase):
         restarted = self.make()
         restarted.rebuild(self.history, noon + 600)
         nodes = restarted.today(noon + 600)["nodes"]
-        self.assertEqual(nodes[RIDGE], {"keyups": 2, "kerchunks": 1, "talk_seconds": 5.8, "tx_seconds": 4.0})
+        self.assertEqual(nodes[RIDGE], {"keyups": 1, "kerchunks": 1, "talk_seconds": 5.8, "tx_seconds": 4.0})
         self.assertEqual(
-            {metric: nodes[HUB][metric] for metric in ("transmissions", "transmission_seconds", "outside_talkers")},
-            {"transmissions": 3, "transmission_seconds": 17.8, "outside_talkers": 1},
+            {metric: nodes[HUB][metric] for metric in ("keyups", "kerchunks", "transmission_seconds", "outside_talkers")},
+            {"keyups": 2, "kerchunks": 1, "transmission_seconds": 17.8, "outside_talkers": 1},
         )
         # The same talker again after the restart is not a second outside talker.
         restarted.count([], [{**row(HUB, OUTSIDE, noon + 700, 2.0), "hubs": [HUB]}])
@@ -206,8 +216,8 @@ class RebuildTests(TotalsCase):
         self.heard(MESA, HUB, noon + 60, 5.8)
         self.totals.rebuild(self.history, noon + 600)
         nodes = self.totals.today(noon + 600)["nodes"]
-        self.assertEqual((nodes[HUB]["transmissions"], nodes[HUB]["transmission_seconds"]), (1, 0.3))
-        self.assertEqual((nodes[RIDGE]["keyups"], nodes[MESA]["keyups"]), (1, 0))
+        self.assertEqual((nodes[HUB]["kerchunks"], nodes[HUB]["transmission_seconds"]), (1, 0.3))
+        self.assertEqual((nodes[RIDGE]["kerchunks"], nodes[MESA]["kerchunks"]), (1, 0))
 
     def test_rebuild_replaces_counts_already_made_today(self):
         noon = at("2026-12-09T12:00:00")
@@ -244,7 +254,7 @@ class RangeTests(TotalsCase):
         self.assertEqual(spans, [("2026-11-29", "2026-11-29"), ("2026-11-30", "2026-12-06"), ("2026-12-07", "2026-12-12")])
         self.assertEqual([period["nodes"][RIDGE]["keyups"] for period in result["periods"]], [1, 7, 6])
         self.assertEqual(result["total"][RIDGE]["talk_seconds"], 140.0)
-        self.assertEqual([period["nodes"][HUB]["transmissions"] for period in result["periods"]], [1, 8, 6])
+        self.assertEqual([period["nodes"][HUB]["keyups"] for period in result["periods"]], [1, 8, 6])
 
     def test_outside_talkers_are_the_busiest_day_never_a_sum(self):
         result = self.totals.range("2026-11-29", "2026-12-12", "month")
@@ -342,7 +352,7 @@ class EngineTests(unittest.IsolatedAsyncioTestCase):
         nodes = page.today()[-1]["nodes"]
         self.assertEqual((nodes[RIDGE]["keyups"], nodes[RIDGE]["kerchunks"]), (1, 0))
         self.assertGreaterEqual(nodes[RIDGE]["talk_seconds"], 4.0)
-        self.assertEqual(nodes[HUB]["transmissions"], 1)
+        self.assertEqual(nodes[HUB]["keyups"], 1)
         await engine._flush_totals(force=True)
         self.assertGreater(engine.daily.today(time.time())["nodes"][RIDGE]["tx_seconds"], 0)
 
@@ -357,21 +367,22 @@ class EngineTests(unittest.IsolatedAsyncioTestCase):
         await self.poll(engine, RIDGE, rx=True, links=[(HUB, False)])
         engine.keys.open[(RIDGE, "local")].started -= 0.3
         await self.poll(engine, RIDGE, links=[(HUB, False)])
-        self.assertEqual(page.today()[-1]["nodes"][HUB]["transmissions"], 0)
+        self.assertEqual(page.today()[-1]["nodes"][HUB]["kerchunks"], 0)
         # Mesa Peak records the hub passing it on; the hub's poll missed it.
         await self.poll(engine, MESA, links=[(HUB, True)])
         await self.poll(engine, MESA, links=[(HUB, False)])
-        self.assertEqual(page.today()[-1]["nodes"][HUB]["transmissions"], 1)
+        self.assertEqual(page.today()[-1]["nodes"][HUB]["kerchunks"], 1)
         await engine.rebuild_totals()
-        self.assertEqual(engine.daily.today(time.time())["nodes"][HUB]["transmissions"], 1)
+        self.assertEqual(engine.daily.today(time.time())["nodes"][HUB]["kerchunks"], 1)
 
     async def assert_hub_counts(self, engine, page, expected):
-        """Today's transmissions per hub, live and after a rebuild."""
-        nodes = page.today()[-1]["nodes"]
-        self.assertEqual({hub: nodes[hub]["transmissions"] for hub in expected}, expected)
+        """Today's keyings (key-ups and kerchunks) per hub, live and after a rebuild."""
+        def keyings(nodes):
+            return {hub: nodes[hub]["keyups"] + nodes[hub]["kerchunks"] for hub in expected}
+
+        self.assertEqual(keyings(page.today()[-1]["nodes"]), expected)
         await engine.rebuild_totals()
-        nodes = engine.daily.today(time.time())["nodes"]
-        self.assertEqual({hub: nodes[hub]["transmissions"] for hub in expected}, expected)
+        self.assertEqual(keyings(engine.daily.today(time.time())["nodes"]), expected)
 
     async def test_relays_two_hubs_missed_count_for_each_hub_live(self):
         engine, page = self.engine(relay_settings())
@@ -405,24 +416,24 @@ class EngineTests(unittest.IsolatedAsyncioTestCase):
         restarted, page = self.engine(network_settings())
         await restarted.rebuild_totals()
         self.assertEqual(restarted.daily.today(time.time())["nodes"][RIDGE]["kerchunks"], 1)
-        self.assertEqual(page.today()[-1]["nodes"][RIDGE]["keyups"], 1)
+        self.assertEqual(page.today()[-1]["nodes"][RIDGE]["kerchunks"], 1)
 
     async def test_pages_move_to_the_new_day_at_midnight(self):
         engine, page = self.engine(network_settings())
         with mock.patch("smelite.monitor.time.time", return_value=at("2026-12-09T23:59:00")):
             await self.poll(engine, RIDGE, rx=True)
             await self.poll(engine, RIDGE)
-        self.assertEqual((page.today()[-1]["day"], page.today()[-1]["nodes"][RIDGE]["keyups"]), ("2026-12-09", 1))
+        self.assertEqual((page.today()[-1]["day"], page.today()[-1]["nodes"][RIDGE]["kerchunks"]), ("2026-12-09", 1))
         with mock.patch("smelite.monitor.time.time", return_value=at("2026-12-10T00:00:30")):
             await engine._flush_totals()
-        self.assertEqual((page.today()[-1]["day"], page.today()[-1]["nodes"][RIDGE]["keyups"]), ("2026-12-10", 0))
+        self.assertEqual((page.today()[-1]["day"], page.today()[-1]["nodes"][RIDGE]["kerchunks"]), ("2026-12-10", 0))
 
     async def test_stock_sites_count_but_send_nothing_new(self):
         engine, page = self.engine(stock_settings())
         await self.poll(engine, "1999", rx=True)
         await self.poll(engine, "1999")
-        self.assertEqual(engine.daily.today(time.time())["nodes"]["1999"]["keyups"], 1)
-        self.assertNotIn("transmissions", engine.daily.today(time.time())["nodes"]["1999"])
+        self.assertEqual(engine.daily.today(time.time())["nodes"]["1999"]["kerchunks"], 1)
+        self.assertNotIn("transmission_seconds", engine.daily.today(time.time())["nodes"]["1999"])
         await engine._flush_totals(force=True)
         await engine.hub.replay(page)
         self.assertEqual(page.today(), [])
@@ -484,7 +495,7 @@ class RangeApiTests(AioHTTPTestCase):
         self.assertEqual(list(months["total"]), [RIDGE])
         year = await self.get("?from=2026-01-01&to=2026-12-31&by=year")
         self.assertEqual(year["periods"][0]["nodes"][RIDGE]["keyups"], 3)
-        self.assertIn("transmissions", year["total"][HUB])
+        self.assertIn("transmission_seconds", year["total"][HUB])
 
     async def test_defaults_to_today(self):
         body = await self.get()
@@ -502,9 +513,12 @@ class StockRangeApiTests(RangeApiTests):
 
     async def test_week_month_and_year_sums(self):
         self.engine.daily.count([row("1999", "local", at("2026-12-07T08:00:00"), 2.0)], [])
+        self.engine.daily.count([row("1999", "local", at("2026-12-07T08:01:00"), 1.0)], [])
         body = await self.get("?from=2026-12-07&to=2026-12-07")
-        self.assertEqual(body["total"]["1999"]["keyups"], 1)
-        self.assertNotIn("transmissions", body["total"]["1998"])
+        self.assertEqual(body["total"], {
+            "1998": {"keyups": 0, "kerchunks": 0, "talk_seconds": 0, "tx_seconds": 0},
+            "1999": {"keyups": 1, "kerchunks": 1, "talk_seconds": 3.0, "tx_seconds": 0},
+        })
 
     async def test_off_while_last_heard_is_off(self):
         self.engine.settings.history_enabled = False

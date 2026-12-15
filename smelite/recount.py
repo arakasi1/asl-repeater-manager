@@ -4,10 +4,12 @@ Days counted before QSO lengths were kept can't tell their nets from their
 QSOs, and days filled by import-archive have node figures but no hub figures.
 ``plan_recount`` counts each past day that still has Last heard rows again,
 the way the service recounts today at startup (``DailyTotals.recount``), and
-replaces only the hub and QSO figures with each QSO's length. Node figures
-(``NODE_METRICS``; import-archive took them from the full activity logs, which
-may hold more than Last heard), transmitter time and sessions by class stay as
-stored, and so do the records of nodes no longer in ``nodes.ini``. A day with
+replaces only the hub and QSO figures with each QSO's length. A hub's key-ups
+and kerchunks are hub figures: every transmission it heard directly. Node
+figures (``NODE_METRICS`` on any other node, and a hub's own talk time;
+import-archive took them from the full activity logs, which may hold more than
+Last heard), transmitter time and sessions by class stay as stored, and so do
+the records of nodes no longer in ``nodes.ini``. A day with
 no rows, or one ``[history] keep_days`` may have cut short, is left alone.
 
 It runs inside import-archive's machinery (``archive.main``): the owner check,
@@ -27,9 +29,11 @@ from .config import Settings
 from .history import HistoryStore
 from .network import NetworkTracker
 from .qsos import Lengths
-from .totals import KEPT_ON_REBUILD, NODE_METRICS, DailyTotals, DayCount, TotalsStore, day_bounds, day_of, rounded
+from .totals import (KEPT_ON_REBUILD, NODE_METRICS, DailyTotals, DayCount, TotalsStore, day_bounds, day_of, keeps,
+                     rounded)
 
-# Never replaced: the node figures, transmitter time and sessions by class.
+# Never replaced, but for a hub's key-ups and kerchunks (``totals.keeps``): the node figures, transmitter time and
+# sessions by class.
 KEPT = tuple(dict.fromkeys((*NODE_METRICS, *KEPT_ON_REBUILD)))
 
 Values = dict[tuple[str, str], float]
@@ -86,7 +90,8 @@ class RecountPlan:
         store = TotalsStore(self.data_dir / TOTALS_DB)
         try:
             for change in self.changes:
-                store.replace_day(change.day, change.values, keep=KEPT, lengths=change.lengths, nodes=self.watched)
+                store.replace_day(change.day, change.values, keep=KEPT, lengths=change.lengths, nodes=self.watched,
+                                  hubs=self.hubs)
         finally:
             store.close()
 
@@ -133,7 +138,7 @@ def plan_recount(settings: Settings, tz: tzinfo | None, first: str, last: str, n
             plan.recounted += 1
             after = counted[day]
             before = _stored(store, day) if store is not None else DayCount({}, {})
-            if _figures(*before, watched) != _figures(*after, watched):
+            if _figures(*before, watched, plan.hubs) != _figures(*after, watched, plan.hubs):
                 line = _line(settings, plan.hubs, day, before, after, settings.net_minutes * 60)
                 plan.changes.append(DayChange(day, after.values, after.lengths, line))
     finally:
@@ -178,21 +183,22 @@ def _stored(store: TotalsStore, day: str) -> DayCount:
     return DayCount(values, store.lengths(day))
 
 
-def _figures(values: Values, lengths: Lengths, watched: Sequence[str]) -> tuple[dict, dict]:
+def _figures(values: Values, lengths: Lengths, watched: Sequence[str], hubs: Sequence[str]) -> tuple[dict, dict]:
     """What a recount replaces, rounded as the totals are read: the same figures counted twice compare equal."""
     mine = set(watched)
-    daily = {key: rounded(key[1], value) for key, value in values.items() if key[0] in mine and key[1] not in KEPT}
+    daily = {key: rounded(key[1], value) for key, value in values.items()
+             if key[0] in mine and not keeps(*key, KEPT, hubs)}
     return ({key: value for key, value in daily.items() if value},
             {key: round(seconds, 1) for key, seconds in lengths.items() if key[1] in mine and key[3] in mine})
 
 
 def _summary(values: Values, lengths: Lengths, hub: str, net_seconds: float) -> str:
-    """A hub's overs, QSOs and nets, nets told apart as the totals are read."""
-    overs = values.get((hub, "transmissions"), 0) - values.get((hub, "transmission_kerchunks"), 0)
+    """A hub's key-ups, kerchunks, QSOs and nets, nets told apart as the totals are read."""
+    keyups, kerchunks = (int(round(values.get((hub, metric), 0))) for metric in ("keyups", "kerchunks"))
     nets = sum(1 for (_day, owner, _opened, node), seconds in lengths.items()
                if owner == hub and node == hub and seconds >= net_seconds)
     qsos = values.get((hub, "qsos"), 0) - nets
-    text = f"{plural(int(round(overs)), 'over')}, {plural(int(round(qsos)), 'QSO')}"
+    text = f"{plural(keyups, 'key-up')}, {plural(kerchunks, 'kerchunk')}, {plural(int(round(qsos)), 'QSO')}"
     return f"{text} · {plural(nets, 'net')}" if nets else text
 
 

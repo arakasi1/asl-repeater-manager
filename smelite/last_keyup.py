@@ -1,9 +1,9 @@
-"""Fork feature (not since joining): when a node's last over on a hub ended, from Last heard.
+"""Fork feature (not since joining): when a node's last key-up on a hub ended, from Last heard.
 
-app_rpt's link timers start when a link joins, so a link with no over since
+app_rpt's link timers start when a link joins, so a link with no key-up since
 then reads the same whether its node talked on the hub an hour ago or never
 did. The hub cards tell the two apart with the time of the node's last stored
-over on that hub. Each (hub, node) pair is read from the store once, when the
+key-up on that hub. Each (hub, node) pair is read from the store once, when the
 live view first asks, then kept current from the key-ups the engine stores, so
 polls never wait on the database. A pair is forgotten when the hub's poll no
 longer lists the link, so only live links are kept.
@@ -18,8 +18,8 @@ from typing import Any
 from .history import LOCAL, HistoryStore, Keyup
 
 
-class LastOvers:
-    """The end of each node's last stored over on each hub: ``lookup(hub, node)``, or None when there is none."""
+class LastKeyups:
+    """The end of each node's last stored key-up on each hub: ``lookup(hub, node)``, or None when there is none."""
 
     def __init__(self, history: HistoryStore | None):
         self.history = history
@@ -31,7 +31,7 @@ class LastOvers:
             if self.history is None:
                 return None
             try:
-                self._known[key] = self.history.last_over(hub, node)
+                self._known[key] = self.history.last_keyup(hub, node)
             except sqlite3.Error:
                 return None
         return self._known[key]

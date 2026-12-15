@@ -101,7 +101,7 @@ function tileFor(id) {
       <span class="rx-read"></span><span class="rx-clip" hidden>CLIP</span>
     </div>
     <dl class="tile-counts" title="Today, since midnight" hidden>
-      <dt title="Key-ups longer than a kerchunk">Overs</dt><dd data-figure="overs"></dd>
+      <dt title="Key-ups on its own receiver today, kerchunks not among them">Key-ups</dt><dd data-figure="keyups"></dd>
       <dt title="Very short key-ups on its own receiver today">Kerchunks</dt><dd data-figure="kerchunks"></dd>
       <dt title="How long its own receiver was keyed by RF today (its own receiver only)">RX time</dt><dd data-figure="rx-time"></dd>
       <dt title="How long its transmitter was keyed today for any reason: repeating, network audio, IDs. From app_rpt's own count, updated about once a minute">TX time</dt><dd data-figure="tx-time"></dd>
@@ -728,7 +728,7 @@ function renderHubRow(card, hub, conn, favorites = favoriteNodes()) {
   ownerTitle(who, id);
   row.querySelector(".for").textContent = connectedFor(conn.elapsed);
   // Fork feature (not since joining): when a quiet link's node last talked on this hub, from Last heard.
-  const before = conn.ptt ? null : networkLive.view?.last_over?.[hub]?.[id];
+  const before = conn.ptt ? null : networkLive.view?.last_keyup?.[hub]?.[id];
   const talked = row.querySelector(".talked");
   talked.textContent = conn.ptt ? "Talking" : lastTalked(conn.since_unkey, before);
   if (talked.textContent === SINCE_CONNECTING) {
@@ -762,7 +762,7 @@ function paintTileCounts(tile) {
   figures.hidden = !counts;
   if (!counts) return;
   const show = (name, text) => { figures.querySelector(`[data-figure="${name}"]`).textContent = text; };
-  show("overs", String(overs(counts.keyups, counts.kerchunks)));
+  show("keyups", String(Number(counts.keyups) || 0));
   show("kerchunks", String(Number(counts.kerchunks) || 0));
   show("rx-time", talkClock(counts.talk_seconds));
   show("tx-time", talkClock(counts.tx_seconds));
@@ -771,27 +771,30 @@ function paintTileCounts(tile) {
 function paintHubCounts(card) {
   const counts = todayFor(card.dataset.hub);
   const line = card.querySelector(".hub-counts");
-  line.hidden = !counts || counts.transmissions === undefined;
+  line.hidden = !counts || counts.transmission_seconds === undefined; // only hubs have it
   if (line.hidden) return;
-  const heard = overs(counts.transmissions, counts.transmission_kerchunks);
   // Fork feature (nets): long QSOs count apart, as nets, shown once there is one.
   const nets = Number(counts.nets) || 0;
   const netPart = nets ? ` · ${plural(nets, "net")}` : "";
-  line.textContent = `Today ${plural(counts.qsos, "QSO")}${netPart} · ${plural(heard, "over")} · ${talkClock(counts.transmission_seconds)} talk`;
-  line.title = `Since midnight: QSOs, the overs this hub heard directly, and how long its transmissions lasted. ${qsoNote(networkLive.today.qso_quiet_seconds)}. ${netNote(networkLive.today.net_minutes)}.`;
+  line.textContent = `Today ${plural(counts.qsos, "QSO")}${netPart} · ${keyupsLabel(counts)} · ${talkClock(counts.transmission_seconds)} talk`;
+  line.title = `Since midnight: QSOs, the key-ups and kerchunks this hub heard directly, outside talkers included, and how long they lasted. ${qsoNote(networkLive.today.qso_quiet_seconds)}. ${netNote(networkLive.today.net_minutes)}.`;
 }
 
-// Overs are the key-ups that aren't kerchunks: a repeater's receiver key-ups less its kerchunks, or a hub's
-// transmissions heard directly less the kerchunks among them.
-function overs(keyups, kerchunks) {
-  return (Number(keyups) || 0) - (Number(kerchunks) || 0);
+// "37 key-ups · 10 kerchunks": never one figure holding both. A hub's are what it heard directly, any other
+// node's its own receiver's.
+function keyupsLabel(counts) {
+  const counted = (count, noun) => {
+    const value = Number(count) || 0;
+    return `${value.toLocaleString()} ${noun}${value === 1 ? "" : "s"}`;
+  };
+  return `${counted(counts.keyups, "key-up")} · ${counted(counts.kerchunks, "kerchunk")}`;
 }
 
 // What a QSO is, with the site's quiet (the server sends it wherever there are hubs).
 function qsoNote(quiet) {
   const seconds = Math.round(Number(quiet));
   const span = seconds % 60 ? plural(seconds, "second") : plural(seconds / 60, "minute");
-  return `A QSO is a stretch of traffic between ${span} of quiet, holding at least two overs`;
+  return `A QSO is a stretch of traffic between ${span} of quiet, holding at least two key-ups`;
 }
 
 // Fork feature (nets): what a net is, with the site's net_minutes (sent wherever there are hubs).
@@ -864,7 +867,7 @@ function connectedFor(elapsed) {
   return lengthLabel(parts[0] * 3600 + parts[1] * 60 + parts[2]);
 }
 
-// A link's timers start when it joins: with no over since, "Never" only when this hub has no over from it on record.
+// A link's timers start when it joins: with no key-up since, "Never" only when this hub has none from it on record.
 function lastTalked(seconds, before) {
   if (seconds === null || seconds === undefined || Number(seconds) < 0) return before ? SINCE_CONNECTING : "Never";
   return `${lengthLabel(seconds)} ago`;

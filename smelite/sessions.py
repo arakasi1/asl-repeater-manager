@@ -247,7 +247,7 @@ class SessionStore(SQLiteStore):
         row = self._db.execute(
             "SELECT isp FROM sessions WHERE node = ? AND remote = ? AND connected <= ?"
             " AND (disconnected IS NULL OR disconnected >= ?) ORDER BY connected DESC, id DESC LIMIT 1",
-            # The link timer counts whole seconds, so a session may seem to start just after its first over.
+            # The link timer counts whole seconds, so a session may seem to start just after its first key-up.
             (node, remote, when + SAME_LINK, when),
         ).fetchone()
         return row["isp"] if row is not None else ""

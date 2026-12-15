@@ -490,7 +490,7 @@ class CallsignNameTests(HistoryApp, AioHTTPTestCase):
 
 
 class LiveLastOverTests(SiteApp, AioHTTPTestCase):
-    """A hub link's last over (arakasi1/sm-elite#73) is live activity, as open as Last heard: limited sends it to everyone."""
+    """A hub link's last key-up (arakasi1/sm-elite#73) is live activity, as open as Last heard: limited sends it to everyone."""
 
     HUB, OUTSIDE = "1993", "1981"
 
@@ -520,7 +520,7 @@ class LiveLastOverTests(SiteApp, AioHTTPTestCase):
         await super().asyncTearDown()
         self.history.close()
 
-    async def test_not_logged_in_gets_the_last_over_with_limited(self):
+    async def test_not_logged_in_gets_the_last_key_up_with_limited(self):
         self.history.add(Keyup(node=self.HUB, source=self.OUTSIDE, desc="", started=5996.0, ended=6000.0))
         await self.engine._poll_group([self.HUB], {self.HUB})
         for public in ("limited", "read"):
@@ -529,7 +529,7 @@ class LiveLastOverTests(SiteApp, AioHTTPTestCase):
             await socket.send_json({"action": "subscribe", "nodes": [self.HUB]})
             while (message := await socket.receive_json(timeout=5))["type"] != "network_view":
                 pass
-            self.assertEqual(message["data"]["last_over"][self.HUB], {self.OUTSIDE: 6000.0}, public)
+            self.assertEqual(message["data"]["last_keyup"][self.HUB], {self.OUTSIDE: 6000.0}, public)
             await socket.close()
 
 
@@ -606,9 +606,9 @@ class NetsTests(SiteApp, AioHTTPTestCase):
         # Midday UTC, the totals' zone here; the hub demo's QSOs end after 15 s of quiet.
         now = (time.time() // 86400) * 86400 + 12 * 3600
         start = now - 41 * 60
-        overs = [Keyup(node=self.RIDGE, source="local", desc="", started=start + offset, ended=start + offset + 5).as_dict()
-                 for offset in range(0, 40 * 60, 10)]
-        self.engine.daily.count([], [{**item, "hubs": [self.HUB], "kerchunk": False} for item in overs])
+        keyups = [Keyup(node=self.RIDGE, source="local", desc="", started=start + offset, ended=start + offset + 5).as_dict()
+                  for offset in range(0, 40 * 60, 10)]
+        self.engine.daily.count([], [{**item, "hubs": [self.HUB], "kerchunk": False} for item in keyups])
         await self.engine._publish_today(now)
         with mock.patch("time.time", return_value=now):
             status, reply = await self.ask("/api/stats?period=day", "limited")
@@ -625,6 +625,20 @@ class NetsTests(SiteApp, AioHTTPTestCase):
         self.assertEqual(message["data"]["nodes"][self.HUB]["nets"], 1)
         self.assertEqual(message["data"]["net_minutes"], 30)
         await socket.close()
+
+    async def test_not_logged_in_gets_a_hubs_key_ups_and_kerchunks_apart_with_limited(self):
+        # arakasi1/sm-elite#141: activity like the rest of today's counters, under the names every node's have.
+        now = (time.time() // 86400) * 86400 + 12 * 3600
+        for offset, seconds in ((0, 5.0), (10, 1.0), (20, 4.0)):
+            item = Keyup(node=self.RIDGE, source="local", desc="", started=now - 60 + offset, ended=now - 60 + offset + seconds).as_dict()
+            self.engine.daily.count([item], [{**item, "hubs": [self.HUB], "kerchunk": seconds < 1.5}])
+        with mock.patch("time.time", return_value=now):
+            _, stats = await self.ask("/api/stats?period=day", "limited")
+            _, startup = await self.ask("/api/bootstrap", "limited")
+        for nodes in (stats["current"]["total"], startup["today"]["nodes"]):
+            for node in (self.HUB, self.RIDGE):
+                self.assertEqual((nodes[node]["keyups"], nodes[node]["kerchunks"]), (2, 1))
+            self.assertFalse({"transmissions", "transmission_kerchunks"} & set(nodes[self.HUB]))
 
 
 class LinkIspTests(HistoryApp, AioHTTPTestCase):

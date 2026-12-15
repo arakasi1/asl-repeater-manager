@@ -2,11 +2,11 @@
 
 A transmission a hub heard directly that starts ``quiet`` seconds or more
 after the hub's previous one ended begins a new stretch. A stretch holding at
-least two overs (transmissions that aren't kerchunks) is a QSO. Kerchunks are
-traffic, so they keep a stretch going, but they are not overs. A QSO counts on
-the day its stretch started, as soon as its second over has ended. On RF we
-can't tell who talked, so a QSO says that a conversation happened, not who
-was in it. A repeater took part in a QSO when an over in it came from the
+least two key-ups (transmissions that aren't kerchunks) is a QSO. Kerchunks are
+traffic, so they keep a stretch going, but they are not key-ups. A QSO counts
+on the day its stretch started, as soon as its second key-up has ended. On RF
+we can't tell who talked, so a QSO says that a conversation happened, not who
+was in it. A repeater took part in a QSO when a key-up in it came from the
 repeater's own receiver. A QSO's length runs from the start of its first
 transmission to the end of its last; each hub keeps the total and the longest.
 
@@ -25,8 +25,8 @@ from typing import Any
 QSO_QUIET = 300.0
 # A QSO lasting at least this long is a net (``[history] net_minutes``).
 NET_MINUTES = 30.0
-# Overs a stretch needs to be a QSO: one over and silence is a call nobody answered.
-QSO_OVERS = 2
+# Key-ups a stretch needs to be a QSO: one key-up and silence is a call nobody answered.
+QSO_KEYUPS = 2
 
 Amounts = dict[tuple[str, str, str], float]
 # Each QSO's length so far, by (day, hub, opened, node): the hub's own and each repeater's that took part.
@@ -42,8 +42,8 @@ class Stretch:
     ended: float
     # The start of the transmission that opened it: names the QSO, while ``started`` can still move earlier.
     opened: float = 0.0
-    overs: int = 0
-    # Repeaters with an over in it.
+    keyups: int = 0
+    # Repeaters with a key-up in it.
     repeaters: set[str] = field(default_factory=set)
     # The length already counted, once it is a QSO.
     seconds: float = 0.0
@@ -90,8 +90,8 @@ class QsoCounter:
                 if stretch.closed:
                     continue
                 if not item.get("kerchunk"):
-                    _over(stretch, hub, repeater, amounts)
-                if stretch.overs >= QSO_OVERS:
+                    _keyup(stretch, hub, repeater, amounts)
+                if stretch.keyups >= QSO_KEYUPS:
                     length = stretch.ended - stretch.started
                     amounts[(stretch.day, hub, "qso_seconds")] += length - stretch.seconds
                     stretch.seconds = length
@@ -108,15 +108,15 @@ class QsoCounter:
                 stretch.closed = True
 
 
-def _over(stretch: Stretch, hub: str, repeater: str | None, amounts: Amounts) -> None:
-    """Count one over into a stretch: the QSO at its second over, and each repeater as it first takes part."""
-    stretch.overs += 1
+def _keyup(stretch: Stretch, hub: str, repeater: str | None, amounts: Amounts) -> None:
+    """Count one key-up into a stretch: the QSO at its second key-up, and each repeater as it first takes part."""
+    stretch.keyups += 1
     joined = repeater is not None and repeater not in stretch.repeaters
     if joined:
         stretch.repeaters.add(repeater)
-    if stretch.overs == QSO_OVERS:
+    if stretch.keyups == QSO_KEYUPS:
         amounts[(stretch.day, hub, "qsos")] += 1
         for taking_part in stretch.repeaters:
             amounts[(stretch.day, taking_part, "qsos")] += 1
-    elif stretch.overs > QSO_OVERS and joined:
+    elif stretch.keyups > QSO_KEYUPS and joined:
         amounts[(stretch.day, repeater, "qsos")] += 1

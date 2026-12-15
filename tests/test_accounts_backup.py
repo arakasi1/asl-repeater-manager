@@ -1,5 +1,6 @@
 import io
 import json
+import shutil
 import sqlite3
 import tarfile
 import tempfile
@@ -15,7 +16,7 @@ from smelite.actions import ActionLog
 from smelite.admin import AdminTools
 from smelite.auth import AuthStore
 from smelite.history import HistoryStore, Keyup
-from smelite.last_over import LastOvers
+from smelite.last_keyup import LastKeyups
 from smelite.schedule import Job, ScheduleStore
 from smelite.sessions import SessionStore
 from smelite.totals import TotalsStore
@@ -26,6 +27,7 @@ from smelite.server import (
     settings_restore,
     users_update,
 )
+from test_totals_versions import old_store
 
 
 class AccountStoreTests(unittest.TestCase):
@@ -162,7 +164,7 @@ class EndpointTests(AioHTTPTestCase):
             auth=auth,
             schedule=ScheduleStore(root / "schedule.db"),
             history=history,
-            last_overs=LastOvers(history),
+            last_keyups=LastKeyups(history),
             actions=ActionLog(root / "actions.db"),
             totals=TotalsStore(root / "totals.db"),
             rebuild_totals=self.rebuild_totals,
@@ -284,7 +286,7 @@ class EndpointTests(AioHTTPTestCase):
         self.engine.totals.add({("2026-12-09", "1998", "keyups"): 5, ("2026-12-10", "1998", "keyups"): 1})
         self.engine.session_store.insert("1998", "1982", "", None, "visitor", "IN", 2000.0, 2000.0)
         self.engine.history.add(Keyup(node="1998", source="1981", desc="", started=2996.0, ended=3000.0))
-        self.assertEqual(self.engine.last_overs.lookup("1998", "1981"), 3000.0)
+        self.assertEqual(self.engine.last_keyups.lookup("1998", "1981"), 3000.0)
 
         form = FormData()
         form.add_field("password", "long-password")
@@ -298,9 +300,27 @@ class EndpointTests(AioHTTPTestCase):
         # Connection history travels with them, and the open sessions are read again.
         self.assertEqual([row["remote"] for row in self.engine.session_store.find()], ["1981"])
         self.assertEqual(self.reloaded, 1)
-        # Today is recounted from the restored Last heard, and hub links' last overs are read from it again.
+        # Today is recounted from the restored Last heard, and hub links' last key-ups are read from it again.
         self.assertEqual(self.rebuilt, 1)
-        self.assertIsNone(self.engine.last_overs.lookup("1998", "1981"))
+        self.assertIsNone(self.engine.last_keyups.lookup("1998", "1981"))
+
+    async def test_restoring_daily_totals_from_before_key_ups_left_kerchunks_out_converts_them(self):
+        path = Path(self.tmp.name) / "old" / "totals.db"
+        old_store(path, {("2026-12-09", "1990", "keyups"): 47, ("2026-12-09", "1990", "kerchunks"): 10,
+                         ("2026-12-09", "1993", "transmissions"): 60, ("2026-12-09", "1993", "transmission_kerchunks"): 12})
+        old = SimpleNamespace(backup_to=lambda target: shutil.copyfile(path, target))
+        blob = backup.create(self.engine.settings.config_dir, {"totals.db": old}, "0.2.24+fork23", "node-a")
+        self.engine.totals.add({("2026-12-10", "1990", "keyups"): 5})
+        converted = [("2026-12-09", "1990", "kerchunks", 10.0), ("2026-12-09", "1990", "keyups", 37.0),
+                     ("2026-12-09", "1993", "kerchunks", 12.0), ("2026-12-09", "1993", "keyups", 48.0)]
+        for _time in range(2):  # the old backup converts again however often it is restored
+            form = FormData()
+            form.add_field("password", "long-password")
+            form.add_field("parts", "history")
+            form.add_field("file", blob, filename="backup.tar.gz")
+            result = await self.post("/api/admin/settings-restore", self.ada, data=form)
+            self.assertEqual(result.status, 200, await result.json())
+            self.assertEqual(sorted(self.engine.totals.rows("2026-01-01", "2026-12-31")), converted)
 
     async def test_restore_refuses_wrong_password_and_missing_parts(self):
         blob = backup.create(self.engine.settings.config_dir, {"smelite.db": self.engine.auth}, "0.0.1", "node-a")

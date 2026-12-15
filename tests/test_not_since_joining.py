@@ -1,8 +1,8 @@
-"""A hub row's last over (fork feature: not since joining), through the HTTP app's live connection.
+"""A hub row's last key-up (fork feature: not since joining), through the HTTP app's live connection.
 
 app_rpt's link timers start when a link joins, so a quiet link reads the same
 whether its node talked before it joined or never did. The live view sends,
-for each quiet link on a hub, when that node's last over on the hub ended.
+for each quiet link on a hub, when that node's last key-up on the hub ended.
 """
 
 import tempfile
@@ -86,25 +86,25 @@ class LiveConnectionApp:
         [view] = [message["data"] for message in await self.replay(**kwargs) if message["type"] == "network_view"]
         return view
 
-    async def last_over(self, **kwargs):
-        return (await self.view(**kwargs))["last_over"]
+    async def last_keyup(self, **kwargs):
+        return (await self.view(**kwargs))["last_keyup"]
 
 
 class LastOverTests(LiveConnectionApp, AioHTTPTestCase):
-    async def test_a_quiet_link_that_talked_on_the_hub_before_gets_its_last_over(self):
+    async def test_a_quiet_link_that_talked_on_the_hub_before_gets_its_last_keyup(self):
         self.heard_before(HUB, OUTSIDE, 5000.0)
         self.heard_before(HUB, OUTSIDE, 6000.0)
         self.heard_before(HUB, VISITOR, 6100.0)
-        # Over on another hub only: this hub has never heard it.
+        # A key-up on another hub only: this hub has never heard it.
         self.heard_before(EVENT_1, MONITOR, 6200.0)
         await self.poll(HUB, link(OUTSIDE), link(MONITOR), link(VISITOR, since_unkey=30.0), link(RIDGE))
-        last_over = await self.last_over()
+        last_keyup = await self.last_keyup()
         # The visitor has talked since it joined, so its row has its own timer; Ridge Hill and the monitor never talked here.
-        self.assertEqual(last_over[HUB], {OUTSIDE: 6000.0})
+        self.assertEqual(last_keyup[HUB], {OUTSIDE: 6000.0})
 
-    async def test_an_over_stored_while_running_counts_when_the_link_joins_again(self):
+    async def test_a_key_up_stored_while_running_counts_when_the_link_joins_again(self):
         await self.poll(HUB, link(OUTSIDE))
-        self.assertEqual((await self.last_over())[HUB], {})
+        self.assertEqual((await self.last_keyup())[HUB], {})
         await self.poll(HUB, link(OUTSIDE, ptt=True))
         self.engine.keys.open[(HUB, OUTSIDE)].started -= 3
         await self.poll(HUB, link(OUTSIDE, since_unkey=0.0))
@@ -112,16 +112,16 @@ class LastOverTests(LiveConnectionApp, AioHTTPTestCase):
         # The link drops and joins again: its timers start over.
         await self.poll(HUB)
         await self.poll(HUB, link(OUTSIDE))
-        self.assertEqual((await self.last_over())[HUB], {OUTSIDE: stored["ended"]})
+        self.assertEqual((await self.last_keyup())[HUB], {OUTSIDE: stored["ended"]})
 
     async def test_a_link_that_left_is_forgotten_and_read_from_last_heard_when_it_joins_again(self):
         await self.poll(HUB, link(OUTSIDE))
-        self.assertEqual((await self.last_over())[HUB], {})
+        self.assertEqual((await self.last_keyup())[HUB], {})
         await self.poll(HUB)
         # Stored while the link was gone: only a fresh read from Last heard finds it.
         self.heard_before(HUB, OUTSIDE, 6000.0)
         await self.poll(HUB, link(OUTSIDE))
-        self.assertEqual((await self.last_over())[HUB], {OUTSIDE: 6000.0})
+        self.assertEqual((await self.last_keyup())[HUB], {OUTSIDE: 6000.0})
 
     async def test_every_login_role_gets_the_same(self):
         self.heard_before(HUB, OUTSIDE, 6000.0)
@@ -129,13 +129,13 @@ class LastOverTests(LiveConnectionApp, AioHTTPTestCase):
         for role in ("viewer", "operator", "admin"):
             self.auth.create_user(role, "long-password", role)
             token = self.auth.create_session(self.auth.get_user(role))
-            self.assertEqual((await self.last_over(token=token))[HUB], {OUTSIDE: 6000.0}, role)
+            self.assertEqual((await self.last_keyup(token=token))[HUB], {OUTSIDE: 6000.0}, role)
 
     async def test_with_last_heard_off_nothing_is_known(self):
         self.heard_before(HUB, OUTSIDE, 6000.0)
         self.engine.settings.history_enabled = False
         await self.poll(HUB, link(OUTSIDE))
-        self.assertNotIn("last_over", await self.view())
+        self.assertNotIn("last_keyup", await self.view())
 
 
 class NoRolesTests(LiveConnectionApp, AioHTTPTestCase):

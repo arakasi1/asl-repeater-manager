@@ -63,7 +63,7 @@ from .link_class import ClassRule
 from .network import NetworkTracker, is_kerchunk
 from .parser import describe_node
 from .sessions import CLASS_METRICS, CLASSES, SessionStore, kept_on, parse_allowlist
-from .totals import LONGEST, PEAKS, TotalsStore, day_of, zone
+from .totals import HEARD_METRICS, LONGEST, PEAKS, TotalsStore, day_of, heard_as, zone
 
 log = logging.getLogger(__name__)
 
@@ -467,7 +467,7 @@ class TotalsPlan:
             if days:
                 found.append(
                     f"  {node}: {days[0]} to {days[-1]} ({plural(len(days), 'day')}):"
-                    f" {plural(int(total['keyups']), 'key-up')} ({plural(int(total['kerchunks']), 'kerchunk')}),"
+                    f" {plural(int(total['keyups']), 'key-up')}, {plural(int(total['kerchunks']), 'kerchunk')},"
                     f" {duration(total['talk_seconds'])} talk"
                 )
             if self.held.get(node):
@@ -492,18 +492,19 @@ class TotalsPlan:
 
 
 # The daily totals the import fills.
-TOTALS_METRICS = ("keyups", "kerchunks", "talk_seconds")
+TOTALS_METRICS = (*HEARD_METRICS, "talk_seconds")
 
 
 def totals_first_days(path: Path) -> dict[str, str]:
     """Each node's first day with the metrics the import fills, in the file at ``path`` (never created).
 
     Only those: a link up for days when the service started counts its session on the day it connected,
-    which would hold back days the service never counted key-ups for.
+    which would hold back days the service never counted key-ups for. Read only, so a dry run writes
+    nothing, and a store from an older version raises ValueError.
     """
     if not path.exists():
         return {}
-    store = TotalsStore(path)
+    store = TotalsStore(path, readonly=True)
     try:
         return store.first_days(TOTALS_METRICS)
     finally:
@@ -511,7 +512,10 @@ def totals_first_days(path: Path) -> dict[str, str]:
 
 
 def plan_totals(context: Context, events: Sequence[Event]) -> TotalsPlan:
-    """Count each node's own key-ups by day, with the live kerchunk rule (only repeaters' with roles)."""
+    """Count each node's own key-ups and kerchunks by day, with the live kerchunk rule (only repeaters' with roles).
+
+    A hub's are its own receiver's alone until ``--recount`` counts everything it heard from Last heard.
+    """
     settings = context.settings
     path = settings.data_dir / TOTALS_DB
     network = NetworkTracker({node: settings.node_info(node) for node in settings.monitored_ids()})
@@ -533,10 +537,8 @@ def plan_totals(context: Context, events: Sequence[Event]) -> TotalsPlan:
             held[node].add(day)
             continue
         row = {**keyup.as_dict(), "node": node}
-        amounts[(day, node, "keyups")] += 1
+        amounts[(day, node, heard_as(is_kerchunk(row, settings.kerchunk_seconds, repeaters)))] += 1
         amounts[(day, node, "talk_seconds")] += row["seconds"]
-        if is_kerchunk(row, settings.kerchunk_seconds, repeaters):
-            amounts[(day, node, "kerchunks")] += 1
     return TotalsPlan(path, dict(amounts), first, {node: len(days) for node, days in held.items()}, unwatched, counts)
 
 
@@ -1091,7 +1093,7 @@ def main(argv: Sequence[str], find_config: Callable[[str | None], Path]) -> int:
         if args.rename is not None:
             try:
                 return run_rename(plan_rename(settings, args.rename, args.merge), args.dry_run)
-            except sqlite3.Error as exc:
+            except (sqlite3.Error, ValueError) as exc:  # ValueError: a symlinked store, or one from an older version
                 print(f"could not rename in the stores: {exc}", file=sys.stderr)
                 return 1
         if args.recount is not None:
@@ -1137,7 +1139,11 @@ def main(argv: Sequence[str], find_config: Callable[[str | None], Path]) -> int:
                 print(f"could not read the stores: {exc}", file=sys.stderr)
                 return 1
         else:
-            plans = [payload(context, events) for payload in PAYLOADS]
+            try:
+                plans = [payload(context, events) for payload in PAYLOADS]
+            except ValueError as exc:  # a symlinked store, or one from an older version
+                print(f"could not read the stores: {exc}", file=sys.stderr)
+                return 1
         print("\n".join(report.summary()))
         for plan in plans:
             print("\n".join(plan.lines()))
@@ -1387,6 +1393,9 @@ def _move_daily(db: sqlite3.Connection, table: str, old: str, new: str) -> None:
 def plan_rename(settings: Settings, rule: Renumber, merge: bool) -> RenamePlan:
     """Count what a rename would move, reading the stores only (a dry run creates no file)."""
     plan = RenamePlan(settings.data_dir, rule.old, rule.new, merge, rule.new in settings.monitored_ids())
+    if (settings.data_dir / TOTALS_DB).exists():
+        # Refuses one that is still to be converted: a hub's and a repeater's old counts don't add up.
+        TotalsStore(settings.data_dir / TOTALS_DB, readonly=True).close()
     stores = open_stores(settings.data_dir, readonly=True)
     if stores is None:
         return plan

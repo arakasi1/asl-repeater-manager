@@ -153,7 +153,7 @@ class PeriodTests(StatsApiCase):
             await self.get(query, status=400)
 
     async def test_qsos_per_hub_by_day_against_last_week(self):
-        # Fork feature (QSOs): two overs make a QSO; last Tuesday had one, this Monday and Tuesday one each.
+        # Fork feature (QSOs): two key-ups make a QSO; last Tuesday had one, this Monday and Tuesday one each.
         for day in ("2026-12-01", "2026-12-07", "2026-12-08"):
             first = keyup(RIDGE, day, 5.0)
             answer = {**first, "started": first["started"] + 30, "ended": first["ended"] + 30}
@@ -284,7 +284,7 @@ class StockStatsTests(StatsApiCase):
         self.sessions.add_keyup(found, 12.0)
         body = await self.get("period=week")
         self.assertEqual(body["current"]["total"]["1999"]["keyups"], 1)
-        self.assertNotIn("transmissions", body["current"]["total"]["1998"])
+        self.assertNotIn("transmission_seconds", body["current"]["total"]["1998"])
         # Fork feature (QSOs): they need hubs, so a site without roles gets none.
         self.assertNotIn("qso_quiet_seconds", body)
         self.assertNotIn("qsos", body["current"]["total"]["1999"])
