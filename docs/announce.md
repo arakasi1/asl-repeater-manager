@@ -9,6 +9,8 @@ On a site with [node roles](fork-features.md#advanced-controls-announce-and-sche
 - **Polite** (the default) waits until nobody is talking on the node, neither on its own receiver nor on a link, and plays once it has been quiet for a moment. If the node stays busy for 5 minutes it gives up, and the [action log](action-log.md) says so. Only one announcement can wait per node at a time.
 - **Priority** plays right away, on top of whoever is talking.
 
+**A node with no radio** (`duplex = 0` in `rpt.conf`, as hubs often have) sends announcements to its links only with `linktolink = yes` in its stanza (app_rpt 3.6.0 and later). Without it, app_rpt plays them to nobody and reports no error, so the dashboard says they played. Restart Asterisk after adding it. This also applies to sounds in the [schedule](schedule.md) and to what a hub says for a [scheduled link](scheduled-links.md#what-it-says-on-the-air).
+
 ## Saving and uploading sounds
 
 Admins can save typed text as an announcement, or upload their own recording: pick an MP3 or WAV file (up to 20 MB and 10 minutes), give it a name of lowercase letters, numbers, `-`, and `_`, and press **Upload**. Both kinds land in `/usr/local/share/asterisk/sounds/announcements/` as 8 kHz mu-law, show up in the list of saved sounds, and can be deleted there. Uploading a name that already exists replaces it after asking.

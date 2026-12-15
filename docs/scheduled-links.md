@@ -88,6 +88,8 @@ A node with no label is read digit by digit.
 
 **On the air** in the dialog shows the words. For each alert you can keep the standard message, write your own words (up to the same length as typed speech in [Announce](announce.md)), pick a saved sound of up to 60 seconds, or turn it off. For a repeater behind a gate, the sounds are [the gate's own](#repeaters-behind-a-gate). The standard message follows later changes to the name, time or labels; your own words don't. The warning before the start can play at any time from 2 minutes before it, so your own words should name the time rather than say "in 2 minutes". Typed speech uses the first installed voice.
 
+A hub with no radio needs `linktolink = yes` in `rpt.conf`, or nobody hears it: see [Announce](announce.md).
+
 ### Outside nodes never hear them
 
 What a hub plays goes to everything linked to it, through your other hubs too. So right before each one the dashboard reads the links again, from the hub on through every one of your nodes they lead to. The alert is skipped when:
