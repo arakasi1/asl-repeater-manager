@@ -82,6 +82,12 @@ Only operators' and admins' pages show favorites, so only their reports count
 isn't logged in can't make the server spend the stats budget, even with a
 hand-written client (arakasi1/sm-elite#124).
 
+Failure flags (``schedule_flags`` messages, the ⚠ on a hub card or repeater tile
+whose scheduled action failed) are about running the site, so under every
+public value only operators and admins get them, each for the nodes they may
+control (``may_see_schedule_flags``, ``schedule_flags``); a viewer or someone
+who isn't logged in is sent no such message at all (arakasi1/sm-elite#143).
+
 Upstream's handlers ask the questions here through small edits marked
 ``Fork feature (public limited)``. Everything is trimmed on the server: what
 the page doesn't show is still published if it is sent. The live connection's
@@ -147,6 +153,31 @@ def may_watch_favorites(request: web.Request) -> bool:
     """
     user = request["user"]
     return user is not None and user.allows("operator")
+
+
+def may_see_schedule_flags(request: web.Request) -> bool:
+    """Whether this socket may carry failure flags (``schedule_flags`` messages): an operator's or admin's, on a site
+    with node roles, under every public value (arakasi1/sm-elite#143)."""
+    user = request["user"]
+    engine = request.app["engine"]
+    return user is not None and user.allows("operator") and engine.settings.has_roles() and engine.schedule is not None
+
+
+def flagged_nodes(engine: Any, user: Any) -> list[str]:
+    """The nodes whose failure flags this user gets, and clears by opening the schedule: those they may control."""
+    return [node for node in engine.settings.monitored_ids() if user.can_command(node)]
+
+
+def schedule_flags(request: web.Request) -> dict[str, dict[str, Any]]:
+    """The failure flags this socket's user may see now and hasn't: only on nodes they may control.
+
+    The login is read again each time, since a socket outlives a logout, a login's end and a change to the account.
+    """
+    engine = request.app["engine"]
+    user = engine.auth.user_for_token(request["token"])
+    if user is None:
+        return {}
+    return engine.schedule.flags.unseen(user.name, flagged_nodes(engine, user))
 
 
 def may_see_activity(request: web.Request) -> bool:

@@ -19,6 +19,7 @@ from smelite.history import HistoryStore, Keyup
 from smelite.limited_view import SOCKETS_PER_ADDRESS
 from smelite.monitor import Engine
 from smelite.netmap_far import Entry
+from smelite.schedule import ScheduleStore
 from smelite.server import bootstrap, forwarded, guard, headers, health, heard, websocket
 from smelite.server import favorites_get, favorites_watch, link_isps, sessions_csv, sessions_list
 from smelite.sessions import SessionStore
@@ -384,6 +385,39 @@ class LiveRepeaterHealthTests(HistoryApp, AioHTTPTestCase):
             pass
         self.assertEqual(message, {"type": "repeater_health", "node": self.NODE, "data": self.HEALTH})
         await socket.close()
+
+
+class ScheduleFlagTests(HistoryApp, AioHTTPTestCase):
+    """Failure flags (arakasi1/sm-elite#143) are about running the site: only for those who may control the node."""
+
+    async def get_application(self):
+        app = await super().get_application()
+        self.engine.schedule = ScheduleStore(Path(self.tmp.name) / "schedule.db")
+        self.addCleanup(self.engine.schedule.close)
+        return app
+
+    async def live(self, socket, reason):
+        """The types the socket got from a new flag, up to a counters update everyone gets."""
+        await self.engine.flag_failure(self.NODE, reason)
+        today = {"type": "today", "data": {"day": reason}}
+        await self.engine.hub.publish_today(today["data"])
+        return await self.read_until(socket, today)
+
+    async def test_only_operators_and_admins_get_flags_on_connect_and_later(self):
+        tokens = {role: self.log_in(role) for role in ("viewer", "operator", "admin")}
+        await self.engine.flag_failure(self.NODE, "failed")
+        for public in ("read", "limited", "none"):
+            for role, token in (("", None), *tokens.items()):
+                if public == "none" and token is None:
+                    continue  # no live connection at all
+                with self.subTest(public=public, role=role):
+                    socket, replayed = await self.open(public, token)
+                    told = role in ("operator", "admin")
+                    self.assertEqual("schedule_flags" in replayed, told)
+                    self.assertEqual("schedule_flags" in await self.live(socket, f"{public} {role}"), told)
+                    await socket.close()
+        _, startup = await self.ask("/api/bootstrap", "limited")
+        self.assertNotIn("flags", json.dumps(startup))
 
 
 class CallsignNameTests(HistoryApp, AioHTTPTestCase):

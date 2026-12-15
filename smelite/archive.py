@@ -70,6 +70,7 @@ log = logging.getLogger(__name__)
 COMMAND = "import-archive"
 # The stores' files in the data folder, named as the service opens them.
 HISTORY_DB, TOTALS_DB, SESSIONS_DB = "history.db", "totals.db", "sessions.db"
+SCHEDULE_DB = "schedule.db"  # Fork feature (failure flags)
 # The events the payloads read. Anything else app_rpt logs (DTMF, TELEMETRY, CONNECT, ...) is counted and skipped.
 EVENTS = frozenset({
     "RXKEY", "RXUNKEY", "TXKEY", "TXUNKEY",
@@ -1241,6 +1242,8 @@ RENAMED = (
     RenamedSessions(SESSIONS_DB, "sessions", "node", "Connection history", "session", "on {node}"),
     RenamedSessions(SESSIONS_DB, "sessions", "remote", "Connection history", "session",
                     "of {node} linked into other nodes"),
+    # Fork feature (failure flags): the scheduled jobs themselves stay; their new number is the user's to choose.
+    Renamed(SCHEDULE_DB, "flags", "node", "Schedule", "failure flag", "on {node}"),
 )
 # Per-day highs, not amounts, so a merge keeps the higher of the two.
 HIGHEST = PEAKS | LONGEST

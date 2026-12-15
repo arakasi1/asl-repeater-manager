@@ -588,6 +588,7 @@ function cardFor(id) {
     card.querySelector("header .name").after(hubs);
     card.querySelector("header .name").after(healthDot(id)); // Fork feature (repeater health): js/network.js
   }
+  if (state.boot?.network) card.querySelector("header .name").after(scheduleFlag(id)); // Fork feature (failure flags): js/schedule-flags.js
   const later = [...$("nodes").querySelectorAll(".card")].find((other) => compareNodes(id, other.dataset.node) < 0);
   $("nodes").insertBefore(card, later || netmapBelowCards()); // Fork feature (network map): js/netmap.js
   return card;
@@ -1732,6 +1733,8 @@ function connectSocket() {
       onNames(message.data);
     } else if (message.type === "netmap") { // Fork feature (network map): js/netmap.js
       onNetmap(message.data);
+    } else if (message.type === "schedule_flags") { // Fork feature (failure flags): js/schedule-flags.js
+      onScheduleFlags(message.data);
     }
   });
   socket.addEventListener("close", async () => {
@@ -2359,6 +2362,7 @@ async function loadSchedule() {
   const zone = info.timezone ? ` (${info.timezone})` : "";
   $("schedule-clock").textContent = `Times use the node's clock${zone}. It is ${DAY_LABELS[info.weekday]} ${info.now} there now. An action repeats every week on the days you pick, or runs once on a date.`;
   renderScheduleList();
+  scheduleSeen(info); // Fork feature (failure flags): js/schedule-flags.js
   return true;
 }
 

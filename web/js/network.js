@@ -112,7 +112,7 @@ function tileFor(id) {
   tile.querySelector(".tile-name").replaceChildren(...labelled(id, id).filter((part) => !part.classList?.contains("sub")));
   tile.querySelector(".tile-number").textContent = named ? id : "";
   tileRadioLine(tile, id);
-  tile.querySelector("header").append(healthDot(id));
+  tile.querySelector("header").append(scheduleFlag(id), healthDot(id)); // scheduleFlag: js/schedule-flags.js
   fillTileVerbs(tile, id); // Fork feature (manager verbs): js/verbs.js
   netmapMenu(tile, id, "tile"); // Fork feature (network map): js/netmap.js
   tileStatsMenu(tile, id); // Fork feature (ISP in parentheses): AllStarLink's pages, off its hub rows
@@ -351,6 +351,7 @@ function hubCardFor(id) {
       <tbody class="outside"></tbody>
     </table>`;
   card.querySelector(".hub-name").replaceChildren(...labelled(id, id));
+  card.querySelector(".hub-name").after(scheduleFlag(id)); // Fork feature (failure flags): js/schedule-flags.js
   fillHubVerbs(card, id); // Fork feature (manager verbs): js/verbs.js
   fillHubMenu(card, id); // Fork feature (Advanced drawer): js/advanced.js
   netmapMenu(card, id, "hub"); // Fork feature (network map): js/netmap.js

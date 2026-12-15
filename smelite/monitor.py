@@ -14,6 +14,7 @@ import logging
 import re
 import sqlite3
 import time
+from collections.abc import Callable
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from typing import Any
@@ -102,6 +103,9 @@ class Hub:
         self.netmap: dict | None = None
         # Fork fix (favorites on demand): sockets whose page shows favorites; the stats loop runs only for them.
         self.favorites = FavoritesViewers()
+        # Fork feature (failure flags): sockets that may get flags, each with what reads its user's and what it was sent.
+        self.flag_viewers: dict[Any, Callable[[], dict]] = {}
+        self.flags_sent: dict[Any, dict] = {}
 
     def add(self, ws: Any, transport: Any = None) -> None:
         self.clients[ws] = set()
@@ -123,6 +127,11 @@ class Hub:
         if ws in self.clients:
             self.name_viewers.add(ws)
 
+    def show_flags(self, ws: Any, current: Callable[[], dict]) -> None:
+        """Fork feature (failure flags): this socket may get flags; ``current`` reads the ones its user may see now."""
+        if ws in self.clients:
+            self.flag_viewers[ws] = current
+
     def remove(self, ws: Any) -> None:
         self.clients.pop(ws, None)
         self.transports.pop(ws, None)
@@ -131,6 +140,8 @@ class Hub:
         self.name_viewers.discard(ws)  # Fork feature (callsign names)
         self.map_viewers.discard(ws)  # Fork feature (network map)
         self.favorites.drop(ws)  # Fork fix (favorites on demand)
+        self.flag_viewers.pop(ws, None)  # Fork feature (failure flags)
+        self.flags_sent.pop(ws, None)
 
     def subscribe(self, ws: Any, nodes: set[str]) -> None:
         if ws in self.clients:
@@ -254,6 +265,18 @@ class Hub:
         await self.publish({"type": "netmap", "data": payload}, skip=set(self.clients) - self.map_viewers)
         return True
 
+    async def _send_flags(self, ws: Any) -> None:
+        if ws not in self.flag_viewers:  # it left while others were being sent theirs
+            return
+        self.flags_sent[ws] = data = self.flag_viewers[ws]()
+        if not await self._send(ws, {"type": "schedule_flags", "data": data}):
+            self.remove(ws)
+
+    async def publish_flags(self) -> None:
+        """Fork feature (failure flags): each socket that may get flags its own user's, on change only."""
+        changed = [ws for ws, current in self.flag_viewers.items() if current() != self.flags_sent.get(ws)]
+        await asyncio.gather(*(self._send_flags(ws) for ws in changed))
+
     async def publish_today(self, payload: dict) -> None:
         """Fork feature (daily totals): today's counters for every node, on change only."""
         if payload == self.today:
@@ -290,6 +313,8 @@ class Hub:
             if not await self._send(ws, message):
                 self.remove(ws)
                 return
+        if ws in self.flag_viewers:  # Fork feature (failure flags): read as it is sent, an empty one too, so a page drops old flags
+            await self._send_flags(ws)
 
 
 def _without_addresses(snapshot: dict) -> dict:
@@ -1261,6 +1286,7 @@ class Engine:
                 await self.run_scheduled(job)
             except Exception:
                 log.exception("schedule: job %s failed", job.id)
+                await self._flag_job(job, "failed: unexpected error, see the service's log")  # Fork feature (failure flags)
             finally:
                 if job.date:
                     try:
@@ -1284,7 +1310,27 @@ class Engine:
             # Fork feature (action log): a skipped job is refused, one Asterisk rejected failed.
             result=REFUSED if result.startswith("skipped") else FAILED if result.startswith("failed") else DONE,
         )
+        if result.startswith(("skipped", "failed")):
+            await self._flag_job(job, result)  # Fork feature (failure flags)
         return result
+
+    async def _flag_job(self, job: Job, result: str) -> None:
+        """Fork feature (failure flags): flag the node of a job that failed or was skipped."""
+        what = " ".join(filter(None, [ACTIONS.get(job.action, job.action), job.target or job.sound or job.template]))
+        await self.flag_failure(job.node, f"{what}: {result}")
+
+    async def flag_failure(self, node: str, reason: str, when: float | None = None) -> None:
+        """Fork feature (failure flags): something scheduled on ``node`` failed or was skipped, with the reason to show.
+
+        Any scheduler may call it. Only sites with node roles have a card or tile to flag.
+        """
+        if self.schedule is None or not self.settings.has_roles():
+            return
+        try:
+            self.schedule.flags.add(node, reason, time.time() if when is None else when)
+            await self.hub.publish_flags()
+        except sqlite3.Error as exc:
+            log.warning("schedule: could not flag %s: %s", node, exc)
 
     async def _run_job(self, job: Job) -> str:
         owner = self.auth.get_user(job.owner)

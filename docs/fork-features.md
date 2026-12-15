@@ -664,3 +664,15 @@ The [Schedule](schedule.md) list said which days and time an action was set for,
 - **No next run:** a paused action, or a one-time action whose time has passed, shows no next run.
 - **The API:** each job from `/api/schedule` carries `next_run` (seconds since 1970, or `null`) and `next_run_label` (the text shown, or empty).
 - **Turn it on:** nothing to set. This is a general change (see [ADR 0003](adr/0003-fork-features-are-opt-in-and-general.md), "Exceptions"), so it reaches every site, with or without node roles. Nothing else in the Schedule dialog changes.
+
+## Failure flag for scheduled actions
+
+A scheduled action that failed said so only in the Schedule dialog's last run column and the action log, so a broken schedule could go unnoticed until the next net. Now the node itself shows it.
+
+- **What shows:** a **⚠** on the node's hub card or repeater tile (and its full card, when one shows) when a scheduled action there fails or is skipped, from the clock or from **Run now**. Hover it for the time, the action and the reason ("Connect 1981: failed: 1981 is not in connect targets"). A node has one flag, its newest failure.
+- **Clearing it:** open **Schedule**, from a hub card's **More** menu or by clicking the **⚠**, which picks that node. It lists every action on the nodes you may control, so it clears all your flags, in your other tabs too. Each user clears only their own. A flag stays across page reloads and service restarts, a later run that works doesn't clear it, and the next failure raises it again for everyone.
+- **Who sees it:** operators and admins, each only for the nodes they may control, under every `public` value. Viewers and people who aren't logged in are never sent it. Access is checked again for each change sent, so a page left open after a logout, or after its user was limited to other nodes, gets no new flags.
+- **Not flagged:** an action whose time passed while the service was stopped. It never ran, so there is no result to show.
+- **Stored** in `schedule.db` with the scheduled actions, so it is part of the settings backup. A backup from before this feature restores with no flags. `import-archive --rename` moves a node's flag to its new number.
+- **The API:** the live connection sends `schedule_flags` (`{node: {at, reason}}`). `GET /api/schedule` carries `flags_upto`, and the page posts it back to `/api/schedule/seen` once the list is on screen, so a failure that comes after the list was read stays flagged.
+- **Turn it on:** give nodes a `role` in `nodes.ini`. There is no setting. A site with no roles sees no change.

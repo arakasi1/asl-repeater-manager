@@ -17,11 +17,12 @@ from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
 from smelite.__main__ import main
-from smelite.archive import HISTORY_DB, RENAMED, SESSIONS_DB, TOTALS_DB, hold_for_service
+from smelite.archive import HISTORY_DB, RENAMED, SCHEDULE_DB, SESSIONS_DB, TOTALS_DB, hold_for_service
 from smelite.auth import AuthStore
 from smelite.config import load_settings
 from smelite.history import LOCAL, LOCAL_DESC, HistoryStore, Keyup
 from smelite.monitor import Engine
+from smelite.schedule import ScheduleStore
 from smelite.server import heard as heard_api
 from smelite.server import sessions_list as sessions_api
 from smelite.server import forwarded, guard, headers
@@ -500,6 +501,19 @@ class RenameTests(RenameCase):
         old = await self.served(MESA)
         self.assertEqual((old["totals"]["keyups"], old["totals"]["qsos"], old["heard"], old["sessions"]), (0, 0, [], []))
 
+    async def test_a_failure_flag_moves_to_the_new_number_and_a_merge_keeps_the_newest(self):
+        # Fork feature (failure flags): the ⚠ of a scheduled action that failed.
+        store = ScheduleStore(self.data / "schedule.db")
+        store.flags.add(RENUMBERED, "older", AT)
+        store.flags.add(MESA, "newer", AT)
+        store.close()
+        code, output = self.rename("--rename", f"{MESA}={RENUMBERED}", "--merge")
+        self.assertEqual(code, 0, output)
+        self.assertIn(f"Schedule: 1 failure flag on {MESA}", output)
+        store = ScheduleStore(self.data / "schedule.db")
+        self.addCleanup(store.close)
+        self.assertEqual(store.flags.unseen("op", [MESA, RENUMBERED]), {RENUMBERED: {"at": AT, "reason": "newer"}})
+
     async def test_refused_when_the_new_number_has_records_unless_told_to_merge(self):
         self.seed()
         # The service already ran a day under the new number.
@@ -694,15 +708,18 @@ class RenamedColumnsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             data = Path(tmp)
             # The stores make their tables as the service does.
-            for store in (HistoryStore(data / HISTORY_DB), TotalsStore(data / TOTALS_DB), SessionStore(data / SESSIONS_DB)):
+            for store in (HistoryStore(data / HISTORY_DB), TotalsStore(data / TOTALS_DB), SessionStore(data / SESSIONS_DB),
+                          ScheduleStore(data / SCHEDULE_DB)):
                 store.close()
-            for file in (HISTORY_DB, TOTALS_DB, SESSIONS_DB):
+            for file in (HISTORY_DB, TOTALS_DB, SESSIONS_DB, SCHEDULE_DB):
                 with contextlib.closing(sqlite3.connect(data / file)) as db:
                     for (table,) in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'"):
                         found |= {(file, table, row[1]) for row in db.execute(f"PRAGMA table_info({table})")
                                   if row[1] in self.NODE_COLUMNS}
         # The old number's air-time reading is deleted rather than moved: the new number's counters are its own.
         dropped = {(TOTALS_DB, "airtime", "node")}
+        # Scheduled jobs are settings, not history: the report says to change them by hand.
+        dropped |= {(SCHEDULE_DB, "jobs", "node"), (SCHEDULE_DB, "jobs", "target")}
         self.assertLessEqual(dropped, found)
         self.assertEqual(found - dropped, {(spec.file, spec.table, spec.column) for spec in RENAMED})
 

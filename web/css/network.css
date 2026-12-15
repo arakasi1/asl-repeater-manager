@@ -167,6 +167,21 @@ a.menu-item { display: flex; align-items: center; text-decoration: none; }
 .health-dot-menu .health-detail { min-width: 18rem; }
 .card header .health-dot-menu { align-self: center; margin-inline: 0.15rem; }
 
+/* Failure flag (arakasi1/sm-elite#143): the ⚠ on a node whose scheduled action failed (js/schedule-flags.js). */
+.schedule-flag {
+  flex: none;
+  min-width: 24px;
+  min-height: 24px;
+  margin: -0.15rem 0;
+  padding: 0;
+  background: transparent;
+  color: var(--warn);
+  border: 0;
+  font-size: 1.05rem;
+  line-height: 1;
+}
+.schedule-flag[hidden] { display: none; }
+
 .hub-card header { flex-wrap: wrap; }
 .hub-card h2 { margin: 0; margin-right: auto; }
 .hub-meta { font-size: 0.8rem; }
@@ -281,6 +296,8 @@ tr.keyed td .call-name { color: inherit; }
   .menu.tile-menu > summary { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; margin: -0.4rem -0.4rem 0 0; }
   .tile-menu .menu-item { min-height: 44px; }
   .menu.health-dot-menu > summary.health-dot { padding: calc((44px - 0.65rem) / 2); margin: calc((0.65rem - 44px) / 2); }
+  /* Reaches left and up only: the health dot's own touch target starts beside it. */
+  .schedule-flag { position: relative; z-index: 1; min-width: 34px; min-height: 44px; margin: -10px 0 -10px -10px; padding-left: 10px; }
   .hub-actions button.verb { min-width: 44px; padding-inline: 0.9rem; }
   /* The hub card's More menu (Announce, Schedule) from advanced.css. */
   .hub-actions .hub-menu > summary { display: inline-flex; align-items: center; min-height: 44px; padding-inline: 0.9rem; font-size: 0.95rem; }

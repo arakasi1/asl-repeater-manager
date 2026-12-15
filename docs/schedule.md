@@ -13,4 +13,5 @@ On a site with [node roles](fork-features.md#advanced-controls-announce-and-sche
 - A one-time action pauses itself after it runs. Edit it to give it a new date.
 - An action whose time passes while SM-Elite is stopped is skipped; it runs again at its next time.
 - When daylight saving time starts, actions set in the skipped hour run as the clocks jump forward; when it ends, actions in the repeated hour run once.
+- On a site with node roles, an action that fails or is skipped puts a **⚠** on its node's hub card or repeater tile, for the people who may control that node. Hover it for the time and the reason, or click it to open Schedule with that node picked. Opening Schedule clears it for you; others keep theirs until they open it, and the next failure brings it back. See [Fork features](fork-features.md#failure-flag-for-scheduled-actions).
 - Every run is in the [action log](action-log.md), with its result.

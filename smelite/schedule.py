@@ -16,6 +16,7 @@ from datetime import MAXYEAR, date, datetime, timedelta, tzinfo  # Fork feature 
 from typing import Any
 
 from .commands import NODE_RE
+from .schedule_flags import ScheduleFlags  # Fork feature (failure flags)
 from .store import SQLiteStore
 
 ACTIONS = {
@@ -262,6 +263,7 @@ class ScheduleStore(SQLiteStore):
         if "date" not in columns:
             self._db.execute("ALTER TABLE jobs ADD COLUMN date TEXT NOT NULL DEFAULT ''")
         self._db.commit()
+        self.flags = ScheduleFlags(self._db)  # Fork feature (failure flags)
 
     def _job(self, row: sqlite3.Row) -> Job:
         return Job(

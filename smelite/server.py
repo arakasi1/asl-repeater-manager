@@ -133,6 +133,7 @@ def create_app(engine: Engine) -> web.Application:
     app.router.add_get("/api/system/database", system_database)
     app.router.add_get("/api/schedule", schedule_get)
     app.router.add_post("/api/schedule", schedule_add)
+    app.router.add_post("/api/schedule/seen", schedule_seen)  # Fork feature (failure flags): before {id}
     app.router.add_post("/api/schedule/{id}", schedule_update)
     app.router.add_put("/api/schedule/{id}", schedule_edit)
     app.router.add_delete("/api/schedule/{id}", schedule_delete)
@@ -371,6 +372,7 @@ ASSETS = (
     "js/favorites-change.js",  # Fork feature (favorites version check)
     "js/keyed.js",  # Fork feature (Keyed column)
     "js/favorites-edit.js",  # Fork feature (favorites Edit list)
+    "js/schedule-flags.js",  # Fork feature (failure flags)
     "css/app.css", "css/network.css", "css/verbs.css", "css/advanced.css", "css/stats.css", "css/popups.css", "css/drawer.css",
     "css/netmap.css",  # Fork feature (network map)
 )
@@ -1834,7 +1836,25 @@ async def schedule_get(request: web.Request) -> web.Response:
         "now": now.strftime("%H:%M"),
         "weekday": now.weekday(),
         "today": now.strftime("%Y-%m-%d"),
+        # Fork feature (failure flags): what the page sends back once it shows this list.
+        **({"flags_upto": engine.schedule.flags.newest()} if engine.settings.has_roles() else {}),
     })
+
+
+async def schedule_seen(request: web.Request) -> web.Response:
+    """Fork feature (failure flags): this user has the schedule open, so the failures it shows are no longer flagged to them."""
+    engine: Engine = request.app["engine"]
+    user = _require(request, "operator")
+    if user is None:
+        raise web.HTTPUnauthorized(text=json.dumps({"error": "operator required"}), content_type="application/json")
+    if not engine.settings.has_roles():
+        raise web.HTTPNotFound(text=json.dumps({"error": "no hub network is configured"}), content_type="application/json")
+    upto = (await _json(request)).get("upto")
+    if type(upto) is not int or not 0 <= upto < 2**63:
+        raise ValueError("upto must be a flag number from the schedule")
+    _schedule(engine).flags.see(user.name, limited_view.flagged_nodes(engine, user), upto)
+    await engine.hub.publish_flags()
+    return web.json_response({"ok": True})
 
 
 async def _job_from_body(request: web.Request) -> Job:
@@ -2110,6 +2130,9 @@ async def websocket(request: web.Request) -> web.WebSocketResponse:
     # Fork feature (callsign names): names only where limited_view allows them.
     if limited_view.may_see_names(request):
         engine.hub.show_names(socket)
+    # Fork feature (failure flags): a scheduled action's ⚠ only where limited_view allows it.
+    if limited_view.may_see_schedule_flags(request):
+        engine.hub.show_flags(socket, lambda: limited_view.schedule_flags(request))
     clicks = netmap_far.Clicks()  # Fork feature (network map far rings): this socket's "+N" clicks, throttled
     try:
         async for message in socket:
@@ -2221,4 +2244,4 @@ AUDIT_LABELS = {
     **VERB_LABELS,
 }
 # Logins log themselves; the rest are not actions.
-UNAUDITED = {login, logout, setup, favorites_watch, settings_inspect}
+UNAUDITED = {login, logout, setup, favorites_watch, settings_inspect, schedule_seen}
