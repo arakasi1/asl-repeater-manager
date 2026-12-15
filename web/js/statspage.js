@@ -183,6 +183,7 @@ function renderStatsPage(data) {
   const parts = [];
   if (repeaters.length) parts.push(statsPageNodes("Repeaters", repeaters, data));
   if (hubs.length) parts.push(statsPageHubs(hubs, data));
+  if (data.runs) parts.push(statsPageRuns(data)); // Fork feature (run summaries): only logged-in users are sent them
   if (others.length) parts.push(statsPageNodes(state.boot.network ? "Other nodes" : "Nodes", others, data));
   if (!state.boot.network) parts.push(statsPageTalkerSection(others, data));
   $("stats-body").replaceChildren(...parts);
@@ -522,11 +523,82 @@ function statsPageQsoLengths(id, data) {
   return figure;
 }
 
-// "Mon, Dec 7, 7:45 PM" from "2026-12-07T19:45:00-07:00": the site's clock as written, whatever the browser's zone.
+// "7:45 PM" from "2026-12-07T19:45:00-07:00": the site's clock as written, whatever the browser's zone.
+function statsPageClock(stamp) {
+  return new Date(`${stamp.slice(0, 19)}Z`).toLocaleTimeString([], { timeZone: "UTC", hour: "numeric", minute: "2-digit" });
+}
+
+// "Mon, Dec 7, 7:45 PM", or just the time where the page shows one day.
 function statsPageStarted(started, data) {
-  const time = new Date(`${started.slice(0, 19)}Z`).toLocaleTimeString([], { timeZone: "UTC", hour: "numeric", minute: "2-digit" });
-  if (data.period === "day") return time;
-  return `${statsPageFormat(started.slice(0, 10), { weekday: "short", day: "numeric", month: "short" })}, ${time}`;
+  if (data.period === "day") return statsPageClock(started);
+  return `${statsPageFormat(started.slice(0, 10), { weekday: "short", day: "numeric", month: "short" })}, ${statsPageClock(started)}`;
+}
+
+// Fork feature (run summaries, arakasi1/sm-elite#152): what was heard during each run of the scheduled links that ran in
+// this period or the one before, newest first, so one week's run reads beside the last one's.
+function statsPageRuns(data) {
+  const section = statsPageSection("Scheduled links");
+  if (!data.runs.length) {
+    section.append(statsPageEl("p", "hint", "No scheduled link ran in this period or the one before it."));
+    return section;
+  }
+  section.append(statsPageEl("p", "hint", "What was heard while each was linked. Key-ups are counted on each repeater's own "
+    + "receiver, which can't tell who is talking, so they don't say how many people took part. Outside talkers are the "
+    + "different outside nodes heard: everyone who talks through the same node counts as one."));
+  const routes = new Map();
+  for (const run of data.runs) {
+    const key = JSON.stringify([run.name, run.node, run.target]);
+    if (!routes.has(key)) routes.set(key, []);
+    routes.get(key).push(run);
+  }
+  for (const runs of routes.values()) {
+    const card = statsPageEl("article", "stats-hub stats-runs");
+    card.append(statsPageEl("h4", "", `${runs[0].name}: ${nodeName(runs[0].node)} → ${nodeName(runs[0].target)}`));
+    const table = statsPageEl("table", "heard");
+    const head = table.createTHead().insertRow();
+    const columns = [
+      ["Linked", "From the scheduled link being up to it being dropped"],
+      ["First to last key-up", "From the start of the first key-up to the end of the last, kerchunks left out"],
+      ["On each repeater", "Key-ups, kerchunks and RX time of the repeater's own receiver"],
+      ["Outside talkers", "Different outside nodes heard, never who they were"],
+      ["Unanswered", `An unanswered key-up has ${unansweredNote(data.qso_quiet_seconds)}`],
+    ];
+    for (const [label, help] of columns) {
+      head.append(Object.assign(statsPageEl("th", "", label), { title: help }));
+    }
+    const body = table.createTBody();
+    for (const run of runs) {
+      const line = statsPageRun(run);
+      columns.forEach(([label], index) => { line.cells[index].dataset.label = label; }); // shown on a phone (stats.css)
+      body.append(line);
+    }
+    const scroll = statsPageEl("div", "db-table");
+    scroll.append(table);
+    card.append(scroll);
+    section.append(card);
+  }
+  return section;
+}
+
+function statsPageRun(run) {
+  const line = document.createElement("tr");
+  const cell = (...lines) => {
+    const found = line.insertCell();
+    for (const [text, className] of lines) found.append(statsPageEl("div", className || "", text));
+  };
+  const day = statsPageFormat(run.linked.slice(0, 10), { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+  const span = (from, to) => `${statsPageClock(from)} to ${statsPageClock(to)}`;
+  const linked = span(run.linked, run.dropped);
+  const planned = span(run.planned_start, run.planned_end);
+  cell([day], [linked], ...(planned === linked ? [] : [[`planned ${planned}`, "stats-aside"]]),
+    ...(run.settled ? [] : [["still being counted", "stats-aside"]]));
+  cell([run.first_keyup ? span(run.first_keyup, run.last_keyup) : "No key-ups"]);
+  cell(...(run.repeaters.length
+    ? run.repeaters.map((item) => [`${nodeName(item.node)}: ${keyupsLabel(item)} · RX ${lengthLabel(item.talk_seconds)}`])
+    : [["No local key-ups"]]));
+  cell([statsPageCount(run.outside_talkers)]);
+  cell([statsPageCount(run.unanswered)]);
+  return line;
 }
 
 function statsPageClasses(id, data) {

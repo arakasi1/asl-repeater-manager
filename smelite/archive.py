@@ -1238,12 +1238,31 @@ class RenamedLengths(Renamed):
         db.execute(f"DELETE FROM {table} WHERE {self.column} = ?", (old,))
 
 
+@dataclass(frozen=True)
+class RenamedRunFigures(Renamed):
+    """Run summaries (fork feature): what each repeater keyed during a run, added up where a run holds both numbers."""
+
+    def move(self, db: sqlite3.Connection, table: str, old: str, new: str) -> None:
+        figures = ("keyups", "kerchunks", "talk_seconds")
+        db.execute(
+            f"INSERT INTO {table} (summary, node, {', '.join(figures)}) SELECT summary, ?, {', '.join(figures)} FROM {table}"
+            " WHERE node = ? ON CONFLICT (summary, node) DO UPDATE SET "
+            + ", ".join(f"{name} = {name} + excluded.{name}" for name in figures),
+            (new, old),
+        )
+        db.execute(f"DELETE FROM {table} WHERE node = ?", (old,))
+
+
 # Every store of history kept per node number, both ends where a row has two: the node and the far end.
 RENAMED = (
     RenamedDaily(TOTALS_DB, "daily", "node", "Daily totals", "value", "on {node}"),
     RenamedLengths(TOTALS_DB, "qso_lengths", "node", "Daily totals", "QSO length", "on {node}"),
     RenamedLengths(TOTALS_DB, "qso_lengths", "hub", "Daily totals", "QSO length",
                    "of QSOs on hub {node}, its repeaters' included"),
+    # Fork feature (run summaries): what was heard during a scheduled link's runs.
+    Renamed(TOTALS_DB, "run_summaries", "node", "Daily totals", "scheduled link run", "of {node}"),
+    Renamed(TOTALS_DB, "run_summaries", "target", "Daily totals", "scheduled link run", "to {node}"),
+    RenamedRunFigures(TOTALS_DB, "run_repeaters", "node", "Daily totals", "scheduled link run", "with key-ups on {node}"),
     Renamed(HISTORY_DB, "heard", "node", "Last heard", "key-up", "on {node}"),
     Renamed(HISTORY_DB, "heard", "source", "Last heard", "key-up", "from {node} heard on other nodes"),
     RenamedSessions(SESSIONS_DB, "sessions", "node", "Connection history", "session", "on {node}"),

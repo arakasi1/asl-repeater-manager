@@ -16,6 +16,8 @@ from typing import TYPE_CHECKING
 
 from aiohttp import web
 
+from .limited_view import may_see_runs
+from .run_summaries import as_dict, listed
 from .sessions import LINKED, VISITOR, MEMBER
 from .totals import PERIODS, day_bounds
 
@@ -111,18 +113,29 @@ async def stats_page(request: web.Request) -> web.Response:
         "current": current,
         "previous": previous,
         "talkers": _talkers(engine, start, shown),
+        # Fork feature (run summaries): for logged-in users only.
+        **({"runs": _runs(daily, before[0], start, shown)} if may_see_runs(request) else {}),
     })
+
+
+def _stamp(daily: DailyTotals, when: float) -> str:
+    """A moment on the site's clock, like 2026-12-07T19:45:00-07:00."""
+    return datetime.fromtimestamp(when, daily.tz).astimezone(daily.tz).isoformat(timespec="seconds")
+
+
+def _runs(daily: DailyTotals, before: date, first: date, last: date) -> list[dict]:
+    """The runs of the scheduled links that ran in the period or the one before it (``run_summaries.listed``)."""
+    earliest, since = (day_bounds(day.isoformat(), daily.tz)[0] for day in (before, first))
+    until = day_bounds(last.isoformat(), daily.tz)[1]
+    return [as_dict(summary, lambda when: _stamp(daily, when), daily.watched)
+            for summary in listed(daily.store.run_summaries, earliest, since, until)]
 
 
 def _longest_qsos(daily: DailyTotals, first: date, last: date) -> dict[str, list[dict]]:
     """Each hub's longest QSOs that started in the period, longest first: when (in the site's zone) and how long."""
     return {
-        hub: [
-            {"started": datetime.fromtimestamp(opened, daily.tz).astimezone(daily.tz).isoformat(timespec="seconds"),
-             "seconds": round(seconds, 1)}
-            for opened, seconds in daily.store.longest_qsos(first.isoformat(), last.isoformat(), hub, LONGEST_QSOS)
-        ]
-        for hub in daily.hubs
+        hub: [{"started": _stamp(daily, opened), "seconds": round(seconds, 1)} for opened, seconds in qsos]
+        for hub, qsos in daily.store.longest_qsos(first.isoformat(), last.isoformat(), daily.hubs, LONGEST_QSOS).items()
     }
 
 

@@ -96,6 +96,41 @@ These never touch a run in progress. It ends as it would have, by the end time i
 - **Edit** changes it from the next start, and turns it on again.
 - **Remove** asks first.
 
+## What was heard during each run
+
+Every finished run keeps a summary. Everyone who is logged in finds them under **Scheduled links** on the [Stats page](stats.md#scheduled-links), so this Sunday reads beside last Sunday. Each holds:
+
+- when the link was up, and the planned times if they differ;
+- the start of the first key-up and the end of the last;
+- key-ups, kerchunks and RX time on each repeater;
+- how many different outside nodes talked;
+- how many key-ups went [unanswered](last-heard.md#unanswered-key-ups).
+
+**Key-ups, not people.** A repeater's receiver can't tell who is talking, so nothing can say how many of your users took part. What is counted is how often each repeater was keyed. In the same way, a net you link to comes in through one node, so everyone on it is one outside talker.
+
+**What counts** is what was heard:
+
+| Linked | Counted |
+| --- | --- |
+| a hub to an outside node | everything heard on the hub |
+| a hub to another of your hubs | everything heard on either |
+| a repeater into a hub | everything heard on that hub, other repeaters there included, and the repeater's own receiver |
+| a partner hub into a hub | everything heard on either |
+| a repeater to an outside node | everything heard on the repeater |
+
+Only a repeater's own receiver counts as that repeater's. Traffic from the outside node never does. A repeater the dashboard couldn't read has no figures of its own, as in the daily totals.
+
+**From when until when:** from the scheduled link being up until it is dropped, so what the end [waited for](#the-end-waits-for-a-pause) is in it too. A key-up counts when it started in that time, and then whole. An unanswered key-up is judged as on the hub's card, by what came up to 5 minutes (`qso_quiet_seconds`) before and after it, so an answer just after the end still counts as one. On two hubs that were joined, an answer on either hub counts. The figures are final once nobody can answer any more. Until then the page says "still being counted".
+
+**Which runs have one:**
+
+- A start that failed or was skipped has none.
+- A node that was already on its target has one, for the planned time.
+- A node someone moved by hand is counted until its link was last seen.
+- An end that was given up after 12 hours is counted until then, or until the link was last seen.
+
+The figures come from [Last heard](last-heard.md), so they need it on. They include what was heard with no page open and before a restart, but not while the dashboard was stopped. Once counted they are kept for good, like the daily totals, whatever Last heard or the scheduled link itself goes through. No callsign, outside node number or address of anyone who talked is kept with them.
+
 ## Who may
 
 - Operators and admins, for what they could do themselves with Move and Link to: the account must be allowed on the node, and on the target if it is one of yours. Saving, editing and resuming all check this.
@@ -107,4 +142,4 @@ These never touch a run in progress. It ends as it would have, by the end time i
 
 Every start, wait, end and restored link is in the [action log](action-log.md) as `scheduled link start`, `scheduled link wait`, `scheduled link end` or `scheduled link restore`, with the commands sent and the reason for any failure. The waits say what they wait for, once when the wait begins and once when only local key-ups count. The first `scheduled link end` says why it went then: the pause it found, or what forced it. A start that failed or was skipped, an end that has to be tried again, and an old link that didn't come back put a [**⚠**](fork-features.md#failure-flag-for-scheduled-actions) on the node's hub card or repeater tile. Clicking it opens this dialog.
 
-Scheduled links are kept in `scheduled_links.db`. They are in the accounts part of a [settings backup](backup.md). Restoring one never brings back a run that was in progress when it was made, and leaves a run in progress now alone.
+Scheduled links are kept in `scheduled_links.db`. They are in the accounts part of a [settings backup](backup.md). Restoring one never brings back a run that was in progress when it was made, and leaves a run in progress now alone. The summaries of past runs are with the daily totals in `totals.db`, in the history part, so either part can be restored without the other.

@@ -68,13 +68,18 @@ class RunnerCase(unittest.IsolatedAsyncioTestCase):
         self.now = at("19:00")
         self.start_service()
 
+    def more_stores(self):
+        """The other stores the engine gets, opened again with every start."""
+        return {}
+
     def start_service(self):
         settings = Settings(demo=True, data_dir=self.data)
         settings.nodes = nodes(self.control)
         self.log = ActionLog(self.data / "actions.db")
         self.store = ScheduledLinkStore(self.data / "scheduled_links.db")
         self.engine = Engine(settings, self.auth, NodeDirectory(self.data / "astdb.txt", self.data / "asdb.txt", "", 15),
-                             None, self.log, ScheduleStore(self.data / "schedule.db"), scheduled_links=self.store)
+                             actions=self.log, schedule=ScheduleStore(self.data / "schedule.db"), scheduled_links=self.store,
+                             **self.more_stores())
         # The network itself doesn't restart with the dashboard.
         self.engine.demo_links = self.links
         self.engine.clock = lambda: self.now

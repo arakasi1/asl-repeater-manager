@@ -32,7 +32,8 @@ from . import limited_view  # Fork feature (next scheduled link)
 from . import schedule_verbs  # Fork feature (scheduled verbs)
 from .schedule import ACTIONS, VERB_ACTIONS, Job, ScheduleStore, due_minutes, next_run
 from .end_wait import Ear, EndWait
-from .scheduled_links import ScheduledLinkStore, next_on_hubs
+from .run_summaries import RunSummaries
+from .scheduled_links import Run, ScheduledLinkStore, next_on_hubs
 from .scheduled_links_runner import ScheduledLinkRunner
 from .admin import ASTERISK_ACTIONS, AdminTools
 from .dvswitch import DVSwitch
@@ -530,9 +531,11 @@ class Engine:
         self.ear = Ear(self._transmissions, self._live_rows, keep=pause + 60)
         self.link_runner = None if scheduled_links is None else ScheduledLinkRunner(
             scheduled_links, self.verbs, barred=self.owner_barred, record=self.record, flag=self.flag_failure,
-            changed=self.publish_link_names, actions=lambda: schedule.jobs() if schedule is not None else (),
+            changed=self._runs_changed, dropped=self._run_dropped,
+            actions=lambda: schedule.jobs() if schedule is not None else (),
             wait=EndWait(self.ear, self.verbs, pause=pause, local_after=settings.end_local_minutes * 60,
                          limit=settings.end_limit_minutes * 60))
+        self.run_summaries = self._summaries()  # Fork feature (run summaries)
         self._link_ticks: set[asyncio.Task] = set()
         # Fork feature (callsign names): off unless [database] callsign_lookup is set.
         self.callsigns = callsigns.CallsignNames.for_site(
@@ -584,6 +587,16 @@ class Engine:
             air_nodes=list(self.network.repeaters),
             # Fork feature (QSOs).
             qso_quiet=self.settings.qso_quiet_seconds,
+        )
+
+    def _summaries(self) -> RunSummaries | None:
+        """Fork feature (run summaries): what is heard during scheduled links, worked out from Last heard."""
+        if self.link_runner is None or self.daily is None or not self._recording() or not self.settings.has_roles():
+            return None
+        return RunSummaries(
+            self.totals.run_summaries, self.daily, self.history, runs=self.scheduled_links.runs,
+            linked=lambda a, b: self.network.linked(a, b, time.time()),
+            live=lambda: [keyup.started for keyup in self.keys.open.values()],
         )
 
     async def start(self) -> None:
@@ -1107,7 +1120,9 @@ class Engine:
             return
         self._pruned_at = now
         try:
-            removed = self.history.prune(now)
+            # Fork feature (run summaries): nothing a scheduled link's run is still to be counted from goes.
+            needed = None if self.run_summaries is None else self.run_summaries.needed_since()
+            removed = self.history.prune(now if needed is None else min(now, needed + self.history.keep_days * 86400))
         except sqlite3.Error as exc:
             log.warning("last heard: could not remove old entries: %s", exc)
             return
@@ -1386,6 +1401,7 @@ class Engine:
         """Fork feature (scheduled links): let the runner do what is due, without waiting for it."""
         if self.link_runner is None:
             return
+        self._summarize_runs()
         # Fork feature (next scheduled link): apart from the runner's tick, so neither waits for or fails with the other.
         for work in (self.link_runner.tick(self.clock()), self.publish_next_links()):
             tick = asyncio.create_task(work, name="scheduled links")
@@ -1396,6 +1412,27 @@ class Engine:
         self._link_ticks.discard(tick)
         if not tick.cancelled() and tick.exception() is not None:
             log.error("scheduled links: tick failed; retrying", exc_info=tick.exception())
+
+    async def _runs_changed(self) -> None:
+        """Fork feature (scheduled links): a run started, moved on or ended."""
+        self._summarize_runs()
+        await self.publish_link_names()
+
+    # Fork feature (run summaries): a summary that can't be written must never hold up the links themselves.
+
+    def _summarize_runs(self) -> None:
+        if self.run_summaries is not None:
+            try:
+                self.run_summaries.tick(self.clock())
+            except Exception:
+                log.exception("scheduled links: could not summarize the runs; retrying")
+
+    def _run_dropped(self, run: Run) -> None:
+        if self.run_summaries is not None:
+            try:
+                self.run_summaries.dropped(run, self.clock())
+            except Exception:
+                log.exception("scheduled links: could not note the end of %s for its summary", run.name)
 
     async def publish_link_names(self) -> None:
         """Fork feature (scheduled links): tell pages which links a scheduled link made, where limited_view allows it."""

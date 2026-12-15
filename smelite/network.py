@@ -93,6 +93,12 @@ class NetworkTracker:
         """The repeaters known to be in a hub, in config order."""
         return [node for node, hubs in self._membership.items() if hubs and hub in hubs]
 
+    def linked(self, a: str, b: str, now: float) -> bool | None:
+        """Whether two nodes have an established link by the last polls of either; None while neither can be read."""
+        views = [(_usable(self._seen.get(node), now), far) for node, far in ((a, b), (b, a))]
+        known = [far in _established(view) for view, far in views if view is not None]
+        return any(known) if known else None
+
     def payload(self) -> dict[str, Any]:
         """The ``network`` websocket message body."""
         return {

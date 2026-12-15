@@ -6,6 +6,7 @@ Nets are never detected from traffic (ADR 0005), so a QSO is a QSO however long 
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from smelite.config import load_settings
 from smelite.history import HistoryStore, Keyup
@@ -98,6 +99,16 @@ class RangeTests(QsoCase):
         self.assertIn("COVERING INDEX", plan)
         self.assertNotIn("TEMP B-TREE", plan)
 
+    def test_the_work_has_a_cap_however_many_qsos_there_are(self):
+        with self.store._db:
+            self.store._db.executemany("INSERT INTO qso_lengths (day, hub, opened, node, seconds) VALUES (?, ?, ?, ?, ?)", [
+                (f"2026-12-0{1 + number // 10}", HUB, float(number), HUB, 1000.0 - number) for number in range(40)])
+        with mock.patch("smelite.totals.MOST_LENGTHS", 20):  # the last two days
+            self.assertEqual(len(self.store.hub_lengths("2026-12-01", "2026-12-09", [HUB])), 20)
+            self.assertEqual(self.store.longest_qsos("2026-12-01", "2026-12-09", [HUB], 2), {HUB: [(20.0, 980.0), (21.0, 979.0)]})
+            found = self.totals.range("2026-12-01", "2026-12-04")
+        self.assertEqual([period["nodes"][HUB]["qso_typical_seconds"] for period in found["periods"]], [0, 0, 975.5, 965.5])
+
     def plan(self, sql):
         return " ".join(row[3] for row in self.store._db.execute(f"EXPLAIN QUERY PLAN {sql}"))
 
@@ -105,7 +116,7 @@ class RangeTests(QsoCase):
         statements = []
         self.store._db.set_trace_callback(statements.append)
         try:
-            self.store.longest_qsos("2026-12-01", "2026-12-09", HUB, 10)
+            self.store.longest_qsos("2026-12-01", "2026-12-09", [HUB], 10)
         finally:
             self.store._db.set_trace_callback(None)
         self.assertIn("qso_lengths_read (day>? AND day<?)", self.plan(statements[0]))

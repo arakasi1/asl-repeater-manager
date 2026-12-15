@@ -63,6 +63,12 @@
 .stats-talkers h5 { font-size: 0.9rem; }
 /* Long descriptions wrap here rather than push Class and Talk off a phone screen. */
 .stats-talkers table.heard td:first-child { white-space: normal; min-width: 8rem; }
+/* Fork feature (run summaries): a line per repeater in a cell, so it wraps inside its column, not the table. */
+.stats-runs table.heard td { vertical-align: top; white-space: nowrap; font: inherit; }
+.stats-runs table.heard td:nth-child(3) { white-space: normal; min-width: 14rem; }
+.stats-runs table.heard :is(th, td):nth-child(4) { text-align: right; }
+.stats-runs .db-table { max-height: none; }
+.stats-runs .stats-aside { color: var(--muted); font-size: 0.82rem; }
 
 @media (max-width: 640px) {
   .stats-row:not(.stats-short) { grid-template-columns: minmax(5rem, 1fr) auto; }
@@ -73,5 +79,12 @@
   .stats-row.stats-short { grid-template-columns: 4.5rem 1fr auto; }
   .stats-qsos .stats-row.stats-short { grid-template-columns: 9.5rem 1fr auto; }
   .stats-optional { display: none; }
+  /* A run is a block of labelled lines: side by side, its figures would be off the screen. */
+  .stats-runs thead { display: none; }
+  .stats-runs table.heard tr { display: grid; gap: 0.2rem; padding: 0.4rem 0; border-bottom: 1px solid var(--line); }
+  .stats-runs table.heard td:nth-child(n) { white-space: normal; min-width: 0; text-align: left; padding: 0; border: 0; }
+  .stats-runs td:not(:first-child)::before { content: attr(data-label); display: block; color: var(--muted); font-size: 0.82rem; }
+  .stats-runs td:nth-child(n+4)::before { display: inline; margin-right: 0.4rem; }
+  .stats-runs td:nth-child(n+4) > div { display: inline; }
   .stats-grid { grid-template-columns: 1fr; }
 }

@@ -108,6 +108,11 @@ id, nodes, owner, end or how its runs went. Logged-in users get the same
 message. With ``none``, someone who isn't logged in gets none, nor does a socket
 whose login has ended (``may_see_next_links``, arakasi1/sm-elite#150).
 
+What was heard during each run of a scheduled link (``runs`` on the Stats page)
+says what the site had planned and who was linked where, so under every public
+value only logged-in users get it (``may_see_runs``). It is in no other answer
+and no socket message (arakasi1/sm-elite#152).
+
 Upstream's handlers ask the questions here through small edits marked
 ``Fork feature (public limited)``. Everything is trimmed on the server: what
 the page doesn't show is still published if it is sent. The live connection's
@@ -232,6 +237,12 @@ def public_next_links(found: Mapping[str, tuple[float, ScheduledLink]], zone: tz
     """
     return {hub: {"name": clean_name(link.name)[:MAX_NAME], "start": run_label(begins, zone)}
             for hub, (begins, link) in sorted(found.items())}
+
+
+def may_see_runs(request: web.Request) -> bool:
+    """Whether the Stats page may list the runs of scheduled links: for a logged-in user, under every public value, on a
+    site that keeps them (with node roles and Last heard; arakasi1/sm-elite#152)."""
+    return request.app["engine"].run_summaries is not None and request["user"] is not None
 
 
 def may_see_activity(request: web.Request) -> bool:

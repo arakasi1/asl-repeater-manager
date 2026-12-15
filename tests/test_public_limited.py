@@ -11,6 +11,7 @@ from unittest import mock
 from aiohttp import WSServerHandshakeError, web
 from aiohttp.test_utils import AioHTTPTestCase
 
+from smelite import server
 from smelite.airtime import TxCounters
 from smelite.astdb import NodeDirectory
 from smelite.auth import AuthStore
@@ -19,6 +20,7 @@ from smelite.history import HistoryStore, Keyup
 from smelite.limited_view import SOCKETS_PER_ADDRESS
 from smelite.monitor import Engine
 from smelite.netmap_far import Entry
+from smelite.run_summaries import COUNTED, Keyed, Summary
 from smelite.schedule import ScheduleStore
 from smelite.scheduled_links import ScheduledLink, ScheduledLinkStore
 from smelite.server import bootstrap, forwarded, guard, headers, health, heard, websocket
@@ -525,6 +527,73 @@ class NextScheduledLinkTests(HistoryApp, AioHTTPTestCase):
         self.engine.settings.public = "none"
         with self.assertRaises(WSServerHandshakeError):
             await self.client.ws_connect("/ws")
+
+
+class RunSummaryTests(HistoryApp, AioHTTPTestCase):
+    """What was heard during a scheduled link's runs (arakasi1/sm-elite#152) is for logged-in users only, wherever the
+    rest of the Stats page is open."""
+
+    NAME = "Members' Net"
+
+    async def get_application(self):
+        app = await super().get_application()
+        data = Path(self.tmp.name)
+        self.engine.history = HistoryStore(data / "history.db")
+        self.engine.totals = TotalsStore(data / "totals.db")
+        self.addCleanup(self.engine.history.close)
+        self.addCleanup(self.engine.totals.close)
+        self.engine.daily = self.engine._daily(self.engine.totals)
+        self.engine.run_summaries = self.engine._summaries()
+        now = time.time()
+        self.engine.totals.run_summaries.save(Summary(
+            1, 1, self.NAME, "1993", "1981", now - 60, now, now - 60, now, now, COUNTED, repeaters={self.NODE: Keyed(3, 1, 20.0)}))
+        # Every page and every answer the site has.
+        known = {route.resource.canonical for route in app.router.routes()}
+        self.paths = []
+        for route in server.create_app(self.engine).router.routes():
+            path = route.resource.canonical
+            if route.method == "GET" and path.startswith("/api/") and "{" not in path:
+                self.paths.append(path)
+                if path not in known:
+                    app.router.add_get(path, route.handler)
+        return app
+
+    async def test_only_logged_in_users_get_the_runs(self):
+        tokens = {"": None, **{role: self.log_in(role) for role in ("viewer", "operator", "admin")}}
+        for public in ("read", "limited", "none"):
+            for role, token in tokens.items():
+                with self.subTest(public=public, role=role):
+                    status, body = await self.ask("/api/stats?period=day", public, token)
+                    self.assertEqual(status, 401 if public == "none" and not role else 200)
+                    if role:
+                        self.assertEqual([(run["name"], run["repeaters"][0]["keyups"]) for run in body["runs"]], [(self.NAME, 3)])
+                    else:
+                        self.assertNotIn("runs", body)
+
+    async def test_no_answer_says_anything_of_them_to_someone_not_logged_in(self):
+        self.assertIn("/api/stats", self.paths)
+        for public in ("read", "limited", "none"):
+            for path in self.paths:
+                status, body = await self.call("GET", path, None, public)
+                self.assertNotIn(self.NAME, body, (public, path, status))
+                self.assertNotIn("run_summ", body, (public, path, status))
+
+    async def test_no_socket_message_says_anything_of_them_to_anyone(self):
+        for public, token in (("read", None), ("limited", None), ("limited", self.log_in("admin"))):
+            with self.subTest(public=public, logged_in=token is not None):
+                before, _ = await self.open(public, token)
+                # A run ends with the page open, and another page opens after it.
+                self.engine.totals.run_summaries.save(Summary(2, 1, self.NAME, "1993", "1981", 1, 2, 1, 2))
+                await self.engine._runs_changed()
+                await self.engine._publish_today(time.time())
+                after, _ = await self.open(public, token)
+                for socket in (before, after):
+                    await socket.send_json({"action": "subscribe", "nodes": [self.NODE]})
+                    await socket.send_json({"action": "ping"})
+                    while (message := await socket.receive_json(timeout=5))["type"] != "pong":
+                        self.assertNotIn(self.NAME, json.dumps(message))
+                        self.assertNotIn("runs", message["data"] if isinstance(message.get("data"), dict) else {})
+                    await socket.close()
 
 
 class CallsignNameTests(HistoryApp, AioHTTPTestCase):

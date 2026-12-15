@@ -72,13 +72,15 @@ class ScheduledLinkRunner:
     ``barred`` says why an owner may not act on some nodes now, ``record`` writes
     the action log and ``flag`` raises the ⚠ on a node (``Engine.owner_barred``,
     ``record`` and ``flag_failure``). ``changed`` is called whenever a run starts,
-    moves on or ends. ``wait`` decides when an end goes ahead, and ``actions``
-    are the Schedule dialog's, which an end makes way for.
+    moves on or ends, and ``dropped`` as the link a run made is dropped. ``wait``
+    decides when an end goes ahead, and ``actions`` are the Schedule dialog's,
+    which an end makes way for.
     """
 
     def __init__(self, store: ScheduledLinkStore, verbs: Verbs, *, barred: Callable[[str, Iterable[str]], str],
                  record: Callable[..., None], flag: Callable[[str, str, float], Awaitable[None]],
                  changed: Callable[[], Awaitable[None]], wait: EndWait, actions: Callable[[], Iterable[Job]],
+                 dropped: Callable[[Run], None] = lambda run: None,
                  zone: tzinfo | None = None):
         self.store = store
         self.verbs = verbs
@@ -88,6 +90,7 @@ class ScheduledLinkRunner:
         self.changed = changed
         self.wait = wait
         self.actions = actions
+        self.dropped = dropped
         self.zone = zone
         # Whether an end is waiting or near, so every hub and repeater must be polled, page open or not.
         self.listening = False
@@ -401,6 +404,7 @@ class ScheduledLinkRunner:
             if error:
                 await self._trouble(run, now, error, outcome.commands)
                 return
+            self.dropped(run)
             self._log(run, END, now, *outcome.commands)
             links = await self.verbs.links_now(run.node)
         await self._put_back(run, now, links)

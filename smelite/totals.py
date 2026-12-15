@@ -34,12 +34,14 @@ from bisect import bisect_right
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from datetime import date, datetime, timedelta, tzinfo
+from pathlib import Path
 from typing import Any, NamedTuple
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .airtime import Reading, TxCounters, counted
 from .network import ECHO_SLACK, is_kerchunk, transmissions
 from .qsos import QSO_QUIET, UNANSWERED, Lengths, QsoCounter, typical
+from .run_summaries import SummaryTable
 from .store import SQLiteStore
 from .totals_versions import convert
 
@@ -64,6 +66,8 @@ PEAKS = {"outside_talkers"}
 LONGEST = {"qso_longest_seconds"}
 PERIODS = ("day", "week", "month", "year")
 MAX_RANGE_DAYS = 3660
+# How many kept QSO lengths (a row per QSO for the hub and for each repeater in it) one read goes through at most.
+MOST_LENGTHS = 50_000
 # The rebuild recomputes the rest from Last heard; transmitter time and session counts live only here.
 KEPT_ON_REBUILD = ("tx_seconds", *SESSION_METRICS)
 # Polls further apart than this say nothing about the transmitter in between.
@@ -176,6 +180,13 @@ class TotalsStore(SQLiteStore):
         )
         self._db.commit()
         convert(self._db)
+        self.run_summaries = SummaryTable(self._db)
+
+    def restore_from(self, path: Path) -> None:
+        """Fork feature (run summaries): a scheduled link's run in progress goes on being followed."""
+        going = self.run_summaries.going()
+        super().restore_from(path)
+        self.run_summaries.carry_on(going)
 
     def add(self, amounts: Mapping[tuple[str, str, str], float]) -> None:
         """Add to (day, node, metric) values, or take back from them: never below nothing, and never a new row."""
@@ -284,28 +295,35 @@ class TotalsStore(SQLiteStore):
     def hub_lengths(self, first: str, last: str, hubs: Sequence[str]) -> list[tuple[str, str, float]]:
         """Each QSO kept on ``hubs`` from ``first`` to ``last``, as (day, hub, seconds).
 
-        One pass over ``qso_lengths_read``, which covers it; the rows read are
-        the QSOs kept for the days asked, which ``DailyTotals.range`` caps at
-        ``MAX_RANGE_DAYS`` and ``today`` at one day.
+        One pass over ``qso_lengths_read``, which covers it, newest day first.
+        People who aren't logged in can ask for it, so it stops after
+        ``MOST_LENGTHS`` rows, and what is older isn't in it.
         """
         if not hubs:
             return []
         marks = ",".join("?" for _ in hubs)
         rows = self._db.execute(
-            f"SELECT day, node, seconds FROM qso_lengths WHERE day >= ? AND day <= ? AND node IN ({marks})",
+            "SELECT day, node, seconds FROM (SELECT day, node, seconds FROM qso_lengths WHERE day >= ? AND day <= ?"
+            f" ORDER BY day DESC LIMIT {MOST_LENGTHS}) WHERE node IN ({marks})",
             (first, last, *hubs),
         )
         return [(row["day"], row["node"], row["seconds"]) for row in rows]
 
-    def longest_qsos(self, first: str, last: str, hub: str, limit: int) -> list[tuple[float, float]]:
-        """A hub's ``limit`` longest QSOs from ``first`` to ``last``, as (when its first key-up started, seconds)."""
-        # The unary + keeps SQLite off the primary key, which would read every QSO the hub ever had, not these days'.
-        rows = self._db.execute(
-            "SELECT opened, seconds FROM qso_lengths WHERE day >= ? AND day <= ? AND node = ? AND +hub = node"
-            " ORDER BY seconds DESC, opened DESC LIMIT ?",
-            (first, last, hub, limit),
-        )
-        return [(row["opened"], row["seconds"]) for row in rows]
+    def longest_qsos(self, first: str, last: str, hubs: Sequence[str], limit: int) -> dict[str, list[tuple[float, float]]]:
+        """Each hub's ``limit`` longest QSOs from ``first`` to ``last``, as (when its first key-up started, seconds).
+
+        One pass for all the hubs, which stops as ``hub_lengths`` does.
+        """
+        found: dict[str, list[tuple[float, float]]] = {hub: [] for hub in hubs}
+        marks = ",".join("?" for _ in hubs)
+        for row in self._db.execute(
+            "SELECT node, opened, seconds FROM (SELECT node, hub, opened, seconds FROM qso_lengths WHERE day >= ? AND day <= ?"
+            f" ORDER BY day DESC LIMIT {MOST_LENGTHS}) WHERE node IN ({marks}) AND hub = node ORDER BY seconds DESC, opened DESC",
+            (first, last, *hubs),
+        ):
+            if len(found[row["node"]]) < limit:
+                found[row["node"]].append((row["opened"], row["seconds"]))
+        return found
 
     def first_days(self, metrics: Sequence[str]) -> dict[str, str]:
         """Each node's earliest day with a value for any of ``metrics`` (import-archive fills only the days before it)."""
@@ -483,10 +501,7 @@ class DailyTotals:
         ``live`` is when the first key-up still going on each node started (``QsoCounter.live``).
         """
         start, end = day_bounds(first, self.tz)[0], day_bounds(last, self.tz)[1]
-        # Fork feature (QSOs): back far enough to see whether the first traffic goes on from the day before's, and
-        # whether what it goes on from was one key-up or a QSO already.
-        context = REBUILD_CONTEXT + 2 * self.qso_quiet
-        rows = [row for row in history.between(self.watched, start - context, until) if not row.get("live")]
+        rows = [row for row in history.between(self.watched, start - self.context, until) if not row.get("live")]
         mine = [row for row in rows if start <= row["started"] < end]
         merged = self._transmissions(rows, until)
         found = [item for item in merged if start <= item["started"] < end]
@@ -525,6 +540,16 @@ class DailyTotals:
         if burst:
             found += self._merge(burst, now)
         return found
+
+    @property
+    def context(self) -> float:
+        """How far before a moment to read Last heard to count from it on: back far enough to see whether the first
+        traffic goes on from what came before, and whether that was one key-up or a QSO already."""
+        return REBUILD_CONTEXT + 2 * self.qso_quiet
+
+    def transmissions_between(self, history: Any, start: float, end: float) -> list[dict[str, Any]]:
+        """The finished transmissions in Last heard (``HistoryStore``) that started from ``start`` to ``end``."""
+        return self._transmissions(history.between(self.watched, start, end), end)
 
     def _merge(self, rows: list[dict[str, Any]], now: float) -> list[dict[str, Any]]:
         return transmissions(

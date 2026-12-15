@@ -22,6 +22,7 @@ from smelite.auth import AuthStore
 from smelite.config import load_settings
 from smelite.history import LOCAL, LOCAL_DESC, HistoryStore, Keyup
 from smelite.monitor import Engine
+from smelite.run_summaries import SETTLED, Keyed, Summary
 from smelite.schedule import Job, ScheduleStore
 from smelite.scheduled_links import LINKED, Dropped, Run, ScheduledLink, ScheduledLinkStore
 from smelite.server import heard as heard_api
@@ -733,6 +734,43 @@ class HubRenameTests(RenameCase):
         code, output = self.rename("--rename", f"{HUB}=1994", "--merge")
         self.assertEqual(code, 0, output)
         self.assertEqual((await self.served("1994"))["totals"]["qso_typical_seconds"], 3600)
+
+
+class RunSummaryRenameTests(RenameCase):
+    """Fork feature (run summaries): what was heard during a scheduled link's runs follows a renumbered node."""
+
+    def runs(self, *summaries):
+        """Store summaries, when given; every run the store holds, with each node's figures."""
+        store = TotalsStore(self.data / "totals.db")
+        try:
+            for summary in summaries:
+                store.run_summaries.save(summary)
+            return [(run.node, run.target, {node: (keyed.keyups, keyed.kerchunks, keyed.talk_seconds)
+                                            for node, keyed in run.repeaters.items()})
+                    for run in store.run_summaries.latest(AT - 86400, AT + 86400)]
+        finally:
+            store.close()
+
+    def summary(self, node, target, **repeaters):
+        return Summary(1, 1, "Sunday Net", node, target, AT, AT + 3600, AT, AT + 3600, AT + 3600, SETTLED,
+                       repeaters={name.strip("n"): Keyed(*figures) for name, figures in repeaters.items()})
+
+    async def test_a_run_moves_at_either_end_with_its_figures(self):
+        self.runs(self.summary(MESA, HUB, **{f"n{MESA}": (3, 1, 20.0), f"n{RIDGE}": (2, 0, 9.0)}))
+        code, output = self.rename("--rename", f"{MESA}={RENUMBERED}")
+        self.assertEqual(code, 0, output)
+        self.assertIn("1 scheduled link run", output)
+        figures = {RENUMBERED: (3, 1, 20.0), RIDGE: (2, 0, 9.0)}
+        self.assertEqual(self.runs(), [(RENUMBERED, HUB, figures)])
+        self.assertEqual(self.rename("--rename", f"{HUB}=1994")[0], 0)
+        self.assertEqual(self.runs(), [(RENUMBERED, "1994", figures)])
+
+    async def test_a_merge_adds_the_figures_of_both_numbers_in_one_run(self):
+        self.runs(self.summary(HUB, "1981", **{f"n{MESA}": (3, 1, 20.0), f"n{RENUMBERED}": (2, 0, 9.5)}))
+        self.assertEqual(self.rename("--rename", f"{MESA}={RENUMBERED}")[0], 1)
+        code, output = self.rename("--rename", f"{MESA}={RENUMBERED}", "--merge")
+        self.assertEqual(code, 0, output)
+        self.assertEqual(self.runs(), [(HUB, "1981", {RENUMBERED: (5, 1, 29.5)})])
 
 
 class StockSiteRenameTests(RenameCase):
