@@ -1805,6 +1805,7 @@ async def settings_restore(request: web.Request) -> web.Response:
             # Fork feature (scheduled links): named only when there are any, so other sites read as before.
             linked = f" and {archive.links} scheduled links" if archive.links else ""
             restored.append(f"{archive.users} users and {archive.jobs} scheduled actions{linked}")
+            await engine.publish_next_links()  # Fork feature (next scheduled link)
         if "history" in wanted:
             # Fork feature (daily totals, connection history): recount and reload after a restore.
             restored.append("last heard, daily totals, connection history and the action log")
@@ -2094,9 +2095,12 @@ async def _link_from_body(request: web.Request, now: float, link_id: int | None 
     return link
 
 
-def _link_reply(request: web.Request, link_id: int) -> web.Response:
+async def _link_reply(request: web.Request, link_id: int) -> web.Response:
+    """Answer with a link that was just saved, once every open page has the hubs' next ones."""
     engine: Engine = request.app["engine"]
-    return web.json_response({"link": _link_payload(engine, request["user"], engine.scheduled_links.get(link_id))})
+    link = _link_payload(engine, request["user"], engine.scheduled_links.get(link_id))
+    await engine.publish_next_links()
+    return web.json_response({"link": link})
 
 
 async def scheduled_links_add(request: web.Request) -> web.Response:
@@ -2104,7 +2108,7 @@ async def scheduled_links_add(request: web.Request) -> web.Response:
     link = await _link_from_body(request, now)
     request.app["engine"].scheduled_links.add(link, now)
     _log(request, "add scheduled link", node=link.node, target=link.target, detail=f"{link.name} · {link.when()}")
-    return _link_reply(request, link.id)
+    return await _link_reply(request, link.id)
 
 
 async def scheduled_links_edit(request: web.Request) -> web.Response:
@@ -2114,7 +2118,7 @@ async def scheduled_links_edit(request: web.Request) -> web.Response:
     request.app["engine"].scheduled_links.update(link, now)
     _log(request, "edit scheduled link", node=link.node, target=link.target,
          detail=f"was {old.name} · {old.node} to {old.target} · {old.when()}; now {link.name} · {link.when()}")
-    return _link_reply(request, link.id)
+    return await _link_reply(request, link.id)
 
 
 async def scheduled_links_pause(request: web.Request) -> web.Response:
@@ -2133,13 +2137,14 @@ async def scheduled_links_pause(request: web.Request) -> web.Response:
             raise ValueError(f"{link.owner} may no longer link these nodes. Edit it to make it yours")
     engine.scheduled_links.set_enabled(link.id, enabled, now)
     _log(request, _pause_link_label(body), node=link.node, target=link.target, detail=f"{link.name} · {link.when()}")
-    return _link_reply(request, link.id)
+    return await _link_reply(request, link.id)
 
 
 async def scheduled_links_remove(request: web.Request) -> web.Response:
     link = _scheduled_link(request)
     request.app["engine"].scheduled_links.delete(link.id)
     _log(request, "remove scheduled link", node=link.node, target=link.target, detail=f"{link.name} · {link.when()}")
+    await request.app["engine"].publish_next_links()
     return web.json_response({"ok": True})
 
 
@@ -2326,6 +2331,9 @@ async def websocket(request: web.Request) -> web.WebSocketResponse:
     # Fork feature (scheduled links): which links they made, only for a logged-in user.
     if limited_view.may_see_scheduled_links(request):
         engine.hub.show_link_names(socket, lambda: limited_view.may_see_scheduled_links(request))
+    # Fork feature (next scheduled link): each hub's name and start time, for whoever may watch the network.
+    if limited_view.may_see_next_links(request):
+        engine.hub.show_next_links(socket, lambda: limited_view.may_see_next_links(request))
     clicks = netmap_far.Clicks()  # Fork feature (network map far rings): this socket's "+N" clicks, throttled
     try:
         async for message in socket:

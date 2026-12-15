@@ -347,6 +347,7 @@ function hubCardFor(id) {
   card.innerHTML = `
     <header><h2 class="hub-name"></h2><span class="hub-meta muted"></span><span class="hub-actions"></span></header>
     <p class="on-air"></p>
+    <p class="hub-next" hidden></p>
     <p class="hub-counts" hidden></p>
     <table class="hub-conns">
       <thead><tr><th>Node</th><th>Connected</th><th>Last talked</th><th class="row-actions"></th></tr></thead>
@@ -360,6 +361,7 @@ function hubCardFor(id) {
   scheduledLinksMenu(card, id, "hub"); // Fork feature (scheduled links): js/scheduled-links.js
   netmapMenu(card, id, "hub"); // Fork feature (network map): js/netmap.js
   insertInOrder($("hub-cards"), card, id, "hub");
+  paintNextLink(card); // Fork feature (next scheduled link): js/scheduled-links.js
   paintHubCounts(card);
   return card;
 }

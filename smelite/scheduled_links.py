@@ -18,7 +18,8 @@ in progress: it still ends at the time it started with, and puts the node back.
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Iterable, Iterator, Sequence
+import unicodedata
+from collections.abc import Collection, Iterable, Iterator, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date, timedelta, tzinfo
 from pathlib import Path
@@ -150,7 +151,31 @@ class Run:
                 "ends": self.ends, "ends_label": run_label(self.ends), "made": self.made}
 
 
+def next_on_hubs(links: Iterable[ScheduledLink], hubs: Collection[str], now: float,
+                 zone: tzinfo | None = None) -> dict[str, tuple[float, ScheduledLink]]:
+    """The next scheduled link to start on each hub, whichever end of it the hub is, and when; hubs with none left out.
+
+    Read from what is set up and the clock alone, never from the runs: whoever may know only what is planned can't tell
+    from it whether a start worked. Of two at one time, the first by name.
+    """
+    found: dict[str, tuple[float, ScheduledLink]] = {}
+    for link in links:
+        begins = link.next_start(now, zone) if link.enabled else None
+        if begins is None:
+            continue
+        for hub in {link.node, link.target} & set(hubs):
+            if hub not in found or (begins, link.name) < (found[hub][0], found[hub][1].name):
+                found[hub] = (begins, link)
+    return found
+
+
 # ---- checks when one is saved ----
+
+
+def clean_name(name: str) -> str:
+    """The name on one line, without characters that don't show or that turn the text around them, as people who
+    aren't logged in see it too (arakasi1/sm-elite#150)."""
+    return " ".join("".join(" " if unicodedata.category(ch)[0] == "C" else ch for ch in name).split())
 
 
 def seats(node: str, target: str, verbs: Verbs) -> set[str]:
@@ -218,7 +243,7 @@ def validate(link: ScheduledLink, *, others: Sequence[ScheduledLink], runs: Sequ
     ``others`` are every scheduled link but this one, ``runs`` the ones in progress.
     Who may link these nodes is the caller's to check (``Verbs.allows``).
     """
-    link.name = " ".join(link.name.split())
+    link.name = clean_name(link.name)
     if not link.name:
         raise ValueError("give it a name")
     if len(link.name) > MAX_NAME:

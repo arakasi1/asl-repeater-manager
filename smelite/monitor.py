@@ -28,9 +28,10 @@ from .favorites_viewers import FavoritesViewers  # Fork fix (favorites on demand
 from .airtime import AirTimeReader  # Fork feature (air time)
 from .actions import DONE, FAILED, REFUSED, ActionLog
 from .commands import action_command, check_command, refuses_advanced
+from . import limited_view  # Fork feature (next scheduled link)
 from . import schedule_verbs  # Fork feature (scheduled verbs)
 from .schedule import ACTIONS, VERB_ACTIONS, Job, ScheduleStore, due_minutes, next_run
-from .scheduled_links import ScheduledLinkStore
+from .scheduled_links import ScheduledLinkStore, next_on_hubs
 from .scheduled_links_runner import ScheduledLinkRunner
 from .admin import ASTERISK_ACTIONS, AdminTools
 from .dvswitch import DVSwitch
@@ -115,6 +116,9 @@ class Hub:
         # each with what says whether its user still may.
         self.link_names: dict[str, dict[str, str]] = {}
         self.link_name_viewers: dict[Any, Callable[[], bool]] = {}
+        # Fork feature (next scheduled link): each hub's, and the same for the sockets that may get it.
+        self.next_links: dict[str, dict[str, str]] = {}
+        self.next_link_viewers: dict[Any, Callable[[], bool]] = {}
 
     def add(self, ws: Any, transport: Any = None) -> None:
         self.clients[ws] = set()
@@ -146,6 +150,11 @@ class Hub:
         if ws in self.clients:
             self.link_name_viewers[ws] = allowed
 
+    def show_next_links(self, ws: Any, allowed: Callable[[], bool]) -> None:
+        """Fork feature (next scheduled link): this socket may get each hub's while ``allowed`` says so."""
+        if ws in self.clients:
+            self.next_link_viewers[ws] = allowed
+
     def remove(self, ws: Any) -> None:
         self.clients.pop(ws, None)
         self.transports.pop(ws, None)
@@ -157,6 +166,7 @@ class Hub:
         self.flag_viewers.pop(ws, None)  # Fork feature (failure flags)
         self.flags_sent.pop(ws, None)
         self.link_name_viewers.pop(ws, None)  # Fork feature (scheduled links)
+        self.next_link_viewers.pop(ws, None)  # Fork feature (next scheduled link)
 
     def subscribe(self, ws: Any, nodes: set[str]) -> None:
         if ws in self.clients:
@@ -292,16 +302,29 @@ class Hub:
         changed = [ws for ws, current in self.flag_viewers.items() if current() != self.flags_sent.get(ws)]
         await asyncio.gather(*(self._send_flags(ws) for ws in changed))
 
-    def _may_get_link_names(self, ws: Any) -> bool:
-        return ws in self.link_name_viewers and self.link_name_viewers[ws]()
+    # Fork feature (scheduled links): ``viewers`` are the sockets that may get a message, each with what says whether its
+    # user still may.
+
+    @staticmethod
+    def _may_get(viewers: dict[Any, Callable[[], bool]], ws: Any) -> bool:
+        return ws in viewers and viewers[ws]()
+
+    async def _publish_to(self, viewers: dict[Any, Callable[[], bool]], payload: dict) -> None:
+        await self.publish(payload, skip={ws for ws in self.clients if not self._may_get(viewers, ws)})
 
     async def publish_link_names(self, names: dict[str, dict[str, str]]) -> None:
         """Fork feature (scheduled links): {node: {far end: name}} to the sockets that may see it, on change only."""
         if names == self.link_names:
             return
         self.link_names = names
-        hidden = {ws for ws in self.clients if not self._may_get_link_names(ws)}
-        await self.publish({"type": "link_names", "data": names}, skip=hidden)
+        await self._publish_to(self.link_name_viewers, {"type": "link_names", "data": names})
+
+    async def publish_next_links(self, links: dict[str, dict[str, str]]) -> None:
+        """Fork feature (next scheduled link): {hub: {name, start}} to the sockets that may see it, on change only."""
+        if links == self.next_links:
+            return
+        self.next_links = links
+        await self._publish_to(self.next_link_viewers, {"type": "next_links", "data": links})
 
     async def publish_today(self, payload: dict) -> None:
         """Fork feature (daily totals): today's counters for every node, on change only."""
@@ -332,8 +355,10 @@ class Hub:
                 messages.append({"type": "repeater_health", "node": node, "data": self.repeater_health[node]})
         if self.names and ws in self.name_viewers:  # Fork feature (callsign names)
             messages.append({"type": "names", "data": dict(self.names)})
-        if self._may_get_link_names(ws):  # Fork feature (scheduled links): an empty one too, so a page drops old names
+        if self._may_get(self.link_name_viewers, ws):  # Fork feature (scheduled links): an empty one too, so a page drops old names
             messages.append({"type": "link_names", "data": self.link_names})
+        if self._may_get(self.next_link_viewers, ws):  # Fork feature (next scheduled link): likewise
+            messages.append({"type": "next_links", "data": self.next_links})
         if ws not in self.without_activities:  # Fork feature (public limited)
             for payload in list(self.activities.values()):
                 messages.append({"type": "stats", "data": payload})
@@ -590,6 +615,7 @@ class Engine:
             self.key_listener.start()
         await self.start_callsign_names()  # Fork feature (callsign names)
         await self.publish_link_names()  # Fork feature (scheduled links): of the runs a restart left in progress
+        await self.publish_next_links()  # Fork feature (next scheduled link)
         if self.far is not None:  # Fork feature (network map far rings)
             await self.far.start()
 
@@ -1338,9 +1364,11 @@ class Engine:
         """Fork feature (scheduled links): let the runner do what is due, without waiting for it."""
         if self.link_runner is None:
             return
-        tick = asyncio.create_task(self.link_runner.tick(self.clock()), name="scheduled links")
-        self._link_ticks.add(tick)
-        tick.add_done_callback(self._link_tick_done)
+        # Fork feature (next scheduled link): apart from the runner's tick, so neither waits for or fails with the other.
+        for work in (self.link_runner.tick(self.clock()), self.publish_next_links()):
+            tick = asyncio.create_task(work, name="scheduled links")
+            self._link_ticks.add(tick)
+            tick.add_done_callback(self._link_tick_done)
 
     def _link_tick_done(self, tick: asyncio.Task) -> None:
         self._link_ticks.discard(tick)
@@ -1351,6 +1379,14 @@ class Engine:
         """Fork feature (scheduled links): tell pages which links a scheduled link made, where limited_view allows it."""
         if self.link_runner is not None:
             await self.hub.publish_link_names(self.link_runner.link_names())
+
+    async def publish_next_links(self) -> None:
+        """Fork feature (next scheduled link): tell pages each hub's, as limited_view cuts it: after a change, and each
+        tick, since the next one changes as a start passes."""
+        if self.scheduled_links is None or not self.settings.has_roles():
+            return
+        found = next_on_hubs(self.scheduled_links.links(), self.verbs.hubs, self.clock())
+        await self.hub.publish_next_links(limited_view.public_next_links(found))
 
     async def run_due(self, moment: datetime) -> None:
         """Run every job set for this minute; a one-time job turns itself off."""

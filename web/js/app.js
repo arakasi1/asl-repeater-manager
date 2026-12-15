@@ -1742,6 +1742,8 @@ function connectSocket() {
       onScheduleFlags(message.data);
     } else if (message.type === "link_names") { // Fork feature (scheduled links): js/scheduled-links.js
       onLinkNames(message.data);
+    } else if (message.type === "next_links") { // Fork feature (next scheduled link): js/scheduled-links.js
+      onNextLinks(message.data);
     }
   });
   socket.addEventListener("close", async () => {

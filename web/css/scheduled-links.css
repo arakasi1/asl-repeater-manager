@@ -5,6 +5,11 @@
 .links-item { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0.4rem 0.8rem; padding: 0.5rem 0.6rem; border: 1px solid var(--line); border-radius: 8px; }
 .links-item.paused .links-what { opacity: 0.65; }
 .links-what { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; }
+/* Links with the same name and times, under one heading. */
+.links-group { padding: 0.5rem 0.6rem; border: 1px solid var(--line); border-radius: 8px; overflow-wrap: anywhere; }
+#links-dialog .links-group ul { margin: 0.4rem 0 0; }
+/* What is next on a hub, on its card. The name is whatever an operator typed. */
+.hub-next { margin: 0 0 0.4rem; font-size: 0.88rem; overflow-wrap: anywhere; }
 .links-actions { display: flex; flex-wrap: wrap; gap: 0.3rem; }
 .links-actions button.tiny { margin-left: 0; }
 .links-item .verb-slot { flex-basis: 100%; }

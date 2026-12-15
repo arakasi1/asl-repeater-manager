@@ -19,9 +19,19 @@ Each one has a name, a node, where to link it, a start and an end, and the days 
 
 While a hub or repeater is out on a scheduled link to an outside node, people who are logged in see its name in place of **Linked** on the hub's row, and on the repeater's tile. Anyone else sees **Linked**.
 
+A net made of several links is several scheduled links. Give them the same name, days and times, and the dialog lists them under one heading. Each keeps its own **Edit**, **Pause** and **Remove**.
+
+## What is next, on the hub card
+
+Each hub card shows the next scheduled link on that hub: "Next: Sunday Evening Net, Sun Dec 20, 19:45 MST". It counts the ones where the hub dials out and the ones that bring a node into it, so a link between two of your hubs is on both cards. A repeater's link to an outside node is on no hub's card. Paused ones don't count. If two start at the same time, the first by name shows.
+
+**Visitors see it too.** Everyone who may watch the network gets the name and the start time, including people who aren't logged in with `public = read` or `limited`. So choose a name you would publish; the dialog says so under **Name**. The server sends them nothing else: not the nodes, the owner, the end, or whether a run worked. With `public = none`, nobody gets it until they log in.
+
+The line says what starts next, not what is on now. From the minute one starts, it shows the one after it, which may be the same one next week. It changes by itself on open pages: at once when someone adds, edits, pauses, resumes or removes one, and within 10 seconds of a start.
+
 ## Times
 
-- Times use the clock and time zone of the machine the dashboard runs on, shown at the top of the dialog. Each scheduled link shows its next run.
+- Times use the clock and time zone of the machine the dashboard runs on, shown at the top of the dialog. Each scheduled link shows its next run, and the hub cards use the same clock.
 - The dashboard looks every 10 seconds, so a start or an end can be up to 10 seconds late.
 - An end earlier than the start is on the next day. The days are the days it starts: Sunday 23:00 to 01:00 ends on Monday.
 - When the clocks change, starts and ends follow the [Schedule](schedule.md) dialog's rules. A window that lies wholly inside the skipped hour doesn't run that day.

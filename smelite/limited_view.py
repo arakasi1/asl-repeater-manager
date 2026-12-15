@@ -95,11 +95,18 @@ control (``may_see_schedule_flags``, ``schedule_flags``); a viewer or someone
 who isn't logged in is sent no such message at all (arakasi1/sm-elite#143).
 
 Which links a scheduled link made, by its name (``link_names`` messages on the
-socket), say what the site has planned, so under every public value only
+socket), tell which node a run took where, so under every public value only
 logged-in users get them, for as long as the login lasts
 (``may_see_scheduled_links``); for anyone else the link is Linked like any other.
 The list itself (``/api/scheduled-links``) is for operators and admins
 (arakasi1/sm-elite#148).
+
+The one thing told to everyone who may watch the network is each hub's next
+scheduled link, so people know when to tune in: its name and start time
+(``next_links`` messages on the socket, cut by ``public_next_links``), never its
+id, nodes, owner, end or how its runs went. Logged-in users get the same
+message. With ``none``, someone who isn't logged in gets none, nor does a socket
+whose login has ended (``may_see_next_links``, arakasi1/sm-elite#150).
 
 Upstream's handlers ask the questions here through small edits marked
 ``Fork feature (public limited)``. Everything is trimmed on the server: what
@@ -112,13 +119,16 @@ from __future__ import annotations
 
 import functools
 from collections import Counter
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
+from datetime import tzinfo
 from typing import Any
 
 from aiohttp import web
 
 from .limit_key import limit_key
 from .netmap import is_on as map_is_on
+from .schedule import run_label
+from .scheduled_links import MAX_NAME, ScheduledLink, clean_name
 
 # Bootstrap keys about how the site is set up, not about the network.
 SITE_KEYS = ("admin_tools", "needs_setup", "setup_code_file")
@@ -202,6 +212,26 @@ def may_see_scheduled_links(request: web.Request) -> bool:
     engine = request.app["engine"]
     return (request["user"] is not None and engine.settings.has_roles() and engine.link_runner is not None
             and engine.auth.user_for_token(request["token"]) is not None)
+
+
+def may_see_next_links(request: web.Request) -> bool:
+    """Whether this socket may carry each hub's next scheduled link (``next_links`` messages), on a site with node roles:
+    a logged-in user's, and anyone's who may see the network's activity without logging in (arakasi1/sm-elite#150).
+
+    The login is read again each time, since a socket outlives a logout and a login's end. A new public value fails closed.
+    """
+    engine = request.app["engine"]
+    return (engine.settings.has_roles() and engine.scheduled_links is not None
+            and (engine.settings.public in ("read", "limited") or engine.auth.user_for_token(request["token"]) is not None))
+
+
+def public_next_links(found: Mapping[str, tuple[float, ScheduledLink]], zone: tzinfo | None = None) -> dict[str, dict[str, str]]:
+    """Each hub's next scheduled link as everyone gets it: its name and start time, in words, and nothing else.
+
+    The name is cleaned and cut here too: a restored backup's names were never checked.
+    """
+    return {hub: {"name": clean_name(link.name)[:MAX_NAME], "start": run_label(begins, zone)}
+            for hub, (begins, link) in sorted(found.items())}
 
 
 def may_see_activity(request: web.Request) -> bool:

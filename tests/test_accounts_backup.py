@@ -7,6 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
 from aiohttp import FormData, web
 from aiohttp.test_utils import AioHTTPTestCase
@@ -172,6 +173,7 @@ class EndpointTests(AioHTTPTestCase):
             rebuild_totals=self.rebuild_totals,
             session_store=SessionStore(root / "sessions.db"),
             reload_sessions=self.reload_sessions,
+            publish_next_links=mock.AsyncMock(),  # fork feature (next scheduled link): test_next_links.py covers it
             admin=AdminTools(True, root, root / "messages", "", demo=True, smelite_dir=conf),
             login_failures={},
             record=lambda user, action, **fields: self.recorded.append((user, action, fields.get("detail", ""))),

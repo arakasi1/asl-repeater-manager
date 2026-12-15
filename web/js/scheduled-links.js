@@ -7,6 +7,11 @@
 // While one is linked, people who are logged in see its name in place of
 // Linked on the hub's row, and on the tile of a repeater that is out on it.
 //
+// Each hub card says what is next on it ("Next: Sunday Net, Sun Jan 17, 19:45
+// MST"), to everyone who may watch the network, people who aren't logged in too
+// (arakasi1/sm-elite#150). The dialog lists links with the same name and times
+// as one group.
+//
 // Loaded before app.js; uses app.js globals (state, api, canCommand, nodeLabel,
 // nodeName, networkNode, smallButton, whenLabel, ...), verbs.js's actionsMenu,
 // menuItem and askInline, and schedule-flags.js's scheduleSeen only when called.
@@ -44,6 +49,23 @@ function scheduledLinkTag(node, far) {
   return badge;
 }
 
+// ---- What is next on each hub ----
+
+// {hub: {name, start}}, from the websocket's next_links message. The start is in words, on the dashboard's clock.
+let nextLinks = {};
+
+function onNextLinks(links) {
+  nextLinks = links;
+  for (const card of $("hub-cards").children) paintNextLink(card);
+}
+
+function paintNextLink(card) {
+  const next = nextLinks[card.dataset.hub];
+  const line = card.querySelector(".hub-next");
+  line.hidden = !next;
+  line.textContent = next ? `Next: ${next.name}, ${next.start}` : "";
+}
+
 // ---- The dialog ----
 
 function scheduledLinksDialog() {
@@ -59,7 +81,8 @@ function scheduledLinksDialog() {
     <ul class="links-list"></ul>
     <form>
       <h3 class="links-form-title"></h3>
-      <label>Name <input name="name" maxlength="40" required autocomplete="off" placeholder="for example Sunday Evening Net"></label>
+      <label>Name <input name="name" maxlength="40" required autocomplete="off" placeholder="for example Sunday Evening Net" aria-describedby="links-public"></label>
+      <p class="hint" id="links-public"></p>
       <div class="links-fields">
         <label>Node <select name="node"></select></label>
         <label>Link it to <select name="hub"></select></label>
@@ -92,6 +115,10 @@ function scheduledLinksDialog() {
     wrap.append(Object.assign(document.createElement("input"), { type: "checkbox", name: "day", value: String(index) }), label);
     return wrap;
   }));
+  // With public = none only people who log in see any of the page.
+  dialog.querySelector("#links-public").textContent = state.boot.public === "none"
+    ? "Everyone who logs in sees the name and start time on the hub's card."
+    : "Visitors see the name and start time on the hub's card without logging in.";
   const form = dialog.querySelector("form");
   form.addEventListener("change", updateLinksForm);
   form.addEventListener("submit", saveScheduledLink);
@@ -133,7 +160,8 @@ async function loadScheduledLinks() {
   const list = dialog.querySelector(".links-list");
   // The node the dialog was opened for first, then the rest in the server's order.
   const about = (link) => (link.node === linksDialog.node || link.target === linksDialog.node ? 0 : 1);
-  list.replaceChildren(...[...info.links].sort((a, b) => about(a) - about(b)).map(scheduledLinkItem));
+  const first = (group) => Math.min(...group.map(about));
+  list.replaceChildren(...linkGroups(info.links).sort((a, b) => first(a) - first(b)).map(groupItem));
   if (!info.links.length) list.append(linksText("li", "muted small", "Nothing is scheduled yet."));
   scheduleSeen(info); // js/schedule-flags.js: the ⚠ of what is listed here goes
   return true;
@@ -153,18 +181,52 @@ function runningItem(run) {
   return item;
 }
 
-function scheduledLinkItem(link) {
+// Links with the same name and times, as lists of one or more: a net made of several reads as one group.
+function linkGroups(links) {
+  const groups = new Map();
+  for (const link of links) {
+    const key = JSON.stringify([link.name, link.when]);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(link);
+  }
+  return [...groups.values()];
+}
+
+function nextRunLine(link) {
+  return link?.next_run_label ? [linksText("div", "muted small", `Next: ${link.next_run_label}`)] : [];
+}
+
+function groupItem(links) {
+  if (links.length === 1) return scheduledLinkItem(links[0]);
+  const item = document.createElement("li");
+  item.className = "links-group";
+  const members = document.createElement("ul");
+  members.append(...links.map((link) => scheduledLinkItem(link, true)));
+  item.append(
+    linksText("strong", "", links[0].name),
+    linksText("div", "", links[0].when),
+    ...nextRunLine(links.find((link) => link.next_run_label)),
+    members,
+  );
+  return item;
+}
+
+// One link, on its own or under its group's name and times.
+function scheduledLinkItem(link, inGroup = false) {
   const item = document.createElement("li");
   item.className = "links-item";
   item.classList.toggle("paused", !link.enabled);
   const what = document.createElement("div");
   what.className = "links-what";
   const ran = link.last_run ? `Last: ${whenLabel(link.last_run)} · ${link.last_result}` : "Not run yet";
+  const off = link.enabled ? "" : link.date && link.last_run ? " (done)" : " (paused)";
   what.append(
-    linksText("strong", "", link.name),
-    linksText("div", "", linksPath(link)),
-    linksText("div", "", `${link.when}${link.enabled ? "" : link.date && link.last_run ? " (done)" : " (paused)"}`),
-    ...(link.next_run_label ? [linksText("div", "muted small", `Next: ${link.next_run_label}`)] : []),
+    ...(inGroup ? [linksText("div", "", `${linksPath(link)}${off}`)] : [
+      linksText("strong", "", link.name),
+      linksText("div", "", linksPath(link)),
+      linksText("div", "", `${link.when}${off}`),
+      ...nextRunLine(link),
+    ]),
     linksText("div", "muted small", `${ran} · added by ${link.owner}`),
   );
   const actions = document.createElement("div");

@@ -20,7 +20,7 @@ from smelite.limited_view import SOCKETS_PER_ADDRESS
 from smelite.monitor import Engine
 from smelite.netmap_far import Entry
 from smelite.schedule import ScheduleStore
-from smelite.scheduled_links import ScheduledLinkStore
+from smelite.scheduled_links import ScheduledLink, ScheduledLinkStore
 from smelite.server import bootstrap, forwarded, guard, headers, health, heard, websocket
 from smelite.server import favorites_get, favorites_watch, link_isps, scheduled_links_get, sessions_csv, sessions_list
 from smelite.sessions import SessionStore
@@ -423,7 +423,7 @@ class ScheduleFlagTests(HistoryApp, AioHTTPTestCase):
 
 
 class ScheduledLinkNameTests(HistoryApp, AioHTTPTestCase):
-    """Scheduled links (arakasi1/sm-elite#148) say what the site has planned: their names go to logged-in users only."""
+    """Scheduled links (arakasi1/sm-elite#148): which link each one made goes to logged-in users only."""
 
     async def get_application(self):
         app = await super().get_application()
@@ -452,6 +452,79 @@ class ScheduledLinkNameTests(HistoryApp, AioHTTPTestCase):
             for role, expected in (("", 401), ("viewer", 401), ("operator", 200), ("admin", 200)):
                 status, _ = await self.ask("/api/scheduled-links", public, tokens[role])
                 self.assertEqual(status, expected, (public, role))
+
+
+class NextScheduledLinkTests(HistoryApp, AioHTTPTestCase):
+    """Each hub's next scheduled link (arakasi1/sm-elite#150): its name and start time are for everyone who may watch the
+    network, and nothing else about it leaves the site."""
+
+    HUB = "1994"
+    ROUTES = ("/api/bootstrap", "/api/health", "/api/heard", "/api/stats", "/api/scheduled-links")
+    # What tells of the link below beyond its name and start: its owner, target and end, and how its last run went.
+    SECRETS = ("netcontrol", "1981", "21:07", "linked until")
+
+    async def get_application(self):
+        app = await super().get_application()
+        app.router.add_get("/api/scheduled-links", scheduled_links_get)
+        app.router.add_get("/api/health", health)
+        app.router.add_get("/api/heard", heard)
+        app.router.add_get("/api/stats", stats_page)
+        store = self.engine.scheduled_links
+        now = time.time()
+        store.add(ScheduledLink("Evening Net", self.HUB, "1981", "19:45", "21:07", list(range(7)), "netcontrol"), now)
+        store.report(1, now, "linked until 21:07")
+        await self.engine.publish_next_links()
+        return app
+
+    async def replayed(self, public, token=None):
+        """Every message a page gets as it opens, and after a start passes."""
+        self.engine.settings.public = public
+        socket = await self.client.ws_connect("/ws", headers={"Cookie": f"smelite={token}"} if token else {})
+        await socket.send_json({"action": "subscribe", "nodes": [self.HUB]})
+        messages = await self.messages(socket)
+        tomorrow = time.time() + 86400
+        with mock.patch.object(self.engine, "clock", lambda: tomorrow):
+            await self.engine.publish_next_links()
+        await self.engine.publish_next_links()
+        messages += await self.messages(socket)
+        await socket.close()
+        return messages
+
+    async def messages(self, socket):
+        await socket.send_json({"action": "ping"})
+        found = []
+        while (message := await socket.receive_json(timeout=5))["type"] != "pong":
+            found.append(message)
+        return found
+
+    async def test_not_logged_in_gets_the_name_and_start_time_and_nothing_else(self):
+        tokens = {"": None, "viewer": self.log_in("viewer")}  # a viewer's message is the same one
+        for public in ("read", "limited"):
+            for role, token in tokens.items():
+                with self.subTest(public=public, role=role):
+                    messages = await self.replayed(public, token)
+                    told = [message["data"] for message in messages if message["type"] == "next_links"]
+                    self.assertEqual(len(told), 3)  # as it opens, and after each change
+                    for data in told:
+                        self.assertEqual(list(data), [self.HUB])
+                        self.assertEqual(set(data[self.HUB]), {"name", "start"})
+                        self.assertEqual(data[self.HUB]["name"], "Evening Net")
+                        self.assertRegex(data[self.HUB]["start"], r"^\w{3} \w{3} \d+, 19:45( \S+)?$")
+                    for secret in self.SECRETS:
+                        self.assertNotIn(secret, json.dumps(messages))
+
+    async def test_no_route_tells_someone_not_logged_in_of_any(self):
+        for public in ("read", "limited", "none"):
+            for path in self.ROUTES:
+                with self.subTest(public=public, path=path):
+                    _, text = await self.call("GET", path, None, public)
+                    for secret in ("Evening Net", *self.SECRETS):
+                        self.assertNotIn(secret, text)
+
+    async def test_with_none_someone_not_logged_in_has_no_live_connection(self):
+        self.engine.settings.public = "none"
+        with self.assertRaises(WSServerHandshakeError):
+            await self.client.ws_connect("/ws")
 
 
 class CallsignNameTests(HistoryApp, AioHTTPTestCase):

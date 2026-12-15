@@ -208,6 +208,7 @@ A third `[server] public` value for a dashboard open to the internet. With `publ
 
 - **Startup data** without the root-helper flag, the setup state and the setup-code path. The [site tag](#site-tag) stays: it names the site publishing the page, like its title. So does a partner's operator tag, with its [colour](#colour-with-meaning-on-tags-and-rows): where a partner's repeater and one of yours share a site name, the tag is how a visitor tells them apart.
 - **The health check** with its "ok" answer and no host facts, so the page shows no health pill. The live connection sends no [repeater health dots](#health-dot-on-repeater-tiles) either.
+- **Scheduled links** as each hub's next one only, by name and start time, so people know when to tune in. See [Scheduled links](#scheduled-links).
 - **Connection history and favorites** refused with "login required" (the history list and its CSV, the favorites files and the favorites "watch" call). The startup data reports connection history as off and lists no favorites files, so the page shows no **Connections** button, and the live connection sends no favorites activity, on connect or later.
 
 Logged-in viewers, operator accounts and admins get exactly what they get with `read`. See [Who sees what](users.md#who-sees-what).
@@ -731,8 +732,10 @@ A weekly net took two scheduled actions, one to connect and one to put things ba
 - **No clashes:** saving one that overlaps another on the same node, or would close a loop between hubs with others at the same time, is refused and names the other. Several repeaters can join one hub at the same time.
 - **Who may:** operators and admins, for what they could do with Move and Link to, checked when it is saved, edited and resumed, and for its owner when it starts. The end always runs.
 - **Who sees what:** the dialog is for operators and admins. Everyone who is logged in sees a scheduled link's name in place of **Linked** on the hub row it made, and on the tile of a repeater that is out on it. People who aren't logged in see **Linked**, under every `public` value.
+- **Next on the hub card:** each hub card shows its next scheduled link's name and start time ("Next: Sunday Evening Net, Sun Dec 20, 19:45 MST"), whether the hub dials out or a node joins it. It goes to everyone who may watch the network, including people who aren't logged in under `public = read` or `limited`, who are sent the name and start time and nothing else. The dialog says so beside the name. While one runs, the line shows the start after it ([more](scheduled-links.md#what-is-next-on-the-hub-card)).
+- **One event:** scheduled links with the same name, days and times are listed together, each with its own buttons.
 - **Pausing, editing or removing** one leaves its run in progress alone: it still ends on time and puts the node back.
 - **Failures** are in the action log and raise the [⚠](#failure-flag-for-scheduled-actions) on the node.
 - **Stored** in `scheduled_links.db`, in the accounts part of the settings backup. `import-archive --rename` moves them to a new number.
-- **The API:** `/api/scheduled-links` (GET, POST) and `/api/scheduled-links/{id}` (PUT, POST with `enabled`, DELETE); 404 on a site with no roles. The live connection sends logged-in users `link_names` (`{node: {far end: name}}`).
+- **The API:** `/api/scheduled-links` (GET, POST) and `/api/scheduled-links/{id}` (PUT, POST with `enabled`, DELETE); 404 on a site with no roles. The live connection sends logged-in users `link_names` (`{node: {far end: name}}`), and everyone who may watch the network `next_links` (`{hub: {name, start}}`, the start in words).
 - **Turn it on:** give nodes a `role` in `nodes.ini`. There is no setting. A site with no roles has no such menu item, message or API.

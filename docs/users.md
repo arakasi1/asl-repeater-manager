@@ -39,6 +39,8 @@ An unknown value falls back to `read`.
 | [Callsign names](configuration.md#callsign-names) (when turned on) | ✗ | ✓ | ✗ | ✓ | ✓ | ✓ |
 | [Network map](fork-features.md#network-map), when it's on | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | [Network map's far rings](fork-features.md#network-map-far-rings) and their **+N**, with `asl` | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Each hub's [next scheduled link](scheduled-links.md#what-is-next-on-the-hub-card): its name and start time | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| The name of the [scheduled link](scheduled-links.md) that made a link | ✗ | ✗ | ✗ | ✓ | ✓ | ✓ |
 | Root-helper flag, setup state and setup-code path | ✓ (for the first-run setup) | ✓ | ✗ | ✓ | ✓ | ✓ |
 | Command templates (`commands.ini`) | ✗ | ✗ | ✗ | ✗ | ✓ | ✓ |
 | Control bar, manager verbs, Find a node, Favorites panel and its [Edit list](fork-features.md#edit-list-in-favorites-general-change), Schedule, Announce | ✗ | ✗ | ✗ | ✗ | ✓ | ✓ |
