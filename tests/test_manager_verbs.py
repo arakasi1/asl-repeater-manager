@@ -2,6 +2,7 @@
 
 import asyncio
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -10,17 +11,19 @@ from aiohttp.test_utils import AioHTTPTestCase
 
 from smelite import demo, demo_network
 from smelite.actions import ActionLog
+from smelite.ami import AmiError
 from smelite.astdb import NodeDirectory
 from smelite.auth import AuthStore
 from smelite.config import NodeConfig, NodeInfo, Settings
 from smelite.demo_network import LiveLinks
 from smelite.monitor import Engine
 from smelite.server import VERB_ROUTES, guard
+from smelite.verbs import read_permanence
 
 HUB, EVENT_1, EVENT_2 = "1993", "1994", "1995"
 RIDGE, MESA, CANYON, PARTNER = "1990", "1991", "1992", "1996"
 PARTNER_HUB, PARTNER_STATION = "1997", "1985"
-OUTSIDE, MONITOR = "1981", "1982"
+OUTSIDE, MONITOR, VISITOR, STATEWIDE = "1981", "1982", "1984", "1986"
 T0 = 1_800_000_000.0
 
 
@@ -73,40 +76,62 @@ class DemoLinkCommandTests(unittest.TestCase):
         self.assertIn(CANYON, [conn["node"] for conn in demo.snapshot(HUB, T0)["conns"]])
 
 
-def node(number, role="", label="", control="hub", exclusive=True, operator="", **extra):
+def node(number, role="", label="", control="hub", operator="", **extra):
     return NodeConfig(node=number, host="demo", port=0, user="demo", password="", label=label,
-                      network=NodeInfo(role=role, control=control, exclusive=exclusive, operator=operator), **extra)
+                      network=NodeInfo(role=role, control=control, operator=operator), **extra)
 
 
-def network(control="hub", exclusive=True, partner_exclusive=True):
+def network(control="hub"):
     """The hub demo's nodes, each with its own login, and the repeaters' control mode."""
     return [
         node(HUB, "hub", "Hub"),
         node(EVENT_1, "hub", "Event 1"),
         node(EVENT_2, "hub", "Event 2"),
-        node(PARTNER_HUB, "hub", "Valley Hub", exclusive=partner_exclusive, operator="VRA"),
+        node(PARTNER_HUB, "hub", "Valley Hub", operator="VRA"),
         node(RIDGE, "repeater", "Ridge Hill", control),
         node(MESA, "repeater", "Mesa Peak", control),
-        node(CANYON, "repeater", "Canyon Point", control, exclusive),
+        node(CANYON, "repeater", "Canyon Point", control),
         node(PARTNER, "repeater", "Valley", "hub"),
     ]
+
+
+class ReadPermanenceTests(unittest.TestCase):
+    """``rpt lstats`` as app_rpt prints it (rpt_cli.c), before and since it marks permanent links."""
+
+    def test_the_layout_that_marks_permanent_links(self):
+        self.assertEqual(read_permanence("""\
+NODE      PEER                                   RECONNECTS  DIRECTION  CONNECT TIME        CONNECT STATE
+----      ----                                   ----------  ---------  ------------        -------------
+1993      192.0.2.10                             0           OUT        02:11:09:120        ESTABLISHED (permanent)
+1981      2001:db8::30                           0           OUT        00:04:10:004        ESTABLISHED
+1984      198.51.100.33                          0           IN         00:01:02:500        ESTABLISHED
+1986      (none)                                 7           OUT        00:00:00:000        CONNECTING (permanent)
+"""), {"1993": True, "1981": False, "1984": False, "1986": True})
+
+    def test_a_reply_that_does_not_tell(self):
+        released = """\
+NODE      PEER                RECONNECTS  DIRECTION  CONNECT TIME        CONNECT STATE
+----      ----                ----------  ---------  ------------        -------------
+1993      192.0.2.10          0           OUT        02:11:09:120        ESTABLISHED
+"""
+        for reply in (released, demo_network.REFUSED, "OK", ""):
+            self.assertEqual(read_permanence(reply), {}, reply)
 
 
 class VerbCase(AioHTTPTestCase):
     """The verb routes around a demo engine whose simulator applies the link commands sent.
 
-    ``sent`` records every command as (node whose AMI got it, command).
+    ``sent`` records every link command as (node whose AMI got it, command), not the reads.
     """
 
     control = "hub"
-    exclusive = True
     nodes = None
 
     async def get_application(self):
         self.tmp = tempfile.TemporaryDirectory()
         data = Path(self.tmp.name)
         settings = Settings(demo=True, data_dir=data)
-        settings.nodes = self.nodes or network(self.control, self.exclusive)
+        settings.nodes = self.nodes or network(self.control)
         auth = AuthStore(data / "smelite.db")
         auth.create_user("ada", "long-password", "admin")
         auth.create_user("op", "long-password", "operator", [CANYON, EVENT_1])
@@ -118,10 +143,12 @@ class VerbCase(AioHTTPTestCase):
         self.links = self.engine.demo_links = LiveLinks(connect_seconds=0.15, read_only=read_only)
         self.engine.verbs.confirm_poll = 0.05
         self.sent = []
-        self.on_send = None
+        self.on_send = self.on_lstats = None
         answer = self.engine.run_command
 
         async def recorded(command, local):
+            if command.startswith("rpt lstats "):
+                return await (self.on_lstats or answer)(command, local)
             self.sent.append((local, command))
             if self.on_send:
                 reply = self.on_send(command, local)
@@ -358,6 +385,17 @@ class HubControlTests(VerbCase):
         self.assertEqual(self.sent, [(HUB, f"rpt cmd {HUB} ilink 11 {CANYON}")])
         self.assertEqual(set(self.linked(CANYON)), {OUTSIDE})
 
+    async def test_hub_control_moves_a_repeater_that_dialed_an_outside_node(self):
+        # Only the hubs' logins can send, and they can't drop that link.
+        self.links.links = [demo_network.Link(HUB, CANYON, permanent=False), demo_network.Link(CANYON, OUTSIDE)]
+        status, data = await self.post("move", node=CANYON, target=EVENT_1)
+        self.assertEqual((status, data["ok"]), (200, True), data)
+        self.assertEqual(set(self.linked(CANYON)), {EVENT_1, OUTSIDE})
+        self.sent.clear()
+        await self.post("undo")
+        # The hub dialed it, so the hub is asked whether it was permanent.
+        self.assertEqual(self.sent[0], (HUB, f"rpt cmd {HUB} ilink 3 {CANYON}"))
+
     async def test_an_unreadable_repeater_is_moved_from_what_the_hubs_see(self):
         poll = self.engine._poll_node
 
@@ -423,13 +461,123 @@ class DirectControlTests(VerbCase):
         await self.post("remove", node=HUB, target=RIDGE, confirm=True)
         self.assertEqual(self.sent, [(RIDGE, f"rpt cmd {RIDGE} ilink 11 {HUB}")])
 
-    async def test_disconnect_drops_every_link(self):
-        await self.post("move", node=CANYON, target=OUTSIDE, confirm=True)
-        await self.post("add", node=EVENT_2, target=CANYON)
+    async def test_move_replaces_every_link_it_dialed_and_keeps_one_dialed_into_it(self):
+        self.links.links += [demo_network.Link(CANYON, OUTSIDE), demo_network.Link(VISITOR, CANYON)]
+        status, data = await self.post("move", node=CANYON, target=EVENT_1)
+        self.assertEqual((status, data["ok"], data["message"]), (200, True, "Moved Canyon Point to Event 1"), data)
+        # The new link comes up before either old one is dropped.
+        self.assertEqual(self.sent, [
+            (CANYON, f"rpt cmd {CANYON} ilink 13 {EVENT_1}"),
+            (CANYON, f"rpt cmd {CANYON} ilink 11 {HUB}"),
+            (CANYON, f"rpt cmd {CANYON} ilink 11 {OUTSIDE}"),
+        ])
+        self.assertEqual(set(self.linked(CANYON)), {EVENT_1, VISITOR})
+
+    async def test_a_link_whose_direction_is_not_known_is_kept(self):
+        self.links.links.append(demo_network.Link(CANYON, OUTSIDE))
+        poll = self.engine._poll_node
+
+        async def no_direction(node_id):
+            snapshot = await poll(node_id)
+            for conn in snapshot["conns"]:
+                conn["direction"] = ""
+            return snapshot
+
+        self.engine._poll_node = no_direction
+        status, data = await self.post("move", node=CANYON, target=EVENT_1)
+        self.assertEqual((status, data["ok"]), (200, True), data)
+        self.assertEqual(set(self.linked(CANYON)), {EVENT_1, OUTSIDE})
+
+    async def test_a_hub_link_the_hub_dialed_is_replaced_so_it_sits_in_one_hub(self):
+        self.links.links = [demo_network.Link(HUB, CANYON)]
+        status, data = await self.post("move", node=CANYON, target=EVENT_1)
+        self.assertEqual((status, data["ok"]), (200, True), data)
+        self.assertEqual(set(self.linked(CANYON)), {EVENT_1})
+
+    async def test_undo_brings_back_every_dropped_link_as_it_was(self):
+        self.links.links = [
+            demo_network.Link(CANYON, HUB),
+            demo_network.Link(CANYON, OUTSIDE, permanent=False),
+            demo_network.Link(CANYON, MONITOR, mode="Monitor", permanent=False),
+            demo_network.Link(CANYON, STATEWIDE, mode="Monitor"),
+            demo_network.Link(VISITOR, CANYON),
+        ]
+        await self.post("move", node=CANYON, target=EVENT_1)
+        self.assertEqual(set(self.linked(CANYON)), {EVENT_1, VISITOR})
         self.sent.clear()
+        status, data = await self.post("undo")
+        self.assertEqual((status, data["ok"]), (200, True), data)
+        self.assertEqual(self.sent, [
+            (CANYON, f"rpt cmd {CANYON} ilink 13 {HUB}"),
+            (CANYON, f"rpt cmd {CANYON} ilink 3 {OUTSIDE}"),
+            (CANYON, f"rpt cmd {CANYON} ilink 2 {MONITOR}"),
+            (CANYON, f"rpt cmd {CANYON} ilink 12 {STATEWIDE}"),
+            (CANYON, f"rpt cmd {CANYON} ilink 11 {EVENT_1}"),
+        ])
+        self.assertEqual(set(self.linked(CANYON)), {HUB, OUTSIDE, MONITOR, STATEWIDE, VISITOR})
+
+    async def test_a_node_that_does_not_say_what_is_permanent_gets_permanent_links_back(self):
+        # app_rpt 3.10.9 and older list the links without the mark; a gate may refuse the question.
+        async def released(_command, _local):
+            return ("NODE      PEER                RECONNECTS  DIRECTION  CONNECT TIME        CONNECT STATE\n"
+                    "----      ----                ----------  ---------  ------------        -------------\n"
+                    f"{HUB}      192.0.2.10          0           OUT        02:00:00:000        ESTABLISHED")
+
+        async def refused(_command, _local):
+            return demo_network.REFUSED
+
+        async def failing(_command, _local):
+            raise AmiError("Asterisk did not answer")
+
+        for answer in (released, refused, failing):
+            with self.subTest(answer.__name__):
+                self.links.links = [demo_network.Link(CANYON, HUB, permanent=False)]
+                self.on_lstats = answer
+                status, data = await self.post("move", node=CANYON, target=EVENT_1)
+                self.assertEqual((status, data["ok"]), (200, True), data)
+                self.sent.clear()
+                await self.post("undo")
+                self.assertEqual(self.sent[0], (CANYON, f"rpt cmd {CANYON} ilink 13 {HUB}"))
+
+    async def test_a_link_still_connecting_is_replaced_and_undo_does_not_wait_for_it(self):
+        # A node that is off the air: left alone, the link would land later and bridge the two.
+        self.links.links = [demo_network.Link(CANYON, HUB),
+                            demo_network.Link(CANYON, OUTSIDE, made=time.time(), connecting=3600)]
+        await self.post("move", node=CANYON, target=EVENT_1)
+        self.assertEqual(set(self.linked(CANYON)), {EVENT_1})
+        self.engine.verbs.confirm_seconds = 0.5
+        self.on_send = lambda command, local: "OK" if command.endswith(f" ilink 13 {OUTSIDE}") else None
+        self.sent.clear()
+        status, data = await self.post("undo")
+        self.assertEqual((status, data["ok"]), (200, True), data)
+        self.assertIn((CANYON, f"rpt cmd {CANYON} ilink 13 {OUTSIDE}"), self.sent)
+        self.assertEqual(set(self.linked(CANYON)), {HUB})
+
+    async def test_an_undo_that_cannot_bring_a_link_back_changes_nothing(self):
+        self.links.links = [demo_network.Link(CANYON, HUB), demo_network.Link(CANYON, OUTSIDE)]
+        await self.post("move", node=CANYON, target=EVENT_1)
+        self.on_send = lambda command, local: "Error: no such node" if command.endswith(f" ilink 13 {OUTSIDE}") else None
+        status, data = await self.post("undo")
+        self.assertEqual((status, data["ok"]), (200, False))
+        self.assertIn("no such node", data["error"])
+        # The hub link it had already made again is taken back, so it isn't left in two hubs.
+        self.assertEqual(set(self.linked(CANYON)), {EVENT_1})
+
+    async def test_undo_is_refused_once_the_repeater_has_dialed_another_outside_node(self):
+        await self.post("move", node=CANYON, target=OUTSIDE, confirm=True)
+        demo.command_result(f"rpt cmd {CANYON} ilink 11 {OUTSIDE}", CANYON, self.links)
+        demo.command_result(f"rpt cmd {CANYON} ilink 13 {STATEWIDE}", CANYON, self.links)
+        self.sent.clear()
+        status, data = await self.post("undo")
+        self.assertEqual(status, 400)
+        self.assertIn(f"Canyon Point has changed since (now in {STATEWIDE})", data["error"])
+        self.assertEqual(self.sent, [])
+
+    async def test_disconnect_drops_every_link(self):
+        self.links.links.append(demo_network.Link(CANYON, OUTSIDE))
         await self.post("disconnect", node=CANYON, confirm=True)
         self.assertEqual(sorted(self.sent), sorted([
-            (CANYON, f"rpt cmd {CANYON} ilink 11 {EVENT_2}"),
+            (CANYON, f"rpt cmd {CANYON} ilink 11 {HUB}"),
             (CANYON, f"rpt cmd {CANYON} ilink 11 {OUTSIDE}"),
         ]))
         self.assertEqual(self.linked(CANYON), {})
@@ -446,28 +594,32 @@ class DirectControlTests(VerbCase):
         self.assertEqual(self.sent, [(CANYON, f"rpt cmd {CANYON} ilink 11 {OUTSIDE}")])
 
 
-class NotExclusiveTests(VerbCase):
-    """exclusive = no: Move is Add, and nothing is dropped."""
+class InTwoHubsTests(VerbCase):
+    """A repeater found in two hubs (a link from the Asterisk console): the verbs bring it back to one."""
 
-    exclusive = False
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        self.links.links.append(demo_network.Link(EVENT_2, CANYON))
 
-    async def test_move_adds_the_hub_and_keeps_the_old_one(self):
+    async def test_move_leaves_both(self):
         status, data = await self.post("move", node=CANYON, target=EVENT_1)
-        self.assertEqual((status, data["message"]), (200, "Added Canyon Point to Event 1"))
-        self.assertEqual(self.sent, [(EVENT_1, f"rpt cmd {EVENT_1} ilink 13 {CANYON}")])
-        self.assertEqual(set(self.linked(CANYON)), {HUB, EVENT_1})
+        self.assertEqual((status, data["ok"]), (200, True), data)
+        self.assertEqual(self.sent, [
+            (EVENT_1, f"rpt cmd {EVENT_1} ilink 13 {CANYON}"),
+            (HUB, f"rpt cmd {HUB} ilink 11 {CANYON}"),
+            (EVENT_2, f"rpt cmd {EVENT_2} ilink 11 {CANYON}"),
+        ])
+        self.assertEqual(set(self.linked(CANYON)), {EVENT_1})
         await self.post("undo")
-        self.assertEqual(set(self.linked(CANYON)), {HUB})
+        self.assertEqual(set(self.linked(CANYON)), {HUB, EVENT_2})
 
-    async def test_removing_a_repeater_still_in_another_hub_asks_first(self):
-        await self.post("move", node=CANYON, target=EVENT_1)
-        self.sent.clear()
+    async def test_removing_it_from_one_asks_first_and_keeps_the_other(self):
         status, data = await self.post("remove", node=HUB, target=CANYON)
         self.assertEqual((status, data["ok"], data["confirm"]), (200, False, "Remove Canyon Point from Hub?"))
         self.assertEqual(self.sent, [])
         status, data = await self.post("remove", node=HUB, target=CANYON, confirm=True)
         self.assertEqual((status, data["ok"]), (200, True), data)
-        self.assertEqual(set(self.linked(CANYON)), {EVENT_1})
+        self.assertEqual(set(self.linked(CANYON)), {EVENT_2})
 
 
 class PartnerHubTests(VerbCase):
@@ -537,11 +689,18 @@ class PartnerHubTests(VerbCase):
         self.assertEqual((status, data["message"]), (200, "Moved Valley Hub to Event 1"), data)
         self.assertEqual(self.partner_hub_links(), {PARTNER, PARTNER_STATION, EVENT_1})
 
-    async def test_moving_it_back_to_the_club_hub_leaves_the_outside_node(self):
+    async def test_moving_it_back_to_the_club_hub_drops_the_outside_node_it_dialed(self):
         await self.post("move", node=PARTNER_HUB, target=OUTSIDE)
         status, data = await self.post("move", node=PARTNER_HUB, target=HUB)
+        self.assertEqual((status, data["ok"], data["message"]), (200, True, "Moved Valley Hub to Hub"), data)
+        self.assertEqual(self.partner_hub_links(), {PARTNER, PARTNER_STATION, HUB})
+
+    async def test_a_join_the_club_hub_dialed_is_replaced_too(self):
+        # Undoing a Remove dials the join again from the club hub.
+        self.links.links.append(demo_network.Link(HUB, PARTNER_HUB))
+        status, data = await self.post("move", node=PARTNER_HUB, target=EVENT_1)
         self.assertEqual((status, data["ok"]), (200, True), data)
-        self.assertEqual(self.partner_hub_links(), {PARTNER, PARTNER_STATION, OUTSIDE, HUB})
+        self.assertEqual(self.partner_hub_links(), {PARTNER, PARTNER_STATION, EVENT_1})
 
     async def test_undo_is_refused_once_someone_else_has_moved_the_partner_hub(self):
         self.join()
@@ -585,18 +744,6 @@ class PartnerHubTests(VerbCase):
         status, data = await self.post("undo", user="vra")
         self.assertEqual((status, data["ok"]), (200, True), data)
         self.assertEqual(self.partner_hub_links(), {PARTNER, PARTNER_STATION})
-
-
-class NotExclusivePartnerHubTests(VerbCase):
-    """A partner hub with exclusive = no joins another hub beside the one it is in."""
-
-    nodes = network(partner_exclusive=False)
-
-    async def test_move_adds_and_keeps_the_join(self):
-        self.links.links = [link for link in self.links.links if link.window is None] + [demo_network.Link(PARTNER_HUB, HUB)]
-        status, data = await self.post("move", node=PARTNER_HUB, target=EVENT_1)
-        self.assertEqual((status, data["message"]), (200, "Added Valley Hub to Event 1"), data)
-        self.assertEqual(self.sent, [(PARTNER_HUB, f"rpt cmd {PARTNER_HUB} ilink 13 {EVENT_1}")])
 
 
 class NoRolesTests(VerbCase):

@@ -97,10 +97,7 @@ class NetworkTracker:
         """The ``network`` websocket message body."""
         return {
             "hubs": list(self.hubs),
-            "repeaters": {
-                node: {"hubs": self.hubs_of(node), "exclusive": info.exclusive}
-                for node, info in self.repeaters.items()
-            },
+            "repeaters": {node: {"hubs": self.hubs_of(node)} for node in self.repeaters},
         }
 
     # Fork feature (repeater strip and hub cards): who each hub carries now,
@@ -179,7 +176,7 @@ class NetworkTracker:
         """True unless the repeater sits plainly in its hub: then its tile says it all.
 
         Its full card shows while it can't be read, is in no hub, is in several
-        hubs when it should be in one, or has any link that isn't an
+        hubs (it should be in one), or has any link that isn't an
         established link to a hub (an outside node, a link still connecting).
         With no fresh poll at all (polling resumes as a page opens) there is
         nothing to say yet, so no card.
@@ -191,7 +188,7 @@ class NetworkTracker:
         if own is None:
             return True
         hubs = [hub for hub in self.hubs if hub in _established(own)]
-        if not hubs or (len(hubs) > 1 and self.repeaters[repeater].exclusive):
+        if len(hubs) != 1:
             return True
         return any(
             str(conn.get("node")) not in self.hubs or not is_established(conn)

@@ -165,7 +165,12 @@ def command_result(
     if links is not None:
         if links.refuses(local):
             return demo_network.REFUSED
-        links.apply(command, local, time.time() if now is None else now)
+        now = time.time() if now is None else now
+        # Fork feature (manager verbs): which links are permanent.
+        stats = demo_network.lstats(command, local, now, links)
+        if stats is not None:
+            return stats
+        links.apply(command, local, now)
     elif demo_network.refuses(local):
         return demo_network.REFUSED
     return f"OK: demo accepted `{command}`"

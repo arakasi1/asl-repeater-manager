@@ -1,7 +1,7 @@
 // Fork feature (manager verbs). With node roles configured, people who may
-// control a node get Move (Add for a repeater with exclusive = no) and
-// Disconnect in a menu on each repeater tile, Add on each hub card, Move on a partner
-// hub's card (a hub with an operator tag), and a ✕ on each hub connection.
+// control a node get Move and Disconnect in a menu on each repeater tile,
+// Add on each hub card, Move on a partner hub's card (a hub with an operator
+// tag), and a ✕ on each hub connection.
 // The server plans every verb, asks a question back for Remove and Disconnect,
 // and for any verb that would leave a repeater in no hub (answered inline,
 // here), and keeps the Undo.
@@ -31,22 +31,20 @@ function verbButton(label, title, onClick) {
 // on the tile, in .tile-actions, since the menu closes as a verb starts.
 function fillTileVerbs(tile, id) {
   if (!canCommand(id)) return;
-  const exclusive = networkNode(id)?.exclusive !== false;
-  const verb = exclusive ? "Move" : "Add";
   const name = nodeLabel(id) || id;
   const slot = tile.querySelector(".tile-actions");
   const menu = document.createElement("details");
   menu.className = "menu tile-menu";
   const summary = document.createElement("summary");
   summary.textContent = "⋯";
-  summary.title = `${verb} or disconnect ${name}`;
+  summary.title = `Move or disconnect ${name}`;
   summary.setAttribute("aria-label", `Actions for ${name}`);
   const panel = document.createElement("div");
   panel.className = "menu-panel";
   panel.setAttribute("role", "menu");
   panel.append(
-    menuItem(`${verb}…`, exclusive ? `Move ${name} to a hub, replacing its link` : `Add ${name} to another hub`, menu,
-      () => openPicker({ kind: "move", node: id, title: `${verb} ${nodeName(id)} to…`, host: slot })),
+    menuItem("Move…", `Move ${name} to a hub, replacing every link it dialed`, menu,
+      () => openPicker({ kind: "move", node: id, title: `Move ${nodeName(id)} to…`, host: slot })),
     menuItem("Disconnect", `Take ${name} off every link`, menu,
       (item) => runVerb("disconnect", { node: id }, slot, item)),
   );
@@ -121,7 +119,7 @@ function fillHubVerbs(card, id) {
   // A partner hub joins another hub, or visits an outside node, as a repeater moves.
   if (isPartnerHub(id)) {
     card.querySelector(".hub-actions").append(
-      verbButton("Move", `Move ${nodeLabel(id) || id} to a hub or an outside node, replacing its hub link`,
+      verbButton("Move", `Move ${nodeLabel(id) || id} to a hub or an outside node, replacing every link it dialed`,
         () => openPicker({ kind: "move", node: id, title: `Move ${nodeName(id)} to…`, host: ask })),
     );
   }

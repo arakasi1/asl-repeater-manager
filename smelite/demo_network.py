@@ -116,6 +116,8 @@ class Link:
     made: float | None = None
     # How long a made link shows as CONNECTING before it is established.
     connecting: float = 0.0
+    # Fork feature (manager verbs): whether app_rpt redials it; ``lstats`` marks one that is.
+    permanent: bool = True
 
     def up(self, now: float) -> bool:
         """Whether the link is up at ``now``: always, or inside its window of each visit cycle."""
@@ -249,7 +251,31 @@ class LiveLinks:
             self.links = [link for link in self.links if link not in between]
         elif code % 10 in LINK_MODES and other and not any(link.up(now) for link in between):
             self.links = [link for link in self.links if link not in between]
-            self.links.append(Link(node, other, LINK_MODES[code % 10], made=now, connecting=self.connect_seconds))
+            self.links.append(Link(node, other, LINK_MODES[code % 10], made=now, connecting=self.connect_seconds,
+                                   permanent=code > 10))
+
+
+LSTATS_COMMAND = re.compile(r"^rpt lstats (\S+)$")
+
+
+def lstats(command: str, local: str | None, now: float, links: LiveLinks) -> str | None:
+    """``local``'s reply to ``rpt lstats``, laid out as by the app_rpt that marks permanent links; None for any other."""
+    match = LSTATS_COMMAND.match(command)
+    if not match or match.group(1) != local or local not in NODES:
+        return None
+    row = "{:<10}{:<39}{:<12}{:<11}{:<20}{}".format
+    lines = [row("NODE", "PEER", "RECONNECTS", "DIRECTION", "CONNECT TIME", "CONNECT STATE"),
+             row("----", "----", "----------", "---------", "------------", "-------------")]
+    for link in links.at(now):
+        if local not in (link.caller, link.callee):
+            continue
+        dialed = link.caller == local
+        other = link.callee if dialed else link.caller
+        state = "ESTABLISHED" if link.established(now) else "CONNECTING"
+        # Only the end that dialed knows it is permanent.
+        mark = " (permanent)" if dialed and link.permanent else ""
+        lines.append(row(other, IPS.get(other, "(none)"), 0, "OUT" if dialed else "IN", _hms(link.elapsed(now)), state + mark))
+    return "\n".join(lines)
 
 
 def _neighbors(node: str, links: list[Link]) -> list[str]:

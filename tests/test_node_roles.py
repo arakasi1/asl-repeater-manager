@@ -73,7 +73,6 @@ host = partner.example
 role = repeater
 label = Valley
 operator = PTR
-exclusive = no
 control = hub
 """
 
@@ -85,11 +84,9 @@ class NodeRoleConfigTests(unittest.TestCase):
         self.assertEqual((hub.role, hub.label), ("hub", "Hub"))
         mesa = settings.node_info("1991")
         self.assertEqual((mesa.role, mesa.label, mesa.operator), ("repeater", "Mesa Peak", ""))
-        self.assertTrue(mesa.exclusive)
         self.assertEqual(mesa.control, "direct")
         partner = settings.node_info("1989")
-        self.assertEqual((partner.role, partner.operator, partner.exclusive, partner.control),
-                         ("repeater", "PTR", False, "hub"))
+        self.assertEqual((partner.role, partner.operator, partner.control), ("repeater", "PTR", "hub"))
 
     def test_multinodes_take_roles_from_their_own_hostless_section(self):
         settings = load(NETWORK)
@@ -109,17 +106,32 @@ class NodeRoleConfigTests(unittest.TestCase):
             [1998]
             host = a
             role = room
-            exclusive = maybe
             control = gate
             [1999]
             label = Orphan
             """)
         info = settings.node_info("1998")
-        self.assertEqual((info.role, info.exclusive, info.control), ("", True, "direct"))
+        self.assertEqual((info.role, info.control), ("", "direct"))
         self.assertEqual(settings.monitored_ids(), ["1998"])
         warnings = " ".join(logged)
-        for word in ("room", "maybe", "gate", "1999"):
+        for word in ("room", "gate", "1999"):
             self.assertIn(word, warnings)
+
+    def test_the_removed_exclusive_setting_loads_and_no_is_warned_about(self):
+        settings, logged = load_logged("""\
+            [1990]
+            host = a
+            role = repeater
+            exclusive = no
+            [1991]
+            host = b
+            role = repeater
+            exclusive = yes
+            """)
+        self.assertEqual([settings.node_info(node).role for node in ("1990", "1991")], ["repeater", "repeater"])
+        # "yes" is how every node works now, so only "no" is worth a warning.
+        self.assertEqual(len(logged), 1, logged)
+        self.assertIn("[1990]: ignoring exclusive = no", logged[0])
 
     def test_frequency_is_free_text_shown_as_written(self):
         settings = load("""\
@@ -277,7 +289,8 @@ class BootstrapTests(BootstrapCase):
         self.assertEqual((event["role"], event["label"]), ("hub", "Event 1"))
         valley = next(node for node in data["nodes"] if node["id"] == "1996")
         self.assertEqual((valley["role"], valley["label"], valley["operator"]), ("repeater", "Valley", "VRA"))
-        self.assertEqual((valley["exclusive"], valley["control"]), (True, "hub"))
+        self.assertEqual(valley["control"], "hub")
+        self.assertNotIn("exclusive", valley)
 
     async def test_repeaters_frequencies_come_as_written_and_empty_when_unset(self):
         data = await self.boot()
@@ -307,6 +320,8 @@ class BootstrapWithoutRolesTests(BootstrapCase):
         demo_node = next(node for node in data["nodes"] if node["id"] == "1998")
         self.assertEqual(demo_node["label"], "Demo repeater")
         self.assertEqual(demo_node["role"], "")
+        self.assertEqual(set(demo_node), {"id", "system", "voters", "extras", "label", "role", "operator", "control",
+                                          "key_events", "rx_meter", "frequency"})
         self.assertEqual([node["frequency"] for node in data["nodes"]], ["", "", ""])
         self.assertEqual([node for node in data["nodes"] if "tone" in node], [])
 

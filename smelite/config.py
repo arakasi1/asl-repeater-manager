@@ -41,7 +41,6 @@ class NodeInfo:
     label: str = ""
     role: str = ""
     operator: str = ""
-    exclusive: bool = True
     control: str = "direct"
     # Fork feature (exact key-ups): repeaters' local key-ups from AMI key events; no = from polls only.
     key_events: bool = True
@@ -66,7 +65,7 @@ class NodeConfig:
     voters: list[str] = field(default_factory=list)
     extras: list[str] = field(default_factory=list)
     label: str = ""
-    # Fork feature (node roles): role, operator, exclusive and control; the label is ``label`` above.
+    # Fork feature (node roles): role, operator and control; the label is ``label`` above.
     network: NodeInfo = field(default_factory=NodeInfo)
     # Roles and labels of the multinodes, from their own hostless sections.
     extra_info: dict[str, NodeInfo] = field(default_factory=dict)
@@ -221,7 +220,7 @@ def _split_nodes(value: str) -> list[str]:
     return [part.strip() for part in value.split(",") if part.strip()]
 
 
-# Fork feature (node roles): role, label, operator, exclusive and control from a node's section.
+# Fork feature (node roles): role, label, operator and control from a node's section.
 def _choice(entry: configparser.SectionProxy, key: str, allowed: tuple[str, ...], default: str) -> str:
     value = entry.get(key, "").strip().lower()
     if not value:
@@ -233,14 +232,15 @@ def _choice(entry: configparser.SectionProxy, key: str, allowed: tuple[str, ...]
 
 
 def _node_info(entry: configparser.SectionProxy) -> NodeInfo:
-    exclusive = entry.get("exclusive", "").strip().lower()
-    if exclusive and exclusive not in {"yes", "true", "1", "no", "false", "0"}:
-        log.warning("nodes.ini [%s]: ignoring exclusive = %s (expected yes or no)", entry.name, exclusive)
+    # Fork feature (manager verbs): removed (ADR 0006), as a node sits in at most one hub, which is what "yes" asked for.
+    exclusive = entry.get("exclusive", "").strip()
+    if exclusive and exclusive.lower() not in {"yes", "true", "1"}:
+        log.warning("nodes.ini [%s]: ignoring exclusive = %s (the setting was removed: a node sits in one hub)",
+                    entry.name, exclusive)
     return NodeInfo(
         label=entry.get("label", "").strip(),
         role=_choice(entry, "role", ROLES, ""),
         operator=entry.get("operator", "").strip(),
-        exclusive=exclusive not in {"no", "false", "0"},
         control=_choice(entry, "control", CONTROL_MODES, "direct"),
         key_events=_yes_no(entry, "key_events", True),
         rx_meter=_rx_meter(entry),

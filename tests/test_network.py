@@ -21,7 +21,7 @@ ROLES = {
     EVENT_2: NodeInfo(label="Event 2", role="hub"),
     RIDGE: NodeInfo(label="Ridge Hill", role="repeater"),
     MESA: NodeInfo(label="Mesa Peak", role="repeater"),
-    PARTNER: NodeInfo(label="Partner", role="repeater", operator="PTR", exclusive=False),
+    PARTNER: NodeInfo(label="Partner", role="repeater", operator="PTR"),
 }
 
 
@@ -63,7 +63,6 @@ class HubMembershipTests(unittest.TestCase):
     def test_links_to_two_hubs_are_both_reported_in_config_order(self):
         self.feed(snap(MESA, EVENT_1, HUB))
         self.assertEqual(self.tracker.hubs_of(MESA), [HUB, EVENT_1])
-        self.assertTrue(self.tracker.payload()["repeaters"][MESA]["exclusive"])
 
     def test_a_link_still_connecting_does_not_count(self):
         self.feed(snap(RIDGE, HUB, state="CONNECTING"))
@@ -88,19 +87,18 @@ class HubMembershipTests(unittest.TestCase):
         self.assertFalse(self.feed(snap(RIDGE, HUB), now=101.0))
         self.assertTrue(self.feed(snap(RIDGE), now=102.0))
 
-    def test_partner_in_several_hubs_on_purpose(self):
+    def test_a_partner_in_several_hubs_is_in_each(self):
         self.feed(snap(PARTNER, HUB, EVENT_2, OUTSIDE))
         self.assertEqual(self.tracker.hubs_of(PARTNER), [HUB, EVENT_2])
-        self.assertFalse(self.tracker.payload()["repeaters"][PARTNER]["exclusive"])
 
     def test_payload_lists_every_repeater_in_config_order(self):
         self.feed(snap(HUB, RIDGE), snap(RIDGE, HUB), snap(MESA))
         self.assertEqual(self.tracker.payload(), {
             "hubs": [HUB, EVENT_1, EVENT_2],
             "repeaters": {
-                RIDGE: {"hubs": [HUB], "exclusive": True},
-                MESA: {"hubs": [], "exclusive": True},
-                PARTNER: {"hubs": None, "exclusive": False},
+                RIDGE: {"hubs": [HUB]},
+                MESA: {"hubs": []},
+                PARTNER: {"hubs": None},
             },
         })
         self.assertEqual(list(self.tracker.payload()["repeaters"]), [RIDGE, MESA, PARTNER])

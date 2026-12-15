@@ -2,42 +2,52 @@
 
 Each verb is planned into a ``Change``: the links to make and the links to
 drop, with the node whose AMI login sends each command. Carrying a change out
-makes every new link permanently (ilink 13, or 12/18 for a monitor link),
-waits until it is established, and only then drops the old links (ilink 11),
-so a repeater is never left alone mid-move (ADR 0002).
+makes every new link permanently (ilink 13), waits until it is established,
+and only then drops the old links (ilink 11), so a repeater is never left
+alone mid-move (ADR 0002).
+
+A Move replaces every link the node dialed out (``Verbs.dialed_out``): its hub
+link and any outside node it dialed. A link an outside node dialed into it is
+never touched, nor one whose direction isn't known. A node sits in at most one
+of our hubs, so its hub links are replaced whichever end dialed them (ADR 0006).
+
+Each dropped link is kept as it was: its mode, and whether it was permanent
+(``read_permanence``). Undo puts every one back that way. app_rpt 3.10.9 and
+older don't say whether a link is permanent, so there it comes back permanent.
 
 Which node sends a link command depends on the repeater's ``control`` mode:
 ``direct`` sends it to the repeater's own login, ``hub`` has the hub dial or
 drop the repeater. A link with no repeater on it is sent from the hub the verb
 acts on: the hub an outside node is added to, the hub a link is removed from,
-or the partner hub being moved or added.
+or the partner hub being moved or added. With ``hub`` nothing can reach an
+outside node the repeater dialed, so a Move replaces its hub links only.
 
 A partner hub (a hub with an ``operator`` tag, ADR 0004) moves like a
 repeater: it joins a club hub, leaves it, or visits an outside node. Move and
 Add send its links from its own login. Remove sends the drop from the hub it
 names (the card the ✕ is on), so removing it from the club hub goes through
 the club hub's login, and Undo dials the join again from there. Both hubs are
-on the dashboard host's AMI, so either login can send. Its links to repeaters
-and outside nodes are its own, so a Move only replaces its links to other
-hubs, and never asks first.
+on the dashboard host's AMI, so either login can send. Its own repeater stays
+in it wherever it goes, so a Move leaves that link and never asks first.
 
 Planning reads every node fresh rather than trusting the last poll: nothing
 is polled while no page is open. A successful change can be undone by the
 same user for a short while; Undo is planned afresh too, and refused when a
-repeater the change moved has been moved again since.
+node the change moved has been moved again since.
 """
 
 from __future__ import annotations
 
 import asyncio
 import time
-from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import dataclass, field
+from collections.abc import Awaitable, Callable, Iterable, Mapping
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from .ami import AmiError
-from .commands import NODE_RE, ilink
+from .commands import NODE_RE, check_command, ilink
 from .config import NodeInfo
+from .link_class import OUTGOING
 from .network import is_established
 
 # The page offers Undo for UNDO_SECONDS; the server keeps it a little longer for slow replies.
@@ -45,7 +55,12 @@ UNDO_SECONDS = 10.0
 UNDO_KEEP = UNDO_SECONDS + 5.0
 CONFIRM_SECONDS = 12.0
 CONFIRM_POLL = 0.5
-MODE_CODES = {"Transceive": 13, "Monitor": 12, "Local Monitor": 18}
+# app_rpt's ilink codes; the permanent form is 10 more.
+MODE_CODES = {"Transceive": 3, "Monitor": 2, "Local Monitor": 8}
+PERMANENT = 10
+# Where ``rpt lstats`` puts its RECONNECTS column in the app_rpt versions that mark permanent links: the change
+# that added "(permanent)" also widened PEER from 20 to 39 characters. Earlier versions put it at 30.
+MARKS_PERMANENT_AT = 49
 
 
 class VerbError(ValueError):
@@ -54,20 +69,31 @@ class VerbError(ValueError):
 
 @dataclass(frozen=True)
 class Link:
-    """A link between two nodes; ``mode`` is how it is (or was) connected."""
+    """A link between two nodes, to make or as it was when dropped.
+
+    ``permanent`` is None when app_rpt didn't say; making the link then makes it
+    permanent, so that it's redialed after an outage. ``up`` is False for one
+    that was still connecting: making it again doesn't wait for it.
+    """
 
     a: str
     b: str
     mode: str = "Transceive"
+    permanent: bool | None = None
+    up: bool = True
 
 
 @dataclass(frozen=True)
 class Step:
-    """One link command: ``local`` is the node whose AMI login sends it."""
+    """One link command: ``local`` is the node whose AMI login sends it.
+
+    ``wait`` is whether a connect has to be established before going on.
+    """
 
     local: str
     remote: str
     code: int
+    wait: bool = True
 
     @property
     def command(self) -> str:
@@ -82,8 +108,9 @@ class Change:
 
     ``made`` and ``dropped`` are the links it makes and drops, and ``hubs_after``
     the hubs each repeater or partner hub it touches will be in: what Undo
-    checks and reverses.
-    An Undo is itself not ``undoable``.
+    checks and reverses. ``cleared`` is set when it leaves ``node`` with no
+    dialed-out link but those made: Undo is then refused if it has dialed
+    another since. An Undo is itself not ``undoable``.
     """
 
     node: str
@@ -96,6 +123,7 @@ class Change:
     made: list[Link] = field(default_factory=list)
     dropped: list[Link] = field(default_factory=list)
     hubs_after: dict[str, set[str]] = field(default_factory=dict)
+    cleared: bool = False
     undoable: bool = True
 
 
@@ -120,6 +148,25 @@ def _conns(snapshot: dict | None) -> dict[str, dict]:
     if not snapshot or not snapshot.get("online"):
         return {}
     return {str(conn.get("node")): conn for conn in snapshot.get("conns") or []}
+
+
+def read_permanence(reply: str) -> dict[str, bool]:
+    """Whether each link in an ``rpt lstats`` reply is permanent, by the node at its far end.
+
+    Empty when the reply doesn't tell: refused, or from an app_rpt that doesn't
+    mark permanent links, where a link without the mark may still be permanent.
+    """
+    lines = [line.rstrip() for line in reply.splitlines()]
+    header = next((line for line in lines if line.startswith("NODE ")), "")
+    if header.find("RECONNECTS") < MARKS_PERMANENT_AT:
+        return {}
+    rows = (line for line in lines if line[:1].isdigit())
+    return {line.split()[0]: line.endswith("(permanent)") for line in rows}
+
+
+def _direction(conn: Mapping[str, Any]) -> str:
+    """``OUT`` when the node dialed the link, ``IN`` when the far end did, else "" or whatever app_rpt said."""
+    return str(conn.get("direction") or "").upper()
 
 
 class Verbs:
@@ -193,7 +240,9 @@ class Verbs:
         return Step(other, repeater, code)
 
     def _connect(self, link: Link) -> Step:
-        return self._route(link, MODE_CODES.get(link.mode, 13))
+        code = MODE_CODES.get(link.mode, MODE_CODES["Transceive"])
+        step = self._route(link, code if link.permanent is False else code + PERMANENT)
+        return replace(step, wait=link.up)
 
     def _drop(self, link: Link) -> Step:
         return self._route(link, 11)
@@ -208,11 +257,12 @@ class Verbs:
 
     def _hubs_after(self, before: Mapping[str, list[str]], add: list[Link], drop: list[Link]) -> dict[str, set[str]]:
         """The hubs each repeater or partner hub in ``before`` will be in once these links are made and dropped."""
-        def hubs(links: list[Link], node: str) -> set[str]:
+        def hubs(links: Iterable[Link], node: str) -> set[str]:
             return {end for link in links if node in (link.a, link.b) for end in (link.a, link.b)
                     if end in self.hubs and end != node}
 
-        return {node: (set(now) - hubs(drop, node)) | hubs(add, node) for node, now in before.items()}
+        up = [link for link in add if link.up]
+        return {node: (set(now) - hubs(drop, node)) | hubs(up, node) for node, now in before.items()}
 
     async def _links(self, node: str) -> dict[str, dict]:
         """A node's links now; for a repeater that can't be read, the hubs that hold it."""
@@ -223,11 +273,54 @@ class Verbs:
         for hub in self.hubs:
             conn = _conns(await self.read(hub)).get(node)
             if conn is not None:
-                found[hub] = conn
+                # The hub's side of the link: what it dialed, the repeater received.
+                found[hub] = {**conn, "direction": {"OUT": "IN", "IN": "OUT"}.get(_direction(conn), "")}
         return found
 
     def _hubs_in(self, links: dict[str, dict]) -> list[str]:
         return [hub for hub in self.hubs if is_established(links.get(hub))]
+
+    def dialed_out(self, node: str, links: Mapping[str, dict]) -> dict[str, dict]:
+        """Which of a node's ``links`` (``_links``) it dialed out: what a Move replaces, hubs first (ADR 0006).
+
+        For a repeater or partner hub its links to our hubs count whichever end
+        dialed them, since it sits in one hub; with ``control = hub`` they are
+        all that count, since only the hubs can drop its links. A link to one of
+        our repeaters never counts: the repeater is in that hub. Nor does an
+        outside link whose direction isn't known: someone may have dialed in.
+        """
+        movable = self._moves(node)
+        hubs_only = node in self.repeaters and self.repeaters[node].control == "hub"
+        found = {hub: links[hub] for hub in self.hubs if hub in links
+                 and (movable or _direction(links[hub]) == OUTGOING)}
+        if hubs_only:
+            return found
+        return found | {
+            other: conn for other, conn in sorted(links.items())
+            if other not in self.hubs and other not in self.repeaters
+            and NODE_RE.fullmatch(other) and _direction(conn) == OUTGOING
+        }
+
+    async def as_they_are(self, node: str, links: Mapping[str, dict]) -> list[Link]:
+        """These links of ``node`` as they are now, so that a dropped one can be made again as it was."""
+        told: dict[str, dict[str, bool]] = {}
+        found = []
+        for other, conn in links.items():
+            # Only the end that dialed knows whether the link is permanent.
+            dialer = {"OUT": node, "IN": other}.get(_direction(conn), "")
+            if dialer in self.roles and dialer not in told:
+                told[dialer] = await self._permanence(dialer)
+            far = other if dialer == node else node
+            found.append(Link(node, other, conn.get("mode") or "Transceive",
+                              told.get(dialer, {}).get(far), is_established(conn)))
+        return found
+
+    async def _permanence(self, node: str) -> dict[str, bool]:
+        """``read_permanence`` of a node now; a login that can't or may not ask tells nothing."""
+        try:
+            return read_permanence(await self.run(check_command(f"rpt lstats {node}"), node))
+        except AmiError:
+            return {}
 
     async def _linked(self, link: Link) -> bool:
         """Whether the link is there now, up or still connecting, as either of our ends sees it."""
@@ -239,11 +332,7 @@ class Verbs:
     # ---- the verbs ----
 
     async def move(self, node: Any, target: Any) -> Change:
-        """Put a repeater or a partner hub into a hub or onto an outside node, replacing its hub links.
-
-        With ``exclusive = no`` this adds the link and drops nothing. Links to
-        nodes outside the network are left alone; Disconnect drops those.
-        """
+        """Put a repeater or a partner hub into a hub or onto an outside node, replacing every link it dialed out."""
         node = self._movable(node)
         target = _number(target, "where to move it")
         if target == node or target in self.repeaters:
@@ -252,18 +341,18 @@ class Verbs:
         if target in links:
             raise VerbError(f"{self.name(node)} is already linked to {self.name(target)}")
         hubs = self._hubs_in(links)
-        exclusive = self.roles[node].exclusive
-        replaced = [Link(node, hub, links[hub].get("mode") or "Transceive") for hub in hubs] if exclusive else []
-        stays = [hub for hub in hubs if not exclusive]
-        verb = "Moved" if exclusive else "Added"
+        replaced = await self.as_they_are(node, self.dialed_out(node, links))
+        verb = "Moved"
         confirm = ""
         if node in self.partner_hubs:
             # Its repeater stays in it wherever it goes, so nothing is stranded.
             verb = "Moved" if replaced else "Added"
-        elif hubs and target not in self.hubs and not stays:
+        elif hubs and target not in self.hubs:
             confirm = f"{self.name(node)} will be in no hub. Move it to {target}?"
-        return self._change(node, target, f"{verb} {self.name(node)} to {self.name(target)}",
-                            [Link(node, target)], replaced, confirm, {node: hubs})
+        change = self._change(node, target, f"{verb} {self.name(node)} to {self.name(target)}",
+                              [Link(node, target)], replaced, confirm, {node: hubs})
+        change.cleared = True
+        return change
 
     async def add(self, hub: Any, node: Any) -> Change:
         """Link a node into a hub. One of our repeaters, or a partner hub joining a hub, is moved there instead."""
@@ -286,7 +375,7 @@ class Verbs:
         conn = _conns(await self.read(hub)).get(node)
         if conn is None:
             raise VerbError(f"{self.name(node)} is not connected to {self.name(hub)}")
-        link = Link(hub, node, conn.get("mode") or "Transceive")
+        dropped = await self.as_they_are(hub, {node: conn})
         # One question whether or not it strands a repeater: a stray ✕ drops a live link.
         confirm = f"Remove {self.name(node)} from {self.name(hub)}?"
         before = {}
@@ -296,32 +385,33 @@ class Verbs:
         if node in self.hubs:
             for partner in sorted({hub, node} & self.partner_hubs):
                 before[partner] = self._hubs_in(await self._links(partner))
-        return self._change(hub, node, f"Removed {self.name(node)} from {self.name(hub)}", [], [link], confirm, before)
+        return self._change(hub, node, f"Removed {self.name(node)} from {self.name(hub)}", [], dropped, confirm, before)
 
     async def disconnect(self, repeater: Any) -> Change:
         """Drop all of a repeater's links: every one with ``direct`` control, its hubs with ``hub``. Always asks first."""
         repeater = self._repeater(repeater)
         links = await self._links(repeater)
         direct = self.repeaters[repeater].control == "direct"
-        dropped = [
-            Link(repeater, other, conn.get("mode") or "Transceive")
-            for other, conn in links.items()
-            if NODE_RE.fullmatch(other) and (direct or other in self.hubs)
-        ]
-        if not dropped:
+        reach = {other: conn for other, conn in links.items()
+                 if NODE_RE.fullmatch(other) and (direct or other in self.hubs)}
+        if not reach:
             raise VerbError(f"{self.name(repeater)} has no links to drop")
+        dropped = await self.as_they_are(repeater, reach)
         hubs = self._hubs_in(links)
         # Always one question (arakasi1/sm-elite#110); the stranding one when it leaves a hub.
         confirm = (f"Disconnect {self.name(repeater)}? It will be in no hub." if hubs
                    else f"Disconnect {self.name(repeater)} from every link?")
-        return self._change(repeater, "", f"Disconnected {self.name(repeater)}", [], dropped, confirm, {repeater: hubs})
+        change = self._change(repeater, "", f"Disconnected {self.name(repeater)}", [], dropped, confirm, {repeater: hubs})
+        change.cleared = True
+        return change
 
     async def undo(self, user: str) -> Change:
         """Undo the user's last change while it is fresh, planned against the links now.
 
         Refused when a repeater or partner hub the change moved is no longer in
-        the hubs it left it in: someone has moved it since. Links it made that are gone
-        are not dropped again, nor dropped links that are back made again.
+        the hubs it left it in, or has dialed another node: someone has moved
+        it since. Links it made that are gone are not dropped again, nor
+        dropped links that are back made again.
         Asks first when it would leave a repeater in no hub. Carrying it out
         uses it up.
         """
@@ -331,9 +421,13 @@ class Verbs:
         done = kept[1]
         hubs_now = {}
         for moved, expected in done.hubs_after.items():
-            hubs_now[moved] = self._hubs_in(await self._links(moved))
-            if set(hubs_now[moved]) != expected:
-                where = ", ".join(self.name(hub) for hub in hubs_now[moved]) or "no hub"
+            links = await self._links(moved)
+            hubs_now[moved] = self._hubs_in(links)
+            known = {link.b for link in (*done.made, *done.dropped)}
+            elsewhere = [other for other in self.dialed_out(moved, links)
+                         if done.cleared and moved == done.node and other not in known]
+            if set(hubs_now[moved]) != expected or elsewhere:
+                where = ", ".join(self.name(other) for other in dict.fromkeys([*hubs_now[moved], *elsewhere])) or "no hub"
                 raise VerbError(f"{self.name(moved)} has changed since (now in {where}), so it was not undone")
         add = [link for link in done.dropped if not await self._linked(link)]
         drop = [link for link in done.made if await self._linked(link)]
@@ -395,13 +489,21 @@ class Verbs:
 
     async def _send_change(self, change: Change) -> Outcome:
         sent: list[str] = []
+        made: list[Step] = []
+
+        async def take_back() -> None:
+            # A permanent link keeps redialing, so take it back rather than let it land later.
+            for step in made:
+                await self._send(Step(step.local, step.remote, 11), sent)
+
         for step in change.connects:
             error = await self._send(step, sent)
             if error:
+                await take_back()
                 return Outcome(False, change.message, sent, f"{self.name(step.local)} refused the link: {error}. Nothing was dropped.")
-            if not await self._comes_up(step):
-                # A permanent link keeps redialing, so take it back rather than let it land later.
-                await self._send(Step(step.local, step.remote, 11), sent)
+            made.append(step)
+            if step.wait and not await self._comes_up(step):
+                await take_back()
                 return Outcome(False, change.message, sent,
                                f"The link from {self.name(step.local)} to {self.name(step.remote)} did not come up "
                                f"within {self.confirm_seconds:.0f} s. It was cancelled and nothing was dropped.")

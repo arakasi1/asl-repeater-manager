@@ -22,7 +22,7 @@ ROLES = {
     EVENT_2: NodeInfo(label="Event 2", role="hub"),
     RIDGE: NodeInfo(label="Ridge Hill", role="repeater"),
     MESA: NodeInfo(label="Mesa Peak", role="repeater"),
-    PARTNER: NodeInfo(label="Valley", role="repeater", operator="VRA", exclusive=False),
+    PARTNER: NodeInfo(label="Valley", role="repeater", operator="VRA"),
 }
 
 
@@ -125,10 +125,10 @@ class FullCardTests(unittest.TestCase):
         self.feed(snap(RIDGE, HUB, link(EVENT_1, state="CONNECTING")))
         self.assertTrue(self.tracker.needs_card(RIDGE, 100.0))
 
-    def test_two_hubs_need_the_card_unless_the_repeater_is_not_exclusive(self):
+    def test_two_hubs_need_the_card_as_a_warning(self):
         self.feed(snap(RIDGE, HUB, EVENT_1), snap(PARTNER, HUB, EVENT_2))
         self.assertTrue(self.tracker.needs_card(RIDGE, 100.0))
-        self.assertFalse(self.tracker.needs_card(PARTNER, 100.0))
+        self.assertTrue(self.tracker.needs_card(PARTNER, 100.0))
 
     def test_a_repeater_that_cannot_be_read_needs_its_card_for_the_error(self):
         # The hubs still place it, but only its card says what went wrong.
