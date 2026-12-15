@@ -1,3 +1,11 @@
+sm-elite (0.2.24+fork28) unstable; urgency=medium
+
+  * With a site logo, the header menus (Settings, the machine stats and the
+    account menu) no longer open partly off the left of the screen on phones
+    and in narrower windows. A site with no logo sees no change.
+
+ -- Cody Anderson <cody@arakasi.net>  Tue, 15 Dec 2026 15:21:19 -0700
+
 sm-elite (0.2.24+fork27) unstable; urgency=medium
 
   * Built-in themes: no two status colors look alike any more. Daylight now
