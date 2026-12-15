@@ -2371,7 +2371,8 @@ async function loadSchedule() {
   }
   const info = schedule_state.info;
   const zone = info.timezone ? ` (${info.timezone})` : "";
-  $("schedule-clock").textContent = `Times use the node's clock${zone}. It is ${DAY_LABELS[info.weekday]} ${info.now} there now. An action repeats every week on the days you pick, or runs once on a date.`;
+  // Fork fix (schedule clock): actions run on the clock of the machine the dashboard runs on, not the node's.
+  $("schedule-clock").textContent = `Times use the dashboard's clock${zone}. It is ${DAY_LABELS[info.weekday]} ${info.now} there now. An action repeats every week on the days you pick, or runs once on a date.`;
   renderScheduleList();
   scheduleSeen(info); // Fork feature (failure flags): js/schedule-flags.js
   return true;

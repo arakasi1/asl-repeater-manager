@@ -665,11 +665,11 @@ Operators could only add and remove favorites. Fixing a label meant removing the
 
 The [Schedule](schedule.md) list said which days and time an action was set for, but not when it would run next, so a wrong day or a server in another time zone was easy to miss.
 
-- **Next run:** under each action's days and time, the list shows the next time it will run, such as "next: Sun Dec 20, 19:45 MST". The server works it out on the clock of the machine the dashboard runs on, and names the time zone in force on that day.
+- **Next run:** under each action's days and time, the list shows the next time it will run, such as "next: Sun Dec 20, 19:45 MST". The server works it out on the clock of the machine the dashboard runs on, and names the time zone in force on that day. The line at the top of the dialog says so too: "Times use the dashboard's clock", where it said the node's clock before.
 - **Daylight saving time:** it follows the scheduler's own rules. An action set in the hour skipped in spring shows the time the clocks jump to, which is when it runs; one set in the hour repeated in autumn shows the first of the two.
 - **No next run:** a paused action, or a one-time action whose time has passed, shows no next run.
 - **The API:** each job from `/api/schedule` carries `next_run` (seconds since 1970, or `null`) and `next_run_label` (the text shown, or empty).
-- **Turn it on:** nothing to set. This is a general change (see [ADR 0003](adr/0003-fork-features-are-opt-in-and-general.md), "Exceptions"), so it reaches every site, with or without node roles. Nothing else in the Schedule dialog changes.
+- **Turn it on:** nothing to set. This is a general change (see [ADR 0003](adr/0003-fork-features-are-opt-in-and-general.md), "Exceptions"), so it reaches every site, with or without node roles, and so does the clock line. Nothing else in the Schedule dialog changes.
 
 ## Failure flag for scheduled actions
 
