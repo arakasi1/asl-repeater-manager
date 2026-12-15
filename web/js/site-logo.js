@@ -58,8 +58,21 @@ async function uploadSiteLogo(file) {
   await changeSiteLogo({ method: "POST", body }, state.boot.site_logo ? "Replaced the site logo." : "Uploaded the site logo. Everyone sees it on their next page load.");
 }
 
+// A header menu hangs from its button's right edge (app.css). With a logo the buttons can sit at the page's left edge,
+// on a row of their own, where a menu would run off the screen: move it right by as much as is cut off.
+function keepMenuOnScreen(menu) {
+  const panel = menu.querySelector(".menu-panel");
+  panel.style.right = "";
+  if (!menu.open || !document.querySelector(".brand > .site-logo")) return;
+  const cut = 8 - panel.getBoundingClientRect().left;
+  if (cut > 0) panel.style.right = `${-cut}px`;
+}
+
 function wireSiteLogo() {
   renderSiteLogo();
+  for (const menu of document.querySelectorAll(".top-actions > .menu")) {
+    menu.addEventListener("toggle", () => keepMenuOnScreen(menu));
+  }
   $("site-logo-upload").addEventListener("click", () => $("site-logo-file").click());
   $("site-logo-file").addEventListener("change", (event) => {
     const [file] = event.target.files;
