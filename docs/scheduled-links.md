@@ -86,7 +86,7 @@ They always play on the node that is linked, the one picked under **Node**, neve
 
 A node with no label is read digit by digit.
 
-**On the air** in the dialog shows the words. For each alert you can keep the standard message, write your own words (up to the same length as typed speech in [Announce](announce.md)), pick a saved sound of up to 60 seconds, or turn it off. The standard message follows later changes to the name, time or labels; your own words don't. The warning before the start can play at any time from 2 minutes before it, so your own words should name the time rather than say "in 2 minutes". Typed speech uses the first installed voice.
+**On the air** in the dialog shows the words. For each alert you can keep the standard message, write your own words (up to the same length as typed speech in [Announce](announce.md)), pick a saved sound of up to 60 seconds, or turn it off. For a repeater behind a gate, the sounds are [the gate's own](#repeaters-behind-a-gate). The standard message follows later changes to the name, time or labels; your own words don't. The warning before the start can play at any time from 2 minutes before it, so your own words should name the time rather than say "in 2 minutes". Typed speech uses the first installed voice.
 
 ### Outside nodes never hear them
 
@@ -118,10 +118,27 @@ alert_lead_minutes = 2
 
 The link is made or dropped all the same, and the [action log](action-log.md) has a `scheduled link alert` with the reason. Each one that did play is there too, with its words.
 
-- **Skipped:** nothing has to be put right, so there is no **⚠**. The node stayed busy, an outside node would have heard it, the owner may no longer control the node, speech isn't installed on the dashboard's machine (see [Announce](announce.md)), or the node can't play anything.
-- **Failed:** someone has to put something right, so the node gets a [**⚠**](fork-features.md#failure-flag-for-scheduled-actions). The saved sound is gone or has become too long, making the speech failed, or Asterisk refused to play it.
+- **Skipped:** nothing has to be put right, so there is no **⚠**. The node stayed busy, an outside node would have heard it, the owner may no longer control the node, speech isn't installed on the dashboard's machine (see [Announce](announce.md)), the node can't play anything, or its gate wouldn't take the words or stopped answering. If the gate stopped answering just as it was told to play the alert, the log says that it isn't known whether it played. It isn't sent again, so nobody hears it twice.
+- **Failed:** someone has to put something right, so the node gets a [**⚠**](fork-features.md#failure-flag-for-scheduled-actions). The saved sound is gone or has become too long, making the speech failed, or Asterisk or the gate refused to play it.
 
-**Which nodes can play:** those of the Asterisk on the dashboard's own machine, since it plays files from there: the node's `host` in `nodes.ini` has to be `127.0.0.1` or another address or name of that machine. A repeater with its own Asterisk elsewhere can't, so its alerts are skipped. The dialog says so when you pick it.
+**Which nodes can play:**
+
+- those of the Asterisk on the dashboard's own machine, since it plays files from there: the node's `host` in `nodes.ini` has to be `127.0.0.1` or another address or name of that machine;
+- a repeater elsewhere with [a gate that can play](#repeaters-behind-a-gate).
+
+Any other node has its alerts skipped. The dialog says so, and why, when you pick it.
+
+### Repeaters behind a gate
+
+A repeater with its own Asterisk elsewhere can play its alerts when its AMI login goes through [`allstar-ami-gate`](https://github.com/arakasi1/allstar-ami-gate), with `[speak]` or `[play]` turned on there and `mode = write` for the dashboard's login. Nothing is set on the dashboard: it asks the gate what that login may use.
+
+- **On its own RF only.** The gate can't play to links, so a hub elsewhere has its alerts skipped.
+- **Speech** is made on the repeater, with the voice set there, about a minute before it is due. The gate has its own limit for a text, 300 characters unless it is set otherwise, and takes letters, digits and common punctuation only. Saving your own words says so if they are too long or have something else in them, such as `_` or `*`. A standard message is shortened to fit.
+- **Saved sounds** are the files in the gate's sounds folder, put there by hand. The dialog lists those in place of the dashboard's own. The gate doesn't say how long one is, so the dashboard allows 20 seconds for it. A longer one plays to its end, also while the links change.
+- **A change on the gate**, such as an upgrade or a section turned on, is noticed within 10 minutes; a new sound within half a minute.
+- **A gate that doesn't answer** when an alert is made ready is asked again, twice at most, as long as the alert can still be on time.
+- While the gate can't be asked, the dialog lists no sounds, but an edit keeps the ones that were set.
+- The gate keeps at most 5 texts per node that weren't spoken yet, and 20 within 10 minutes. Over that, an alert is skipped with the gate's reason.
 
 ## What is next, on the hub card
 

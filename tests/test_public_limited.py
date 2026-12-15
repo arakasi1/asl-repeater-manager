@@ -24,7 +24,8 @@ from smelite.run_summaries import COUNTED, Keyed, Summary
 from smelite.schedule import ScheduleStore
 from smelite.scheduled_links import ScheduledLink, ScheduledLinkStore
 from smelite.server import bootstrap, forwarded, guard, headers, health, heard, websocket
-from smelite.server import favorites_get, favorites_watch, link_isps, scheduled_links_get, sessions_csv, sessions_list
+from smelite.scheduled_links_api import scheduled_links_get
+from smelite.server import favorites_get, favorites_watch, link_isps, sessions_csv, sessions_list
 from smelite.sessions import SessionStore
 from smelite.statspage import stats_page
 from smelite.totals import TotalsStore

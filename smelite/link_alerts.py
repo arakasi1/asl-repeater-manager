@@ -16,6 +16,7 @@ a changed name, time or label. ``link_alert_player.py`` plays them.
 from __future__ import annotations
 
 import json
+import re
 import unicodedata
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass
@@ -65,8 +66,10 @@ def alerts_of(node: str, verbs: Verbs) -> tuple[str, ...]:
     return ALERTS if node in verbs.repeaters else (BEFORE, AFTER)
 
 
-def from_page(raw: Any, node: str, verbs: Verbs, *, max_chars: int, sounds: Mapping[str, float | None]) -> dict[str, Say]:
-    """The alerts someone set, raising ValueError with a message the page can show. ``sounds`` are the ones ``node`` can play."""
+def from_page(raw: Any, node: str, verbs: Verbs, *, max_chars: int, sounds: Mapping[str, float | None],
+              gate_chars: int | None = None) -> dict[str, Say]:
+    """The alerts someone set, raising ValueError with a message the page can show. ``sounds`` are the ones ``node`` can
+    play, and ``gate_chars`` how long a text its gate takes, when one speaks for it."""
     asked = raw if isinstance(raw, dict) else {}
     alerts = load("")
     for which in alerts_of(node, verbs):
@@ -75,9 +78,12 @@ def from_page(raw: Any, node: str, verbs: Verbs, *, max_chars: int, sounds: Mapp
         play = str(item.get("play") or STANDARD)
         if play == TEXT:
             try:
-                alerts[which] = Say(TEXT, text=clean_text(str(item.get("text") or ""), max_chars))
+                text = clean_text(str(item.get("text") or ""), min(max_chars, gate_chars or max_chars))
             except ValueError as exc:
                 raise ValueError(f"{TITLES[which]}: {exc}") from exc
+            if gate_chars and (why := unspoken(text, gate_chars, verbs.name(node))):
+                raise ValueError(f"{TITLES[which]}: {why}")
+            alerts[which] = Say(TEXT, text=text)
         elif play == SOUND:
             sound = str(item.get("sound") or "")
             if sound not in sounds:
@@ -106,6 +112,42 @@ def standard(which: str, name: str, node: str, target: str, start: str, verbs: V
         GOING_BACK: f"{name} is ending here. {node} is leaving {target} now.",
         AFTER: f"{name} has ended here. {node} is no longer linked to {target}.",
     }[which]
+
+
+# An AMI gate takes a line under 1000 bytes, and some of that is the command before the text.
+GATE_BYTES = 960
+
+
+def unspoken(text: str, max_chars: int, name: str) -> str:
+    """Why the AMI gate in front of ``name`` would not speak a text; "" when it would. It composes accents first."""
+    text = unicodedata.normalize("NFC", text)
+    if len(text) > max_chars:
+        return f"{name}'s gate takes {max_chars} characters at most"
+    if odd := next((ch for ch in text if not (ch.isalpha() or ch in SPOKEN)), ""):
+        return f"{name}'s gate can't speak {f'“{odd}”' if odd.isprintable() else f'U+{ord(odd):04X}'}"
+    if len(text.encode()) > GATE_BYTES:
+        return f"it is too long for {name}'s gate: an accented letter counts as more than one there"
+    return "" if any(map(str.isalnum, text)) else f"{name}'s gate wants a letter or digit in it"
+
+
+# How the first sentence of each standard message ends; a name can have a full stop in it too.
+FIRST_SENTENCE = re.compile(r".*? (?:at (?:[0-9:]+ [AP]M|noon|midnight|the start time)|here)\.(?= )")
+
+
+def fitted(text: str, max_chars: int) -> str:
+    """A standard message as such a gate takes it: its first sentence when it is too long, and as much as fits of that."""
+    text = unicodedata.normalize("NFC", text)
+    text = " ".join("".join(ch if ch.isalpha() or ch in SPOKEN else " " for ch in text).split())
+
+    def fits(part: str) -> bool:
+        return len(part) <= max_chars and len(part.encode()) <= GATE_BYTES
+
+    if not fits(text):
+        first = FIRST_SENTENCE.match(text)
+        text = first[0] if first else text
+    while not fits(text) and " " in text:
+        text = text.rpartition(" ")[0]
+    return text
 
 
 def _speakable(text: str) -> str:

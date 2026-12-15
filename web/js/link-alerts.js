@@ -53,7 +53,8 @@ async function refreshLinkAlerts(form) {
     ? `${info.why}. Its alerts are skipped, and it is linked all the same.`
     : `${info.repeater ? `Played on ${node}'s own transmitter only.`
       : `Played on ${node}, to everything linked to it, but never when an outside node that one of your nodes dialed would hear it.`
-    } Waits until nobody is talking.${info.no_speech ? ` Only saved sounds play: ${info.no_speech}.` : ""}`;
+    } Waits until nobody is talking.${info.no_speech ? ` Only saved sounds play: ${info.no_speech}.` : ""}${
+      info.no_sounds ? ` Saved sounds don't play: ${info.no_sounds}.` : ""}`;
   const list = form.querySelector(".links-alerts-list");
   const shown = [...list.children].map((row) => row.dataset.which).join();
   if (shown !== info.alerts.map((alert) => alert.which).join()) list.replaceChildren(...info.alerts.map(linkAlertRow));

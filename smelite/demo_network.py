@@ -34,6 +34,7 @@ from functools import cache
 from typing import Any
 
 from .airtime import format_duration
+from .demo_gate import DemoGate
 from .parser import describe_node
 
 HUB, EVENT_1, EVENT_2 = "1993", "1994", "1995"
@@ -182,6 +183,10 @@ RUNNING_LINKS = (
     Link(CANYON, STATEWIDE, window=(125, 165)),
 )
 
+# Fork feature (alerts through a gate): the running demo's repeaters with a gate that speaks and plays sounds. The gate
+# refuses them links, so they stay read-only here.
+GATES = frozenset({RIDGE})
+
 TRAFFIC = (
     Burst(2, 5, "rf", RIDGE),
     Burst(10, 1.1, "rf", MESA),  # a kerchunk
@@ -242,15 +247,18 @@ class LiveLinks:
 
     ``plays`` are the last sounds played (localplay and playback). A node in
     ``mute`` can't: it stands for one whose Asterisk is elsewhere, or whose
-    gate refuses to play. A read-only one can't either.
+    gate refuses to play. A read-only one can't either. What a ``gate`` in front
+    of its nodes plays (``ask_gate``) is in ``plays`` too, as its words or name.
     """
 
     def __init__(self, connect_seconds: float = 1.0, read_only: frozenset[str] = READ_ONLY,
-                 links: tuple[Link, ...] = LINKS, mute: frozenset[str] = frozenset()):
+                 links: tuple[Link, ...] = LINKS, mute: frozenset[str] = frozenset(),
+                 gates: frozenset[str] = frozenset()):
         self.links = list(links)
         self.connect_seconds = connect_seconds
         self.read_only = read_only
         self.mute = mute
+        self.gate = DemoGate(gates)
         self.plays: deque[Play] = deque(maxlen=200)
 
     def refuses(self, node: str | None) -> bool:
@@ -273,6 +281,13 @@ class LiveLinks:
             linked = how == "playback"
             self.plays.append(Play(now, node, linked, sound, self._hearing(node, now) if linked else frozenset()))
         return True
+
+    def ask_gate(self, command: str, local: str, now: float) -> str:
+        """The raw reply to one of a gate's own commands; what it plays stays on the node's own RF."""
+        reply, sound = self.gate.answer(command, local, now)
+        if sound:
+            self.plays.append(Play(now, local, False, sound, frozenset()))
+        return reply
 
     def _hearing(self, node: str, now: float) -> frozenset[str]:
         """Every node that hears what ``node`` sends to its links; outside nodes are not simulated past one hop."""

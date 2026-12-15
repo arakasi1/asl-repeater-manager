@@ -1100,8 +1100,8 @@ class ScheduledLinkRunner:
             coming = self._next_start(lambda other: bool({other.node, other.target} & nodes), clock())
             return coming.what if coming.at < until else ""
 
-        def played() -> None:
-            self._log(item, ALERT, clock(), f"{title}: played {alert.what}")
+        def played(what: str) -> None:
+            self._log(item, ALERT, clock(), f"{title}: played {what}")
 
         try:
             await self.alerts.play(alert, by=by.at, before=by.what, wait=wait, still=still, starts=starts,

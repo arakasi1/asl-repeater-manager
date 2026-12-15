@@ -14,7 +14,7 @@ import socket
 import time
 from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import asdict
-from datetime import date, datetime
+from datetime import datetime
 from pathlib import Path
 from typing import Any  # Fork feature (manager verbs)
 from urllib.parse import urlparse
@@ -33,11 +33,11 @@ from .favorites_version import StaleFavorites, load_current, read_versioned  # F
 from .favorites_edit import add_heading, move_entry, remove_entry, rename_entry, show_on, target as entry_target  # Fork feature (favorites Edit list)
 from .monitor import Engine
 from . import schedule_verbs  # Fork feature (scheduled verbs)
-from .schedule import ACTIONS as SCHEDULE_ACTIONS, TIME_RE, VERB_ACTIONS, Job, validate
+from .schedule import ACTIONS as SCHEDULE_ACTIONS, VERB_ACTIONS, Job, validate
 from .sessions import CLASSES as SESSION_CLASSES, PRIVATE as SESSION_PRIVATE, STATES as SESSION_STATES, public_view
 from .sessions import Private as SessionPrivate
 from .statspage import stats_on, stats_page
-from .verbs import UNDO_SECONDS, Change, VerbError, Verbs, refused
+from .verbs import UNDO_SECONDS, Change, Verbs, refused
 from . import sysinfo
 from . import limited_view  # Fork feature (public limited)
 from . import netmap  # Fork feature (network map)
@@ -45,9 +45,6 @@ from . import netmap_far  # Fork feature (network map far rings)
 from . import link_isp  # Fork feature (link ISPs)
 from . import tag_colors  # Fork feature (site tag colours)
 from . import site_themes  # Fork feature (site themes)
-from . import link_alerts  # Fork feature (scheduled link alerts)
-from . import scheduled_links  # Fork feature (scheduled links)
-from .scheduled_links import Run, ScheduledLink
 from .isp_names import short_name as isp_short_name  # Fork feature (ISP short names)
 from .limit_key import limit_key  # Fork fix (per-network limits)
 from .sounds import MAX_UPLOAD_BYTES, SCOPES
@@ -73,6 +70,8 @@ ICONS = {
 
 
 def create_app(engine: Engine) -> web.Application:
+    from . import scheduled_links_api  # Fork feature (scheduled links): here, since it imports this module
+
     app = web.Application(middlewares=[forwarded, headers, guard])
     app["engine"] = engine
     app.on_startup.append(_start)
@@ -143,13 +142,7 @@ def create_app(engine: Engine) -> web.Application:
     app.router.add_put("/api/schedule/{id}", schedule_edit)
     app.router.add_delete("/api/schedule/{id}", schedule_delete)
     app.router.add_post("/api/schedule/{id}/run", schedule_run)
-    # Fork feature (scheduled links).
-    app.router.add_get("/api/scheduled-links", scheduled_links_get)
-    app.router.add_get("/api/scheduled-links/alerts", scheduled_links_alerts)
-    app.router.add_post("/api/scheduled-links", scheduled_links_add)
-    app.router.add_put("/api/scheduled-links/{id}", scheduled_links_edit)
-    app.router.add_post("/api/scheduled-links/{id}", scheduled_links_pause)
-    app.router.add_delete("/api/scheduled-links/{id}", scheduled_links_remove)
+    scheduled_links_api.add_routes(app)  # Fork feature (scheduled links)
     app.router.add_get("/api/commands", commands_list)
     app.router.add_post("/api/command", command)
     # Fork feature (manager verbs).
@@ -1992,194 +1985,6 @@ async def schedule_run(request: web.Request) -> web.Response:
     return web.json_response({"result": result, "job": engine.schedule.get(job.id).as_dict()})
 
 
-# Fork feature (scheduled links): the Scheduled links dialog. What is saved is checked in scheduled_links.py, and may
-# only be what the same person could do with Move and Link to; scheduled_links_runner.py carries it out.
-
-def _linker(request: web.Request) -> User:
-    """The operator asking; scheduled links don't exist without roles."""
-    engine: Engine = request.app["engine"]
-    if not engine.settings.has_roles():
-        raise web.HTTPNotFound(text=json.dumps({"error": "no hub network is configured"}), content_type="application/json")
-    if engine.scheduled_links is None:
-        raise web.HTTPServiceUnavailable(text=json.dumps({"error": "scheduling is not available"}), content_type="application/json")
-    user = _require(request, "operator")
-    if user is None:
-        raise web.HTTPUnauthorized(text=json.dumps({"error": "operator required"}), content_type="application/json")
-    return user
-
-
-def _may_schedule(engine: Engine, user: User | None, node: str, target: str) -> bool:
-    """Whether Move or Link to would let this user take ``node`` to ``target``."""
-    try:
-        return user is not None and all(user.can_command(ours) for ours in engine.verbs.allows(node, target))
-    except VerbError:
-        return False
-
-
-def _link_payload(engine: Engine, user: User, link: ScheduledLink) -> dict:
-    return {**link.as_dict(engine.clock()), "editable": user.allows("admin") or _may_schedule(engine, user, link.node, link.target)}
-
-
-async def scheduled_links_get(request: web.Request) -> web.Response:
-    engine: Engine = request.app["engine"]
-    user = _linker(request)
-    # The links of the nodes this user may control, whichever end they are; every link for an admin.
-    def shown(item: ScheduledLink | Run) -> bool:
-        return user.allows("admin") or user.can_command(item.node) or user.can_command(item.target)
-
-    now = datetime.fromtimestamp(engine.clock()).astimezone()
-    return web.json_response({
-        "links": [_link_payload(engine, user, link) for link in engine.scheduled_links.links() if shown(link)],
-        "running": [run.as_dict() for run in engine.scheduled_links.under_way() if shown(run)],
-        "nodes": [node for node in engine.settings.display_order()
-                  if user.can_command(node) and engine.settings.node_info(node).role],
-        "timezone": now.tzname() or "",
-        "now": now.strftime("%H:%M"),
-        "weekday": now.weekday(),
-        "today": now.strftime("%Y-%m-%d"),
-        # Fork feature (failure flags): what the page sends back once it shows this list.
-        **({"flags_upto": engine.schedule.flags.newest()} if engine.schedule is not None else {}),
-    })
-
-
-def _scheduled_link(request: web.Request) -> ScheduledLink:
-    """The scheduled link a request names, when this user could have made it. An admin may act on any."""
-    engine: Engine = request.app["engine"]
-    user = _linker(request)
-    try:
-        link = engine.scheduled_links.get(int(request.match_info["id"]))
-    except ValueError as exc:
-        raise ValueError("unknown scheduled link") from exc
-    if link is None:
-        raise web.HTTPNotFound(text=json.dumps({"error": "that scheduled link is gone"}), content_type="application/json")
-    if not user.allows("admin") and not _may_schedule(engine, user, link.node, link.target):
-        raise web.HTTPForbidden(text=json.dumps({"error": "not allowed on this node"}), content_type="application/json")
-    return link
-
-
-def _check_scheduled_link(request: web.Request, link: ScheduledLink, now: float) -> None:
-    """Every check a link passes before it is turned on, by saving or resuming it, whoever its owner is.
-
-    The person asking must be able to make this link themselves, an admin kept
-    to some nodes included. Then it is cleaned, and refused when it would fight another one.
-    """
-    engine: Engine = request.app["engine"]
-    user = _access_node(request, link.node, "operator")
-    _refuse_nodes(user, engine.verbs.allows(link.node, link.target))
-    scheduled_links.validate(
-        link,
-        others=[other for other in engine.scheduled_links.links() if other.id != link.id],
-        runs=engine.scheduled_links.under_way(),
-        verbs=engine.verbs,
-        now=now,
-        today=date.fromtimestamp(now),
-    )
-
-
-async def scheduled_links_alerts(request: web.Request) -> web.Response:
-    """Fork feature (scheduled link alerts): what a link with the form's name, nodes and start would say, and what its node can play."""
-    engine: Engine = request.app["engine"]
-    _linker(request)
-    name, node, target, start = (str(request.query.get(key) or "").strip() for key in ("name", "node", "target", "start"))
-    # An alert is a play, so the same right as for the sounds API.
-    _access_node(request, node, "operator")
-    offer = await engine.link_alerts.offer(node)
-    target = target if NODE_RE.fullmatch(target) else ""
-    start = start if TIME_RE.fullmatch(start) else ""
-    return web.json_response({
-        "alerts": [{"which": which, "title": link_alerts.TITLES[which],
-                    "text": link_alerts.standard(which, scheduled_links.clean_name(name), node, target, start, engine.verbs)}
-                   for which in link_alerts.alerts_of(node, engine.verbs)],
-        "lead_seconds": engine.settings.alert_lead_minutes * 60,
-        "repeater": node in engine.verbs.repeaters,
-        "why": offer.why,
-        "no_speech": offer.no_speech,
-        "sounds": [sound for sound, seconds in offer.sounds.items()
-                   if seconds is not None and seconds <= link_alerts.MAX_SECONDS],
-        "max_chars": engine.sounds.max_chars,
-    })
-
-
-async def _link_from_body(request: web.Request, now: float, old: ScheduledLink | None = None) -> ScheduledLink:
-    """A checked scheduled link from the request, owned by the user saving it. Alerts it doesn't name stay as in ``old``."""
-    engine: Engine = request.app["engine"]
-    user = _linker(request)
-    body = await _json(request)
-    days = body.get("days")
-    link = ScheduledLink(
-        name=str(body.get("name") or ""),
-        node=str(body.get("node") or "").strip(),
-        target=str(body.get("target") or "").strip(),
-        start=str(body.get("start") or "").strip(),
-        end=str(body.get("end") or "").strip(),
-        days=days if isinstance(days, list) else [],
-        owner=user.name,
-        date=str(body.get("date") or ""),
-        id=old.id if old else None,
-    )
-    _check_scheduled_link(request, link, now)  # with the right to play on the node, as for the sounds API
-    if "alerts" in body:
-        link.alerts = link_alerts.from_page(body["alerts"], link.node, engine.verbs, max_chars=engine.sounds.max_chars,
-                                            sounds=(await engine.link_alerts.offer(link.node)).sounds)
-    elif old:
-        link.alerts = old.alerts
-    return link
-
-
-async def _link_reply(request: web.Request, link_id: int) -> web.Response:
-    """Answer with a link that was just saved, once every open page has the hubs' next ones."""
-    engine: Engine = request.app["engine"]
-    link = _link_payload(engine, request["user"], engine.scheduled_links.get(link_id))
-    await engine.publish_next_links()
-    return web.json_response({"link": link})
-
-
-async def scheduled_links_add(request: web.Request) -> web.Response:
-    now = request.app["engine"].clock()
-    link = await _link_from_body(request, now)
-    request.app["engine"].scheduled_links.add(link, now)
-    _log(request, "add scheduled link", node=link.node, target=link.target, detail=f"{link.name} · {link.when()}")
-    return await _link_reply(request, link.id)
-
-
-async def scheduled_links_edit(request: web.Request) -> web.Response:
-    now = request.app["engine"].clock()
-    old = _scheduled_link(request)
-    link = await _link_from_body(request, now, old)
-    request.app["engine"].scheduled_links.update(link, now)
-    _log(request, "edit scheduled link", node=link.node, target=link.target,
-         detail=f"was {old.name} · {old.node} to {old.target} · {old.when()}; now {link.name} · {link.when()}"
-         + (" · alerts changed" if link.alerts != old.alerts else ""))
-    return await _link_reply(request, link.id)
-
-
-async def scheduled_links_pause(request: web.Request) -> web.Response:
-    """Pause or resume. Resuming takes the rights to save it, and since it runs as its owner again, the owner's too.
-
-    Pausing sends nothing, even during a run: that one still ends on time.
-    """
-    engine: Engine = request.app["engine"]
-    now = engine.clock()
-    link = _scheduled_link(request)
-    body = await _json(request)
-    enabled = bool(body.get("enabled"))
-    if enabled:
-        _check_scheduled_link(request, link, now)
-        if not _may_schedule(engine, engine.auth.get_user(link.owner), link.node, link.target):
-            raise ValueError(f"{link.owner} may no longer link these nodes. Edit it to make it yours")
-    engine.scheduled_links.set_enabled(link.id, enabled, now)
-    _log(request, _pause_link_label(body), node=link.node, target=link.target, detail=f"{link.name} · {link.when()}")
-    return await _link_reply(request, link.id)
-
-
-async def scheduled_links_remove(request: web.Request) -> web.Response:
-    link = _scheduled_link(request)
-    request.app["engine"].scheduled_links.delete(link.id)
-    _log(request, "remove scheduled link", node=link.node, target=link.target, detail=f"{link.name} · {link.when()}")
-    await request.app["engine"].publish_next_links()
-    return web.json_response({"ok": True})
-
-
 def _command_items(settings) -> list[dict]:
     return [{"label": item.label, "command": item.command} for item in settings.commands]
 
@@ -2452,10 +2257,6 @@ def _pause_label(body: dict) -> str:
     return "resume schedule" if body.get("enabled") else "pause schedule"
 
 
-def _pause_link_label(body: dict) -> str:  # Fork feature (scheduled links)
-    return "resume scheduled link" if body.get("enabled") else "pause scheduled link"
-
-
 # What a refused or failed write is called in the action log: the same name
 # the handler logs when it succeeds, so the action filter finds both. Routes
 # not listed fall back to their handler's name.
@@ -2492,11 +2293,6 @@ AUDIT_LABELS = {
     schedule_update: _pause_label,
     schedule_delete: "remove schedule",
     schedule_run: "run schedule",
-    # Fork feature (scheduled links)
-    scheduled_links_add: "add scheduled link",
-    scheduled_links_edit: "edit scheduled link",
-    scheduled_links_pause: _pause_link_label,
-    scheduled_links_remove: "remove scheduled link",
     command: _command_label,
     **VERB_LABELS,
 }

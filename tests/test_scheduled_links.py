@@ -23,6 +23,7 @@ from smelite.link_alerts import ALERTS, OFF, Say
 from smelite.monitor import Engine
 from smelite.schedule import ScheduleStore
 from smelite.scheduled_links import ScheduledLink, ScheduledLinkStore
+from smelite.scheduled_links_api import ROUTES
 
 HUB, EVENT_1, EVENT_2 = "1993", "1994", "1995"
 RIDGE, MESA, CANYON, PARTNER = "1990", "1991", "1992", "1996"
@@ -697,16 +698,6 @@ class DirectControlTests(RunnerCase):
         await self.tick("21:00")
         self.assertEqual(self.sent, [f"{CANYON} ilink 11 {STATEWIDE}", f"{CANYON} ilink 13 {HUB}"])
         self.assertEqual(self.linked(CANYON), {HUB: ("OUT", "Transceive", True)})
-
-
-ROUTES = (
-    ("GET", "/api/scheduled-links", server.scheduled_links_get),
-    ("GET", "/api/scheduled-links/alerts", server.scheduled_links_alerts),
-    ("POST", "/api/scheduled-links", server.scheduled_links_add),
-    ("PUT", "/api/scheduled-links/{id}", server.scheduled_links_edit),
-    ("POST", "/api/scheduled-links/{id}", server.scheduled_links_pause),
-    ("DELETE", "/api/scheduled-links/{id}", server.scheduled_links_remove),
-)
 
 
 class SiteCase(RunnerCase):

@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import socket
 import time
 import wave
@@ -43,6 +44,10 @@ AHEAD = 60.0
 # How old a prepared alert may be when it is asked for: rendered speech is removed after 7 minutes. One that couldn't be
 # prepared isn't tried again for as long.
 FRESH = 240.0
+# How long it is remembered that a node didn't answer: that may pass before the alert is due.
+SILENT = 10.0
+# After this long nobody asks for an alert again.
+FORGOTTEN = 3600.0
 # app_rpt starts a sound a moment after it is told to, so it isn't over until this long after its own length.
 TAIL = 5.0
 # How long after something is in the way it is looked at again.
@@ -55,8 +60,24 @@ class Skip(Exception):
     """The alert isn't played, and nothing is wrong that someone has to put right."""
 
 
+class Unanswered(Skip):
+    """The node didn't answer, which may pass, so the alert may be got ready ``tries`` times in all."""
+
+    def __init__(self, reason: str, tries: int = 3):
+        super().__init__(reason)
+        self.tries = tries
+
+
 class Broken(Exception):
     """The alert can't be played until someone puts something right."""
+
+
+class Unplayed(Broken):
+    """The node didn't begin to play it, so it may be tried once more: with the same clip, or with a new one if it is ``lost``."""
+
+    def __init__(self, reason: str, *, lost: bool):
+        super().__init__(reason)
+        self.lost = lost
 
 
 @dataclass(frozen=True)
@@ -79,22 +100,31 @@ class Alert:
 class Clip:
     """An alert that is ready: how long it takes, what plays it at once, and for how many seconds it stays good.
 
-    After it is asked for it can still be minutes before it plays, so ``keeps`` leaves room for that.
+    After it is asked for it can still be minutes before it plays, so ``keeps`` leaves room for that. ``says`` are its
+    words when they aren't just the alert's.
     """
 
     seconds: float
     play: Callable[[], Awaitable[None]]
     keeps: float = FRESH
+    says: str = ""
 
 
 @dataclass(frozen=True)
 class Offer:
     """What a node can play: ``why`` it can't play anything, ``no_speech`` why it can't speak, and its saved sounds
-    with their lengths in seconds (None when that can't be read)."""
+    with their lengths in seconds (None when that can't be read), or ``no_sounds`` why it has none to offer.
+
+    ``max_chars`` is set when the node takes only texts that ``link_alerts.unspoken`` has nothing against, and
+    ``silent`` when what it can't play is only because it didn't answer just now.
+    """
 
     why: str = ""
     no_speech: str = ""
     sounds: Mapping[str, float | None] = field(default_factory=dict)
+    no_sounds: str = ""
+    max_chars: int | None = None
+    silent: bool = False
 
 
 class Speaker(Protocol):
@@ -197,7 +227,8 @@ class AlertPlayer:
         # How waits are measured; a test has both go by its own clock.
         self.monotonic: Callable[[], float] = time.monotonic
         self.sleep: Callable[[float], Awaitable[None]] = asyncio.sleep
-        self._ready: dict[Alert, tuple[float, asyncio.Task[Clip]]] = {}
+        # When each alert began to be got ready, for which time in a row, and the work.
+        self._ready: dict[Alert, tuple[float, int, asyncio.Task[Clip]]] = {}
 
     async def offer(self, node: str) -> Offer:
         """What ``node`` can play, by the first speaker that can play there at all."""
@@ -216,25 +247,40 @@ class AlertPlayer:
 
     def prepare(self, alert: Alert) -> asyncio.Task[Clip]:
         """Get the alert ready in the background, unless it is or was a moment ago."""
+        return self._prepared(alert)[1]
+
+    def _prepared(self, alert: Alert) -> tuple[int, asyncio.Task[Clip]]:
+        """``prepare``, and for which time in a row."""
         now = self.monotonic()
-        self._ready = {kept: (since, task) for kept, (since, task) in self._ready.items()
-                       if not task.done() or now - since <= self._keeps(task)}
-        if alert not in self._ready:
+        # Long gone by: another alert's count is its own business until then.
+        self._ready = {kept: entry for kept, entry in self._ready.items() if not entry[2].done() or now - entry[0] <= FORGOTTEN}
+        since, tried, task = self._ready.get(alert, (-math.inf, 0, None))
+        if task is None or task.done() and now - since > self._keeps(task, tried):
+            if task is not None and not self._failed(task):
+                tried = 0
             task = asyncio.create_task(self._prepare(alert), name="scheduled link alert")
             # Why it failed is told when it is to play, if it still is by then.
             task.add_done_callback(lambda done: done.cancelled() or done.exception())
-            self._ready[alert] = now, task
-        return self._ready[alert][1]
+            self._ready[alert] = now, tried + 1, task
+        return self._ready[alert][1:]
 
     @staticmethod
-    def _keeps(done: asyncio.Task[Clip]) -> float:
-        return FRESH if done.cancelled() or done.exception() else done.result().keeps
+    def _failed(done: asyncio.Task[Clip]) -> bool:
+        return done.cancelled() or done.exception() is not None
+
+    def _keeps(self, done: asyncio.Task[Clip], tries: int) -> float:
+        if not self._failed(done):
+            return done.result().keeps
+        why = None if done.cancelled() else done.exception()
+        return SILENT if isinstance(why, Unanswered) and tries < why.tries else FRESH
 
     async def _prepare(self, alert: Alert) -> Clip:
         speaker, offer = await self._speaker(alert.node)
         if speaker is None:
-            raise Skip(offer.why)
+            raise (Unanswered if offer.silent else Skip)(offer.why)
         if alert.say.play == SOUND and alert.say.sound not in offer.sounds:
+            if offer.no_sounds:
+                raise (Unanswered if offer.silent else Skip)(offer.no_sounds)
             raise Broken(f"the sound {alert.say.sound} is no longer there")
         if alert.say.play != SOUND and offer.no_speech:
             raise Skip(offer.no_speech)
@@ -248,7 +294,7 @@ class AlertPlayer:
 
     async def close(self) -> None:
         """Stop what is still being prepared."""
-        tasks = [task for _since, task in self._ready.values()]
+        tasks = [task for *_, task in self._ready.values()]
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
@@ -256,18 +302,18 @@ class AlertPlayer:
     # ---- on the air ----
 
     async def play(self, alert: Alert, *, by: float, before: str, wait: float, still: Callable[[], Awaitable[str]],
-                   starts: Callable[[set[str], float], str], sending: Callable[[], None], played: Callable[[], None]) -> None:
+                   starts: Callable[[set[str], float], str], sending: Callable[[], None], played: Callable[[str], None]) -> None:
         """Play the alert when its node is clear, and return once it is over. Raises Skip or Broken when it isn't played.
 
         It is over ``by`` then, which is when ``before`` (in words) happens, and
         begins within ``wait`` seconds. ``still`` says why it no longer applies,
         "" when it does, and ``starts(nodes, until)`` what is scheduled to start
         on any of these nodes before then, "" for nothing. ``sending`` is called
-        just before it is sent and ``played`` as soon as it has been.
+        just before it is sent and ``played`` as soon as it has been, with what it was.
         """
         latest = self.monotonic() + min(wait, by - self.clock())
         clip = await self._clip(alert, latest)
-        lasts = clip.seconds + TAIL
+        lasts, tried = clip.seconds + TAIL, False
         latest = min(latest, self.monotonic() + by - self.clock() - lasts)
         why = f"there was no time for it before {before}"
         while (room := latest - self.monotonic()) > 0:
@@ -277,7 +323,16 @@ class AlertPlayer:
             if self.monotonic() > latest:
                 break
             if alert.scope == LOCAL:
-                await self._send(alert, clip, sending, played)
+                try:
+                    await self._send(alert, clip, sending, played)
+                except Unplayed as exc:
+                    if tried:
+                        raise
+                    tried, why = True, str(exc)
+                    if exc.lost:
+                        self._ready.pop(alert, None)
+                        clip = await self._clip(alert, latest)
+                    continue
                 await self.sleep(lasts)
                 return
             reached = await self._reach(alert.node)
@@ -302,13 +357,20 @@ class AlertPlayer:
         raise Skip(why)
 
     async def _clip(self, alert: Alert, latest: float) -> Clip:
-        task = self.prepare(alert)
-        await asyncio.sleep(0)
-        while not task.done():
-            if self.monotonic() >= latest:
-                raise Skip("it wasn't ready in time")
-            await self.sleep(0.5)
-        return task.result()
+        while True:
+            tries, task = self._prepared(alert)
+            await asyncio.sleep(0)
+            while not task.done():
+                if self.monotonic() >= latest:
+                    raise Skip("it wasn't ready in time")
+                await self.sleep(0.5)
+            try:
+                return task.result()
+            except Unanswered as exc:
+                again = SILENT + RETRY
+                if tries >= exc.tries or self.monotonic() + again >= latest:
+                    raise
+                await self.sleep(again)
 
     async def _unkeyed(self, node: str, room: float) -> None:
         try:
@@ -316,13 +378,13 @@ class AlertPlayer:
         except ValueError as exc:  # StayedBusy
             raise Skip(str(exc)) from exc
 
-    async def _send(self, alert: Alert, clip: Clip, sending: Callable[[], None], played: Callable[[], None]) -> None:
+    async def _send(self, alert: Alert, clip: Clip, sending: Callable[[], None], played: Callable[[str], None]) -> None:
         sending()
         try:
             await clip.play()
         except (AmiError, ValueError, OSError) as exc:
             raise Broken(str(exc).removeprefix("Error: ") or "Asterisk did not answer") from exc
-        played()
+        played(f'"{clip.says}"' if clip.says else alert.what)
 
     async def _reach(self, hub: str) -> set[str]:
         """Our nodes that hear what ``hub`` plays to its links; raises Skip when an outside node one of them dialed would too."""

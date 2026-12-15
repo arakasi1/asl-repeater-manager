@@ -34,6 +34,7 @@ from . import schedule_verbs  # Fork feature (scheduled verbs)
 from .schedule import ACTIONS, VERB_ACTIONS, Job, ScheduleStore, due_minutes, next_run  # Fork feature (scheduled verbs): two more
 # Fork feature (scheduled links), with their pause, alerts and run summaries.
 from .end_wait import Ear, EndWait
+from .gate_speaker import QUICK, GateSpeaker
 from .link_alert_player import AlertPlayer, OwnAsterisk, on_this_machine
 from .run_summaries import RunSummaries
 from .schedule_flags import ACTION, LINK  # Fork feature (failure flags)
@@ -42,7 +43,7 @@ from .scheduled_links_runner import ScheduledLinkRunner
 from .admin import ASTERISK_ACTIONS, AdminTools
 from .dvswitch import DVSwitch
 from .sounds import POLITE_WAIT, SCOPES, Sounds
-from .ami import AmiDown, AmiError, AmiNotSent, AmiPool
+from .ami import AmiDown, AmiError, AmiNotSent, AmiPool, apart
 from .astdb import NodeDirectory
 from .auth import AuthStore
 from .config import Settings
@@ -524,7 +525,7 @@ class Engine:
         self._demo_access: dict[tuple[str, str], dict[str, str]] = {}
         # Fork feature (manager verbs): the hub demo's links, changed by the link commands it accepts.
         # Fork feature (linked wording): with a repeater that leaves the hub for a Linked node now and then.
-        self.demo_links = demo.demo_network.LiveLinks(links=demo.demo_network.RUNNING_LINKS)
+        self.demo_links = demo.demo_network.LiveLinks(links=demo.demo_network.RUNNING_LINKS, gates=demo.demo_network.GATES)
         self.verbs = Verbs(
             {node: settings.node_info(node) for node in settings.monitored_ids()},
             run=lambda command, local: self.run_command(command, local),
@@ -537,7 +538,8 @@ class Engine:
         self.ear = Ear(self._transmissions, self._live_rows, keep=pause + 60)
         # Fork feature (scheduled link alerts).
         self.link_alerts = AlertPlayer(
-            [OwnAsterisk(self.sounds, here=self.on_own_asterisk, play=self.play_sound, name=self.verbs.name)],
+            [OwnAsterisk(self.sounds, here=self.on_own_asterisk, play=self.play_sound, name=self.verbs.name),
+             GateSpeaker(self._ask_gate, login=self._gate_login, repeaters=self.verbs.repeaters, name=self.verbs.name)],
             self.verbs, clock=lambda: self.clock(), clear=self.wait_until_clear)
         self.link_runner = None if scheduled_links is None else ScheduledLinkRunner(
             scheduled_links, self.verbs, barred=self.owner_barred, record=self.record, flag=partial(self.flag_failure, kind=LINK),
@@ -1679,6 +1681,24 @@ class Engine:
             return self.demo_links.can_play(node)
         cfg = self.settings.node_by_id(node)
         return cfg is not None and await on_this_machine(cfg.host)
+
+    async def _ask_gate(self, command: str, local: str, seconds: float) -> str:
+        """Fork feature (alerts through a gate): the raw answer to one of the gate's own commands; see GateSpeaker."""
+        if self.settings.demo:
+            return self.demo_links.ask_gate(command, local, self.clock())
+        cfg = self.settings.node_by_id(local)
+        if cfg is None:
+            raise AmiError("node is not configured")
+
+        async def send(client):
+            return await client.command(command, seconds)
+
+        return await (self.pool.call(cfg.ami(), send) if seconds <= QUICK else apart(cfg.ami(), send, seconds))
+
+    def _gate_login(self, local: str) -> tuple:
+        """Fork feature (alerts through a gate): nodes with the same login have the same gate. The demo's have their own."""
+        cfg = self.settings.node_by_id(local)
+        return AmiPool.key(cfg.ami()) if cfg is not None and not self.settings.demo else ("node", local)
 
     def node_busy(self, local: str) -> bool:
         return _keyed(self.hub.snapshots.get(local) or {})

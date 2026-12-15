@@ -150,6 +150,27 @@ class AmiClient:
         return raw.decode("utf-8", "replace")
 
 
+# Fork feature (alerts through a gate).
+async def apart(host: dict[str, Any], builder, seconds: float) -> str:
+    """What ``builder`` gets on a session of its own, for a command so slow that the pooled one can't wait for it."""
+    client = None
+    try:
+        async with asyncio.timeout(seconds):
+            try:
+                client = await AmiClient.connect(host["host"], int(host["port"]), host["user"], host["password"])
+            except AmiError as exc:
+                raise AmiNotSent(str(exc)) from exc
+            reply = await builder(client)
+    except BaseException as exc:
+        if client is not None:
+            client.abort()
+        if isinstance(exc, TimeoutError):
+            raise AmiError(f"no answer within {seconds:g} seconds") from exc
+        raise
+    await client.close()
+    return reply
+
+
 RETRY_AFTER = 15.0
 
 
