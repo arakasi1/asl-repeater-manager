@@ -654,3 +654,13 @@ Operators could only add and remove favorites. Fixing a label meant removing the
 - **The API:** `PATCH /api/favorites` renames (`label`) or moves (`move`: `up` or `down`) the entry at place `at` (from 0) in `section`, or, on a site with node roles, moves it to the end of section `to`; `POST /api/favorites` with `heading` adds a Heading (with `section`, on a site with node roles, in that node's section); `DELETE /api/favorites` with `section` and `at` removes one entry, a Heading included (with `node`, as before, it removes that node). Each sends the file and its `version`.
 - **Who sees it:** operators and admins, in the side panel or, on a site with node roles, in the [Find & favorites](#find--favorites-drawer) drawer. Viewers and people who aren't logged in get no **Edit list** button, and the server refuses their changes (HTTP 401).
 - **Turn it on:** nothing to set. This reaches every site that shows Favorites, with or without node roles (see [ADR 0003](adr/0003-fork-features-are-opt-in-and-general.md), "Exceptions"). Without **Edit list** on, Favorites looks as before apart from the button and the **Remove** column it replaces.
+
+## Next run in the Schedule list (general change)
+
+The [Schedule](schedule.md) list said which days and time an action was set for, but not when it would run next, so a wrong day or a server in another time zone was easy to miss.
+
+- **Next run:** under each action's days and time, the list shows the next time it will run, such as "next: Sun Dec 20, 19:45 MST". The server works it out on the clock of the machine the dashboard runs on, and names the time zone in force on that day.
+- **Daylight saving time:** it follows the scheduler's own rules. An action set in the hour skipped in spring shows the time the clocks jump to, which is when it runs; one set in the hour repeated in autumn shows the first of the two.
+- **No next run:** a paused action, or a one-time action whose time has passed, shows no next run.
+- **The API:** each job from `/api/schedule` carries `next_run` (seconds since 1970, or `null`) and `next_run_label` (the text shown, or empty).
+- **Turn it on:** nothing to set. This is a general change (see [ADR 0003](adr/0003-fork-features-are-opt-in-and-general.md), "Exceptions"), so it reaches every site, with or without node roles. Nothing else in the Schedule dialog changes.

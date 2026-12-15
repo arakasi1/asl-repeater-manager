@@ -11,7 +11,7 @@ from smelite.astdb import NodeDirectory
 from smelite.auth import AuthStore
 from smelite.config import NodeConfig, Settings
 from smelite.monitor import Engine
-from smelite.schedule import Job, ScheduleStore, days_label, due_minutes, validate
+from smelite.schedule import Job, ScheduleStore, days_label, due_minutes, next_run, validate
 
 NODES = ["546051", "1999"]
 COMMANDS = {"rpt cmd @ status 12", "rpt cmd @ ilink 3 %"}
@@ -131,6 +131,69 @@ class TimingTests(unittest.TestCase):
         self.assertTrue(once.runs_at(datetime(2099, 11, 14, 20, 0)))
         self.assertFalse(once.runs_at(datetime(2099, 11, 21, 20, 0)))
         self.assertEqual(once.as_dict()["days_label"], "Once, Sat Nov 14, 2099")
+
+
+class NextRunTests(unittest.TestCase):
+    """The next run shown in the Schedule list (2026-12-15 is a Tuesday)."""
+
+    def test_weekly_takes_the_soonest_chosen_day(self):
+        zone = denver()
+        now = utc(2026, 12, 15, 19, 0)  # Tue 12:00 MST
+        self.assertEqual(next_run([1], "", "19:45", now, zone), utc(2026, 12, 16, 2, 45))
+        self.assertEqual(next_run([1], "", "11:00", now, zone), utc(2026, 12, 22, 18, 0))
+        self.assertEqual(next_run([0, 6], "", "19:45", now, zone), utc(2026, 12, 21, 2, 45))
+
+    def test_one_time_runs_on_its_date_or_never_again(self):
+        now = utc(2026, 12, 15, 19, 0)
+        self.assertEqual(next_run([], "2027-02-01", "08:00", now, timezone.utc), utc(2027, 2, 1, 8, 0))
+        self.assertIsNone(next_run([], "2026-12-15", "18:59", now, timezone.utc))
+        self.assertIsNone(next_run([], "2026-12-14", "20:00", now, timezone.utc))
+
+    def test_the_minute_under_way_is_not_the_next_run(self):
+        before, during = utc(2026, 12, 15, 19, 59, 59), utc(2026, 12, 15, 20, 0, 0)
+        self.assertEqual(next_run([1], "", "20:00", before, timezone.utc), utc(2026, 12, 15, 20, 0))
+        self.assertEqual(next_run([1], "", "20:00", during, timezone.utc), utc(2026, 12, 22, 20, 0))
+
+    def test_a_time_skipped_in_spring_runs_at_the_gap(self):
+        zone = denver()
+        self.assertEqual(next_run([6], "", "02:30", utc(2026, 3, 8, 8, 0), zone), utc(2026, 3, 8, 9, 0))
+        self.assertEqual(next_run([], "2026-03-08", "02:30", utc(2026, 3, 1), zone), utc(2026, 3, 8, 9, 0))
+        # 03:10 MDT: the gap has passed, though 02:30 read as MST would still be ahead.
+        self.assertEqual(next_run([6], "", "02:30", utc(2026, 3, 8, 9, 10), zone), utc(2026, 3, 15, 8, 30))
+
+    def test_a_repeated_time_in_autumn_runs_the_first_time_round(self):
+        zone = denver()
+        self.assertEqual(next_run([6], "", "01:30", utc(2026, 11, 1, 6, 0), zone), utc(2026, 11, 1, 7, 30))
+        self.assertEqual(next_run([6], "", "01:30", utc(2026, 11, 1, 8, 10), zone), utc(2026, 11, 8, 8, 30))
+
+    def test_agrees_with_the_minutes_the_scheduler_runs(self):
+        zone = denver()
+        for start in (int(utc(2026, 3, 8, 6, 0)), int(utc(2026, 11, 1, 5, 0))):
+            ran = [(s, due_minutes(s - 60, s, zone)) for s in range(start, start + 8 * 86400, 60)]
+            for at in ("00:00", "01:00", "01:30", "02:00", "02:30", "02:59", "03:00"):
+                runs = [s for s, minutes in ran if any(map(job(days=[6], at=at).runs_at, minutes))]
+                for now in range(start, start + 6 * 3600, 17 * 60):
+                    self.assertEqual(next_run([6], "", at, now, zone), next(s for s in runs if s > now), (at, now))
+
+    def test_a_date_past_what_the_clock_can_hold_has_none(self):
+        for zone in (None, timezone.utc, denver()):
+            shown = job(days=[], date="9999-12-31", at="23:59").as_dict(utc(2026, 12, 15), zone)
+            self.assertEqual((shown["next_run"], shown["next_run_label"]), (None, ""), zone)
+
+    def test_a_job_carries_its_next_run_on_the_hosts_clock(self):
+        zone = denver()
+        winter, summer = utc(2026, 12, 15, 19, 0), utc(2026, 3, 7, 19, 0)
+        shown = job(days=[6], at="19:45").as_dict(winter, zone)
+        self.assertEqual((shown["next_run"], shown["next_run_label"]),
+                         (utc(2026, 12, 21, 2, 45), "Sun Dec 20, 19:45 MST"))
+        # Labelled with the zone in force when it runs, at the time it really runs.
+        self.assertEqual(job(days=[6], at="02:30").as_dict(summer, zone)["next_run_label"], "Sun Mar 8, 03:00 MDT")
+
+    def test_a_paused_or_finished_job_has_no_next_run(self):
+        now = utc(2026, 12, 15, 19, 0)
+        for item in (job(enabled=False), job(days=[], date="2026-12-14")):
+            shown = item.as_dict(now, timezone.utc)
+            self.assertEqual((shown["next_run"], shown["next_run_label"]), (None, ""))
 
 
 class DateTests(unittest.TestCase):

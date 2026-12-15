@@ -1,7 +1,7 @@
 """Scheduled node actions: link at net time, drop afterwards, play an announcement.
 
 Jobs repeat weekly on the chosen days, or run once on a date, at a time on
-the node's own clock. A one-time job turns itself off after it runs. A job
+the dashboard host's clock. A one-time job turns itself off after it runs. A job
 runs with the permissions its owner has at run time, so removing or
 restricting the owner stops their jobs.
 """
@@ -12,7 +12,7 @@ import re
 import sqlite3
 import time
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta, tzinfo
+from datetime import MAXYEAR, date, datetime, timedelta, tzinfo  # Fork feature (next run): MAXYEAR
 from typing import Any
 
 from .commands import NODE_RE
@@ -56,7 +56,11 @@ class Job:
     last_run: float | None = None
     last_result: str = ""
 
-    def as_dict(self) -> dict[str, Any]:
+    def as_dict(self, now: float | None = None, zone: tzinfo | None = None) -> dict[str, Any]:
+        # Fork feature (next run).
+        upcoming = None
+        if self.enabled:
+            upcoming = next_run(self.days, self.date, self.at, time.time() if now is None else now, zone)
         return {
             "id": self.id,
             "node": self.node,
@@ -76,6 +80,8 @@ class Job:
             "enabled": self.enabled,
             "last_run": self.last_run,
             "last_result": self.last_result,
+            "next_run": upcoming,
+            "next_run_label": "" if upcoming is None else run_label(upcoming, zone),
         }
 
     def runs_at(self, moment: datetime) -> bool:
@@ -190,6 +196,39 @@ def due_minutes(last: float | datetime, now: float | datetime, zone: tzinfo | No
             found.append(moment)
         stamp += 60
     return found
+
+
+def next_run(days: list[int], once: str, at: str, now: float, zone: tzinfo | None = None) -> float | None:
+    """Fork feature (next run): epoch second of the first run after the minute of ``now``, or None.
+
+    Runs are weekly on ``days``, or on the date ``once`` when it is set, at ``at``
+    (HH:MM). ``due_minutes`` confirms the minute, so a time the clocks skip or
+    repeat is placed where the scheduler really runs it.
+    """
+    hour, minute = map(int, at.split(":"))
+    this_minute = int(now // 60) * 60
+    today = local_minute(now, zone).date()
+    # Two weeks: today's time may have passed, and a zone can skip a whole day.
+    dates = [date.fromisoformat(once)] if once else [today + timedelta(days=ahead) for ahead in range(15)]
+    for day in dates:
+        if (not once and day.weekday() not in days) or day.year == MAXYEAR:  # Zone math can pass the last year.
+            continue
+        wanted = datetime(day.year, day.month, day.day, hour, minute)
+        try:
+            stamp = int(wanted.replace(tzinfo=zone).timestamp())
+            # A skipped time reads as up to the gap's length after the minute it runs in.
+            for ran in range(stamp, max(this_minute, stamp - (MAX_GAP_MINUTES + 1) * 60), -60):
+                if wanted in due_minutes(ran - 60, ran, zone):
+                    return float(ran)
+        except (OverflowError, ValueError, OSError):
+            continue  # Further ahead than this host's clock can hold (32-bit systems stop at 2038).
+    return None
+
+
+def run_label(stamp: float, zone: tzinfo | None = None) -> str:
+    """Fork feature (next run): "Sun Dec 20, 19:45 MST", in the zone in force at that moment."""
+    moment = datetime.fromtimestamp(stamp, zone).astimezone(zone)
+    return f"{DAY_NAMES[moment.weekday()]} {moment:%b} {moment.day}, {moment:%H:%M} {moment.tzname() or ''}".rstrip()
 
 
 class ScheduleStore(SQLiteStore):

@@ -4,7 +4,8 @@ Operators open **Schedule** in the control bar to add an action: pick the node, 
 
 On a site with [node roles](fork-features.md#advanced-controls-announce-and-schedule-on-hub-menus), Schedule is in each hub card's **More** menu and opens with that hub picked as the node. There, Disconnect all, Monitor, Local monitor and commands from `commands.ini` are for admins only: operators aren't offered them and can't add, Run now, pause or resume one, and one an operator added earlier is skipped when it comes due.
 
-- Times use the node's own clock and time zone, shown at the top of the dialog.
+- Times use the clock and time zone of the machine the dashboard runs on, shown at the top of the dialog. A node on another machine, or in another time zone, doesn't change them.
+- Under each action's days and time, the list shows its next run, for example "next: Sun Dec 20, 19:45 MST", on the same clock. A paused action, or a one-time action whose time has passed, shows none.
 - Each action runs with the permissions of the user who added or last edited it, at the moment it runs. Removing that user, or limiting them to other nodes, stops their scheduled actions; the last run column then says why it was skipped.
 - Operators see and manage the scheduled actions on the nodes they may control; admins see all of them.
 - Edit loads an action back into the form; saving it turns the action on again and keeps its last run.

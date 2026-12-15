@@ -2394,7 +2394,10 @@ function renderScheduleList() {
   for (const job of jobs) {
     const row = body.insertRow();
     if (!job.enabled) row.className = "paused";
-    row.insertCell().textContent = `${job.days_label} ${job.at}${job.enabled ? "" : " (paused)"}`;
+    const when = row.insertCell();
+    when.textContent = `${job.days_label} ${job.at}${job.enabled ? "" : " (paused)"}`;
+    // Fork feature (next run): worked out and worded by the server, on its own clock.
+    if (job.next_run_label) when.append(Object.assign(document.createElement("div"), { className: "next-run muted small", textContent: `next: ${job.next_run_label}` }));
     row.insertCell().textContent = job.node;
     row.insertCell().textContent = scheduleWhat(job);
     row.insertCell().textContent = job.note;

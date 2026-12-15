@@ -3,6 +3,7 @@ and commands.ini commands are admin-only, from the control bar and the scheduler
 Announce knows whether the root helper can save sounds."""
 
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -353,6 +354,23 @@ class StockScheduleTests(CommandCase):
         status, _ = await self.call("POST", f"/api/schedule/{saved.id}", "op", {"enabled": True})
         self.assertEqual(status, 200)
         self.assertTrue(self.store.get(saved.id).enabled)
+
+
+    async def test_each_job_gains_its_next_run_and_nothing_else(self):
+        body = {"node": "1998", "action": "connect", "target": "2000", "at": "20:00", "days": [1]}
+        _, data = await self.call("POST", "/api/schedule", "op", body)
+        self.assertGreater(data["job"]["next_run"], time.time())
+        path = f"/api/schedule/{data['job']['id']}"
+        _, paused = await self.call("POST", path, "op", {"enabled": False})
+        self.assertEqual((paused["job"]["next_run"], paused["job"]["next_run_label"]), (None, ""))
+        await self.call("POST", path, "op", {"enabled": True})
+        _, info = await self.call("GET", "/api/schedule", "op")
+        self.assertEqual(set(info), {"jobs", "nodes", "actions", "commands", "sounds", "timezone", "now", "weekday", "today"})
+        (listed,) = info["jobs"]
+        self.assertRegex(listed["next_run_label"], r"^Tue [A-Z][a-z]{2} \d{1,2}, 20:00 \S+$")
+        self.assertEqual(set(listed), {
+            "id", "node", "action", "action_label", "at", "days", "days_label", "date", "owner", "target", "permanent",
+            "sound", "scope", "template", "note", "enabled", "last_run", "last_result", "next_run", "next_run_label"})
 
 
 class StockCommandTests(CommandCase):
