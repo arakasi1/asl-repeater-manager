@@ -641,6 +641,28 @@ class QsoLengthTests(SiteApp, AioHTTPTestCase):
                 self.assertEqual((nodes[node]["keyups"], nodes[node]["kerchunks"]), (2, 1))
             self.assertFalse({"transmissions", "transmission_kerchunks"} & set(nodes[self.HUB]))
 
+    async def test_not_logged_in_gets_unanswered_key_ups_wherever_the_daily_figures_are_open(self):
+        # arakasi1/sm-elite#146: a hub's activity like its QSO count, and a repeater's while it is in no hub.
+        now = (time.time() // 86400) * 86400 + 12 * 3600
+        for hubs in ([self.HUB], []):
+            item = Keyup(node=self.RIDGE, source="local", desc="", started=now - 3600, ended=now - 3595).as_dict()
+            self.engine.daily.count([], [{**item, "hubs": hubs, "kerchunk": False}])
+            now += 600
+        with mock.patch("time.time", return_value=now):
+            await self.engine._publish_today(now)
+            _, stats = await self.ask("/api/stats?period=day", "limited")
+            _, startup = await self.ask("/api/bootstrap", "limited")
+        socket = await self.client.ws_connect("/ws")
+        await socket.send_json({"action": "subscribe", "nodes": [self.HUB]})
+        while (message := await socket.receive_json(timeout=5))["type"] != "today":
+            pass
+        await socket.close()
+        for nodes in (stats["current"]["total"], startup["today"]["nodes"], message["data"]["nodes"]):
+            self.assertEqual([nodes[node]["unanswered"] for node in (self.HUB, self.RIDGE)], [1, 1])
+        # A count, and nothing of when or on which repeater.
+        self.assertEqual(stats["current"]["unanswered_uncounted_days"], 0)
+        self.assertNotIn("today", (await self.ask("/api/bootstrap", "none"))[1])
+
 
 class LinkIspTests(HistoryApp, AioHTTPTestCase):
     """Link ISPs (arakasi1/sm-elite#89) follow the Connections page's rule: someone not logged in gets none with

@@ -39,6 +39,10 @@ totals, ``today`` and the Stats page, and the Stats page's ``longest_qsos``:
 when each started and how long it ran) are the hub's activity like its QSO
 count, and say nothing of who talked, so they go to everyone too
 (arakasi1/sm-elite#145).
+So are its unanswered key-ups, and those of a repeater in no hub (``unanswered``
+in the same figures, and ``unanswered_uncounted_days`` beside them in the
+totals): counts, saying neither when nor where the calls were made
+(arakasi1/sm-elite#146).
 Link ISPs on hub rows, tiles and Last heard's app users are connection history's
 private fields, so they never ride the socket, the startup data or Last heard:
 only ``/api/isps`` carries them, to operators and admins, and with ``limited``

@@ -84,10 +84,11 @@ sudo systemctl start sm-elite
 
 ## Recounting past days' QSOs
 
-The service recounts only today from Last heard (when it starts). `--recount` recounts the past days: their hub figures (key-ups and kerchunks heard directly, their length, outside talkers) and QSOs, from the Last heard rows still stored. Use it for:
+The service recounts only today from Last heard (when it starts). `--recount` recounts the past days: their hub figures (key-ups and kerchunks heard directly, their length, outside talkers), QSOs and unanswered key-ups (those of repeaters in no hub too), from the Last heard rows still stored. Use it for:
 
 - **Days counted before QSO lengths were kept** (before 0.2.24+fork12): they have no typical QSO length, and their QSOs aren't in the Stats page's list of the longest. A recount keeps each QSO's length.
 - **Days counted while kerchunks still kept a QSO going:** a kerchunk between two calls could make one QSO of them, or lengthen one. A recount leaves kerchunks out, as [live counting](last-heard.md#qsos) now does.
+- **Days from before unanswered key-ups were counted:** the Stats page says "not counted" for them. A recount counts [them](last-heard.md#unanswered-key-ups).
 - **Days filled by the import:** they have each node's key-ups but no hub figures. Recount them after the import.
 
 Like the rename, it runs on its own, with no log folder:
@@ -101,12 +102,12 @@ sudo systemctl start sm-elite
 ```
 
 - **Which days:** every day from the first day Last heard holds to yesterday. `--recount FROM..TO` narrows it, with the same days as `--map` (either end may be left open: `--recount 2026-12-01..`). Today is left to the service.
-- **What it recounts:** each day is counted the way the service counts today, with the same `[history] qso_quiet_seconds` and `kerchunk_seconds`, and the evening before to see whether the first traffic goes on from the day before. A QSO counts on the day it started, so one going on past midnight is followed into the next day, as live counting does.
+- **What it recounts:** each day is counted the way the service counts today, with the same `[history] qso_quiet_seconds` and `kerchunk_seconds`, and the evening before to see whether the first traffic goes on from the day before. A QSO counts on the day it started, so one going on past midnight is followed into the next day, as live counting does. So is a key-up just before midnight, in case it was answered after it.
 - **What stays as stored:** key-ups and kerchunks of every node that isn't a hub, and each node's talk time (an imported day took them from the full activity logs, which may hold more than Last heard), air time, and sessions by class. So do the records of nodes no longer in `nodes.ini`.
 - **Days left alone:** a day with no Last heard rows, so a day whose rows were pruned is never zeroed, and the oldest days, those starting more than `[history] keep_days` ago, since pruning may have removed their morning. The report names both.
-- **The report:** one line for each day that changes, before and after, for example `2026-12-11 Hub: 140 key-ups, 12 kerchunks, 9 QSOs → 140 key-ups, 12 kerchunks, 8 QSOs`, then how many days were recounted and how many changed. Running it again reports nothing to change.
+- **The report:** one line for each day that changes, before and after, for example `2026-12-11 Hub: 140 key-ups, 12 kerchunks, 9 QSOs, 11 unanswered → 140 key-ups, 12 kerchunks, 8 QSOs, 13 unanswered`, then how many days were recounted and how many changed. A day whose unanswered key-ups weren't counted has none before the arrow, and changes even when it turns out to have had none. Running it again reports nothing to change.
 - **Dry run and the service:** as with the import, `--dry-run` prints the report and writes nothing, and may run while the service is up; a real run refuses while the service holds the stores. Both read the stores as they are, so a store left by an older version, which the service hasn't brought up to date yet, is refused (exit 1): start the service once first.
-- **Without node roles** there are no hubs, so there are no QSOs or hub figures to recount: it says so and changes nothing.
+- **Without node roles** there are no hubs, so there are no QSOs or hub figures to recount: it says so and changes nothing. A site with repeaters and no hubs gets its repeaters' unanswered key-ups.
 
 ## Splitting a node that served as repeater and hub
 
@@ -180,7 +181,7 @@ The import gives each imported link the class the live dashboard would have, as 
 | `--dry-run` | print what would be imported (or renamed, or recounted) and write nothing |
 | `--rename OLD=NEW` | move a renumbered node's history in the stores to its new number; on its own, without a folder or `--map` |
 | `--merge` | with `--rename` or `--split`: add the history to the new number's (or the hub's) own records when it has some |
-| `--recount [FROM..TO]` | recount past days' hub figures and QSOs from Last heard: every day it holds up to yesterday, or the days given; on its own, without a folder, `--map`, `--rename` or `--merge` |
+| `--recount [FROM..TO]` | recount past days' hub figures, QSOs and unanswered key-ups from Last heard: every day it holds up to yesterday, or the days given; on its own, without a folder, `--map`, `--rename` or `--merge` |
 | `--split H=R,FROM..TO` | share out the stored days a node served as repeater R and hub H at once: R keeps its own receiver, H takes the rest; on its own, without a folder or `--map` |
 | `--tx [FROM..TO]` | with a folder: fill each node's transmitter time from the logs, for days that have none (every day, or the days given); nothing else is imported |
 | `--window FROM..TO` | with a folder: fill connection history and Last heard between two times (days, or local times like `2026-12-07T10:30`), part of a day included, skipping what the stores hold; daily key-up totals are left alone |

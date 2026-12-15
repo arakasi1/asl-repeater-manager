@@ -103,6 +103,7 @@ function tileFor(id) {
     <dl class="tile-counts" title="Today, since midnight" hidden>
       <dt title="Key-ups on its own receiver today, kerchunks not among them">Key-ups</dt><dd data-figure="keyups"></dd>
       <dt title="Very short key-ups on its own receiver today">Kerchunks</dt><dd data-figure="kerchunks"></dd>
+      <dt data-label="unanswered" hidden>Unanswered</dt><dd data-figure="unanswered" hidden></dd>
       <dt title="How long its own receiver was keyed by RF today (its own receiver only)">RX time</dt><dd data-figure="rx-time"></dd>
       <dt title="How long its transmitter was keyed today for any reason: repeating, network audio, IDs. From app_rpt's own count, updated about once a minute">TX time</dt><dd data-figure="tx-time"></dd>
     </dl>
@@ -166,6 +167,7 @@ function renderTile(snap) {
   hubs.classList.toggle("none", text === HUB_NONE);
   if (!snap.online) hubs.textContent += ` · ${snap.error || "offline"}`;
   hubs.append(...tileIspParts(snap)); // Fork feature (link ISPs): js/isp.js
+  paintTileCounts(tile); // Fork feature (unanswered key-ups): whether the tile has them follows its hub
   const rx = tile.querySelector(".lamp.lamp-rx");
   rx.classList.toggle("on", Boolean(snap.online && snap.rx_keyed));
   if (!rx.classList.contains("on")) clearRxLevel(tile, snap.node);
@@ -766,6 +768,18 @@ function paintTileCounts(tile) {
   show("kerchunks", String(Number(counts.kerchunks) || 0));
   show("rx-time", talkClock(counts.talk_seconds));
   show("tx-time", talkClock(counts.tx_seconds));
+  paintTileUnanswered(figures, tile.dataset.repeater, counts);
+}
+
+// Fork feature (unanswered key-ups): a repeater has a figure of its own while it's in no hub; in one, the hub card has
+// it. So the line shows while the repeater is in none, or when it was in none earlier today and calls went unanswered.
+function paintTileUnanswered(figures, id, counts) {
+  const hubs = state.network?.repeaters?.[id]?.hubs; // undefined or null until its links are known
+  const label = figures.querySelector('[data-label="unanswered"]');
+  const figure = figures.querySelector('[data-figure="unanswered"]');
+  figure.textContent = String(Number(counts.unanswered) || 0);
+  label.title = `Key-ups on its own receiver today while it was in no hub that nobody answered: ${unansweredNote(networkLive.today.qso_quiet_seconds)}. In a hub, they count on the hub's card`;
+  label.hidden = figure.hidden = typeof counts.unanswered !== "number" || (!counts.unanswered && hubs?.length !== 0);
 }
 
 function paintHubCounts(card) {
@@ -773,8 +787,9 @@ function paintHubCounts(card) {
   const line = card.querySelector(".hub-counts");
   line.hidden = !counts || counts.transmission_seconds === undefined; // only hubs have it
   if (line.hidden) return;
-  line.textContent = `Today ${plural(counts.qsos, "QSO")}${qsoLengths(counts)} · ${keyupsLabel(counts)} · ${talkClock(counts.transmission_seconds)} talk`;
-  line.title = `Since midnight: QSOs, the key-ups and kerchunks this hub heard directly, outside talkers included, and how long they lasted. ${qsoNote(networkLive.today.qso_quiet_seconds)}. ${TYPICAL_QSO}.`;
+  line.textContent = `Today ${plural(counts.qsos, "QSO")}${qsoLengths(counts)}${unansweredLabel(counts)} · ${keyupsLabel(counts)} · ${talkClock(counts.transmission_seconds)} talk`;
+  const quiet = networkLive.today.qso_quiet_seconds;
+  line.title = `Since midnight: QSOs, unanswered key-ups, the key-ups and kerchunks this hub heard directly, outside talkers included, and how long they lasted. ${qsoNote(quiet)}. ${TYPICAL_QSO}. An unanswered key-up has ${unansweredNote(quiet)}.`;
 }
 
 // Fork feature (QSO lengths): how long the hub's QSOs ran, after their count: " (longest 42:10, typical 3:20)", or just
@@ -788,6 +803,15 @@ function qsoLengths(counts) {
 
 const TYPICAL_QSO = "A typical QSO is the middle one by length: half ran longer, half shorter";
 
+// Fork feature (unanswered key-ups): " · 3 unanswered"; nothing where today's weren't counted.
+function unansweredLabel(counts) {
+  return typeof counts.unanswered === "number" ? ` · ${counts.unanswered} unanswered` : "";
+}
+
+function unansweredNote(quiet) {
+  return `no other key-up within ${quietSpan(quiet)} before or after it, kerchunks left out`;
+}
+
 // "37 key-ups · 10 kerchunks": never one figure holding both. A hub's are what it heard directly, any other
 // node's its own receiver's.
 function keyupsLabel(counts) {
@@ -800,9 +824,14 @@ function keyupsLabel(counts) {
 
 // What a QSO is, with the site's quiet (the server sends it wherever there are hubs).
 function qsoNote(quiet) {
+  return `A QSO is a stretch of at least two key-ups with ${quietSpan(quiet)} of quiet on either side, kerchunks left out`;
+}
+
+// The quiet that ends a QSO as "5 minutes"; a site with repeaters and no hubs isn't sent it.
+function quietSpan(quiet) {
   const seconds = Math.round(Number(quiet));
-  const span = seconds % 60 ? plural(seconds, "second") : plural(seconds / 60, "minute");
-  return `A QSO is a stretch of at least two key-ups with ${span} of quiet on either side, kerchunks left out`;
+  if (!seconds) return "the QSO quiet time";
+  return seconds % 60 ? plural(seconds, "second") : plural(seconds / 60, "minute");
 }
 
 function plural(count, noun) {

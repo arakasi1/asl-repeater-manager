@@ -16,6 +16,18 @@ took part, so the page can list them and say what a typical one is (the median,
 ``typical``). No length makes a QSO a net: nets are planned, never detected
 (ADR 0005).
 
+A stretch left at one key-up is an unanswered key-up, on the day it started.
+Nothing marks the moment it becomes one, so it is counted as it ends and taken
+back if an answer comes: the stored figure is right whether or not the service
+is running when the quiet has passed. Until then it is ``waiting``, and whoever
+reads the figure leaves it out.
+
+Every repeater has a stretch of its own too, of all it heard, its own receiver
+and links alike, so a reply over a link answers a call made on it. Only a key-up
+on its receiver that no hub heard is judged there: in a hub, the hub judges it.
+So a key-up counts where it was heard as it was made, and a repeater joining or
+leaving a hub carries what it heard with it.
+
 Live counting, the recount at startup and ``import-archive --recount`` all
 count through ``QsoCounter``, so they agree.
 """
@@ -25,21 +37,33 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
+from math import inf
 from statistics import median
-from typing import Any
+from typing import Any, NamedTuple
 
 QSO_QUIET = 300.0
 # Key-ups a stretch needs to be a QSO: one key-up and silence is a call nobody answered.
 QSO_KEYUPS = 2
+# The daily figure of key-ups nobody answered.
+UNANSWERED = "unanswered"
+# How long past the quiet a key-up still waits: an answer keyed at the last moment shows up a poll or a relay late.
+ANSWER_GRACE = 5.0
 
 Amounts = dict[tuple[str, str, str], float]
 # Each QSO's length so far, by (day, hub, opened, node): the hub's own and each repeater's that took part.
 Lengths = dict[tuple[str, str, float, str], float]
 
 
+class Call(NamedTuple):
+    """A key-up counted as unanswered that an answer can still take back: the day it counts on, and when it ended."""
+
+    day: str
+    ended: float
+
+
 @dataclass
 class Stretch:
-    """Key-ups on one hub with no gap of ``quiet`` seconds."""
+    """Key-ups on one hub (or heard on one repeater) with no gap of ``quiet`` seconds."""
 
     day: str
     started: float
@@ -56,7 +80,7 @@ class Stretch:
 
 
 class QsoCounter:
-    """The open stretch on each hub, and the counts each finished transmission adds.
+    """The open stretch on each hub and repeater, and the counts each finished transmission adds.
 
     ``day`` gives the day a moment falls on.
     """
@@ -67,13 +91,35 @@ class QsoCounter:
         self.quiet = quiet
         self.day = day
         self.open: dict[str, Stretch] = {}
+        # Each node's unanswered key-ups that might still be answered, or were the last time it heard anything.
+        self.calls: dict[str, list[Call]] = {}
+        # When the first of the key-ups still going on each node started: it isn't counted until it ends, but it answers.
+        self.live: dict[str, float] = {}
+
+    def hearing(self, live: Iterable[Mapping[str, Any]]) -> None:
+        """Take the transmissions still going (``network.transmissions`` items), in place of the last ones given."""
+        self.live = {}
+        for item in live:
+            for node in {*(item.get("hubs") or ()), *self._heard_by(item)}:
+                self.live[node] = min(self.live.get(node, inf), float(item["started"]))
+
+    def waiting(self, now: float) -> dict[tuple[str, str], int]:
+        """Key-ups counted as unanswered that could still be answered at ``now``, by (day, node)."""
+        found: dict[tuple[str, str], int] = defaultdict(int)
+        for node, calls in self.calls.items():
+            for call in calls:
+                until = call.ended + self.quiet
+                if now < until + ANSWER_GRACE or self.live.get(node, inf) < until:
+                    found[(call.day, node)] += 1
+        return dict(found)
 
     def add(self, done: Iterable[Mapping[str, Any]]) -> tuple[Amounts, Amounts, Lengths]:
         """Take transmissions that just finished (``network.transmissions`` items).
 
         Returns the (day, node, metric) amounts they add, each hub's longest
         QSO so far per day, and the lengths of the QSOs they added to; the last
-        two only ever grow.
+        two only ever grow. An unanswered key-up that got its answer is an
+        amount of -1.
         """
         amounts: Amounts = defaultdict(float)
         longest: Amounts = {}
@@ -85,10 +131,11 @@ class QsoCounter:
             end = float(item["ended"]) if item.get("ended") is not None else start + float(item.get("seconds") or 0)
             node = str(item.get("node"))
             repeater = node if item.get("kind") == "local" and node in self.repeaters else None
-            for hub in item.get("hubs") or ():
-                if hub not in self.hubs:
-                    continue
-                stretch = self._stretch(hub, start, end)
+            hubs = [hub for hub in item.get("hubs") or () if hub in self.hubs]
+            for heard_by in self._heard_by(item):
+                self._judge(heard_by, start, end, heard_by == repeater and not hubs, amounts)
+            for hub in hubs:
+                stretch = self._judge(hub, start, end, True, amounts)
                 if stretch.closed:
                     continue
                 _keyup(stretch, hub, repeater, amounts)
@@ -102,20 +149,44 @@ class QsoCounter:
                         lengths[(stretch.day, hub, stretch.opened, node)] = length
         return amounts, longest, lengths
 
-    def _stretch(self, hub: str, start: float, end: float) -> Stretch:
-        """The stretch a key-up on ``hub`` belongs to: the open one, grown to hold it, or after the quiet a new one,
+    def _heard_by(self, item: Mapping[str, Any]) -> list[str]:
+        """The repeaters a transmission was heard on: the one it was made on, and those it was passed on to."""
+        return [node for node in item.get("heard_on") or [str(item.get("node"))] if node in self.repeaters]
+
+    def _judge(self, node: str, start: float, end: float, counts: bool, amounts: Amounts) -> Stretch:
+        """The stretch a key-up heard on ``node`` belongs to, the unanswered key-ups it answers there taken back, and
+        itself counted as one if it ``counts`` there and opens a stretch."""
+        before = self.open.get(node)
+        stretch = self._stretch(node, start, end)
+        calls = []
+        for call in self.calls.get(node, ()):
+            if start - call.ended < self.quiet:
+                amounts[(call.day, node, UNANSWERED)] -= 1
+            elif self.live.get(node, inf) - call.ended < self.quiet:
+                calls.append(call)
+        if counts and stretch is not before:
+            amounts[(stretch.day, node, UNANSWERED)] += 1
+            calls.append(Call(stretch.day, end))
+        self.calls[node] = calls
+        return stretch
+
+    def _stretch(self, node: str, start: float, end: float) -> Stretch:
+        """The stretch a key-up on ``node`` belongs to: the open one, grown to hold it, or after the quiet a new one,
         which leaves the one before it as it stands."""
-        stretch = self.open.get(hub)
+        stretch = self.open.get(node)
         if stretch is None or start - stretch.ended >= self.quiet:
-            stretch = self.open[hub] = Stretch(self.day(start), start, end, opened=start)
+            stretch = self.open[node] = Stretch(self.day(start), start, end, opened=start)
         stretch.started = min(stretch.started, start)
         stretch.ended = max(stretch.ended, end)
         return stretch
 
     def close_before(self, day: str) -> None:
-        """Stop counting stretches that started before ``day``; key-ups that go on from one are still its own."""
+        """Stop counting stretches that started before ``day``; key-ups that go on from one are still its own.
+
+        One of a single key-up goes on: nothing but that key-up was counted, so an answer makes it that day's QSO.
+        """
         for stretch in self.open.values():
-            if stretch.day < day:
+            if stretch.day < day and stretch.keyups >= QSO_KEYUPS:
                 stretch.closed = True
 
 

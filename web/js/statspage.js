@@ -1,7 +1,7 @@
 // Fork feature (stats page). A Stats button in the header opens a day, week,
 // month or year of the daily totals: per repeater key-ups (kerchunks stacked),
 // talk time, air time and the QSOs it took part in; per hub QSOs, their lengths
-// and the longest of them, key-ups and kerchunks, talk time, sessions by class
+// and the longest of them, key-ups (the unanswered ones too) and kerchunks, talk time, sessions by class
 // and the busiest outside talkers. "Compare" sets each figure beside the same
 // stretch of the period before. On for sites with node roles, or with
 // [history] stats_page = yes; the button stays hidden otherwise.
@@ -209,7 +209,19 @@ function statsPageCount(value) {
 function statsPageValue(metric, value) {
   // No QSOs, or only ones counted before their lengths were kept.
   if (metric === "qso_typical_seconds" && !value) return "—";
+  if (metric === "unanswered") return statsPageUnanswered(value);
   return /seconds$/.test(metric) ? lengthLabel(value) : statsPageCount(value);
+}
+
+// Fork feature (unanswered key-ups): null where every day with key-ups is from before they were counted.
+function statsPageUnanswered(value) {
+  return value === null || value === undefined ? "not counted" : statsPageCount(value);
+}
+
+// "3 days not counted" where a period's unanswered key-ups leave some of its days out; "" where they hold all.
+function statsPageUncounted(range) {
+  const days = Number(range.unanswered_uncounted_days) || 0;
+  return days ? `${plural(days, "day")} not counted` : "";
 }
 
 function statsPageDelta(now, before) {
@@ -230,8 +242,10 @@ function statsPageFigures(id, metrics, data) {
     if (help) item.title = help;
     item.append(statsPageEl("dt", "", label), statsPageEl("dd", "", statsPageValue(metric, now[metric])));
     if (statsPageCompare()) {
-      const delta = statsPageDelta(now[metric], before[metric]);
-      const line = statsPageEl("dd", "stats-was", `was ${statsPageValue(metric, before[metric])} · ${delta}`);
+      // Days left out of either period make a change in unanswered key-ups mean nothing.
+      const partly = metric === "unanswered" && (statsPageUncounted(data.current) || statsPageUncounted(data.previous));
+      const delta = partly ? "" : ` · ${statsPageDelta(now[metric], before[metric])}`;
+      const line = statsPageEl("dd", "stats-was", `was ${statsPageValue(metric, before[metric])}${delta}`);
       list.dataset.compare = "yes";
       item.append(line);
     }
@@ -425,6 +439,17 @@ function statsPageNodes(title, ids, data) {
     section.append(statsPageRows("QSOs taken part in (a key-up on its receiver)", inQsos, data, (totals) => totals.qsos || 0,
       (totals) => [[totals.qsos || 0, "stats-main"]], statsPageCount));
   }
+  // Fork feature (unanswered key-ups): only repeaters that were in no hub have any of their own.
+  const alone = ids.filter((id) => data.current.total[id]?.unanswered || (statsPageCompare() && data.previous.total[id]?.unanswered));
+  if (alone.length) {
+    const chart = statsPageRows("Unanswered key-ups while in no hub (in a hub, the hub counts them)", alone, data,
+      (totals) => totals.unanswered || 0, (totals) => [[totals.unanswered || 0, "stats-main"]], statsPageCount,
+      (totals) => statsPageUnanswered(totals.unanswered));
+    chart.title = `An unanswered key-up has ${unansweredNote(data.qso_quiet_seconds)}`;
+    const note = statsPageUncounted(data.current);
+    if (note) chart.append(statsPageEl("p", "hint", `Unanswered key-ups: ${note}.`));
+    section.append(chart);
+  }
   if (data.period === "day") return section;
   const top = statsPageTop(ids, data, "keyups", "kerchunks");
   const unit = data.by === "month" ? "month" : "day";
@@ -448,6 +473,7 @@ function statsPageHubs(hubs, data) {
       ["qso_longest_seconds", "Longest QSO", "From the start of its first key-up to the end of its last"],
       ["qso_typical_seconds", "Typical QSO", TYPICAL_QSO],
       ["qso_average_seconds", "Average QSO", "The QSOs' total length over their number, so one long QSO raises it"],
+      ["unanswered", "Unanswered", `An unanswered key-up has ${unansweredNote(data.qso_quiet_seconds)}`],
       ["keyups", "Key-ups", "What this hub heard directly, outside talkers included and kerchunks counted apart"],
       ["kerchunks", "Kerchunks", "Very short key-ups on a repeater's receiver that this hub heard directly"],
       ["transmission_seconds", "Talk time", "How long those key-ups and kerchunks lasted"],
@@ -455,6 +481,9 @@ function statsPageHubs(hubs, data) {
         "Distinct outside nodes heard in a day; over several days, the busiest day's count"],
     ];
     card.append(statsPageFigures(id, metrics, data));
+    // Fork feature (unanswered key-ups): beside a figure for only some of the days, how many it leaves out.
+    const uncounted = data.current.total[id]?.unanswered === null ? "" : statsPageUncounted(data.current);
+    if (uncounted) card.append(statsPageEl("p", "hint", `Unanswered key-ups: ${uncounted}.`));
     if (data.period !== "day") {
       const unit = data.by === "month" ? "month" : "day";
       card.append(statsPageColumns(`QSOs by ${unit}`, id, data, "qsos", null, "QSOs", top));

@@ -774,8 +774,10 @@ class Engine:
         merged = self._transmissions([*self._heard_recent, *self._live_rows(now)], now)
         done = [item for item in merged if item["id"] is not None and item["id"] in stored]
         grown, gained = self._heard_grown(merged, stored, now)  # Fork fix (missed relays)
-        await self.hub.publish_heard([*done, *grown], [item for item in merged if item["live"]])
+        live = [item for item in merged if item["live"]]
+        await self.hub.publish_heard([*done, *grown], live)
         if self.daily is not None:
+            self.daily.hearing(live)  # Fork feature (unanswered key-ups): one may be the answer another waits for
             await self._count_totals([keyup.as_dict(now) for keyup in finished if keyup.id in stored], [*done, *gained], now)
 
     def _heard_grown(self, merged: list[dict], stored: set, now: float) -> tuple[list[dict], list[dict]]:
@@ -839,7 +841,13 @@ class Engine:
     async def _flush_totals(self, force: bool = False) -> None:
         """Save transmitter time now and then, and move pages to a new day at midnight."""
         now = time.time()
-        if self.daily is None or (not force and now - self._flushed_at < TOTALS_FLUSH):
+        if self.daily is None:
+            return
+        # Fork feature (unanswered key-ups): nothing is heard as the time to answer one runs out, so each round asks.
+        due = self.daily.stopped_waiting(now)
+        if not force and now - self._flushed_at < TOTALS_FLUSH:
+            if due:
+                await self._publish_today(now)
             return
         self._flushed_at = now
         try:

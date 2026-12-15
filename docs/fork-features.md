@@ -706,3 +706,16 @@ A scheduled Connect sent a link command and reported the node's reply, "OK" even
 - **After a renumbering,** `import-archive --rename` moves scheduled actions on the node, or with it as the target, to the new number.
 - **The API:** on a site with node roles, `/api/schedule` lists `move` and `remove` among its actions, each with the `nodes` it can be set on.
 - **Turn it on:** give nodes a `role` in `nodes.ini`. There is no setting. On a site with no roles the dialog, the API and the results are unchanged, and a scheduled sound plays at once.
+
+## Unanswered key-ups
+
+A call nobody answered now has a count. A key-up is **unanswered** when no other key-up was heard on the same hub within 5 minutes (`qso_quiet_seconds`) before or after it, whatever its length. Kerchunks don't count either way. A reply on another repeater in the hub answers it, and makes the two a QSO.
+
+- **Where:** hub cards read "Today 4 QSOs (longest 42:10, typical 3:20) · 3 unanswered · 52 key-ups · 6 kerchunks · 18:40 talk", and each hub on the Stats page has Unanswered beside its QSOs. Hover over either for what counts as one.
+- **A repeater in no hub** is judged on its own: its tile gains an **Unanswered** line, and the Stats page a bar. Anything it hears answers its call, a reply over a link included. In a hub, the hub judges its key-ups and the tile has no such line, unless it had unanswered key-ups while in no hub earlier that day.
+- **When it counts:** once the 5 minutes have passed, by itself. A key-up that could still be answered isn't counted yet, also when someone who started in time is still talking. It counts on the day it was made, and a restart neither loses nor repeats it.
+- **Past days** keep their count with the other daily totals. Days from before this have none, so the Stats page says "not counted" rather than 0, until [`import-archive --recount`](import-archive.md#recounting-past-days-qsos) counts them from Last heard (90 days by default). Today is counted when the service starts.
+- **The API:** hubs and repeaters have `unanswered` in `/api/totals`, `/api/stats`, the startup data and the live connection's `today` message (`null` where it wasn't counted), and the first two have `unanswered_uncounted_days`. Someone who isn't logged in gets them under `public = limited`, like the QSOs. They are counts only, with nothing of when or where a call was made.
+- **Turn it on:** give nodes a `role` in `nodes.ini`. There is no setting of its own. A site with no roles sees no change, on the page or in the API.
+
+See [Last heard: unanswered key-ups](last-heard.md#unanswered-key-ups).

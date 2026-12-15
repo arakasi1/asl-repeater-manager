@@ -51,6 +51,8 @@ SM-Elite also counts what Last heard records, per day, in `totals.db` in the dat
 | `qso_longest_seconds` | hubs | The longest QSO that day |
 | `qso_typical_seconds` | hubs | A typical QSO that day: the middle one by length (the median) |
 | `qsos` | repeaters | The QSOs the repeater took part in: those holding one of its key-ups |
+| `unanswered` | hubs | [Key-ups nobody answered](#unanswered-key-ups) on the hub |
+| `unanswered` | repeaters | Key-ups on the repeater's own receiver nobody answered while it was in no hub |
 
 A key-up is never a kerchunk, so no count holds both. Hub counts need [node roles](configuration.md#node-roles-labels-and-operators); without them, each node gets its own counts and there are no hub counts.
 
@@ -58,7 +60,7 @@ A key-up is never a kerchunk, so no count holds both. Hub counts need [node role
 - **Air time** on nodes with `role = repeater` is app_rpt's own count, `TxTimeToday`, read with `RptStatus` / `NodeStat` every `nodestat_seconds` (5 s by default). The change between two reads is added, so it is exact however short the transmissions were; a read-only AMI login can read it. When the count goes down (Asterisk restarted, or the node passed midnight), the new count is added from 0. The last reading is saved with the totals, so a restart of SM-Elite neither loses nor repeats any. If SM-Elite was stopped across a reset (a reading from an earlier day, or app_rpt's count since it started has gone down), the new count is added from 0 as well.
 - **Other nodes**, and a repeater whose login refuses `NodeStat` or doesn't answer it, get air time from each poll, which says only whether the transmitter is keyed at that moment: time between two polls counts in full when both saw it keyed, and half when one did. Polls more than 5 s apart (an unreadable node, a stalled poll) add nothing. A repeater goes back to this when `NodeStat` fails, and is asked again a minute later. Air time is saved once a minute either way.
 - **Restarts:** at startup, today's counts are recounted from Last heard, so they are right after a restart or a crash; air time is not in Last heard and keeps its saved value. Earlier days are recounted only when you run [`import-archive --recount`](import-archive.md#recounting-past-days-qsos).
-- With node roles, each repeater tile shows today's key-ups, kerchunks, talk time (**RX time**) and air time (**TX time**), one per line, and each hub card today's QSOs, key-ups, kerchunks and talk time ("Today 4 QSOs (longest 42:10, typical 3:20) · 52 key-ups · 6 kerchunks · 18:40 talk"). With one QSO it gives just that one's length.
+- With node roles, each repeater tile shows today's key-ups, kerchunks, talk time (**RX time**) and air time (**TX time**), one per line (and **Unanswered** for a repeater in no hub), and each hub card today's QSOs, unanswered key-ups, key-ups, kerchunks and talk time ("Today 4 QSOs (longest 42:10, typical 3:20) · 3 unanswered · 52 key-ups · 6 kerchunks · 18:40 talk"). With one QSO it gives just that one's length.
 - The [Stats](stats.md) page shows them by day, week, month or year.
 - **Days before the dashboard:** if your nodes kept app_rpt's activity log (`archivedir`), [import-archive](import-archive.md) fills in each node's key-ups, kerchunks and talk time for the days before its first count here, and Last heard for the days before its first entry.
 - **Upgrading:** in older versions `keyups` counted kerchunks too, and a hub's counts were `transmissions` and `transmission_kerchunks`. The service converts the stored days once, when it first starts (see [Key-ups and kerchunks counted apart](fork-features.md#key-ups-and-kerchunks-counted-apart)).
@@ -68,7 +70,7 @@ A key-up is never a kerchunk, so no count holds both. Hub counts need [node role
 A QSO is a stretch of at least two key-ups on a hub with at least `qso_quiet_seconds` of quiet (5 minutes by default) on either side. It is worked out from the transmissions each hub heard directly, the same ones Last heard shows:
 
 - A key-up that starts `qso_quiet_seconds` or more after the hub's previous one ended begins a new stretch. Outside talkers on the hub count as key-ups. Kerchunks count for nothing here: they neither keep a stretch going nor break the quiet, so two calls eight minutes apart stay two calls when someone kerchunks in between.
-- One key-up and then quiet is a call nobody answered, not a QSO. A stretch becomes a QSO when its second key-up ends, and counts on the day the stretch started, even when it runs past midnight.
+- One key-up and then quiet is a call nobody answered ([unanswered](#unanswered-key-ups)), not a QSO. A stretch becomes a QSO when its second key-up ends, and counts on the day the stretch started, even when it runs past midnight.
 - Each hub counts its own QSOs. A repeater took part in a QSO when one of its key-ups is in it; that is counted on the repeater.
 - A QSO's length runs from the start of its first key-up to the end of its last. Each hub keeps the total and the longest, and each QSO's own length. A **typical** QSO is the middle one by length: half ran longer, half shorter. One very long QSO hardly moves it.
 - However long it runs, a QSO is a QSO. The dashboard doesn't guess which ones were nets ([ADR 0005](adr/0005-nets-are-scheduled-links-never-detected.md)); the [Stats](stats.md) page lists the longest, with when they started.
@@ -76,7 +78,21 @@ A QSO is a stretch of at least two key-ups on a hub with at least `qso_quiet_sec
 - At startup, today's QSOs are recounted from Last heard with the rest; a stretch begun before midnight stays that day's.
 - Earlier versions let a kerchunk keep a stretch going. Past days keep the figures counted that way until [`import-archive --recount`](import-archive.md#recounting-past-days-qsos) counts them again, which it can for days Last heard still holds.
 
-`qso_quiet_seconds` is only about when a conversation is over. It has nothing to do with the quiet window of app_rpt's kerchunk filter (`first_keyup_inactivity_time`), which is about how long a repeater has been asleep, so the two can differ. QSOs need hubs, so a site without node roles has none.
+### Unanswered key-ups
+
+A key-up is unanswered when the hub heard no other key-up within `qso_quiet_seconds` before or after it, whatever its length. It is the stretch above that never got its second key-up, so a call is either part of a QSO or unanswered, never both.
+
+- A reply on another repeater in the same hub, or from an outside talker the hub heard, answers it. A reply on another hub doesn't, even when the two hubs are linked. Kerchunks answer nothing and are never unanswered themselves.
+- It is counted once the quiet has passed, with no later key-up needed. Until then, and while someone is still talking who started in time, it could still be answered and isn't shown.
+- It counts on the day the key-up started, like a QSO. A call just before midnight that is answered just after it is a QSO on the first day and unanswered on neither.
+- A key-up counts where it was heard. One that a hub heard counts on the hub. One made on a repeater in no hub counts on the repeater, where anything it hears answers it: its own receiver, or a link. Audio that only came in over a link is not the repeater's key-up, so it is never unanswered there.
+- When a repeater joins a hub, what it hears there can still answer the call it made before. When it leaves one, its next key-up goes on from what it heard in the hub.
+- If the service is stopped while a key-up could still be answered, the key-up counts as unanswered, since no answer was recorded.
+- Days from before these were counted have no figure: the Stats page says **not counted**, and the API gives `null`. [`import-archive --recount`](import-archive.md#recounting-past-days-qsos) counts them for days Last heard still holds.
+
+### The quiet setting
+
+`qso_quiet_seconds` is only about when a conversation is over. It has nothing to do with the quiet window of app_rpt's kerchunk filter (`first_keyup_inactivity_time`), which is about how long a repeater has been asleep, so the two can differ. QSOs need hubs, so a site without node roles has none, and no unanswered key-ups either.
 
 The `net_minutes` setting was removed along with the count of "nets" it made from long QSOs. An old `net_minutes` still loads and is ignored, with a warning in the log.
 
@@ -86,14 +102,14 @@ To check the counts against app_rpt over a day, run `asterisk -rx "rpt stats 199
 | --- | --- | --- |
 | `timezone` | blank (the system's) | The time zone days run in, such as `America/Denver` |
 | `nodestat_seconds` | `5` | How often each repeater's air time is read from app_rpt (`NodeStat`) |
-| `qso_quiet_seconds` | `300` | How long a hub has no key-up before the next one begins a new [QSO](#qsos) |
+| `qso_quiet_seconds` | `300` | How long a hub has no key-up before the next one begins a new [QSO](#qsos), and how long a key-up waits for an answer before it is [unanswered](#unanswered-key-ups) |
 | `keep_days` | `90` | How long Last heard entries are kept; the totals are kept forever |
 
 ## API
 
 `GET /api/heard?nodes=1990,1993&limit=50` returns `{"enabled", "items", "live"}`. Each item is one transmission: the origin record's `id`, `node`, `source`, `desc`, `kind` (`local` or `link`), `started`, `ended`, `seconds` and `live`, plus `kerchunk`, `heard_on` (every watched node that heard it, origin first) and `hubs` (the hubs that heard it directly). `limit` counts transmissions. Add `kerchunks=no` to leave kerchunks out. One request reads a bounded number of stored records, so on a log that is nearly all kerchunks, `kerchunks=no` can return fewer than `limit`.
 
-`GET /api/totals?from=2026-11-01&to=2026-12-31&by=month&nodes=1990,1993` returns the daily totals summed over periods: `by` is `day` (the default), `week` (Monday to Sunday), `month` or `year`, and the first and last periods are cut to the range. `from` and `to` are days like `2026-12-09`, inclusive, at most 3660 days apart, and default to today; `nodes` defaults to every node. The reply is `{"enabled", "timezone", "today", "from", "to", "by", "periods": [{"start", "end", "nodes": {node: counts}}], "total": {node: counts}}`. Every node has the four node counts, hubs the hub counts too, and on a site with hubs repeaters their `qsos`, zero when nothing happened. `outside_talkers` is a count per day, so it can't be added up: a period gives its busiest day's count as `outside_talkers_peak`. `qso_longest_seconds` is the longest of any day in the period. `qso_typical_seconds` is the middle one of all the period's QSOs; it is 0 with no QSOs, or when their lengths weren't kept yet (before 0.2.24+fork12). With [connection history](connection-history.md#daily-totals) on, nodes that had sessions also have `sessions_club`, `sessions_partner`, `sessions_linked`, `sessions_member` and `sessions_visitor` (absent means zero). With Last heard off, the reply is `{"enabled": false}`.
+`GET /api/totals?from=2026-11-01&to=2026-12-31&by=month&nodes=1990,1993` returns the daily totals summed over periods: `by` is `day` (the default), `week` (Monday to Sunday), `month` or `year`, and the first and last periods are cut to the range. `from` and `to` are days like `2026-12-09`, inclusive, at most 3660 days apart, and default to today; `nodes` defaults to every node. The reply is `{"enabled", "timezone", "today", "from", "to", "by", "periods": [{"start", "end", "nodes": {node: counts}}], "total": {node: counts}}`. Every node has the four node counts, hubs the hub counts too, and on a site with hubs repeaters their `qsos`, zero when nothing happened. `outside_talkers` is a count per day, so it can't be added up: a period gives its busiest day's count as `outside_talkers_peak`. `qso_longest_seconds` is the longest of any day in the period. `qso_typical_seconds` is the middle one of all the period's QSOs; it is 0 with no QSOs, or when their lengths weren't kept yet (before 0.2.24+fork12). With node roles, hubs and repeaters also have `unanswered`, and the reply and each period have `unanswered_uncounted_days`: how many days with key-ups are from before unanswered ones were counted. Those days add nothing to `unanswered`, which is `null` when the period has no others. With [connection history](connection-history.md#daily-totals) on, nodes that had sessions also have `sessions_club`, `sessions_partner`, `sessions_linked`, `sessions_member` and `sessions_visitor` (absent means zero). With Last heard off, the reply is `{"enabled": false}`.
 
 With node roles, the websocket also sends `{"type": "today", "data": {"day", "qso_quiet_seconds", "nodes": {node: counts}}}` to every page when today's counts change (TX time at most once a minute) and at midnight, and on connecting.
 

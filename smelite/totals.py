@@ -7,7 +7,8 @@ together are every keying. With node roles, a hub's key-ups and kerchunks are
 the transmissions it heard directly instead, its own receiver's and outside
 talkers' included, and it also gets their length, how many outside nodes
 talked, and its QSOs (``qsos.py``), with each repeater counting the QSOs it
-took part in. Each QSO's length is kept in ``qso_lengths``, so a typical one can
+took part in, and the key-ups nobody answered, which a repeater in no hub gets
+for its own. Each QSO's length is kept in ``qso_lengths``, so a typical one can
 be worked out for any range and the longest listed. A key-up belongs wholly to
 the day it started; transmitter time is counted as it happens. Days run
 midnight to midnight in ``[history] timezone`` (blank: the system's zone).
@@ -17,6 +18,10 @@ Transmitter time (air time) is app_rpt's own ``TxTimeToday`` for the nodes in
 the rest (``observe_tx``). The last reading per node is kept in ``airtime``, so
 a restart neither loses nor repeats any.
 
+A day's unanswered key-ups are known only if they were counted, so
+``unanswered_days`` lists the days they were (``None`` is read for the rest),
+and one that could still be answered is left out as the figure is read.
+
 The ``daily`` table is one row per (day, node, metric), so later features add
 metrics (sessions by class) without a schema change. A change to what stored
 figures mean is a step in ``totals_versions.py``.
@@ -24,6 +29,7 @@ figures mean is a step in ``totals_versions.py``.
 
 from __future__ import annotations
 
+import time
 from bisect import bisect_right
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
@@ -33,7 +39,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .airtime import Reading, TxCounters, counted
 from .network import ECHO_SLACK, is_kerchunk, transmissions
-from .qsos import QSO_QUIET, Lengths, QsoCounter, typical
+from .qsos import QSO_QUIET, UNANSWERED, Lengths, QsoCounter, typical
 from .store import SQLiteStore
 from .totals_versions import convert
 
@@ -51,7 +57,7 @@ HUB_METRICS = (
 REPEATER_METRICS = ("qsos",)
 # Fork feature (connection history): sessions per class, on the node they're on, by the day they connected.
 SESSION_METRICS = ("sessions_club", "sessions_partner", "sessions_linked", "sessions_member", "sessions_visitor")
-COUNTS = {"keyups", "kerchunks", "outside_talkers", "qsos", *SESSION_METRICS}
+COUNTS = {"keyups", "kerchunks", "outside_talkers", "qsos", UNANSWERED, *SESSION_METRICS}
 # Distinct per day, so they can't be summed over days; ranges give the busiest day.
 PEAKS = {"outside_talkers"}
 # The longest of any day, under its own name.
@@ -164,15 +170,38 @@ class TotalsStore(SQLiteStore):
             );
             -- Covers the read of a range's QSO lengths (``hub_lengths``), which logged-out pages make.
             CREATE INDEX IF NOT EXISTS qso_lengths_read ON qso_lengths (day, node, seconds);
+            -- The days unanswered key-ups were counted on, so a day from before they were isn't read as having none.
+            CREATE TABLE IF NOT EXISTS unanswered_days (day TEXT PRIMARY KEY);
             """
         )
         self._db.commit()
         convert(self._db)
 
     def add(self, amounts: Mapping[tuple[str, str, str], float]) -> None:
-        """Add to (day, node, metric) values."""
-        self._db.executemany(_ADD, [(*key, amount) for key, amount in amounts.items() if amount])
+        """Add to (day, node, metric) values, or take back from them: never below nothing, and never a new row."""
+        self._db.executemany(_ADD, [(*key, amount) for key, amount in amounts.items() if amount > 0])
+        self._db.executemany(
+            "UPDATE daily SET value = MAX(0, value + ?) WHERE day = ? AND node = ? AND metric = ?",
+            [(amount, *key) for key, amount in amounts.items() if amount < 0],
+        )
         self._db.commit()
+
+    def counting_unanswered(self, days: Iterable[str]) -> None:
+        """Note that unanswered key-ups are counted on ``days``, before their first key-ups are added.
+
+        A day that has some already was begun before they were counted, so it isn't noted.
+        """
+        self._db.executemany(
+            "INSERT OR IGNORE INTO unanswered_days (day) SELECT ? WHERE NOT EXISTS"
+            " (SELECT 1 FROM daily WHERE day = ? AND metric IN (?, ?))",
+            [(day, day, *HEARD_METRICS) for day in days],
+        )
+        self._db.commit()
+
+    def unanswered_days(self, first: str, last: str) -> set[str]:
+        """The days from ``first`` to ``last`` on which unanswered key-ups were counted."""
+        rows = self._db.execute("SELECT day FROM unanswered_days WHERE day >= ? AND day <= ?", (first, last))
+        return {row["day"] for row in rows}
 
     def readings(self, nodes: Iterable[str]) -> dict[str, Reading]:
         """The last saved app_rpt reading of each of ``nodes`` that has one."""
@@ -221,12 +250,13 @@ class TotalsStore(SQLiteStore):
 
     def replace_day(
         self, day: str, values: Mapping[tuple[str, str], float], keep: Sequence[str] = (), lengths: Lengths | None = None,
-        nodes: Sequence[str] | None = None, hubs: Sequence[str] = (),
+        nodes: Sequence[str] | None = None, hubs: Sequence[str] = (), unanswered: bool = False,
     ) -> None:
         """Replace one day's values, except the metrics in ``keep``, and its QSOs' lengths.
 
         With ``nodes``, only theirs, and the lengths of QSOs on their hubs: other nodes' records stay as stored.
         On ``hubs``, key-ups and kerchunks are replaced even when ``keep`` names them (``keeps``).
+        ``unanswered`` says that the values hold the day's unanswered key-ups, none included.
         """
         marks, heard = (",".join("?" for _ in names) or "''" for names in (keep, hubs))
         replaced = f"(metric NOT IN ({marks}) OR (node IN ({heard}) AND metric IN (?, ?)))"
@@ -243,6 +273,8 @@ class TotalsStore(SQLiteStore):
             )
             self._db.execute(f"DELETE FROM qso_lengths WHERE day = ?{mine_lengths}", (day, *named, *named))
             self._put_lengths((key, seconds) for key, seconds in (lengths or {}).items() if key[0] == day)
+            if unanswered:
+                self._db.execute("INSERT OR IGNORE INTO unanswered_days (day) VALUES (?)", (day,))
 
     def lengths(self, day: str) -> Lengths:
         """One day's QSO lengths as stored, by (day, hub, opened, node)."""
@@ -333,6 +365,9 @@ class DailyTotals:
         self._load_readings()
         self.qso_quiet = qso_quiet
         self.qsos = QsoCounter(self.hubs, self.repeaters or (), qso_quiet, self.day)
+        # The nodes with a figure for unanswered key-ups; none without node roles.
+        self.judged = [*self.hubs, *(self.repeaters or ())]
+        self._waiting: dict[tuple[str, str], int] = {}
 
     def _load_readings(self) -> None:
         """Take the saved readings as they are, dropping anything not yet saved."""
@@ -346,7 +381,9 @@ class DailyTotals:
 
     def count(self, finished: Iterable[Mapping[str, Any]], done: Iterable[Mapping[str, Any]]) -> bool:
         """Count key-ups that just ended (``Keyup.as_dict``) and transmissions just finished; True if any counted."""
-        done = list(done)
+        finished, done = list(finished), list(done)
+        if self.judged:
+            self.store.counting_unanswered({self.day(float(row["started"])) for row in (*finished, *done)})
         amounts, talkers = self._tally(finished, done, self._talkers)
         qsos, longest, lengths = self.qsos.add(done)
         for key, amount in qsos.items():
@@ -359,6 +396,18 @@ class DailyTotals:
             # Only recent days' talkers are held, so a day seen afresh never lowers its stored count.
             self.store.raise_to({**talkers, **longest})
         return bool(amounts)
+
+    def hearing(self, live: Iterable[Mapping[str, Any]]) -> None:
+        """Take the transmissions still going on: one may be the answer a key-up waits for."""
+        self.qsos.hearing(live)
+
+    def stopped_waiting(self, now: float) -> bool:
+        """Whether the key-ups that could still be answered changed since this was last asked.
+
+        Nothing else tells that the time to answer one ran out, which changes the figure as it is read.
+        """
+        before, self._waiting = self._waiting, self.qsos.waiting(now)
+        return self._waiting != before
 
     def _tally(
         self,
@@ -398,12 +447,12 @@ class DailyTotals:
         """
         day = self.day(now)
         end = day_bounds(day, self.tz)[1]
-        found = self._count(history, day, day, end)
+        found = self._count(history, day, day, end, self.qsos.live)
         self.qsos = found.counter
-        # A stretch begun yesterday was counted then, as far as it went; it only holds off a new one now.
+        # A QSO begun yesterday was counted then, as far as it went; it only holds off a new one now.
         self.qsos.close_before(day)
         values = {(node, metric): value for (_day, node, metric), value in found.amounts.items()}
-        self.store.replace_day(day, values, keep=KEPT_ON_REBUILD, lengths=found.lengths)
+        self.store.replace_day(day, values, keep=KEPT_ON_REBUILD, lengths=found.lengths, unanswered=bool(self.judged))
         self._talkers = {key: heard for key, heard in self._talkers.items() if key[0] != day}
         self._talkers.update(found.seen)
         # After a restore, air time counts on from the restored readings, which match the restored totals.
@@ -426,11 +475,17 @@ class DailyTotals:
             days.setdefault(key[0], DayCount({}, {})).lengths[key] = seconds
         return days
 
-    def _count(self, history: Any, first: str, last: str, until: float) -> _Counted:
-        """Count the days from ``first`` to ``last`` from the Last heard rows that started before ``until``."""
+    def _count(
+        self, history: Any, first: str, last: str, until: float, live: Mapping[str, float] | None = None,
+    ) -> _Counted:
+        """Count the days from ``first`` to ``last`` from the Last heard rows that started before ``until``.
+
+        ``live`` is when the first key-up still going on each node started (``QsoCounter.live``).
+        """
         start, end = day_bounds(first, self.tz)[0], day_bounds(last, self.tz)[1]
-        # Fork feature (QSOs): back far enough to see whether the first traffic goes on from the day before's.
-        context = REBUILD_CONTEXT + self.qso_quiet
+        # Fork feature (QSOs): back far enough to see whether the first traffic goes on from the day before's, and
+        # whether what it goes on from was one key-up or a QSO already.
+        context = REBUILD_CONTEXT + 2 * self.qso_quiet
         rows = [row for row in history.between(self.watched, start - context, until) if not row.get("live")]
         mine = [row for row in rows if start <= row["started"] < end]
         merged = self._transmissions(rows, until)
@@ -438,6 +493,7 @@ class DailyTotals:
         seen: dict[tuple[str, str], set[str]] = {}
         amounts, talkers = self._tally(mine, found, seen)
         counter = QsoCounter(self.hubs, self.repeaters or (), self.qso_quiet, self.day)
+        counter.live = dict(live or {})
         qsos, longest, lengths = counter.add(merged)
 
         def inside(key: tuple) -> bool:
@@ -552,19 +608,27 @@ class DailyTotals:
         With hubs, also ``qso_quiet_seconds``, so the page can say what a QSO is.
         """
         day = self.day(now)
-        nodes = self._with_typical(self._fill(self.store.rows(day, day)), self.store.hub_lengths(day, day, self.hubs))
+        rows, counted = self._rows(day, day, now)
+        nodes = self._with_typical(self._fill(rows), self.store.hub_lengths(day, day, self.hubs))
+        self._with_unanswered(nodes, rows, counted)
         found = {"day": day, "nodes": nodes}
         if self.hubs:
             found["qso_quiet_seconds"] = self.qso_quiet
         return found
 
-    def range(self, first: str, last: str, by: str = "day", nodes: Sequence[str] | None = None) -> dict[str, Any]:
+    def range(
+        self, first: str, last: str, by: str = "day", nodes: Sequence[str] | None = None, now: float | None = None,
+    ) -> dict[str, Any]:
         """Totals from ``first`` to ``last`` (ISO days, inclusive) in periods of a day, week, month or year.
 
         Weeks run Monday to Sunday; the first and last periods are cut to the
         range. Counts and seconds are sums. Outside talkers are only known per
         day, so a period gives its busiest day's count as ``outside_talkers_peak``.
         A typical QSO is the middle one of the period's QSOs, not of its days.
+        With node roles, ``unanswered_uncounted_days`` is how many days with
+        key-ups are from before unanswered ones were counted: they add nothing,
+        and a node's ``unanswered`` is None when the period has no others.
+        Key-ups that could still be answered at ``now`` (default: the time it is) are left out.
         """
         try:
             start, end = date.fromisoformat(first), date.fromisoformat(last)
@@ -577,7 +641,7 @@ class DailyTotals:
         if by not in PERIODS:
             raise ValueError(f"by must be one of {', '.join(PERIODS)}")
         nodes = self.watched if nodes is None else list(nodes)
-        rows = self.store.rows(start.isoformat(), end.isoformat())
+        rows, counted = self._rows(start.isoformat(), end.isoformat(), time.time() if now is None else now)
         lengths = self.store.hub_lengths(start.isoformat(), end.isoformat(), [hub for hub in self.hubs if hub in nodes])
         spans = [(low.isoformat(), high.isoformat()) for low, high in _periods(start, end, by)]
         starts = [low for low, _high in spans]
@@ -587,17 +651,48 @@ class DailyTotals:
         qsos: list[list[tuple[str, str, float]]] = [[] for _ in spans]
         for item in lengths:
             qsos[bisect_right(starts, item[0]) - 1].append(item)
-        periods = [
-            {"start": low, "end": high, "nodes": self._with_typical(self._fill(found, nodes, peak=True), held)}
-            for (low, high), found, held in zip(spans, inside, qsos)
-        ]
+        periods = []
+        for (low, high), found, held in zip(spans, inside, qsos):
+            period = {"start": low, "end": high, "nodes": self._with_typical(self._fill(found, nodes, peak=True), held)}
+            periods.append({**period, **self._with_unanswered(period["nodes"], found, counted)})
+        total = self._with_typical(self._fill(rows, nodes, peak=True), lengths)
         return {
             "from": start.isoformat(),
             "to": end.isoformat(),
             "by": by,
             "periods": periods,
-            "total": self._with_typical(self._fill(rows, nodes, peak=True), lengths),
+            "total": total,
+            **self._with_unanswered(total, rows, counted),
         }
+
+    def _rows(self, first: str, last: str, now: float) -> tuple[list[tuple[str, str, str, float]], set[str]]:
+        """The stored values from ``first`` to ``last`` as they read at ``now``, and the days with unanswered key-ups
+        counted: those that could still be answered are left out, and so is the figure of any other day."""
+        rows = self.store.rows(first, last)
+        if not self.judged:
+            return rows, set()
+        counted = self.store.unanswered_days(first, last)
+        waiting = self.qsos.waiting(now)
+        return [
+            (day, node, metric, max(0, value - waiting.get((day, node), 0)) if metric == UNANSWERED else value)
+            for day, node, metric, value in rows if metric != UNANSWERED or day in counted
+        ], counted
+
+    def _with_unanswered(
+        self, nodes: dict[str, dict], rows: Iterable[tuple[str, str, str, float]], counted: set[str]
+    ) -> dict[str, int]:
+        """Set ``nodes``' unanswered key-ups to None where none of the days with key-ups in ``rows`` had them counted.
+
+        Returns how many days those are, as ``range`` gives it; nothing without node roles.
+        """
+        if not self.judged:
+            return {}
+        heard = {day for day, _node, metric, value in rows if metric in HEARD_METRICS and value}
+        if heard and not heard & counted:
+            for node in self.judged:
+                if node in nodes:
+                    nodes[node][UNANSWERED] = None
+        return {"unanswered_uncounted_days": len(heard - counted)}
 
     def _with_typical(self, nodes: dict[str, dict], lengths: Iterable[tuple[str, str, float]]) -> dict[str, dict]:
         """``nodes`` with each hub's typical QSO length, from its QSOs' kept lengths: unlike the rest, it can't be
@@ -614,6 +709,8 @@ class DailyTotals:
         metrics = NODE_METRICS + (HUB_METRICS if node in self.hubs else ())
         if self.hubs and self.repeaters is not None and node in self.repeaters:
             metrics += REPEATER_METRICS
+        if node in self.judged:
+            metrics += (UNANSWERED,)
         return {(f"{metric}_peak" if peak and metric in PEAKS else metric): 0 for metric in metrics}
 
     def _fill(

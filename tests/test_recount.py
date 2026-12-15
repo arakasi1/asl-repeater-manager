@@ -18,7 +18,7 @@ from smelite.history import LOCAL, LOCAL_DESC, HistoryStore, Keyup
 from smelite.monitor import Engine
 from smelite.statspage import stats_page
 from smelite.totals import DailyTotals, TotalsStore
-from test_import_archive import HUB, MESA, RIDGE, STOCK_NODES, ImportCase
+from test_import_archive import HUB, MESA, NETWORK_NODES, RIDGE, STOCK_NODES, ImportCase
 from test_totals_versions import old_store
 
 DENVER = ZoneInfo("America/Denver")
@@ -107,7 +107,7 @@ class LengthTests(RecountCase):
         self.assertEqual((stats[HUB]["qsos"], stats[HUB]["qso_typical_seconds"]), (2, 0))
         code, output = self.recount()
         self.assertEqual(code, 0, output)
-        self.assertIn(f"{DAY} QSO lengths, outside talkers or repeaters' QSOs change", output)
+        self.assertIn(f"{DAY} Hub: 13 key-ups, 0 kerchunks, 2 QSOs → 13 key-ups, 0 kerchunks, 2 QSOs, 0 unanswered", output)
         stats, card = await self.day_figures()
         for figures in (stats, card):
             self.assertEqual([figures[HUB][metric] for metric in ("qsos", "qso_longest_seconds", "qso_typical_seconds")],
@@ -446,3 +446,82 @@ class ImportedDayTests(RecountCase):
         self.assertEqual((counted[HUB]["qsos"], counted[HUB]["qso_typical_seconds"]), (1, 96))
         stats, _card = await self.day_figures()
         self.assertEqual({node: stats[node] for node in counted}, counted)
+
+
+class UnansweredTests(RecountCase):
+    """Unanswered key-ups (arakasi1/sm-elite#146): a day from before they were counted gains them here."""
+
+    async def unanswered(self, node=HUB, day=DAY):
+        stats, _card = await self.day_figures(day)
+        return stats[node]["unanswered"]
+
+    def alone(self, repeater, started):
+        """A key-up on a repeater that no hub heard."""
+        history = HistoryStore(self.data / "history.db")
+        try:
+            history.add(Keyup(node=repeater, source=LOCAL, desc=LOCAL_DESC, started=started, ended=started + 5))
+        finally:
+            history.close()
+
+    async def test_a_day_from_before_they_were_counted_gains_them(self):
+        noon = at(f"{DAY}T12:00:00")
+        self.heard([(RIDGE, noon), (MESA, noon + 600), (RIDGE, noon + 630)])
+        self.alone(MESA, noon + 3600)
+        self.counted({(DAY, HUB, "keyups"): 3, (DAY, HUB, "qsos"): 1})
+        self.assertIsNone(await self.unanswered())
+        code, output = self.recount()
+        self.assertEqual(code, 0, output)
+        self.assertIn("3 key-ups, 0 kerchunks, 1 QSO → 3 key-ups, 0 kerchunks, 1 QSO, 1 unanswered", output)
+        self.assertEqual([await self.unanswered(node) for node in (HUB, MESA, RIDGE)], [1, 1, 0])
+        self.assertIn("Nothing to change.", self.recount()[1])
+
+    async def test_a_day_with_none_gains_a_zero_and_only_once(self):
+        noon = at(f"{DAY}T12:00:00")
+        self.heard([(RIDGE, noon), (MESA, noon + 30)])
+        self.assertEqual(self.recount()[0], 0)
+        # As a version that knew everything but this left it.
+        with contextlib.closing(sqlite3.connect(self.data / "totals.db")) as db:
+            db.execute("DROP TABLE unanswered_days")
+            db.commit()
+        TotalsStore(self.data / "totals.db").close()
+        self.assertIsNone(await self.unanswered())
+        self.assertIn("1 day recounted, 1 day changed.", self.recount()[1])
+        self.assertEqual(await self.unanswered(), 0)
+        self.assertIn("Nothing to change.", self.recount()[1])
+
+    async def test_a_counted_day_that_only_lost_its_lengths_says_what_changes(self):
+        noon = at(f"{DAY}T12:00:00")
+        self.heard([(RIDGE, noon), (MESA, noon + 30)])
+        self.assertEqual(self.recount()[0], 0)
+        with contextlib.closing(sqlite3.connect(self.data / "totals.db")) as db:
+            db.execute("DELETE FROM qso_lengths")
+            db.commit()
+        self.assertIn(f"{DAY} QSO lengths, outside talkers or repeaters' QSOs change", self.recount()[1])
+
+    async def test_one_just_before_midnight_counts_on_its_day_unless_answered_after_it(self):
+        self.heard([(RIDGE, at(f"{DAY}T23:59:00"))])
+        self.heard([(RIDGE, at("2026-12-03T23:59:00")), (MESA, at("2026-12-04T00:01:00"))])
+        self.assertEqual(self.recount("..2026-12-04")[0], 0)
+        self.assertEqual([await self.unanswered(day=day) for day in (DAY, "2026-12-03", "2026-12-04")], [1, 0, 0])
+
+    async def test_a_day_left_as_stored_stays_not_counted(self):
+        self.heard([(RIDGE, at("2026-12-01T12:00:00"))])
+        self.counted({(DAY, HUB, "keyups"): 4})
+        self.assertEqual(self.recount(f"..{DAY}")[0], 0)
+        self.assertIsNone(await self.unanswered())
+
+
+class NoHubsTests(RecountCase):
+    nodes = NETWORK_NODES[NETWORK_NODES.index(f"[{RIDGE}]"):]
+
+    async def test_a_site_with_repeaters_and_no_hubs_gains_the_repeaters_unanswered(self):
+        history = HistoryStore(self.data / "history.db")
+        history.add(Keyup(node=RIDGE, source=LOCAL, desc=LOCAL_DESC, started=at(f"{DAY}T12:00:00"),
+                          ended=at(f"{DAY}T12:00:05")))
+        history.close()
+        self.counted({(DAY, RIDGE, "keyups"): 1})
+        code, output = self.recount()
+        self.assertEqual(code, 0, output)
+        self.assertIn(f"{DAY} Ridge Hill: 1 unanswered in no hub", output)
+        stats, _card = await self.day_figures()
+        self.assertEqual((stats[RIDGE]["keyups"], stats[RIDGE]["unanswered"]), (1, 1))

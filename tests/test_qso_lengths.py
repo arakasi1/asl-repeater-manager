@@ -195,8 +195,9 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(sorted(today), ["day", "nodes", "qso_quiet_seconds"])
         self.assertEqual(sorted(today["nodes"][HUB]), [
             "kerchunks", "keyups", "outside_talkers", "qso_longest_seconds", "qso_seconds", "qso_typical_seconds",
-            "qsos", "talk_seconds", "transmission_seconds", "tx_seconds"])
-        self.assertEqual(sorted(today["nodes"][RIDGE]), ["kerchunks", "keyups", "qsos", "talk_seconds", "tx_seconds"])
+            "qsos", "talk_seconds", "transmission_seconds", "tx_seconds", "unanswered"])
+        self.assertEqual(sorted(today["nodes"][RIDGE]),
+                         ["kerchunks", "keyups", "qsos", "talk_seconds", "tx_seconds", "unanswered"])
 
     def test_sites_without_roles_get_no_lengths(self):
         today = self.today(stock_settings())
@@ -209,7 +210,7 @@ class EngineTests(unittest.TestCase):
         settings.nodes = settings.nodes[1:]  # only the repeater
         today = self.today(settings)
         self.assertEqual(sorted(today), ["day", "nodes"])
-        self.assertEqual(sorted(today["nodes"][RIDGE]), ["kerchunks", "keyups", "talk_seconds", "tx_seconds"])
+        self.assertEqual(sorted(today["nodes"][RIDGE]), ["kerchunks", "keyups", "talk_seconds", "tx_seconds", "unanswered"])
 
 
 class StatsPageTests(StatsApiCase):
