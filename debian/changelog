@@ -1,3 +1,11 @@
+sm-elite (0.2.24+fork26) unstable; urgency=medium
+
+  * On sites with node roles, the standard alerts of a scheduled link say
+    "This repeater" on a repeater instead of its label, which another
+    repeater can share. A hub's alerts still name the hub.
+
+ -- Cody Anderson <cody@arakasi.net>  Tue, 15 Dec 2026 12:18:56 -0700
+
 sm-elite (0.2.24+fork25) unstable; urgency=medium
 
   * Who can connect shows the callsigns in the allow and deny lists, which
