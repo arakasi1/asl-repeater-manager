@@ -115,6 +115,7 @@ function tileFor(id) {
   tileRadioLine(tile, id);
   tile.querySelector("header").append(scheduleFlag(id), healthDot(id)); // scheduleFlag: js/schedule-flags.js
   fillTileVerbs(tile, id); // Fork feature (manager verbs): js/verbs.js
+  scheduledLinksMenu(tile, id, "tile"); // Fork feature (scheduled links): js/scheduled-links.js
   netmapMenu(tile, id, "tile"); // Fork feature (network map): js/netmap.js
   tileStatsMenu(tile, id); // Fork feature (ISP in parentheses): AllStarLink's pages, off its hub rows
   insertInOrder($("strip"), tile, id, "repeater");
@@ -356,6 +357,7 @@ function hubCardFor(id) {
   card.querySelector(".hub-name").after(scheduleFlag(id)); // Fork feature (failure flags): js/schedule-flags.js
   fillHubVerbs(card, id); // Fork feature (manager verbs): js/verbs.js
   fillHubMenu(card, id); // Fork feature (Advanced drawer): js/advanced.js
+  scheduledLinksMenu(card, id, "hub"); // Fork feature (scheduled links): js/scheduled-links.js
   netmapMenu(card, id, "hub"); // Fork feature (network map): js/netmap.js
   insertInOrder($("hub-cards"), card, id, "hub");
   paintHubCounts(card);
@@ -712,7 +714,8 @@ function renderHubRow(card, hub, conn, favorites = favoriteNodes()) {
     // Fork feature (repeater frequency, tone): one of our nodes' frequency and tone follow its name.
     named = nameParts(id, frequencyLine(id));
   }
-  const tags = tagsFirst(...whoTags(id, conn.class)); // Fork feature (one tag for who it is)
+  const scheduled = conn.class === "linked" ? scheduledLinkTag(hub, id) : null; // Fork feature (scheduled links)
+  const tags = tagsFirst(...(scheduled ? [scheduled] : whoTags(id, conn.class))); // Fork feature (one tag for who it is)
   // Fork feature (ISP in parentheses, arakasi1/sm-elite#113): the ISP follows the description, before the links.
   // Our own repeaters' rows have none; their tiles' menus do.
   const links = ownRepeater(id) ? [] : statsLinks(id); // Fork feature (stats links)

@@ -14,7 +14,7 @@ import logging
 import re
 import sqlite3
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterable
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from typing import Any
@@ -30,6 +30,8 @@ from .actions import DONE, FAILED, REFUSED, ActionLog
 from .commands import action_command, check_command, refuses_advanced
 from . import schedule_verbs  # Fork feature (scheduled verbs)
 from .schedule import ACTIONS, VERB_ACTIONS, Job, ScheduleStore, due_minutes, next_run
+from .scheduled_links import ScheduledLinkStore
+from .scheduled_links_runner import ScheduledLinkRunner
 from .admin import ASTERISK_ACTIONS, AdminTools
 from .dvswitch import DVSwitch
 from .sounds import POLITE_WAIT, SCOPES, Sounds
@@ -109,6 +111,10 @@ class Hub:
         # Fork feature (failure flags): sockets that may get flags, each with what reads its user's and what it was sent.
         self.flag_viewers: dict[Any, Callable[[], dict]] = {}
         self.flags_sent: dict[Any, dict] = {}
+        # Fork feature (scheduled links): the links scheduled links made, by name, and the sockets that may get them,
+        # each with what says whether its user still may.
+        self.link_names: dict[str, dict[str, str]] = {}
+        self.link_name_viewers: dict[Any, Callable[[], bool]] = {}
 
     def add(self, ws: Any, transport: Any = None) -> None:
         self.clients[ws] = set()
@@ -135,6 +141,11 @@ class Hub:
         if ws in self.clients:
             self.flag_viewers[ws] = current
 
+    def show_link_names(self, ws: Any, allowed: Callable[[], bool]) -> None:
+        """Fork feature (scheduled links): this socket may get their names while ``allowed`` says so."""
+        if ws in self.clients:
+            self.link_name_viewers[ws] = allowed
+
     def remove(self, ws: Any) -> None:
         self.clients.pop(ws, None)
         self.transports.pop(ws, None)
@@ -145,6 +156,7 @@ class Hub:
         self.favorites.drop(ws)  # Fork fix (favorites on demand)
         self.flag_viewers.pop(ws, None)  # Fork feature (failure flags)
         self.flags_sent.pop(ws, None)
+        self.link_name_viewers.pop(ws, None)  # Fork feature (scheduled links)
 
     def subscribe(self, ws: Any, nodes: set[str]) -> None:
         if ws in self.clients:
@@ -280,6 +292,17 @@ class Hub:
         changed = [ws for ws, current in self.flag_viewers.items() if current() != self.flags_sent.get(ws)]
         await asyncio.gather(*(self._send_flags(ws) for ws in changed))
 
+    def _may_get_link_names(self, ws: Any) -> bool:
+        return ws in self.link_name_viewers and self.link_name_viewers[ws]()
+
+    async def publish_link_names(self, names: dict[str, dict[str, str]]) -> None:
+        """Fork feature (scheduled links): {node: {far end: name}} to the sockets that may see it, on change only."""
+        if names == self.link_names:
+            return
+        self.link_names = names
+        hidden = {ws for ws in self.clients if not self._may_get_link_names(ws)}
+        await self.publish({"type": "link_names", "data": names}, skip=hidden)
+
     async def publish_today(self, payload: dict) -> None:
         """Fork feature (daily totals): today's counters for every node, on change only."""
         if payload == self.today:
@@ -309,6 +332,8 @@ class Hub:
                 messages.append({"type": "repeater_health", "node": node, "data": self.repeater_health[node]})
         if self.names and ws in self.name_viewers:  # Fork feature (callsign names)
             messages.append({"type": "names", "data": dict(self.names)})
+        if self._may_get_link_names(ws):  # Fork feature (scheduled links): an empty one too, so a page drops old names
+            messages.append({"type": "link_names", "data": self.link_names})
         if ws not in self.without_activities:  # Fork feature (public limited)
             for payload in list(self.activities.values()):
                 messages.append({"type": "stats", "data": payload})
@@ -403,8 +428,13 @@ class Engine:
         # Fork feature (daily totals): its store.
         totals: TotalsStore | None = None,
         sessions: SessionStore | None = None,
+        # Fork feature (scheduled links): its store.
+        scheduled_links: ScheduledLinkStore | None = None,
     ):
         self.settings = settings
+        # Fork feature (scheduled links): the time scheduled links go by, and the demo network with them, so a test can
+        # set both at once. Everything else keeps the real one.
+        self.clock: Callable[[], float] = time.time
         self.auth = auth
         self.directory = directory
         self.history = history
@@ -468,6 +498,12 @@ class Engine:
             read=lambda node: self._poll_node(node),
         )
         self.hub = Hub()
+        # Fork feature (scheduled links): started by the schedule loop; each tick runs on its own.
+        self.scheduled_links = scheduled_links
+        self.link_runner = None if scheduled_links is None else ScheduledLinkRunner(
+            scheduled_links, self.verbs, barred=self.owner_barred, record=self.record, flag=self.flag_failure,
+            changed=self.publish_link_names)
+        self._link_ticks: set[asyncio.Task] = set()
         # Fork feature (callsign names): off unless [database] callsign_lookup is set.
         self.callsigns = callsigns.CallsignNames.for_site(
             settings, self.hub.publish_names, lambda key: callsigns.directory_call(self.directory, key))
@@ -553,6 +589,7 @@ class Engine:
         if self._recording():
             self.key_listener.start()
         await self.start_callsign_names()  # Fork feature (callsign names)
+        await self.publish_link_names()  # Fork feature (scheduled links): of the runs a restart left in progress
         if self.far is not None:  # Fork feature (network map far rings)
             await self.far.start()
 
@@ -582,7 +619,8 @@ class Engine:
 
     async def close(self) -> None:
         self.stop.set()
-        waiting = [*self._polite.values(), *self._plays.values()]
+        # Fork feature (scheduled links): a change cut short here is taken up again at the next start.
+        waiting = [*self._polite.values(), *self._plays.values(), *self._link_ticks]
         for task in [*self._tasks, *waiting]:
             task.cancel()
         await asyncio.gather(*self._tasks, *waiting, return_exceptions=True)
@@ -614,6 +652,8 @@ class Engine:
             self.actions.close()
         if self.schedule is not None:
             self.schedule.close()
+        if self.scheduled_links is not None:  # Fork feature (scheduled links)
+            self.scheduled_links.close()
 
     def record(self, user: str, action: str, **fields: str) -> None:
         if self.actions is None:
@@ -1075,7 +1115,7 @@ class Engine:
     async def _poll_node(self, node_id: str) -> dict:
         if self.settings.demo:
             # Fork feature (manager verbs): the demo's links, as link commands left them.
-            snapshot = demo.snapshot(node_id, links=self.demo_links)
+            snapshot = demo.snapshot(node_id, self.clock(), links=self.demo_links)
             snapshot["tx"] = tx_state(snapshot)
             snapshot["status"] = node_status(snapshot["vars"])
             return snapshot
@@ -1272,6 +1312,7 @@ class Engine:
         last = time.time()
         while not self.stop.is_set():
             await asyncio.sleep(10)
+            self.tick_scheduled_links()  # Fork feature (scheduled links)
             try:
                 now = time.time()
                 if now < last - 3600:
@@ -1292,6 +1333,24 @@ class Engine:
                     last = done if index + 1 == len(minutes) else moment.timestamp()
             except Exception:
                 log.exception("schedule: cycle failed; retrying")
+
+    def tick_scheduled_links(self) -> None:
+        """Fork feature (scheduled links): let the runner do what is due, without waiting for it."""
+        if self.link_runner is None:
+            return
+        tick = asyncio.create_task(self.link_runner.tick(self.clock()), name="scheduled links")
+        self._link_ticks.add(tick)
+        tick.add_done_callback(self._link_tick_done)
+
+    def _link_tick_done(self, tick: asyncio.Task) -> None:
+        self._link_ticks.discard(tick)
+        if not tick.cancelled() and tick.exception() is not None:
+            log.error("scheduled links: tick failed; retrying", exc_info=tick.exception())
+
+    async def publish_link_names(self) -> None:
+        """Fork feature (scheduled links): tell pages which links a scheduled link made, where limited_view allows it."""
+        if self.link_runner is not None:
+            await self.hub.publish_link_names(self.link_runner.link_names())
 
     async def run_due(self, moment: datetime) -> None:
         """Run every job set for this minute; a one-time job turns itself off."""
@@ -1397,13 +1456,20 @@ class Engine:
         except sqlite3.Error as exc:
             log.warning("schedule: could not flag %s: %s", node, exc)
 
+    def owner_barred(self, name: str, nodes: Iterable[str]) -> str:
+        """Fork feature (scheduled links): why what ``name`` scheduled may not act on our ``nodes`` now; "" when it may."""
+        owner = self.auth.get_user(name)
+        if owner is None:
+            return f"the account {name} was removed"
+        ours = self.settings.monitored_ids()
+        barred = next((node for node in nodes if node not in ours or not owner.can_command(node)), "")
+        return f"{name} may not control {barred}" if barred else ""
+
     def _barred(self, job: Job) -> str:
         """Why the job's owner may not run it now; "" when they may."""
+        if barred := self.owner_barred(job.owner, [job.node]):
+            return f"skipped: {barred}"
         owner = self.auth.get_user(job.owner)
-        if owner is None:
-            return f"skipped: the account {job.owner} was removed"
-        if job.node not in self.settings.monitored_ids() or not owner.can_command(job.node):
-            return f"skipped: {job.owner} may not control {job.node}"
         # Fork feature (Advanced drawer): rechecked when it runs, for jobs saved before roles were set.
         if refuses_advanced(self.settings, owner, job.action):
             return f"skipped: only admins may schedule {ACTIONS.get(job.action, job.action).lower()} on a hub network"
@@ -1587,7 +1653,7 @@ class Engine:
     async def run_command(self, command: str, local: str) -> str:
         if self.settings.demo:
             # Fork feature (manager verbs): link commands change the demo's links.
-            return demo.command_result(command, local, self.demo_links)
+            return demo.command_result(command, local, self.demo_links, self.clock())
         cfg = self.settings.node_by_id(local)
         if cfg is None:
             raise AmiError("node is not configured")

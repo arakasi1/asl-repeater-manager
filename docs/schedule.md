@@ -25,6 +25,8 @@ On a site with [node roles](fork-features.md#manager-verbs-move-add-remove-disco
 
 Nobody is asked when they run, even when a button would ask first: saving the action is the answer. They leave your Undo alone, so a Move on the schedule can't be undone with it, and one you made by hand still can. You can schedule only what your account could do with the buttons: both nodes must be ones you may control, and so must every hub a Move takes the node out of when it runs, or it is skipped. A Move that can never work is refused when you save it, for example one to an outside node for a repeater whose links are made from the hubs.
 
+To link a node somewhere for a while and put it back after, such as for a weekly net, use a [scheduled link](scheduled-links.md) rather than two actions.
+
 ## What the result says
 
 On a site with node roles, each action that changes links reads the node's links before and after:

@@ -18,6 +18,7 @@ from smelite.auth import AuthStore
 from smelite.history import HistoryStore, Keyup
 from smelite.last_keyup import LastKeyups
 from smelite.schedule import Job, ScheduleStore
+from smelite.scheduled_links import ScheduledLinkStore
 from smelite.sessions import SessionStore
 from smelite.totals import TotalsStore
 from smelite.server import (
@@ -163,6 +164,7 @@ class EndpointTests(AioHTTPTestCase):
             settings=SimpleNamespace(demo=True, config_dir=conf),
             auth=auth,
             schedule=ScheduleStore(root / "schedule.db"),
+            scheduled_links=ScheduledLinkStore(root / "scheduled_links.db"),
             history=history,
             last_keyups=LastKeyups(history),
             actions=ActionLog(root / "actions.db"),
@@ -187,7 +189,7 @@ class EndpointTests(AioHTTPTestCase):
 
     async def asyncTearDown(self):
         await super().asyncTearDown()
-        for store in (self.engine.auth, self.engine.schedule, self.engine.history, self.engine.actions, self.engine.totals,
+        for store in (self.engine.auth, self.engine.schedule, self.engine.scheduled_links, self.engine.history, self.engine.actions, self.engine.totals,
                       self.engine.session_store):
             store.close()
         self.tmp.cleanup()

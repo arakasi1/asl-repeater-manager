@@ -545,7 +545,12 @@ function hubsText(id) {
 function linkedOnText(id) {
   const linked = (state.nodes.get(String(id))?.conns || []).filter((conn) => conn.class === "linked");
   if (!linked.length) return "";
-  return `On ${linked.map((conn) => outsideName(String(conn.node), conn.desc).join(" ")).join(", ")}`;
+  // Fork feature (scheduled links): "On Sunday Net (1983 N0NET)" when one put it there (js/scheduled-links.js).
+  return `On ${linked.map((conn) => {
+    const text = outsideName(String(conn.node), conn.desc).join(" ");
+    const scheduled = scheduledLinkName(id, conn.node);
+    return scheduled ? `${scheduled} (${text})` : text;
+  }).join(", ")}`;
 }
 
 function compareNodes(a, b) {
@@ -1735,6 +1740,8 @@ function connectSocket() {
       onNetmap(message.data);
     } else if (message.type === "schedule_flags") { // Fork feature (failure flags): js/schedule-flags.js
       onScheduleFlags(message.data);
+    } else if (message.type === "link_names") { // Fork feature (scheduled links): js/scheduled-links.js
+      onLinkNames(message.data);
     }
   });
   socket.addEventListener("close", async () => {
@@ -3323,7 +3330,8 @@ function backupForm(fields) {
 
 function backupPartDetail(info, id) {
   if (id === "config") return info.config.join(", ");
-  if (id === "accounts") return `${info.users} users (${info.admins} admin), ${info.jobs} scheduled actions`;
+  if (id === "accounts") return `${info.users} users (${info.admins} admin), ${info.jobs} scheduled actions`
+    + (info.links ? `, ${info.links} scheduled links` : ""); // Fork feature (scheduled links)
   return info.data.filter((name) => name === "history.db" || name === "actions.db").join(", ");
 }
 

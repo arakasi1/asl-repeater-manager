@@ -71,6 +71,7 @@ COMMAND = "import-archive"
 # The stores' files in the data folder, named as the service opens them.
 HISTORY_DB, TOTALS_DB, SESSIONS_DB = "history.db", "totals.db", "sessions.db"
 SCHEDULE_DB = "schedule.db"  # Fork feature (failure flags)
+LINKS_DB = "scheduled_links.db"  # Fork feature (scheduled links)
 # The events the payloads read. Anything else app_rpt logs (DTMF, TELEMETRY, CONNECT, ...) is counted and skipped.
 EVENTS = frozenset({
     "RXKEY", "RXUNKEY", "TXKEY", "TXUNKEY",
@@ -1252,6 +1253,12 @@ RENAMED = (
     Renamed(SCHEDULE_DB, "jobs", "node", "Schedule", "scheduled action", "on {node}"),
     Renamed(SCHEDULE_DB, "jobs", "target", "Schedule", "scheduled action", "to {node}"),
     Renamed(SCHEDULE_DB, "flags", "node", "Schedule", "failure flag", "on {node}"),  # Fork feature (failure flags)
+    # Fork feature (scheduled links): a run in progress too, or its end would put back a number that's gone.
+    Renamed(LINKS_DB, "links", "node", "Scheduled links", "scheduled link", "of {node}"),
+    Renamed(LINKS_DB, "links", "target", "Scheduled links", "scheduled link", "to {node}"),
+    Renamed(LINKS_DB, "runs", "node", "Scheduled links", "run", "in progress of {node}"),
+    Renamed(LINKS_DB, "runs", "target", "Scheduled links", "run", "in progress to {node}"),
+    Renamed(LINKS_DB, "dropped", "remote", "Scheduled links", "dropped link", "to {node} that a run puts back"),
 )
 # Per-day highs, not amounts, so a merge keeps the higher of the two.
 HIGHEST = PEAKS | LONGEST

@@ -20,8 +20,9 @@ from smelite.limited_view import SOCKETS_PER_ADDRESS
 from smelite.monitor import Engine
 from smelite.netmap_far import Entry
 from smelite.schedule import ScheduleStore
+from smelite.scheduled_links import ScheduledLinkStore
 from smelite.server import bootstrap, forwarded, guard, headers, health, heard, websocket
-from smelite.server import favorites_get, favorites_watch, link_isps, sessions_csv, sessions_list
+from smelite.server import favorites_get, favorites_watch, link_isps, scheduled_links_get, sessions_csv, sessions_list
 from smelite.sessions import SessionStore
 from smelite.statspage import stats_page
 from smelite.totals import TotalsStore
@@ -177,6 +178,7 @@ class HistoryApp(SiteApp):
         self.store = SessionStore(data / "sessions.db")
         self.engine = Engine(
             settings, auth=self.auth, directory=NodeDirectory(data / "astdb.txt", data / "private.txt", "", 15), sessions=self.store,
+            scheduled_links=ScheduledLinkStore(data / "scheduled_links.db"),
         )
         app = web.Application(middlewares=[forwarded, headers, guard])
         app["engine"] = self.engine
@@ -418,6 +420,38 @@ class ScheduleFlagTests(HistoryApp, AioHTTPTestCase):
                     await socket.close()
         _, startup = await self.ask("/api/bootstrap", "limited")
         self.assertNotIn("flags", json.dumps(startup))
+
+
+class ScheduledLinkNameTests(HistoryApp, AioHTTPTestCase):
+    """Scheduled links (arakasi1/sm-elite#148) say what the site has planned: their names go to logged-in users only."""
+
+    async def get_application(self):
+        app = await super().get_application()
+        app.router.add_get("/api/scheduled-links", scheduled_links_get)
+        return app
+
+    async def test_only_logged_in_users_get_the_names_on_connect_and_later(self):
+        tokens = {role: self.log_in(role) for role in ("viewer", "operator", "admin")}
+        for public in ("read", "limited", "none"):
+            for role, token in (("", None), *tokens.items()):
+                if public == "none" and token is None:
+                    continue  # no live connection at all
+                with self.subTest(public=public, role=role):
+                    socket, replayed = await self.open(public, token)
+                    self.assertEqual("link_names" in replayed, token is not None)
+                    await self.engine.hub.publish_link_names({self.NODE: {"1981": f"{public} {role}"}})
+                    await socket.send_json({"action": "ping"})
+                    self.assertEqual("link_names" in await self.read_until(socket, {"type": "pong"}), token is not None)
+                    await socket.close()
+        _, startup = await self.ask("/api/bootstrap", "limited")
+        self.assertNotIn("link", "".join(startup))
+
+    async def test_the_list_is_for_operators_and_admins(self):
+        tokens = {"": None, **{role: self.log_in(role) for role in ("viewer", "operator", "admin")}}
+        for public in ("read", "limited", "none"):
+            for role, expected in (("", 401), ("viewer", 401), ("operator", 200), ("admin", 200)):
+                status, _ = await self.ask("/api/scheduled-links", public, tokens[role])
+                self.assertEqual(status, expected, (public, role))
 
 
 class CallsignNameTests(HistoryApp, AioHTTPTestCase):

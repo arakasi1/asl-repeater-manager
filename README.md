@@ -65,6 +65,7 @@ Everything is original code, apart from the node status updater, which comes fro
 | [Announce](docs/announce.md) | text-to-speech, uploaded MP3 and WAV sounds, polite and priority playback |
 | [DVSwitch](docs/dvswitch.md) | bridges, networks, talkgroups, and the supermon-ng import |
 | [Schedule](docs/schedule.md) | timed and one-time actions |
+| [Scheduled links](docs/scheduled-links.md) | link a hub or repeater somewhere for a set time, then put it back (sites with node roles) |
 | [Last heard](docs/last-heard.md) | one row per transmission, echoes, kerchunks, the heard API |
 | [Stats](docs/stats.md) | a day, week, month or year of the daily totals, compared with the period before |
 | [Import activity logs](docs/import-archive.md) | bringing app_rpt's activity logs from before the dashboard into the daily totals, connection history and Last heard, and moving a renumbered node's history to its new number |

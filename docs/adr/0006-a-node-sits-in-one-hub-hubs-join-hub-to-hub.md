@@ -20,6 +20,7 @@ Scheduled links (ADR 0005) needed one rule for "replace and later restore", and 
   - Links someone else dialed into the node are never touched.
 - **A repeater or partner hub sits in at most one of our hubs.** `exclusive` is removed, and an old `exclusive = no` is ignored with a warning.
 - **Two of our hubs join hub to hub.** A hub dials the other with **Link to**, which replaces whatever it had dialed out. That gives one dialed-out link per hub, whether to an outside node or to another of our hubs, and loops between our hubs are refused.
+- **The end of a scheduled link drops first, then restores.** Every other change confirms the new link before it drops the old one (ADR 0002). Here that would put the node in two hubs, or bridge an outside net into ours, for as long as an old link takes to come up, and an old link that never comes up would keep the node on the target. So the node is alone for a moment. Nobody loses control of it: a repeater is commanded over its own AMI login or by the hubs, not over its links. An old link that doesn't come up keeps trying and raises the ⚠.
 - **Admins keep one escape hatch:** Advanced controls can still give a hub a second dialed-out link. Nothing tags it. The next replace drops it with the rest, and the restore puts it back.
 
 ## Consequences

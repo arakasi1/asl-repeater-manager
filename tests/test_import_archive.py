@@ -17,18 +17,20 @@ from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
 from smelite.__main__ import main
-from smelite.archive import HISTORY_DB, RENAMED, SCHEDULE_DB, SESSIONS_DB, TOTALS_DB, hold_for_service
+from smelite.archive import HISTORY_DB, LINKS_DB, RENAMED, SCHEDULE_DB, SESSIONS_DB, TOTALS_DB, hold_for_service
 from smelite.auth import AuthStore
 from smelite.config import load_settings
 from smelite.history import LOCAL, LOCAL_DESC, HistoryStore, Keyup
 from smelite.monitor import Engine
 from smelite.schedule import Job, ScheduleStore
+from smelite.scheduled_links import LINKED, Dropped, Run, ScheduledLink, ScheduledLinkStore
 from smelite.server import heard as heard_api
 from smelite.server import sessions_list as sessions_api
 from smelite.server import forwarded, guard, headers
 from smelite.server import totals as totals_api
 from smelite.sessions import SessionStore
 from smelite.totals import TotalsStore
+from smelite.verbs import Link
 
 HUB, RIDGE, MESA = "1993", "1990", "1991"
 
@@ -513,6 +515,28 @@ class RenameTests(RenameCase):
         old = await self.served(MESA)
         self.assertEqual((old["totals"]["keyups"], old["totals"]["qsos"], old["heard"], old["sessions"]), (0, 0, [], []))
 
+    async def test_scheduled_links_and_a_run_in_progress_move_to_the_new_number(self):
+        # Fork feature (scheduled links): whichever end the renamed node is, and where a run puts a node back.
+        def link(node, target):
+            return ScheduledLink("Net", node, target, "19:45", "21:00", [6], "ada")
+
+        store = ScheduledLinkStore(self.data / LINKS_DB)
+        moved, other = store.add(link(MESA, HUB), AT), store.add(link(RIDGE, MESA), AT)
+        for item, home in ((moved, RIDGE), (other, MESA)):
+            store.begin(item, Run(item.id, item.name, item.node, item.target, item.owner, AT, AT + 60, LINKED,
+                                  dropped=[Dropped(Link(item.node, home, "Monitor", False))]))
+        store.close()
+        code, output = self.rename("--rename", f"{MESA}={RENUMBERED}")
+        self.assertEqual(code, 0, output)
+        self.assertIn(f"Scheduled links: 1 scheduled link of {MESA}, 1 scheduled link to {MESA}, 1 run in progress of {MESA}, "
+                      f"1 run in progress to {MESA}, 1 dropped link to {MESA} that a run puts back.", output)
+        store = ScheduledLinkStore(self.data / LINKS_DB)
+        self.addCleanup(store.close)
+        for found in (store.links(), store.runs()):
+            self.assertEqual([(item.node, item.target) for item in found], [(RENUMBERED, HUB), (RIDGE, RENUMBERED)])
+        self.assertEqual([item.link for run in store.runs() for item in run.dropped],
+                         [Link(RENUMBERED, RIDGE, "Monitor", False), Link(RIDGE, RENUMBERED, "Monitor", False)])
+
     async def test_a_failure_flag_moves_to_the_new_number_and_a_merge_keeps_the_newest(self):
         # Fork feature (failure flags): the ⚠ of a scheduled action that failed.
         store = ScheduleStore(self.data / "schedule.db")
@@ -743,9 +767,9 @@ class RenamedColumnsTests(unittest.TestCase):
             data = Path(tmp)
             # The stores make their tables as the service does.
             for store in (HistoryStore(data / HISTORY_DB), TotalsStore(data / TOTALS_DB), SessionStore(data / SESSIONS_DB),
-                          ScheduleStore(data / SCHEDULE_DB)):
+                          ScheduleStore(data / SCHEDULE_DB), ScheduledLinkStore(data / LINKS_DB)):
                 store.close()
-            for file in (HISTORY_DB, TOTALS_DB, SESSIONS_DB, SCHEDULE_DB):
+            for file in (HISTORY_DB, TOTALS_DB, SESSIONS_DB, SCHEDULE_DB, LINKS_DB):
                 with contextlib.closing(sqlite3.connect(data / file)) as db:
                     for (table,) in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'"):
                         found |= {(file, table, row[1]) for row in db.execute(f"PRAGMA table_info({table})")

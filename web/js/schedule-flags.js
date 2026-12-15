@@ -26,7 +26,9 @@ function scheduleFlag(id) {
     event.stopPropagation();
     // The ⚠ goes once the schedule is open, so focus comes back to the card's own menu when it closes.
     button.closest("article")?.querySelector(".hub-menu > summary, .tile-menu > summary")?.focus();
-    scheduleOn(id);
+    // A scheduled link's failure names it, and is listed in its own dialog (js/scheduled-links.js).
+    if (scheduleFlags[id]?.reason.startsWith("Scheduled link ")) openScheduledLinks(id);
+    else scheduleOn(id);
   });
   paintScheduleFlag(button);
   return button;
@@ -37,7 +39,7 @@ function paintScheduleFlag(button) {
   const flag = scheduleFlags[id];
   button.hidden = !flag;
   if (!flag) return;
-  const text = `Scheduled action on ${nodeLabel(id) || id} didn't run as planned, ${whenLabel(flag.at)}: ${flag.reason}`;
+  const text = `A scheduled change on ${nodeLabel(id) || id} didn't run as planned, ${whenLabel(flag.at)}: ${flag.reason}`;
   button.title = `${text}\nOpen the schedule to clear this.`;
   button.setAttribute("aria-label", `${text}. Open the schedule`);
 }
