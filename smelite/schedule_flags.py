@@ -3,8 +3,9 @@
 A flag says that something scheduled on a node failed or was skipped: which
 node, when, why, and whether an action of the Schedule dialog or a scheduled link
 failed, since each is listed in a dialog of its own. It comes from ``Engine.flag_failure``, whatever scheduled
-the change, and knows nothing about the jobs table. A node has one flag, its
-newest failure. Each user clears it for themselves by opening the schedule;
+the change, and knows nothing about the jobs table. A node keeps the newest
+failure of each kind, since an operator is told only of scheduled links, and
+shows the newest of those its user may see. Each user clears it for themselves by opening the schedule;
 the next failure is a new flag, so everyone sees that one again.
 
 Flags and who has seen them are kept in ``schedule.db``, so they survive a
@@ -22,6 +23,7 @@ from typing import Any
 
 # What failed.
 ACTION, LINK = "action", "link"
+KINDS = (ACTION, LINK)
 
 
 class ScheduleFlags:
@@ -49,10 +51,11 @@ class ScheduleFlags:
         )
 
     def add(self, node: str, reason: str, when: float, kind: str = ACTION) -> None:
-        """Flag ``node``, in place of any flag it has."""
+        """Flag ``node``, in place of any flag of this kind it has."""
         with self._db:
-            self._db.execute("DELETE FROM flags_seen WHERE flag IN (SELECT id FROM flags WHERE node = ?)", (node,))
-            self._db.execute("DELETE FROM flags WHERE node = ?", (node,))
+            self._db.execute("DELETE FROM flags_seen WHERE flag IN (SELECT id FROM flags WHERE node = ? AND kind = ?)",
+                             (node, kind))
+            self._db.execute("DELETE FROM flags WHERE node = ? AND kind = ?", (node, kind))
             self._db.execute("INSERT INTO flags (node, at, reason, kind) VALUES (?, ?, ?, ?)",
                              (node, when, reason[:300], kind))
 
@@ -60,18 +63,19 @@ class ScheduleFlags:
         """The newest flag's id, 0 for none: what a schedule read now shows everything up to."""
         return self._db.execute("SELECT COALESCE(MAX(id), 0) FROM flags").fetchone()[0]
 
-    def unseen(self, username: str, nodes: Collection[str]) -> dict[str, dict[str, Any]]:
-        """Each of ``nodes`` with a flag this user hasn't seen: when it failed, why, and what it was."""
-        # Newest last, so it wins where a rename (import-archive) has joined two numbers' flags.
+    def unseen(self, username: str, nodes: Collection[str], kinds: Collection[str] = KINDS) -> dict[str, dict[str, Any]]:
+        """Each of ``nodes`` with a flag of these ``kinds`` this user hasn't seen: when it failed, why, and what it was."""
+        # Newest last, so it wins over one of the other kind, and where a rename (import-archive) has joined two
+        # numbers' flags.
         rows = self._db.execute(
             "SELECT node, at, reason, kind, EXISTS (SELECT 1 FROM flags_seen WHERE flag = id AND username = ?) AS seen"
             " FROM flags ORDER BY id", (username,))
-        newest = {row["node"]: row for row in rows if row["node"] in nodes}
+        newest = {row["node"]: row for row in rows if row["node"] in nodes and row["kind"] in kinds}
         return {node: {key: row[key] for key in ("at", "reason", "kind")} for node, row in newest.items() if not row["seen"]}
 
-    def see(self, username: str, nodes: Collection[str], upto: int) -> None:
-        """This user has seen the flags on ``nodes`` up to id ``upto``; a later failure stays flagged."""
-        rows = self._db.execute("SELECT id, node FROM flags WHERE id <= ?", (upto,)).fetchall()
+    def see(self, username: str, nodes: Collection[str], upto: int, kinds: Collection[str] = KINDS) -> None:
+        """This user has seen the flags of these ``kinds`` on ``nodes`` up to id ``upto``; a later failure stays flagged."""
+        rows = self._db.execute("SELECT id, node, kind FROM flags WHERE id <= ?", (upto,)).fetchall()
         with self._db:
             self._db.executemany("INSERT OR IGNORE INTO flags_seen (flag, username) VALUES (?, ?)",
-                                 [(row["id"], username) for row in rows if row["node"] in nodes])
+                                 [(row["id"], username) for row in rows if row["node"] in nodes and row["kind"] in kinds])

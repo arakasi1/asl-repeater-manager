@@ -92,7 +92,8 @@ Failure flags (``schedule_flags`` messages, the ⚠ on a hub card or repeater ti
 whose scheduled action failed) are about running the site, so under every
 public value only operators and admins get them, each for the nodes they may
 control (``may_see_schedule_flags``, ``schedule_flags``); a viewer or someone
-who isn't logged in is sent no such message at all (arakasi1/sm-elite#143).
+who isn't logged in is sent no such message at all (arakasi1/sm-elite#143). An
+operator gets only those of scheduled links, since Schedule is for admins.
 
 Which links a scheduled link made, by its name (``link_names`` messages on the
 socket), tell which node a run took where, so under every public value only
@@ -132,6 +133,7 @@ from aiohttp import web
 
 from .limit_key import limit_key
 from .netmap import is_on as map_is_on
+from .schedule_flags import KINDS, LINK
 from .schedule import run_label
 from .scheduled_links import MAX_NAME, ScheduledLink, clean_name
 
@@ -196,6 +198,12 @@ def flagged_nodes(engine: Any, user: Any) -> list[str]:
     return [node for node in engine.settings.monitored_ids() if user.can_command(node)]
 
 
+def flagged_kinds(user: Any) -> tuple[str, ...]:
+    """What may have failed for this user to get its flag: only admins have the Schedule dialog on a site with node roles,
+    which are the only sites with flags (``commands.refuses_schedule``)."""
+    return KINDS if user.allows("admin") else (LINK,)
+
+
 def schedule_flags(request: web.Request) -> dict[str, dict[str, Any]]:
     """The failure flags this socket's user may see now and hasn't: only on nodes they may control.
 
@@ -205,7 +213,7 @@ def schedule_flags(request: web.Request) -> dict[str, dict[str, Any]]:
     user = engine.auth.user_for_token(request["token"])
     if user is None:
         return {}
-    return engine.schedule.flags.unseen(user.name, flagged_nodes(engine, user))
+    return engine.schedule.flags.unseen(user.name, flagged_nodes(engine, user), flagged_kinds(user))
 
 
 def may_see_scheduled_links(request: web.Request) -> bool:

@@ -16,6 +16,7 @@ from smelite.auth import AuthStore
 from smelite.config import NodeConfig, Settings, load_settings
 from smelite.monitor import Engine
 from smelite.schedule import Job, ScheduleStore
+from smelite.schedule_flags import LINK
 from smelite.server import guard, schedule_delete, schedule_get, schedule_run, schedule_seen, websocket
 
 HUB_DEMO = Path(__file__).resolve().parent.parent / "config" / "hub-demo" / "smelite.ini"
@@ -24,7 +25,7 @@ DUE = datetime(2099, 11, 10, 20, 0)  # a Tuesday
 
 
 class FlagApp:
-    """The schedule routes and the live connection around a demo engine, with three logins."""
+    """The schedule routes and the live connection around a demo engine, with a login of each kind."""
 
     def settings(self):
         return load_settings(HUB_DEMO)
@@ -34,10 +35,12 @@ class FlagApp:
         self.data = Path(self.tmp.name)
         self.auth = AuthStore(self.data / "smelite.db")
         self.auth.create_user("ada", "long-password", "admin")
+        self.auth.create_user("bea", "long-password", "admin")
+        self.auth.create_user("hubadmin", "long-password", "admin", [HUB])
         self.auth.create_user("op", "long-password", "operator")
-        self.auth.create_user("hubop", "long-password", "operator", [HUB])
         self.auth.create_user("looker", "long-password", "viewer")
-        self.tokens = {name: self.auth.create_session(self.auth.get_user(name)) for name in ("ada", "op", "hubop", "looker")}
+        self.tokens = {name: self.auth.create_session(self.auth.get_user(name))
+                       for name in ("ada", "bea", "hubadmin", "op", "looker")}
         return self.start()
 
     def start(self):
@@ -116,12 +119,12 @@ class FailureFlagTests(FlagApp, AioHTTPTestCase):
 
     async def test_a_failed_job_flags_its_node_until_the_schedule_is_opened(self):
         self.refuse()
-        page, replayed = await self.open_page("op")
+        page, replayed = await self.open_page("bea")
         self.assertEqual(replayed, [{}])
         self.job()
         await self.engine.run_due(DUE)
         self.assertEqual(await self.flags(page), [{REPEATER: self.REFUSED}])
-        await self.open_schedule("op")
+        await self.open_schedule("bea")
         self.assertEqual(await self.flags(page), [{}])
 
     async def test_a_skipped_job_flags_its_node(self):
@@ -129,7 +132,7 @@ class FailureFlagTests(FlagApp, AioHTTPTestCase):
         self.job(owner="gone")
         self.auth.delete_user("gone")
         await self.engine.run_due(DUE)
-        _, flags = await self.open_page("op")
+        _, flags = await self.open_page("bea")
         self.assertEqual(flags, [{REPEATER: "Connect 1986: skipped: the account gone was removed"}])
 
     async def test_a_job_that_breaks_unexpectedly_flags_its_node(self):
@@ -140,11 +143,11 @@ class FailureFlagTests(FlagApp, AioHTTPTestCase):
         self.job()
         with self.assertLogs("smelite", "ERROR"):
             await self.engine.run_due(DUE)
-        _, flags = await self.open_page("op")
+        _, flags = await self.open_page("bea")
         self.assertEqual(flags, [{REPEATER: "Connect 1986: failed: unexpected error, see the service's log"}])
 
     async def test_a_job_that_works_flags_nothing(self):
-        page, _ = await self.open_page("op")
+        page, _ = await self.open_page("bea")
         self.job(node=HUB)
         await self.engine.run_due(DUE)
         self.assertEqual(self.log.recent()[0]["result"], "done")
@@ -152,7 +155,7 @@ class FailureFlagTests(FlagApp, AioHTTPTestCase):
 
     async def test_run_now_flags_a_failure_too(self):
         self.refuse()
-        page, _ = await self.open_page("op")
+        page, _ = await self.open_page("bea")
         job = self.job()
         await self.call("POST", f"/api/schedule/{job.id}/run", "ada", {})
         self.assertEqual(await self.flags(page), [{REPEATER: self.REFUSED}])
@@ -161,10 +164,10 @@ class FailureFlagTests(FlagApp, AioHTTPTestCase):
         self.refuse()
         self.job()
         await self.engine.run_due(DUE)
-        (ops, _), (ops_phone, _), (adas, _) = [await self.open_page(user) for user in ("op", "op", "ada")]
-        await self.open_schedule("op")
-        self.assertEqual(await self.flags(ops), [{}])
-        self.assertEqual(await self.flags(ops_phone), [{}])
+        (beas, _), (beas_phone, _), (adas, _) = [await self.open_page(user) for user in ("bea", "bea", "ada")]
+        await self.open_schedule("bea")
+        self.assertEqual(await self.flags(beas), [{}])
+        self.assertEqual(await self.flags(beas_phone), [{}])
         self.assertEqual(await self.flags(adas), [])
         self.assertEqual((await self.open_page("ada"))[1], [{REPEATER: self.REFUSED}])
 
@@ -172,33 +175,33 @@ class FailureFlagTests(FlagApp, AioHTTPTestCase):
         self.refuse()
         self.job()
         await self.engine.run_due(DUE)
-        await self.open_schedule("op")
+        await self.open_schedule("bea")
         for restart in (False, True):
             if restart:
                 await self.restart()
-            self.assertEqual((await self.open_page("op"))[1], [{}])
+            self.assertEqual((await self.open_page("bea"))[1], [{}])
             self.assertEqual((await self.open_page("ada"))[1], [{REPEATER: self.REFUSED}])
 
     async def test_a_later_failure_raises_the_flag_again_for_everyone(self):
         self.refuse()
         self.job()
         await self.engine.run_due(DUE)
-        await self.open_schedule("op")
+        await self.open_schedule("bea")
         await self.engine.run_due(DUE)
-        self.assertEqual((await self.open_page("op"))[1], [{REPEATER: self.REFUSED}])
+        self.assertEqual((await self.open_page("bea"))[1], [{REPEATER: self.REFUSED}])
 
     async def test_a_failure_after_the_schedule_was_read_stays_flagged(self):
         self.refuse()
         self.job()
         await self.engine.run_due(DUE)
-        _, info = await self.call("GET", "/api/schedule", "op")
+        _, info = await self.call("GET", "/api/schedule", "bea")
         await self.engine.run_due(DUE)
-        await self.call("POST", "/api/schedule/seen", "op", {"upto": info["flags_upto"]})
-        self.assertEqual((await self.open_page("op"))[1], [{REPEATER: self.REFUSED}])
+        await self.call("POST", "/api/schedule/seen", "bea", {"upto": info["flags_upto"]})
+        self.assertEqual((await self.open_page("bea"))[1], [{REPEATER: self.REFUSED}])
 
     async def test_a_user_gets_flags_only_on_nodes_they_may_control(self):
         self.refuse()
-        page, _ = await self.open_page("hubop")
+        page, _ = await self.open_page("hubadmin")
         self.job()
         await self.engine.run_due(DUE)
         self.assertEqual(await self.flags(page), [])
@@ -210,14 +213,14 @@ class FailureFlagTests(FlagApp, AioHTTPTestCase):
         self.refuse()
         self.job()
         await self.engine.run_due(DUE)
-        await self.open_schedule("hubop")
-        self.auth.update_user("hubop", "operator", [HUB, REPEATER])
-        self.assertEqual((await self.open_page("hubop"))[1], [{REPEATER: self.REFUSED}])
+        await self.open_schedule("hubadmin")
+        self.auth.update_user("hubadmin", "admin", [HUB, REPEATER])
+        self.assertEqual((await self.open_page("hubadmin"))[1], [{REPEATER: self.REFUSED}])
 
     async def test_a_page_whose_user_was_limited_or_logged_out_gets_no_more_flags(self):
         self.refuse()
-        (limited, _), (gone, _) = await self.open_page("op"), await self.open_page("ada")
-        self.auth.update_user("op", "operator", [HUB])
+        (limited, _), (gone, _) = await self.open_page("bea"), await self.open_page("ada")
+        self.auth.update_user("bea", "admin", [HUB])
         self.auth.drop_session(self.tokens["ada"])
         await self.engine.flag_failure(REPEATER, "late")
         self.assertEqual((await self.flags(limited), await self.flags(gone)), ([], []))
@@ -233,7 +236,7 @@ class FailureFlagTests(FlagApp, AioHTTPTestCase):
             self.assertEqual((await self.call("POST", "/api/schedule/seen", user, {"upto": 1}))[0], 401)
 
     async def test_any_scheduler_can_flag_a_node(self):
-        page, _ = await self.open_page("op")
+        page, _ = await self.open_page("bea")
         await self.engine.flag_failure(HUB, "Sunday net didn't start: 1981 not connected", when=1000.0)
         await self.engine.flag_failure(EVENT, "Second net skipped")
         self.assertEqual(await self.flags(page), [
@@ -243,7 +246,7 @@ class FailureFlagTests(FlagApp, AioHTTPTestCase):
 
     async def test_seen_takes_only_a_flag_number(self):
         for body in ({}, {"upto": "1"}, {"upto": True}, {"upto": -1}, {"upto": 2**64}):
-            self.assertEqual((await self.call("POST", "/api/schedule/seen", "op", body))[0], 400, body)
+            self.assertEqual((await self.call("POST", "/api/schedule/seen", "bea", body))[0], 400, body)
 
     async def test_a_backup_from_before_flags_restores_without_any(self):
         await self.engine.flag_failure(HUB, "before the restore")
@@ -252,9 +255,40 @@ class FailureFlagTests(FlagApp, AioHTTPTestCase):
         with contextlib.closing(sqlite3.connect(old)) as db:
             db.executescript("DROP TABLE flags; DROP TABLE flags_seen")
         self.store.restore_from(old)
-        self.assertEqual((await self.open_page("op"))[1], [{}])
+        self.assertEqual((await self.open_page("bea"))[1], [{}])
         await self.engine.flag_failure(HUB, "after the restore")
-        self.assertEqual((await self.open_page("op"))[1], [{HUB: "after the restore"}])
+        self.assertEqual((await self.open_page("bea"))[1], [{HUB: "after the restore"}])
+
+
+class OperatorFlagTests(FlagApp, AioHTTPTestCase):
+    """Schedule is for admins on a hub network, so an operator is flagged only what they can open: scheduled links."""
+
+    async def test_a_failed_action_is_flagged_to_admins_only(self):
+        self.refuse()
+        (ops, replayed), (adas, _) = await self.open_page("op"), await self.open_page("ada")
+        self.job()
+        await self.engine.run_due(DUE)
+        self.assertEqual((replayed, await self.flags(ops)), ([{}], []))
+        self.assertEqual(len(await self.flags(adas)), 1)
+        self.assertEqual((await self.open_page("op"))[1], [{}])
+
+    async def test_an_action_that_fails_later_leaves_an_operator_the_flag_of_the_scheduled_link(self):
+        await self.engine.flag_failure(REPEATER, "Sunday net didn't start", kind=LINK)
+        await self.engine.flag_failure(REPEATER, "Connect 1986: failed")
+        self.assertEqual((await self.open_page("op"))[1], [{REPEATER: "Sunday net didn't start"}])
+        self.assertEqual((await self.open_page("ada"))[1], [{REPEATER: "Connect 1986: failed"}])
+        # Opening either dialog still clears both for an admin.
+        await self.open_schedule("ada")
+        self.assertEqual((await self.open_page("ada"))[1], [{}])
+
+    async def test_opening_scheduled_links_clears_no_flag_an_operator_was_not_shown(self):
+        await self.engine.flag_failure(REPEATER, "Sunday net didn't start", kind=LINK)
+        await self.engine.flag_failure(HUB, "Connect 1986: failed")
+        self.assertEqual((await self.call("POST", "/api/schedule/seen", "op", {"upto": self.store.flags.newest()}))[0], 200)
+        self.assertEqual((await self.open_page("op"))[1], [{}])
+        self.auth.update_user("op", "admin", None)
+        self.tokens["op"] = self.auth.create_session(self.auth.get_user("op"))
+        self.assertEqual((await self.open_page("op"))[1], [{HUB: "Connect 1986: failed"}])
 
 
 class NoRolesTests(FlagApp, AioHTTPTestCase):

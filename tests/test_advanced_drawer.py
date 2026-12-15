@@ -17,7 +17,7 @@ from smelite.astdb import NodeDirectory
 from smelite.auth import AuthStore
 from smelite.config import CommandTemplate, NodeConfig, NodeInfo, Settings
 from smelite.monitor import Engine
-from smelite.schedule import Job, ScheduleStore
+from smelite.schedule import ACTIONS, Job, ScheduleStore
 from smelite.server import (command, guard, schedule_add, schedule_delete, schedule_edit, schedule_get, schedule_run,
                             schedule_update, sounds_get)
 
@@ -213,7 +213,7 @@ class StockSoundsTests(CommandCase):
 
 
 class HubNetworkScheduleTests(CommandCase):
-    """The scheduler sends the same commands, so the same rule holds there."""
+    """Schedule is for admins on a hub network; what an operator added before keeps running, unless it was never theirs to send."""
 
     body = {"node": HUB, "action": "disconnect_all", "at": "20:00", "days": [1]}
 
@@ -260,24 +260,28 @@ class HubNetworkScheduleTests(CommandCase):
         self.assertEqual(status, 200)
         self.assertFalse(self.store.get(saved.id).enabled)
 
-    async def test_an_operator_cannot_schedule_edit_resume_or_run_a_plain_connect_or_disconnect(self):
-        for action in ("connect", "disconnect"):
+    async def test_an_operator_cannot_use_the_schedule_whatever_the_action_or_whose(self):
+        bodies = ({"action": "connect", "target": "2000"}, {"action": "disconnect", "target": "2000"},
+                  {"action": "move", "node": CANYON, "target": EVENT_1}, {"action": "remove", "target": CANYON},
+                  {"action": "play", "sound": "rpt/node"}, {"action": "disconnect_all"})
+        for extra in bodies:
             for owner in ("op", "ada"):
-                with self.subTest(action=action, owner=owner):
-                    saved, body = self.job(owner, action), {**self.body, "action": action, "target": "2000"}
-                    self.store.set_enabled(saved.id, False)
+                with self.subTest(extra=extra, owner=owner):
+                    body = {**self.body, **extra}
+                    saved = self.store.add(Job(owner=owner, **body))
                     path = f"/api/schedule/{saved.id}"
-                    for method, where, sent in (("POST", "/api/schedule", body), ("PUT", path, {**body, "at": "21:00"}),
-                                                ("POST", path, {"enabled": True}), ("POST", f"{path}/run", {})):
+                    for method, where, sent in (
+                            ("GET", "/api/schedule", None), ("POST", "/api/schedule", body), ("PUT", path, {**body, "at": "21:00"}),
+                            ("POST", path, {"enabled": False}), ("POST", path, {"enabled": True}), ("POST", f"{path}/run", {}),
+                            ("DELETE", path, None)):
                         status, data = await self.call(method, where, "op", sent)
-                        self.assertEqual(status, 403, (method, where))
-                        self.assertIn("admin required: only admins may schedule Connect and Disconnect here", data["error"])
+                        self.assertEqual((status, data["error"]), (
+                            403, "admin required: only admins may use Schedule here. Use Scheduled links… instead"), (method, where))
                     left = self.store.get(saved.id)
-                    self.assertEqual((left.at, left.enabled), ("20:00", False))
-                    self.assertEqual([row[1::2] for row in self.entries()[-4:]], [
-                        ("add schedule", "refused"), ("edit schedule", "refused"),
-                        ("resume schedule", "refused"), ("run schedule", "refused")])
-        self.assertEqual((len(self.store.jobs()), self.sent), (4, []))
+                    self.assertEqual((left.at, left.enabled, left.owner), ("20:00", True, owner))
+                    self.assertEqual([row[1::2] for row in self.entries()[-6:]], [
+                        (f"{what} schedule", "refused") for what in ("add", "edit", "pause", "resume", "run", "remove")])
+        self.assertEqual((len(self.store.jobs()), self.sent), (2 * len(bodies), []))
 
     async def test_an_operators_old_connect_and_disconnect_keep_running_on_the_clock(self):
         # 2000 is linked to the Hub when the disconnect is due, and not when the connect is.
@@ -297,20 +301,6 @@ class HubNetworkScheduleTests(CommandCase):
             self.assertNotIn("skipped", self.store.get(saved.id).last_result)
             self.assertEqual(self.sent.pop(), (HUB, f"rpt cmd {HUB} ilink {code} 2000"))
             self.store.delete(saved.id)
-
-    async def test_an_operator_still_pauses_and_removes_a_connect_or_disconnect(self):
-        for action in ("connect", "disconnect"):
-            saved = self.job("op", action)
-            status, _ = await self.call("POST", f"/api/schedule/{saved.id}", "op", {"enabled": False})
-            self.assertEqual((status, self.store.get(saved.id).enabled), (200, False))
-            status, _ = await self.call("DELETE", f"/api/schedule/{saved.id}", "op")
-            self.assertEqual((status, self.store.get(saved.id)), (200, None))
-
-    async def test_an_operator_turns_a_connect_into_an_action_of_their_own(self):
-        saved = self.job("op", "connect")
-        body = {**self.body, "node": CANYON, "action": "move", "target": EVENT_1}
-        status, data = await self.call("PUT", f"/api/schedule/{saved.id}", "op", body)
-        self.assertEqual((status, self.store.get(saved.id).action), (200, "move"), data)
 
     async def test_an_operators_old_disconnect_all_job_is_skipped_when_it_runs(self):
         saved = self.job("op")
@@ -352,12 +342,9 @@ class HubNetworkScheduleTests(CommandCase):
             self.assertEqual(status, 200)
         self.assertEqual(self.sent, [(HUB, f"rpt cmd {HUB} ilink 2 2000"), (HUB, f"rpt cmd {HUB} status 12")])
 
-    async def test_the_form_offers_the_raw_actions_to_admins_only(self):
-        raw = {"connect", "disconnect", "disconnect_all", "monitor", "local_monitor", "command"}
-        _, info = await self.call("GET", "/api/schedule", "op")
-        self.assertEqual([item["id"] for item in info["actions"]], ["move", "remove", "play"])
+    async def test_the_form_offers_an_admin_every_action(self):
         _, info = await self.call("GET", "/api/schedule", "ada")
-        self.assertLessEqual(raw, {item["id"] for item in info["actions"]})
+        self.assertEqual({item["id"] for item in info["actions"]}, set(ACTIONS))
 
     async def test_an_admin_schedules_and_runs_disconnect_all(self):
         status, data = await self.call("POST", "/api/schedule", "ada", self.body)

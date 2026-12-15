@@ -22,15 +22,6 @@ function scheduledVerb(job) {
   return networkNode(job.node)?.role === "hub" ? `Remove ${target} from hub` : `Remove from hub ${target}`;
 }
 
-// The buttons for an action this user may not schedule: an operator may still pause a plain Connect or Disconnect,
-// which keeps running, but only an admin can resume it. The server refuses them the rest.
-function pauseForGood(job) {
-  if (!job.enabled || !["connect", "disconnect"].includes(job.action)) return [];
-  return [smallButton("Pause", () => {
-    if (confirm(`Pause ${scheduleWhat(job)} on ${job.node}? Only an admin can resume it.`)) toggleJob(job);
-  })];
-}
-
 // The target field's name and suggestions, and a line on what the action does when it runs.
 function fitScheduleVerb(form) {
   if (!state.boot?.network) return;

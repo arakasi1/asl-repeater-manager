@@ -3,7 +3,7 @@
 The first visit asks for the admin account (see [Install](install.md) for the setup code). After that there are three roles:
 
 - **Viewers** watch the node cards and last heard. Find a node and Favorites (on a site with node roles, in the header's [Find & favorites](fork-features.md#find--favorites-drawer) drawer) are for operators and admins, so viewers and visitors who are not signed in do not see them.
-- **Operators** also control nodes, optionally limited to certain node numbers, and get Announce, Schedule, Who can connect, DVSwitch, and the System page.
+- **Operators** also control nodes, optionally limited to certain node numbers, and get Announce, Schedule (on a site with [node roles](fork-features.md#node-roles-labels-and-hub-membership), [Scheduled links](scheduled-links.md) instead), Who can connect, DVSwitch, and the System page.
 - **Admins** also manage users and the [admin tools](admin.md).
 
 The control bar shows only for operators and admins, and lists only the nodes their account may control. On a site with [node roles](fork-features.md#advanced-controls-announce-and-schedule-on-hub-menus), operators use the manager verbs instead, and only admins get the control bar, in a popup opened from **Settings ▾ → Advanced controls…**; Disconnect all, DTMF, Monitor, Local monitor and `commands.ini` commands are refused to operators there. The Find & favorites drawer is for watching there: double-click, Connect and Monitor no longer link from it, only an admin's click puts a node in Target, a linked favorite names the hub or repeater it's linked to, and **Show on** limits a favorite added in the Favorites header to one of the nodes the account may control (Edit list's **Show on** column changes it later), while Find a node's **+ Favorite** always adds it for every node ([Favorites on sites with roles](fork-features.md#favorites-on-sites-with-roles)). Someone who isn't logged in can watch when `public = read` or `public = limited` in `[server]`; with `public = none` they see nothing until they log in. See [Who sees what](#who-sees-what).
@@ -43,7 +43,8 @@ An unknown value falls back to `read`.
 | The name of the [scheduled link](scheduled-links.md) that made a link | ✗ | ✗ | ✗ | ✓ | ✓ | ✓ |
 | Root-helper flag, setup state and setup-code path | ✓ (for the first-run setup) | ✓ | ✗ | ✓ | ✓ | ✓ |
 | Command templates (`commands.ini`) | ✗ | ✗ | ✗ | ✗ | ✓ | ✓ |
-| Control bar, manager verbs, Find a node, Favorites panel and its [Edit list](fork-features.md#edit-list-in-favorites-general-change), Schedule, Announce | ✗ | ✗ | ✗ | ✗ | ✓ | ✓ |
+| Control bar, manager verbs, Find a node, Favorites panel and its [Edit list](fork-features.md#edit-list-in-favorites-general-change), [Scheduled links](scheduled-links.md), Announce | ✗ | ✗ | ✗ | ✗ | ✓ | ✓ |
+| [Schedule](schedule.md) | ✗ | ✗ | ✗ | ✗ | ✓ (admins only with node roles) | ✓ |
 | Users, action log, admin tools, backups | ✗ | ✗ | ✗ | ✗ | ✗ | ✓ |
 
 With `limited`, everything is left out by the server itself, not just hidden by the page: anything sent to someone who isn't logged in counts as published. The page hides the health pill and repeater health dots and the **Connections** button when the server leaves them out. With `limited`, connection history and favorites answer "login required" to someone who isn't logged in, and the live connection sends them no favorites activity and no callsign names. IP addresses and ISPs never go to anyone below an operator account, whatever the setting.

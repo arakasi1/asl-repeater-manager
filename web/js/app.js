@@ -2405,9 +2405,6 @@ function renderScheduleList() {
     head.append(Object.assign(document.createElement("th"), { textContent: label }));
   }
   const body = table.createTBody();
-  // Fork feature (Advanced drawer): the server only lists the actions this user
-  // may schedule, and refuses pausing or running the others on a hub network.
-  const offered = new Set((schedule_state.info?.actions || []).map((item) => item.id));
   for (const job of jobs) {
     const row = body.insertRow();
     if (!job.enabled) row.className = "paused";
@@ -2424,10 +2421,8 @@ function renderScheduleList() {
     actions.className = "row-actions";
     actions.append(
       smallButton("Edit", () => editJob(job)),
-      ...(offered.has(job.action) ? [ // Fork feature (Advanced drawer)
-        smallButton(job.enabled ? "Pause" : "Resume", () => toggleJob(job)),
-        smallButton("Run now", () => runJob(job)),
-      ] : pauseForGood(job)), // Fork feature (scheduled verbs): js/schedule-verbs.js
+      smallButton(job.enabled ? "Pause" : "Resume", () => toggleJob(job)),
+      smallButton("Run now", () => runJob(job)),
       smallButton("Remove", () => removeJob(job)),
     );
   }

@@ -48,7 +48,7 @@ function fillTileVerbs(tile, id) {
       () => openPicker({ kind: "move", node: id, title: `Link ${nodeName(id)} to…`, host: slot })),
     menuItem("Disconnect", `Take ${name} off every link`, menu,
       (item) => runVerb("disconnect", { node: id }, slot, item)),
-    menuItem("Schedule", `Schedule a change on ${name}`, menu, () => scheduleOn(id)), // js/advanced.js
+    ...(admin() ? [menuItem("Schedule", `Schedule a change on ${name}`, menu, () => scheduleOn(id))] : []), // js/advanced.js
   );
   menu.append(summary, panel);
   // Like every menu, a click outside closes it (wireMenus), and so does Escape, back to its button (popups.js).

@@ -22,6 +22,7 @@ from smelite.monitor import Engine
 from smelite.netmap_far import Entry
 from smelite.run_summaries import COUNTED, Keyed, Summary
 from smelite.schedule import ScheduleStore
+from smelite.schedule_flags import LINK
 from smelite.scheduled_links import ScheduledLink, ScheduledLinkStore
 from smelite.server import bootstrap, forwarded, guard, headers, health, heard, websocket
 from smelite.scheduled_links_api import scheduled_links_get
@@ -403,14 +404,14 @@ class ScheduleFlagTests(HistoryApp, AioHTTPTestCase):
 
     async def live(self, socket, reason):
         """The types the socket got from a new flag, up to a counters update everyone gets."""
-        await self.engine.flag_failure(self.NODE, reason)
+        await self.engine.flag_failure(self.NODE, reason, kind=LINK)
         today = {"type": "today", "data": {"day": reason}}
         await self.engine.hub.publish_today(today["data"])
         return await self.read_until(socket, today)
 
     async def test_only_operators_and_admins_get_flags_on_connect_and_later(self):
         tokens = {role: self.log_in(role) for role in ("viewer", "operator", "admin")}
-        await self.engine.flag_failure(self.NODE, "failed")
+        await self.engine.flag_failure(self.NODE, "failed", kind=LINK)
         for public in ("read", "limited", "none"):
             for role, token in (("", None), *tokens.items()):
                 if public == "none" and token is None:

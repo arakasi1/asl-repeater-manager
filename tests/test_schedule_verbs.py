@@ -400,7 +400,14 @@ class ScheduledPlayTests(ScheduleCase):
 
 
 class ScheduledVerbRouteTests(ScheduleCase):
-    """Who may schedule, change and run one: what the buttons would allow."""
+    """What an admin kept to some nodes may schedule, change and run: what the buttons would allow. Operators can't at all."""
+
+    async def get_application(self):
+        app = await super().get_application()
+        auth = self.engine.auth
+        auth.create_user("kept", "long-password", "admin", auth.get_user("op").nodes)
+        self.tokens["kept"] = auth.create_session(auth.get_user("kept"))
+        return app
 
     def body(self, action="move", node=CANYON, target=EVENT_1, **more):
         return {"node": node, "action": action, "target": target, "at": "20:00", "days": [1], **more}
@@ -412,46 +419,46 @@ class ScheduledVerbRouteTests(ScheduleCase):
         self.assertEqual(set(offered["move"]["nodes"]), {CANYON, MESA, RIDGE, PARTNER, PARTNER_HUB})
         self.assertEqual(set(offered["remove"]["nodes"]), set(info["nodes"]))
         self.assertNotIn("nodes", offered["connect"])
-        _, info = await self.call("GET", "/api/schedule", "op")
+        _, info = await self.call("GET", "/api/schedule", "kept")
         self.assertEqual([item["nodes"] for item in info["actions"] if item["id"] == "move"], [[CANYON]])
 
-    async def test_an_operator_schedules_and_runs_what_their_buttons_could_do(self):
+    async def test_they_schedule_and_run_what_their_buttons_could_do(self):
         self.links.links = []
-        status, data = await self.call("POST", "/api/schedule", "op", self.body())
+        status, data = await self.call("POST", "/api/schedule", "kept", self.body())
         self.assertEqual(status, 200, data)
         self.assertEqual((data["job"]["action"], data["job"]["action_label"], data["job"]["permanent"]), ("move", "Link to", False))
-        status, data = await self.call("POST", f"/api/schedule/{data['job']['id']}/run", "op")
+        status, data = await self.call("POST", f"/api/schedule/{data['job']['id']}/run", "kept")
         self.assertEqual(status, 200, data)
         self.assertIn("Linked Canyon Point to Event 1", data["result"])
         self.assertEqual(set(self.linked(CANYON)), {EVENT_1})
 
     async def test_every_route_refuses_a_node_the_account_may_not_control(self):
         barred = self.body(target=EVENT_2)
-        self.assertEqual((await self.call("POST", "/api/schedule", "op", barred))[0], 403)
-        self.assertEqual((await self.call("POST", "/api/schedule", "op", self.body("remove", EVENT_1, MESA)))[0], 403)
-        own = self.job("move", CANYON, EVENT_1, owner="op")
-        self.assertEqual((await self.call("PUT", f"/api/schedule/{own.id}", "op", barred))[0], 403)
+        self.assertEqual((await self.call("POST", "/api/schedule", "kept", barred))[0], 403)
+        self.assertEqual((await self.call("POST", "/api/schedule", "kept", self.body("remove", EVENT_1, MESA)))[0], 403)
+        own = self.job("move", CANYON, EVENT_1, owner="kept")
+        self.assertEqual((await self.call("PUT", f"/api/schedule/{own.id}", "kept", barred))[0], 403)
         self.assertEqual(self.store.get(own.id).target, EVENT_1)
         self.assertEqual(self.sent, [])
 
     async def test_resuming_or_running_someone_elses_takes_what_saving_it_would(self):
-        # It runs as the admin who saved it, so this would lend op the admin's access.
+        # It runs as the admin who saved it, so this would lend them the admin's access.
         for admins in (self.job("move", CANYON, EVENT_2), self.job("remove", CANYON, HUB), self.job("remove", EVENT_1, MESA)):
             path = f"/api/schedule/{admins.id}"
-            status, _ = await self.call("POST", path, "op", {"enabled": False})
+            status, _ = await self.call("POST", path, "kept", {"enabled": False})
             self.assertEqual((status, self.store.get(admins.id).enabled), (200, False))
-            status, data = await self.call("POST", path, "op", {"enabled": True})
+            status, data = await self.call("POST", path, "kept", {"enabled": True})
             self.assertEqual((status, data["error"]), (403, "not allowed on this node"))
             self.assertFalse(self.store.get(admins.id).enabled)
-            status, data = await self.call("POST", f"{path}/run", "op", {})
+            status, data = await self.call("POST", f"{path}/run", "kept", {})
             self.assertEqual((status, data["error"]), (403, "not allowed on this node"))
         self.assertEqual(self.sent, [])
         self.assertEqual((await self.call("POST", path, "ada", {"enabled": True}))[0], 200)
 
     async def test_run_now_checks_the_hub_it_leaves_for_whoever_pressed_it(self):
         admins = self.job("move", CANYON, EVENT_1)
-        _, data = await self.call("POST", f"/api/schedule/{admins.id}/run", "op", {})
-        self.assertEqual(data["result"], f"skipped: op may not control {HUB}")
+        _, data = await self.call("POST", f"/api/schedule/{admins.id}/run", "kept", {})
+        self.assertEqual(data["result"], f"skipped: kept may not control {HUB}")
         self.assertEqual(self.sent, [])
 
     async def test_one_that_could_never_be_made_is_refused_when_saved(self):

@@ -39,13 +39,13 @@ function fillHubMenu(card, id) {
   menu.className = "menu hub-menu";
   const summary = document.createElement("summary");
   summary.textContent = "More";
-  summary.title = `Announce and Schedule on ${nodeLabel(id) || id}`;
+  summary.title = `Announce and scheduled changes on ${nodeLabel(id) || id}`;
   const panel = document.createElement("div");
   panel.className = "menu-panel";
   panel.setAttribute("role", "menu");
   panel.append(
     menuItem("Announce", "", menu, () => announceOn(id)),
-    menuItem("Schedule", "", menu, () => scheduleOn(id)),
+    ...(admin() ? [menuItem("Schedule", "", menu, () => scheduleOn(id))] : []), // operators have Scheduled links… only
   );
   menu.append(summary, panel);
   menu.addEventListener("click", (event) => event.stopPropagation());

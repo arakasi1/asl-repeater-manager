@@ -124,7 +124,7 @@ def refuses_advanced(settings: Settings, user: User, action: str, *, disconnect_
 
     A link with Disconnect first counts too: it sends a Disconnect all before
     linking. Every path that sends a command for a user (the control bar, and
-    the scheduler when a job is saved, run now, or run on time) asks this first.
+    the scheduler when a job comes due) asks this first.
     """
     name = action.strip().lower()
     if name not in ADVANCED_ACTIONS and not (disconnect_first and name in LINKING_ACTIONS):
@@ -132,17 +132,10 @@ def refuses_advanced(settings: Settings, user: User, action: str, *, disconnect_
     return settings.has_roles() and not user.allows("admin")
 
 
-# Fork feature (scheduled verbs): a plain Connect stacks a link on those a node has, and a plain Disconnect
-# leaves it in no hub, where Link to, Remove from hub and a scheduled link know the network. So on a hub
-# network only admins schedule them. The control bar's route still takes both from an operator.
-PLAIN_ACTIONS = frozenset({"connect", "disconnect"})
+def refuses_schedule(settings: Settings, user: User) -> bool:
+    """Fork feature (scheduled links): whether ``user`` may not use the Schedule dialog, which is for admins on a hub network.
 
-
-def refuses_scheduled(settings: Settings, user: User, action: str) -> bool:
-    """Whether ``user`` may not add, edit, resume or run now a scheduled ``action``, which is admin-only on a hub network.
-
-    Not asked when a job comes due: one an operator already has keeps running, and they may pause or remove it.
+    Operators have scheduled links there, which put the node back. Not asked
+    when an action comes due: one an operator added earlier keeps running.
     """
-    if refuses_advanced(settings, user, action):
-        return True
-    return action.strip().lower() in PLAIN_ACTIONS and settings.has_roles() and not user.allows("admin")
+    return settings.has_roles() and not user.allows("admin")
