@@ -1,10 +1,11 @@
 // Fork feature (manager verbs). With node roles configured, people who may
-// control a node get Move and Disconnect in a menu on each repeater tile,
-// Add on each hub card, Move on a partner hub's card (a hub with an operator
-// tag), and a ✕ on each hub connection.
+// control a node get Move and Disconnect in a menu on each repeater tile, Add
+// (our repeaters and partner hubs) and Link to… (an outside node or another hub)
+// on each hub card, Move on a partner hub's card (a hub with an operator tag),
+// and a ✕ on each hub connection.
 // The server plans every verb, asks a question back for Remove and Disconnect,
-// and for any verb that would leave a repeater in no hub (answered inline,
-// here), and keeps the Undo.
+// for a Link to that replaces a link, and for any verb that would leave a
+// repeater in no hub (answered inline, here), and keeps the Undo.
 //
 // Loaded after network.js and before app.js; uses their globals (state, $,
 // api, canCommand, networkNode, nodeLabel, labelled, nodeName, ...) only when
@@ -113,8 +114,10 @@ function fillHubVerbs(card, id) {
   card.querySelector(".on-air").before(ask);
   if (!canCommand(id)) return;
   card.querySelector(".hub-actions").append(
-    verbButton("Add", `Add a node to ${nodeLabel(id) || id}`,
+    verbButton("Add", `Bring a repeater or partner hub into ${nodeLabel(id) || id}`,
       () => openPicker({ kind: "add", node: id, title: `Add to ${nodeName(id)}…`, host: ask })),
+    verbButton("Link to…", `Link ${nodeLabel(id) || id} to an outside node or another hub, replacing every link it dialed`,
+      () => openPicker({ kind: "link", node: id, title: `Link ${nodeName(id)} to…`, host: ask })),
   );
   // A partner hub joins another hub, or visits an outside node, as a repeater moves.
   if (isPartnerHub(id)) {
@@ -233,7 +236,7 @@ function verbToast(text, { undo = 0, failed = false, lasting = false, replaces =
   return box;
 }
 
-// ---- The picker: our hubs (or repeaters), favorites, then the node directory ----
+// ---- The picker: our hubs (or, for Add, our repeaters), favorites, then the node directory ----
 
 function verbPicker() {
   let dialog = $("verb-picker");
@@ -268,6 +271,29 @@ function linkedTo(id) {
   return new Set((state.nodes.get(String(id))?.conns || []).map((conn) => String(conn.node)));
 }
 
+// Add takes only our own nodes, listed above the field, so whatever is typed there leads to Link to….
+function pointToLink(dialog, query) {
+  const host = dialog.querySelector(".pick-results");
+  host.replaceChildren();
+  if (!query) return;
+  const hub = dialog.job.node;
+  const words = document.createElement("p");
+  words.className = "hint";
+  words.textContent = "Add brings in only our repeaters and partner hubs. To link this hub to any other node, use Link to…";
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "ghost pick";
+  button.textContent = `Link ${nodeLabel(hub) || hub} to “${query}”…`;
+  button.addEventListener("click", () => {
+    openPicker({ kind: "link", node: hub, title: `Link ${nodeName(hub)} to…`, host: dialog.job.host });
+    const field = dialog.querySelector(".pick-q");
+    field.value = query;
+    field.focus();
+    searchPicker(dialog, query);
+  });
+  host.append(words, button);
+}
+
 function openPicker(job) {
   const dialog = verbPicker();
   dialog.job = job;
@@ -280,17 +306,18 @@ function openPicker(job) {
   const hubs = (state.network?.hubs || []).filter((hub) => hub !== job.node);
   // Add on a partner hub's card also joins it to a club hub; a club hub's lists only the partner hubs.
   const joinable = (hub) => isPartnerHub(hub) || isPartnerHub(job.node);
-  const ours = job.kind === "move"
+  const ours = job.kind !== "add"
     ? hubs.filter((hub) => !linked.has(hub))
     : [...Object.keys(state.network?.repeaters || {}), ...hubs.filter(joinable)].filter((id) => !linked.has(id));
   pickList(dialog.querySelector(".pick-ours"), ours.map((id) => ({ id, parts: labelled(id, `${id} · ${ourDesc(id)}`) })));
   const note = dialog.querySelector(".pick-note");
-  note.hidden = !fromHubs;
-  note.textContent = fromHubs ? "Its links are made from the hubs, so it can only move into a hub." : "";
+  note.textContent = fromHubs ? "Its links are made from the hubs, so it can only move into a hub."
+    : job.kind === "add" && !ours.length ? "Every repeater and partner hub is already linked here." : "";
+  note.hidden = !note.textContent;
   dialog.querySelector(".pick-more").hidden = fromHubs;
   // Fork feature (per-node favorites, arakasi1/sm-elite#134): [general] entries, plus this node's own section only.
   const offered = (item) => !item.only || String(item.only) === String(job.node);
-  const favorites = state.favorites
+  const favorites = job.kind === "add" ? [] : state.favorites
     .filter((item) => item.node && NODE_NUMBER.test(item.node) && !linked.has(item.node) && !networkNode(item.node))
     .filter(offered)
     .map((item) => ({ id: item.node, parts: pickActivity(pickLine(item.node, item.call, item.detail || item.label)) }));
@@ -298,7 +325,7 @@ function openPicker(job) {
   for (const button of dialog.querySelectorAll(".pick-favorites button[data-node]")) {
     applyStat(button, state.stats.get(button.dataset.node));
   }
-  dialog.showModal();
+  if (!dialog.open) dialog.showModal();
   sendFavoritesShown(); // js/favorites-shown.js: favorites are checked while the picker shows them
 }
 
@@ -368,6 +395,10 @@ function pickList(host, items, heading = "") {
 
 async function searchPicker(dialog, query) {
   const host = dialog.querySelector(".pick-results");
+  if (dialog.job.kind === "add") {
+    pointToLink(dialog, query);
+    return;
+  }
   if (query.length < 2) {
     host.replaceChildren();
     return;

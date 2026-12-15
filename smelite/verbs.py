@@ -1,4 +1,4 @@
-"""Manager verbs (fork feature): Move, Add, Remove, Disconnect and Undo on a hub network.
+"""Manager verbs (fork feature): Move, Link to, Add, Remove, Disconnect and Undo on a hub network.
 
 Each verb is planned into a ``Change``: the links to make and the links to
 drop, with the node whose AMI login sends each command. Carrying a change out
@@ -11,6 +11,14 @@ link and any outside node it dialed. A link an outside node dialed into it is
 never touched, nor one whose direction isn't known. A node sits in at most one
 of our hubs, so its hub links are replaced whichever end dialed them (ADR 0006).
 
+Link to (``Verbs.link``) has a hub dial an outside node or another of our hubs,
+and replaces every link the hub dialed out by the same rule, asking first. A
+link that would close a loop between our hubs is refused (``refuse_loop``): the
+check counts the links that will be left, so one that replaces part of the loop
+is made, though all of them are up for the moment before the old one is
+dropped. Undo makes the same check. Add brings in only our repeaters and
+partner hubs, so it never gives a hub a second dialed-out link.
+
 Each dropped link is kept as it was: its mode, and whether it was permanent
 (``read_permanence``). Undo puts every one back that way. app_rpt 3.10.9 and
 older don't say whether a link is permanent, so there it comes back permanent.
@@ -18,9 +26,9 @@ older don't say whether a link is permanent, so there it comes back permanent.
 Which node sends a link command depends on the repeater's ``control`` mode:
 ``direct`` sends it to the repeater's own login, ``hub`` has the hub dial or
 drop the repeater. A link with no repeater on it is sent from the hub the verb
-acts on: the hub an outside node is added to, the hub a link is removed from,
-or the partner hub being moved or added. With ``hub`` nothing can reach an
-outside node the repeater dialed, so a Move replaces its hub links only.
+acts on: the hub being linked, the hub a link is removed from, or the partner
+hub being moved or added. With ``hub`` nothing can reach an outside node the
+repeater dialed, so a Move replaces its hub links only.
 
 A partner hub (a hub with an ``operator`` tag, ADR 0004) moves like a
 repeater: it joins a club hub, leaves it, or visits an outside node. Move and
@@ -28,7 +36,9 @@ Add send its links from its own login. Remove sends the drop from the hub it
 names (the card the ✕ is on), so removing it from the club hub goes through
 the club hub's login, and Undo dials the join again from there. Both hubs are
 on the dashboard host's AMI, so either login can send. Its own repeater stays
-in it wherever it goes, so a Move leaves that link and never asks first.
+in it wherever it goes, so a Move leaves that link and never asks first. Link
+to on its own card plans the same links as its Move, after asking; another hub
+can link to it only while it sits in no hub.
 
 Planning reads every node fresh rather than trusting the last poll: nothing
 is polled while no page is open. A successful change can be undone by the
@@ -40,6 +50,7 @@ from __future__ import annotations
 
 import asyncio
 import time
+from collections import deque
 from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from typing import Any
@@ -104,7 +115,8 @@ class Step:
 @dataclass
 class Change:
     """What a verb will do. ``confirm`` is the question to ask first: always for Remove and
-    Disconnect, and for the others when it would leave a repeater in no hub.
+    Disconnect, for Link to when it replaces a link, and for the others when it
+    would leave a repeater in no hub.
 
     ``made`` and ``dropped`` are the links it makes and drops, and ``hubs_after``
     the hubs each repeater or partner hub it touches will be in: what Undo
@@ -167,6 +179,25 @@ def read_permanence(reply: str) -> dict[str, bool]:
 def _direction(conn: Mapping[str, Any]) -> str:
     """``OUT`` when the node dialed the link, ``IN`` when the far end did, else "" or whatever app_rpt said."""
     return str(conn.get("direction") or "").upper()
+
+
+def find_loop(link: Link, links: Iterable[Link]) -> list[str]:
+    """The nodes round the loop that ``link`` would close beside ``links``, from ``link.a`` on; empty when it closes none."""
+    joined: dict[str, list[str]] = {}
+    for other in links:
+        joined.setdefault(other.a, []).append(other.b)
+        joined.setdefault(other.b, []).append(other.a)
+    paths = deque([[link.a, link.b]])
+    seen = {link.b}
+    while paths:
+        path = paths.popleft()
+        for node in joined.get(path[-1], []):
+            if node == link.a:
+                return path
+            if node not in seen:
+                seen.add(node)
+                paths.append([*path, node])
+    return []
 
 
 class Verbs:
@@ -329,6 +360,44 @@ class Verbs:
                 return True
         return False
 
+    # ---- loops between our hubs ----
+
+    def _joins_hubs(self, link: Link) -> bool:
+        return link.a in self.hubs and link.b in self.hubs
+
+    async def hub_links(self) -> list[Link]:
+        """Every link between two of our hubs now, partner hubs included, up or still connecting, whichever end dialed.
+
+        Each hub is read, so a link shows as long as one of its ends answers.
+        """
+        found: dict[frozenset[str], Link] = {}
+        for hub in self.hubs:
+            for other in _conns(await self.read(hub)):
+                if other in self.hubs:
+                    found.setdefault(frozenset((hub, other)), Link(hub, other))
+        return list(found.values())
+
+    def refuse_loop(self, add: Iterable[Link], beside: Iterable[Link]) -> None:
+        """Raise VerbError, naming the loop, when making ``add`` would close one between our hubs.
+
+        ``beside`` holds the links that will be there too: live ones
+        (``hub_links``) less those to be dropped, or planned ones.
+        """
+        links = [link for link in beside if self._joins_hubs(link)]
+        for link in filter(self._joins_hubs, add):
+            loop = find_loop(link, links)
+            if loop:
+                around = " – ".join(self.name(node) for node in [*loop, link.a])
+                raise VerbError(f"Linking {self.name(link.a)} to {self.name(link.b)} would make a loop: {around}")
+            links.append(link)
+
+    async def _refuse_live_loop(self, add: list[Link], drop: list[Link]) -> None:
+        """``refuse_loop`` against the live links left once ``drop`` is gone."""
+        if not any(map(self._joins_hubs, add)):
+            return
+        gone = {frozenset((link.a, link.b)) for link in drop}
+        self.refuse_loop(add, [link for link in await self.hub_links() if frozenset((link.a, link.b)) not in gone])
+
     # ---- the verbs ----
 
     async def move(self, node: Any, target: Any) -> Change:
@@ -354,8 +423,44 @@ class Verbs:
         change.cleared = True
         return change
 
+    async def link(self, hub: Any, target: Any) -> Change:
+        """Have a hub dial an outside node or another hub, replacing every link it dialed out; asks before replacing."""
+        hub = self._hub(hub)
+        target = _number(target, "where to link it")
+        if target == hub:
+            raise VerbError("a hub can't be linked to itself")
+        if target in self.repeaters:
+            raise VerbError(f"{self.name(target)} is one of the repeaters. Use Add to bring it into {self.name(hub)}")
+        snapshot = await self.read(hub)
+        if not snapshot or not snapshot.get("online"):
+            # What it dialed isn't known, so the link could be its second.
+            raise VerbError(f"{self.name(hub)} isn't answering, so its links can't be read")
+        links = _conns(snapshot)
+        if target in links:
+            raise VerbError(f"{self.name(hub)} is already linked to {self.name(target)}")
+        replaced = await self.as_they_are(hub, self.dialed_out(hub, links))
+        new = Link(hub, target)
+        await self._refuse_live_loop([new], replaced)
+        before = {}
+        for partner in sorted({hub, target, *(link.b for link in replaced)} & self.partner_hubs):
+            theirs = await self._links(partner)
+            before[partner] = self._hubs_in(theirs)
+            # A join still connecting counts: it would land later and bridge the two hubs.
+            joined = [other for other in self.hubs if other in theirs]
+            if partner == target and joined:
+                raise VerbError(f"{self.name(target)} is in {self.name(joined[0])}, and it sits in one hub at a time. "
+                                f"Use Add to move it into {self.name(hub)}")
+        confirm = ""
+        if replaced:
+            old = " and ".join(self.name(link.b) for link in replaced)
+            confirm = (f"{self.name(hub)} is linked to {old}. "
+                       f"Replace {'it' if len(replaced) == 1 else 'them'} with {self.name(target)}?")
+        change = self._change(hub, target, f"Linked {self.name(hub)} to {self.name(target)}", [new], replaced, confirm, before)
+        change.cleared = True
+        return change
+
     async def add(self, hub: Any, node: Any) -> Change:
-        """Link a node into a hub. One of our repeaters, or a partner hub joining a hub, is moved there instead."""
+        """Bring one of our repeaters or partner hubs into a hub: a Move from the hub's side. Any other node is for ``link``."""
         hub = self._hub(hub)
         node = _number(node, "the node to add")
         if node == hub:
@@ -364,9 +469,8 @@ class Verbs:
             return await self.move(node, hub)
         if hub in self.partner_hubs and node in self.hubs:
             return await self.move(hub, node)
-        if node in _conns(await self.read(hub)):
-            raise VerbError(f"{self.name(node)} is already connected to {self.name(hub)}")
-        return self._change(hub, node, f"Added {self.name(node)} to {self.name(hub)}", [Link(hub, node)], [])
+        raise VerbError(f"{self.name(node)} isn't one of the repeaters or partner hubs. "
+                        f"Use Link to… to link {self.name(hub)} to it")
 
     async def remove(self, hub: Any, node: Any) -> Change:
         """Drop one connection from a hub, always asking first (arakasi1/sm-elite#110)."""
@@ -409,9 +513,10 @@ class Verbs:
         """Undo the user's last change while it is fresh, planned against the links now.
 
         Refused when a repeater or partner hub the change moved is no longer in
-        the hubs it left it in, or has dialed another node: someone has moved
-        it since. Links it made that are gone are not dropped again, nor
-        dropped links that are back made again.
+        the hubs it left it in, or has dialed another node, when a hub it
+        linked has dialed another node, or when it would close a loop between
+        our hubs: someone has changed things since. Links it made that are gone
+        are not dropped again, nor dropped links that are back made again.
         Asks first when it would leave a repeater in no hub. Carrying it out
         uses it up.
         """
@@ -419,20 +524,25 @@ class Verbs:
         if kept is None or self.clock() > kept[0]:
             raise VerbError("there is nothing to undo")
         done = kept[1]
+        known = {link.b for link in (*done.made, *done.dropped)}
         hubs_now = {}
-        for moved, expected in done.hubs_after.items():
-            links = await self._links(moved)
-            hubs_now[moved] = self._hubs_in(links)
-            known = {link.b for link in (*done.made, *done.dropped)}
-            elsewhere = [other for other in self.dialed_out(moved, links)
-                         if done.cleared and moved == done.node and other not in known]
-            if set(hubs_now[moved]) != expected or elsewhere:
-                where = ", ".join(self.name(other) for other in dict.fromkeys([*hubs_now[moved], *elsewhere])) or "no hub"
-                raise VerbError(f"{self.name(moved)} has changed since (now in {where}), so it was not undone")
+        # A hub that Link to changed isn't in hubs_after: which hubs join it since is no reason to refuse.
+        for changed in dict.fromkeys([*done.hubs_after, *([done.node] if done.cleared else [])]):
+            links = await self._links(changed)
+            hubs: list[str] = []
+            if changed in done.hubs_after:
+                hubs = hubs_now[changed] = self._hubs_in(links)
+            elsewhere = [other for other in self.dialed_out(changed, links)
+                         if done.cleared and changed == done.node and other not in known]
+            if set(hubs) != done.hubs_after.get(changed, set()) or elsewhere:
+                where = ", ".join(self.name(other) for other in dict.fromkeys([*hubs, *elsewhere])) or "no hub"
+                now = "in" if changed in done.hubs_after else "linked to"
+                raise VerbError(f"{self.name(changed)} has changed since (now {now} {where}), so it was not undone")
         add = [link for link in done.dropped if not await self._linked(link)]
         drop = [link for link in done.made if await self._linked(link)]
         if not add and not drop:
             raise VerbError("there is nothing left to undo")
+        await self._refuse_live_loop(add, drop)
         message = f"Undid: {done.message[0].lower()}{done.message[1:]}"
         change = self._change(done.node, done.target, message, add, drop, hubs_before=hubs_now)
         stranded = [repeater for repeater, hubs in hubs_now.items()

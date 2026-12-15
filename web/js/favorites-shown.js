@@ -6,8 +6,8 @@
 // screen: in the open Find & favorites drawer on a site with node roles, in the
 // side panel of an operator's page on a site without them. Display can hide
 // the panel. Someone who isn't an operator has no panel, so their page never
-// reports showing it. An open Add or Move picker that lists favorites shows
-// them too, with their activity (arakasi1/sm-elite#133), whatever Display hides:
+// reports showing it. An open Link to or Move picker that lists favorites
+// shows them too, with their activity (arakasi1/sm-elite#133), whatever Display hides:
 // verbs.js asks again as it opens and closes.
 //
 // Loaded after js/shown-report.js, which sends the reports and asks again when

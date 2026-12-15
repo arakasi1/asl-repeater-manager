@@ -280,7 +280,7 @@ tr.keyed td .call-name { color: inherit; }
 
 /* Fork feature (phone layout): only for sites with node roles, so the stock page is unchanged.
    The page already runs strip, hub cards, Last heard, then Find a node and Favorites;
-   on a phone every control in them is a 44 px touch target, and Move / Add open as a bottom sheet. */
+   on a phone every control in them is a 44 px touch target, and Move / Add / Link to open as a bottom sheet. */
 @media (max-width: 640px) {
   .network-view { gap: 0.7rem; }
   .tile { padding: 0.65rem 0.7rem 0.7rem; }
@@ -307,7 +307,7 @@ tr.keyed td .call-name { color: inherit; }
   .layout:has(#network:not([hidden])) :is(.op-tag, .kerchunk-tag, .app-tag, .rf-tag, .conn-note, .class-tag) { font-size: 0.7rem; }
   .hub-conns td.row-actions button.verb { min-width: 44px; min-height: 44px; margin: 0; padding: 0; font-size: 1rem; }
 
-  /* Move and Add: a sheet from the bottom edge, in reach of a thumb. */
+  /* Move, Add and Link to: a sheet from the bottom edge, in reach of a thumb. */
   dialog.verb-picker {
     position: fixed;
     inset: auto 0 0;

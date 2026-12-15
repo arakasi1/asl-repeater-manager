@@ -2034,7 +2034,7 @@ def _refuse_advanced(request: web.Request, user: User, action: str) -> None:
         raise web.HTTPForbidden(text=json.dumps({"error": ADVANCED_REFUSED}), content_type="application/json")
 
 
-# Fork feature (manager verbs): Move, Add, Remove, Disconnect and Undo, only
+# Fork feature (manager verbs): Move, Link to, Add, Remove, Disconnect and Undo, only
 # when nodes have roles. The planning and the link commands live in verbs.py.
 
 def _verb_user(request: web.Request, node: str) -> User:
@@ -2098,6 +2098,7 @@ async def network_undo(request: web.Request) -> web.Response:
 # Each verb by route: its name in the action log, and how it is planned from the request body.
 VERBS: dict[str, tuple[str, Callable[[Verbs, dict], Awaitable[Change]]]] = {
     "move": ("move", lambda verbs, body: verbs.move(body.get("node"), body.get("target"))),
+    "link": ("link to", lambda verbs, body: verbs.link(body.get("node"), body.get("target"))),
     "add": ("add to hub", lambda verbs, body: verbs.add(body.get("node"), body.get("target"))),
     "remove": ("remove from hub", lambda verbs, body: verbs.remove(body.get("node"), body.get("target"))),
     "disconnect": ("disconnect repeater", lambda verbs, body: verbs.disconnect(body.get("node"))),
