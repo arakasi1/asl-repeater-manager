@@ -746,9 +746,10 @@ async def login(request: web.Request) -> web.Response:
         return web.json_response({"error": "too many login attempts"}, status=429)
     body = await _json(request)
     name = str(body.get("username") or "").strip()
-    user = await engine.auth.verify_async(name, str(body.get("password") or ""))
+    account = engine.auth.login_name(name)  # Fork feature (usernames in any case)
+    user = await engine.auth.verify_async(account, str(body.get("password") or ""))
     if user is None:
-        known = engine.auth.get_user(name) is not None
+        known = engine.auth.get_user(account) is not None
         # Fork feature (action log): a failed login is logged as failed, with the name as typed (no longer than a
         # real one), known or not.
         _log(request, "login failed", user=name[:TYPED_NAME_LIMIT], detail="" if known else UNKNOWN_USERNAME,

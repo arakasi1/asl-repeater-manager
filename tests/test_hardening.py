@@ -587,6 +587,7 @@ class ParallelLoginTests(AioHTTPTestCase):
             auth=SimpleNamespace(
                 verify_async=slow_wrong,
                 get_user=lambda name: None,
+                login_name=lambda typed: typed,  # Fork feature (usernames in any case)
                 set_password=lambda *args, **kwargs: None,
                 create_session=lambda user: "token",
             ),
@@ -651,6 +652,7 @@ class PerNetworkLimitTests(AioHTTPTestCase):
             auth=SimpleNamespace(
                 verify_async=verify,
                 get_user=lambda name: None,
+                login_name=lambda typed: typed,  # Fork feature (usernames in any case)
                 set_password=lambda *args, **kwargs: None,
                 create_session=lambda user: "token",
             ),

@@ -49,7 +49,8 @@ def _where(
         params.append(since)
     for column, value in (("user", user), ("action", action), ("node", node), ("result", result)):
         if value is not None:
-            where.append(f"{column} = ?")
+            # Fork feature (usernames in any case): a failed login keeps the name as typed, perhaps in capitals.
+            where.append(f"{column} = ?" + (" COLLATE NOCASE" if column == "user" else ""))
             params.append(value)
     for word in query.split()[:10]:
         pattern = "%" + word.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
@@ -172,7 +173,12 @@ class ActionLog(SQLiteStore):
                 # A name typed at a failed login that matches no account may be a password, so it is not offered.
                 extra.append(f"NOT (action = 'login failed' AND detail = '{UNKNOWN_USERNAME}')")
             clause = _clause([*where, *extra])
-            rows = self._db.execute(f"SELECT DISTINCT {column} FROM actions {clause} ORDER BY {column}", params)
+            select = f"SELECT DISTINCT {column} FROM actions {clause}"
+            if column == "user":
+                # Fork feature (usernames in any case): one entry per user. With MAX, SQLite takes the name from the
+                # row that has it, so a name as typed at a failed login gives way to the account's own.
+                select = f"SELECT user, MAX(action != 'login failed') FROM actions {clause} GROUP BY user COLLATE NOCASE"
+            rows = self._db.execute(f"{select} ORDER BY {column}", params)
             found[key] = [row[0] for row in rows]
         return found
 

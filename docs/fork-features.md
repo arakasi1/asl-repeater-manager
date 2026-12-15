@@ -784,3 +784,12 @@ A site had only its name in the header; a logo needed a site stylesheet written 
 - **Action log:** `upload site logo`, `replace site logo` and `remove site logo`.
 - **Turn it on:** upload one. This is a general fix (see [ADR 0003](adr/0003-fork-features-are-opt-in-and-general.md), "Exceptions"): admins on every site see the **Site logo** heading under Theme. A site without a logo sees the stock header. See [Themes](themes.md#site-logo).
 - **Settings:** none. The logo is kept in `smelite.db`, in the users group of a [settings backup](backup.md), so restoring an older backup without one removes it.
+
+## Usernames in any case (general fix)
+
+People whose username is their callsign often type it in capitals, and the login was refused when the account was added in lower case.
+
+- **What changes:** logging in ignores capitals in the username. The password must still match exactly.
+- **What doesn't:** the account keeps the name it was added with, which the page and the action log show. A failed login is still logged with the name as typed, and the action log's user filter counts it as the same user.
+- **New accounts:** a username that differs from another only in capitals is refused. If a site already has two such accounts, each logs in by its exact name.
+- **Turn it on:** nothing to set. This is a general fix (see [ADR 0003](adr/0003-fork-features-are-opt-in-and-general.md), "Exceptions"), so it reaches every site.

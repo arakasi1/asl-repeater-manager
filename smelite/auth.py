@@ -162,6 +162,9 @@ class AuthStore(SQLiteStore):
         if role not in ROLES:
             raise ValueError("unknown role")
         _check_password(password)
+        # Fork feature (usernames in any case): login couldn't tell apart two names that differ only in case.
+        if self._db.execute("SELECT 1 FROM users WHERE name = ? COLLATE NOCASE", (name,)).fetchone():
+            raise ValueError("that username already exists")
         try:
             self._db.execute(
                 "INSERT INTO users (name, password, role, nodes) VALUES (?, ?, ?, ?)",
@@ -224,6 +227,16 @@ class AuthStore(SQLiteStore):
     def get_user(self, name: str) -> User | None:
         row = self._db.execute("SELECT * FROM users WHERE name = ?", (name,)).fetchone()
         return None if row is None else self._user_from_row(row)
+
+    def login_name(self, typed: str) -> str:
+        """The stored username that ``typed`` means, whatever its capitals; ``typed`` itself when no one account fits.
+
+        Fork feature (usernames in any case). An exact match wins, for accounts made before create_user refused a
+        name that differs from another only in case.
+        """
+        rows = self._db.execute("SELECT name FROM users WHERE name = ? COLLATE NOCASE", (typed,)).fetchall()
+        names = [row["name"] for row in rows]
+        return names[0] if len(names) == 1 and typed not in names else typed
 
     def _user_from_row(self, row: sqlite3.Row) -> User:
         nodes = tuple(row["nodes"].split(",")) if row["nodes"] else None

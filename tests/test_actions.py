@@ -201,6 +201,17 @@ class LoginLogTests(AioHTTPTestCase):
         ])
 
 
+    async def test_a_username_in_capitals_logs_in_to_its_account(self):
+        # Fork feature (usernames in any case): the session and the log use the stored name; a failed one as typed.
+        wrong = await self.client.post("/api/login", json={"username": "OWNER", "password": "LONG-PASSWORD"})
+        self.assertEqual(wrong.status, 401)
+        right = await self.client.post("/api/login", json={"username": "OWNER", "password": "long-password"})
+        self.assertEqual(right.status, 200)
+        self.assertEqual((await right.json())["user"]["name"], "owner")
+        self.assertEqual(self.engine.auth.user_for_token(right.cookies["smelite"].value).name, "owner")
+        self.assertEqual(self.recorded, [("OWNER", "login failed", ""), ("owner", "log in", "")])
+
+
 class IPv6LoginLogTests(AioHTTPTestCase):
     """Logins limited per IPv6 /64 still log each client's full address (arakasi1/sm-elite#64)."""
 
@@ -297,6 +308,15 @@ class AuditHttpTests(AioHTTPTestCase):
         await self.client.post("/api/login", json={"username": typed, "password": "x"})
         (row,) = self.log.recent()
         self.assertEqual(row["user"], typed[:32])
+
+    async def test_a_username_typed_in_capitals_is_the_same_user_in_the_filter(self):
+        # Fork feature (usernames in any case): the failed login keeps the name as typed, but it is one user.
+        await self.client.post("/api/login", json={"username": "OP", "password": "wrong-password"})
+        self.assertEqual(self.log.choices()["users"], ["OP"])
+        await self.client.post("/api/login", json={"username": "op", "password": "long-password"})
+        self.assertEqual(self.log.choices()["users"], ["op"])
+        self.assertEqual([(row["user"], row["action"]) for row in self.log.recent(user="op")],
+                         [("op", "log in"), ("OP", "login failed")])
 
     async def test_unknown_typed_names_stay_out_of_the_user_choices(self):
         await self.client.post("/api/login", json={"username": "not-an-account", "password": "x"})

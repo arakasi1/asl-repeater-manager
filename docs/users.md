@@ -10,6 +10,8 @@ The control bar shows only for operators and admins, and lists only the nodes th
 
 A login lasts 12 hours. When it runs out, an open page says "Your login has expired. Log in again.", shows the logged-out view and opens the login dialog; nothing you tried is sent again by itself. A dialog with unsaved typing in it stays open until you close it, so you can copy your work first ([Expired logins](fork-features.md#expired-logins-general-fix)).
 
+The username can be typed in capitals or lower case when logging in, so a callsign works either way; the password must match exactly. The account keeps the name it was added with, and a new one can't differ from another only in capitals ([Usernames in any case](fork-features.md#usernames-in-any-case-general-fix)).
+
 Anyone logged in can change their own password with **Account** in the header. It asks for the current password, and logs out every other browser signed in as that user.
 
 Admins open **Users** to add, edit, or remove accounts. Edit changes the role and the node limit, and can set a new password (leave it blank to keep the current one); a new password logs that user out everywhere. The last admin cannot be removed or turned into an operator or viewer.
