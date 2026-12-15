@@ -396,6 +396,17 @@ class EngineTests(unittest.IsolatedAsyncioTestCase):
         await self.poll(engine, MESA, links=[(EVENT_1, False)])
         await self.assert_hub_counts(engine, page, {HUB: 1, EVENT_1: 1})
 
+    async def test_a_key_up_heard_over_two_linked_hubs_counts_on_the_first_alone(self):
+        engine, page = self.engine(relay_settings())
+        # Ridge Hill is in the hub, Mesa Peak in Event 1, and the two hubs are linked to each other.
+        links = {RIDGE: (HUB, False), HUB: (RIDGE, True), EVENT_1: (HUB, True), MESA: (EVENT_1, True)}
+        for keyed, order in ((True, (RIDGE, HUB, EVENT_1, MESA)), (False, (RIDGE, HUB, MESA, EVENT_1))):
+            for node in order:
+                far, heard = links[node]
+                await self.poll(engine, node, rx=keyed and node == RIDGE, links=[(far, keyed and heard)])
+        # Event 1's own row of it ended last. Until then it isn't a relay that Event 1 missed.
+        await self.assert_hub_counts(engine, page, {HUB: 1, EVENT_1: 0})
+
     async def test_a_relay_counts_once_when_another_rf_key_up_starts_before_it(self):
         engine, page = self.engine(relay_settings())
         await self.poll(engine, CANYON, rx=True)

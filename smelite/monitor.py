@@ -914,6 +914,8 @@ class Engine:
         # Only ended echoes decide what a transmission gained: a live one can still turn out not to be its own.
         # Live RF key-ups stay in, so a relay goes to the same key-up here as in the rows sent.
         live_rf = [row for row in self._live_rows(now) if row["kind"] == "local"]
+        # A hub hearing a link right now has a row of its own for it, which counts when it ends: it missed no relay.
+        hearing = {row["node"] for row in self._live_rows(now) if row["kind"] != "local"}
         for item in self._transmissions([*self._heard_recent, *live_rf], now) if stored else ():
             now_item = current.get(item["id"])
             before = self._heard_sent.get(item["id"])
@@ -923,7 +925,7 @@ class Engine:
             if not set(item["heard_on"]) <= heard:
                 grown.append(now_item)
                 heard = heard | set(now_item["heard_on"])
-            new = [hub for hub in item["hubs"] if hub not in hubs]
+            new = [hub for hub in item["hubs"] if hub not in hubs and hub not in hearing]
             if new:
                 gained.append({**now_item, "hubs": new})
             self._heard_sent[item["id"]] = (heard, hubs | set(new))
