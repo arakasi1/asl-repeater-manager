@@ -1,3 +1,23 @@
+sm-elite (0.2.24+fork27) unstable; urgency=medium
+
+  * Built-in themes: no two status colors look alike any more. Daylight now
+    shows on the air in dark amber-brown and network in cobalt (both were the
+    same blue, so "RF in" and "app" looked the same), Light shows on the air
+    in dark brick red instead of burnt orange, Seafoam's Connected and
+    Warnings are easier to tell apart, and Dark has a lighter yellow for
+    warnings and a brighter lavender for telemetry and playback. Blue, Green
+    and Neon purple get small shifts. Custom themes keep their saved colors.
+  * Site logo: an admin can upload a logo under Settings, Theme, and it shows
+    beside the site name on every theme, for everyone, including on the login
+    screen. PNG, JPEG or WebP, at most 1 MB. The settings backup carries it;
+    restoring the users from a backup made without a logo removes it. A site
+    with no logo looks the same as before.
+  * Logging in ignores capitals in the username, so a callsign works in
+    either case. The password must still match exactly. A new username that
+    differs from another only in capitals is refused.
+
+ -- Cody Anderson <cody@arakasi.net>  Tue, 15 Dec 2026 14:22:30 -0700
+
 sm-elite (0.2.24+fork26) unstable; urgency=medium
 
   * On sites with node roles, the standard alerts of a scheduled link say
