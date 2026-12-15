@@ -20,6 +20,7 @@
   <link rel="stylesheet" href="css/netmap.css"> <!-- Fork feature (network map) -->
   <link rel="stylesheet" href="css/key.css"> <!-- Fork feature (grouped key) -->
   <link rel="stylesheet" href="css/scheduled-links.css"> <!-- Fork feature (scheduled links) -->
+  <link rel="stylesheet" href="css/site-logo.css"> <!-- Fork feature (site logo) -->
   <script src="js/theme.js"></script>
 </head>
 <body>
@@ -371,6 +372,15 @@
         <button type="button" id="site-theme-import" class="ghost">Import a theme file to the site</button>
         <input type="file" id="site-theme-import-file" accept=".json,application/json" hidden>
       </div>
+      <!-- Fork feature (site logo): js/site-logo.js -->
+      <h3>Site logo</h3>
+      <p class="hint">Shown beside the site's name on every theme, to everyone. A PNG, JPEG or WebP image of at most 1 MB; one with a clear background and colors that read on both light and dark suits every theme.</p>
+      <div id="site-logo-now"></div>
+      <div class="theme-tools">
+        <button type="button" id="site-logo-upload" class="ghost">Upload a logo</button>
+        <button type="button" id="site-logo-remove" class="ghost" hidden>Remove the logo</button>
+        <input type="file" id="site-logo-file" accept="image/png,image/jpeg,image/webp" hidden>
+      </div>
     </section>
     <p id="theme-status" class="hint"></p>
     <!-- Fork feature (popup close): no Done button; js/popups.js closes the dialog. -->
@@ -573,6 +583,7 @@
   <script src="js/netmap.js"></script> <!-- Fork feature (network map) -->
   <script src="js/key.js"></script> <!-- Fork feature (grouped key) -->
   <script src="js/site-themes.js"></script> <!-- Fork feature (site themes) -->
+  <script src="js/site-logo.js"></script> <!-- Fork feature (site logo) -->
   <script src="js/expiry.js"></script> <!-- Fork fix (login expiry) -->
   <script src="js/favorites-shown.js"></script> <!-- Fork fix (favorites on demand) -->
   <script src="js/favorites-change.js"></script> <!-- Fork feature (favorites version check) -->

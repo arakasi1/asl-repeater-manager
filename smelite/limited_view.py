@@ -76,6 +76,12 @@ everyone under every value, cut by ``public_site_themes`` to what a theme is
 (its key, name, colours and font), whatever the stored entries carry
 (arakasi1/sm-elite#108).
 
+The site logo (``/site/logo``, and its version as ``site_logo`` in the startup
+data) names the site, like its title and theme, and the login screen shows it
+too. So it goes to everyone under every value there is (``may_see_logo``); a new
+one fails closed. The startup data says nothing else about it
+(arakasi1/sm-elite#156).
+
 When a login runs out (``login_expires`` in the startup data) is a fact about
 the requester's own login, not the site, so only a logged-in user gets it,
 under every public value; someone who isn't logged in gets nothing new
@@ -292,6 +298,14 @@ def may_expand_map(request: web.Request) -> bool:
     fails closed through ``may_see_activity``.
     """
     return may_see_map(request)
+
+
+def may_see_logo(request: web.Request) -> bool:
+    """Whether this request may load the site logo and learn its version: anyone, under every public value there is.
+
+    With none, someone who isn't logged in gets it for the login screen. A new public value fails closed.
+    """
+    return request["user"] is not None or request.app["engine"].settings.public in ("read", "limited", "none")
 
 
 def login_expires(request: web.Request) -> int | None:

@@ -1,0 +1,28 @@
+/* Fork feature (site logo, arakasi1/sm-elite#156): js/site-logo.js adds the image only on a site that has a logo, so
+   the header's own rules (app.css) stay as they are on every other site. */
+.site-logo {
+  --logo-height: 3.5rem;
+  --logo-room: 14rem; /* a logo up to 4:1 keeps its full height; a wider one gets smaller, never squashed */
+  --logo-width: min(var(--logo-room), var(--logo-height) * var(--logo-ratio, 1)); /* the ratio is set by the script */
+  flex: none;
+  width: var(--logo-width);
+  height: var(--logo-height);
+  object-fit: contain;
+}
+/* The buttons stay beside the logo and the name while all of it fits, the name on one line, and move below when it
+   doesn't, rather than squeezing the name to a word a line. */
+.top:has(.site-logo) { flex-wrap: wrap; row-gap: 0.5rem; }
+.brand:has(> .site-logo) { flex: 1 1 auto; }
+/* At desktop widths a wide logo leaves the buttons where a square one does: it counts as square in what has to fit, then
+   grows into the room that is left. Below that it keeps its height, and the buttons move below sooner. */
+@media (min-width: 981px) {
+  .site-logo { flex: 1 0 auto; width: min(var(--logo-width), var(--logo-height)); max-width: var(--logo-width); }
+}
+@media (max-width: 640px) {
+  .site-logo { --logo-height: 2.25rem; --logo-room: min(37vw, 9rem); flex: 0 1 auto; min-width: 0; }
+  .brand:has(> .site-logo) { gap: 0.5rem; min-width: 0; }
+  .site-logo ~ div { flex: 0 1000 auto; min-width: 10.5rem; } /* room for two words of the name before a wide logo's height */
+}
+
+/* Settings > Theme, for admins. */
+.site-logo-preview { display: block; max-width: 100%; max-height: 7rem; margin: 0.4rem 0; }

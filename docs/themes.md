@@ -34,6 +34,18 @@ Admins add, rename and remove them:
 
 A site keeps at most 20 themes. On an upgraded site, a custom theme that was the site default becomes the first of the site's themes, and so does a default written straight into `smelite.db` on the server. If the list is already full when a default is written that way, it stays the default but isn't listed, and the default can't be changed until you remove a theme to make room, so it is never lost. A list written into `smelite.db` by hand with more than 20 themes shows only its first 20, and the next change from the page keeps only those. The list is kept in `smelite.db` with the default, so a settings backup carries it. To change a site theme's colors, edit a copy in your browser (**New custom theme** starts from the theme in use), add it to the site, and remove the old one.
 
+## Site logo
+
+An admin can put the site's own logo in the header, left of the on-air dot and the site name, on every theme. Everyone sees it, including people who are not logged in under any `public` value, and on the login screen. With no logo the header is the stock one.
+
+**Site logo**, under **Site themes**, has **Upload a logo**, then **Replace the logo** and **Remove the logo** with a preview. Remove asks first. Other people see a change on their next page load.
+
+- **Files:** PNG, JPEG or WebP, at most 1 MB. The server looks at the file's content, not its name, and refuses one that only starts like an image or is cut short. The page also refuses an image the browser can't open, such as a damaged one. SVG is refused, since it can carry scripts.
+- **Size:** 56 px high, 36 px on a phone (640 px and narrower). It keeps its proportions, and one wider than four times its height is shown smaller. Where the logo, the name and the header buttons don't fit side by side, the buttons move below. In a desktop window (wider than 980 px) a wide logo gets smaller before it moves them, so it can be smaller there than in a narrower window.
+- **Choosing one:** a clear background, and colors that read on both light and dark, suit every theme.
+
+The browser tab icon and the touch icon stay SM-Elite's. The logo is kept in `smelite.db`, so a [settings backup](backup.md) carries it, and each change is in the [action log](action-log.md).
+
 ## Site stylesheet and fonts
 
 A site can add its own CSS without changing SM-Elite's files: put it in `/etc/sm-elite/custom.css` (or set `stylesheet` in the `[site]` section of `smelite.ini` to another path; relative paths are beside `smelite.ini`). When the file exists, the page loads it after its own CSS, so its rules win; with no file the page is unchanged. Changes show on the next page load; no restart is needed.

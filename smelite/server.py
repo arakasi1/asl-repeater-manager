@@ -45,6 +45,7 @@ from . import netmap  # Fork feature (network map)
 from . import netmap_far  # Fork feature (network map far rings)
 from . import link_isp  # Fork feature (link ISPs)
 from . import tag_colors  # Fork feature (site tag colours)
+from . import site_logo  # Fork feature (site logo)
 from . import site_themes  # Fork feature (site themes)
 from .isp_names import short_name as isp_short_name  # Fork feature (ISP short names)
 from .limit_key import limit_key  # Fork fix (per-network limits)
@@ -72,6 +73,7 @@ ICONS = {
 
 def create_app(engine: Engine) -> web.Application:
     from . import scheduled_links_api  # Fork feature (scheduled links): here, since it imports this module
+    from . import site_logo_api  # Fork feature (site logo): here for the same reason
 
     app = web.Application(middlewares=[forwarded, headers, guard])
     app["engine"] = engine
@@ -154,6 +156,7 @@ def create_app(engine: Engine) -> web.Application:
         app.router.add_get(f"/{name}", icon)
     # Fork feature (site stylesheet): custom.css and its fonts.
     add_site_routes(app)
+    site_logo_api.add_routes(app)  # Fork feature (site logo)
     if (WEB / "css").is_dir():
         app.router.add_static("/css", WEB / "css")
         app.router.add_static("/js", WEB / "js")
@@ -373,6 +376,7 @@ ASSETS = (
     "js/netmap.js", "js/shown-report.js",  # Fork feature (network map)
     "js/key.js", "css/key.css",  # Fork feature (grouped key)
     "js/site-themes.js",  # Fork feature (site themes)
+    "js/site-logo.js", "css/site-logo.css",  # Fork feature (site logo)
     "js/expiry.js",  # Fork fix (login expiry)
     "js/favorites-shown.js",  # Fork fix (favorites on demand)
     "js/favorites-change.js",  # Fork feature (favorites version check)
@@ -524,6 +528,10 @@ async def bootstrap(request: web.Request) -> web.Response:
     listed = site_themes.listed(engine.auth)  # Fork feature (site themes): absent when the site has none
     if listed:
         reply["site_themes"] = limited_view.public_site_themes(listed)
+    # Fork feature (site logo): the version to load it by; absent when the site has none.
+    logo = site_logo.version(engine.auth) if limited_view.may_see_logo(request) else None
+    if logo is not None:
+        reply["site_logo"] = logo
     # Fork fix (login expiry): when a logged-in user's login runs out, so the page can say so; absent otherwise.
     expires = limited_view.login_expires(request)
     if expires is not None:

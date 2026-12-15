@@ -773,3 +773,14 @@ Asterisk's allow and deny lists hold node numbers, and the callsigns of people w
 - **Disconnect it now** works for nodes only: app_rpt can't drop an app user by callsign.
 - On a site with node roles, [operators](#advanced-controls-announce-and-schedule-on-hub-menus) can add and remove callsigns on a hub's allow list as they can nodes.
 - **Turn it on:** nothing to set. This reaches every site.
+
+## Site logo (general fix)
+
+A site had only its name in the header; a logo needed a site stylesheet written on the server.
+
+- **What changes:** an admin uploads a logo in **Settings**, then **Theme**, and it shows left of the on-air dot and the site name on every theme. It is 56 px high (36 px on a phone) and keeps its proportions. One wider than four times its height is shown smaller. Where the logo, the name and the header buttons don't fit side by side, the buttons move below; in a desktop window a wide logo gets smaller first.
+- **Who sees it:** everyone, under any `public` value, and the login screen. The startup data carries only its version, as `site_logo`, and only when there is one; the image comes from `/site/logo`.
+- **Files:** PNG, JPEG or WebP by content, at most 1 MB. A file that only starts like an image, or is cut short, is refused, and the page refuses an image the browser can't open. SVG is refused, since it can carry scripts. The browser tab and touch icons don't change.
+- **Action log:** `upload site logo`, `replace site logo` and `remove site logo`.
+- **Turn it on:** upload one. This is a general fix (see [ADR 0003](adr/0003-fork-features-are-opt-in-and-general.md), "Exceptions"): admins on every site see the **Site logo** heading under Theme. A site without a logo sees the stock header. See [Themes](themes.md#site-logo).
+- **Settings:** none. The logo is kept in `smelite.db`, in the users group of a [settings backup](backup.md), so restoring an older backup without one removes it.

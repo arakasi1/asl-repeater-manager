@@ -3529,6 +3529,7 @@ async function boot() {
   wireDialogs();
   wireDisplay();
   wireThemes();
+  wireSiteLogo(); // Fork feature (site logo): js/site-logo.js
   wireFinder();
   wireAccess();
   wireAdmin();

@@ -1,5 +1,6 @@
 import io
 import json
+import os
 import shutil
 import sqlite3
 import tarfile
@@ -12,7 +13,7 @@ from unittest import mock
 from aiohttp import FormData, web
 from aiohttp.test_utils import AioHTTPTestCase
 
-from smelite import backup
+from smelite import backup, site_logo
 from smelite.actions import ActionLog
 from smelite.admin import AdminTools
 from smelite.auth import AuthStore
@@ -30,6 +31,10 @@ from smelite.server import (
     users_update,
 )
 from test_totals_versions import old_store
+
+LOGO = bytes.fromhex(  # a 2 by 3 pixel PNG
+    "89504e470d0a1a0a0000000d4948445200000002000000030802000000368849d60000001449444154789c63ac883ac1c0c0c0c4c0c080"
+    "a0001e7201a0a9e83f8e0000000049454e44ae426082")
 
 
 class AccountStoreTests(unittest.TestCase):
@@ -307,6 +312,39 @@ class EndpointTests(AioHTTPTestCase):
         # Today is recounted from the restored Last heard, and hub links' last key-ups are read from it again.
         self.assertEqual(self.rebuilt, 1)
         self.assertIsNone(self.engine.last_keyups.lookup("1998", "1981"))
+
+    async def restore(self, blob, parts):
+        form = FormData()
+        form.add_field("password", "long-password")
+        form.add_field("parts", parts)
+        form.add_field("file", blob, filename="backup.tar.gz")
+        result = await self.post("/api/admin/settings-restore", self.ada, data=form)
+        self.assertEqual(result.status, 200, await result.json())
+        self.ada = self.engine.auth.create_session(self.engine.auth.get_user("ada"))
+
+    async def test_backup_and_restore_carry_the_site_logo(self):
+        # arakasi1/sm-elite#156, with a logo of the largest size that an upload may have.
+        auth = self.engine.auth
+        largest = LOGO + os.urandom(site_logo.MAX_BYTES - len(LOGO))
+        without = await (await self.post("/api/admin/settings-backup", self.ada, json={"password": "long-password"})).read()
+        site_logo.save(auth, largest)
+        version = site_logo.version(auth)
+        with_logo = await (await self.post("/api/admin/settings-backup", self.ada, json={"password": "long-password"})).read()
+
+        site_logo.remove(auth)
+        await self.restore(with_logo, "accounts")
+        self.assertEqual((site_logo.version(auth), site_logo.load(auth)), (version, ("image/png", largest)))
+
+        site_logo.save(auth, LOGO + b"a newer one")
+        await self.restore(with_logo, "accounts")
+        self.assertEqual(site_logo.load(auth), ("image/png", largest))
+
+        # Like the site theme, the logo is as it was when the backup was made: one made without a logo takes it away,
+        # but only when the part that holds it is restored.
+        await self.restore(without, "history")
+        self.assertEqual(site_logo.version(auth), version)
+        await self.restore(without, "accounts")
+        self.assertEqual((site_logo.version(auth), site_logo.load(auth)), (None, None))
 
     async def test_restoring_daily_totals_from_before_key_ups_left_kerchunks_out_converts_them(self):
         path = Path(self.tmp.name) / "old" / "totals.db"

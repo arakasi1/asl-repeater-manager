@@ -11,7 +11,7 @@ from unittest import mock
 from aiohttp import WSServerHandshakeError, web
 from aiohttp.test_utils import AioHTTPTestCase
 
-from smelite import server
+from smelite import server, site_logo, site_logo_api
 from smelite.airtime import TxCounters
 from smelite.astdb import NodeDirectory
 from smelite.auth import AuthStore
@@ -34,6 +34,9 @@ from smelite.totals import TotalsStore
 HUB_DEMO = Path(__file__).resolve().parent.parent / "config" / "hub-demo" / "smelite.ini"
 STOCK = Path(__file__).resolve().parent.parent / "config" / "smelite.ini"
 PARTNER_HUB = "1997"  # the hub demo's made-up partner hub, the one node with an operator tag
+LOGO = bytes.fromhex(  # a 2 by 3 pixel PNG
+    "89504e470d0a1a0a0000000d4948445200000002000000030802000000368849d60000001449444154789c63ac883ac1c0c0c0c4c0c080"
+    "a0001e7201a0a9e83f8e0000000049454e44ae426082")
 LEFT_OUT = {"admin_tools", "needs_setup", "setup_code_file"}
 
 
@@ -72,6 +75,7 @@ class SiteApp:
         app.router.add_get("/api/bootstrap", bootstrap)
         app.router.add_get("/api/health", health)
         app.router.add_get("/api/heard", heard)
+        site_logo_api.add_routes(app)
         return app
 
     async def asyncTearDown(self):
@@ -1100,6 +1104,35 @@ class NoRolesSiteTests(SiteApp, AioHTTPTestCase):
         for public in ("read", "limited", "none"):
             _, reply = await self.ask("/api/bootstrap", public)
             self.assertEqual(reply["site_themes"], expected, public)
+
+    async def test_the_site_logo_goes_to_everyone_under_every_public_value(self):
+        # arakasi1/sm-elite#156: it names the site, like its title and theme, and the login screen shows it too.
+        for public in ("read", "limited", "none"):
+            self.assertNotIn("site_logo", (await self.ask("/api/bootstrap", public))[1], public)
+        site_logo.save(self.auth, LOGO)
+        for public in ("read", "limited", "none"):
+            _, reply = await self.ask("/api/bootstrap", public)
+            self.assertRegex(reply["site_logo"], r"^[0-9a-f]{12}$", public)  # its version and nothing else
+            response = await self.client.get(f"/site/logo?v={reply['site_logo']}")
+            self.assertEqual((response.status, response.content_type, await response.read()), (200, "image/png", LOGO), public)
+
+    async def test_nobody_who_isnt_logged_in_may_change_the_site_logo(self):
+        site_logo.save(self.auth, LOGO)
+        for public in ("read", "limited", "none"):
+            self.engine.settings.public = public
+            for method in ("POST", "DELETE"):
+                response = await self.client.request(method, "/api/site/logo")
+                self.assertEqual(response.status, 401, (public, method))
+        self.assertEqual(site_logo.load(self.auth), ("image/png", LOGO))
+
+    async def test_a_public_value_added_later_keeps_the_site_logo_to_people_who_are_logged_in(self):
+        site_logo.save(self.auth, LOGO)
+        token = self.log_in("viewer")
+        for asked_with, status in ((None, 404), (token, 200)):
+            _, reply = await self.ask("/api/bootstrap", "later", asked_with)
+            self.assertEqual("site_logo" in reply, status == 200)
+            response = await self.client.get("/site/logo", headers={"Cookie": f"smelite={asked_with}"} if asked_with else {})
+            self.assertEqual(response.status, status)
 
 
 class LinkClassTests(SiteApp, AioHTTPTestCase):
