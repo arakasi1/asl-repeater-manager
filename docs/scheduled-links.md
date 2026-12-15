@@ -78,13 +78,13 @@ A scheduled link tells the people on its node what is about to happen. Nothing h
 | One of your hubs to another, or to a partner hub | on the hub that is linked, to its links | nothing | the same |
 | A partner hub to one of your hubs, or to an outside node | on the partner hub, to its links | nothing | the same |
 
-They always play on the node that is linked, the one picked under **Node**, never on its target. With labels Canyon Point and Event 1, they say:
+They always play on the node that is linked, the one picked under **Node**, never on its target. On a repeater linked to Event 1 they say:
 
-- "Sunday Evening Net starts at 7:45 PM. Canyon Point will be linked to Event 1."
-- "Sunday Evening Net is ending here. Canyon Point is leaving Event 1 now."
-- "Sunday Evening Net has ended here. Canyon Point is no longer linked to Event 1."
+- "Sunday Evening Net starts at 7:45 PM. This repeater will be linked to Event 1."
+- "Sunday Evening Net is ending here. This repeater is leaving Event 1 now."
+- "Sunday Evening Net has ended here. This repeater is no longer linked to Event 1."
 
-A node with no label is read digit by digit.
+On a hub they name it by its label instead of "This repeater", since they go to everything linked to it. A node with no label is read digit by digit.
 
 **On the air** in the dialog shows the words. For each alert you can keep the standard message, write your own words (up to the same length as typed speech in [Announce](announce.md)), pick a saved sound of up to 60 seconds, or turn it off. For a repeater behind a gate, the sounds are [the gate's own](#repeaters-behind-a-gate). The standard message follows later changes to the name, time or labels; your own words don't. The warning before the start can play at any time from 2 minutes before it, so your own words should name the time rather than say "in 2 minutes". Typed speech uses the first installed voice.
 

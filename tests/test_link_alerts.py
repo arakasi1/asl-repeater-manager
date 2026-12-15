@@ -30,9 +30,9 @@ from smelite.schedule import Job
 from smelite.scheduled_links import ScheduledLink, ScheduledLinkStore
 from smelite.sounds import Sounds
 
-JOINS = '"Sunday Net starts at 7:45 PM. Canyon Point will be linked to Event 1."'
-LEAVES = '"Sunday Net is ending here. Canyon Point is leaving Event 1 now."'
-LEFT = '"Sunday Net has ended here. Canyon Point is no longer linked to Event 1."'
+JOINS = '"Sunday Net starts at 7:45 PM. This repeater will be linked to Event 1."'
+LEAVES = '"Sunday Net is ending here. This repeater is leaving Event 1 now."'
+LEFT = '"Sunday Net has ended here. This repeater is no longer linked to Event 1."'
 
 
 class DemoPlayTests(unittest.TestCase):
@@ -768,7 +768,7 @@ class StoreTests(unittest.TestCase):
 
 class WordsTests(unittest.TestCase):
     def test_labels_and_names_are_made_fit_to_be_spoken(self):
-        verbs = SimpleNamespace(name=lambda node: {"1": "Mesa_Peak <147.1>"}.get(node, node))
+        verbs = SimpleNamespace(name=lambda node: {"1": "Mesa_Peak <147.1>"}.get(node, node), repeaters=())
         for start, spoken in (("00:00", "midnight"), ("00:05", "12:05 AM"), ("12:00", "noon"), ("19:00", "7 PM")):
             self.assertEqual(standard(BEFORE, "Net *one* 🎙", "1", "512345", start, verbs),
                              f"Net one starts at {spoken}. Mesa Peak 147.1 will be linked to node 5 1 2 3 4 5.")

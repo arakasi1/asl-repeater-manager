@@ -541,7 +541,7 @@ class PlayTests(GateCase):
 
     async def test_a_standard_message_is_cut_to_the_gates_limit_and_logged_as_spoken(self):
         self.gate.max_chars = 40
-        alert = self.alert("Sunday Net starts at 7:45 PM. Canyon Point will be linked to Event 1.", Say())
+        alert = self.alert("Sunday Net starts at 7:45 PM. This repeater will be linked to Event 1.", Say())
         await self.play(alert)
         self.assertEqual((self.gate.on_air, self.said), ([(CANYON, "Sunday Net starts at 7:45 PM.")], ['"Sunday Net starts at 7:45 PM."']))
         self.gate.max_chars, self.later = 12, 3600
@@ -549,7 +549,7 @@ class PlayTests(GateCase):
         self.assertEqual(self.gate.on_air[-1], (CANYON, "Sunday Net"))
 
     def test_the_first_sentence_is_the_whole_of_it_whatever_the_names(self):
-        verbs = SimpleNamespace(name=lambda node: "St. Mary Hill")
+        verbs = SimpleNamespace(repeaters=(), name=lambda node: "St. Mary Hill")
         for which, start, text in ((BEFORE, "19:45", "St. Mary Net starts at 7:45 PM."), (BEFORE, "12:00", "St. Mary Net starts at noon."),
                                    (BEFORE, "", "St. Mary Net starts at the start time."),
                                    (GOING_BACK, "", "St. Mary Net is ending here."), (AFTER, "", "St. Mary Net has ended here.")):

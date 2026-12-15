@@ -104,9 +104,13 @@ def from_page(raw: Any, node: str, verbs: Verbs, *, max_chars: int, sounds: Mapp
 # ---- the standard messages ----
 
 def standard(which: str, name: str, node: str, target: str, start: str, verbs: Verbs) -> str:
-    """The standard message. The warning names the time, so it stays true when it has to wait for the node to clear."""
+    """The standard message. The warning names the time, so it stays true when it has to wait for the node to clear.
+
+    A repeater's plays on its own RF only, where "this repeater" is plain even when another one has the same label.
+    """
     name = _speakable(name) or "The scheduled link"
-    node, target = _called(node, verbs), _called(target, verbs)
+    node = "This repeater" if node in verbs.repeaters else _called(node, verbs)
+    target = _called(target, verbs)
     return {
         BEFORE: f"{name} starts at {_spoken_time(start)}. {node} will be linked to {target}.",
         GOING_BACK: f"{name} is ending here. {node} is leaving {target} now.",
