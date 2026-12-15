@@ -1,0 +1,30 @@
+# 6. A node sits in one of our hubs; hubs join hub to hub
+
+Date: 2026-12-14. Status: accepted. Issue: #138 (#140 changes Move, #144 adds Link to). Amends ADR 0004's `exclusive` bullet and its Move leaving outside nodes linked.
+
+## Context
+
+The manager verbs came before the direction rule (which end dialed a link) was settled, and three things disagreed with it:
+
+- Move on a repeater replaced its hub links but left an outside node it had dialed.
+- `exclusive = no` let a repeater sit in several of our hubs. A repeater in two hubs only links those hubs through itself, on the repeater's own connection, which is the weakest place for the bridge.
+- Add on a hub could give it a second outside link, although repeater-lab#57 settled on one outside link per hub.
+
+Scheduled links (ADR 0005) needed one rule for "replace and later restore", and these three cases each answered it differently.
+
+## Decision
+
+- **Replace means every link the node dialed out, never a link dialed into it.**
+  - A Move, a Link to and the start of a scheduled link each drop every link the node dialed out and record each one as it was (mode, permanent or not).
+  - Undo, and the end of a scheduled link, put each one back.
+  - Links someone else dialed into the node are never touched.
+- **A repeater or partner hub sits in at most one of our hubs.** `exclusive` is removed, and an old `exclusive = no` is ignored with a warning.
+- **Two of our hubs join hub to hub.** A hub dials the other with **Link to**, which replaces whatever it had dialed out. That gives one dialed-out link per hub, whether to an outside node or to another of our hubs, and loops between our hubs are refused.
+- **Admins keep one escape hatch:** Advanced controls can still give a hub a second dialed-out link. Nothing tags it. The next replace drops it with the rest, and the restore puts it back.
+
+## Consequences
+
+- Move, Link to and scheduled links all share one rule, so Undo and the end of a scheduled link need no special cases.
+- A repeater no longer bridges hubs by accident. A large net that joins two rooms does it hub to hub, which survives a repeater going off the air.
+- An admin's extra link can't stay up through a scheduled window. If that ever matters, it needs a per-link "keep" flag.
+- A repeater found in two hubs (for example after a link from the Asterisk console) keeps its full card as a warning.

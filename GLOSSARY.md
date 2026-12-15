@@ -24,16 +24,17 @@ Terms for the fork's network view (issue #25). The DARC network is the first it 
 : Someone on a club hub's allowlist (a hub without an operator tag). A Member is a Member on any node, the partner's included, unless a hub or repeater dialed it (then it's Linked); a partner's allowlist makes no Members.
 
 **Transmission**
-: One key-up as heard across the network: an origin plus its echoes. Last heard shows one row per transmission.
+: One keying as heard across the network: an origin plus its echoes. Either a key-up or a kerchunk. Last heard shows one row per transmission.
 
 **Origin**
 : Where a transmission started: a repeater's local RF receiver ("Webb Hill RF"), or a link from a node the dashboard doesn't watch (an outside node or app user).
 
 **Echo**
-: A key-up on a watched node whose source is another watched node: the same audio relayed. Echoes are stored but never shown as their own row.
+: A transmission on a watched node whose source is another watched node: the same audio relayed. Echoes are stored but never shown as their own row.
 
 **Key-up**
-: A user keying a repeater's receiver on RF, each one, including those app_rpt's kerchunk filter holds back. IDs, telemetry and network audio are not key-ups. On repeaters SM-Elite times each one from app_rpt's key events (an RX 1 and then 0), however short; only while a repeater's event session is down, turned off (`key_events = no`) or not receiving does it fall back to polls, which can miss key-ups shorter than a poll. On nodes without `role = repeater` key-ups come from polls. Key-ups are the underlying count (`keyups` in the daily totals); the page shows them split into overs and kerchunks.
+: A real transmission: one that isn't a kerchunk. On a repeater, a user keying its receiver on RF; on a hub, every transmission it heard directly, an outside talker's included. IDs, telemetry and network audio are not key-ups. On repeaters SM-Elite times each transmission from app_rpt's key events (an RX 1 and then 0), however short; only while a repeater's event session is down, turned off (`key_events = no`) or not receiving does it fall back to polls, which can miss ones shorter than a poll. On nodes without `role = repeater` they come from polls. The page shows key-ups and kerchunks side by side ("37 key-ups · 10 kerchunks"), never one count holding both.
+_Avoid_: over
 
 **TX key-up**
 : The transmitter keying, for any reason: local repeat, link audio, IDs, telemetry. app_rpt's `KeyupsToday` counts these, so SM-Elite doesn't show it as key-ups.
@@ -48,16 +49,21 @@ Terms for the fork's network view (issue #25). The DARC network is the first it 
 : In the favorites table, how long ago a node's own receiver last keyed, as the node reports it to AllStarLink's stats. It covers whatever receiver the node has (a repeater's RF, a hotspot's radio, or software on that channel, such as a parrot or a bridge), never audio arriving over links, so a hub with no radio, or a node nobody has keyed since app_rpt last started, has no Keyed time. Not a Key-up: we don't watch these nodes, so we can't say it was a user on RF.
 
 **Kerchunk**
-: An RF key-up on a repeater shorter than the kerchunk threshold (1.5 s by default). Counted and tagged, not dropped. Not app_rpt's "kerchunks" (`KerchunksToday`), which counts local overs of any length that reach a courtesy tone.
-
-**Over**
-: A real transmission: a key-up that isn't a kerchunk. A repeater's overs are its key-ups less its kerchunks ("37 overs · 10 kerchunks"). A hub's overs are the transmissions it heard directly less the kerchunks among them, so an outside talker's transmission on the hub is an over too.
+: A transmission on a repeater's receiver shorter than the kerchunk threshold (1.5 s by default): someone checking the repeater is up. Counted and tagged, never a key-up, and ignored when QSOs and unanswered key-ups are worked out. Not app_rpt's "kerchunks" (`KerchunksToday`), which counts local transmissions of any length that reach a courtesy tone.
 
 **QSO**
-: A stretch of traffic on a hub with at least `qso_quiet_seconds` of quiet (5 minutes by default) on either side, holding at least two overs. A transmission that starts that long after the hub's previous one ended begins a new stretch; kerchunks keep a stretch going but aren't overs. One over and then quiet is a call nobody answered, not a QSO. Counted per hub, on the day it started. A repeater took part in a QSO when one of its overs is in it. On RF nobody can tell who talked, so a QSO says that a conversation happened, not who was in it.
+: A stretch of at least two key-ups on a hub with at least `qso_quiet_seconds` (5 minutes by default) of quiet on either side; kerchunks neither extend it nor break the quiet. Counted per hub, on the day it started, with its length kept. A repeater took part in a QSO when one of its key-ups is in it. On RF nobody can tell who talked, so a QSO says that a conversation happened, not who was in it.
+_Avoid_: long QSO (a long one is just a QSO; a planned one is a Net)
+
+**Unanswered key-up**
+: A key-up with no other key-up on the same hub within `qso_quiet_seconds` before or after it; kerchunks don't answer it. Judged across the whole hub, so a reply on another repeater in that hub answers it; a repeater in no hub is judged on its own. Whatever its length. The page says "unanswered".
+
+**Scheduled link**
+: A named window (days, a start and an end) during which one node is linked somewhere and then put back: one of our hubs to an outside node or to another of our hubs, or a repeater or partner hub into one of our hubs (or to an outside node). At the start it drops every link the node dialed out; at the end, after a pause in traffic, it drops the scheduled link and restores what it dropped. Its figures are what was heard in its window.
+_Avoid_: net, event (a Net is what people use scheduled links for; Event 1 and 2 are hubs)
 
 **Net**
-: A QSO lasting at least `net_minutes` (30 by default), from the start of its first transmission to the end of its last. Counted apart from the QSOs ("2 QSOs · 1 net"), on the hub and on each repeater that took part, so a three-hour net isn't read as one long conversation. Told apart when the counts are read, so a new `net_minutes` applies to past days too. An outside net a hub dials into is a Linked link, not a Net: its traffic counts as a Net only when a QSO of it runs that long.
+: Plain English: a planned on-air gathering, set up with scheduled links. Never detected from traffic: a long conversation nobody scheduled is a QSO.
 
 **Visitor**
 : The session class for everyone who dialed in and is not Club, Partner or Member (see Class). Elsewhere the docs also say "visitors" for people browsing the page without logging in; that is about logins, not a session class.
@@ -72,16 +78,16 @@ Terms for the fork's network view (issue #25). The DARC network is the first it 
 : How a link's class follows from its far end and which end dialed it (app_rpt's `OUT` or `IN`), in order: Partner if the far end has an operator tag; Club if it's one of our nodes; Linked if a hub or repeater dialed it out; Member if it's on a club hub's allowlist; else Visitor. Our own nodes and a partner's stay Club and Partner whichever end dialed; only a hub's or repeater's outgoing links are Linked.
 
 **Linked**
-: The class of an outside node a hub or repeater dialed out to: a net or another site's node it is visiting, as opposed to someone who called in. A member's node it dialed is Linked too. Not the "N linked" count on a node card, which is every node reachable through its links.
+: The class of an outside node a hub or repeater dialed out to: another club's net or another site's node it is visiting, as opposed to someone who called in. A member's node it dialed is Linked too. Not the "N linked" count on a node card, which is every node reachable through its links.
 
 **Move**
-: Put a repeater or a partner hub into a hub (or onto an outside node), replacing its current hub link: connect the new one, confirm it, then drop the old one.
+: Put a repeater or a partner hub into one of our hubs, or onto an outside node, replacing every link it dialed out (its hub link, and any outside node it dialed): connect the new one, confirm it, then drop the old ones. A node sits in at most one of our hubs. Links dialed into it are never touched. A scheduled link moves a node the same way.
+
+**Link to**
+: One of our hubs dialing a node, an outside node or another of our hubs, replacing every link it had dialed out; links dialed into it stay. A hub has one dialed-out link, and loops between our hubs are refused. Not Add, which brings one of our repeaters or partner hubs into the hub (a Move from the hub's side).
 
 **Talk time / Air time (RX time / TX time)**
 : Talk time is how long a repeater's receiver was keyed by RF (on a hub, how long the transmissions it heard directly lasted). Air time (also TX time) is how long it transmitted for any reason, network audio and IDs included; on repeaters it is app_rpt's own `TxTimeToday`. On a site with node roles, repeater tiles and the Stats page call them **RX time** and **TX time**; a site without roles says talk time and air time on the Stats page. The hub cards' "On the air" line is not one of these figures.
-
-**Exclusive**
-: A repeater and partner hub setting (`exclusive = yes`, the default): the node sits in at most one hub, so Move replaces its link. With `no` it may sit in several hubs, and Move adds one.
 
 **Control mode**
 : How a Move reaches a repeater (`control =`): `direct`, the default, sends the link commands to the repeater's own AMI login, or to `allstar-ami-gate`, which presents an AMI port; `hub` has the hubs dial and drop the repeater instead, for repeaters the dashboard can only read.

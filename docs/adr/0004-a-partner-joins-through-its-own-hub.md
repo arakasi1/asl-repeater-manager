@@ -1,6 +1,6 @@
 # 4. A partner joins through its own hub
 
-Date: 2026-12-10. Status: accepted. Issue: #25 (#45 implements the classes, #46 the hub-to-hub join).
+Date: 2026-12-10. Status: accepted; amended by ADR 0006 (Move replaces every link dialed out; `exclusive` removed). Issue: #25 (#45 implements the classes, #46 the hub-to-hub join).
 
 ## Context
 
