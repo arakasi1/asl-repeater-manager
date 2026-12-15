@@ -2,12 +2,12 @@
 
 **Theme** in the header lists the built-in themes (dark, light, blue, green, seafoam, neon purple, and daylight) with a small preview of each. A pick is kept in that browser only, so a kiosk screen and a phone can each have their own.
 
-The stock **Dark** theme is near-neutral graphite with a pale steel accent, so color is left for status: amber means on the air (a local transmitter, a keyed connection, a live Last heard row, a hub's "On the air" line), and the other status colors are calmer. Telemetry and playback share one color, favorite activity is magenta so it isn't mistaken for an error, and warnings (a hot machine, a loud receiver) have their own yellow. Every built-in theme meets WCAG AA contrast for its text, status colors included, which the tests check.
+The stock **Dark** theme is near-neutral graphite with a pale steel accent, so color is left for status: amber means on the air (a local transmitter, a keyed connection, a live Last heard row, a hub's "On the air" line), and the other status colors are calmer. Telemetry and playback share one color, favorite activity is magenta so it isn't mistaken for an error, and warnings (a hot machine, a loud receiver) have their own yellow. Every built-in theme meets WCAG AA contrast for its text, status colors included, which the tests check, as they do that no two status colors are close: local (and transmitting), network, telemetry (and playback), connected, favorite activity, errors and warnings are each at least 12 apart from one another, measured as distance in the OKLab color space times 100.
 
 Each of the others commits to one look:
 
-- **Light** uses GitHub Primer's published light colors: white panels on a pale grey page, Primer's text, border and blue accent colors, and status colors from Primer's color scales (burnt orange on the air, deep cyan for network).
-- **Daylight** is for a phone in direct sun: black on white, firm borders, every status color at 7:1 contrast or better, and one deep cobalt for everything on the air (a local or network transmitter, a keyed connection, a live Last heard row).
+- **Light** uses GitHub Primer's published light colors: white panels on a pale grey page, Primer's text, border and blue accent colors, and status colors from Primer's color scales (dark brick red on the air, deep cyan for network).
+- **Daylight** is for a phone in direct sun: black on white, firm borders, every status color at 7:1 contrast or better, dark amber-brown on the air (a local transmitter, a keyed connection, a live Last heard row), and cobalt for network.
 - **Blue** is a night console in deep navy with ice-blue buttons.
 - **Green** is a phosphor terminal: green-black, pale phosphor text, amber on the air.
 - **Seafoam** is coastal light: sea-glass mist, white panels, deep sea-green buttons.

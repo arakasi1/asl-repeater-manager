@@ -1,4 +1,6 @@
+import itertools
 import json
+import math
 import re
 import tempfile
 import unittest
@@ -50,6 +52,14 @@ class CleanTests(unittest.TestCase):
             with self.assertRaises(ValueError, msg=bad):
                 themes.clean({"id": "custom", "label": "Club", "colors": COLORS, "font": bad})
 
+    def test_a_custom_theme_keeps_its_saved_colors(self):
+        # arakasi1/sm-elite#157: retuning the built-in themes leaves a saved custom theme alone, also one copied from
+        # an older Dark, whose colors are closer together than the built-in themes' may be.
+        old_dark = {"local": "#f9b13e", "network": "#6dbbe8", "telemetry": "#b8a8d8", "playback": "#b8a8d8",
+                    "linked": "#74c692", "keyed": "#f9b13e", "heat": "#e488be", "danger": "#f26a64", "warn": "#e3cc4a"}
+        saved = {**COLORS, **old_dark}
+        self.assertEqual(themes.clean({"id": "custom", "label": "Club", "colors": saved})["colors"], saved)
+
     def test_matches_the_browser_side(self):
         source = THEME_JS.read_text(encoding="utf-8")
         built_in = re.findall(r'^\s+id: "([a-z-]+)", label:', source, re.M)
@@ -61,6 +71,9 @@ class CleanTests(unittest.TestCase):
 
 
 _COLOR = r'("[a-z-]+"|[a-z]+): "(#[0-9a-f]{6})"'
+# Fork feature (status colors apart): the colors that each mean one state. keyed is local and playback is telemetry.
+STATUS = ("local", "network", "telemetry", "linked", "heat", "danger", "warn")
+MIN_DISTANCE = 12
 # Fork feature (link class colors): the link class tags' colors.
 CLASSES = ("class-club", "class-member", "class-partner", "class-linked", "class-visitor")
 
@@ -87,6 +100,27 @@ def _luminance(color: str) -> float:
 def _contrast(a: str, b: str) -> float:
     light, dark = sorted((_luminance(a), _luminance(b)), reverse=True)
     return (light + 0.05) / (dark + 0.05)
+
+
+def _oklab(color: str) -> tuple[float, float, float]:
+    """OKLab coordinates of a #rrggbb color (https://bottosson.github.io/posts/oklab/)."""
+    r, g, b = (
+        value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4
+        for value in (int(color[at:at + 2], 16) / 255 for at in (1, 3, 5))
+    )
+    long = math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
+    medium = math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
+    short = math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
+    return (
+        0.2104542553 * long + 0.7936177850 * medium - 0.0040720468 * short,
+        1.9779984951 * long - 2.4285922050 * medium + 0.4505937099 * short,
+        0.0259040371 * long + 0.7827717662 * medium - 0.8086757660 * short,
+    )
+
+
+def _distance(a: str, b: str) -> float:
+    """How far apart two colors look: Euclidean distance in OKLab x 100, so black to white is 100."""
+    return 100 * math.dist(_oklab(a), _oklab(b))
 
 
 def _tint(color: str, percent: int, base: str) -> str:
@@ -155,9 +189,22 @@ class BuiltInThemeTests(unittest.TestCase):
             self.assertNotEqual(c["heat"], c["danger"], theme_id)
             self.assertEqual(c["telemetry"], c["playback"], theme_id)
 
-    def test_daylight_uses_one_accent_for_the_air(self):
+    def test_no_two_status_colors_are_close(self):
+        # Fork feature (status colors apart, arakasi1/sm-elite#157): unrounded, so 11.99 fails.
+        self.assertAlmostEqual(_distance("#000000", "#ffffff"), 100, places=3)
+        for theme_id in themes.BUILT_IN:
+            c = _built_in_colors(theme_id)
+            for a, b in itertools.combinations(STATUS, 2):
+                with self.subTest(theme=theme_id, pair=f"{a}/{b}"):
+                    self.assertGreaterEqual(_distance(c[a], c[b]), MIN_DISTANCE)
+
+    def test_daylight_is_amber_on_the_air_and_cobalt_for_network(self):
+        # Fork feature (status colors apart): they were one cobalt, so RF in and app looked the same.
         c = _built_in_colors("daylight")
-        self.assertEqual(c["local"], c["network"])
+        red, green, blue = (int(c["local"][at:at + 2], 16) for at in (1, 3, 5))
+        self.assertTrue(red > green > blue, c["local"])
+        red, green, blue = (int(c["network"][at:at + 2], 16) for at in (1, 3, 5))
+        self.assertTrue(blue > green > red, c["network"])
         self.assertNotEqual(c["accent"], c["local"])
 
     def test_daylight_reads_in_sun(self):

@@ -21,14 +21,14 @@ COLOR_KEYS = (
 DEFAULT_COLORS = {
     "local": "#f9b13e",
     "network": "#6dbbe8",
-    "telemetry": "#b8a8d8",
-    "playback": "#b8a8d8",
+    "telemetry": "#cfb8f5",
+    "playback": "#cfb8f5",
     "linked": "#74c692",
     "keyed": "#f9b13e",
     "heat": "#e488be",
     "idle": "#747b83",
     "danger": "#f26a64",
-    "warn": "#e3cc4a",
+    "warn": "#f1e45e",
 }
 # A light custom theme saved before warnings had a color gets a dark one (theme.js LIGHT_WARN).
 LIGHT_WARN = "#7a5600"

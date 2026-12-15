@@ -132,7 +132,7 @@ The ISP also shows, to the same people, in parentheses after a hub row's descrip
 
 Generic branding hooks ([ADR 0003](adr/0003-fork-features-are-opt-in-and-general.md)): a club gets its look from config, not from a branded theme in the code.
 
-- **Daylight theme:** a new built-in light theme, listed in **Theme**, now a high-contrast theme for a phone in direct sun (see [Reworked built-in themes](#reworked-built-in-themes-general-fix)): black on white, firm borders, and one deep cobalt meaning "on the air" (local and network transmit, keyed rows, live Last heard rows, the RX and TX lamps). The stock theme is still dark.
+- **Daylight theme:** a new built-in light theme, listed in **Theme**, now a high-contrast theme for a phone in direct sun (see [Reworked built-in themes](#reworked-built-in-themes-general-fix)): black on white, firm borders, and dark amber-brown meaning "on the air" with cobalt for network (both were one cobalt until [Status colors apart](#status-colors-apart-general-fix)). The stock theme is still dark.
 - **Site stylesheet:** if `/etc/sm-elite/custom.css` exists, the page loads it after its own CSS, like Allmon3's `custom.css`. With no file the page is byte-for-byte the same. Fonts it uses go in `/etc/sm-elite/fonts/` and are served from the dashboard's own address; nothing is fetched from the internet.
 - **Theme label hook:** the page's `<html>` carries `data-theme-label`, the theme's name as a slug (`Club Night` gives `club-night`), so a site stylesheet can style one theme only, such as a club theme's header band. Nothing changes without a stylesheet that uses it.
 - **Theme fonts:** a custom theme can name a font family (**Font** in the theme editor). It goes with the theme when exported, imported or made the site default. Only plain family names (letters, digits, spaces, hyphens) are accepted.
@@ -400,13 +400,27 @@ Every site gets a new stock look and built-in themes that pass WCAG AA (see [ADR
 
 Every site gets new colors in the built-in themes other than Dark (see [ADR 0003](adr/0003-fork-features-are-opt-in-and-general.md), "Exceptions"). Each keeps its id and name, so a browser that picked one keeps it, and each still meets WCAG AA, which the tests check.
 
-- **Light:** GitHub Primer's light theme as published in `@primer/primitives`: white panels on `#f6f8fa`, `#d1d9e0` borders, `#1f2328` text, `#59636e` secondary text and a `#0969da` accent, with Primer's success, danger and disabled colors. The other status colors are steps of Primer's color scales, dark enough to read on their tinted banners: burnt orange on the air, deep cyan for network, violet for telemetry and playback.
-- **Daylight:** for a phone in direct sun. Black text on white panels over a light grey page, firm grey borders, secondary text at 11:1, every status color at 7:1 or better, black buttons, and one deep cobalt for everything on the air.
+- **Light:** GitHub Primer's light theme as published in `@primer/primitives`: white panels on `#f6f8fa`, `#d1d9e0` borders, `#1f2328` text, `#59636e` secondary text and a `#0969da` accent, with Primer's success, danger and disabled colors. The other status colors are steps of Primer's color scales, dark enough to read on their tinted banners: dark brick red on the air (burnt orange until [Status colors apart](#status-colors-apart-general-fix)), deep cyan for network, violet for telemetry and playback.
+- **Daylight:** for a phone in direct sun. Black text on white panels over a light grey page, firm grey borders, secondary text at 11:1, every status color at 7:1 or better, black buttons, dark amber-brown on the air and cobalt for network.
 - **Blue:** a night console. Deep navy panels, ice-blue buttons, and the stock status hues lifted for the blue ground.
 - **Green:** a phosphor terminal. Green-black glass, pale phosphor text and visible panel edges, with amber on the air as on an amber screen.
 - **Seafoam:** coastal light. Sea-glass mist behind white panels, deep sea-green buttons, and ink-dark status colors.
 - **Neon purple:** synthwave. Violet-black with violet panel edges, cyan buttons, sunset orange on the air and hot pink for favorite activity.
 - **Settings:** none. Custom themes keep their colors.
+
+## Status colors apart (general fix)
+
+Some built-in themes used the same or nearly the same color for different states: in Daylight, **RF in** and **app** were one cobalt, and in Seafoam a green health dot was close to a yellow one. Every site gets retuned status colors (see [ADR 0003](adr/0003-fork-features-are-opt-in-and-general.md), "Exceptions").
+
+- **The rule:** in every built-in theme, Local, Network, Telemetry, Connected, Favorite activity, Errors and Warnings are each at least 12 apart from one another (distance in OKLab times 100), which the tests check along with the contrast rules. Transmitting still shares Local's color, and Playback Telemetry's.
+- **What changes:** as few colors as the rule allows, each by as little; backgrounds, text and accents stay.
+  - **Dark:** brighter lavender for telemetry and playback, and a lighter yellow for warnings. Amber on the air and light blue for network stay.
+  - **Light:** dark brick red on the air, a step of Primer's coral scale, instead of burnt orange. Warnings keep their yellow, which stays easier to tell from the red of errors for someone who is red-green color-blind than a lighter one.
+  - **Blue:** telemetry and playback, and warnings. **Green:** favorite activity and warnings. **Neon purple:** telemetry and playback, and errors. All are small shifts.
+  - **Seafoam:** a redder rust on the air, a truer green for connected and a brighter red for errors.
+  - **Daylight:** dark amber-brown on the air instead of network's cobalt, a much darker ochre for warnings, a redder violet for telemetry and playback, and a brighter red for errors.
+- **Custom themes** keep the colors they were saved with. One saved by a version that didn't have a color yet (warnings, for example) has it filled in from stock Dark, so a fill for telemetry, playback or warnings is the new color. A light custom theme's filled-in warning color is unchanged.
+- **Settings:** none.
 
 ## ISP short names
 

@@ -10,15 +10,15 @@
   --accent-ink: #101418;
   --local: #f9b13e;
   --network: #6dbbe8;
-  --telemetry: #b8a8d8;
-  --playback: #b8a8d8;
+  --telemetry: #cfb8f5;
+  --playback: #cfb8f5;
   --idle: #747b83;
   --linked: #74c692;
   --keyed: #f9b13e;
   --danger: #f26a64;
   --danger-ink: #111111;
   --heat: #e488be;
-  --warn: #e3cc4a;
+  --warn: #f1e45e;
   /* Fork feature (link class colors): link class tags on sites with node roles. */
   --class-club: #5faaaa;
   --class-member: #929dcf;

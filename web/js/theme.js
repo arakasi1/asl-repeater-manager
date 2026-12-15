@@ -33,8 +33,8 @@ const THEME_COLORS = [
 // (smelite/themes.py DEFAULT_COLORS has the same values). One loud color, amber, means on the air; the rest are
 // calmer, telemetry and playback share one, and favorite activity is magenta so it isn't read as an error.
 const STOCK_STATUS = {
-  local: "#f9b13e", network: "#6dbbe8", telemetry: "#b8a8d8", playback: "#b8a8d8", linked: "#74c692",
-  keyed: "#f9b13e", heat: "#e488be", idle: "#747b83", danger: "#f26a64", warn: "#e3cc4a",
+  local: "#f9b13e", network: "#6dbbe8", telemetry: "#cfb8f5", playback: "#cfb8f5", linked: "#74c692",
+  keyed: "#f9b13e", heat: "#e488be", idle: "#747b83", danger: "#f26a64", warn: "#f1e45e",
   // Fork feature (link class colors): low-chroma teal, indigo, copper, olive and stone, quieter than the status colors.
   "class-club": "#5faaaa", "class-member": "#929dcf", "class-partner": "#c79376", "class-linked": "#9ba36c", "class-visitor": "#a89c92",
 };
@@ -49,6 +49,8 @@ const LIGHT_STATUS = {
 // Fork feature (theme rework): every built-in theme meets WCAG AA where app.css uses its colors (tests/test_themes.py),
 // and each commits to one look. Dark is near-neutral graphite with a pale steel accent. Upstream's ids are kept so a
 // browser's saved pick still works, but their colors are new.
+// Fork feature (status colors apart, arakasi1/sm-elite#157): in each theme the seven status colors (local, network,
+// telemetry, linked, heat, danger, warn) are at least 12 apart from one another in OKLab x 100, which the tests check.
 const BUILT_IN_THEMES = [
   {
     id: "dark", label: "Dark",
@@ -62,7 +64,7 @@ const BUILT_IN_THEMES = [
     id: "light", label: "Light",
     colors: {
       bg: "#f6f8fa", "bg-raise": "#ffffff", line: "#d1d9e0", text: "#1f2328", muted: "#59636e", accent: "#0969da", "accent-ink": "#ffffff",
-      local: "#8d3c11", network: "#00596b", telemetry: "#6223d7", playback: "#6223d7", linked: "#1a7f37", keyed: "#8d3c11", heat: "#b12f79", idle: "#818b98", danger: "#d1242f", warn: "#805900",
+      local: "#7e2011", network: "#00596b", telemetry: "#6223d7", playback: "#6223d7", linked: "#1a7f37", keyed: "#7e2011", heat: "#b12f79", idle: "#818b98", danger: "#d1242f", warn: "#805900",
       "class-club": "#0d5b63", "class-member": "#393cd5", "class-partner": "#744744", "class-linked": "#495a2b", "class-visitor": "#64513a",
     },
   },
@@ -71,7 +73,7 @@ const BUILT_IN_THEMES = [
     id: "blue", label: "Blue",
     colors: {
       bg: "#0a1424", "bg-raise": "#101e34", line: "#243a5c", text: "#e7eefa", muted: "#9fb3d1", accent: "#c6d9f5", "accent-ink": "#07111f",
-      local: "#ffb54a", network: "#5cc9f5", telemetry: "#b9a8f5", playback: "#b9a8f5", linked: "#6fd49c", keyed: "#ffb54a", heat: "#f293d2", idle: "#6b7f9e", danger: "#ff7b73", warn: "#e6e26e",
+      local: "#ffb54a", network: "#5cc9f5", telemetry: "#ada7ff", playback: "#ada7ff", linked: "#6fd49c", keyed: "#ffb54a", heat: "#f293d2", idle: "#6b7f9e", danger: "#ff7b73", warn: "#e5e771",
       "class-club": "#64afae", "class-member": "#95a0d2", "class-partner": "#cc977a", "class-linked": "#a0a771", "class-visitor": "#ada097",
     },
   },
@@ -80,7 +82,7 @@ const BUILT_IN_THEMES = [
     id: "green", label: "Green",
     colors: {
       bg: "#060b08", "bg-raise": "#0b140e", line: "#24452f", text: "#c9f2d3", muted: "#83ad8f", accent: "#b7f0c6", "accent-ink": "#04110a",
-      local: "#ffb52e", network: "#67d4ea", telemetry: "#b2a6e8", playback: "#b2a6e8", linked: "#45d97a", keyed: "#ffb52e", heat: "#f490cf", idle: "#587a62", danger: "#ff6f62", warn: "#e4e062",
+      local: "#ffb52e", network: "#67d4ea", telemetry: "#b2a6e8", playback: "#b2a6e8", linked: "#45d97a", keyed: "#ffb52e", heat: "#f98dcd", idle: "#587a62", danger: "#ff6f62", warn: "#e6e869",
       "class-club": "#59a4a3", "class-member": "#8c97c9", "class-partner": "#c08d70", "class-linked": "#959d66", "class-visitor": "#a2968c",
     },
   },
@@ -89,7 +91,7 @@ const BUILT_IN_THEMES = [
     id: "seafoam", label: "Seafoam",
     colors: {
       bg: "#eaf3ef", "bg-raise": "#fafdfb", line: "#bfd8ce", text: "#12302a", muted: "#456a60", accent: "#0f6b5c", "accent-ink": "#ffffff",
-      local: "#8a3d06", network: "#08507a", telemetry: "#5e3c99", playback: "#5e3c99", linked: "#3b6f12", keyed: "#8a3d06", heat: "#a3306f", idle: "#7a958c", danger: "#b3261e", warn: "#6f5a00",
+      local: "#832b05", network: "#08507a", telemetry: "#5e3c99", playback: "#5e3c99", linked: "#157614", keyed: "#832b05", heat: "#a3306f", idle: "#7a958c", danger: "#bd2218", warn: "#6f5a00",
       "class-club": "#006363", "class-member": "#4b548b", "class-partner": "#814927", "class-linked": "#555c18", "class-visitor": "#61564d",
     },
   },
@@ -98,17 +100,17 @@ const BUILT_IN_THEMES = [
     id: "neon-purple", label: "Neon purple",
     colors: {
       bg: "#0c0614", "bg-raise": "#150c22", line: "#4d2c7a", text: "#f2e8ff", muted: "#bba6d8", accent: "#5ef0ff", "accent-ink": "#06121a",
-      local: "#ffa04a", network: "#86a8ff", telemetry: "#cfa2ff", playback: "#cfa2ff", linked: "#5cf2aa", keyed: "#ffa04a", heat: "#ff6ad5", idle: "#6e5a8e", danger: "#ff6b85", warn: "#ffe45e",
+      local: "#ffa04a", network: "#86a8ff", telemetry: "#dda1fe", playback: "#dda1fe", linked: "#5cf2aa", keyed: "#ffa04a", heat: "#ff6ad5", idle: "#6e5a8e", danger: "#ff6b82", warn: "#ffe45e",
       "class-club": "#55a1a0", "class-member": "#8792c4", "class-partner": "#bd896d", "class-linked": "#929a63", "class-visitor": "#9f9389",
     },
   },
   // Fork feature (light theme): for a phone in direct sun. Black on white, firm borders, secondary text and every
-  // status color at 7:1 or better, and one deep cobalt for everything on the air (local, network, keyed).
+  // status color at 7:1 or better: dark amber-brown on the air (local, keyed), cobalt for network.
   {
     id: "daylight", label: "Daylight",
     colors: {
       bg: "#e9e9e6", "bg-raise": "#ffffff", line: "#8a8a85", text: "#000000", muted: "#383b3f", accent: "#000000", "accent-ink": "#ffffff",
-      local: "#0036a3", network: "#0036a3", telemetry: "#4a2a8c", playback: "#4a2a8c", linked: "#0b5527", keyed: "#0036a3", heat: "#86125e", idle: "#6b6e72", danger: "#8f000d", warn: "#5a4300",
+      local: "#6f4200", network: "#0036a3", telemetry: "#562486", playback: "#562486", linked: "#0b5527", keyed: "#6f4200", heat: "#86125e", idle: "#6b6e72", danger: "#9b0008", warn: "#3c2f00",
       "class-club": "#003d40", "class-member": "#282d74", "class-partner": "#651c00", "class-linked": "#343900", "class-visitor": "#3f342c",
     },
   },
