@@ -81,7 +81,7 @@ function fitAccess(node, allow) {
   for (const field of [form.list, form.disconnect]) field.closest("label").hidden = !admin();
   $("access-readonly").hidden = admin();
   $("access-readonly").textContent = adds
-    ? "You can add and remove nodes on the allow list. Only admins can remove the site's own nodes, change the deny list or turn the allow list off."
+    ? "You can add and remove nodes and callsigns on the allow list. Only admins can remove the site's own nodes, change the deny list or turn the allow list off."
     : "The allow list is off while it is empty. Only admins can turn it on or change the deny list.";
 }
 

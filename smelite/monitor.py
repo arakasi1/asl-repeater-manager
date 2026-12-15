@@ -29,7 +29,7 @@ from . import netmap  # Fork feature (network map)
 from .favorites_viewers import FavoritesViewers  # Fork fix (favorites on demand)
 from .airtime import AirTimeReader  # Fork feature (air time)
 from .actions import DONE, FAILED, REFUSED, ActionLog
-from .commands import action_command, check_command, refuses_advanced
+from .commands import NODE_RE, action_command, check_command, refuses_advanced
 from . import limited_view  # Fork feature (next scheduled link)
 from . import schedule_verbs  # Fork feature (scheduled verbs)
 from .schedule import ACTIONS, VERB_ACTIONS, Job, ScheduleStore, due_minutes, next_run  # Fork feature (scheduled verbs): two more
@@ -1660,7 +1660,8 @@ class Engine:
             lists = access.parse_lists("\n".join(raw), local)
         for rows in lists.values():
             for row in rows:
-                row["desc"] = self.describe(row["node"])
+                # Fork fix (callsigns in the lists): a callsign is its own name.
+                row["desc"] = self.describe(row["node"]) if NODE_RE.fullmatch(row["node"]) else ""
         return lists
 
     async def access_change(self, local: str, which: str, remote: str, comment: str, add: bool) -> None:

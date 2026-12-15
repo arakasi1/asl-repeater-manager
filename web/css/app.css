@@ -312,8 +312,14 @@ pre.diff { height: auto; max-height: 30vh; margin-top: 0.5rem; }
 pre.diff .add { color: var(--linked); }
 pre.diff .del { color: var(--danger); }
 pre.diff .hunk { color: var(--muted); }
-.access-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin: 0.6rem 0; }
-.access-fields { display: grid; grid-template-columns: 8rem 1fr 1fr; gap: 0.6rem; }
+/* Fork fix (callsigns in the lists): nodes beside callsigns, each scrolling, since a club's list is long and the form to
+   add to it is below. The deny list is under the allow list. */
+.access-grid { display: grid; gap: 1rem; margin: 0.6rem 0; }
+#access-allow, #access-deny { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr)); gap: 0 1rem; }
+.access-lines { max-height: 36vh; overflow: auto; padding-right: 0.4rem; }
+#access-deny .access-lines { max-height: 18vh; }
+.access-kind { margin: 0.6rem 0 0.2rem; }
+.access-fields { display: grid; grid-template-columns: 9rem 1fr 1fr; gap: 0.6rem; }
 .schedule-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 0.6rem; }
 .schedule-days { display: flex; flex-wrap: wrap; gap: 0.2rem 0.9rem; margin: 0 0 0.4rem 1.6rem; }
 .settings-parts { display: grid; gap: 0.3rem; margin: 0.4rem 0 0.6rem; }
@@ -344,7 +350,7 @@ dialog label.theme-color input { width: 2.4rem; height: 1.8rem; padding: 0.1rem;
 #schedule-list .next-run { white-space: normal; } /* Fork feature (next run): wraps on a phone, not a wider table. */
 tr.paused td { opacity: 0.55; }
 tr.paused td.row-actions { opacity: 1; }
-@media (max-width: 640px) { .access-grid, .access-fields { grid-template-columns: 1fr; } }
+@media (max-width: 640px) { .access-fields { grid-template-columns: 1fr; } .access-lines { max-height: 26vh; } }
 #finder input[type="search"] { width: 100%; margin-top: 0.5rem; }
 table.finder td.row-actions { white-space: nowrap; text-align: right; }
 button.tiny { font-size: 0.72rem; padding: 0.15rem 0.45rem; margin-left: 0.2rem; }

@@ -2039,12 +2039,35 @@ async function openAccess() {
   if (!$("access-dialog").open) $("access-dialog").showModal();
 }
 
+// Fork fix (callsigns in the lists): a list's entries are node numbers and the callsigns of app users.
+function isNodeNumber(entry) {
+  return /^[0-9]+$/.test(entry);
+}
+
+function accessCount(rows) {
+  const nodes = rows.filter((row) => isNodeNumber(row.node)).length;
+  const calls = rows.length - nodes;
+  return [nodes && `${nodes} ${nodes === 1 ? "node" : "nodes"}`, calls && `${calls} ${calls === 1 ? "callsign" : "callsigns"}`].filter(Boolean).join(" and ");
+}
+
+function accessGroup(title, about, lines) {
+  const heading = Object.assign(document.createElement("h4"), { className: "access-kind", textContent: title });
+  if (about) heading.append(Object.assign(document.createElement("span"), { className: "muted small", textContent: ` ${about}` }));
+  const list = Object.assign(document.createElement("div"), { className: "access-lines", tabIndex: 0 });
+  list.setAttribute("role", "group");
+  list.setAttribute("aria-label", title);
+  list.append(...lines);
+  const group = document.createElement("div");
+  group.append(heading, list);
+  return group;
+}
+
 function renderAccess() {
   const { node, allow, deny } = state.access;
   $("access-title").textContent = `Who can connect to ${node}`;
   let mode;
   if (allow.length) {
-    mode = `Allow-list mode: only the ${allow.length} ${allow.length === 1 ? "node" : "nodes"} on the allow list can connect in to ${node}. The deny list is not checked while the allow list has entries.`;
+    mode = `Allow-list mode: only the ${accessCount(allow)} on the allow list can connect in to ${node}. The deny list is not checked while the allow list has entries.`;
   } else if (deny.length) {
     mode = `Open with ${deny.length} blocked: any node can connect in to ${node} except the ones on the deny list.`;
   } else {
@@ -2061,7 +2084,7 @@ function renderAccess() {
       host.append(empty);
       continue;
     }
-    for (const row of rows) {
+    const lineFor = (row) => {
       const line = document.createElement("div");
       line.className = "user-row";
       const label = document.createElement("span");
@@ -2070,8 +2093,13 @@ function renderAccess() {
       if (mayRemoveAccess(which, row.node, rows.length)) { // Fork feature (operators' allow list): js/advanced.js
         line.append(smallButton("Remove", () => changeAccess({ list: which, target: row.node, action: "remove" })));
       }
-      host.append(line);
-    }
+      return line;
+    };
+    // Fork fix (callsigns in the lists): nodes and app users' callsigns apart.
+    const calls = rows.filter((row) => !isNodeNumber(row.node));
+    const nodes = rows.filter((row) => isNodeNumber(row.node));
+    if (nodes.length) host.append(accessGroup(`Nodes (${nodes.length})`, "", nodes.map(lineFor)));
+    if (calls.length) host.append(accessGroup(`Callsigns (${calls.length})`, "connect with an app", calls.map(lineFor)));
   }
   $("access-form").hidden = !admin();
   $("access-readonly").hidden = admin();
@@ -2107,7 +2135,7 @@ function wireAccess() {
     const list = admin() ? form.list.value : "allow"; // Fork feature (operators' allow list)
     const extra = [];
     if (list === "allow" && !allow.length) {
-      if (!confirm(`This turns on allow-list mode for ${node}: every node not on the allow list will be refused when it tries to connect in. Continue?`)) return;
+      if (!confirm(`This turns on allow-list mode for ${node}: every node and app user not on the allow list will be refused when they try to connect in. Continue?`)) return;
       const linked = (state.nodes.get(node)?.conns || []).map((conn) => String(conn.node)).filter((id) => id !== target && /^[0-9]+$/.test(id) && !/^3[0-9]{6}$/.test(id));
       if (linked.length && confirm(`Also allow your current links (${linked.join(", ")}) so they can reconnect later?`)) extra.push(...linked);
     }

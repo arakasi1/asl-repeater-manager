@@ -198,9 +198,9 @@
       <section><h3>Deny list</h3><div id="access-deny"></div></section>
     </div>
     <form id="access-form">
-      <h3>Add a node</h3>
+      <h3>Add a node or callsign</h3>
       <div class="access-fields">
-        <label>Node <input name="target" inputmode="numeric" pattern="[0-9]{1,8}" maxlength="8" required></label>
+        <label>Node or callsign <input name="target" pattern="[0-9]{1,8}|[A-Za-z0-9]{3,10}(-[A-Za-z0-9]{1,3})?" maxlength="14" autocapitalize="characters" autocomplete="off" title="A node number, or the callsign of someone who connects with an app" required></label>
         <label>Comment <input name="comment" maxlength="50" placeholder="optional"></label>
         <label>List
           <select name="list">
@@ -209,7 +209,7 @@
           </select>
         </label>
       </div>
-      <label class="check"><input type="checkbox" name="disconnect" checked> Disconnect it now if it is linked (deny only)</label>
+      <label class="check"><input type="checkbox" name="disconnect" checked> Disconnect it now if it is linked (deny only, not for callsigns)</label>
       <p id="access-error" class="form-error"></p>
       <div class="dialog-actions">
         <button type="submit">Add</button>

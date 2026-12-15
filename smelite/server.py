@@ -38,6 +38,7 @@ from .sessions import CLASSES as SESSION_CLASSES, PRIVATE as SESSION_PRIVATE, ST
 from .sessions import Private as SessionPrivate
 from .statspage import stats_on, stats_page
 from .verbs import UNDO_SECONDS, Change, Verbs, refused
+from . import access  # Fork fix (callsigns in the lists)
 from . import sysinfo
 from . import limited_view  # Fork feature (public limited)
 from . import netmap  # Fork feature (network map)
@@ -1371,6 +1372,8 @@ async def access_post(request: web.Request) -> web.Response:
     # both lists of any other node.
     shared = _is_hub(engine, local) and which.strip().lower() in {"allow", "allowlist"}
     user = _access_node(request, local, "operator" if shared else "admin")
+    if add:
+        remote = access.entry(remote)  # Fork fix (callsigns in the lists): logged as it is stored
     if add and remote == local:
         raise ValueError("a node cannot be listed against itself")
     comment = str(body.get("comment") or "")
@@ -1384,7 +1387,7 @@ async def access_post(request: web.Request) -> web.Response:
     detail = ""
     if add and which.startswith("deny") and body.get("disconnect"):
         linked = {str(conn.get("node")) for conn in (engine.hub.snapshots.get(local) or {}).get("conns", [])}
-        if remote in linked:
+        if remote in linked and NODE_RE.fullmatch(remote):  # Fork fix (callsigns in the lists): app_rpt drops only nodes
             detail = await engine.run_command(action_command("disconnect", local, remote), local)
             _log(request, "disconnect", node=local, target=remote, detail="denied while linked")
     lists = await engine.access_lists(local)

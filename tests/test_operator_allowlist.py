@@ -98,6 +98,23 @@ class HubNetworkTests(AccessCase):
         self.assertEqual(await self.listed(HUB), sorted([CANYON, EVENT_1, "2000"]))
         self.assertEqual((await self.change("ada", HUB, "remove", CANYON))[0], 200)
 
+    async def test_callsigns_are_entries_like_nodes(self):
+        await self.fill(HUB, "W1AW")
+        status, data = await self.change("op", HUB, "add", "n0call", comment="Ada")
+        self.assertEqual(status, 200, data)
+        self.assertEqual(data["allow"], [{"node": "N0CALL", "comment": "Ada", "desc": ""},
+                                         {"node": "W1AW", "comment": "added from SM-Elite", "desc": ""}])
+        self.assertEqual((await self.change("op", HUB, "remove", "N0CALL"))[0], 200)
+        self.assertEqual((await self.change("op", HUB, "remove", "W1AW"))[0], 403)  # the last entry
+        self.assertEqual((await self.change("op", HUB, "add", "not a call"))[0], 400)
+
+    async def test_denying_a_linked_app_user_saves_it_and_drops_nothing(self):
+        self.engine.hub.snapshots[HUB] = {"conns": [{"node": "N0APP"}, {"node": "2000"}]}
+        status, data = await self.change("ada", HUB, "add", "N0APP", "deny", disconnect=True)
+        self.assertEqual((status, self.sent), (200, []), data)
+        self.assertEqual((await self.change("ada", HUB, "add", "2000", "deny", disconnect=True))[0], 200)
+        self.assertEqual(self.sent, [(HUB, f"rpt cmd {HUB} ilink 11 2000")])
+
     async def test_a_repeaters_lists_are_an_admins(self):
         self.engine._demo_access["allowlist", CANYON] = {HUB: "", "2000": ""}  # its demo login takes no list changes
         for action in ("add", "remove"):

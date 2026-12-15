@@ -88,7 +88,7 @@ class AccessListTests(unittest.TestCase):
         self.assertEqual(put_command("deny", "546050", "12345", "spammer"), 'database put denylist/546050 12345 "spammer"')
         self.assertEqual(put_command("denylist", "546050", "12345"), 'database put denylist/546050 12345 "added from SM-Elite"')
         self.assertEqual(del_command("allow", "546050", "546055"), "database del allowlist/546050 546055")
-        for bad in (("deny", "546050", "12a"), ("deny", "5460;50", "1"), ("block", "546050", "1")):
+        for bad in (("deny", "546050", "12-a"), ("deny", "546050", "123456789"), ("deny", "546050", "ABCD"), ("deny", "546050", "N0/CALL"), ("deny", "5460;50", "1"), ("block", "546050", "1")):
             with self.assertRaises(CommandError):
                 put_command(*bad)
         for comment in ('x" ; rpt', "a$b", "x" * 51):
@@ -100,10 +100,17 @@ class AccessListTests(unittest.TestCase):
             "/allowlist/546051/2000                            : other node",
             "/denylist/546050/12345                            : spammer",
             "/denylist/546050/2001                             : added from SM-Elite",
+            "/allowlist/546050/W1AW                            : member: app",
+            "/allowlist/546050/N0CALL                          : added from SM-Elite",
+            "/allowlist/546050/2000                            : home",
             "2 results found.",
         ])
         lists = parse_lists(raw, "546050")
-        self.assertEqual(lists["allowlist"], [{"node": "546055", "comment": "current link"}])
+        # Nodes by number, then app users by callsign.
+        self.assertEqual([(row["node"], row["comment"]) for row in lists["allowlist"]], [
+            ("2000", "home"), ("546055", "current link"), ("N0CALL", "added from SM-Elite"), ("W1AW", "member: app")])
+        self.assertEqual(put_command("allow", "546050", " n0call "), 'database put allowlist/546050 N0CALL "added from SM-Elite"')
+        self.assertEqual(del_command("allow", "546050", "N0CALL-R"), "database del allowlist/546050 N0CALL-R")
         self.assertEqual([row["node"] for row in lists["denylist"]], ["2001", "12345"])
 
 
