@@ -22,13 +22,16 @@ from .totals import PERIODS, day_bounds
 if TYPE_CHECKING:
     from .config import Settings
     from .monitor import Engine
+    from .totals import DailyTotals
 
 # The bars inside each period: a single day has no finer grain in the daily totals.
 BARS = {"day": "day", "week": "day", "month": "day", "year": "month"}
 # Outside talkers: Club and Partner sessions are our own nodes and our partners' hubs and repeaters.
-# Fork feature (link classes): an outside node a hub or repeater dialed (a net) talks from outside too.
+# Fork feature (link classes): a Linked node (an outside node a hub or repeater dialed) talks from outside too.
 OUTSIDE = (VISITOR, MEMBER, LINKED)
 TALKERS = 10
+# Fork feature (QSO lengths): how many of each hub's longest QSOs are listed.
+LONGEST_QSOS = 10
 
 
 def stats_on(settings: Settings) -> bool:
@@ -94,10 +97,10 @@ async def stats_page(request: web.Request) -> web.Response:
     by = BARS[period]
     current = daily.range(start.isoformat(), shown.isoformat(), by)
     previous = daily.range(before[0].isoformat(), before[1].isoformat(), by)
-    # Fork feature (QSOs, nets): what ends a QSO and how long a net lasts, for the page to say; QSOs need hubs.
-    quiet = {"qso_quiet_seconds": daily.qso_quiet, "net_minutes": daily.net_minutes} if daily.hubs else {}
+    # Fork feature (QSOs): what ends a QSO, for the page to say, and the period's longest; QSOs need hubs.
+    qsos = {"qso_quiet_seconds": daily.qso_quiet, "longest_qsos": _longest_qsos(daily, start, shown)} if daily.hubs else {}
     return web.json_response({
-        **quiet,
+        **qsos,
         "enabled": True,
         "timezone": engine.settings.timezone or datetime.now().astimezone().tzname() or "",
         "today": today.isoformat(),
@@ -109,6 +112,18 @@ async def stats_page(request: web.Request) -> web.Response:
         "previous": previous,
         "talkers": _talkers(engine, start, shown),
     })
+
+
+def _longest_qsos(daily: DailyTotals, first: date, last: date) -> dict[str, list[dict]]:
+    """Each hub's longest QSOs that started in the period, longest first: when (in the site's zone) and how long."""
+    return {
+        hub: [
+            {"started": datetime.fromtimestamp(opened, daily.tz).astimezone(daily.tz).isoformat(timespec="seconds"),
+             "seconds": round(seconds, 1)}
+            for opened, seconds in daily.store.longest_qsos(first.isoformat(), last.isoformat(), hub, LONGEST_QSOS)
+        ]
+        for hub in daily.hubs
+    }
 
 
 def _talkers(engine: Engine, first: date, last: date) -> dict:

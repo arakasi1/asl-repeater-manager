@@ -34,9 +34,11 @@ same public fact, so they go to everyone too (arakasi1/sm-elite#98).
 Today's counters (``today``, in the startup data and on the socket) are the
 tiles' and hub cards' figures, each repeater's TX time among them, so
 ``limited`` keeps them too (arakasi1/sm-elite#68).
-Nets (``nets``, ``net_seconds`` and ``net_minutes`` in the daily totals,
-``today`` and the Stats page) are counts like the QSOs they are split from, so
-they go to everyone too (arakasi1/sm-elite#71).
+QSO lengths (``qso_longest_seconds`` and ``qso_typical_seconds`` in the daily
+totals, ``today`` and the Stats page, and the Stats page's ``longest_qsos``:
+when each started and how long it ran) are the hub's activity like its QSO
+count, and say nothing of who talked, so they go to everyone too
+(arakasi1/sm-elite#145).
 Link ISPs on hub rows, tiles and Last heard's app users are connection history's
 private fields, so they never ride the socket, the startup data or Last heard:
 only ``/api/isps`` carries them, to operators and admins, and with ``limited``

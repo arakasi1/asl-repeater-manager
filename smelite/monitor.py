@@ -448,7 +448,7 @@ class Engine:
         self.dvswitch = DVSwitch(settings.dvswitch_file, demo=settings.demo)
         self._demo_access: dict[tuple[str, str], dict[str, str]] = {}
         # Fork feature (manager verbs): the hub demo's links, changed by the link commands it accepts.
-        # Fork feature (linked wording): with a repeater that leaves the hub for a net now and then.
+        # Fork feature (linked wording): with a repeater that leaves the hub for a Linked node now and then.
         self.demo_links = demo.demo_network.LiveLinks(links=demo.demo_network.RUNNING_LINKS)
         self.verbs = Verbs(
             {node: settings.node_info(node) for node in settings.monitored_ids()},
@@ -505,8 +505,6 @@ class Engine:
             air_nodes=list(self.network.repeaters),
             # Fork feature (QSOs).
             qso_quiet=self.settings.qso_quiet_seconds,
-            # Fork feature (nets).
-            net_minutes=self.settings.net_minutes,
         )
 
     async def start(self) -> None:

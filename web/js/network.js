@@ -557,7 +557,7 @@ function heardWho(entry) {
   const id = [node(source, !label.length)];
   const rest = label.length ? [whoDot(), node(label[0], true)] : [];
   if (app) rest.push(...id);
-  // Fork feature (linked wording): a Linked net is many stations, not one: "1983 (+12 linked)".
+  // Fork feature (linked wording): a Linked node can be many stations, not one: "1983 (+12 linked)".
   if (entry.class === "linked" && entry.linked > 0) rest.push(tag(` (+${entry.linked} linked)`, "linked-count"));
   if (!app && entry.desc) {
     const dot = whoDot();
@@ -744,7 +744,7 @@ function renderHubRow(card, hub, conn, favorites = favoriteNodes()) {
 
 // ---- Today's counters (fork feature: daily totals) ----
 
-// The websocket's today message: {day, qso_quiet_seconds, net_minutes, nodes: {id: {keyups, kerchunks, talk_seconds, ...}}}.
+// The websocket's today message: {day, qso_quiet_seconds, nodes: {id: {keyups, kerchunks, talk_seconds, ...}}}.
 function onToday(today) {
   networkLive.today = today;
   for (const tile of $("strip").querySelectorAll(".tile")) paintTileCounts(tile);
@@ -773,12 +773,20 @@ function paintHubCounts(card) {
   const line = card.querySelector(".hub-counts");
   line.hidden = !counts || counts.transmission_seconds === undefined; // only hubs have it
   if (line.hidden) return;
-  // Fork feature (nets): long QSOs count apart, as nets, shown once there is one.
-  const nets = Number(counts.nets) || 0;
-  const netPart = nets ? ` · ${plural(nets, "net")}` : "";
-  line.textContent = `Today ${plural(counts.qsos, "QSO")}${netPart} · ${keyupsLabel(counts)} · ${talkClock(counts.transmission_seconds)} talk`;
-  line.title = `Since midnight: QSOs, the key-ups and kerchunks this hub heard directly, outside talkers included, and how long they lasted. ${qsoNote(networkLive.today.qso_quiet_seconds)}. ${netNote(networkLive.today.net_minutes)}.`;
+  line.textContent = `Today ${plural(counts.qsos, "QSO")}${qsoLengths(counts)} · ${keyupsLabel(counts)} · ${talkClock(counts.transmission_seconds)} talk`;
+  line.title = `Since midnight: QSOs, the key-ups and kerchunks this hub heard directly, outside talkers included, and how long they lasted. ${qsoNote(networkLive.today.qso_quiet_seconds)}. ${TYPICAL_QSO}.`;
 }
+
+// Fork feature (QSO lengths): how long the hub's QSOs ran, after their count: " (longest 42:10, typical 3:20)", or just
+// the length of the only one.
+function qsoLengths(counts) {
+  const longest = Number(counts.qso_longest_seconds) || 0;
+  if (!longest) return "";
+  if (Number(counts.qsos) === 1) return ` (${talkClock(longest)})`;
+  return ` (longest ${talkClock(longest)}, typical ${talkClock(counts.qso_typical_seconds)})`;
+}
+
+const TYPICAL_QSO = "A typical QSO is the middle one by length: half ran longer, half shorter";
 
 // "37 key-ups · 10 kerchunks": never one figure holding both. A hub's are what it heard directly, any other
 // node's its own receiver's.
@@ -794,14 +802,7 @@ function keyupsLabel(counts) {
 function qsoNote(quiet) {
   const seconds = Math.round(Number(quiet));
   const span = seconds % 60 ? plural(seconds, "second") : plural(seconds / 60, "minute");
-  return `A QSO is a stretch of traffic between ${span} of quiet, holding at least two key-ups`;
-}
-
-// Fork feature (nets): what a net is, with the site's net_minutes (sent wherever there are hubs).
-function netNote(minutes) {
-  const value = Number(minutes);
-  const span = value >= 1 && Number.isInteger(value) ? plural(value, "minute") : plural(Math.round(value * 60), "second");
-  return `A QSO lasting ${span} or more is a net, counted apart from the QSOs`;
+  return `A QSO is a stretch of at least two key-ups with ${span} of quiet on either side, kerchunks left out`;
 }
 
 function plural(count, noun) {

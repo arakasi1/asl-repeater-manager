@@ -259,7 +259,7 @@ class WindowSummary:
                      " node's first record. Session counts by class follow the sessions added.")
         if self.days:
             found.append(f"  Next: run import-archive --recount {min(self.days)}..{max(self.days)} for the hub"
-                         " figures, QSOs and nets on those days.")
+                         " figures and QSOs on those days.")
         return found
 
     def apply(self) -> None:

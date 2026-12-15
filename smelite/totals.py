@@ -7,11 +7,10 @@ together are every keying. With node roles, a hub's key-ups and kerchunks are
 the transmissions it heard directly instead, its own receiver's and outside
 talkers' included, and it also gets their length, how many outside nodes
 talked, and its QSOs (``qsos.py``), with each repeater counting the QSOs it
-took part in. Nets are the QSOs lasting ``net_minutes`` or more: each QSO's
-length is kept in ``qso_lengths``, and the counts are split when read, by the
-setting at the time, so a change applies to past days too. A key-up belongs
-wholly to the day it started; transmitter time is counted as it happens. Days
-run midnight to midnight in ``[history] timezone`` (blank: the system's zone).
+took part in. Each QSO's length is kept in ``qso_lengths``, so a typical one can
+be worked out for any range and the longest listed. A key-up belongs wholly to
+the day it started; transmitter time is counted as it happens. Days run
+midnight to midnight in ``[history] timezone`` (blank: the system's zone).
 
 Transmitter time (air time) is app_rpt's own ``TxTimeToday`` for the nodes in
 ``air_nodes`` that answer it (``observe_air``), and is measured from polls for
@@ -34,25 +33,25 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .airtime import Reading, TxCounters, counted
 from .network import ECHO_SLACK, is_kerchunk, transmissions
-from .qsos import NET_MINUTES, QSO_QUIET, Lengths, QsoCounter
+from .qsos import QSO_QUIET, Lengths, QsoCounter, typical
 from .store import SQLiteStore
 from .totals_versions import convert
 
 NODE_METRICS = ("keyups", "kerchunks", "talk_seconds", "tx_seconds")
 # On a hub these count the transmissions it heard directly; on any other node, its own receiver's.
 HEARD_METRICS = ("keyups", "kerchunks")
+# The median QSO length: worked out from qso_lengths as the counts are read, never stored in ``daily``.
+TYPICAL = "qso_typical_seconds"
 HUB_METRICS = (
     "transmission_seconds", "outside_talkers",
     # QSOs and their lengths.
-    "qsos", "qso_seconds", "qso_longest_seconds",
-    # Nets: worked out from qso_lengths as the counts are read, and left out of the QSO figures.
-    "nets", "net_seconds",
+    "qsos", "qso_seconds", "qso_longest_seconds", TYPICAL,
 )
-# QSOs and nets a repeater took part in. Only with hubs, so sites without them see no new key.
-REPEATER_METRICS = ("qsos", "nets")
+# QSOs a repeater took part in. Only with hubs, so sites without them see no new key.
+REPEATER_METRICS = ("qsos",)
 # Fork feature (connection history): sessions per class, on the node they're on, by the day they connected.
 SESSION_METRICS = ("sessions_club", "sessions_partner", "sessions_linked", "sessions_member", "sessions_visitor")
-COUNTS = {"keyups", "kerchunks", "outside_talkers", "qsos", "nets", *SESSION_METRICS}
+COUNTS = {"keyups", "kerchunks", "outside_talkers", "qsos", *SESSION_METRICS}
 # Distinct per day, so they can't be summed over days; ranges give the busiest day.
 PEAKS = {"outside_talkers"}
 # The longest of any day, under its own name.
@@ -112,17 +111,6 @@ _ADD = (
 )
 
 
-class DayNets(NamedTuple):
-    """One node's nets on one day, from the QSO lengths kept for it."""
-
-    day: str
-    node: str
-    nets: int
-    seconds: float
-    # The longest of its other QSOs, None without one.
-    longest: float | None
-
-
 class DayCount(NamedTuple):
     """One day counted again from Last heard (import-archive --recount): its (node, metric) values and QSO lengths."""
 
@@ -174,7 +162,7 @@ class TotalsStore(SQLiteStore):
                 seconds REAL NOT NULL,
                 PRIMARY KEY (hub, opened, node)
             );
-            -- Covers the nets' read (a range of days, grouped by day and node), which logged-out pages make.
+            -- Covers the read of a range's QSO lengths (``hub_lengths``), which logged-out pages make.
             CREATE INDEX IF NOT EXISTS qso_lengths_read ON qso_lengths (day, node, seconds);
             """
         )
@@ -261,22 +249,31 @@ class TotalsStore(SQLiteStore):
         rows = self._db.execute("SELECT day, hub, opened, node, seconds FROM qso_lengths WHERE day = ?", (day,))
         return {(row["day"], row["hub"], row["opened"], row["node"]): row["seconds"] for row in rows}
 
-    def qso_lengths(self, first: str, last: str, net_seconds: float) -> list[DayNets]:
-        """Per (day, node) with QSO lengths kept, from ``first`` to ``last``: its nets and their total length.
+    def hub_lengths(self, first: str, last: str, hubs: Sequence[str]) -> list[tuple[str, str, float]]:
+        """Each QSO kept on ``hubs`` from ``first`` to ``last``, as (day, hub, seconds).
 
-        Nets are the QSOs of ``net_seconds`` or more. One grouped pass over
-        ``qso_lengths_read``, which covers it; the rows read are the QSOs kept
-        for the days asked, which ``DailyTotals.range`` caps at
+        One pass over ``qso_lengths_read``, which covers it; the rows read are
+        the QSOs kept for the days asked, which ``DailyTotals.range`` caps at
         ``MAX_RANGE_DAYS`` and ``today`` at one day.
         """
+        if not hubs:
+            return []
+        marks = ",".join("?" for _ in hubs)
         rows = self._db.execute(
-            "SELECT day, node, SUM(seconds >= :net) AS nets,"
-            " SUM(CASE WHEN seconds >= :net THEN seconds ELSE 0 END) AS net_seconds,"
-            " MAX(CASE WHEN seconds < :net THEN seconds END) AS longest"
-            " FROM qso_lengths WHERE day >= :first AND day <= :last GROUP BY day, node",
-            {"net": net_seconds, "first": first, "last": last},
+            f"SELECT day, node, seconds FROM qso_lengths WHERE day >= ? AND day <= ? AND node IN ({marks})",
+            (first, last, *hubs),
         )
-        return [DayNets(row["day"], row["node"], row["nets"], row["net_seconds"], row["longest"]) for row in rows]
+        return [(row["day"], row["node"], row["seconds"]) for row in rows]
+
+    def longest_qsos(self, first: str, last: str, hub: str, limit: int) -> list[tuple[float, float]]:
+        """A hub's ``limit`` longest QSOs from ``first`` to ``last``, as (when its first key-up started, seconds)."""
+        # The unary + keeps SQLite off the primary key, which would read every QSO the hub ever had, not these days'.
+        rows = self._db.execute(
+            "SELECT opened, seconds FROM qso_lengths WHERE day >= ? AND day <= ? AND node = ? AND +hub = node"
+            " ORDER BY seconds DESC, opened DESC LIMIT ?",
+            (first, last, hub, limit),
+        )
+        return [(row["opened"], row["seconds"]) for row in rows]
 
     def first_days(self, metrics: Sequence[str]) -> dict[str, str]:
         """Each node's earliest day with a value for any of ``metrics`` (import-archive fills only the days before it)."""
@@ -314,7 +311,6 @@ class DailyTotals:
         repeaters: Sequence[str] | None = None,
         air_nodes: Sequence[str] = (),
         qso_quiet: float = QSO_QUIET,
-        net_minutes: float = NET_MINUTES,
     ):
         self.store = store
         self.watched = list(watched)
@@ -336,7 +332,6 @@ class DailyTotals:
         self._readings_forgotten: set[str] = set()
         self._load_readings()
         self.qso_quiet = qso_quiet
-        self.net_minutes = net_minutes
         self.qsos = QsoCounter(self.hubs, self.repeaters or (), qso_quiet, self.day)
 
     def _load_readings(self) -> None:
@@ -554,13 +549,13 @@ class DailyTotals:
     def today(self, now: float) -> dict[str, Any]:
         """Today's counters for every node: ``{"day", "nodes": {node: {metric: value}}}``.
 
-        With hubs, also ``qso_quiet_seconds`` and ``net_minutes``, so the page can say what a QSO and a net are.
+        With hubs, also ``qso_quiet_seconds``, so the page can say what a QSO is.
         """
         day = self.day(now)
-        found = {"day": day, "nodes": self._fill(self._with_nets(self.store.rows(day, day), day, day))}
+        nodes = self._with_typical(self._fill(self.store.rows(day, day)), self.store.hub_lengths(day, day, self.hubs))
+        found = {"day": day, "nodes": nodes}
         if self.hubs:
             found["qso_quiet_seconds"] = self.qso_quiet
-            found["net_minutes"] = self.net_minutes
         return found
 
     def range(self, first: str, last: str, by: str = "day", nodes: Sequence[str] | None = None) -> dict[str, Any]:
@@ -569,6 +564,7 @@ class DailyTotals:
         Weeks run Monday to Sunday; the first and last periods are cut to the
         range. Counts and seconds are sums. Outside talkers are only known per
         day, so a period gives its busiest day's count as ``outside_talkers_peak``.
+        A typical QSO is the middle one of the period's QSOs, not of its days.
         """
         try:
             start, end = date.fromisoformat(first), date.fromisoformat(last)
@@ -581,50 +577,38 @@ class DailyTotals:
         if by not in PERIODS:
             raise ValueError(f"by must be one of {', '.join(PERIODS)}")
         nodes = self.watched if nodes is None else list(nodes)
-        rows = self._with_nets(self.store.rows(start.isoformat(), end.isoformat()), start.isoformat(), end.isoformat())
+        rows = self.store.rows(start.isoformat(), end.isoformat())
+        lengths = self.store.hub_lengths(start.isoformat(), end.isoformat(), [hub for hub in self.hubs if hub in nodes])
         spans = [(low.isoformat(), high.isoformat()) for low, high in _periods(start, end, by)]
         starts = [low for low, _high in spans]
         inside: list[list[tuple[str, str, str, float]]] = [[] for _ in spans]
         for row in rows:
             inside[bisect_right(starts, row[0]) - 1].append(row)
+        qsos: list[list[tuple[str, str, float]]] = [[] for _ in spans]
+        for item in lengths:
+            qsos[bisect_right(starts, item[0]) - 1].append(item)
         periods = [
-            {"start": low, "end": high, "nodes": self._fill(found, nodes, peak=True)}
-            for (low, high), found in zip(spans, inside)
+            {"start": low, "end": high, "nodes": self._with_typical(self._fill(found, nodes, peak=True), held)}
+            for (low, high), found, held in zip(spans, inside, qsos)
         ]
         return {
             "from": start.isoformat(),
             "to": end.isoformat(),
             "by": by,
             "periods": periods,
-            "total": self._fill(rows, nodes, peak=True),
+            "total": self._with_typical(self._fill(rows, nodes, peak=True), lengths),
         }
 
-    def _with_nets(
-        self, rows: list[tuple[str, str, str, float]], first: str, last: str,
-    ) -> list[tuple[str, str, str, float]]:
-        """The daily rows with nets split from the QSOs, by each QSO's kept length against ``net_minutes``.
-
-        The stored QSO figures hold the nets; days counted before lengths were
-        kept have no nets until ``import-archive --recount`` counts them again.
-        A hub's longest QSO is the longest that isn't a net.
-        """
-        if not self.hubs:
-            return rows
-        found = self.store.qso_lengths(first, last, self.net_minutes * 60)
-        hubs, taking_part = set(self.hubs), set(self.repeaters or ())
-        measured = {(item.day, item.node) for item in found if item.node in hubs}
-        split = [row for row in rows if not (row[2] in LONGEST and (row[0], row[1]) in measured)]
-        # _fill sums each metric's rows, so negative rows take the nets out of the stored QSO figures
-        # without matching them row by row (a day's stored row may be missing).
-        for item in found:
-            day, node = item.day, item.node
-            if node in hubs:
-                split += [(day, node, "nets", item.nets), (day, node, "qsos", -item.nets),
-                          (day, node, "net_seconds", item.seconds), (day, node, "qso_seconds", -item.seconds),
-                          (day, node, "qso_longest_seconds", item.longest or 0.0)]
-            elif node in taking_part:
-                split += [(day, node, "nets", item.nets), (day, node, "qsos", -item.nets)]
-        return split
+    def _with_typical(self, nodes: dict[str, dict], lengths: Iterable[tuple[str, str, float]]) -> dict[str, dict]:
+        """``nodes`` with each hub's typical QSO length, from its QSOs' kept lengths: unlike the rest, it can't be
+        added up from the days'. QSOs counted before lengths were kept aren't in it."""
+        kept: dict[str, list[float]] = defaultdict(list)
+        for _day, hub, seconds in lengths:
+            kept[hub].append(seconds)
+        for hub, found in kept.items():
+            if hub in nodes:
+                nodes[hub][TYPICAL] = rounded(TYPICAL, typical(found))
+        return nodes
 
     def _blank(self, node: str, peak: bool = False) -> dict[str, float | int]:
         metrics = NODE_METRICS + (HUB_METRICS if node in self.hubs else ())

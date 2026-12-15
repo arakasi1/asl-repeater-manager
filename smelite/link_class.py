@@ -7,7 +7,7 @@ did), in this order:
 - Partner: the far end is a hub or repeater with an operator tag.
 - Club: the far end is another of the site's own nodes.
 - Linked: otherwise, when the link is outgoing from a hub or repeater: an
-  outside node it is visiting, such as a net.
+  outside node it is visiting.
 - Member: otherwise, when the far end is in a club hub's allowlist, node or
   callsign, exact match.
 - Visitor: everyone else.

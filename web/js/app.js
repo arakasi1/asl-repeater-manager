@@ -540,7 +540,7 @@ function hubsText(id) {
   return `In ${entry.hubs.map((hub) => nodeLabel(hub) || hub).join(", ")}`;
 }
 
-// Fork feature (linked wording): a repeater in no hub that dialed an outside node itself, such as a net,
+// Fork feature (linked wording): a repeater in no hub that dialed an outside node itself
 // is on it on purpose: "On 1983 N0NET", not a fault.
 function linkedOnText(id) {
   const linked = (state.nodes.get(String(id))?.conns || []).filter((conn) => conn.class === "linked");

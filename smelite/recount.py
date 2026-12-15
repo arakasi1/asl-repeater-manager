@@ -1,16 +1,16 @@
-"""import-archive --recount (fork feature): past days' QSOs, nets and hub figures, counted again from Last heard.
+"""import-archive --recount (fork feature): past days' QSOs and hub figures, counted again from Last heard.
 
-Days counted before QSO lengths were kept can't tell their nets from their
-QSOs, and days filled by import-archive have node figures but no hub figures.
-``plan_recount`` counts each past day that still has Last heard rows again,
-the way the service recounts today at startup (``DailyTotals.recount``), and
-replaces only the hub and QSO figures with each QSO's length. A hub's key-ups
-and kerchunks are hub figures: every transmission it heard directly. Node
-figures (``NODE_METRICS`` on any other node, and a hub's own talk time;
-import-archive took them from the full activity logs, which may hold more than
-Last heard), transmitter time and sessions by class stay as stored, and so do
-the records of nodes no longer in ``nodes.ini``. A day with
-no rows, or one ``[history] keep_days`` may have cut short, is left alone.
+Days counted before QSO lengths were kept have none to show, days counted while
+kerchunks still kept a QSO going hold that older count, and days filled by
+import-archive have node figures but no hub figures. ``plan_recount`` counts
+each past day that still has Last heard rows again, the way the service
+recounts today at startup (``DailyTotals.recount``), and replaces only the hub
+and QSO figures, each QSO's length among them. A hub's key-ups and kerchunks are
+hub figures: every transmission it heard directly. Node figures
+(``NODE_METRICS`` on any other node, and a hub's own talk time; import-archive
+took them from the full activity logs, which may hold more than Last heard),
+transmitter time and sessions by class stay as stored, and so do the records of
+nodes no longer in ``nodes.ini``. A day with no rows, or one ``[history] keep_days`` may have cut short, is left alone.
 
 It runs inside import-archive's machinery (``archive.main``): the owner check,
 and the data-folder lock, which a dry run takes shared so it may run beside
@@ -66,7 +66,7 @@ class RecountPlan:
     cut: list[str] = field(default_factory=list)
 
     def lines(self) -> list[str]:
-        report = ["Recount of QSOs, nets and hub figures from Last heard:"]
+        report = ["Recount of QSOs and hub figures from Last heard:"]
         if not self.hubs:
             return report + ["  No hubs (no role = hub in nodes.ini), so there are no QSOs or hub figures to recount:"
                              " nothing changes."]
@@ -128,7 +128,7 @@ def plan_recount(settings: Settings, tz: tzinfo | None, first: str, last: str, n
         totals = DailyTotals(
             store, watched, plan.hubs, tz, settings.kerchunk_seconds,
             repeaters=list(network.repeaters) if network.active else None,
-            qso_quiet=settings.qso_quiet_seconds, net_minutes=settings.net_minutes,
+            qso_quiet=settings.qso_quiet_seconds,
         )
         counted = totals.recount(history, days[0], days[-1])
         for day in days:
@@ -139,7 +139,7 @@ def plan_recount(settings: Settings, tz: tzinfo | None, first: str, last: str, n
             after = counted[day]
             before = _stored(store, day) if store is not None else DayCount({}, {})
             if _figures(*before, watched, plan.hubs) != _figures(*after, watched, plan.hubs):
-                line = _line(settings, plan.hubs, day, before, after, settings.net_minutes * 60)
+                line = _line(settings, plan.hubs, day, before, after)
                 plan.changes.append(DayChange(day, after.values, after.lengths, line))
     finally:
         history.close()
@@ -192,21 +192,16 @@ def _figures(values: Values, lengths: Lengths, watched: Sequence[str], hubs: Seq
             {key: round(seconds, 1) for key, seconds in lengths.items() if key[1] in mine and key[3] in mine})
 
 
-def _summary(values: Values, lengths: Lengths, hub: str, net_seconds: float) -> str:
-    """A hub's key-ups, kerchunks, QSOs and nets, nets told apart as the totals are read."""
-    keyups, kerchunks = (int(round(values.get((hub, metric), 0))) for metric in ("keyups", "kerchunks"))
-    nets = sum(1 for (_day, owner, _opened, node), seconds in lengths.items()
-               if owner == hub and node == hub and seconds >= net_seconds)
-    qsos = values.get((hub, "qsos"), 0) - nets
-    text = f"{plural(keyups, 'key-up')}, {plural(kerchunks, 'kerchunk')}, {plural(int(round(qsos)), 'QSO')}"
-    return f"{text} · {plural(nets, 'net')}" if nets else text
+def _summary(values: Values, hub: str) -> str:
+    """A hub's key-ups, kerchunks and QSOs."""
+    figures = (("keyups", "key-up"), ("kerchunks", "kerchunk"), ("qsos", "QSO"))
+    return ", ".join(plural(int(round(values.get((hub, metric), 0))), noun) for metric, noun in figures)
 
 
-def _line(settings: Settings, hubs: Sequence[str], day: str, before: DayCount, after: DayCount,
-          net_seconds: float) -> str:
+def _line(settings: Settings, hubs: Sequence[str], day: str, before: DayCount, after: DayCount) -> str:
     parts = []
     for hub in hubs:
-        was, now = (_summary(*figures, hub, net_seconds) for figures in (before, after))
+        was, now = (_summary(figures.values, hub) for figures in (before, after))
         if was != now:
             parts.append(f"{settings.node_info(hub).label or hub}: {was} → {now}")
     if not parts:

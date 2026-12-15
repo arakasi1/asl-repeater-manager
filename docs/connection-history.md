@@ -36,7 +36,7 @@ Each session gets its class when it starts, from the far end and the link's dire
 
 1. **Partner**: the far end is a hub or repeater with an `operator` tag in `nodes.ini`. A node linked into a partner's node is classed by the rules below, like anywhere else.
 2. **Club**: the far end is another node SM-Elite watches, whichever end dialed.
-3. **Linked**: a hub or repeater (`role = hub` or `role = repeater`) dialed the link out to a node that isn't the site's own or a partner's: an outside node it is visiting, such as a net. A member's node it dialed is Linked too, since the class says what the link is doing. Only outgoing links from a hub or repeater are Linked, so a site without roles has none.
+3. **Linked**: a hub or repeater (`role = hub` or `role = repeater`) dialed the link out to a node that isn't the site's own or a partner's: an outside node it is visiting. A member's node it dialed is Linked too, since the class says what the link is doing. Only outgoing links from a hub or repeater are Linked, so a site without roles has none.
 4. **Member**: the far end's node number or callsign is in an allowlist (`allowlist/<node>` in the Asterisk database, as the **Who can connect** dialog edits). With node roles, the allowlists of the nodes with `role = hub` and no `operator` tag are read (with roles but no hubs, every node's but a partner's); with no roles, every configured node's. So a partner's allowlist makes no Members, and a club member is a Member on the partner's nodes too. Matches are exact (a callsign is compared without regard to case). The lists are read at startup and every 5 minutes; a list that can't be read keeps its last contents. With no allowlist there are simply no Members.
 5. **Visitor**: everyone else.
 

@@ -1,8 +1,8 @@
 // Fork feature (stats page). A Stats button in the header opens a day, week,
 // month or year of the daily totals: per repeater key-ups (kerchunks stacked),
-// talk time, air time and the QSOs and nets it took part in; per hub QSOs and
-// their lengths, nets, key-ups and kerchunks, talk time, sessions by class and the busiest
-// outside talkers. "Compare" sets each figure beside the same
+// talk time, air time and the QSOs it took part in; per hub QSOs, their lengths
+// and the longest of them, key-ups and kerchunks, talk time, sessions by class
+// and the busiest outside talkers. "Compare" sets each figure beside the same
 // stretch of the period before. On for sites with node roles, or with
 // [history] stats_page = yes; the button stays hidden otherwise.
 //
@@ -207,6 +207,8 @@ function statsPageCount(value) {
 }
 
 function statsPageValue(metric, value) {
+  // No QSOs, or only ones counted before their lengths were kept.
+  if (metric === "qso_typical_seconds" && !value) return "—";
   return /seconds$/.test(metric) ? lengthLabel(value) : statsPageCount(value);
 }
 
@@ -422,9 +424,6 @@ function statsPageNodes(title, ids, data) {
   if (inQsos.length) {
     section.append(statsPageRows("QSOs taken part in (a key-up on its receiver)", inQsos, data, (totals) => totals.qsos || 0,
       (totals) => [[totals.qsos || 0, "stats-main"]], statsPageCount));
-    // Fork feature (nets).
-    section.append(statsPageRows("Nets taken part in (a key-up on its receiver)", inQsos, data, (totals) => totals.nets || 0,
-      (totals) => [[totals.nets || 0, "stats-main"]], statsPageCount));
   }
   if (data.period === "day") return section;
   const top = statsPageTop(ids, data, "keyups", "kerchunks");
@@ -441,16 +440,14 @@ function statsPageHubs(hubs, data) {
   const section = statsPageSection("Hubs");
   const sessionsOn = Boolean(data.talkers?.enabled);
   const top = statsPageTop(hubs, data, "qsos");
-  const netTop = statsPageTop(hubs, data, "nets");
   for (const id of hubs) {
     const card = statsPageEl("article", "stats-hub");
     card.append(statsPageEl("h4", "", nodeName(id)));
     const metrics = [
       ["qsos", "QSOs", qsoNote(data.qso_quiet_seconds)],
-      ["qso_longest_seconds", "Longest QSO", "From the start of its first transmission to the end of its last, nets left out"],
-      ["qso_average_seconds", "Average QSO", "The QSOs' total length over their number, nets left out"],
-      // Fork feature (nets).
-      ["nets", "Nets", netNote(data.net_minutes)],
+      ["qso_longest_seconds", "Longest QSO", "From the start of its first key-up to the end of its last"],
+      ["qso_typical_seconds", "Typical QSO", TYPICAL_QSO],
+      ["qso_average_seconds", "Average QSO", "The QSOs' total length over their number, so one long QSO raises it"],
       ["keyups", "Key-ups", "What this hub heard directly, outside talkers included and kerchunks counted apart"],
       ["kerchunks", "Kerchunks", "Very short key-ups on a repeater's receiver that this hub heard directly"],
       ["transmission_seconds", "Talk time", "How long those key-ups and kerchunks lasted"],
@@ -461,8 +458,8 @@ function statsPageHubs(hubs, data) {
     if (data.period !== "day") {
       const unit = data.by === "month" ? "month" : "day";
       card.append(statsPageColumns(`QSOs by ${unit}`, id, data, "qsos", null, "QSOs", top));
-      card.append(statsPageColumns(`Nets by ${unit}`, id, data, "nets", null, "nets", netTop));
     }
+    card.append(statsPageQsoLengths(id, data));
     if (sessionsOn) {
       card.append(statsPageClasses(id, data), statsPageTalkers(id, data));
     } else {
@@ -471,6 +468,36 @@ function statsPageHubs(hubs, data) {
     section.append(card);
   }
   return section;
+}
+
+// Fork feature (QSO lengths): the hub's longest QSOs, longest first: when each started, a bar and its length.
+function statsPageQsoLengths(id, data) {
+  const items = data.longest_qsos?.[id] || [];
+  const qsos = Number(data.current.total[id]?.qsos) || 0;
+  const figure = statsPageEl("figure", "stats-chart stats-qsos");
+  figure.append(statsPageEl("figcaption", "",
+    items.length && items.length < qsos ? `Longest QSOs (${items.length} of ${statsPageCount(qsos)})` : "QSOs, longest first"));
+  if (!items.length) {
+    figure.append(statsPageEl("p", "hint", qsos ? "These QSOs were counted before their lengths were kept." : "No QSOs in this period."));
+  }
+  for (const item of items) {
+    const row = statsPageEl("div", "stats-row stats-short");
+    const track = statsPageEl("span", "stats-track");
+    const bar = statsPageEl("span", "stats-bar stats-main");
+    bar.style.width = `${(item.seconds / items[0].seconds) * 100}%`;
+    track.append(bar);
+    row.append(statsPageEl("span", "stats-row-name", statsPageStarted(item.started, data)), track,
+      statsPageEl("span", "stats-row-value", lengthLabel(item.seconds)));
+    figure.append(row);
+  }
+  return figure;
+}
+
+// "Mon, Dec 7, 7:45 PM" from "2026-12-07T19:45:00-07:00": the site's clock as written, whatever the browser's zone.
+function statsPageStarted(started, data) {
+  const time = new Date(`${started.slice(0, 19)}Z`).toLocaleTimeString([], { timeZone: "UTC", hour: "numeric", minute: "2-digit" });
+  if (data.period === "day") return time;
+  return `${statsPageFormat(started.slice(0, 10), { weekday: "short", day: "numeric", month: "short" })}, ${time}`;
 }
 
 function statsPageClasses(id, data) {

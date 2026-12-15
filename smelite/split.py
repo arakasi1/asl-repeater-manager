@@ -21,8 +21,8 @@ out only where the far end becomes R or H, both ours.
 Rows a split leaves behind (R's own receiver and its rows from H) are never
 moved, so a second run finds nothing to do. It runs inside import-archive's
 machinery (``archive.main``) on the rename's ``Stores`` connection: a dry run
-reads only, a real run commits across the stores at once. H's hub figures,
-QSOs and nets are left to ``--recount``, which the report names.
+reads only, a real run commits across the stores at once. H's hub figures
+and QSOs are left to ``--recount``, which the report names.
 """
 
 from __future__ import annotations
@@ -169,8 +169,8 @@ class SplitPlan:
                 found.append(f"  Merge: {repeater}'s share joins {hub}'s, and session counts are added to its own.")
         last = min(self.last, (date.fromisoformat(self.today) - timedelta(days=1)).isoformat())
         if self.first <= last:
-            found.append(f"  Next: run import-archive --recount {self.first}..{last} for {hub}'s hub figures, QSOs"
-                         " and nets on those days.")
+            found.append(f"  Next: run import-archive --recount {self.first}..{last} for {hub}'s hub figures and"
+                         " QSOs on those days.")
         if self.last >= self.today:
             found.append("  Today is recounted by the service when it starts.")
         return found

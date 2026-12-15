@@ -651,8 +651,16 @@ class HubRenameTests(RenameCase):
                          {"qsos": 2, "keyups": 8, "qso_longest_seconds": 70.0, "outside_talkers_peak": 2})
         self.assertEqual((await self.served(HUB))["totals"]["qsos"], 0)
 
-    async def test_the_nets_move_with_the_hub_and_its_repeaters(self):
-        # Fork feature (nets): each QSO's length is kept per node, so a net is told apart after the rename too.
+    def lengths(self):
+        """The day's QSO lengths as stored, by (hub, node, opened)."""
+        store = TotalsStore(self.data / "totals.db")
+        try:
+            return {(hub, node, opened): seconds for (_day, hub, opened, node), seconds in store.lengths(DAY).items()}
+        finally:
+            store.close()
+
+    async def test_qso_lengths_move_with_the_hub_and_its_repeaters(self):
+        # Fork feature (QSO lengths): each QSO's length is kept per node that took part.
         totals = TotalsStore(self.data / "totals.db")
         totals.add({(DAY, HUB, "qsos"): 2, (DAY, MESA, "qsos"): 1})
         totals.raise_lengths({(DAY, HUB, AT, HUB): 3600.0, (DAY, HUB, AT, MESA): 3600.0,
@@ -661,13 +669,14 @@ class HubRenameTests(RenameCase):
         for old, new in ((HUB, "1994"), (MESA, RENUMBERED)):
             code, output = self.rename("--rename", f"{old}={new}")
             self.assertEqual(code, 0, output)
-        served = {node: (await self.served(node))["totals"] for node in ("1994", RENUMBERED, HUB)}
-        self.assertEqual((served["1994"]["qsos"], served["1994"]["nets"]), (1, 1))
-        self.assertEqual((served[RENUMBERED]["qsos"], served[RENUMBERED]["nets"]), (0, 1))
-        self.assertEqual(served[HUB]["nets"], 0)
+        served = {node: (await self.served(node))["totals"] for node in ("1994", HUB)}
+        self.assertEqual((served["1994"]["qsos"], served["1994"]["qso_typical_seconds"]), (2, 1830))
+        self.assertEqual(served[HUB]["qso_typical_seconds"], 0)
+        self.assertEqual(self.lengths(), {("1994", "1994", AT): 3600, ("1994", RENUMBERED, AT): 3600,
+                                          ("1994", "1994", AT + 7200): 60})
 
     async def test_a_merge_keeps_the_longer_length_of_a_qso_both_numbers_hold(self):
-        # Fork feature (nets): the same QSO under both numbers is one QSO, as long as the longer says.
+        # Fork feature (QSO lengths): the same QSO under both numbers is one QSO, as long as the longer says.
         totals = TotalsStore(self.data / "totals.db")
         for node, seconds in ((MESA, 60.0), (RENUMBERED, 3600.0)):
             totals.add({(DAY, node, "qsos"): 1})
@@ -675,8 +684,7 @@ class HubRenameTests(RenameCase):
         totals.close()
         code, output = self.rename("--rename", f"{MESA}={RENUMBERED}", "--merge")
         self.assertEqual(code, 0, output)
-        self.assertEqual((await self.served(RENUMBERED))["totals"]["nets"], 1)
-        self.assertEqual((await self.served(MESA))["totals"]["nets"], 0)
+        self.assertEqual(self.lengths(), {(HUB, RENUMBERED, AT): 3600})
 
     async def test_a_merge_of_two_hub_numbers_keeps_the_longer_length_whichever_holds_it(self):
         totals = TotalsStore(self.data / "totals.db")
@@ -686,7 +694,7 @@ class HubRenameTests(RenameCase):
         totals.close()
         code, output = self.rename("--rename", f"{HUB}=1994", "--merge")
         self.assertEqual(code, 0, output)
-        self.assertEqual((await self.served("1994"))["totals"]["nets"], 1)
+        self.assertEqual((await self.served("1994"))["totals"]["qso_typical_seconds"], 3600)
 
 
 class StockSiteRenameTests(RenameCase):

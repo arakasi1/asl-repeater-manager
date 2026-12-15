@@ -148,7 +148,7 @@ class SessionWindowTests(WindowCase):
                       "    2026-12-02: 1 session (1 visitor); 1 session already stored, left alone\n"
                       "    2026-12-03: 2 sessions (1 linked, 1 visitor)\n"
                       f"  {HUB}: 1 session outside the window, left alone.\n", output)
-        self.assertIn("Next: run import-archive --recount 2026-12-02..2026-12-03 for the hub figures, QSOs and nets"
+        self.assertIn("Next: run import-archive --recount 2026-12-02..2026-12-03 for the hub figures and QSOs"
                       " on those days.", output)
 
 

@@ -8,7 +8,10 @@ climb what is missing. A new store climbs every step with nothing to convert.
 
 A change to the meaning or shape of stored figures adds a step at the end; a
 new metric or table needs none. A step never changes once it has shipped, so it
-spells out the metric names it reads and writes.
+spells out the metric names it reads and writes. A change the stored figures
+can't be converted for has no step either: how kerchunks count in a QSO
+(arakasi1/sm-elite#145) needs the key-ups themselves, so past days keep their
+QSOs as counted until ``import-archive --recount`` counts them again.
 """
 
 from __future__ import annotations

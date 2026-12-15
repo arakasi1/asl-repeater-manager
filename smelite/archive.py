@@ -25,7 +25,7 @@ The pieces, each meant to be reused by later payloads:
 
 ``--rename OLD=NEW`` runs on its own, without logs: it moves a renumbered node's
 history in the stores (``plan_rename``) to its new number. So does ``--recount``
-(``recount.py``): past days' hub figures, QSOs and nets, counted again from Last heard,
+(``recount.py``): past days' hub figures and QSOs, counted again from Last heard,
 and ``--split H=R,FROM..TO`` (``split.py``): a node that served as repeater R and hub H
 at once, its stored days shared out between the two. ``--tx`` (``txtime.py``) reads the
 logs for one job only: each node's transmitter time, for days that have none. ``--window
@@ -992,7 +992,7 @@ def build_parser() -> argparse.ArgumentParser:
                              " when it has some")
     parser.add_argument(
         "--recount", nargs="?", const=("", ""), type=parse_days, metavar="FROM..TO",
-        help="recount past days' QSOs, nets and hub figures from Last heard, every day it holds up to yesterday"
+        help="recount past days' QSOs and hub figures from Last heard, every day it holds up to yesterday"
              " or the days given (on its own, without a folder)",
     )
     parser.add_argument(
@@ -1224,7 +1224,7 @@ class RenamedSessions(Renamed):
 
 @dataclass(frozen=True)
 class RenamedLengths(Renamed):
-    """QSO lengths (fork feature: nets): a QSO both numbers hold is one QSO, so a merge keeps one row of it, the longer."""
+    """QSO lengths (fork feature): a QSO both numbers hold is one QSO, so a merge keeps one row of it, the longer."""
 
     def move(self, db: sqlite3.Connection, table: str, old: str, new: str) -> None:
         picked = ", ".join("?" if column == self.column else column for column in ("day", "hub", "opened", "node"))

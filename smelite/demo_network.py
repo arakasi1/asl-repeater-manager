@@ -4,10 +4,10 @@ A hub with two event hubs and a partner's own hub on its host, three
 repeaters linked into the hub, and a partner repeater that sits in the partner
 hub. The partner hub joins the club hub part of the time. Outside nodes and an
 app client connect to the hub, an outside station to the partner hub, one
-event hub has dialed out to an outside net (a Linked node), and the other has
+event hub has dialed out to an outside node (a Linked node), and the other has
 a visitor now and then. In the running demo (``RUNNING_LINKS``), one repeater
-leaves the hub for part of each visit cycle to sit on a statewide net it
-dialed itself. The nets count the made-up nodes behind them in their dialers'
+leaves the hub for part of each visit cycle to sit on a Linked node it dialed
+itself. The Linked nodes have made-up nodes behind them, in their dialers'
 linked-node counts.
 Traffic follows a one-minute script: RF key-ups that echo across every linked
 node, outside talkers, IDs, and a kerchunk. Every snapshot is a function of
@@ -45,7 +45,7 @@ READ_ONLY = frozenset({RIDGE, MESA, CANYON, PARTNER})
 PARTNER_STATION = "1985"
 OUTSIDE, MONITOR, APP, EVENT_GUEST, VISITOR = "1981", "1982", "N0APP", "1983", "1984"
 STATEWIDE = "1986"
-# Fork feature (linked wording): made-up nodes behind each outside net, which their dialers count as linked.
+# Fork feature (linked wording): made-up nodes behind each Linked node, which their dialers count as linked.
 BEHIND = {EVENT_GUEST: 12, STATEWIDE: 40}
 
 # What run_command shows for "Response: Error" with no output, which is what
@@ -168,13 +168,13 @@ LINKS = (
     Link(OUTSIDE, HUB),
     Link(MONITOR, HUB, mode="Monitor"),
     Link(APP, HUB),
-    # Fork feature (link classes): Event 1 dialed the net, so the net is its Linked node.
+    # Fork feature (link classes): Event 1 dialed it, so it is its Linked node.
     Link(EVENT_1, EVENT_GUEST),
     Link(VISITOR, EVENT_2, window=(150, 180)),
 )
 
 # Fork feature (linked wording): the running demo's links: the script's, with Canyon Point leaving the hub for
-# 40 s of each visit cycle to sit on a net it dialed. Kept apart from LINKS, since tests that run in real time
+# 40 s of each visit cycle to sit on a Linked node it dialed. Kept apart from LINKS, since tests that run in real time
 # need every repeater in the hub all the time.
 RUNNING_LINKS = (
     *(link for link in LINKS if link != Link(CANYON, HUB)),
@@ -189,7 +189,7 @@ TRAFFIC = (
     Burst(15, 8, "link", HUB, OUTSIDE),
     Burst(23, 2.5, "link", PARTNER_HUB, PARTNER_STATION),  # reaches the hub only while the partner hub is joined
     Burst(26, 3, "id", CANYON),
-    Burst(30, 4, "link", CANYON, STATEWIDE),  # only heard while Canyon Point is on the statewide net
+    Burst(30, 4, "link", CANYON, STATEWIDE),  # only heard while Canyon Point is on its Linked node
     Burst(32, 4, "link", HUB, APP),
     Burst(37, 4, "link", EVENT_2, VISITOR),  # only heard while the visitor is there
     Burst(40, 4, "rf", CANYON),

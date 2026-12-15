@@ -583,8 +583,8 @@ class OnAirTests(SiteApp, AioHTTPTestCase):
         await socket.close()
 
 
-class NetsTests(SiteApp, AioHTTPTestCase):
-    """Nets (arakasi1/sm-elite#71) are counts like QSOs: limited sends them to everyone, on the socket and the Stats page."""
+class QsoLengthTests(SiteApp, AioHTTPTestCase):
+    """QSO lengths (arakasi1/sm-elite#145) are a hub's activity like its QSO count: limited sends them to everyone."""
 
     HUB, RIDGE = "1993", "1990"
 
@@ -592,7 +592,6 @@ class NetsTests(SiteApp, AioHTTPTestCase):
         app = await super().get_application()
         self.totals = TotalsStore(Path(self.tmp.name) / "totals.db")
         self.engine.settings.timezone = "UTC"
-        self.engine.settings.net_minutes = 30.0  # the default; the hub demo sets less
         self.engine.daily = self.engine._daily(self.totals)
         app.router.add_get("/api/stats", stats_page)
         app.router.add_get("/ws", websocket)
@@ -602,7 +601,7 @@ class NetsTests(SiteApp, AioHTTPTestCase):
         await super().asyncTearDown()
         self.totals.close()
 
-    async def test_not_logged_in_gets_the_nets_with_limited(self):
+    async def test_not_logged_in_gets_the_qso_lengths_with_limited(self):
         # Midday UTC, the totals' zone here; the hub demo's QSOs end after 15 s of quiet.
         now = (time.time() // 86400) * 86400 + 12 * 3600
         start = now - 41 * 60
@@ -613,17 +612,19 @@ class NetsTests(SiteApp, AioHTTPTestCase):
         with mock.patch("time.time", return_value=now):
             status, reply = await self.ask("/api/stats?period=day", "limited")
         self.assertEqual(status, 200, reply)
-        self.assertEqual((reply["current"]["total"][self.HUB]["nets"], reply["net_minutes"]), (1, 30))
-        self.assertEqual(reply["current"]["total"][self.RIDGE]["nets"], 1)
+        lengths = {"qsos": 1, "qso_longest_seconds": 2395, "qso_typical_seconds": 2395}
+        self.assertEqual({key: reply["current"]["total"][self.HUB][key] for key in lengths}, lengths)
+        # When each started and how long it ran, and nothing about who talked.
+        self.assertEqual([(set(item), item["seconds"]) for item in reply["longest_qsos"][self.HUB]],
+                         [({"started", "seconds"}, 2395)])
         with mock.patch("time.time", return_value=now):
             _, startup = await self.ask("/api/bootstrap", "limited")
-        self.assertEqual((startup["today"]["nodes"][self.HUB]["nets"], startup["today"]["net_minutes"]), (1, 30))
+        self.assertEqual({key: startup["today"]["nodes"][self.HUB][key] for key in lengths}, lengths)
         socket = await self.client.ws_connect("/ws")
         await socket.send_json({"action": "subscribe", "nodes": [self.HUB]})
         while (message := await socket.receive_json(timeout=5))["type"] != "today":
             pass
-        self.assertEqual(message["data"]["nodes"][self.HUB]["nets"], 1)
-        self.assertEqual(message["data"]["net_minutes"], 30)
+        self.assertEqual({key: message["data"]["nodes"][self.HUB][key] for key in lengths}, lengths)
         await socket.close()
 
     async def test_not_logged_in_gets_a_hubs_key_ups_and_kerchunks_apart_with_limited(self):

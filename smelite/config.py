@@ -143,8 +143,6 @@ class Settings:
     nodestat_seconds: float = 5.0
     # Fork feature (QSOs): the quiet that ends a QSO on a hub.
     qso_quiet_seconds: float = 300.0
-    # Fork feature (nets): a QSO lasting this long is a net.
-    net_minutes: float = 30.0
     # Fork feature (connection history): off, since it stores visitors' IP addresses.
     sessions_enabled: bool = False
     sessions_days: int = 90
@@ -280,16 +278,15 @@ def _yes_no(entry: configparser.SectionProxy, key: str, default: bool) -> bool:
     return default
 
 
-# Fork feature (air time, QSOs, nets): a positive number (of seconds, or ``unit``) from [history]; else a warning
-# and the default.
-def _seconds(history: configparser.SectionProxy | dict[str, str], key: str, default: float, unit: str = "s") -> float:
+# Fork feature (air time, QSOs): a positive number of seconds from [history]; else a warning and the default.
+def _seconds(history: configparser.SectionProxy | dict[str, str], key: str, default: float) -> float:
     try:
         value = float(history.get(key, default))
     except ValueError:
         value = math.nan
     if math.isfinite(value) and value > 0:
         return value
-    log.warning("[history] %s %r is not usable; using %g %s", key, history.get(key), default, unit)
+    log.warning("[history] %s %r is not usable; using %g s", key, history.get(key), default)
     return default
 
 
@@ -457,8 +454,10 @@ def load_settings(path: Path) -> Settings:
     settings.nodestat_seconds = _seconds(history, "nodestat_seconds", settings.nodestat_seconds)
     # Fork feature (QSOs): seconds of quiet on a hub that end a QSO.
     settings.qso_quiet_seconds = _seconds(history, "qso_quiet_seconds", settings.qso_quiet_seconds)
-    # Fork feature (nets): minutes a QSO lasts to count as a net.
-    settings.net_minutes = _seconds(history, "net_minutes", settings.net_minutes, "min")
+    # Fork feature (QSO lengths): detected nets were removed (ADR 0005).
+    if "net_minutes" in history:
+        log.warning("[history] ignoring net_minutes = %s (the setting was removed: nets aren't detected, and the page"
+                    " shows QSO lengths)", history.get("net_minutes"))
     stats_page = history.get("stats_page", settings.stats_page).strip().lower()
     if stats_page in {"auto", "yes", "no"}:
         settings.stats_page = stats_page

@@ -70,11 +70,22 @@ class CountTests(QsoCase):
         self.send(*(keyup(RIDGE, noon + offset, 1.0, kerchunk=True) for offset in (0, 10, 20, 30)))
         self.assertEqual(self.on(noon + 60, HUB), 0)
 
-    def test_a_kerchunk_keeps_a_stretch_going_but_is_not_a_key_up(self):
+    def test_a_kerchunk_does_not_turn_two_calls_into_a_qso(self):
         noon = at("2026-12-09T12:00:00")
-        # Each gap is under five minutes only because of the kerchunk in it.
-        self.send(keyup(RIDGE, noon), keyup(MESA, noon + 200, 1.0, kerchunk=True), keyup(RIDGE, noon + 400))
-        self.assertEqual(self.on(noon + 900, HUB), 1)
+        # Eight minutes between the key-ups, with a kerchunk halfway.
+        self.send(keyup(RIDGE, noon), keyup(MESA, noon + 240, 1.0, kerchunk=True), keyup(RIDGE, noon + 480))
+        self.assertEqual(self.on(noon + 900, HUB), 0)
+
+    def test_a_kerchunk_does_not_break_the_quiet_between_two_qsos(self):
+        noon = at("2026-12-09T12:00:00")
+        self.send(keyup(RIDGE, noon), keyup(MESA, noon + 30), keyup(MESA, noon + 240, 1.0, kerchunk=True),
+                  keyup(RIDGE, noon + 480), keyup(MESA, noon + 510))
+        self.assertEqual(self.on(noon + 900, HUB), 2)
+
+    def test_a_kerchunk_inside_a_qso_changes_nothing(self):
+        noon = at("2026-12-09T12:00:00")
+        self.send(keyup(RIDGE, noon), keyup(MESA, noon + 100, 1.0, kerchunk=True), keyup(MESA, noon + 200))
+        self.assertEqual((self.on(noon + 900, HUB), self.on(noon + 900, HUB, "qso_seconds")), (1, 205))
 
     def test_a_qso_across_midnight_counts_on_the_day_it_started(self):
         late = at("2026-12-09T23:58:00")
@@ -95,7 +106,7 @@ class CountTests(QsoCase):
 
 
 class LengthTests(QsoCase):
-    """A QSO runs from its first transmission's start to its last one's end; hubs keep the total and the longest."""
+    """A QSO runs from its first key-up's start to its last one's end; hubs keep the total and the longest."""
 
     def test_total_and_longest_qso_length(self):
         noon = at("2026-12-09T12:00:00")
@@ -105,6 +116,13 @@ class LengthTests(QsoCase):
         self.send(keyup(RIDGE, noon + 1200))
         self.assertEqual((self.on(noon + 1800, HUB, "qso_seconds"), self.on(noon + 1800, HUB, "qso_longest_seconds")),
                          (95 + 35, 95))
+
+    def test_kerchunks_before_and_after_a_qso_add_no_length(self):
+        noon = at("2026-12-09T12:00:00")
+        self.send(keyup(MESA, noon - 60, 1.0, kerchunk=True), keyup(RIDGE, noon), keyup(MESA, noon + 30),
+                  keyup(MESA, noon + 90, 1.0, kerchunk=True))
+        self.assertEqual((self.on(noon + 900, HUB, "qso_seconds"), self.on(noon + 900, HUB, "qso_longest_seconds")),
+                         (35, 35))
 
     def test_over_days_the_longest_is_the_longest_of_any_day(self):
         for day, gap in (("2026-12-07", 100), ("2026-12-08", 40)):
