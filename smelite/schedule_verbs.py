@@ -1,6 +1,6 @@
-"""Fork feature (scheduled verbs, arakasi1/sm-elite#147): Move and Remove from hub on the schedule, and links read back.
+"""Fork feature (scheduled verbs, arakasi1/sm-elite#147): Link to and Remove from hub on the schedule, and links read back.
 
-Only on sites with node roles. A scheduled Move or Remove from hub is the same
+Only on sites with node roles. A scheduled Link to (``move``) or Remove from hub is the same
 change the buttons make, planned and carried out by ``Verbs``. Nobody is there
 to answer the question a button would ask, so saving the action answers it, and
 the change never becomes anyone's Undo.
@@ -35,16 +35,16 @@ MODES = {"connect": {"Transceive"}, "monitor": {"Monitor"}, "local_monitor": {"L
 # ---- what may be scheduled, and by whom ----
 
 def nodes_for(verbs: Verbs, action: str, nodes: Iterable[str]) -> list[str]:
-    """Which of ``nodes`` a verb can be scheduled on: Move on repeaters and partner hubs, Remove on those and hubs."""
+    """Which of ``nodes`` a verb can be scheduled on: Link to on repeaters and partner hubs, Remove on those and hubs."""
     return [node for node in nodes if node in verbs.repeaters or node in verbs.partner_hubs
             or (action == "remove" and node in verbs.hubs)]
 
 
 def check(verbs: Verbs, job: Job) -> set[str]:
-    """Our nodes that a Move or Remove from hub acts on, for the permission check when one is scheduled or run.
+    """Our nodes that a Link to or Remove from hub acts on, for the permission check when one is scheduled or run.
 
     Refuses one that could never be made; what is linked now doesn't matter
-    yet. The hubs a Move takes the node out of are known only when it runs, and
+    yet. The hubs a Link to takes the node out of are known only when it runs, and
     checked then. None for any other action.
     """
     if job.action not in VERB_ACTIONS:
@@ -65,7 +65,7 @@ class _Settled(Exception):
 
 
 async def run_verb(verbs: Verbs, job: Job, users: Iterable[User], wait: float = BUSY_SECONDS) -> str:
-    """Carry out a scheduled Move or Remove from hub, when ``users`` may act on every node it touches; the result.
+    """Carry out a scheduled Link to or Remove from hub, when ``users`` may act on every node it touches; the result.
 
     While another change to one of those nodes runs, it waits its turn for up to
     ``wait`` seconds, and then goes by the links there are.

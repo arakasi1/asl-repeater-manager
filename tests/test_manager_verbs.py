@@ -1,4 +1,4 @@
-"""Manager verbs (fork feature): Move, Link to, Add, Remove, Disconnect and Undo on a hub network."""
+"""Manager verbs (fork feature): Link to, Add, Remove, Disconnect and Undo on a hub network."""
 
 import asyncio
 import tempfile
@@ -209,7 +209,7 @@ class HubControlTests(VerbCase):
                 seen_at_drop.update(self.linked(EVENT_1))
 
         self.on_send = watch
-        status, data = await self.post("move", node=CANYON, target=EVENT_1)
+        status, data = await self.post("move", node=CANYON, target=EVENT_1, confirm=True)
         self.assertEqual((status, data["ok"]), (200, True), data)
         self.assertEqual(self.sent, [
             (EVENT_1, f"rpt cmd {EVENT_1} ilink 13 {CANYON}"),
@@ -218,23 +218,52 @@ class HubControlTests(VerbCase):
         # The old link was dropped only once the new one was up.
         self.assertEqual(seen_at_drop.get(CANYON), "ESTABLISHED")
         self.assertEqual(set(self.linked(CANYON)), {EVENT_1})
-        self.assertEqual(data["message"], "Moved Canyon Point to Event 1")
-        self.assertEqual(self.entries(), [("ada", "move", CANYON, EVENT_1, "done")])
+        self.assertEqual(data["message"], "Linked Canyon Point to Event 1")
+        self.assertEqual(self.entries(), [("ada", "link to", CANYON, EVENT_1, "done")])
+
+    async def test_a_repeater_in_a_hub_asks_before_it_leaves_it_whichever_button(self):
+        for verb, body in (("move", {"node": CANYON, "target": EVENT_1}), ("add", {"node": EVENT_1, "target": CANYON})):
+            with self.subTest(verb):
+                status, data = await self.post(verb, **body)
+                self.assertEqual((status, data), (200, {"ok": False, "confirm": "Canyon Point is linked to Hub. Link it to Event 1 instead?"}))
+        self.assertEqual((self.sent, self.entries()), ([], []))
+        self.assertEqual(set(self.linked(CANYON)), {HUB})
+
+    async def test_a_repeater_with_nothing_to_replace_is_linked_without_asking(self):
+        for verb, body, said in (("move", {"node": CANYON, "target": EVENT_1}, "Linked Canyon Point to Event 1"),
+                                 ("add", {"node": EVENT_1, "target": CANYON}, "Added Canyon Point to Event 1")):
+            with self.subTest(verb):
+                # A link an outside node dialed into it stays, so it is no reason to ask.
+                self.links.links = [demo_network.Link(VISITOR, CANYON)]
+                status, data = await self.post(verb, **body)
+                self.assertEqual((status, data["ok"], data["message"]), (200, True, said), data)
+                self.assertEqual(set(self.linked(CANYON)), {VISITOR, EVENT_1})
+
+    async def test_undo_names_what_it_undid_and_does_not_ask_about_the_link_it_drops(self):
+        await self.post("move", node=CANYON, target=EVENT_1, confirm=True)
+        _, data = await self.post("undo")
+        self.assertEqual((data["ok"], data["message"]), (True, "Undid: linked Canyon Point to Event 1"))
+
+    async def test_action_log_rows_from_before_the_rename_still_show(self):
+        self.log.add("ada", "move", node=CANYON, target=EVENT_1)
+        await self.post("move", node=CANYON, target=EVENT_1, confirm=True)
+        self.assertEqual([row[1] for row in self.entries()], ["move", "link to"])
+        self.assertEqual([row["action"] for row in self.log.recent(action="move")], ["move"])
 
     async def test_a_refused_connect_keeps_the_old_link_and_reports_failure(self):
         self.on_send = lambda command, local: "Error: no such node" if " ilink 13 " in command else None
-        status, data = await self.post("move", node=CANYON, target=EVENT_1)
+        status, data = await self.post("move", node=CANYON, target=EVENT_1, confirm=True)
         self.assertEqual((status, data["ok"]), (200, False))
         self.assertIn("no such node", data["error"])
         self.assertEqual(self.sent, [(EVENT_1, f"rpt cmd {EVENT_1} ilink 13 {CANYON}")])
         self.assertEqual(set(self.linked(CANYON)), {HUB})
-        self.assertEqual(self.entries(), [("ada", "move", CANYON, EVENT_1, "failed")])
+        self.assertEqual(self.entries(), [("ada", "link to", CANYON, EVENT_1, "failed")])
 
     async def test_a_link_that_never_comes_up_is_cancelled_and_nothing_is_dropped(self):
         self.engine.verbs.confirm_seconds = 0.2
         # Asterisk accepts the connect, but the link never establishes.
         self.on_send = lambda command, local: "OK" if " ilink 13 " in command else None
-        status, data = await self.post("move", node=CANYON, target=EVENT_1)
+        status, data = await self.post("move", node=CANYON, target=EVENT_1, confirm=True)
         self.assertEqual((status, data["ok"]), (200, False))
         self.assertEqual(self.sent, [
             (EVENT_1, f"rpt cmd {EVENT_1} ilink 13 {CANYON}"),
@@ -247,7 +276,7 @@ class HubControlTests(VerbCase):
         self.assertEqual(status, 400)
 
     async def test_undo_moves_it_back(self):
-        await self.post("move", node=CANYON, target=EVENT_1)
+        await self.post("move", node=CANYON, target=EVENT_1, confirm=True)
         self.sent.clear()
         status, data = await self.post("undo")
         self.assertEqual((status, data["ok"]), (200, True), data)
@@ -262,7 +291,7 @@ class HubControlTests(VerbCase):
         self.assertEqual((await self.post("undo"))[0], 400)
 
     async def test_undo_is_per_user_and_runs_out(self):
-        await self.post("move", node=CANYON, target=EVENT_1)
+        await self.post("move", node=CANYON, target=EVENT_1, confirm=True)
         self.assertEqual((await self.post("undo", user="op"))[0], 400)
         clock = self.engine.verbs.clock
         self.engine.verbs.clock = lambda: clock() + 60
@@ -273,7 +302,7 @@ class HubControlTests(VerbCase):
         self.assertEqual(self.sent, [])
 
     async def test_undo_is_refused_once_someone_else_has_moved_the_repeater(self):
-        await self.post("move", node=CANYON, target=EVENT_1)
+        await self.post("move", node=CANYON, target=EVENT_1, confirm=True)
         # Someone else moves it on to Event 2 (another browser, or the node's own console).
         demo.command_result(f"rpt cmd {EVENT_2} ilink 13 {CANYON}", EVENT_2, self.links)
         demo.command_result(f"rpt cmd {EVENT_1} ilink 11 {CANYON}", EVENT_1, self.links)
@@ -288,7 +317,7 @@ class HubControlTests(VerbCase):
 
     async def test_undo_that_would_leave_a_repeater_in_no_hub_asks_first(self):
         await self.post("disconnect", node=MESA, confirm=True)
-        await self.post("move", node=MESA, target=EVENT_1)
+        await self.post("move", node=MESA, target=EVENT_1, confirm=True)
         self.sent.clear()
         status, data = await self.post("undo")
         self.assertEqual((status, data["ok"]), (200, False))
@@ -313,7 +342,7 @@ class HubControlTests(VerbCase):
         status, _ = await self.post("move", user="vic", node=CANYON, target=EVENT_1)
         self.assertEqual(status, 401)
         self.assertEqual(self.sent, [])
-        self.assertEqual(self.entries(), [("vic", "move", CANYON, EVENT_1, "refused")])
+        self.assertEqual(self.entries(), [("vic", "link to", CANYON, EVENT_1, "refused")])
 
     async def test_an_operator_is_refused_outside_their_nodes(self):
         # op may control Canyon Point and Event 1, but not the Hub it would leave.
@@ -325,7 +354,7 @@ class HubControlTests(VerbCase):
         self.assertEqual([row[-1] for row in self.entries()], ["refused", "refused"])
 
     async def test_an_operator_may_act_on_their_own_nodes(self):
-        await self.post("move", node=CANYON, target=EVENT_1)
+        await self.post("move", node=CANYON, target=EVENT_1, confirm=True)
         status, data = await self.post("remove", user="op", node=EVENT_1, target=CANYON, confirm=True)
         self.assertEqual((status, data["ok"]), (200, True), data)
 
@@ -334,7 +363,7 @@ class HubControlTests(VerbCase):
         self.assertEqual(status, 400)
         self.assertIn("control = hub", data["error"])
         self.assertEqual(self.sent, [])
-        self.assertEqual(self.entries(), [("ada", "move", CANYON, OUTSIDE, "refused")])
+        self.assertEqual(self.entries(), [("ada", "link to", CANYON, OUTSIDE, "refused")])
 
     async def test_removing_a_repeater_from_its_only_hub_asks_first(self):
         status, data = await self.post("remove", node=HUB, target=CANYON)
@@ -378,8 +407,8 @@ class HubControlTests(VerbCase):
         self.assertEqual(self.sent[-1], (HUB, f"rpt cmd {HUB} ilink 12 {MONITOR}"))
 
     async def test_adding_a_repeater_to_a_hub_moves_it(self):
-        status, data = await self.post("add", node=EVENT_2, target=RIDGE)
-        self.assertEqual((status, data["message"]), (200, "Moved Ridge Hill to Event 2"))
+        status, data = await self.post("add", node=EVENT_2, target=RIDGE, confirm=True)
+        self.assertEqual((status, data["message"]), (200, "Added Ridge Hill to Event 2"))
         self.assertEqual(set(self.linked(RIDGE)), {EVENT_2})
 
     async def test_disconnect_asks_then_drops_it_from_every_hub(self):
@@ -403,7 +432,10 @@ class HubControlTests(VerbCase):
     async def test_hub_control_moves_a_repeater_that_dialed_an_outside_node(self):
         # Only the hubs' logins can send, and they can't drop that link.
         self.links.links = [demo_network.Link(HUB, CANYON, permanent=False), demo_network.Link(CANYON, OUTSIDE)]
-        status, data = await self.post("move", node=CANYON, target=EVENT_1)
+        # The question names only what is replaced.
+        _, data = await self.post("move", node=CANYON, target=EVENT_1)
+        self.assertEqual(data["confirm"], "Canyon Point is linked to Hub. Link it to Event 1 instead?")
+        status, data = await self.post("move", node=CANYON, target=EVENT_1, confirm=True)
         self.assertEqual((status, data["ok"]), (200, True), data)
         self.assertEqual(set(self.linked(CANYON)), {EVENT_1, OUTSIDE})
         self.sent.clear()
@@ -420,7 +452,7 @@ class HubControlTests(VerbCase):
             return await poll(node_id)
 
         self.engine._poll_node = canyon_down
-        status, data = await self.post("move", node=CANYON, target=EVENT_1)
+        status, data = await self.post("move", node=CANYON, target=EVENT_1, confirm=True)
         self.assertEqual((status, data["ok"]), (200, True), data)
         self.assertEqual(self.sent, [
             (EVENT_1, f"rpt cmd {EVENT_1} ilink 13 {CANYON}"),
@@ -428,9 +460,9 @@ class HubControlTests(VerbCase):
         ])
 
     async def test_a_second_change_waits_for_the_first(self):
-        first = asyncio.create_task(self.post("move", node=CANYON, target=EVENT_1))
+        first = asyncio.create_task(self.post("move", node=CANYON, target=EVENT_1, confirm=True))
         await self.until(lambda: self.sent)
-        status, data = await self.post("move", node=CANYON, target=EVENT_2)
+        status, data = await self.post("move", node=CANYON, target=EVENT_2, confirm=True)
         self.assertEqual(status, 400)
         self.assertIn("still running", data["error"])
         self.assertTrue((await first)[1]["ok"])
@@ -455,7 +487,7 @@ class DirectControlTests(VerbCase):
     control = "direct"
 
     async def test_move_is_sent_to_the_repeater(self):
-        status, data = await self.post("move", node=CANYON, target=EVENT_1)
+        status, data = await self.post("move", node=CANYON, target=EVENT_1, confirm=True)
         self.assertEqual((status, data["ok"]), (200, True), data)
         self.assertEqual(self.sent, [
             (CANYON, f"rpt cmd {CANYON} ilink 13 {EVENT_1}"),
@@ -465,7 +497,7 @@ class DirectControlTests(VerbCase):
 
     async def test_move_onto_an_outside_node_asks_then_replaces_the_hub_link(self):
         status, data = await self.post("move", node=CANYON, target=OUTSIDE)
-        self.assertEqual(data["confirm"], f"Canyon Point will be in no hub. Move it to {OUTSIDE}?")
+        self.assertEqual(data["confirm"], f"Canyon Point is linked to Hub. Link it to {OUTSIDE} instead? It will be in no hub.")
         status, data = await self.post("move", node=CANYON, target=OUTSIDE, confirm=True)
         self.assertTrue(data["ok"], data)
         self.assertEqual(set(self.linked(CANYON)), {OUTSIDE})
@@ -478,8 +510,8 @@ class DirectControlTests(VerbCase):
 
     async def test_move_replaces_every_link_it_dialed_and_keeps_one_dialed_into_it(self):
         self.links.links += [demo_network.Link(CANYON, OUTSIDE), demo_network.Link(VISITOR, CANYON)]
-        status, data = await self.post("move", node=CANYON, target=EVENT_1)
-        self.assertEqual((status, data["ok"], data["message"]), (200, True, "Moved Canyon Point to Event 1"), data)
+        status, data = await self.post("move", node=CANYON, target=EVENT_1, confirm=True)
+        self.assertEqual((status, data["ok"], data["message"]), (200, True, "Linked Canyon Point to Event 1"), data)
         # The new link comes up before either old one is dropped.
         self.assertEqual(self.sent, [
             (CANYON, f"rpt cmd {CANYON} ilink 13 {EVENT_1}"),
@@ -487,6 +519,21 @@ class DirectControlTests(VerbCase):
             (CANYON, f"rpt cmd {CANYON} ilink 11 {OUTSIDE}"),
         ])
         self.assertEqual(set(self.linked(CANYON)), {EVENT_1, VISITOR})
+
+    async def test_the_question_names_every_link_it_replaces(self):
+        for dialed, target, question in (
+            ([HUB, OUTSIDE], EVENT_1, f"Canyon Point is linked to Hub and {OUTSIDE}. Link it to Event 1 instead?"),
+            ([HUB, OUTSIDE, MONITOR], STATEWIDE,
+             f"Canyon Point is linked to Hub, {OUTSIDE} and {MONITOR}. Link it to {STATEWIDE} instead? It will be in no hub."),
+            ([OUTSIDE], EVENT_1, f"Canyon Point is linked to {OUTSIDE}. Link it to Event 1 instead?"),
+            # It is in no hub already, so it isn't warned of that.
+            ([OUTSIDE], STATEWIDE, f"Canyon Point is linked to {OUTSIDE}. Link it to {STATEWIDE} instead?"),
+        ):
+            with self.subTest(question):
+                self.links.links = [demo_network.Link(VISITOR, CANYON), *(demo_network.Link(CANYON, other) for other in dialed)]
+                _, data = await self.post("move", node=CANYON, target=target)
+                self.assertEqual(data, {"ok": False, "confirm": question})
+        self.assertEqual(self.sent, [])
 
     async def test_a_link_whose_direction_is_not_known_is_kept(self):
         self.links.links.append(demo_network.Link(CANYON, OUTSIDE))
@@ -499,13 +546,13 @@ class DirectControlTests(VerbCase):
             return snapshot
 
         self.engine._poll_node = no_direction
-        status, data = await self.post("move", node=CANYON, target=EVENT_1)
+        status, data = await self.post("move", node=CANYON, target=EVENT_1, confirm=True)
         self.assertEqual((status, data["ok"]), (200, True), data)
         self.assertEqual(set(self.linked(CANYON)), {EVENT_1, OUTSIDE})
 
     async def test_a_hub_link_the_hub_dialed_is_replaced_so_it_sits_in_one_hub(self):
         self.links.links = [demo_network.Link(HUB, CANYON)]
-        status, data = await self.post("move", node=CANYON, target=EVENT_1)
+        status, data = await self.post("move", node=CANYON, target=EVENT_1, confirm=True)
         self.assertEqual((status, data["ok"]), (200, True), data)
         self.assertEqual(set(self.linked(CANYON)), {EVENT_1})
 
@@ -517,7 +564,7 @@ class DirectControlTests(VerbCase):
             demo_network.Link(CANYON, STATEWIDE, mode="Monitor"),
             demo_network.Link(VISITOR, CANYON),
         ]
-        await self.post("move", node=CANYON, target=EVENT_1)
+        await self.post("move", node=CANYON, target=EVENT_1, confirm=True)
         self.assertEqual(set(self.linked(CANYON)), {EVENT_1, VISITOR})
         self.sent.clear()
         status, data = await self.post("undo")
@@ -548,7 +595,7 @@ class DirectControlTests(VerbCase):
             with self.subTest(answer.__name__):
                 self.links.links = [demo_network.Link(CANYON, HUB, permanent=False)]
                 self.on_lstats = answer
-                status, data = await self.post("move", node=CANYON, target=EVENT_1)
+                status, data = await self.post("move", node=CANYON, target=EVENT_1, confirm=True)
                 self.assertEqual((status, data["ok"]), (200, True), data)
                 self.sent.clear()
                 await self.post("undo")
@@ -556,9 +603,11 @@ class DirectControlTests(VerbCase):
 
     async def test_a_link_still_connecting_is_replaced_and_undo_does_not_wait_for_it(self):
         # A node that is off the air: left alone, the link would land later and bridge the two.
-        self.links.links = [demo_network.Link(CANYON, HUB),
-                            demo_network.Link(CANYON, OUTSIDE, made=time.time(), connecting=3600)]
-        await self.post("move", node=CANYON, target=EVENT_1)
+        self.links.links = [demo_network.Link(CANYON, OUTSIDE, made=time.time(), connecting=3600)]
+        _, data = await self.post("move", node=CANYON, target=EVENT_1)
+        self.assertEqual(data["confirm"], f"Canyon Point is linked to {OUTSIDE}. Link it to Event 1 instead?")
+        self.links.links.append(demo_network.Link(CANYON, HUB))
+        await self.post("move", node=CANYON, target=EVENT_1, confirm=True)
         self.assertEqual(set(self.linked(CANYON)), {EVENT_1})
         self.engine.verbs.confirm_seconds = 0.5
         self.on_send = lambda command, local: "OK" if command.endswith(f" ilink 13 {OUTSIDE}") else None
@@ -570,7 +619,7 @@ class DirectControlTests(VerbCase):
 
     async def test_an_undo_that_cannot_bring_a_link_back_changes_nothing(self):
         self.links.links = [demo_network.Link(CANYON, HUB), demo_network.Link(CANYON, OUTSIDE)]
-        await self.post("move", node=CANYON, target=EVENT_1)
+        await self.post("move", node=CANYON, target=EVENT_1, confirm=True)
         self.on_send = lambda command, local: "Error: no such node" if command.endswith(f" ilink 13 {OUTSIDE}") else None
         status, data = await self.post("undo")
         self.assertEqual((status, data["ok"]), (200, False))
@@ -617,7 +666,7 @@ class InTwoHubsTests(VerbCase):
         self.links.links.append(demo_network.Link(EVENT_2, CANYON))
 
     async def test_move_leaves_both(self):
-        status, data = await self.post("move", node=CANYON, target=EVENT_1)
+        status, data = await self.post("move", node=CANYON, target=EVENT_1, confirm=True)
         self.assertEqual((status, data["ok"]), (200, True), data)
         self.assertEqual(self.sent, [
             (EVENT_1, f"rpt cmd {EVENT_1} ilink 13 {CANYON}"),
@@ -657,7 +706,7 @@ class PartnerHubTests(VerbCase):
         self.assertEqual(self.sent, [(PARTNER_HUB, f"rpt cmd {PARTNER_HUB} ilink 13 {HUB}")])
         self.assertEqual(self.linked(HUB)[PARTNER_HUB], "ESTABLISHED")
         self.assertEqual(self.partner_hub_links(), {PARTNER, PARTNER_STATION, HUB})
-        # Logged as the Move it became, as for a repeater added to a hub.
+        # The node it dialed from comes first, as for a repeater added to a hub.
         self.assertEqual(self.entries(), [("ada", "add to hub", PARTNER_HUB, HUB, "done")])
         await self.post("undo")
         self.assertEqual(self.partner_hub_links(), {PARTNER, PARTNER_STATION})
@@ -666,6 +715,21 @@ class PartnerHubTests(VerbCase):
         status, data = await self.post("add", node=PARTNER_HUB, target=HUB)
         self.assertEqual((status, data["message"]), (200, "Added Valley Hub to Hub"), data)
         self.assertEqual(self.sent, [(PARTNER_HUB, f"rpt cmd {PARTNER_HUB} ilink 13 {HUB}")])
+
+    async def test_a_partner_hub_asks_before_it_leaves_a_hub_whichever_button(self):
+        self.join()
+        for verb, body, question in (
+            ("link", {"node": PARTNER_HUB, "target": OUTSIDE}, f"Link it to {OUTSIDE} instead?"),
+            ("move", {"node": PARTNER_HUB, "target": OUTSIDE}, f"Link it to {OUTSIDE} instead?"),
+            ("link", {"node": PARTNER_HUB, "target": EVENT_1}, "Link it to Event 1 instead?"),
+            ("add", {"node": EVENT_1, "target": PARTNER_HUB}, "Link it to Event 1 instead?"),
+            ("add", {"node": PARTNER_HUB, "target": EVENT_1}, "Link it to Event 1 instead?"),
+        ):
+            with self.subTest((verb, body)):
+                status, data = await self.post(verb, **body)
+                # Its repeater stays in it, so there is no hub to warn about.
+                self.assertEqual((status, data), (200, {"ok": False, "confirm": f"Valley Hub is linked to Hub. {question}"}))
+        self.assertEqual(self.sent, [])
 
     async def test_removing_the_partner_hub_from_the_club_hub_asks_first(self):
         self.join()
@@ -682,8 +746,8 @@ class PartnerHubTests(VerbCase):
 
     async def test_moving_the_partner_hub_onto_an_outside_node_leaves_the_club_hub_only(self):
         self.join()
-        status, data = await self.post("move", node=PARTNER_HUB, target=OUTSIDE)
-        self.assertEqual((status, data["ok"], data["message"]), (200, True, f"Moved Valley Hub to {OUTSIDE}"), data)
+        status, data = await self.post("move", node=PARTNER_HUB, target=OUTSIDE, confirm=True)
+        self.assertEqual((status, data["ok"], data["message"]), (200, True, f"Linked Valley Hub to {OUTSIDE}"), data)
         self.assertEqual(self.sent, [
             (PARTNER_HUB, f"rpt cmd {PARTNER_HUB} ilink 13 {OUTSIDE}"),
             (PARTNER_HUB, f"rpt cmd {PARTNER_HUB} ilink 11 {HUB}"),
@@ -700,26 +764,26 @@ class PartnerHubTests(VerbCase):
 
     async def test_moving_it_between_club_hubs_replaces_the_join(self):
         self.join()
-        status, data = await self.post("move", node=PARTNER_HUB, target=EVENT_1)
-        self.assertEqual((status, data["message"]), (200, "Moved Valley Hub to Event 1"), data)
+        status, data = await self.post("move", node=PARTNER_HUB, target=EVENT_1, confirm=True)
+        self.assertEqual((status, data["message"]), (200, "Linked Valley Hub to Event 1"), data)
         self.assertEqual(self.partner_hub_links(), {PARTNER, PARTNER_STATION, EVENT_1})
 
     async def test_moving_it_back_to_the_club_hub_drops_the_outside_node_it_dialed(self):
-        await self.post("move", node=PARTNER_HUB, target=OUTSIDE)
-        status, data = await self.post("move", node=PARTNER_HUB, target=HUB)
-        self.assertEqual((status, data["ok"], data["message"]), (200, True, "Moved Valley Hub to Hub"), data)
+        await self.post("move", node=PARTNER_HUB, target=OUTSIDE, confirm=True)
+        status, data = await self.post("move", node=PARTNER_HUB, target=HUB, confirm=True)
+        self.assertEqual((status, data["ok"], data["message"]), (200, True, "Linked Valley Hub to Hub"), data)
         self.assertEqual(self.partner_hub_links(), {PARTNER, PARTNER_STATION, HUB})
 
     async def test_a_join_the_club_hub_dialed_is_replaced_too(self):
         # Undoing a Remove dials the join again from the club hub.
         self.links.links.append(demo_network.Link(HUB, PARTNER_HUB))
-        status, data = await self.post("move", node=PARTNER_HUB, target=EVENT_1)
+        status, data = await self.post("move", node=PARTNER_HUB, target=EVENT_1, confirm=True)
         self.assertEqual((status, data["ok"]), (200, True), data)
         self.assertEqual(self.partner_hub_links(), {PARTNER, PARTNER_STATION, EVENT_1})
 
     async def test_undo_is_refused_once_someone_else_has_moved_the_partner_hub(self):
         self.join()
-        await self.post("move", node=PARTNER_HUB, target=OUTSIDE)
+        await self.post("move", node=PARTNER_HUB, target=OUTSIDE, confirm=True)
         demo.command_result(f"rpt cmd {PARTNER_HUB} ilink 13 {EVENT_2}", PARTNER_HUB, self.links)
         await self.until(lambda: self.linked(PARTNER_HUB).get(EVENT_2) == "ESTABLISHED")
         self.sent.clear()
@@ -780,7 +844,7 @@ class LinkToTests(VerbCase):
         self.up((VISITOR, EVENT_1), (CANYON, EVENT_1), (EVENT_2, EVENT_1))
         status, data = await self.post("link", node=EVENT_1, target=MONITOR)
         self.assertEqual((status, data["ok"], data["confirm"]),
-                         (200, False, f"Event 1 is linked to 1983. Replace it with {MONITOR}?"))
+                         (200, False, f"Event 1 is linked to 1983. Link it to {MONITOR} instead?"))
         self.assertEqual((self.sent, self.entries()), ([], []))
         status, data = await self.link(EVENT_1, MONITOR)
         self.assertEqual((status, data["ok"], data["message"], data["undo"]),
@@ -821,7 +885,7 @@ class LinkToTests(VerbCase):
         # Event 1 and Event 2 both dialed the Hub; Event 1 leaves it for Event 2, so nothing goes round.
         self.links.links = [demo_network.Link(EVENT_1, HUB), demo_network.Link(EVENT_2, HUB)]
         status, data = await self.post("link", node=EVENT_1, target=EVENT_2)
-        self.assertEqual(data["confirm"], "Event 1 is linked to Hub. Replace it with Event 2?")
+        self.assertEqual(data["confirm"], "Event 1 is linked to Hub. Link it to Event 2 instead?")
         status, data = await self.link(EVENT_1, EVENT_2)
         self.assertEqual((status, data["ok"], data["message"]), (200, True, "Linked Event 1 to Event 2"), data)
         # Confirm first, then drop (ADR 0002): for that moment all three links are up.
@@ -839,7 +903,7 @@ class LinkToTests(VerbCase):
     async def test_a_second_link_an_admin_made_is_replaced_too(self):
         self.up((EVENT_1, STATEWIDE))
         status, data = await self.post("link", node=EVENT_1, target=MONITOR)
-        self.assertEqual(data["confirm"], f"Event 1 is linked to 1983 and {STATEWIDE}. Replace them with {MONITOR}?")
+        self.assertEqual(data["confirm"], f"Event 1 is linked to 1983 and {STATEWIDE}. Link it to {MONITOR} instead?")
         await self.link(EVENT_1, MONITOR)
         self.assertEqual(set(self.linked(EVENT_1)), {MONITOR})
 
@@ -898,7 +962,7 @@ class LinkToTests(VerbCase):
         self.up((PARTNER_HUB, HUB))
         status, data = await self.link(EVENT_2, PARTNER_HUB)
         self.assertEqual(status, 400)
-        self.assertIn("Valley Hub is in Hub, and it sits in one hub at a time. Use Add to move it into Event 2", data["error"])
+        self.assertIn("Valley Hub is in Hub, and it sits in one hub at a time. Use Add to bring it into Event 2", data["error"])
         self.assertEqual(self.sent, [])
 
     async def test_a_partner_hub_still_connecting_to_another_hub_counts_as_in_it(self):
@@ -911,7 +975,7 @@ class LinkToTests(VerbCase):
         # It sits in one hub, so the join goes whichever end dialed it.
         self.up((HUB, PARTNER_HUB))
         status, data = await self.post("link", node=PARTNER_HUB, target=EVENT_2)
-        self.assertEqual((status, data["confirm"]), (200, "Valley Hub is linked to Hub. Replace it with Event 2?"))
+        self.assertEqual((status, data["confirm"]), (200, "Valley Hub is linked to Hub. Link it to Event 2 instead?"))
         status, data = await self.link(PARTNER_HUB, EVENT_2)
         self.assertEqual((status, data["ok"]), (200, True), data)
         self.assertEqual(set(self.linked(PARTNER_HUB)), {PARTNER, PARTNER_STATION, EVENT_2})
@@ -1018,23 +1082,28 @@ class MeanwhileTests(VerbCase):
 
     async def test_a_change_planned_before_another_one_is_planned_again(self):
         await self.post("link", node=EVENT_2, target=OUTSIDE)
-        question = f"Event 2 is linked to {OUTSIDE}. Replace it with {MONITOR}?"
+        question = f"Event 2 is linked to {OUTSIDE}. Link it to {MONITOR} instead?"
         go = self.first_plan_waits()
         second = asyncio.create_task(self.post("link", node=EVENT_2, target=MONITOR, confirm=question))
         await asyncio.sleep(0.05)
         self.assertTrue((await self.post("link", node=EVENT_2, target=STATEWIDE, confirm=True))[1]["ok"])
         go.set()
         # Its Yes was to replacing another link, so it is asked again, and the hub never has two.
-        self.assertEqual((await second)[1], {"ok": False, "confirm": f"Event 2 is linked to {STATEWIDE}. Replace it with {MONITOR}?"})
+        self.assertEqual((await second)[1], {"ok": False, "confirm": f"Event 2 is linked to {STATEWIDE}. Link it to {MONITOR} instead?"})
         self.assertEqual(self.dialed(EVENT_2), {STATEWIDE})
 
-    async def test_a_move_planned_before_another_one_drops_where_the_repeater_is_now(self):
+    async def test_a_repeater_linked_elsewhere_meanwhile_is_asked_about_again(self):
+        question = "Canyon Point is linked to Hub. Link it to Event 2 instead?"
         go = self.first_plan_waits()
-        second = asyncio.create_task(self.post("move", node=CANYON, target=EVENT_2))
+        second = asyncio.create_task(self.post("move", node=CANYON, target=EVENT_2, confirm=question))
         await asyncio.sleep(0.05)
-        self.assertTrue((await self.post("move", node=CANYON, target=EVENT_1))[1]["ok"])
+        self.assertTrue((await self.post("move", node=CANYON, target=EVENT_1, confirm=True))[1]["ok"])
         go.set()
-        self.assertTrue((await second)[1]["ok"])
+        question = "Canyon Point is linked to Event 1. Link it to Event 2 instead?"
+        self.assertEqual((await second)[1], {"ok": False, "confirm": question})
+        self.assertEqual(set(self.linked(CANYON)), {EVENT_1})
+        # The answer to that one drops where the repeater is now.
+        self.assertTrue((await self.post("move", node=CANYON, target=EVENT_2, confirm=question))[1]["ok"])
         self.assertEqual(set(self.linked(CANYON)), {EVENT_2})
 
     async def test_a_yes_to_one_question_is_no_yes_to_another(self):
@@ -1043,7 +1112,7 @@ class MeanwhileTests(VerbCase):
         self.sent.clear()
         for answer, question in ((asked["confirm"], STATEWIDE), (True, STATEWIDE)):
             _, data = await self.request("link", "ada", {"node": EVENT_1, "target": MONITOR, "confirm": answer})
-            self.assertEqual(data, {"ok": False, "confirm": f"Event 1 is linked to {question}. Replace it with {MONITOR}?"})
+            self.assertEqual(data, {"ok": False, "confirm": f"Event 1 is linked to {question}. Link it to {MONITOR} instead?"})
         self.assertEqual((self.sent, self.dialed(EVENT_1)), ([], {STATEWIDE}))
 
     async def test_an_undo_undoes_only_the_change_it_was_asked_for(self):
@@ -1119,7 +1188,7 @@ class HalfDoneTests(VerbCase):
         demo.command_result(f"rpt cmd {CANYON} ilink 13 {OUTSIDE}", CANYON, self.links)
         await self.until(lambda: self.linked(CANYON).get(OUTSIDE) == "ESTABLISHED")
         self.on_send = lambda command, local: "Error: refused" if command.endswith(f"ilink 11 {OUTSIDE}") else None
-        _, data = await self.post("move", node=CANYON, target=EVENT_1)
+        _, data = await self.post("move", node=CANYON, target=EVENT_1, confirm=True)
         self.assertEqual((data["ok"], data["undo"]), (False, 10.0), data)
         self.assertEqual(set(self.linked(CANYON)), {EVENT_1, OUTSIDE})
         _, data = await self.post("undo")
@@ -1128,7 +1197,7 @@ class HalfDoneTests(VerbCase):
 
     async def test_undo_of_one_that_is_still_in_two_hubs(self):
         self.on_send = lambda command, local: "Error: refused" if command.endswith(f"ilink 11 {HUB}") else None
-        _, data = await self.post("move", node=CANYON, target=EVENT_1)
+        _, data = await self.post("move", node=CANYON, target=EVENT_1, confirm=True)
         self.assertEqual((data["ok"], data["undo"]), (False, 10.0), data)
         _, data = await self.post("undo")
         self.assertTrue(data["ok"], data)

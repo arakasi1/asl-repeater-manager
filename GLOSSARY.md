@@ -18,7 +18,7 @@ Terms for the fork's network view (issue #25). The DARC network is the first it 
 : A group with an operator tag on its nodes. It joins the club hub through its own hub, which its repeater sits in (ADR 0004). A session whose far end is any of its nodes is class Partner.
 
 **Partner hub**
-: A hub with an operator tag: the partner's own hub, which its repeater sits in. It joins a club hub through a link between the two hubs, and can be moved like a repeater (ADR 0004).
+: A hub with an operator tag: the partner's own hub, which its repeater sits in. It joins a club hub through a link between the two hubs, and is linked elsewhere like a repeater (ADR 0004).
 
 **Member**
 : Someone on a club hub's allowlist (a hub without an operator tag). A Member is a Member on any node, the partner's included, unless a hub or repeater dialed it (then it's Linked); a partner's allowlist makes no Members.
@@ -80,17 +80,15 @@ _Avoid_: net, event (a Net is what people use scheduled links for; Event 1 and 2
 **Linked**
 : The class of an outside node a hub or repeater dialed out to: another club's net or another site's node it is visiting, as opposed to someone who called in. A member's node it dialed is Linked too. Not the "N linked" count on a node card, which is every node reachable through its links.
 
-**Move**
-: Put a repeater or a partner hub into one of our hubs, or onto an outside node, replacing every link it dialed out (its hub link, and any outside node it dialed): connect the new one, confirm it, then drop the old ones. A node sits in at most one of our hubs. Links dialed into it are never touched. A scheduled link moves a node the same way.
-
 **Link to**
-: One of our hubs dialing a node, an outside node or another of our hubs, replacing every link it had dialed out; links dialed into it stay. A hub has one dialed-out link, and loops between our hubs are refused. Not Add, which brings one of our repeaters or partner hubs into the hub (a Move from the hub's side).
+: One of our nodes dialing a hub or an outside node, replacing every link it had dialed out: connect the new one, confirm it, then drop the old ones. Links dialed into it stay. It is the same for a repeater, a partner hub and a club hub; a repeater or partner hub sits in at most one of our hubs, so its hub link is replaced whichever end dialed it, and loops between our hubs are refused. The person is asked first whenever a link would be replaced. A scheduled link starts the same way, with nobody to ask. Not **Add**, on a hub card, which brings one of our repeaters or partner hubs into that hub. In the code, the routes, the stored actions and the API, a repeater's or partner hub's Link to is called `move`.
+_Avoid_: Move, on the page ("moved by hand" is fine for what a person did)
 
 **Talk time / Air time (RX time / TX time)**
 : Talk time is how long a repeater's receiver was keyed by RF (on a hub, how long the transmissions it heard directly lasted). Air time (also TX time) is how long it transmitted for any reason, network audio and IDs included; on repeaters it is app_rpt's own `TxTimeToday`. On a site with node roles, repeater tiles and the Stats page call them **RX time** and **TX time**; a site without roles says talk time and air time on the Stats page. The hub cards' "On the air" line is not one of these figures.
 
 **Control mode**
-: How a Move reaches a repeater (`control =`): `direct`, the default, sends the link commands to the repeater's own AMI login, or to `allstar-ami-gate`, which presents an AMI port; `hub` has the hubs dial and drop the repeater instead, for repeaters the dashboard can only read.
+: How a Link to reaches a repeater (`control =`): `direct`, the default, sends the link commands to the repeater's own AMI login, or to `allstar-ami-gate`, which presents an AMI port; `hub` has the hubs dial and drop the repeater instead, for repeaters the dashboard can only read.
 
 **Limited view**
 : What someone who isn't logged in gets with `public = limited`: the live network and its activity, without what is about running the site (host facts, the root-helper flag, setup state) or its records (connection history, favorites and their activity). Not to be confused with a Visitor (a session class) or with an *operator account* (the login role), which, like every logged-in user, gets the full view its role allows. "Limited" here is about the site's `public` setting, not an operator account limited to certain nodes.

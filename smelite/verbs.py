@@ -1,4 +1,4 @@
-"""Manager verbs (fork feature): Move, Link to, Add, Remove, Disconnect and Undo on a hub network.
+"""Manager verbs (fork feature): Link to, Add, Remove, Disconnect and Undo on a hub network.
 
 Each verb is planned into a ``Change``: the links to make and the links to
 drop, with the node whose AMI login sends each command. Carrying a change out
@@ -6,13 +6,16 @@ makes every new link permanently (ilink 13), waits until it is established,
 and only then drops the old links (ilink 11), so a repeater is never left
 alone mid-move (ADR 0002).
 
-A Move replaces every link the node dialed out (``Verbs.dialed_out``): its hub
-link and any outside node it dialed. A link an outside node dialed into it is
-never touched, nor one whose direction isn't known. A node sits in at most one
-of our hubs, so its hub links are replaced whichever end dialed them (ADR 0006).
+The page has one Link to for every node. On a repeater or a partner hub the
+code calls it a move (``Verbs.move``, and ``move`` in the routes and the
+schedule). It replaces every link the node dialed out (``Verbs.dialed_out``):
+its hub link and any outside node it dialed. A link an outside node dialed into
+it is never touched, nor one whose direction isn't known. A node sits in at most
+one of our hubs, so its hub links are replaced whichever end dialed them (ADR 0006).
 
-Link to (``Verbs.link``) has a hub dial an outside node or another of our hubs,
-and replaces every link the hub dialed out by the same rule, asking first. A
+``Verbs.link`` has a hub dial an outside node or another of our hubs, and
+replaces every link the hub dialed out by the same rule. Both ask first when
+they replace a link, naming it (``_ask_to_replace``). A
 link that would close a loop between our hubs is refused (``refuse_loop``): the
 check counts the links that will be left, so one that replaces part of the loop
 is made, though all of them are up for the moment before the old one is
@@ -28,17 +31,17 @@ Which node sends a link command depends on the repeater's ``control`` mode:
 drop the repeater. A link with no repeater on it is sent from the hub the verb
 acts on: the hub being linked, the hub a link is removed from, or the partner
 hub being moved or added. With ``hub`` nothing can reach an outside node the
-repeater dialed, so a Move replaces its hub links only.
+repeater dialed, so a move replaces its hub links only.
 
 A partner hub (a hub with an ``operator`` tag, ADR 0004) moves like a
-repeater: it joins a club hub, leaves it, or visits an outside node. Move and
+repeater: it joins a club hub, leaves it, or visits an outside node. Link to and
 Add send its links from its own login. Remove sends the drop from the hub it
 names (the card the ✕ is on), so removing it from the club hub goes through
 the club hub's login, and Undo dials the join again from there. Both hubs are
 on the dashboard host's AMI, so either login can send. Its own repeater stays
-in it wherever it goes, so a Move leaves that link and never asks first. Link
-to on its own card plans the same links as its Move, after asking; another hub
-can link to it only while it sits in no hub.
+in it wherever it goes, so a move leaves that link. Link to on its own card is
+``link``, which plans the same links; another hub can link to it only while it
+sits in no hub.
 
 Planning reads every node fresh rather than trusting the last poll: nothing
 is polled while no page is open. What is read can change while a plan is made,
@@ -51,7 +54,7 @@ the part that was done of one whose new link came up but whose drops didn't all
 work. Undo is planned afresh too, and refused when a node the change moved has
 been moved again since.
 
-Scheduled links (scheduled_links_runner.py) start with the same Move and Link to
+Scheduled links (scheduled_links_runner.py) start with the same move or link
 (``take``), and end with changes of their own (``plan``). ``carry_out`` with
 ``undo=False`` leaves their owner's Undo alone, and with ``wait`` it waits its
 turn, as nobody is there to press the button again.
@@ -145,8 +148,8 @@ class Step:
 @dataclass
 class Change:
     """What a verb will do. ``confirm`` is the question to ask first: always for Remove and
-    Disconnect, for Link to when it replaces a link, and for the others when it
-    would leave a repeater in no hub.
+    Disconnect, for Link to and Add when they replace a link, and for Undo when
+    it would leave a repeater in no hub.
 
     ``made`` and ``dropped`` are the links it makes and drops, ``kept`` those it
     should have dropped but couldn't, and ``hubs_after`` the hubs each repeater
@@ -195,6 +198,12 @@ class Reply(NamedTuple):
 
     error: str = ""
     reached: bool | None = True
+
+
+def listed(names: Iterable[str]) -> str:
+    """Names in a sentence: "Hub", "Hub and 1981", "Hub, 1981 and 1982"."""
+    *most, last = names
+    return f"{', '.join(most)} and {last}" if most else last
 
 
 def _number(value: Any, what: str) -> str:
@@ -296,11 +305,11 @@ class Verbs:
         return node
 
     def _moves(self, node: str) -> bool:
-        """Whether Move applies to the node: one of our repeaters or a partner hub."""
+        """Whether ``move`` applies to the node: one of our repeaters or a partner hub."""
         return node in self.repeaters or node in self.partner_hubs
 
     def _movable(self, value: Any) -> str:
-        node = _number(value, "the node to move")
+        node = _number(value, "the node to link")
         if not self._moves(node):
             raise VerbError(f"{node} is not one of the repeaters or partner hubs")
         return node
@@ -398,7 +407,7 @@ class Verbs:
         return [hub for hub in self.hubs if is_established(links.get(hub))]
 
     def dialed_out(self, node: str, links: Mapping[str, dict]) -> dict[str, dict]:
-        """Which of a node's ``links`` (``_links``) it dialed out: what a Move replaces, hubs first (ADR 0006).
+        """Which of a node's ``links`` (``_links``) it dialed out: what a move replaces, hubs first (ADR 0006).
 
         For a repeater or partner hub its links to our hubs count whichever end
         dialed them, since it sits in one hub; with ``control = hub`` they are
@@ -486,9 +495,9 @@ class Verbs:
     # ---- what is already so ----
 
     async def already_moved(self, node: str, target: str) -> bool:
-        """Whether a Move there has nothing left to do: the link is up, in transceive, and the only one the node dialed out.
+        """Whether a move there has nothing left to do: the link is up, in transceive, and the only one the node dialed out.
 
-        Raises VerbError, saying how, when the two are linked some other way: a Move can't change that.
+        Raises VerbError, saying how, when the two are linked some other way: a move can't change that.
         """
         links = await self._links(node)
         conn = links.get(target)
@@ -518,7 +527,7 @@ class Verbs:
     def allows(self, node: Any, target: Any) -> set[str]:
         """Our nodes that taking ``node`` to ``target`` acts on, for the permission check when one is scheduled.
 
-        Raises VerbError when neither Move nor Link to could ever do it. The
+        Raises VerbError when Link to could never do it. The
         links there are when it runs can add more nodes, so ``take``'s change
         is checked again then.
         """
@@ -527,7 +536,7 @@ class Verbs:
         return self.plan(node, target, "", add=[Link(node, target)]).touches
 
     async def take(self, node: str, target: str) -> Change:
-        """Move a repeater or partner hub, or Link to from any other hub: how a scheduled link starts."""
+        """``move`` for a repeater or partner hub, ``link`` for any other hub: how a scheduled link starts."""
         return await (self.move if self._moves(node) else self.link)(node, target)
 
     def plan(self, node: str, target: str, message: str, *, add: Iterable[Link] = (), drop: Iterable[Link] = ()) -> Change:
@@ -633,31 +642,35 @@ class Verbs:
 
     # ---- the verbs ----
 
+    def _ask_to_replace(self, node: str, target: str, replaced: Iterable[Link], warning: str = "") -> str:
+        """The question before ``node`` leaves the links it ``replaced``, named, for ``target``; "" when there are none."""
+        names = [self.name(link.b) for link in replaced]
+        if not names:
+            return ""
+        return f"{self.name(node)} is linked to {listed(names)}. Link it to {self.name(target)} instead?{warning}"
+
     def check_move(self, node: Any, target: Any) -> tuple[str, str]:
-        """The node and target of a Move, refusing one that could never be made, whatever is linked now."""
+        """The node and target of a move, refusing one that could never be made, whatever is linked now."""
         node = self._movable(node)
-        target = _number(target, "where to move it")
+        target = _number(target, "where to link it")
         if target == node or target in self.repeaters:
             raise VerbError("pick a hub or a node outside the network")
         self._connect(Link(node, target))  # Refused when nothing can send it.
         return node, target
 
     async def move(self, node: Any, target: Any) -> Change:
-        """Put a repeater or a partner hub into a hub or onto an outside node, replacing every link it dialed out."""
+        """Link to for a repeater or a partner hub: into a hub or onto an outside node, replacing every link it dialed
+        out; asks before replacing."""
         node, target = self.check_move(node, target)
         links = await self._links(node)
         if target in links:
             raise VerbError(f"{self.name(node)} is already linked to {self.name(target)}")
         hubs = self._hubs_in(links)
         replaced = await self.as_they_are(node, self.dialed_out(node, links))
-        verb = "Moved"
-        confirm = ""
-        if node in self.partner_hubs:
-            # Its repeater stays in it wherever it goes, so nothing is stranded.
-            verb = "Moved" if replaced else "Added"
-        elif hubs and target not in self.hubs:
-            confirm = f"{self.name(node)} will be in no hub. Move it to {target}?"
-        change = self._change(node, target, f"{verb} {self.name(node)} to {self.name(target)}",
+        # A partner hub's repeater stays in it wherever it goes, so only a repeater can be stranded.
+        stranded = node in self.repeaters and hubs and target not in self.hubs
+        confirm = self._ask_to_replace(node, target, replaced, " It will be in no hub." if stranded else "")
+        change = self._change(node, target, f"Linked {self.name(node)} to {self.name(target)}",
                               [Link(node, target)], replaced, confirm, {node: hubs})
         change.cleared = True
         return change
@@ -689,28 +702,27 @@ class Verbs:
             joined = [other for other in self.hubs if other in theirs]
             if partner == target and joined:
                 raise VerbError(f"{self.name(target)} is in {self.name(joined[0])}, and it sits in one hub at a time. "
-                                f"Use Add to move it into {self.name(hub)}")
-        confirm = ""
-        if replaced:
-            old = " and ".join(self.name(link.b) for link in replaced)
-            confirm = (f"{self.name(hub)} is linked to {old}. "
-                       f"Replace {'it' if len(replaced) == 1 else 'them'} with {self.name(target)}?")
-        change = self._change(hub, target, f"Linked {self.name(hub)} to {self.name(target)}", [new], replaced, confirm, before)
+                                f"Use Add to bring it into {self.name(hub)}")
+        change = self._change(hub, target, f"Linked {self.name(hub)} to {self.name(target)}", [new], replaced,
+                              self._ask_to_replace(hub, target, replaced), before)
         change.cleared = True
         return change
 
     async def add(self, hub: Any, node: Any) -> Change:
-        """Bring one of our repeaters or partner hubs into a hub: a Move from the hub's side. Any other node is for ``link``."""
+        """Bring one of our repeaters or partner hubs into a hub: ``move`` from the hub's side. Any other node is for ``link``."""
         hub = self._hub(hub)
         node = _number(node, "the node to add")
         if node == hub:
             raise VerbError("a hub can't be added to itself")
         if self._moves(node):
-            return await self.move(node, hub)
-        if hub in self.partner_hubs and node in self.hubs:
-            return await self.move(hub, node)
-        raise VerbError(f"{self.name(node)} isn't one of the repeaters or partner hubs. "
-                        f"Use Link to… to link {self.name(hub)} to it")
+            change = await self.move(node, hub)
+        elif hub in self.partner_hubs and node in self.hubs:
+            change = await self.move(hub, node)
+        else:
+            raise VerbError(f"{self.name(node)} isn't one of the repeaters or partner hubs. "
+                            f"Use Link to… to link {self.name(hub)} to it")
+        change.message = f"Added {self.name(change.node)} to {self.name(change.target)}"
+        return change
 
     def check_remove(self, hub: Any, node: Any) -> tuple[str, str]:
         """The hub and node of a Remove, refusing one that could never be made, whatever is linked now."""

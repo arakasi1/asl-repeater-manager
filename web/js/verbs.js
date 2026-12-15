@@ -1,11 +1,11 @@
 // Fork feature (manager verbs). With node roles configured, people who may
-// control a node get Move, Disconnect and Schedule in a menu on each repeater tile, Add
-// (our repeaters and partner hubs) and Link to… (an outside node or another hub)
-// on each hub card, Move on a partner hub's card (a hub with an operator tag),
-// and a ✕ on each hub connection.
+// control a node get Link to…, Disconnect and Schedule in a menu on each repeater tile,
+// Add (our repeaters and partner hubs) and Link to… (an outside node or another hub)
+// on each hub card, and a ✕ on each hub connection.
 // The server plans every verb, asks a question back for Remove and Disconnect,
-// for a Link to that replaces a link, and for any verb that would leave a
+// for a Link to or Add that replaces a link, and for an Undo that would leave a
 // repeater in no hub (answered inline, here), and keeps the Undo.
+// A repeater's Link to is the server's ``move``, a hub's its ``link``.
 //
 // Loaded after network.js and before app.js; uses their globals (state, $,
 // api, canCommand, networkNode, nodeLabel, labelled, nodeName, ...) only when
@@ -38,14 +38,14 @@ function fillTileVerbs(tile, id) {
   menu.className = "menu tile-menu";
   const summary = document.createElement("summary");
   summary.textContent = "⋯";
-  summary.title = `Move, disconnect or schedule ${name}`;
+  summary.title = `Link, disconnect or schedule ${name}`;
   summary.setAttribute("aria-label", `Actions for ${name}`);
   const panel = document.createElement("div");
   panel.className = "menu-panel";
   panel.setAttribute("role", "menu");
   panel.append(
-    menuItem("Move…", `Move ${name} to a hub, replacing every link it dialed`, menu,
-      () => openPicker({ kind: "move", node: id, title: `Move ${nodeName(id)} to…`, host: slot })),
+    menuItem("Link to…", `Link ${name} to a hub${networkNode(id)?.control === "hub" ? "" : " or an outside node"}, replacing every link it dialed`, menu,
+      () => openPicker({ kind: "move", node: id, title: `Link ${nodeName(id)} to…`, host: slot })),
     menuItem("Disconnect", `Take ${name} off every link`, menu,
       (item) => runVerb("disconnect", { node: id }, slot, item)),
     menuItem("Schedule", `Schedule a change on ${name}`, menu, () => scheduleOn(id)), // js/advanced.js
@@ -120,13 +120,6 @@ function fillHubVerbs(card, id) {
     verbButton("Link to…", `Link ${nodeLabel(id) || id} to an outside node or another hub, replacing every link it dialed`,
       () => openPicker({ kind: "link", node: id, title: `Link ${nodeName(id)} to…`, host: ask })),
   );
-  // A partner hub joins another hub, or visits an outside node, as a repeater moves.
-  if (isPartnerHub(id)) {
-    card.querySelector(".hub-actions").append(
-      verbButton("Move", `Move ${nodeLabel(id) || id} to a hub or an outside node, replacing every link it dialed`,
-        () => openPicker({ kind: "move", node: id, title: `Move ${nodeName(id)} to…`, host: ask })),
-    );
-  }
 }
 
 function isPartnerHub(id) {
@@ -314,7 +307,7 @@ function openPicker(job) {
     : [...Object.keys(state.network?.repeaters || {}), ...hubs.filter(joinable)].filter((id) => !linked.has(id));
   pickList(dialog.querySelector(".pick-ours"), ours.map((id) => ({ id, parts: labelled(id, `${id} · ${ourDesc(id)}`) })));
   const note = dialog.querySelector(".pick-note");
-  note.textContent = fromHubs ? "Its links are made from the hubs, so it can only move into a hub."
+  note.textContent = fromHubs ? "Its links are made from the hubs, so it can only be linked to a hub."
     : job.kind === "add" && !ours.length ? "Every repeater and partner hub is already linked here." : "";
   note.hidden = !note.textContent;
   dialog.querySelector(".pick-more").hidden = fromHubs;

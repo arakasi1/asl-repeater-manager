@@ -6,7 +6,7 @@ that won't come up is 12 s or more, and a tick meanwhile leaves that work alone.
 The Schedule dialog's actions only wait for it (``make_way``), and pages are told
 what it linked (``link_names``).
 
-**The start** is a Move or a Link to (verbs.py): the new link is confirmed before
+**The start** is a Link to (verbs.py): the new link is confirmed before
 the old ones are dropped (ADR 0002), so a start that fails leaves the node where
 it was. A node already on the target is sent nothing, and the end leaves its link.
 An old link that can't be dropped is tried again each tick for as long as the

@@ -406,7 +406,7 @@ class HandOverRound(OutageRound):
                     for _ in range(20):
                         try:
                             move = verbs.link if self.node == EVENT_1 else verbs.move
-                            # What a Move can't see or drop, as that hub is away, is still there when it comes back.
+                            # What a Link to can't see or drop, as that hub is away, is still there when it comes back.
                             blind = place != home and self.silent_now(home) and home in self.dialed()
                             if (outcome := await verbs.carry_out(lambda: move(self.node, place), "ada", wait=30)).connected:
                                 hand = place
@@ -428,7 +428,7 @@ class HandOverRound(OutageRound):
         if self.store.runs():
             return f"a run never ended: {self.store.runs()[0]}"
         expected = {hand} if hand else expected
-        # After a Move that couldn't see where the node was, either may be meant, but it has to be somewhere.
+        # After a Link to that couldn't see where the node was, either may be meant, but it has to be somewhere.
         return "" if self.dialed() == expected or blind and self.dialed() and self.dialed() <= {hand, home} else f"it should be on {expected} and is on {self.dialed()}"
 
 

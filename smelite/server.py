@@ -1840,7 +1840,7 @@ async def schedule_get(request: web.Request) -> web.Response:
         "actions": [
             # Fork feature (Advanced drawer): only the actions this user may schedule.
             {"id": key, "label": label,
-             # Fork feature (scheduled verbs): the nodes Move and Remove from hub can be set on.
+             # Fork feature (scheduled verbs): the nodes Link to and Remove from hub can be set on.
              **({"nodes": schedule_verbs.nodes_for(engine.verbs, key, nodes)} if key in VERB_ACTIONS else {})}
             for key, label in SCHEDULE_ACTIONS.items()
             if not refuses_advanced(engine.settings, user, key)
@@ -1959,7 +1959,7 @@ async def schedule_update(request: web.Request) -> web.Response:
     _refuse_advanced(request, request["user"], job.action)
     body = await _json(request)
     enabled = bool(body.get("enabled"))
-    if enabled:  # Fork feature (scheduled verbs): nor a Move or Remove they couldn't save; pausing one sends nothing.
+    if enabled:  # Fork feature (scheduled verbs): nor a Link to or Remove they couldn't save; pausing one sends nothing.
         _refuse_job(request, request["user"], job)
     engine.schedule.set_enabled(job.id, enabled)
     # Fork feature (action log): the same name a refusal is logged by.
@@ -2060,7 +2060,7 @@ def _refuse_advanced(request: web.Request, user: User, action: str) -> None:
         raise web.HTTPForbidden(text=json.dumps({"error": ADVANCED_REFUSED}), content_type="application/json")
 
 
-# Fork feature (manager verbs): Move, Link to, Add, Remove, Disconnect and Undo, only
+# Fork feature (manager verbs): Link to, Add, Remove, Disconnect and Undo, only
 # when nodes have roles. The planning and the link commands live in verbs.py.
 
 def _verb_user(request: web.Request, node: str) -> User:
@@ -2142,8 +2142,9 @@ async def network_undo(request: web.Request) -> web.Response:
 
 
 # Each verb by route: its name in the action log, and how it is planned from the request body.
+# The page has one Link to: ``move`` is the one of a repeater or partner hub. Rows logged as "move" before that stay so.
 VERBS: dict[str, tuple[str, Callable[[Verbs, dict], Awaitable[Change]]]] = {
-    "move": ("move", lambda verbs, body: verbs.move(body.get("node"), body.get("target"))),
+    "move": ("link to", lambda verbs, body: verbs.move(body.get("node"), body.get("target"))),
     "link": ("link to", lambda verbs, body: verbs.link(body.get("node"), body.get("target"))),
     "add": ("add to hub", lambda verbs, body: verbs.add(body.get("node"), body.get("target"))),
     "remove": ("remove from hub", lambda verbs, body: verbs.remove(body.get("node"), body.get("target"))),

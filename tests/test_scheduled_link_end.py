@@ -299,7 +299,7 @@ class ForcedTests(EndCase):
 
     async def test_a_minute_before_a_scheduled_action_that_changes_links_there(self):
         for action, node, target, named in (
-            ("move", MESA, EVENT_1, "Move Event 1 on Mesa Peak"),
+            ("move", MESA, EVENT_1, "Link to Event 1 on Mesa Peak"),
             ("remove", EVENT_1, MESA, "Remove from hub Mesa Peak on Event 1"),
             ("connect", EVENT_1, OTHER, f"Connect {OTHER} on Event 1"),
             ("disconnect", CANYON, HUB, "Disconnect Hub on Canyon Point"),
@@ -351,7 +351,7 @@ class ForcedTests(EndCase):
         await self.poll()
         self.engine.tick_scheduled_links()
         await self.engine.run_due(datetime.fromtimestamp(self.now))
-        self.assertIn("Moved Canyon Point to Event 2", self.engine.schedule.get(job.id).last_result)
+        self.assertIn("Linked Canyon Point to Event 2", self.engine.schedule.get(job.id).last_result)
         self.assertEqual((set(self.linked(CANYON)), self.store.runs(), self.flags()), ({EVENT_2}, [], {}))
 
 

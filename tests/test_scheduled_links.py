@@ -855,7 +855,7 @@ class SetupTests(SiteCase):
 
 
 class SetupRightsTests(SiteCase):
-    """A scheduled link may only be what the same person could do with Move and Link to."""
+    """A scheduled link may only be what the same person could do with Link to."""
 
     async def test_who_may_not_see_or_save_any(self):
         for user, status in (("vic", 401), (None, 401)):

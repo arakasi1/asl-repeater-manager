@@ -15,7 +15,7 @@ the clock, so all nodes agree about the same moment.
 
 The repeaters' simulated AMI logins are read-only, so commands sent to them
 are refused the way a real read-only login refuses them. Link commands the hub
-accepts change a ``LiveLinks`` (one per Engine), so a Move shows on the page.
+accepts change a ``LiveLinks`` (one per Engine), so a Link to shows on the page.
 Each node answers ``NodeStat`` with the TX time the script gives it (air time).
 Each repeater's session sends the key events its bursts make (exact key-ups),
 including a short tap that app_rpt's kerchunk filter keeps off the air.

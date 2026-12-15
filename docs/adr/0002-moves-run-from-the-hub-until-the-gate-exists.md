@@ -20,3 +20,5 @@ How it reaches the repeater is a per-repeater **control mode** (`control =` in `
 - Moves work now on the DARC network, with no new access to the repeaters, and work the natural way on sites with full access.
 - In `hub` mode, a hub restart can strand a repeater that was moved into an event hub. The hub view shows it in red as "not in a hub", so it isn't silent.
 - Connecting before dropping means a repeater is never left alone mid-move.
+
+Note, 2026-12-15: the page now calls a Move **Link to**. The code, the routes and the stored actions keep `move`, and the decision stands.

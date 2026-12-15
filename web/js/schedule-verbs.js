@@ -1,4 +1,4 @@
-// Fork feature (scheduled verbs, arakasi1/sm-elite#147): Move and Remove from hub in the Schedule dialog, on sites
+// Fork feature (scheduled verbs, arakasi1/sm-elite#147): Link to and Remove from hub in the Schedule dialog, on sites
 // with node roles. The server says which nodes each is for and refuses what the buttons would (smelite/schedule_verbs.py);
 // this file only fits the form to the node and action picked.
 //
@@ -14,10 +14,10 @@ function fillScheduleKinds(form) {
   if (offered.some((item) => item.id === kept)) form.kind.value = kept;
 }
 
-// What an action on the list does: "Move to Event 1", "Remove Canyon Point from hub"; "" for any other action.
+// What an action on the list does: "Link to Event 1", "Remove Canyon Point from hub"; "" for any other action.
 function scheduledVerb(job) {
   const target = nodeLabel(job.target) || job.target;
-  if (job.action === "move") return `Move to ${target}`;
+  if (job.action === "move") return `Link to ${target}`;
   if (job.action !== "remove") return "";
   return networkNode(job.node)?.role === "hub" ? `Remove ${target} from hub` : `Remove from hub ${target}`;
 }
@@ -31,7 +31,7 @@ function fitScheduleVerb(form) {
   const hubs = (state.network?.hubs || []).filter((hub) => hub !== node);
   const linked = [...linkedTo(node)].filter((id) => /^\d+$/.test(id));
   const [label, offered, about] = {
-    move: ["Move to", hubs, "Replaces every link the node dialed out, like Move on its card. "
+    move: ["Link to", hubs, "Replaces every link the node dialed out, like Link to… on its card or tile. "
       + "Nobody is asked when it runs, even if it leaves the node in no hub."],
     remove: [onHub ? "Node to remove" : "Hub to leave", onHub ? linked : hubs.filter((hub) => linked.includes(hub)),
       "Drops the link between the two, like ✕ on the hub's card. Nobody is asked when it runs."],

@@ -1,7 +1,7 @@
 """The Scheduled links dialog's side of the server (fork feature, arakasi1/sm-elite#148).
 
 What is saved is checked in scheduled_links.py, and may only be what the same
-person could do with Move and Link to; scheduled_links_runner.py carries it out.
+person could do with Link to; scheduled_links_runner.py carries it out.
 
 ``server.create_app`` calls ``add_routes``. This module imports server.py, never
 the other way round at import time.
@@ -41,7 +41,7 @@ def _linker(request: web.Request) -> User:
 
 
 def _may_schedule(engine: Engine, user: User | None, node: str, target: str) -> bool:
-    """Whether Move or Link to would let this user take ``node`` to ``target``."""
+    """Whether Link to would let this user take ``node`` to ``target``."""
     try:
         return user is not None and not refused(user, engine.verbs.allows(node, target))
     except VerbError:

@@ -29,3 +29,5 @@ Scheduled links (ADR 0005) needed one rule for "replace and later restore", and 
 - A repeater no longer bridges hubs by accident. A large net that joins two rooms does it hub to hub, which survives a repeater going off the air.
 - An admin's extra link can't stay up through a scheduled window. If that ever matters, it needs a per-link "keep" flag.
 - A repeater found in two hubs (for example after a link from the Asterisk console) keeps its full card as a warning.
+
+Note, 2026-12-15: the page now has one **Link to** for a repeater, a partner hub and a club hub, where this says Move and Link to. It asks before it replaces a link, on every node. The rules here are unchanged.

@@ -32,3 +32,5 @@ How the manager verbs treat a partner hub, settled when building the join (#46):
 - The partner repeater sits plainly in its own hub, so its tile shows it there and it gets no full card. Its tile names only the partner hub; the join shows as the partner hub's row on the club hub's card.
 - A link between the club hub and the partner hub is kept as one session on whichever hub comes first in `nodes.ini`, so the club hub must be listed first for that session to read Partner.
 - **Fallback not taken:** the hub-to-hub join turned out to be a small change (#46), so the partner repeater does not link straight into the club hub.
+
+Note, 2026-12-15: a partner hub's Move is now its **Link to**, the one button on its card for this. "No question first" no longer holds: Link to and Add ask before they replace a link, on a partner hub as on every node (ADR 0003, Exceptions).

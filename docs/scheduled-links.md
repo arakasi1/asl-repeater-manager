@@ -5,11 +5,11 @@ On a site with [node roles](fork-features.md#node-roles-labels-and-hub-membershi
 Each one has a name, a node, where to link it, a start and an end, and the days it repeats on or a single date. It can link:
 
 - one of your hubs to an outside node, or to another of your hubs;
-- a repeater or a partner hub into one of your hubs, or to an outside node. A repeater with `control = hub` can only go into a hub, as with Move.
+- a repeater or a partner hub into one of your hubs, or to an outside node. A repeater with `control = hub` can only go into a hub, as with Link to.
 
 ## What happens
 
-- **At the start** the node is moved or linked as [Move and Link to](fork-features.md#manager-verbs-move-add-remove-disconnect-undo) do it. The new link comes up first, then every link the node had dialed out is dropped. Links dialed into it stay. If the new link is refused or doesn't come up, the node stays where it was. An old link that can't be dropped bridges two hubs, so that is tried again every 10 seconds for as long as the node is on its target, and the node gets a **⚠**.
+- **At the start** the node is linked as [Link to](fork-features.md#manager-verbs-link-to-add-remove-disconnect-undo) does it. The new link comes up first, then every link the node had dialed out is dropped. Links dialed into it stay. If the new link is refused or doesn't come up, the node stays where it was. An old link that can't be dropped bridges two hubs, so that is tried again every 10 seconds for as long as the node is on its target, and the node gets a **⚠**.
 - **At the end** it [waits for a pause](#the-end-waits-for-a-pause), so it doesn't cut a conversation short. The scheduled link is dropped, and then the old links are made again as they were: transceive or monitor, permanent or not. The node is alone for a moment in between, so it is never in two hubs at once. A node that had no link before has none again. A repeater with `control = direct` dials its old hub itself, also when it was the hub that had dialed it, so a gate in front of that repeater must allow the hub as a link target.
 - **Already there at the start?** Nothing is sent, and the end leaves that link alone. If the node is linked to its target in some other way (as a monitor, or while it is in another hub too), nothing is sent either, and after 2 minutes the start is skipped with a message that says how.
 - **Moved by hand during the window?** It stays where it was put. That also goes for a move made while the dashboard was stopped, and for one made while the end is being tried again, even back onto the target. An old link that someone links again during the window stays too.
@@ -96,7 +96,7 @@ What a hub plays goes to everything linked to it, through your other hubs too. S
 - it can't tell who dialed a link to an outside node;
 - one of those nodes isn't answering, so its links aren't known.
 
-People who dialed in to your hubs are your own users, and do hear it. While an alert plays, which takes a few seconds, Move and Link to on the nodes that hear it are refused with "a change to … is still running". An outside node linked at that moment with Advanced controls or by a command can still hear the rest of it.
+People who dialed in to your hubs are your own users, and do hear it. While an alert plays, which takes a few seconds, Link to on the nodes that hear it is refused with "a change to … is still running". An outside node linked at that moment with Advanced controls or by a command can still hear the rest of it.
 
 ### On time, or not at all
 
@@ -212,7 +212,7 @@ The figures come from [Last heard](last-heard.md), so they need it on. They incl
 
 ## Who may
 
-- Operators and admins, for what they could do themselves with Move and Link to: the account must be allowed on the node, and on the target if it is one of yours. Saving, editing and resuming all check this.
+- Operators and admins, for what they could do themselves with Link to: the account must be allowed on the node, and on the target if it is one of yours. Saving, editing and resuming all check this.
 - It runs with the permissions its owner has when it starts. The owner is whoever added or last edited it. If they have lost access, or may not control a hub the node would leave, the start is skipped. Resuming checks the owner too, and doesn't change who it is.
 - The end always runs, so a node isn't stranded when its owner loses access during the window. It is not announced then: an alert is a play, and takes its owner's right to play on the node.
 - Operators see the scheduled links of the nodes they may control, at either end. Admins see all of them.

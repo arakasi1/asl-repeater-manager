@@ -2,8 +2,8 @@
 // favorite's own receiver last keyed, from the `last_keyed` the server works
 // out from the node's AllStarLink stats post (null when app_rpt's startup
 // value is all the stats have: a node with no radio, or one nobody has keyed
-// since its last restart). The Favorites table shows it, and the Link to and
-// Move pickers can use the same helpers.
+// since its last restart). The Favorites table shows it, and the Link to
+// picker can use the same helpers.
 //
 // Loaded before app.js; uses its globals (state, whenLabel) only when called.
 

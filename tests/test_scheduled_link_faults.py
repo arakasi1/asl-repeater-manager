@@ -957,7 +957,7 @@ class TogetherTests(FaultCase):
         await going.wait()
         await self.engine.run_due(datetime(2027, 1, 17, 19, 45))
         await tick
-        self.assertIn("Moved Mesa Peak to Event 1", self.engine.schedule.get(job.id).last_result)
+        self.assertIn("Linked Mesa Peak to Event 1", self.engine.schedule.get(job.id).last_result)
         self.assertEqual((set(self.linked(MESA)), set(self.linked(CANYON)), self.flags()), ({EVENT_1}, {EVENT_1}, {}))
 
     async def test_a_slow_scheduled_action_holds_up_no_scheduled_link(self):

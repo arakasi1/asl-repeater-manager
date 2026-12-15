@@ -1,4 +1,4 @@
-"""Scheduled Move and Remove from hub (fork feature): the verbs on the schedule, links read back, plays that wait."""
+"""Scheduled Link to and Remove from hub (fork feature): the verbs on the schedule, links read back, plays that wait."""
 
 import asyncio
 import unittest
@@ -57,12 +57,12 @@ class ScheduledMoveTests(ScheduleCase):
             (HUB, f"rpt cmd {HUB} ilink 11 {CANYON}"),
         ])
         self.assertEqual(set(self.linked(CANYON)), {EVENT_1})
-        self.assertIn("Moved Canyon Point to Event 1", self.store.get(saved.id).last_result)
-        self.assertEqual(self.entries(), [("ada", "scheduled move", CANYON, EVENT_1, "done")])
+        self.assertIn("Linked Canyon Point to Event 1", self.store.get(saved.id).last_result)
+        self.assertEqual(self.entries(), [("ada", "scheduled link to", CANYON, EVENT_1, "done")])
         self.assertEqual(self.flags(), {})
 
     async def test_it_leaves_its_owners_undo_alone(self):
-        status, data = await self.post("move", node=RIDGE, target=EVENT_2)
+        status, data = await self.post("move", node=RIDGE, target=EVENT_2, confirm=True)
         self.assertTrue(data["ok"], data)
         self.assertNotIn("failed", await self.run_job("move", CANYON, EVENT_1))
         status, data = await self.post("undo")
@@ -79,7 +79,7 @@ class ScheduledMoveTests(ScheduleCase):
         self.assertEqual(await self.engine.run_scheduled(saved), IN_PLACE)
         self.assertEqual(self.sent, [])
         self.assertEqual(self.store.get(saved.id).last_result, IN_PLACE)
-        self.assertEqual(self.entries(), [("ada", "scheduled move", CANYON, HUB, "done")])
+        self.assertEqual(self.entries(), [("ada", "scheduled link to", CANYON, HUB, "done")])
         self.assertEqual(self.flags(), {})
 
     async def test_linked_to_the_target_some_other_way_is_a_failure_that_says_how(self):
@@ -96,7 +96,7 @@ class ScheduledMoveTests(ScheduleCase):
         result = await self.run_job("move", CANYON, EVENT_1)
         self.assertTrue(result.startswith("failed: Event 1 refused the link: no such node"), result)
         self.assertEqual(set(self.linked(CANYON)), {HUB})
-        self.assertEqual(self.entries(), [("ada", "scheduled move", CANYON, EVENT_1, "failed")])
+        self.assertEqual(self.entries(), [("ada", "scheduled link to", CANYON, EVENT_1, "failed")])
         self.assertIn("no such node", self.flags()[CANYON])
 
     async def test_a_link_that_never_comes_up_is_a_failure(self):
@@ -112,7 +112,7 @@ class ScheduledMoveTests(ScheduleCase):
         self.assertTrue(result.startswith("failed: sent, but reading the links back, Canyon Point is linked to Event 1, but also to Hub"), result)
 
     async def test_a_partner_hub_moves_to_an_outside_node(self):
-        self.assertIn("Added Valley Hub to 1986", await self.run_job("move", PARTNER_HUB, STATEWIDE))
+        self.assertIn("Linked Valley Hub to 1986", await self.run_job("move", PARTNER_HUB, STATEWIDE))
         self.assertIn(STATEWIDE, self.linked(PARTNER_HUB))
 
     async def test_a_move_the_owner_could_not_make_is_skipped(self):
@@ -126,7 +126,7 @@ class ScheduledMoveTests(ScheduleCase):
 
 
     async def busy(self, meanwhile):
-        """Run a scheduled Move of Canyon Point while another change to it runs, which does ``meanwhile``."""
+        """Run a scheduled Link to on Canyon Point while another change to it runs, which does ``meanwhile``."""
         verbs = self.engine.verbs
         with verbs.hold({CANYON}):
             run = asyncio.create_task(self.run_job("move", CANYON, EVENT_1))
@@ -140,7 +140,7 @@ class ScheduledMoveTests(ScheduleCase):
 
     async def test_it_waits_for_another_change_and_goes_by_the_links_then(self):
         result = await self.busy(lambda: self.put(EVENT_2))
-        self.assertTrue(result.startswith("Moved Canyon Point to Event 1"), result)
+        self.assertTrue(result.startswith("Linked Canyon Point to Event 1"), result)
         self.assertEqual((set(self.linked(CANYON)), self.flags()), ({EVENT_1}, {}))
 
     async def test_what_another_change_did_already_is_in_place(self):
@@ -408,7 +408,7 @@ class ScheduledVerbRouteTests(ScheduleCase):
     async def test_the_form_offers_the_verbs_with_the_nodes_each_is_for(self):
         _, info = await self.call("GET", "/api/schedule")
         offered = {item["id"]: item for item in info["actions"]}
-        self.assertEqual((offered["move"]["label"], offered["remove"]["label"]), ("Move", "Remove from hub"))
+        self.assertEqual((offered["move"]["label"], offered["remove"]["label"]), ("Link to", "Remove from hub"))
         self.assertEqual(set(offered["move"]["nodes"]), {CANYON, MESA, RIDGE, PARTNER, PARTNER_HUB})
         self.assertEqual(set(offered["remove"]["nodes"]), set(info["nodes"]))
         self.assertNotIn("nodes", offered["connect"])
@@ -419,10 +419,10 @@ class ScheduledVerbRouteTests(ScheduleCase):
         self.links.links = []
         status, data = await self.call("POST", "/api/schedule", "op", self.body())
         self.assertEqual(status, 200, data)
-        self.assertEqual((data["job"]["action"], data["job"]["action_label"], data["job"]["permanent"]), ("move", "Move", False))
+        self.assertEqual((data["job"]["action"], data["job"]["action_label"], data["job"]["permanent"]), ("move", "Link to", False))
         status, data = await self.call("POST", f"/api/schedule/{data['job']['id']}/run", "op")
         self.assertEqual(status, 200, data)
-        self.assertIn("Moved Canyon Point to Event 1", data["result"])
+        self.assertIn("Linked Canyon Point to Event 1", data["result"])
         self.assertEqual(set(self.linked(CANYON)), {EVENT_1})
 
     async def test_every_route_refuses_a_node_the_account_may_not_control(self):
@@ -469,7 +469,7 @@ class ScheduledVerbRouteTests(ScheduleCase):
 
 
 class StockScheduleTests(drawer.CommandCase):
-    """No roles: no Move or Remove from hub, no read-back, plays go out at once, as they always have."""
+    """No roles: no Link to or Remove from hub, no read-back, plays go out at once, as they always have."""
 
     nodes = staticmethod(drawer.stock)
     body = {"node": "1998", "target": "2000", "at": "20:00", "days": [1]}

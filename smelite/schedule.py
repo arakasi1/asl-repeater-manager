@@ -20,7 +20,7 @@ from .schedule_flags import ScheduleFlags  # Fork feature (failure flags)
 from .store import SQLiteStore
 
 ACTIONS = {
-    "move": "Move",  # Fork feature (scheduled verbs)
+    "move": "Link to",  # Fork feature (scheduled verbs): first named Move, so stored as one
     "connect": "Connect",
     "monitor": "Monitor",
     "local_monitor": "Local monitor",
@@ -118,7 +118,7 @@ def validate(job: Job, *, nodes: list[str], commands: set[str], sounds: set[str]
              verbs: bool = False) -> Job:
     """Clean a job from the API, raising ValueError with a message the page can show.
 
-    Fork feature (scheduled verbs): ``verbs`` is whether the site has the manager verbs, so also Move and Remove from hub.
+    Fork feature (scheduled verbs): ``verbs`` is whether the site has the manager verbs, so also Link to and Remove from hub.
     """
     if job.node not in nodes:
         raise ValueError("pick one of this server's nodes")

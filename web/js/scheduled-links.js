@@ -107,7 +107,7 @@ function scheduledLinksDialog() {
       </div>
       <p class="links-status hint" role="status"></p>
     </form>
-    <p class="hint">At the start the node moves to its target, and every link it dialed is dropped. At the end it goes back to those links.
+    <p class="hint">At the start the node is linked to its target, and every link it had dialed is dropped. At the end it goes back to those links.
       If it is already on the target at the start, nothing is sent. If someone has moved it by hand before the end, it stays where they put it.</p>
     <p class="hint">It runs with the permissions of the person who added or last edited it.</p>`;
   dialog.querySelector(".links-days").replaceChildren(...DAY_LABELS.map((label, index) => {

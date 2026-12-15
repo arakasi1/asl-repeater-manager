@@ -4,7 +4,7 @@
 // favorites" button. popups.js closes it (✕, Escape, a click outside) and sends
 // focus back to the button. The panels are moved, not rebuilt, so app.js keeps
 // filling them by id. While the drawer is shut the server doesn't ask about
-// favorites at all (js/favorites-shown.js), unless a Link to or Move picker is
+// favorites at all (js/favorites-shown.js), unless a Link to picker is
 // open, so the button carries no activity.
 //
 // Loaded before app.js, and uses its globals (state, $, operator) only when called.
@@ -78,7 +78,7 @@ function favoriteOnlyLine(item) {
   const line = document.createElement("span");
   line.className = "only-where";
   line.textContent = `${nodeLabel(item.only) || item.only} only`;
-  line.title = `Offered only in ${nodeName(item.only)}'s Link to or Move picker`;
+  line.title = `Offered only in ${nodeName(item.only)}'s Link to picker`;
   return [line];
 }
 
@@ -107,7 +107,7 @@ function favoritesShowOn() {
   if (!nodes.length) return [];
   const select = document.createElement("select");
   select.id = "fav-show-on";
-  select.title = "Show the entry you add on every node, or in one node's Link to or Move picker only";
+  select.title = "Show the entry you add on every node, or in one node's Link to picker only";
   select.append(new Option("All", ""));
   for (const node of nodes) select.append(new Option(nodeName(node.id), node.id));
   select.value = favoritesShowOnChoice;
@@ -150,7 +150,7 @@ function favoritesShowOnMenu(item, section, locked, onChange) {
   }
   select.value = section;
   select.disabled = Boolean(locked);
-  select.title = locked || "Show this entry on every node, or in one node's Link to or Move picker only";
+  select.title = locked || "Show this entry on every node, or in one node's Link to picker only";
   select.addEventListener("change", () => onChange(select.value).then((done) => { if (!done) select.value = section; }));
   return select;
 }
