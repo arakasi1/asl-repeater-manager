@@ -1,0 +1,12 @@
+/* Fork feature (Who can connect on several hubs, js/access-hubs.js): only used when nodes have roles. */
+.access-picks { display: flex; flex-wrap: wrap; gap: 0.2rem 1rem; }
+.access-picks label.check { margin: 0.25rem 0; }
+/* Not dimmed: the note beside it says why it can't be picked. */
+.access-picks label:has(input:disabled) { color: var(--muted); }
+.access-where { display: block; margin: 0.1rem 0 0; }
+.access-line-buttons { display: inline-flex; flex: none; gap: 0.3rem; }
+#access-ask { border-top: 1px solid var(--line); }
+.access-warning { border-left: 3px solid var(--warn); padding-left: 0.6rem; }
+#access-results p { margin: 0.5rem 0 0.2rem; }
+#access-results ul { margin: 0 0 0.5rem; padding-left: 1.2rem; }
+#access-results li { margin: 0.15rem 0; overflow-wrap: anywhere; }

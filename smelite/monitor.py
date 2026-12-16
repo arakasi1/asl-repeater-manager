@@ -44,7 +44,7 @@ from .scheduled_links_runner import ScheduledLinkRunner
 from .admin import ASTERISK_ACTIONS, AdminTools
 from .dvswitch import DVSwitch
 from .sounds import POLITE_WAIT, SCOPES, Sounds
-from .ami import AmiDown, AmiError, AmiNotSent, AmiPool, apart
+from .ami import AmiDown, AmiError, AmiNotSent, AmiPool, AmiRejected, apart  # Fork feature (Who can connect on several hubs, arakasi1/sm-elite#155): AmiRejected
 from .astdb import NodeDirectory
 from .auth import AuthStore
 from .config import Settings
@@ -1653,7 +1653,12 @@ class Engine:
         first = output.strip().splitlines()[0] if output.strip() else "OK"
         return "failed: " + first[7:] if first.startswith("Error: ") else f"ran {built} ({first})"
 
-    async def access_lists(self, local: str) -> dict:
+    async def access_lists(self, local: str, strict: bool = False) -> dict:
+        """The node's allow and deny lists.
+
+        Fork feature (Who can connect on several hubs): ``strict`` raises AmiRejected when Asterisk refuses to show
+        one, where it otherwise reads as empty.
+        """
         if self.settings.demo:
             lists = {
                 name: [{"node": node, "comment": comment} for node, comment in sorted(self._demo_access.get((name, local), {}).items())]
@@ -1663,6 +1668,8 @@ class Engine:
             raw = []
             for name in access.LISTS:
                 raw.append(await self.run_command(access.show_command(name, local), local))
+                if strict and raw[-1].startswith("Error:"):
+                    raise AmiRejected(raw[-1][6:].strip())
             lists = access.parse_lists("\n".join(raw), local)
         for rows in lists.values():
             for row in rows:
@@ -1686,7 +1693,7 @@ class Engine:
         result = await self.run_command(command, local)
         lowered = result.lower()
         if lowered.startswith("error") or "fail" in lowered:
-            raise AmiError(result)
+            raise AmiRejected(result)  # Fork feature (Who can connect on several hubs): told from no answer
 
     async def on_own_asterisk(self, node: str) -> bool:
         """Fork feature (scheduled link alerts): whether the node runs on the Asterisk on this machine, which can play its files."""

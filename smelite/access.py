@@ -56,11 +56,16 @@ def show_command(which: str, local: str) -> str:
     return check_command(f"database show {_list(which)}/{_node(local, 'local node')}")
 
 
-def put_command(which: str, local: str, remote: str, comment: str = "") -> str:
+def stored_comment(comment: str) -> str:
+    """A comment as it is stored. Fork feature (Who can connect on several hubs): also compared with what a hub has."""
     comment = " ".join(str(comment).split())
     if not COMMENT_RE.fullmatch(comment):
         raise CommandError("comment may use letters, numbers, spaces, and . , _ / ( ) # : + - (50 max)")
-    value = comment or "added from SM-Elite"
+    return comment or "added from SM-Elite"
+
+
+def put_command(which: str, local: str, remote: str, comment: str = "") -> str:
+    value = stored_comment(comment)
     return check_command(
         f'database put {_list(which)}/{_node(local, "local node")} {entry(remote)} "{value}"'
     )

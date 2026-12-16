@@ -22,6 +22,7 @@
   <link rel="stylesheet" href="css/key.css"> <!-- Fork feature (grouped key) -->
   <link rel="stylesheet" href="css/scheduled-links.css"> <!-- Fork feature (scheduled links) -->
   <link rel="stylesheet" href="css/site-logo.css"> <!-- Fork feature (site logo) -->
+  <link rel="stylesheet" href="css/access-hubs.css"> <!-- Fork feature (Who can connect on several hubs) -->
   <script src="js/theme.js"></script>
   <script src="js/netmap-only.js"></script> <!-- Fork feature (map-only page) -->
 </head>
@@ -200,6 +201,9 @@
       <section><h3>Allow list</h3><div id="access-allow"></div></section>
       <section><h3>Deny list</h3><div id="access-deny"></div></section>
     </div>
+    <!-- Fork feature (Who can connect on several hubs): js/access-hubs.js fills these, and the Hubs field below. -->
+    <div id="access-results" role="status" tabindex="-1"></div>
+    <form id="access-ask" hidden></form>
     <form id="access-form">
       <h3>Add a node or callsign</h3>
       <div class="access-fields">
@@ -213,6 +217,7 @@
         </label>
       </div>
       <label class="check"><input type="checkbox" name="disconnect" checked> Disconnect it now if it is linked (deny only, not for callsigns)</label>
+      <fieldset id="access-hubs" class="scope" hidden></fieldset>
       <p id="access-error" class="form-error"></p>
       <div class="dialog-actions">
         <button type="submit">Add</button>
@@ -610,6 +615,7 @@
   <script src="js/schedule-verbs.js"></script> <!-- Fork feature (scheduled verbs) -->
   <script src="js/link-alerts.js"></script> <!-- Fork feature (scheduled link alerts) -->
   <script src="js/scheduled-links.js"></script> <!-- Fork feature (scheduled links) -->
+  <script src="js/access-hubs.js"></script> <!-- Fork feature (Who can connect on several hubs) -->
   <script src="js/app.js"></script>
 </body>
 </html>

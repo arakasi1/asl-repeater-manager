@@ -12,6 +12,8 @@ Refusals are recorded only for logged-in users. Requests from visitors who are n
 
 A scheduled action that is skipped (its owner was removed or lost access to the node) is recorded as refused, and one Asterisk rejects as failed. On a hub network so is one whose links, read back afterwards, aren't as it asked; one that was already in place is recorded as done, with nothing sent.
 
+A change made in **Who can connect** on [several hubs at once](fork-features.md#who-can-connect-on-several-hubs-at-once) has one entry per hub, each with that hub's own result. A hub that was skipped (it would be on its own list, or doesn't have the entry whose comment was changed) is recorded as refused, and one that already had the entry as done.
+
 ## Finding entries
 
 The bar above the table picks a time range (past hour, 3, 12, 24 or 48 hours, 7 days, or everything kept) and narrows by user, action, node, and result. The search box matches every word you type anywhere in an entry, including the address. **Load older** pages back through the matching entries.

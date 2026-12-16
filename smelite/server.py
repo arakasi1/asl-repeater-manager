@@ -74,6 +74,7 @@ ICONS = {
 
 
 def create_app(engine: Engine) -> web.Application:
+    from . import access_hubs_api  # Fork feature (Who can connect on several hubs): here for the same reason
     from . import scheduled_links_api  # Fork feature (scheduled links): here, since it imports this module
     from . import site_logo_api  # Fork feature (site logo): here for the same reason
 
@@ -118,6 +119,7 @@ def create_app(engine: Engine) -> web.Application:
     app.router.add_get("/api/directory", directory_search)
     app.router.add_get("/api/access", access_get)
     app.router.add_post("/api/access", access_post)
+    access_hubs_api.add_routes(app)  # Fork feature (Who can connect on several hubs)
     app.router.add_get("/api/admin", admin_info)
     app.router.add_get("/api/admin/file", admin_file_get)
     app.router.add_post("/api/admin/file", admin_file_save)
@@ -390,6 +392,7 @@ ASSETS = (
     "js/schedule-verbs.js",  # Fork feature (scheduled verbs)
     "js/link-alerts.js",  # Fork feature (scheduled link alerts)
     "js/scheduled-links.js", "css/scheduled-links.css",  # Fork feature (scheduled links)
+    "js/access-hubs.js", "css/access-hubs.css",  # Fork feature (Who can connect on several hubs)
     "css/app.css", "css/network.css", "css/verbs.css", "css/advanced.css", "css/stats.css", "css/popups.css", "css/drawer.css",
     "css/netmap.css",  # Fork feature (network map)
     "js/netmap-only.js", "css/netmap-only.css",  # Fork feature (map-only page)
@@ -1372,18 +1375,25 @@ def _is_hub(engine: Engine, node: str) -> bool:
     return node in engine.settings.monitored_ids() and engine.settings.node_info(node).role == "hub"
 
 
-async def _check_operators_change(engine: Engine, local: str, remote: str, add: bool) -> None:
+def _access_role(engine: Engine, local: str, which: str) -> str:
+    """Fork feature (operators' allow list): operators keep a hub's allow list; its deny list is an admin's, and so are
+    both lists of any other node."""
+    return "operator" if _is_hub(engine, local) and which.strip().lower() in {"allow", "allowlist"} else "admin"
+
+
+async def _check_operators_change(engine: Engine, local: str, remote: str, add: bool, lists: dict | None = None) -> None:
     """Fork feature (operators' allow list): answer 403 to a change that is an admin's.
 
     Those are removing one of the site's own nodes, which couldn't dial the hub
     any more, and turning the allow list on or off. The first entry shuts out every other node, the site's own repeaters
     included, and without the last one anybody may connect. A list that can't
-    be read counts as empty, so nothing is changed blindly.
+    be read counts as empty, so nothing is changed blindly. ``lists`` are the node's lists when the caller, who holds
+    its lock, has just read them.
     """
     if not add and remote in engine.settings.monitored_ids():
         raise web.HTTPForbidden(text=json.dumps({"error": "admin required: this is one of the site's own nodes"}),
                                 content_type="application/json")
-    listed = {row["node"] for row in (await engine.access_lists(local))["allowlist"]}
+    listed = {row["node"] for row in (lists or await engine.access_lists(local))["allowlist"]}
     if add and not listed:
         error = "admin required: the allow list is empty, and its first entry would shut out every other node"
     elif not add and listed <= {remote}:
@@ -1400,10 +1410,7 @@ async def access_post(request: web.Request) -> web.Response:
     remote = str(body.get("target") or "").strip()
     which = str(body.get("list") or "")
     add = str(body.get("action") or "add") == "add"
-    # Fork feature (operators' allow list): operators keep a hub's allow list; its deny list is an admin's, and so are
-    # both lists of any other node.
-    shared = _is_hub(engine, local) and which.strip().lower() in {"allow", "allowlist"}
-    user = _access_node(request, local, "operator" if shared else "admin")
+    user = _access_node(request, local, _access_role(engine, local, which))  # Fork feature (operators' allow list)
     if add:
         remote = access.entry(remote)  # Fork fix (callsigns in the lists): logged as it is stored
     if add and remote == local:

@@ -17,6 +17,11 @@ class AmiError(Exception):
     """The manager connection failed or rejected a command."""
 
 
+# Fork feature (Who can connect on several hubs).
+class AmiRejected(AmiError):
+    """Asterisk answered, and the answer was no."""
+
+
 class AmiNotSent(AmiError):
     """No connection, so the command never reached Asterisk."""
 

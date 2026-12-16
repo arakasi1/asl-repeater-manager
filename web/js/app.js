@@ -2053,6 +2053,7 @@ async function openAccess() {
   form.reset();
   if (/^[0-9]{1,8}$/.test(state.target) && state.target !== node) form.target.value = state.target;
   $("access-error").textContent = "";
+  openAccessHubs(); // Fork feature (Who can connect on several hubs): js/access-hubs.js
   renderAccess();
   if (!$("access-dialog").open) $("access-dialog").showModal();
 }
@@ -2108,6 +2109,7 @@ function renderAccess() {
       const label = document.createElement("span");
       label.textContent = [row.node, row.desc, row.comment && `“${row.comment}”`].filter(Boolean).join(" · ");
       line.append(label);
+      if (accessHubs().length) return accessHubsLine(line, which, row, rows.length); // Fork feature (Who can connect on several hubs)
       if (mayRemoveAccess(which, row.node, rows.length)) { // Fork feature (operators' allow list): js/advanced.js
         line.append(smallButton("Remove", () => changeAccess({ list: which, target: row.node, action: "remove" })));
       }
@@ -2148,6 +2150,7 @@ function wireAccess() {
   $("access-form").addEventListener("submit", async (event) => {
     event.preventDefault();
     const form = event.target;
+    if (accessHubs().length) return submitAccessHubs(form); // Fork feature (Who can connect on several hubs)
     const { node, allow } = state.access;
     const target = form.target.value.trim();
     const list = admin() ? form.list.value : "allow"; // Fork feature (operators' allow list)
