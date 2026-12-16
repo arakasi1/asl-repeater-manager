@@ -10,13 +10,14 @@
 // of its own card or box, so a line belongs to that card or box and moves with
 // it. A hub joined to another of our hubs sits below it, with a bracket between
 // their rails (arakasi1/sm-elite#161). Our repeaters that are in no hub come
-// last, in a group without a rail.
+// last, in a group without a rail. A stage too narrow for the columns gets them stacked instead, with no lines:
+// js/netmap-phone.js (arakasi1/sm-elite#167).
 //
 // A card or a rail is one of our nodes and is drawn once. A pill is one link,
 // so a station linked to two of our hubs has a pill on each.
 //
-// Loaded before netmap.js; uses its netmapKind and netmapCall, and netmap-far.js's
-// netmapPlaceBranches, only when called. It touches
+// Loaded before netmap.js; uses its netmapKind and netmapCall, netmap-phone.js's
+// netmapPhoneBelow and netmapPhoneLayout, and netmap-far.js's netmapPlaceBranches, only when called. It touches
 // neither the page nor netmapState, so the same arguments always give the same
 // layout.
 
@@ -52,6 +53,7 @@ function netmapLayout(data, stage, centre, size) {
   // Every hub and repeater counts, shown or not, so the columns stay put when a hub gets its first link or a repeater moves.
   const card = cards.length ? netmapClamp(Math.max(...cards), NETMAP_CARD) : 0;
   const rail = rails.length ? netmapClamp(Math.max(...rails), NETMAP_RAIL) : 0;
+  if (stage.width < netmapPhoneBelow(card, rail)) return netmapPhoneLayout(net, joins, data, stage, size);
   const { left, reach } = netmapJoinRoom(joins);
   const cardX = NETMAP_PAD + left;
   const railX = card ? cardX + card + Math.max(NETMAP_WIRE, reach) : Math.max(NETMAP_PAD, reach);
@@ -341,10 +343,10 @@ function netmapShut(stations, hidden) {
 
 // A box and its pills, wrapped into as many columns as fit in `room`. A column is as wide as the widest usual pill; one
 // much wider (a long app user name) takes two or more, so it doesn't cost every other pill its place. A busy box's pills
-// are compact, and once they wrap its columns share all of `room`.
-function netmapPlaceBox(out, { owner, band, kind, list, x, y, room }, size) {
+// are compact, and once they wrap its columns share all of `room`, as they always do with `fill`. `shape` is the pills'.
+function netmapPlaceBox(out, { owner, band, kind, list, x, y, room, shape = NETMAP_PILL, fill = false }, size) {
   const { pad, title } = NETMAP_BOX;
-  const { gap, height } = NETMAP_PILL;
+  const { gap, height } = shape;
   const inner = room - 2 * pad;
   const sorted = [...list].sort(netmapPillOrder);
   const compact = list.length > NETMAP_COMPACT;
@@ -355,7 +357,7 @@ function netmapPlaceBox(out, { owner, band, kind, list, x, y, room }, size) {
   const middle = [...bare].sort((a, b) => a - b)[bare.length >> 1];
   const usual = Math.max(...bare.filter((width) => width <= middle * NETMAP_PILL.usual)) + gap;
   const fit = Math.max(1, Math.floor((inner + gap) / usual));
-  const column = compact && fit < list.length ? Math.floor((inner + gap) / fit) : usual;
+  const column = fill || (compact && fit < list.length) ? Math.floor((inner + gap) / fit) : usual;
   const key = `${owner}:${kind}`;
   const pills = [];
   let [row, at, used] = [0, 0, 0];

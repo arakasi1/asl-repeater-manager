@@ -13,7 +13,8 @@
 // it is instead of a line.
 // The live part never moves sideways for a branch; a band only gets taller when
 // its branches are taller than it. A branch past the stage's edge is scrolled to,
-// on the page that opened it.
+// on the page that opened it. On a phone it goes under the box of its pill instead,
+// set in, with no line (js/netmap-phone.js, arakasi1/sm-elite#167).
 //
 // Far nodes are never live. One whose stats say it is keyed gets a dotted ring: it
 // is no talker, has no glow and no audio runs to it.
@@ -118,12 +119,15 @@ function netmapBranchExit(pill, pills) {
 }
 
 // `on` is the repeater whose own link the branch hangs from, else "".
-function netmapPlaceBranch(out, { key, of, on, band, x, y }, data, size) {
+// `room` is the width it has and fills in the phone's form (js/netmap-phone.js); beside the live map it takes what it needs.
+function netmapPlaceBranch(out, { key, of, on, band, x, y, room = 0 }, data, size) {
   const { pad, title } = NETMAP_BRANCH;
-  const { height, gap, max, rows, columns: [fewest, most] } = NETMAP_FAR_NODE;
+  const { max, rows, columns: [fewest, most] } = NETMAP_FAR_NODE;
+  const { height, gap } = room ? NETMAP_PHONE.far : NETMAP_FAR_NODE;
   const list = [...data.branches.get(of)].sort(netmapPillOrder);
-  const columns = Math.min(Math.max(Math.ceil(list.length / rows), fewest), most, list.length);
-  const width = Math.min(Math.ceil(Math.max(...list.map(({ node, link }) => size.far(node, link)))), max);
+  const widest = Math.min(Math.ceil(Math.max(...list.map(({ node, link }) => size.far(node, link)))), max);
+  const { count: columns, width } = room ? netmapPhoneColumns(widest, gap, room - 2 * pad)
+    : { count: Math.min(Math.max(Math.ceil(list.length / rows), fewest), most, list.length), width: widest };
   const nodes = list.map(({ node, link }, index) => {
     const name = `${key}|${node.id}`;
     out.far.set(name, {
@@ -135,7 +139,7 @@ function netmapPlaceBranch(out, { key, of, on, band, x, y }, data, size) {
   const opener = data.known.get(of);
   const box = {
     x, y, band, of: opener, on, nodes, line: null,
-    width: Math.max(columns * (width + gap) - gap, Math.ceil(size.branch(opener, on, list.length))) + 2 * pad,
+    width: room || Math.max(columns * (width + gap) - gap, Math.ceil(size.branch(opener, on, list.length))) + 2 * pad,
     height: title + Math.ceil(list.length / columns) * (height + gap) - gap + pad,
   };
   out.branches.set(key, box);
@@ -145,10 +149,10 @@ function netmapPlaceBranch(out, { key, of, on, band, x, y }, data, size) {
 // ---- Drawing ----
 
 // What follows a pill or far node: its "+N".
-function netmapAddMore(add, band, key, at, node, data) {
+function netmapAddMore(add, band, key, at, node, data, phone) {
   const open = data.branches.has(node.id);
   if (!open && !node.more) return;
-  const spot = { x: at.x + at.width - NETMAP_MORE.width - NETMAP_MORE.inset, y: at.y + NETMAP_MORE.inset, height: at.height - 2 * NETMAP_MORE.inset };
+  const spot = { x: at.x + at.width - NETMAP_MORE.width - NETMAP_MORE.inset, y: at.y + NETMAP_MORE.inset, height: at.height - 2 * NETMAP_MORE.inset, phone };
   add(band, `more ${key}`, spot, (element) => netmapDrawMore(element, node, spot, open, data.capped));
 }
 
@@ -161,7 +165,7 @@ function netmapAddBranches(add, layout, keys, data) {
     for (const name of at.nodes) {
       const spot = layout.far.get(name);
       add(at.band, `far ${name}`, spot, (element) => netmapDrawFar(element, spot));
-      netmapAddMore(add, at.band, name, spot, spot.node, data);
+      netmapAddMore(add, at.band, name, spot, spot.node, data, layout.phone);
     }
     netmapAddBranches(add, layout, at.nodes, data);
   }
@@ -198,7 +202,9 @@ function netmapFarItem(kind, key) {
 function netmapDrawMore(element, node, at, open, capped) {
   const { width } = NETMAP_MORE;
   netmapAttrs(element.querySelector(".plate"), { x: 0, y: 0, width, height: at.height, rx: at.height / 2 });
-  netmapAttrs(element.querySelector(".hit"), { x: -2, y: -5, width: width + NETMAP_MORE.inset + 4, height: at.height + 10 });
+  const { tap } = NETMAP_PHONE;
+  netmapAttrs(element.querySelector(".hit"), at.phone ? { x: width + NETMAP_MORE.inset + 3 - tap, y: (at.height - tap) / 2, width: tap, height: tap }
+    : { x: -2, y: -5, width: width + NETMAP_MORE.inset + 4, height: at.height + 10 });
   const text = open ? "−" : `+${Math.min(node.more, 999)}`;
   netmapBody(element, text, () => [netmapText("far-number", text, width / 2, at.height / 2 + 4)]);
   element.classList.toggle("open", open);
@@ -221,8 +227,9 @@ function netmapBranchCount(node, count) {
 }
 
 function netmapDrawBranch(element, at) {
-  const title = netmapBranchTitle(at.of, at.on);
   const count = netmapBranchCount(at.of, at.nodes.length);
+  // Only the phone's form is ever too narrow for it.
+  const title = netmapFit("far-title", netmapBranchTitle(at.of, at.on), Math.ceil(at.width - 2 * NETMAP_BRANCH.pad - NETMAP_FACE.part - netmapWidth("far-number", count)));
   netmapAttrs(element.querySelector(":scope > .plate"), { x: 0, y: 0, width: at.width, height: at.height });
   netmapBody(element, `${title} ${count}`, () => [
     netmapText("far-title", title, NETMAP_BRANCH.pad, 16),
@@ -296,6 +303,10 @@ function netmapFollowBranch(stage, layout) {
   if (!key && Date.now() < opening.until) return;
   netmapState.opening = null;
   if (!key || Date.now() >= opening.until) return;
+  if (layout.phone) {
+    netmapFollowPhoneBranch(key);
+    return;
+  }
   const box = layout.branches.get(key);
   const left = Math.min(box.x + box.width + NETMAP_PAD - stage.clientWidth, box.x - NETMAP_PAD);
   if (left > stage.scrollLeft) stage.scrollTo({ left, behavior: netmapStill() ? "auto" : "smooth" });
