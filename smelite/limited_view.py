@@ -123,7 +123,9 @@ socket), tell which node a run took where, so under every public value only
 logged-in users get them, for as long as the login lasts
 (``may_see_scheduled_links``); for anyone else the link is Linked like any other.
 The list itself (``/api/scheduled-links``) is for operators and admins
-(arakasi1/sm-elite#148).
+(arakasi1/sm-elite#148). When such a link ends, what it still waits for and when
+it ends at the latest (``link_ends`` messages) go to the same people by the same
+check, and to nobody else (arakasi1/sm-elite#172).
 
 The one thing told to everyone who may watch the network is each hub's next
 scheduled link, so people know when to tune in: its name and start time
@@ -240,8 +242,8 @@ def schedule_flags(request: web.Request) -> dict[str, dict[str, Any]]:
 
 
 def may_see_scheduled_links(request: web.Request) -> bool:
-    """Whether this socket may carry scheduled links' names (``link_names`` messages): a logged-in user's, on a site with
-    node roles, under every public value (arakasi1/sm-elite#148).
+    """Whether this socket may carry scheduled links' names (``link_names`` messages) and when those end (``link_ends``,
+    arakasi1/sm-elite#172): a logged-in user's, on a site with node roles, under every public value (arakasi1/sm-elite#148).
 
     The login is read again each time, since a socket outlives a logout and a login's end.
     """

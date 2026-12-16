@@ -43,7 +43,7 @@ An unknown value falls back to `read`.
 | [Network map's **Pop out** button and map-only page](fork-features.md#network-map-the-map-only-page-and-pop-out) (`/?view=map`), as the map | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | [Network map's far rings](fork-features.md#network-map-far-rings), with `asl`: their **+N** counts, and opening and closing branches (for everyone looking) | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Each hub's [next scheduled link](scheduled-links.md#what-is-next-on-the-hub-card): its name and start time | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| The name of the [scheduled link](scheduled-links.md) that made a link | ✗ | ✗ | ✗ | ✓ | ✓ | ✓ |
+| The name of the [scheduled link](scheduled-links.md) that made a link, and [when it ends](scheduled-links.md#when-it-ends-on-the-hub-card) | ✗ | ✗ | ✗ | ✓ | ✓ | ✓ |
 | Root-helper flag, setup state and setup-code path | ✓ (for the first-run setup) | ✓ | ✗ | ✓ | ✓ | ✓ |
 | Command templates (`commands.ini`) | ✗ | ✗ | ✗ | ✗ | ✓ | ✓ |
 | Control bar, manager verbs, Find a node, Favorites panel and its [Edit list](fork-features.md#edit-list-in-favorites-general-change), [Scheduled links](scheduled-links.md), Announce | ✗ | ✗ | ✗ | ✗ | ✓ | ✓ |

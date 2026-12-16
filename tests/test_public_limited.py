@@ -454,6 +454,42 @@ class ScheduledLinkNameTests(HistoryApp, AioHTTPTestCase):
         _, startup = await self.ask("/api/bootstrap", "limited")
         self.assertNotIn("link", "".join(startup))
 
+    async def test_only_logged_in_users_get_when_they_end_for_as_long_as_the_login_lasts(self):
+        # arakasi1/sm-elite#172: the end, the phase and the latest end ride one message, and no other names them.
+        def ends(phase):
+            return {self.NODE: {"1981": {"phase": phase, "ends": 1800000000.0, "latest": 1800003600.0}}}
+
+        tokens = {role: self.log_in(role) for role in ("viewer", "operator", "admin")}
+        for public in ("read", "limited", "none"):
+            for role, token in (("", None), *tokens.items()):
+                if public == "none" and token is None:
+                    continue  # no live connection at all
+                with self.subTest(public=public, role=role):
+                    await self.engine.hub.publish_link_ends(ends("linked"))
+                    socket, replayed = await self.open(public, token)
+                    self.assertEqual("link_ends" in replayed, token is not None)
+                    await self.engine.hub.publish_link_ends(ends("waiting"))
+                    await socket.send_json({"action": "ping"})
+                    self.assertEqual(await self.read_until(socket, {"type": "pong"}),
+                                     ["link_ends", "pong"] if token else ["pong"])
+                    await socket.close()
+        for public in ("read", "limited", "none"):
+            with self.subTest("the login ends", public=public):
+                token = self.auth.create_session(self.auth.get_user("viewer"))
+                socket, replayed = await self.open(public, token)
+                self.assertIn("link_ends", replayed)
+                self.auth.drop_session(token)
+                await self.engine.hub.publish_link_ends(ends(f"leaving {public}"))
+                await socket.send_json({"action": "subscribe", "nodes": [self.NODE]})
+                await socket.send_json({"action": "ping"})
+                self.assertNotIn("link_ends", await self.read_until(socket, {"type": "pong"}))
+                await socket.close()
+
+    async def test_with_none_someone_not_logged_in_has_no_live_connection_to_get_them_on(self):
+        self.engine.settings.public = "none"
+        with self.assertRaises(WSServerHandshakeError):
+            await self.client.ws_connect("/ws")
+
     async def test_the_list_is_for_operators_and_admins(self):
         tokens = {"": None, **{role: self.log_in(role) for role in ("viewer", "operator", "admin")}}
         for public in ("read", "limited", "none"):

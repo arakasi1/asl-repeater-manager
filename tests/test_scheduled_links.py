@@ -1016,6 +1016,8 @@ class NoRolesTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(response.status, 404, path)
                 socket = await client.ws_connect("/ws", headers=cookie)
                 await engine.link_runner.tick(at("19:45"))
+                engine.tick_scheduled_links()
+                await asyncio.gather(*engine._link_ticks)
                 await socket.send_json({"action": "subscribe", "nodes": ["1998"]})
                 await socket.send_json({"action": "ping"})
                 self.assertEqual((await socket.receive_json(timeout=5))["type"], "pong")

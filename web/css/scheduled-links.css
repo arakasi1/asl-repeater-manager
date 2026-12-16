@@ -26,6 +26,8 @@
 .links-alert [hidden] { display: none; }
 /* A scheduled link's name can be long; the class tags it stands in for are one word. */
 .scheduled-link-tag { display: inline-block; max-width: 11rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+/* When it ends (js/link-ends.js): a line of its own right under the name, as wide as the row's three columns. */
+.scheduled-link-end { display: block; grid-column: 1 / -1; font-size: 0.85em; font-weight: normal; font-variant-numeric: tabular-nums; }
 @media (max-width: 640px) {
   .links-actions button.tiny { min-height: 44px; min-width: 44px; padding-inline: 0.9rem; font-size: 0.95rem; }
   .scheduled-link-tag { max-width: 100%; }

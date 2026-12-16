@@ -15,7 +15,7 @@ import re
 import sqlite3
 import time
 from collections import defaultdict
-from collections.abc import Awaitable, Callable, Iterable
+from collections.abc import Awaitable, Callable, Coroutine, Iterable  # Fork feature (scheduled link countdown, arakasi1/sm-elite#172): Coroutine
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from functools import partial  # Fork feature (failure flags)
@@ -37,6 +37,7 @@ from .schedule import ACTIONS, VERB_ACTIONS, Job, ScheduleStore, due_minutes, ne
 from .end_wait import Ear, EndWait
 from .gate_speaker import QUICK, GateSpeaker
 from .link_alert_player import AlertPlayer, OwnAsterisk, on_this_machine
+from .link_ends import link_ends  # Fork feature (scheduled link countdown)
 from .run_summaries import RunSummaries
 from .schedule_flags import ACTION, LINK  # Fork feature (failure flags)
 from .scheduled_links import Run, ScheduledLinkStore, next_on_hubs
@@ -130,6 +131,10 @@ class Hub:
         # each with what says whether its user still may.
         self.link_names: dict[str, dict[str, str]] = {}
         self.link_name_viewers: dict[Any, Callable[[], bool]] = {}
+        # Fork feature (scheduled link countdown, arakasi1/sm-elite#172): when those links end, for the same sockets, and
+        # the dashboard's clock, which a page counts by.
+        self.link_ends: dict[str, dict[str, dict]] = {}
+        self.clock: Callable[[], float] = time.time
         # Fork feature (next scheduled link): each hub's, and the same for the sockets that may get it.
         self.next_links: dict[str, dict[str, str]] = {}
         self.next_link_viewers: dict[Any, Callable[[], bool]] = {}
@@ -333,6 +338,17 @@ class Hub:
         self.link_names = names
         await self._publish_to(self.link_name_viewers, {"type": "link_names", "data": names})
 
+    async def publish_link_ends(self, ends: dict[str, dict[str, dict]]) -> None:
+        """Fork feature (scheduled link countdown): when those links end, to the sockets that get the names, on change only."""
+        if ends == self.link_ends:
+            return
+        self.link_ends = ends
+        await self._publish_to(self.link_name_viewers, self._link_ends_message())
+
+    def _link_ends_message(self) -> dict:
+        # ``now`` is beside the data, which would never stay the same with it.
+        return {"type": "link_ends", "data": self.link_ends, "now": self.clock()}
+
     async def publish_next_links(self, links: dict[str, dict[str, str]]) -> None:
         """Fork feature (next scheduled link): {hub: {name, start}} to the sockets that may see it, on change only."""
         if links == self.next_links:
@@ -371,6 +387,7 @@ class Hub:
             messages.append({"type": "names", "data": dict(self.names)})
         if self._may_get(self.link_name_viewers, ws):  # Fork feature (scheduled links): an empty one too, so a page drops old names
             messages.append({"type": "link_names", "data": self.link_names})
+            messages.append(self._link_ends_message())  # Fork feature (scheduled link countdown)
         if self._may_get(self.next_link_viewers, ws):  # Fork feature (next scheduled link): likewise
             messages.append({"type": "next_links", "data": self.next_links})
         if ws not in self.without_activities:  # Fork feature (public limited)
@@ -540,6 +557,7 @@ class Engine:
             display=display_labels(settings),  # Fork feature (shared labels)
         )
         self.hub = Hub()
+        self.hub.clock = lambda: self.clock()  # Fork feature (scheduled link countdown)
         # Fork feature (scheduled links): it has a loop of its own, and each tick is a task of its own.
         self.scheduled_links = scheduled_links
         pause = settings.end_pause_minutes * 60
@@ -552,6 +570,7 @@ class Engine:
         self.link_runner = None if scheduled_links is None else ScheduledLinkRunner(
             scheduled_links, self.verbs, barred=self.owner_barred, record=self.record, flag=partial(self.flag_failure, kind=LINK),
             changed=self._runs_changed, dropped=self._run_dropped,
+            waited=lambda: self._start_link_work(self.publish_link_ends()),  # Fork feature (scheduled link countdown)
             alerts=self.link_alerts, lead=settings.alert_lead_minutes * 60,
             actions=lambda: schedule.jobs() if schedule is not None else (),
             wait=EndWait(self.ear, self.verbs, pause=pause, local_after=settings.end_local_minutes * 60,
@@ -1436,10 +1455,15 @@ class Engine:
             return
         self._summarize_runs()
         # Fork feature (next scheduled link): apart from the runner's tick, so neither waits for or fails with the other.
-        for work in (self.link_runner.tick(self.clock()), self.publish_next_links()):
-            tick = asyncio.create_task(work, name="scheduled links")
-            self._link_ticks.add(tick)
-            tick.add_done_callback(self._link_tick_done)
+        # Fork feature (scheduled link countdown): something else that was scheduled, changed or removed can move a latest end.
+        for work in (self.link_runner.tick(self.clock()), self.publish_next_links(), self.publish_link_ends()):
+            self._start_link_work(work)
+
+    def _start_link_work(self, work: Coroutine[Any, Any, None]) -> None:
+        """Fork feature (scheduled link countdown, arakasi1/sm-elite#172): ``work`` in a task of its own, which nobody waits for."""
+        tick = asyncio.create_task(work, name="scheduled links")
+        self._link_ticks.add(tick)
+        tick.add_done_callback(self._link_tick_done)
 
     def _link_tick_done(self, tick: asyncio.Task) -> None:
         self._link_ticks.discard(tick)
@@ -1471,6 +1495,18 @@ class Engine:
         """Fork feature (scheduled links): tell pages which links a scheduled link made, where limited_view allows it."""
         if self.link_runner is not None:
             await self.hub.publish_link_names(self.link_runner.link_names())
+            await self.publish_link_ends()  # Fork feature (scheduled link countdown)
+
+    async def publish_link_ends(self) -> None:
+        """Fork feature (scheduled link countdown, arakasi1/sm-elite#172): tell the same pages when those links end."""
+        if self.link_runner is None:
+            return
+        try:
+            ends = link_ends(self.link_runner, self.clock())
+        except Exception:  # never a reason to hold up the links themselves
+            log.exception("scheduled links: could not tell when they end; retrying")
+            return
+        await self.hub.publish_link_ends(ends)
 
     async def publish_next_links(self) -> None:
         """Fork feature (next scheduled link): tell pages each hub's, as limited_view cuts it: after a change, and each

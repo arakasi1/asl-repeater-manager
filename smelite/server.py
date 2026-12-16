@@ -393,6 +393,7 @@ ASSETS = (
     "js/link-alerts.js",  # Fork feature (scheduled link alerts)
     "js/scheduled-links.js", "css/scheduled-links.css",  # Fork feature (scheduled links)
     "js/access-hubs.js", "css/access-hubs.css",  # Fork feature (Who can connect on several hubs)
+    "js/link-ends.js",  # Fork feature (scheduled link countdown, arakasi1/sm-elite#172)
     "css/app.css", "css/network.css", "css/verbs.css", "css/advanced.css", "css/stats.css", "css/popups.css", "css/drawer.css",
     "css/netmap.css",  # Fork feature (network map)
     "js/netmap-only.js", "css/netmap-only.css",  # Fork feature (map-only page)
@@ -2257,7 +2258,7 @@ async def websocket(request: web.Request) -> web.WebSocketResponse:
     # Fork feature (failure flags): a scheduled action's ⚠ only where limited_view allows it.
     if limited_view.may_see_schedule_flags(request):
         engine.hub.show_flags(socket, lambda: limited_view.schedule_flags(request))
-    # Fork feature (scheduled links): which links they made, only for a logged-in user.
+    # Fork feature (scheduled links): which links they made and when those end, only for a logged-in user.
     if limited_view.may_see_scheduled_links(request):
         engine.hub.show_link_names(socket, lambda: limited_view.may_see_scheduled_links(request))
     # Fork feature (next scheduled link): each hub's name and start time, for whoever may watch the network.

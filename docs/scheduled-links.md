@@ -66,6 +66,24 @@ end_limit_minutes = 60
 
 They can be fractions, such as `1.5`. A value that isn't a number above 0 is ignored with a warning in the log.
 
+## When it ends, on the hub card
+
+While a scheduled link's name is on a hub card's row, the line under it says when it ends:
+
+| Line | When |
+| --- | --- |
+| "until 21:05 MST" | until 15 minutes before its end time |
+| "ends in 4:32" | the last 15 minutes, counting down |
+| "waiting for a pause · by 22:05 at the latest" | past its end time, while it [waits for a pause](#the-end-waits-for-a-pause) |
+| "waiting for a local pause · by 22:05 at the latest" | the same, once only local key-ups count |
+| "ending now" | the pause has come, or the end is forced, and the link is being dropped. The line goes with the row |
+
+- **The latest time** is the limit after the end time, or 1 minute before something else that is scheduled on the same hub or node, if that comes first. It changes when someone adds, edits, pauses or removes that other one.
+- **Hover over the line** for the rule, with your own settings: "Ends after 2 minutes with nobody keyed up; after 10 minutes only local key-ups count; at 22:05 MST whatever is on the air."
+- **Times** are on the dashboard's clock, whatever zone the browser is in. The countdown allows for a browser whose clock is off. Open pages follow each change by themselves, within 10 seconds. The countdown can stand at 0:00 for that long.
+- **Who sees it:** everyone who is logged in, whatever their role, as with the name. People who aren't logged in are sent none of it, under any `public` value.
+- **Where:** on the hub's row for the outside node it is linked to, the rows that show the name. It isn't on repeater tiles or the network map, nor on a row between two of your own nodes, which shows no name either.
+
 ## What it says on the air
 
 A scheduled link tells the people on its node what is about to happen. Nothing has to be set up: each alert has a standard message made from the scheduled link's name, its two nodes and its start.
@@ -148,7 +166,7 @@ Each hub card shows the next scheduled link on that hub: "Next: Sunday Evening N
 
 **Visitors see it too.** Everyone who may watch the network gets the name and the start time, including people who aren't logged in with `public = read` or `limited`. So choose a name you would publish; the dialog says so under **Name**. The server sends them nothing else: not the nodes, the owner, the end, or whether a run worked. With `public = none`, nobody gets it until they log in.
 
-The line says what starts next, not what is on now. From the minute one starts, it shows the one after it, which may be the same one next week. It changes by itself on open pages: at once when someone adds, edits, pauses, resumes or removes one, and within 10 seconds of a start.
+The line says what starts next, not what is on now; [when that ends](#when-it-ends-on-the-hub-card) is on its row, for people who are logged in. From the minute one starts, it shows the one after it, which may be the same one next week. It changes by itself on open pages: at once when someone adds, edits, pauses, resumes or removes one, and within 10 seconds of a start.
 
 ## Times
 

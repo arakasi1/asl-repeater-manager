@@ -147,7 +147,8 @@ class ScheduledLinkRunner:
     ``barred`` says why an owner may not act on some nodes now, ``record`` writes
     the action log and ``flag`` raises the ⚠ on a node (``Engine.owner_barred``,
     ``record`` and ``flag_failure``). ``changed`` is called whenever a run starts,
-    moves on or ends, and ``dropped`` as the link a run made is dropped. ``wait``
+    moves on or ends, and ``dropped`` as the link a run made is dropped. ``waited`` is
+    called as a run's end begins to wait, waits for something else or goes ahead. ``wait``
     decides when an end goes ahead, and ``actions`` are the Schedule dialog's,
     which an end makes way for. ``alerts`` plays what it says on the air, the
     warning of a start ``lead`` seconds before it.
@@ -158,6 +159,7 @@ class ScheduledLinkRunner:
                  changed: Callable[[], Awaitable[None]], wait: EndWait, actions: Callable[[], Iterable[Job]],
                  alerts: AlertPlayer, lead: float,
                  dropped: Callable[[Run], None] = lambda run: None,
+                 waited: Callable[[], None] = lambda: None,
                  zone: tzinfo | None = None):
         self.store = store
         self.verbs = verbs
@@ -168,6 +170,7 @@ class ScheduledLinkRunner:
         self.wait = wait
         self.actions = actions
         self.dropped = dropped
+        self.waited = waited
         self.alerts = alerts
         self.lead = lead
         self.zone = zone
@@ -238,10 +241,23 @@ class ScheduledLinkRunner:
     def link_names(self) -> dict[str, dict[str, str]]:
         """The name of the scheduled link that made each link now up: {node that was linked: {target: name}}."""
         found: dict[str, dict[str, str]] = {}
-        for run in self.store.runs():
-            if run.made and run.phase in (*ON_TARGET, ENDING):
-                found.setdefault(run.node, {})[run.target] = run.name
+        for run in self.named_runs():
+            found.setdefault(run.node, {})[run.target] = run.name
         return found
+
+    def named_runs(self) -> list[Run]:
+        """The runs whose link is up and was made by them, so that pages name it."""
+        return [run for run in self.store.runs() if run.made and run.phase in (*ON_TARGET, ENDING)]
+
+    def latest_end(self, run: Run, now: float) -> float:
+        """When the run's end goes ahead whatever is on the air, as things are set up now (``_may_end`` decides)."""
+        if now >= run.ends:
+            coming = self._next_after(run, now)
+        else:
+            # As it will be at the end time: what starts before that has started by then, and forces nothing.
+            starts = self._starts(lambda item: self._meets(run, item), run.ends)
+            coming = min((start for start in starts if start.at >= run.ends), key=lambda start: start.at, default=Upcoming())
+        return max(run.ends, min(run.ends + self.wait.limit, coming.at - CLEAR_BEFORE))
 
     def _work(self, key: tuple[str, int], work: Coroutine[Any, Any, None]) -> asyncio.Task[None]:
         """Run ``work`` as a task, with ``key`` kept from other ticks until it is done."""
@@ -819,6 +835,7 @@ class ScheduledLinkRunner:
                 return False
             run.phase = phase
             self.store.save(run)
+            self.waited()
             if phase == LEAVING:
                 self._log(run, END, now, why)
                 await self._pause_came(run)

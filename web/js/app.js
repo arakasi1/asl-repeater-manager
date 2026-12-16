@@ -1760,6 +1760,8 @@ function connectSocket() {
       onScheduleFlags(message.data);
     } else if (message.type === "link_names") { // Fork feature (scheduled links): js/scheduled-links.js
       onLinkNames(message.data);
+    } else if (message.type === "link_ends") { // Fork feature (scheduled link countdown, arakasi1/sm-elite#172): js/link-ends.js
+      onLinkEnds(message);
     } else if (message.type === "next_links") { // Fork feature (next scheduled link): js/scheduled-links.js
       onNextLinks(message.data);
     }

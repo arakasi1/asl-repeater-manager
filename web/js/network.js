@@ -731,7 +731,10 @@ function renderHubRow(card, hub, conn, favorites = favoriteNodes()) {
   // Fork feature (app last, stacked rows): app ends the row, on a phone too.
   const name = whoGroups(shown, [...linkIspParts(hub, id), ...links, ...notes], app ? appTagLast() : []);
   // Fork feature (callsign names): an app user's name on a line of its own, a node's owner on hover (js/callsigns.js).
-  who.replaceChildren(whoColumns(tags, numbered, [...name, ...nameLine(id)]));
+  const columns = whoColumns(tags, numbered, [...name, ...nameLine(id)]);
+  const end = scheduled && scheduledLinkEnd(hub, id); // Fork feature (scheduled link countdown, arakasi1/sm-elite#172): js/link-ends.js
+  if (end) columns.append(end);
+  who.replaceChildren(columns);
   ownerTitle(who, id);
   row.querySelector(".for").textContent = connectedFor(conn.elapsed);
   // Fork feature (not since joining): when a quiet link's node last talked on this hub, from Last heard.
