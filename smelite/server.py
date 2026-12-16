@@ -374,7 +374,7 @@ async def icon(request: web.Request) -> web.StreamResponse:
 # (callsign names) callsigns.js.
 ASSETS = (
     "js/theme.js", "js/popups.js", "js/network.js", "js/isp.js", "js/callsigns.js", "js/verbs.js", "js/advanced.js", "js/sessions.js", "js/statspage.js", "js/drawer.js", "js/app.js",
-    "js/netmap-layout.js", "js/netmap.js", "js/shown-report.js",  # Fork feature (network map)
+    "js/netmap-layout.js", "js/netmap.js", "js/netmap-far.js", "js/shown-report.js",  # Fork feature (network map)
     "js/key.js", "css/key.css",  # Fork feature (grouped key)
     "js/site-themes.js",  # Fork feature (site themes)
     "js/site-logo.js", "css/site-logo.css",  # Fork feature (site logo)
@@ -2263,9 +2263,9 @@ async def websocket(request: web.Request) -> web.WebSocketResponse:
             # Fork feature (network map): the page opened or closed the map; limited_view decides who may.
             elif action == "netmap" and limited_view.may_see_map(request):
                 await netmap.open_map(engine, socket, payload.get("open") is True)
-            # Fork feature (network map far rings): a far node's "+N"; limited_view decides who may.
+            # Fork feature (network map far rings): a "+N" opened or closed; limited_view decides who may.
             elif action == "netmap-more" and limited_view.may_expand_map(request):
-                await netmap_far.expand_map(engine, socket, str(payload.get("node") or ""), clicks)
+                await netmap_far.expand_map(engine, socket, str(payload.get("node") or ""), payload.get("open") is not False, clicks)
             # Fork fix (favorites on demand): whether this page shows favorites; limited_view decides whose count.
             elif action == "favorites" and limited_view.may_watch_favorites(request):
                 engine.hub.favorites.show(socket, payload.get("showing") is True)

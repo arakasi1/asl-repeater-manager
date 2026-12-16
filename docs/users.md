@@ -41,7 +41,7 @@ An unknown value falls back to `read`.
 | [Callsign names](configuration.md#callsign-names) (when turned on) | ✗ | ✓ | ✗ | ✓ | ✓ | ✓ |
 | [Network map](fork-features.md#network-map), when it's on | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | [Network map's **Pop out** button and map-only page](fork-features.md#network-map-the-map-only-page-and-pop-out) (`/?view=map`), as the map | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| [Network map's far rings](fork-features.md#network-map-far-rings) and their **+N**, with `asl` | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| [Network map's far rings](fork-features.md#network-map-far-rings), with `asl`: their **+N** counts, and opening and closing branches (for everyone looking) | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Each hub's [next scheduled link](scheduled-links.md#what-is-next-on-the-hub-card): its name and start time | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | The name of the [scheduled link](scheduled-links.md) that made a link | ✗ | ✗ | ✗ | ✓ | ✓ | ✓ |
 | Root-helper flag, setup state and setup-code path | ✓ (for the first-run setup) | ✓ | ✗ | ✓ | ✓ | ✓ |

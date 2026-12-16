@@ -13,7 +13,8 @@
 // A card or a rail is one of our nodes and is drawn once. A pill is one link,
 // so a station linked to two of our hubs has a pill on each.
 //
-// Loaded before netmap.js; uses its netmapKind and netmapCall, only when called. It touches
+// Loaded before netmap.js; uses its netmapKind and netmapCall, and netmap-far.js's
+// netmapPlaceBranches, only when called. It touches
 // neither the page nor netmapState, so the same arguments always give the same
 // layout.
 
@@ -29,10 +30,11 @@ const NETMAP_BOX = { pad: 9, title: 26, min: 190 }; // title: the box's name abo
 const NETMAP_HEADING = 24; // the heading over the repeaters that are in no hub
 const NETMAP_INDENT = 22; // a repeater's own links hang under its card, this far in
 
-// The network map's layout: what netmap.js's netmapDraw draws. `data` is the server's netmap message without far
-// nodes; `stage` the width to fill; `centre` the node the page was asked for, or "". `size` measures without drawing:
+// The network map's layout: what netmap.js's netmapDraw draws. `data` is the server's netmap message with the far nodes
+// apart from the rest, in `branches` (netmapNear): everything live is placed without them, then the open branches go
+// beside it (js/netmap-far.js, arakasi1/sm-elite#166); `stage` the width to fill; `centre` the node the page was asked for, or "". `size` measures without drawing:
 // card(node), rail(node) and pill(node, link) give the width each needs, title(kind, count) the width of a box's
-// name. docs/fork-features.md says what each case does.
+// name; far(node, link) and branch(node, on, count) do the same for a branch. docs/fork-features.md says what each case does.
 // stage.hidden is the set of kinds the page's filters hide ("nodes", "apps"): their boxes aren't drawn, and the rail or
 // card they belong to carries a count in their place (arakasi1/sm-elite#164).
 function netmapLayout(data, stage, centre, size) {
@@ -47,13 +49,15 @@ function netmapLayout(data, stage, centre, size) {
   const boxX = railX + rail + NETMAP_WIRE;
   const room = Math.max(stage.width - NETMAP_PAD - boxX, NETMAP_BOX.min);
   const columns = { card, rail, railX, boxX, room };
-  const out = { width: boxX + room + NETMAP_PAD, height: 0, bands: [], cards: new Map(), rails: new Map(), boxes: new Map(), pills: new Map() };
+  const out = { width: boxX + room + NETMAP_PAD, height: 0, bands: [], cards: new Map(), rails: new Map(), boxes: new Map(), pills: new Map(), branches: new Map(), far: new Map() };
   let y = NETMAP_PAD;
   for (const band of net.bands) {
-    const placed = band.hub ? netmapHubBand(out, band, y, columns, size, hidden) : netmapLooseBand(out, band, y, columns, size, hidden);
+    const live = band.hub ? netmapHubBand(out, band, y, columns, size, hidden) : netmapLooseBand(out, band, y, columns, size, hidden);
+    const placed = Math.max(live, netmapPlaceBranches(out, band.id, y, data, size));
     out.bands.push({ id: band.id, y, height: placed, ...(band.hub ? {} : { title: { x: NETMAP_PAD, y: y + 12 } }) });
     y += placed + NETMAP_BAND_GAP;
   }
+  out.width = Math.max(out.width, ...[...out.branches.values()].map((box) => box.x + box.width + NETMAP_PAD));
   out.height = out.bands.length ? y - NETMAP_BAND_GAP + NETMAP_PAD : 0;
   return out;
 }

@@ -1,18 +1,21 @@
 """Fork feature (network map far rings, arakasi1/sm-elite#100): the network beyond our links, from AllStarLink's stats.
 
 With ``[site] network_map = asl`` the server crawls
-``https://stats.allstarlink.org/api/stats/<node>`` outward from the nodes linked
-to ours, breadth first, and adds what it finds to the near layer
+``https://stats.allstarlink.org/api/stats/<node>`` for the nodes linked to ours and
+the far nodes in an open branch, and adds what it finds to the near layer
 (``smelite/netmap.py``) as far nodes and far links. Off by default, since it
 fetches from the internet (ADR 0003).
 
-Rings and caps: ring 1 is the nodes linked to ours, from our own polls; their
-stats give ring 2, and both are drawn. A drawn node whose stats list links
-beyond the map carries ``more`` (the "+N" bubble); a click on it
-(``expand``) draws that branch too. No more than ``MAX_NODES`` nodes are drawn
-in all (``capped`` past that, and the page links to AllStarLink's own chart).
-Our own nodes always come from our own polls: they are never asked about, and
-a far node's stats never add a link to one of them.
+Branches and caps: the nodes linked to ours, from our own polls, are asked about
+first. One whose stats list links beyond the map carries ``more`` (its "+N"), and
+nothing beyond it is drawn until a click on that opens its branch (``expand``,
+arakasi1/sm-elite#166). A far node names the node whose branch it is in (``via``)
+and has a ``more`` and a branch of its own the same way. One that several open
+branches link to is drawn once, in the one opened first, so opening a branch never
+changes another. No more than ``MAX_NODES`` nodes are drawn in all (``capped`` once
+a full map leaves some out, and the page links to AllStarLink's own chart). Our own
+nodes always come from our own polls: they are never asked about, and a far node's
+stats never add a link to one of them.
 
 The budget: one request at least ``GAP`` seconds after the last (20 a minute),
 each also waiting its turn on the site's shared stats limiter, which upstream's
@@ -23,11 +26,12 @@ while some page has the map open, and each node's answer is kept
 Nothing a page sends causes a request: a "+N" click only changes which nodes
 are drawn, and drawn nodes are fetched in turn within the same budget, so a
 visitor can't spend more of it than anyone else. Up to ``MAX_EXPANDED``
-branches are open at once, for every page alike (there is one map), until the
-last page closes the map; one more closes the oldest. A page's clicks count
-one each ``MORE_GAP`` seconds at most, since each redraws the map. A failed request logs a
-warning and pauses the crawl; the map keeps the last answer it had. Demo mode
-never crawls.
+branches are open at once, for every page alike (there is one map), until a page
+closes them or the last one closes the map; one more closes the oldest that it
+isn't inside. Closing a branch closes the ones opened inside it. A page's clicks
+count one each ``MORE_GAP`` seconds at most, since each redraws the map. A failed
+request logs a warning and pauses the crawl; the map keeps the last answer it had.
+Demo mode never crawls.
 
 The stats' link-mode letters (``T``, ``R``, ``C`` in the ``nodes`` string) are
 undocumented: they are taken as transceive, receive-only (the reporting node
@@ -46,7 +50,7 @@ import json
 import logging
 import re
 import time
-from collections import OrderedDict, deque
+from collections import OrderedDict
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
@@ -65,7 +69,6 @@ CACHE_SECONDS = 120.0
 NO_STATS_SECONDS = 600.0
 # After a failed request, nothing is asked for this long, so an outage logs a warning a minute.
 FAIL_PAUSE = 60.0
-DEPTH = 2
 MAX_NODES = 80
 MAX_EXPANDED = 8
 MAX_CACHE = 1000
@@ -113,6 +116,7 @@ class Plan:
     """The far layer as the cache draws it now, and the nodes due to be asked, most wanted first."""
 
     nodes: list[str]
+    via: dict[str, str]  # each far node -> the node whose open branch it is in
     links: list[tuple[str, str]]
     more: dict[str, int]
     capped: bool
@@ -172,6 +176,15 @@ def parse_stats(payload: Any, now: float) -> Entry | None:
     return Entry(now, links, keyed, posted=posted)
 
 
+def _inside(node: str, via: dict[str, str]) -> list[str]:
+    """The open branches a node is in: the one it was drawn from, the one that node was drawn from, and so on."""
+    found = []
+    while node in via:
+        node = via[node]
+        found.append(node)
+    return found
+
+
 class FarRings:
     """The crawl and its cache: ``extend`` adds the far layer to a near map; ``step`` asks for at most one node."""
 
@@ -219,36 +232,24 @@ class FarRings:
     # ---- The far layer ----
 
     def plan(self, near: dict, now: float) -> Plan:
-        """Breadth first from ring 1 through the cached answers: what to draw, and which drawn nodes are due."""
+        """The open branches through the cached answers: what to draw, and which drawn nodes are due."""
         ours = {node["id"] for node in near["nodes"] if node.get("ours")}
         drawn = {node["id"] for node in near["nodes"]}
         count = len(drawn)
-        depth: dict[str, int] = {}
-        queue: deque[str] = deque()
-        for node in near["nodes"]:
-            if not node.get("ours") and self.public(node["id"]):
-                depth[node["id"]] = 1
-                queue.append(node["id"])
-        added: list[str] = []
-        visited: list[str] = []
-        capped = False
-        while queue:
-            node = queue.popleft()
-            visited.append(node)
-            entry = self.cache.get(node)
-            if entry is None or not (depth[node] < DEPTH or node in self.expanded):
-                continue
-            for other in entry.links:
-                if other in drawn or other in ours or not self.public(other):
-                    continue
-                if count >= MAX_NODES:
-                    capped = True
+        visited = [node["id"] for node in near["nodes"] if not node.get("ours") and self.public(node["id"])]
+        ring = len(visited)
+        via: dict[str, str] = {}
+        # In the order they were opened, so a click never takes a node out of a branch that is already open.
+        waiting = [node for node in self.expanded if node in self.cache]
+        while (node := next((node for node in waiting if node in visited), None)) is not None:
+            waiting.remove(node)
+            for other in self.cache[node].links:
+                if other in drawn or not self.public(other) or count >= MAX_NODES:
                     continue
                 drawn.add(other)
                 count += 1
-                depth[other] = depth[node] + 1
-                added.append(other)
-                queue.append(other)
+                via[other] = node
+                visited.append(other)
         # Links and "+N" once every drawn node is known, so a link to a node drawn later in the walk isn't hidden.
         near_links = {frozenset((link["a"], link["b"])) for link in near["links"]}
         links: dict[frozenset[str], tuple[str, str]] = {}
@@ -266,7 +267,8 @@ class FarRings:
                     hidden += 1
                 elif key not in near_links and key not in links:
                     links[key] = (node, other)
-            if hidden:
+            # Every open branch may be one this node is in: opening it would have to close one of them, and this node too.
+            if hidden and len(_inside(node, via)) < MAX_EXPANDED:
                 more[node] = hidden
         due, waits = [], []
         for node in visited:
@@ -275,9 +277,10 @@ class FarRings:
                 due.append(node)
             else:
                 waits.append(ready)
-        # Never asked first, nearest first; then the stalest.
+        # Never asked first, as drawn: the nodes linked to ours, then each open branch's. Then the stalest.
         due.sort(key=lambda node: (node in self.cache, self.cache[node].fetched if node in self.cache else 0.0))
-        return Plan(added, list(links.values()), more, capped, due, min(waits) if waits else None)
+        capped = count >= MAX_NODES and bool(more)
+        return Plan(visited[ring:], via, list(links.values()), more, capped, due, min(waits) if waits else None)
 
     def _ready_at(self, node: str) -> float:
         entry = self.cache.get(node)
@@ -291,7 +294,7 @@ class FarRings:
             return near
         nodes = [self._facts(dict(node), plan) if not node.get("ours") else node for node in near["nodes"]]
         for node in plan.nodes:
-            item: dict[str, Any] = {"id": node, "far": True}
+            item: dict[str, Any] = {"id": node, "far": True, "via": plan.via[node]}
             desc = self.describe(node)
             if desc:
                 item["desc"] = desc
@@ -330,23 +333,38 @@ class FarRings:
         link["far"] = True
         return link
 
-    def expand(self, node: str) -> bool:
-        """Draw a node's links beyond the map (its "+N"), if it has some and there is room; True when it changes.
+    def expand(self, node: str, open_: bool = True) -> bool:
+        """Open a node's branch (its "+N": the nodes its stats link to beyond the map) or close it; True on a change.
 
-        Past MAX_EXPANDED branches the oldest closes, so nobody can hold every branch open for everyone else.
+        It opens only if it has some and there is room. Past MAX_EXPANDED branches the oldest closes, so nobody can hold
+        every branch open for everyone else; never one the new branch is inside, which would take it off the map too.
         """
         near = self.near()
+        if not open_:
+            if node not in self.expanded:
+                return False
+            self.expanded.remove(node)
+            self._drop_undrawn(near)
+            return True
         plan = self.plan(near, self.clock())
         if node in self.expanded or not plan.more.get(node) or plan.capped:
             return False
-        drawn = {item["id"] for item in near["nodes"]} | set(plan.nodes)
-        self.expanded = [item for item in self.expanded if item in drawn][-(MAX_EXPANDED - 1):]
+        self._drop_undrawn(near)
+        if len(self.expanded) >= MAX_EXPANDED:
+            inside = _inside(node, plan.via)
+            self.expanded.remove(next(other for other in self.expanded if other not in inside))
+            self._drop_undrawn(near)
         self.expanded.append(node)
         self._wake.set()
         return True
 
+    def _drop_undrawn(self, near: dict) -> None:
+        """Close the branches whose node is no longer on the map: those opened inside one that closed, for instance."""
+        drawn = {item["id"] for item in near["nodes"]} | set(self.plan(near, self.clock()).nodes)
+        self.expanded = [item for item in self.expanded if item in drawn]
+
     def forget(self) -> None:
-        """The map's first page since none had it open starts from two rings again."""
+        """Close every branch: the map's first page since none had it open starts with none."""
         self.expanded.clear()
 
     # ---- The crawl ----
@@ -471,7 +489,7 @@ def far_desc(engine: Any, node: str) -> str:
 
 
 class Clicks:
-    """One socket's "+N" clicks: at most one each MORE_GAP seconds."""
+    """One socket's "+N" clicks, opening and closing alike: at most one each MORE_GAP seconds."""
 
     def __init__(self) -> None:
         self.last = float("-inf")
@@ -483,10 +501,10 @@ class Clicks:
         return True
 
 
-async def expand_map(engine: Any, ws: Any, node: str, clicks: Clicks) -> None:
-    """A page clicked a far node's "+N" (the socket action ``netmap-more``); it only changes what is drawn."""
+async def expand_map(engine: Any, ws: Any, node: str, open_: bool, clicks: Clicks) -> None:
+    """A page opened or closed a node's branch (the socket action ``netmap-more``); it only changes what is drawn."""
     far = engine.far
     if far is None or ws not in engine.hub.map_viewers or not clicks.allow(far.clock()):
         return
-    if far.expand(node):
+    if far.expand(node, open_):
         await netmap.publish(engine)

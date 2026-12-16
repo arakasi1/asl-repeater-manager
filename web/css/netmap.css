@@ -24,6 +24,7 @@
 .netmap-air.live { color: var(--keyed); }
 .netmap-scope { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.6rem; margin: 0.15rem 0 0; font-size: 0.85rem; }
 .netmap-whole { padding: 0.2rem 0.6rem; font-size: 0.8rem; }
+.netmap-asof:empty { display: none; }
 /* The filter chips, in the node buttons' look (css/app.css): pressed, with the accent's border, is shown. */
 .netmap-filters { display: flex; flex-wrap: wrap; gap: 0.45rem; }
 .netmap-chip {
@@ -146,6 +147,37 @@
 .netmap-swatch .key-audio { stroke: var(--keyed); stroke-width: 3; stroke-dasharray: 5 4; }
 .netmap-swatch .key-pill { fill: var(--bg-raise); stroke: var(--muted); }
 .netmap-swatch .key-connecting { fill: none; stroke: var(--idle); stroke-dasharray: 2 3; }
+.netmap-swatch .key-far { fill: var(--bg); stroke: color-mix(in srgb, var(--muted) 40%, transparent); }
+.netmap-swatch .key-far-keyed { fill: color-mix(in srgb, var(--keyed) 14%, var(--bg)); stroke: var(--keyed); stroke-width: 1.5; stroke-dasharray: 2 2; }
+
+/* Far rings (arakasi1/sm-elite#100), from AllStarLink's stats: branches beside the live map (arakasi1/sm-elite#166,
+   js/netmap-far.js). The same marks as the live ones, smaller and quieter: no fill, fainter edges, and words in the
+   muted colour at normal weight, which still reads. Keyed comes from a flag up to a minute or more old, so it is a
+   dotted rim in the Transmitting colour with no glow, and no audio runs to it. */
+.netmap-branch { pointer-events: none; }
+.netmap-branch > .plate { fill: var(--bg); stroke: var(--line); stroke-width: 1; }
+.netmap-branch .wire .link { stroke: color-mix(in srgb, var(--muted) 55%, transparent); stroke-width: 1; }
+.netmap-node.netmap-far .plate { fill: var(--bg); stroke: color-mix(in srgb, var(--muted) 40%, transparent); }
+.netmap-node.netmap-far:hover .plate { stroke: var(--accent); }
+.netmap-node.netmap-far.connecting .plate { stroke: var(--idle); }
+.netmap-node.netmap-far.delayed-keyed .plate {
+  fill: color-mix(in srgb, var(--keyed) 14%, var(--bg));
+  stroke: var(--keyed);
+  stroke-width: 1.5;
+  stroke-dasharray: 2 2;
+}
+.netmap-far-number { font-size: 10.5px; font-family: var(--mono); }
+.netmap-far-call { font-size: 11px; }
+.netmap-far-title { font-size: 11px; }
+.netmap-svg .netmap-far.delayed-keyed :is(.netmap-far-number, .netmap-far-call) { fill: var(--text); }
+/* "+N" at the end of a pill, and the way to close what it opened. */
+.netmap-more { cursor: pointer; outline: none; }
+.netmap-more .hit { fill: transparent; }
+.netmap-more .plate { fill: var(--bg); stroke: color-mix(in srgb, var(--muted) 45%, var(--line)); stroke-width: 1; }
+.netmap-more text { text-anchor: middle; }
+.netmap-more:hover .plate, .netmap-more.open .plate { stroke: var(--accent); }
+.netmap-svg .netmap-more:is(:hover, .open) text { fill: var(--text); }
+.netmap-more:focus-visible .plate { stroke: var(--accent); stroke-width: 2; stroke-dasharray: 4 3; }
 
 /* A phone: the column's full width and touch-sized controls. */
 @media (max-width: 640px) {

@@ -11,7 +11,7 @@ from unittest import mock
 from aiohttp import WSServerHandshakeError, web
 from aiohttp.test_utils import AioHTTPTestCase
 
-from smelite import server, site_logo, site_logo_api
+from smelite import netmap_far, server, site_logo, site_logo_api
 from smelite.airtime import TxCounters
 from smelite.astdb import NodeDirectory
 from smelite.auth import AuthStore
@@ -1013,7 +1013,7 @@ class NetworkMapTests(SiteApp, AioHTTPTestCase):
 
 class FarRingsTests(SiteApp, AioHTTPTestCase):
     """The map's far rings (arakasi1/sm-elite#100) are AllStarLink's public stats: limited sends them to everyone,
-    and someone who isn't logged in may open a "+N" branch, which only changes what is drawn."""
+    and someone who isn't logged in may open and close a "+N" branch, which only changes what is drawn."""
 
     HUB, OUTSIDE, FAR, BEYOND = "1993", "1981", "1801", "1802"
 
@@ -1041,34 +1041,45 @@ class FarRingsTests(SiteApp, AioHTTPTestCase):
         app.router.add_get("/ws", websocket)
         return app
 
-    async def far_map(self, public, token=None, more=None):
-        """The far nodes a socket's map draws, after a "+N" click on ``more`` if given."""
+    async def far_map(self, public, *clicks, token=None):
+        """The map a socket gets, after these clicks: a node to open its "+N" branch, or (node, False) to close it."""
         self.engine.settings.public = public
         self.engine.far.forget()
         socket = await self.client.ws_connect("/ws", headers={"Cookie": f"smelite={token}"} if token else {})
         await socket.send_json({"action": "netmap", "open": True})
         await self.engine._poll_group([self.HUB], set())
-        if more:
-            await socket.send_json({"action": "netmap-more", "node": more})
-        await socket.send_json({"action": "ping"})
         latest = None
-        while (message := await socket.receive_json(timeout=5))["type"] != "pong":
-            if message["type"] == "netmap":
-                latest = message["data"]
+        with mock.patch.object(netmap_far, "MORE_GAP", 0):  # as if each click came a second after the last
+            for click in clicks:
+                node, open_ = click if isinstance(click, tuple) else (click, True)
+                await socket.send_json({"action": "netmap-more", "node": node, "open": open_})
+            await socket.send_json({"action": "ping"})
+            while (message := await socket.receive_json(timeout=5))["type"] != "pong":
+                if message["type"] == "netmap":
+                    latest = message["data"]
         await socket.close()
         await asyncio.sleep(0)
-        return [node for node in latest["nodes"] if node.get("far")]
+        return latest
 
-    async def test_not_logged_in_gets_the_far_rings_with_limited_and_may_open_a_branch(self):
+    def far_nodes(self, data):
+        return [node for node in data["nodes"] if node.get("far")]
+
+    async def test_not_logged_in_gets_the_far_rings_with_limited_and_may_open_and_close_a_branch(self):
         limited = await self.far_map("limited")
-        self.assertEqual(limited, await self.far_map("read", self.log_in("viewer")))
-        self.assertEqual([(node["id"], node.get("keyed"), node.get("more")) for node in limited], [(self.FAR, True, 1)])
-        opened = await self.far_map("limited", more=self.FAR)
-        self.assertEqual([node["id"] for node in opened], [self.FAR, self.BEYOND])
+        self.assertEqual(limited, await self.far_map("read", token=self.log_in("viewer")))
+        self.assertEqual(self.far_nodes(limited), [])
+        self.assertEqual({node["id"]: node["more"] for node in limited["nodes"] if node.get("more")}, {self.OUTSIDE: 1})
+        (far,) = self.far_nodes(await self.far_map("limited", self.OUTSIDE))
+        # With its directory description and tone, where known, all that people who aren't logged in get about it.
+        self.assertEqual(set(far), {"id", "far", "via", "asof", "keyed", "more"})
+        self.assertEqual((far["id"], far["via"], far["more"]), (self.FAR, self.OUTSIDE, 1))
+        opened = self.far_nodes(await self.far_map("limited", self.OUTSIDE, self.FAR))
+        self.assertEqual([(node["id"], node["via"]) for node in opened], [(self.FAR, self.OUTSIDE), (self.BEYOND, self.FAR)])
+        self.assertEqual(self.far_nodes(await self.far_map("limited", self.OUTSIDE, (self.OUTSIDE, False))), [])
 
     async def test_with_none_a_logged_in_user_may_open_a_branch(self):
-        opened = await self.far_map("none", self.log_in("viewer"), more=self.FAR)
-        self.assertEqual([node["id"] for node in opened], [self.FAR, self.BEYOND])
+        opened = self.far_nodes(await self.far_map("none", self.OUTSIDE, token=self.log_in("viewer")))
+        self.assertEqual([node["id"] for node in opened], [self.FAR])
 
 
 class NoRolesHistoryTests(HistoryApp, AioHTTPTestCase):

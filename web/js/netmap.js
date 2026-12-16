@@ -20,8 +20,9 @@
 // is highlighted and nothing moves (css/netmap.css).
 //
 // With network_map = asl the server adds nodes from AllStarLink's stats
-// ("far": true, arakasi1/sm-elite#100). This layout has no place for them yet
-// (arakasi1/sm-elite#166), so the map draws what local does and says nothing of them.
+// ("far": true, arakasi1/sm-elite#100). js/netmap-far.js draws them, in branches
+// that open beside the live map (arakasi1/sm-elite#166); netmapNear keeps them
+// apart, so nothing here counts or draws one as live.
 //
 // js/netmap-layout.js decides where everything goes (arakasi1/sm-elite#169);
 // this file draws it there. Everything is SVG, at the page's own scale. Elements
@@ -29,7 +30,7 @@
 // changes hub slides there and a running animation isn't restarted. A card and a
 // box each carry their own line to the rail, so it can't come apart from them.
 //
-// Loaded after netmap-layout.js and before app.js; uses app.js's globals
+// Loaded after netmap-layout.js and before netmap-far.js and app.js; uses app.js's globals
 // (state, $, networkNode, nodeLabel, nodeName, nodeTag, endsInNumber, labelled,
 // allNodeIds) and network.js's (outsideName, statsLinks, classTag, tag, tintSiteTag,
 // toneText, networkRole), and verbs.js's menuItem and actionsMenu, only when
@@ -43,10 +44,11 @@ const NETMAP_HIDE_KEY = "smelite-netmap-hide";
 // root: the node the page was asked to go to, which keeps an idle hub on the map. reveal: one still to be scrolled to,
 // when it is drawn. items: the drawn cards, rails, boxes and pills, by kind and key. width: the stage's, at the last draw.
 // hidden: the kinds the chips hide ("nodes", "apps"), read through netmapHidden. holder: a hidden station's id to the id
-// of the rail or card that holds its count.
+// of the rail or card that holds its count. opening: the "+N" this page clicked, until its branch is drawn. clicked:
+// when the last of those clicks was sent, or will be.
 const netmapState = {
   data: null, root: "", selected: "", reveal: "", section: null, frame: 0, width: 0, items: new Map(), bands: new Map(), measure: null,
-  hidden: new Set(), holder: new Map(),
+  hidden: new Set(), holder: new Map(), opening: null, clicked: 0,
 };
 
 function wireNetmap() {
@@ -138,7 +140,7 @@ function netmapSection() {
     netmapState.selected = "";
     netmapDraw();
   });
-  scope.append(netmapEl("span", "netmap-shown"), whole);
+  scope.append(netmapEl("span", "netmap-shown"), whole, netmapEl("span", "netmap-asof"));
   head.append(air, scope);
   const filters = netmapEl("div", "netmap-filters");
   filters.setAttribute("role", "group");
@@ -195,6 +197,7 @@ function netmapKey() {
     const span = netmapEl("span", "netmap-key-item");
     span.append(swatch, text);
     key.append(span);
+    return span;
   };
   item("Talking", netmapSvg("rect", { x: 3, y: 1, width: 22, height: 12, rx: 3, class: "key-talker" }));
   item("Audio", netmapSvg("path", { d: "M2 7H26", class: "key-audio" }));
@@ -202,6 +205,7 @@ function netmapKey() {
   item("Connecting", netmapSvg("rect", { x: 3, y: 1, width: 22, height: 12, rx: 3, class: "key-connecting" }));
   item("Node", netmapSvg("rect", { x: 3, y: 1, width: 22, height: 12, rx: 3, class: "key-pill" }));
   item("App user", netmapSvg("rect", { x: 3, y: 1, width: 22, height: 12, rx: 6, class: "key-pill" }));
+  if (state.boot?.network_map === "asl") netmapFarKey(item);
   return key;
 }
 
@@ -322,16 +326,22 @@ function netmapDraw(still = false) {
   const drawn = new Set([
     ...layout.cards.keys(), ...layout.rails.keys(), ...[...layout.pills.values()].map((pill) => pill.id), ...netmapState.holder.keys(),
   ]);
-  if (!drawn.has(netmapState.selected)) netmapState.selected = netmapBusiest(data, layout);
+  const isFar = data.known.get(netmapState.selected)?.far;
+  if (isFar) netmapState.holder.set(netmapState.selected, netmapState.holder.get(netmapFarRoot(netmapState.data, netmapState.selected)) || "");
+  if (!isFar && !drawn.has(netmapState.selected)) netmapState.selected = netmapBusiest(data, layout);
   const count = `${netmapPlural(drawn.size, "node")}, ${netmapPlural(data.links.length, "link")}`;
   svg.setAttribute("aria-label", `Network map: ${count}`);
   const talkers = new Map((data.talkers || []).map((item) => [item.node, item.kind]));
+  const audio = data.audio || [];
   const live = {
-    nodes: new Map(data.nodes.map((node) => [node.id, node])), talkers, carrying: new Set((data.audio || []).flat()), audio: new Set((data.audio || []).map(([from, to]) => `${from}>${to}`)),
+    nodes: new Map(data.nodes.map((node) => [node.id, node])), branches: data.branches, talkers,
+    carrying: new Set(audio.flat()), audio: new Set(audio.map(([from, to]) => `${from}>${to}`)),
   };
   netmapDrawBands(svg.querySelector(".netmap-bands"), data, layout, live);
   netmapHead(section, data, talkers, count);
-  netmapInfo(section, data, talkers);
+  netmapFarLine(section, data, layout);
+  netmapInfo(section, { ...data, nodes: netmapState.data.nodes, links: netmapState.data.links }, talkers);
+  netmapFollowBranch(stage, layout);
   if (netmapState.reveal) netmapReveal(section, netmapState.reveal);
   netmapState.reveal = "";
 }
@@ -340,10 +350,13 @@ function netmapPlural(count, noun) {
   return `${count} ${noun}${count === 1 ? "" : "s"}`;
 }
 
-// The map without the far nodes AllStarLink's stats add with network_map = asl: nothing here may draw or count them.
+// The map without the far nodes AllStarLink's stats add with network_map = asl, so nothing live counts or draws them.
+// They are in `branches`, by the node each hangs from (js/netmap-far.js); `known` has every node, far ones too.
 function netmapNear(data) {
-  if (!data.nodes.some((node) => node.far) && !data.links.some((link) => link.far)) return data;
-  return { ...data, nodes: data.nodes.filter((node) => !node.far), links: data.links.filter((link) => !link.far) };
+  return {
+    ...data, nodes: data.nodes.filter((node) => !node.far), links: data.links.filter((link) => !link.far),
+    branches: netmapBranches(data), known: new Map(data.nodes.map((node) => [node.id, node])),
+  };
 }
 
 // What the details show until something is picked: the rail with the most links, or the first card.
@@ -369,7 +382,9 @@ function netmapDrawBands(host, data, layout, live) {
     for (const pill of at.pills) {
       const spot = layout.pills.get(pill);
       add(at.band, `pill ${pill}`, spot, (element) => netmapDrawPill(element, nodes.get(spot.id), spot, live));
+      netmapAddMore(add, at.band, pill, spot, nodes.get(spot.id), data);
     }
+    netmapAddBranches(add, layout, at.pills, data);
   };
   const boxes = (owner) => [...layout.boxes].filter(([, at]) => at.owner === owner).map(([key]) => key);
   for (const [id, at] of layout.cards) {
@@ -429,6 +444,11 @@ function netmapItem(key) {
   const known = netmapState.items.get(key);
   if (known) return known;
   const [kind, name] = key.split(/ (.*)/s);
+  const far = netmapFarItem(kind, name);
+  if (far) {
+    netmapState.items.set(key, far);
+    return far;
+  }
   const element = netmapSvg("g");
   const wire = netmapSvg("g", { class: "wire" });
   wire.append(netmapSvg("path", { class: "link" }), netmapSvg("path", { class: "flow" }), netmapSvg("circle", { class: "joint", r: 3.5 }));
@@ -443,15 +463,20 @@ function netmapItem(key) {
     element.dataset.id = id;
     element.append(wire, netmapSvg("rect", { class: "halo" }), netmapSvg("rect", { class: "ring" }), netmapSvg("rect", { class: "plate" }),
       netmapSvg("g", { class: "body" }), netmapSvg("title"));
-    element.addEventListener("click", () => netmapSelect(id));
-    element.addEventListener("keydown", (event) => {
-      if (event.key !== "Enter" && event.key !== " ") return;
-      event.preventDefault();
-      netmapSelect(id);
-    });
+    netmapPress(element, () => netmapSelect(id));
   }
   netmapState.items.set(key, element);
   return element;
+}
+
+// What a click on an item does, and Enter or Space with the focus on it.
+function netmapPress(element, act) {
+  element.addEventListener("click", act);
+  element.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    event.preventDefault();
+    act();
+  });
 }
 
 // Put `elements` in this order under `host`, stepping past the ones about to leave it and moving only those out of
@@ -502,9 +527,9 @@ function netmapAttrs(element, attrs) {
 // A card's, rail's or pill's frame: the plate, the selection ring round it and the talker's glow round that.
 function netmapPlate(element, { width, height }, radius) {
   for (const [part, out] of [["plate", 0], ["ring", 3], ["halo", 4]]) {
-    netmapAttrs(element.querySelector(`:scope > .${part}`), {
-      x: -out, y: -out, width: width + 2 * out, height: height + 2 * out, rx: radius + out,
-    });
+    const rect = element.querySelector(`:scope > .${part}`);
+    if (!rect) continue; // a far node has no glow
+    netmapAttrs(rect, { x: -out, y: -out, width: width + 2 * out, height: height + 2 * out, rx: radius + out });
   }
 }
 
@@ -549,6 +574,11 @@ function netmapDescribe(element, node, shape, names, facts, { talkers, carrying 
   const doing = talking ? (talkers.get(node.id) === "rf" ? "talking on its own receiver" : "talking")
     : offline ? "offline" : carrying.has(node.id) ? "carrying the audio" : "";
   const label = [...names, netmapRole(node), ...facts, doing].filter(Boolean).join(", ");
+  netmapSay(element, label);
+}
+
+// An item's spoken name, and its tooltip.
+function netmapSay(element, label) {
   element.setAttribute("aria-label", label);
   const title = element.querySelector(":scope > title");
   if (title.textContent !== label) title.textContent = label;
@@ -719,17 +749,18 @@ function netmapPartWidth([role, text]) {
 
 function netmapPillWidth(node, link) {
   const parts = netmapPillParts(node, link).map(netmapPartWidth);
-  return parts.reduce((sum, width) => sum + width + NETMAP_FACE.part, 2 * NETMAP_FACE.pill - NETMAP_FACE.part);
+  return parts.reduce((sum, width) => sum + width + NETMAP_FACE.part, 2 * NETMAP_FACE.pill - NETMAP_FACE.part) + netmapMoreRoom(node);
 }
 
 function netmapDrawPill(element, node, at, live) {
   const { link } = at;
   netmapPlate(element, at, node.app ? at.height / 2 : 5);
-  netmapBody(element, JSON.stringify([netmapPillParts(node, link), at.width]), () => {
-    const over = Math.max(0, netmapPillWidth(node, link) - at.width);
+  const spare = netmapMoreSpare(node, live.branches);
+  netmapBody(element, JSON.stringify([netmapPillParts(node, link), at.width, spare]), () => {
+    const [parts, over] = netmapMoreParts(node, netmapPillParts(node, link), Math.max(0, netmapPillWidth(node, link) - at.width - spare));
     const middle = at.height / 2;
     let x = NETMAP_FACE.pill;
-    return netmapPillParts(node, link).flatMap(([role, text]) => {
+    return parts.flatMap(([role, text]) => {
       // Only a callsign is ever cut, for a name longer than a pill may be.
       const shown = role === "call" && over ? netmapFit(role, text, netmapWidth(role, text) - over) : text;
       const from = x;
@@ -771,7 +802,7 @@ function netmapDrawBox(element, at, layout, live) {
 
 // ---- Measuring ----
 
-const NETMAP_FONTS = ["name", "number", "note", "tag", "call", "app", "title", "count"];
+const NETMAP_FONTS = ["name", "number", "note", "tag", "call", "app", "title", "count", "far-number", "far-call", "far-title"];
 
 // Undrawn text in each font the map writes in, for netmapSize to read them from the stylesheet.
 function netmapProbe() {
@@ -802,6 +833,8 @@ function netmapSize() {
     },
     pill: netmapPillWidth,
     title: (kind, count) => netmapWidth("title", NETMAP_BOX_NAMES[kind]) + NETMAP_FACE.part + netmapWidth("count", String(count)),
+    far: netmapFarWidth,
+    branch: (node, on, count) => netmapWidth("far-title", netmapBranchTitle(node, on)) + NETMAP_FACE.part + netmapWidth("far-number", netmapBranchCount(node, count)),
   };
 }
 
@@ -823,6 +856,7 @@ function netmapFit(role, text, room) {
 
 function netmapRole(node) {
   if (node.app) return "app user";
+  if (node.far) return "beyond our links";
   if (!node.ours) return "outside node";
   return networkRole(node.id) || "our node";
 }
@@ -873,21 +907,26 @@ function netmapInfo(section, data, talkers) {
   if (frequency) facts.push(frequency);
   const tone = netmapTone(node);
   if (tone) facts.push(toneText(tone)); // js/network.js: "PL 100.0" or "DCS 023"
+  facts.push(...netmapFarFacts(node));
   const detail = netmapEl("p", "netmap-info-detail muted");
   const desc = node.ours && nodeLabel(id) ? node.desc : node.app ? "" : node.desc;
   detail.textContent = [...facts, desc].filter(Boolean).join(" · ");
   const linkedTo = netmapEl("p", "netmap-info-links muted");
-  const others = links.map((link) => (link.a === id ? link.b : link.a));
+  const ends = (list) => list.map((link) => (link.a === id ? link.b : link.a));
+  // What the stats add to a node linked to us is said apart from its live links.
+  const others = ends(links.filter((link) => node.far || !link.far));
+  const listed = node.far ? [] : ends(links.filter((link) => link.far));
   linkedTo.textContent = others.length
     ? `Linked to ${others.map((other) => nodeLabel(other) || other).join(", ")}`
     : "No links";
+  if (listed.length) linkedTo.append(`. AllStarLink's stats add ${listed.join(", ")}`);
   linkedTo.append(...statsLinks(id));
   box.replaceChildren(head, detail, linkedTo);
   const actions = netmapEl("p", "netmap-info-actions");
   const centre = netmapEl("button", "ghost netmap-centre-btn", "Centre here");
   centre.type = "button";
   centre.addEventListener("click", () => netmapCentre(id));
-  actions.append(centre);
+  actions.append(centre, ...netmapFarActions(node, data));
   box.append(actions);
 }
 

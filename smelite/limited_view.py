@@ -62,12 +62,13 @@ what it shows: links, their classes, modes and states, and who is keyed, with
 no addresses, host vars or operator tags. So ``limited`` sends it to everyone
 who may watch the network; with ``none``, someone who isn't logged in gets
 neither (arakasi1/sm-elite#99). Its far rings (``network_map = asl``) are
-AllStarLink's public stats: node numbers, directory descriptions, link modes
-and a keyed flag, with none of the stats' server facts. So they ride the same
-message to the same people, and anyone who gets the map may click a far node's
-"+N" (``may_expand_map``): the click only changes what is drawn, and the crawl
-it leads to spends the one shared budget, so a visitor can't cause more
-requests than anyone else (arakasi1/sm-elite#100).
+AllStarLink's public stats: node numbers, directory descriptions, link modes,
+a keyed flag and which branch each node is in (``via``), with none of the stats'
+server facts. So they ride the same message to the same people, and anyone who
+gets the map may open and close a "+N" branch (``may_expand_map``): the click
+only changes what is drawn, on every page alike, and the crawl it leads to
+spends the one shared budget, so a visitor can't cause more requests than anyone
+else (arakasi1/sm-elite#100, arakasi1/sm-elite#166).
 
 Site tag colours (``site_tag_colors`` in the startup data) go with the tags
 they colour, so ``limited`` keeps them all, a partner's included
@@ -295,7 +296,7 @@ def may_see_map(request: web.Request) -> bool:
 
 
 def may_expand_map(request: web.Request) -> bool:
-    """Whether this socket may open a far node's "+N" branch on the network map: whoever may see the map.
+    """Whether this socket may open and close "+N" branches on the network map: whoever may see the map.
 
     With limited, someone who isn't logged in may too (the data is public and the
     budget is shared); with none they have no socket at all. A new public value

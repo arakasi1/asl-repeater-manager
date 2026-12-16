@@ -1,13 +1,12 @@
 """The network map's far rings (fork feature, arakasi1/sm-elite#100), through the HTTP app.
 
 With ``[site] network_map = asl`` the server crawls AllStarLink's
-``/api/stats/<node>`` outward from the nodes linked to ours, breadth first, and
-adds what it finds to the ``netmap`` messages. A local fake server stands in for
+``/api/stats/<node>`` for the nodes linked to ours and those in an open "+N"
+branch, and adds what it finds to the ``netmap`` messages. A local fake server stands in for
 stats.allstarlink.org, the crawler's clock is the test's, and the test takes
 each crawl step itself, so nothing waits on wall-clock time.
 """
 
-import asyncio
 import json
 import tempfile
 import unittest
@@ -184,12 +183,43 @@ class FarApp(AioHTTPTestCase):
             await self.engine.far.step()
             self.now += every
 
+    async def branch(self, socket, *nodes, open_=True):
+        """Open (or close) each node's branch in turn, far enough apart that the throttle holds none back; the map then."""
+        for node in nodes:
+            self.now += netmap_far.MORE_GAP
+            await socket.send_json({"action": "netmap-more", "node": node, "open": open_})
+            latest = await self.latest(socket)
+        return latest
+
+    def branches(self, data):
+        """What each open branch holds: the far nodes by the node they were opened from."""
+        found = {}
+        for node in data["nodes"]:
+            if node.get("far"):
+                found.setdefault(node["via"], []).append(node["id"])
+        return found
+
+    def more_counts(self, data):
+        return {node["id"]: node["more"] for node in data["nodes"] if node.get("more")}
+
     def far_nodes(self, data):
         return [node["id"] for node in data["nodes"] if node.get("far")]
 
 
 class FarRingsTests(FarApp):
-    async def test_the_crawl_adds_two_rings_from_the_stats_of_the_nodes_linked_to_ours(self):
+    async def test_the_map_opens_with_no_branch_open_and_each_linked_node_s_count(self):
+        self.fake.answers = {NEAR: stats(NEAR, HUB, FAR[0], FAR[1]), NEAR2: stats(NEAR2, HUB)}
+        socket = await self.open_map()
+        await self.poll(snap(HUB, conn(NEAR, "IN"), conn(NEAR2, "IN")))
+        await self.crawl(5)
+        latest = await self.latest(socket)
+        # Only the nodes linked to ours are asked: nothing further out is drawn until someone opens it.
+        self.assertEqual(self.fake.asked, [NEAR, NEAR2])
+        self.assertEqual(self.far_nodes(latest), [])
+        self.assertEqual(self.more_counts(latest), {NEAR: 2})
+        await socket.close()
+
+    async def test_an_open_branch_draws_the_nodes_the_stats_link_to_it(self):
         self.fake.answers = {
             NEAR: stats(NEAR, HUB, FAR[0], FAR[1]),
             FAR[0]: stats(FAR[0], NEAR, FAR[2]),
@@ -197,20 +227,21 @@ class FarRingsTests(FarApp):
         }
         socket = await self.open_map()
         await self.poll(snap(HUB, conn(NEAR, "IN")))
-        await self.crawl(3)
+        await self.crawl(1)
+        await self.branch(socket, NEAR)
+        asked = self.now
+        await self.crawl(2)
         latest = await self.latest(socket)
         self.assertEqual(self.fake.asked, [NEAR, FAR[0], FAR[1]])
-        self.assertEqual(self.far_nodes(latest), [FAR[0], FAR[1]])
+        self.assertEqual(self.branches(latest), {NEAR: [FAR[0], FAR[1]]})
         self.assertEqual([link for link in latest["links"] if link.get("far")], [
             {"a": NEAR, "b": FAR[0], "mode": "transceive", "far": True},
             {"a": NEAR, "b": FAR[1], "mode": "transceive", "far": True},
         ])
-        # The third ring isn't drawn: the node before it says how many links it has beyond the map.
-        far0 = next(node for node in latest["nodes"] if node["id"] == FAR[0])
-        self.assertEqual(far0["more"], 1)
-        self.assertEqual(far0["asof"], START + netmap_far.GAP)
+        # What is linked to those isn't drawn: each says how many links it has beyond the map, for a branch of its own.
+        self.assertEqual(self.more_counts(latest), {FAR[0]: 1})
+        self.assertEqual(next(node for node in latest["nodes"] if node["id"] == FAR[0])["asof"], asked)
         await socket.close()
-
 
     async def test_each_far_link_takes_its_mode_from_the_stats_letters(self):
         self.fake.answers = {
@@ -220,7 +251,9 @@ class FarRingsTests(FarApp):
         }
         socket = await self.open_map()
         await self.poll(snap(HUB, conn(NEAR, "IN")))
-        await self.crawl(5)
+        await self.crawl(1)
+        await self.branch(socket, NEAR)
+        await self.crawl(4)
         latest = await self.latest(socket)
         self.assertEqual([link for link in latest["links"] if link.get("far")], [
             {"a": NEAR, "b": FAR[0], "mode": "transceive", "far": True},
@@ -236,10 +269,13 @@ class FarRingsTests(FarApp):
         self.fake.answers = {NEAR: stats(NEAR, HUB, FAR[0]), FAR[0]: stats(FAR[0], NEAR, keyed=True)}
         socket = await self.open_map()
         await self.poll(snap(HUB, conn(NEAR, "IN")))
-        await self.crawl(2)
+        await self.crawl(1)
+        await self.branch(socket, NEAR)
+        asked = self.now
+        await self.crawl(1)
         latest = await self.latest(socket)
         far0 = next(node for node in latest["nodes"] if node["id"] == FAR[0])
-        self.assertEqual(far0, {"id": FAR[0], "far": True, "asof": START + netmap_far.GAP, "keyed": True})
+        self.assertEqual(far0, {"id": FAR[0], "far": True, "via": NEAR, "asof": asked, "keyed": True})
         self.assertEqual((latest["talkers"], latest["audio"]), ([], []))
         await socket.close()
 
@@ -248,8 +284,12 @@ class FarRingsTests(FarApp):
         self.fake.answers = {NEAR: stats(NEAR, HUB, RIDGE, FAR[0]), RIDGE: stats(RIDGE, NEAR), HUB: stats(HUB, NEAR)}
         socket = await self.open_map()
         await self.poll(snap(RIDGE), snap(HUB, conn(NEAR, "IN"), conn(RIDGE, "IN")))
-        await self.crawl(4)
+        await self.crawl(1)
+        self.assertEqual(self.more_counts(await self.latest(socket)), {NEAR: 1})  # nor do they count as links beyond
+        await self.branch(socket, NEAR)
+        await self.crawl(3)
         latest = await self.latest(socket)
+        self.assertEqual(self.far_nodes(latest), [FAR[0]])
         self.assertNotIn(HUB, self.fake.asked)
         self.assertNotIn(RIDGE, self.fake.asked)
         ours = {node["id"] for node in latest["nodes"] if node.get("ours")}
@@ -260,7 +300,9 @@ class FarRingsTests(FarApp):
         self.fake.answers = {NEAR: stats(NEAR, HUB, "1801"), "1801": stats("1801", NEAR)}
         socket = await self.open_map()
         await self.poll(snap(HUB, conn(NEAR, "IN")))
-        await self.crawl(2)
+        await self.crawl(1)
+        await self.branch(socket, NEAR)
+        await self.crawl(1)
         latest = await self.latest(socket)
         far = next(node for node in latest["nodes"] if node["id"] == "1801")
         # The directory names the far node; the stats' servers, owners and figures stay on the server.
@@ -280,7 +322,9 @@ class FarRingsTests(FarApp):
         }
         socket = await self.open_map()
         await self.poll(snap(HUB, conn(NEAR, "IN")))
-        await self.crawl(3)
+        await self.crawl(1)
+        await self.branch(socket, NEAR)
+        await self.crawl(2)
         nodes = {node["id"]: node for node in (await self.latest(socket))["nodes"]}
         self.assertEqual((nodes[FAR[0]]["asof"], nodes[FAR[0]].get("keyed")), (posted, True))
         self.assertEqual((nodes[FAR[1]]["asof"], nodes[FAR[1]].get("keyed")), (START - 600, None))
@@ -293,7 +337,7 @@ class FarRingsTests(FarApp):
         socket = await self.open_map()
         await self.poll(snap(HUB, conn(NEAR, "IN")))
         await self.crawl(1)
-        self.assertEqual(self.far_nodes(await self.latest(socket)), [FAR[0]])
+        self.assertEqual(self.far_nodes(await self.branch(socket, NEAR)), [FAR[0]])
         await socket.close()
 
 
@@ -305,7 +349,7 @@ class FarToneTests(FarApp):
         socket = await self.open_map()
         await self.poll(snap(HUB, conn(NEAR, "IN")))
         await self.crawl(1)
-        nodes = {node["id"]: node for node in (await self.latest(socket))["nodes"]}
+        nodes = {node["id"]: node for node in (await self.branch(socket, NEAR))["nodes"]}
         self.assertEqual((nodes[FAR[0]].get("tone"), nodes[FAR[1]].get("tone")), ("100.0", None))
         await socket.close()
 
@@ -326,11 +370,13 @@ class BudgetTests(FarApp):
         self.many()
         socket = await self.open_map()
         await self.poll(snap(HUB, conn(NEAR, "IN")))
+        await self.crawl(1)
+        await self.branch(socket, NEAR)
         await self.crawl(240, every=0.25)  # a minute, stepping four times a second
-        self.assertEqual(len(self.fake.asked), 20)
-        self.assertEqual(self.limiter.turns, 20)
+        self.assertEqual(len(self.fake.asked), 1 + 20)
+        self.assertEqual(self.limiter.turns, 1 + 20)
         await self.crawl(240, every=0.25)
-        self.assertEqual(len(self.fake.asked), 40)
+        self.assertEqual(len(self.fake.asked), 1 + 40)
         await socket.close()
 
     async def test_a_429_pauses_the_crawl_and_the_shared_limiter_for_its_retry_after(self):
@@ -433,7 +479,9 @@ class NoRolesTests(FarApp):
         self.fake.answers = {NEAR: stats(NEAR, "1999", FAR[0])}
         socket = await self.open_map()
         await self.poll(snap("1999", conn(NEAR, "IN")))
-        await self.crawl(2)
+        await self.crawl(1)
+        await self.branch(socket, NEAR)
+        await self.crawl(1)
         self.assertEqual(self.fake.asked, [NEAR, FAR[0]])
         self.assertEqual(self.far_nodes(await self.latest(socket)), [FAR[0]])
         await socket.close()
@@ -467,7 +515,7 @@ class OddAnswerTests(FarApp):
         socket = await self.open_map()
         await self.poll(snap(HUB, conn(NEAR, "IN")))
         await self.crawl(1)
-        self.assertEqual(self.far_nodes(await self.latest(socket)), [FAR[0]])
+        self.assertEqual(self.far_nodes(await self.branch(socket, NEAR)), [FAR[0]])
         await socket.close()
 
 
@@ -478,21 +526,113 @@ class DemoTests(FarApp):
         self.assertIsNone(self.engine.far)
 
 
+class BranchTests(FarApp):
+    """A "+N" opens a branch and a second click closes it."""
+
+    async def linked(self, answers, *near):
+        """A page with the map open, these nodes linked to the hub and their stats read."""
+        self.fake.answers = answers
+        socket = await self.open_map()
+        await self.poll(snap(HUB, *(conn(node, "IN") for node in near)))
+        await self.crawl(len(near))
+        return socket
+
+    async def chain(self, length):
+        """As ``linked``, with one node linked to the hub, a far one linked to that, and so on; all but the last open."""
+        nodes = [NEAR, *FAR[:length]]
+        ends = [HUB, *nodes, FAR[length]]
+        answers = {node: stats(node, ends[at], ends[at + 2]) for at, node in enumerate(nodes)}
+        socket = await self.linked(answers, NEAR)
+        for node in nodes[:-1]:
+            await self.branch(socket, node)
+            await self.crawl(1)
+        return socket, nodes
+
+    async def test_closing_a_branch_puts_its_count_back(self):
+        socket = await self.linked({NEAR: stats(NEAR, HUB, FAR[0], FAR[1])}, NEAR)
+        self.assertEqual(self.more_counts(await self.branch(socket, NEAR)), {})
+        latest = await self.branch(socket, NEAR, open_=False)
+        self.assertEqual((self.far_nodes(latest), self.more_counts(latest)), ([], {NEAR: 2}))
+        self.assertEqual([link for link in latest["links"] if link.get("far")], [])
+        await socket.close()
+
+    async def test_a_click_says_open_or_close_so_two_pages_clicking_at_once_agree(self):
+        socket = await self.linked({NEAR: stats(NEAR, HUB, FAR[0])}, NEAR)
+        for _ in range(2):
+            self.assertEqual(self.branches(await self.branch(socket, NEAR)), {NEAR: [FAR[0]]})
+        for _ in range(2):
+            self.assertEqual(self.branches(await self.branch(socket, NEAR, open_=False)), {})
+        # A page from before the map could close a branch sends no "open": it meant to open one.
+        self.now += netmap_far.MORE_GAP
+        await socket.send_json({"action": "netmap-more", "node": NEAR})
+        self.assertEqual(self.branches(await self.latest(socket)), {NEAR: [FAR[0]]})
+        await socket.close()
+
+    async def test_closing_a_branch_closes_the_ones_opened_inside_it(self):
+        socket, nodes = await self.chain(2)
+        self.assertEqual(self.branches(await self.latest(socket)), {NEAR: [FAR[0]], FAR[0]: [FAR[1]]})
+        self.assertEqual(self.branches(await self.branch(socket, NEAR, open_=False)), {})
+        # Opened again it starts with its own nodes only, and the closed ones take none of the eight places.
+        self.assertEqual(self.branches(await self.branch(socket, NEAR)), {NEAR: [FAR[0]]})
+        self.assertEqual(self.engine.far.expanded, [NEAR])
+        await socket.close()
+
+    async def test_a_far_node_in_two_open_branches_is_drawn_once_where_it_was_first(self):
+        answers = {NEAR: stats(NEAR, HUB, FAR[0], FAR[1]), NEAR2: stats(NEAR2, HUB, FAR[1], FAR[2])}
+        socket = await self.linked(answers, NEAR, NEAR2)
+        self.assertEqual(self.more_counts(await self.latest(socket)), {NEAR: 2, NEAR2: 2})
+        latest = await self.branch(socket, NEAR2)
+        self.assertEqual(self.branches(latest), {NEAR2: [FAR[1], FAR[2]]})
+        self.assertEqual(self.more_counts(latest), {NEAR: 1})
+        # The branch opened first keeps it; the link between them is still in the message, for the details.
+        latest = await self.branch(socket, NEAR)
+        self.assertEqual(self.branches(latest), {NEAR2: [FAR[1], FAR[2]], NEAR: [FAR[0]]})
+        self.assertIn({"a": NEAR, "b": FAR[1], "mode": "transceive", "far": True}, latest["links"])
+        latest = await self.branch(socket, NEAR2, open_=False)
+        self.assertEqual(self.branches(latest), {NEAR: [FAR[0], FAR[1]]})
+        await socket.close()
+
+    async def test_a_ninth_branch_closes_the_oldest_one_it_is_not_inside(self):
+        # NEAR2's branch is the second oldest; the rest are NEAR's and six more, each opened inside the last.
+        chain = [NEAR, *FAR[:8]]
+        ends = [HUB, *chain, FAR[8]]
+        answers = {node: stats(node, ends[at], ends[at + 2]) for at, node in enumerate(chain)}
+        socket = await self.linked({**answers, NEAR2: stats(NEAR2, HUB, FAR[50])}, NEAR, NEAR2)
+        await self.branch(socket, NEAR, NEAR2)
+        for node in chain[1:7]:
+            await self.crawl(2)
+            await self.branch(socket, node)
+        await self.crawl(2)
+        self.assertEqual(self.engine.far.expanded, [NEAR, NEAR2, *chain[1:7]])
+        # Closing NEAR's, the oldest, would take the node just clicked off the map with it.
+        latest = await self.branch(socket, chain[7])
+        self.assertEqual(self.branches(latest), {node: [inner] for node, inner in zip(chain, chain[1:])})
+        # Inside all eight, a node offers no branch: there is none it could close to make room.
+        await self.crawl(2)
+        self.assertEqual(self.more_counts(await self.latest(socket)), {NEAR2: 1})
+        await socket.close()
+
+
 class SharedTests(FarApp):
     async def visitor(self):
         """A socket from someone who isn't logged in, under public = limited."""
         self.engine.settings.public = "limited"
         return await self.open_map()
 
-    async def test_every_page_shares_one_cache_so_a_second_page_asks_nothing_more(self):
+    async def test_every_page_shares_one_cache_and_the_open_branches(self):
         self.fake.answers = {NEAR: stats(NEAR, HUB, FAR[0]), FAR[0]: stats(FAR[0], NEAR)}
         first = await self.open_map()
         await self.poll(snap(HUB, conn(NEAR, "IN")))
-        await self.crawl(2)
+        await self.crawl(1)
+        await self.branch(first, NEAR)
+        await self.crawl(1)
         second = await self.visitor()
         await self.crawl(20)
         self.assertEqual(self.fake.asked, [NEAR, FAR[0]])
         self.assertEqual(self.far_nodes(await self.latest(second)), [FAR[0]])
+        # One page's click closes it for the other.
+        await self.branch(second, NEAR, open_=False)
+        self.assertEqual(self.far_nodes(await self.latest(first)), [])
         for socket in (first, second):
             await socket.close()
 
@@ -502,58 +642,69 @@ class SharedTests(FarApp):
         }
         socket = await self.visitor()
         await self.poll(snap(HUB, conn(NEAR, "IN")))
-        await self.crawl(2)
-        await socket.send_json({"action": "netmap-more", "node": FAR[0]})
-        latest = await self.latest(socket)
-        self.assertEqual(self.far_nodes(latest), [FAR[0], FAR[1]])
-        self.assertNotIn("more", next(node for node in latest["nodes"] if node["id"] == FAR[0]))
+        await self.crawl(1)
+        await self.branch(socket, NEAR)
+        await self.crawl(1)
+        latest = await self.branch(socket, FAR[0])
+        self.assertEqual(self.branches(latest), {NEAR: [FAR[0]], FAR[0]: [FAR[1]]})
+        self.assertEqual(self.more_counts(latest), {})
         await self.crawl(1)
         self.assertEqual(self.fake.asked, [NEAR, FAR[0], FAR[1]])
-        self.assertEqual(next(node for node in (await self.latest(socket))["nodes"] if node["id"] == FAR[1])["more"], 1)
+        self.assertEqual(self.more_counts(await self.latest(socket)), {FAR[1]: 1})
         await socket.close()
 
     async def test_a_visitor_clicking_everything_spends_no_more_than_the_budget(self):
-        hubs = FAR[:20]
-        self.fake.answers = {NEAR: stats(NEAR, HUB, *hubs),
-                             **{node: stats(node, NEAR, *(str(int(node) + 100 + 20 * i) for i in range(3))) for node in hubs}}
+        near = [str(node) for node in range(1960, 1980)]
+        self.fake.answers = {node: stats(node, HUB, *(str(int(node) - 100 - 20 * i) for i in range(3))) for node in near}
         socket = await self.visitor()
-        await self.poll(snap(HUB, conn(NEAR, "IN")))
-        await self.crawl(21)
-        with mock.patch.object(netmap_far, "MORE_GAP", 0):  # as if each click came a second after the last
-            for node in [*hubs, "1999", HUB, "nonsense"]:
-                await socket.send_json({"action": "netmap-more", "node": node})
-            await self.messages(socket)
+        await self.poll(snap(HUB, *(conn(node, "IN") for node in near)))
+        await self.crawl(20)
+        latest = await self.branch(socket, *near, "1999", HUB, "nonsense")
         # Eight branches at most, for everyone: one more closes the oldest, so no one can hold them all.
-        self.assertEqual(self.engine.far.expanded, hubs[-netmap_far.MAX_EXPANDED:])
+        self.assertEqual(list(self.branches(latest)), near[-netmap_far.MAX_EXPANDED:])
         asked = len(self.fake.asked)
         await self.crawl(240, every=0.25)
         self.assertEqual(len(self.fake.asked) - asked, 20)
-        # The branches close when the last page closes the map; the next page starts from two rings.
         await socket.close()
-        await asyncio.sleep(0)
-        socket = await self.open_map()
-        self.assertEqual(self.engine.far.expanded, [])
-        await socket.close()
+
+    async def test_the_branches_close_when_the_last_page_closes_the_map(self):
+        self.fake.answers = {NEAR: stats(NEAR, HUB, FAR[0], FAR[1])}
+        first = await self.open_map()
+        await self.poll(snap(HUB, conn(NEAR, "IN")))
+        await self.crawl(1)
+        await self.branch(first, NEAR)
+        second = await self.open_map()
+        await first.send_json({"action": "netmap", "open": False})
+        await self.messages(first)
+        # One page still has it open, so the branch stays, for a page that opens the map now too.
+        self.assertEqual(self.branches(await self.latest(await self.open_map(first))), {NEAR: [FAR[0], FAR[1]]})
+        for socket in (first, second):
+            await socket.send_json({"action": "netmap", "open": False})
+            await self.messages(socket)
+        latest = await self.latest(await self.open_map(first))
+        self.assertEqual((self.far_nodes(latest), self.more_counts(latest)), ([], {NEAR: 2}))
+        for socket in (first, second):
+            await socket.close()
 
     async def test_each_page_s_plus_n_clicks_count_one_a_second(self):
         # Each click redraws the map for every page, so a page sending them as fast as it can is held back.
-        self.fake.answers = {NEAR: stats(NEAR, HUB, FAR[0], FAR[1], FAR[4]), **{
-            node: stats(node, NEAR, str(int(node) + 100)) for node in (FAR[0], FAR[1], FAR[4])}}
+        near = ["1970", "1971", "1972"]
+        self.fake.answers = {node: stats(node, HUB, str(int(node) - 100)) for node in near}
         first = await self.visitor()
-        await self.poll(snap(HUB, conn(NEAR, "IN")))
-        await self.crawl(4)
-        for node in (FAR[0], FAR[1]):
+        await self.poll(snap(HUB, *(conn(node, "IN") for node in near)))
+        await self.crawl(3)
+        for node in near[:2]:
             await first.send_json({"action": "netmap-more", "node": node})
         await self.messages(first)
-        self.assertEqual(self.engine.far.expanded, [FAR[0]])
+        self.assertEqual(self.engine.far.expanded, near[:1])
         second = await self.visitor()  # another page's click isn't held back by the first page's
-        await second.send_json({"action": "netmap-more", "node": FAR[1]})
+        await second.send_json({"action": "netmap-more", "node": near[1]})
         await self.messages(second)
-        self.assertEqual(self.engine.far.expanded, [FAR[0], FAR[1]])
+        self.assertEqual(self.engine.far.expanded, near[:2])
         self.now += netmap_far.MORE_GAP
-        await first.send_json({"action": "netmap-more", "node": FAR[4]})
+        await first.send_json({"action": "netmap-more", "node": near[2]})
         await self.messages(first)
-        self.assertEqual(self.engine.far.expanded, [FAR[0], FAR[1], FAR[4]])
+        self.assertEqual(self.engine.far.expanded, near)
         for socket in (first, second):
             await socket.close()
 
@@ -562,13 +713,30 @@ class SharedTests(FarApp):
         socket = await self.open_map()
         await self.poll(snap(HUB, conn(NEAR, "IN")))
         await self.crawl(1)
-        latest = await self.latest(socket)
+        self.assertNotIn("capped", await self.latest(socket))
+        latest = await self.branch(socket, NEAR)
         self.assertEqual(len(latest["nodes"]), netmap_far.MAX_NODES)
         self.assertIs(latest["capped"], True)
+        self.assertEqual(self.more_counts(latest), {NEAR: len(FAR) - len(self.far_nodes(latest))})
         await self.crawl(200)
         drawn = {node["id"] for node in latest["nodes"]}
         self.assertTrue(set(self.fake.asked) <= drawn)
+        # The branch that filled the map still closes, which makes room again.
+        latest = await self.branch(socket, NEAR, open_=False)
+        self.assertEqual((self.far_nodes(latest), latest.get("capped")), ([], None))
         await socket.close()
+
+    async def test_a_map_full_of_linked_nodes_says_so_before_anyone_clicks(self):
+        near = [str(node) for node in range(1900, 1975)]
+        self.fake.answers = {near[0]: stats(near[0], HUB, FAR[0])}
+        socket = await self.open_map()
+        await self.poll(snap(HUB, *(conn(node, "IN") for node in near)))
+        self.assertNotIn("capped", await self.latest(socket))  # nothing beyond it is known yet
+        await self.crawl(1)
+        latest = await self.latest(socket)
+        self.assertEqual((self.more_counts(latest), latest.get("capped")), ({near[0]: 1}, True))
+        await socket.close()
+
 
 def conn(node, direction, ptt=False, mode="Transceive", state="ESTABLISHED"):
     return {

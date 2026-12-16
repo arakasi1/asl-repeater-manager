@@ -180,7 +180,7 @@ async def open_map(engine: Any, ws: Any, open_: bool) -> None:
         return
     if open_:
         if engine.far is not None and not engine.hub.map_viewers:
-            engine.far.forget()  # the first page since none had it open starts from two rings again
+            engine.far.forget()  # the first page since none had it open starts with no branch open
         await engine.hub.open_map(ws, current(engine))
         if engine.far is not None:
             engine.far.wake()
