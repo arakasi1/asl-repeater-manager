@@ -159,8 +159,11 @@ def _speakable(text: str) -> str:
 
 
 def _called(node: str, verbs: Verbs) -> str:
-    """A node's label, or its number digit by digit, so that it isn't read as a quantity."""
-    label = _speakable(verbs.name(node)) if node else "another node"
+    """A node's label, or its number digit by digit, so that it isn't read as a quantity.
+
+    The label as the site wrote it: the suffix that tells two with the same one apart is for reading, not for the air.
+    """
+    label = _speakable(verbs.label(node)) if node else "another node"
     return f"node {' '.join(node)}" if label == node else label
 
 

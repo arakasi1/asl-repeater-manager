@@ -51,7 +51,7 @@ function linkedWhere(id) {
     if (!state.selected.includes(node.id)) continue;
     const conns = state.nodes.get(node.id)?.conns || [];
     if (!conns.some((conn) => String(conn.node) === String(id))) continue;
-    places.push(`${node.role === "hub" ? "in" : "on"} ${node.label || node.id}`);
+    places.push(`${node.role === "hub" ? "in" : "on"} ${nodeLabel(node.id) || node.id}`);
   }
   return places.join(", ");
 }

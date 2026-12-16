@@ -31,6 +31,7 @@ from .config import Settings
 from .history import HistoryStore
 from .network import NetworkTracker
 from .qsos import UNANSWERED, Lengths
+from .shared_labels import display_labels
 from .totals import (KEPT_ON_REBUILD, NODE_METRICS, DailyTotals, DayCount, TotalsStore, day_bounds, day_of, keeps,
                      rounded)
 
@@ -210,15 +211,19 @@ def _summary(values: Values, hub: str, known: bool) -> str:
 
 
 def _line(settings: Settings, plan: RecountPlan, day: str, before: DayCount, after: DayCount, known: bool) -> str:
-    parts = []
+    parts, shared = [], display_labels(settings)
+
+    def name(node: str) -> str:
+        return shared.get(node) or settings.node_info(node).label or node
+
     for hub in plan.hubs:
         was, now = _summary(before.values, hub, known), _summary(after.values, hub, True)
         if was != now:
-            parts.append(f"{settings.node_info(hub).label or hub}: {was} → {now}")
+            parts.append(f"{name(hub)}: {was} → {now}")
     for repeater in plan.repeaters:
         alone = _count(after.values, repeater, UNANSWERED)
         if alone != _count(before.values, repeater, UNANSWERED):
-            parts.append(f"{settings.node_info(repeater).label or repeater}: {alone} unanswered in no hub")
+            parts.append(f"{name(repeater)}: {alone} unanswered in no hub")
     if not parts:
         parts.append("QSO lengths, outside talkers or repeaters' QSOs change" if known else "0 unanswered key-ups")
     return f"{day} {'; '.join(parts)}"

@@ -31,6 +31,10 @@ everyone too, a partner's repeater's included (arakasi1/sm-elite#87,
 arakasi1/sm-elite#95). Tones from AllStarLink's directory (``tone`` on our own
 nodes in the startup data and on each link of the socket's snapshots) are the
 same public fact, so they go to everyone too (arakasi1/sm-elite#98).
+The label a node shows when another of ours has the same one (``display_label``
+in the startup data: "Ridge Hill .94") is made of its label and its frequency,
+tag or number, which ``limited`` sends anyway, so everyone gets it, and a
+visitor can tell the two apart as well (arakasi1/sm-elite#168).
 Today's counters (``today``, in the startup data and on the socket) are the
 tiles' and hub cards' figures, each repeater's TX time among them, so
 ``limited`` keeps them too (arakasi1/sm-elite#68).

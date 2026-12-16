@@ -525,3 +525,19 @@ class NoHubsTests(RecountCase):
         self.assertIn(f"{DAY} Ridge Hill: 1 unanswered in no hub", output)
         stats, _card = await self.day_figures()
         self.assertEqual((stats[RIDGE]["keyups"], stats[RIDGE]["unanswered"]), (1, 1))
+
+
+class SharedLabelTests(RecountCase):
+    nodes = NETWORK_NODES.replace("label = Ridge Hill", "label = Ridge Hill\nfrequency = 146.940").replace(
+        "label = Mesa Peak", "label = Ridge Hill\nfrequency = 444.750")
+
+    async def test_repeaters_with_the_same_label_are_told_apart(self):
+        history = HistoryStore(self.data / "history.db")
+        for hour, repeater in ((12, RIDGE), (13, MESA), (14, MESA)):
+            started = at(f"{DAY}T{hour}:00:00")
+            history.add(Keyup(node=repeater, source=LOCAL, desc=LOCAL_DESC, started=started, ended=started + 5))
+        history.close()
+        self.counted({(DAY, RIDGE, "keyups"): 1, (DAY, MESA, "keyups"): 2})
+        code, output = self.recount()
+        self.assertEqual(code, 0, output)
+        self.assertIn("Ridge Hill .94: 1 unanswered in no hub; Ridge Hill .75: 2 unanswered in no hub", output)

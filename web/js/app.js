@@ -256,7 +256,8 @@ function renderNav() {
   }
   for (const node of state.boot.nodes || []) {
     // Fork feature (labelled node buttons): a repeater's tag and frequency, from js/network.js.
-    buttons.push({ label: node.label || node.id, ids: [node.id], parts: navButtonParts(node.id) });
+    // Fork feature (shared labels): nodeLabel is empty on a site with no roles, whose buttons have labels all the same.
+    buttons.push({ label: nodeLabel(node.id) || node.label || node.id, ids: [node.id], parts: navButtonParts(node.id) });
   }
   if (!buttons.length) {
     nav.append("No nodes configured");
@@ -489,12 +490,20 @@ function networkNode(id) {
   return (state.boot.nodes || []).find((node) => node.id === String(id)) || null;
 }
 
+// Fork feature (shared labels): the server tells nodes with the same label apart ("Ridge Hill .94"), so every view
+// names a node by this. The suffix can be the node's number, which "label · number" then doesn't repeat.
 function nodeLabel(id) {
-  return networkNode(id)?.label || "";
+  const node = networkNode(id);
+  return node?.display_label || node?.label || "";
+}
+
+function endsInNumber(label, id) {
+  return label.endsWith(` · ${id}`);
 }
 
 function nodeName(id) {
   const label = nodeLabel(id);
+  if (endsInNumber(label, id)) return label;
   return label ? `${label} · ${id}` : String(id);
 }
 
@@ -523,6 +532,10 @@ function labelled(id, rest = "") {
   parts[0].textContent = label;
   const operatorTag = siteTag(id); // Fork feature (site tag): js/network.js
   if (operatorTag) parts.push(" ", operatorTag);
+  if (endsInNumber(label, id)) { // Fork feature (shared labels)
+    rest = String(rest).split(" · ").filter((part) => part !== String(id)).join(" · ");
+    if (!rest) return parts;
+  }
   const quiet = document.createElement("span");
   quiet.className = "sub";
   quiet.textContent = ` · ${rest}`;

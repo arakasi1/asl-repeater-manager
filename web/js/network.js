@@ -916,5 +916,5 @@ function navButtonParts(id) {
   if (node?.role !== "repeater") return null;
   const badge = siteTag(id);
   badge?.removeAttribute("title"); // the button's own title says what a click does
-  return [...tagsFirst(badge), node.label || node.id, ...frequencyParts(id)];
+  return [...tagsFirst(badge), nodeLabel(id) || node.id, ...frequencyParts(id)];
 }

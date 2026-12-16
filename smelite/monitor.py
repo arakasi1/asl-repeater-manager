@@ -59,6 +59,7 @@ from .link_class import ClassRule, LinkClasses  # Fork feature (link classes)
 from . import callsigns  # Fork feature (callsign names)
 from . import tones  # Fork feature (directory tones)
 from . import netmap_far  # Fork feature (network map far rings)
+from .shared_labels import display_labels  # Fork feature (shared labels)
 from .sessions import CLASS_METRICS, SessionStore, SessionTracker, parse_allowlist
 from .network import NetworkTracker, transmissions
 from .parser import build_snapshot, describe_node, node_status, parse_voter, tx_state
@@ -533,6 +534,7 @@ class Engine:
             {node: settings.node_info(node) for node in settings.monitored_ids()},
             run=lambda command, local: self.run_command(command, local),
             read=lambda node: self._poll_node(node),
+            display=display_labels(settings),  # Fork feature (shared labels)
         )
         self.hub = Hub()
         # Fork feature (scheduled links): it has a loop of its own, and each tick is a task of its own.

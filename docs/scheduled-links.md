@@ -84,7 +84,7 @@ They always play on the node that is linked, the one picked under **Node**, neve
 - "Sunday Evening Net is ending here. This repeater is leaving Event 1 now."
 - "Sunday Evening Net has ended here. This repeater is no longer linked to Event 1."
 
-On a hub they name it by its label instead of "This repeater", since they go to everything linked to it. A node with no label is read digit by digit.
+On a hub they name it by its label instead of "This repeater", since they go to everything linked to it. They say a label as it is in `nodes.ini`, without the [suffix](fork-features.md#repeaters-with-the-same-name) the page adds when two nodes share one. A node with no label is read digit by digit.
 
 **On the air** in the dialog shows the words. For each alert you can keep the standard message, write your own words (up to the same length as typed speech in [Announce](announce.md)), pick a saved sound of up to 60 seconds, or turn it off. For a repeater behind a gate, the sounds are [the gate's own](#repeaters-behind-a-gate). The standard message follows later changes to the name, time or labels; your own words don't. The warning before the start can play at any time from 2 minutes before it, so your own words should name the time rather than say "in 2 minutes". Typed speech uses the first installed voice.
 

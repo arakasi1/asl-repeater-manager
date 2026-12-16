@@ -265,6 +265,8 @@ def find_loop(link: Link, links: Iterable[Link]) -> list[str]:
 class Verbs:
     """Plans and carries out the verbs for the nodes in ``roles`` (every monitored node, in config order).
 
+    ``display`` has the labels of those that share theirs with another one (``shared_labels``).
+
     ``run(command, local)`` sends one command through ``local``'s AMI login and
     returns Asterisk's answer; ``read(node)`` polls one node's snapshot now.
     """
@@ -275,8 +277,10 @@ class Verbs:
         run: Callable[[str, str], Awaitable[str]],
         read: Callable[[str], Awaitable[dict]],
         clock: Callable[[], float] = time.monotonic,
+        display: Mapping[str, str] | None = None,
     ):
         self.roles = dict(roles)
+        self.display = dict(display or {})
         self.hubs = [node for node, info in roles.items() if info.role == "hub"]
         self.repeaters = {node: info for node, info in roles.items() if info.role == "repeater"}
         self.partner_hubs = {node for node in self.hubs if roles[node].operator}
@@ -294,7 +298,11 @@ class Verbs:
     # ---- names and checks ----
 
     def name(self, node: str) -> str:
-        """A node's label, or its number when it has none."""
+        """What the page calls a node: its label, told apart from another node's, or its number when it has none."""
+        return self.display.get(node) or self.label(node)
+
+    def label(self, node: str) -> str:
+        """A node's label as it is written, even when another one has the same, or its number when it has none."""
         info = self.roles.get(node)
         return info.label if info and info.label else node
 

@@ -1254,6 +1254,28 @@ class FrequencyTests(SiteApp, AioHTTPTestCase):
                          {"1990": "147.300", "1991": "448.500", "1992": "", "1996": "146.940"})
 
 
+class SharedLabelTests(SiteApp, AioHTTPTestCase):
+    """The labels that tell nodes with the same one apart (arakasi1/sm-elite#168) go wherever the label goes: limited
+    sends them to everyone, a partner's included."""
+
+    def settings(self):
+        settings = load_settings(HUB_DEMO)
+        settings.site_tag = "HDC"
+        for node in settings.nodes:
+            if node.node in ("1990", "1991", "1992", "1996"):
+                node.label = "Ridge Hill"
+            if node.node == "1996":
+                node.network.frequency = ""
+        return settings
+
+    async def test_not_logged_in_gets_them_with_limited(self):
+        _, limited = await self.ask("/api/bootstrap", "limited")
+        _, read = await self.ask("/api/bootstrap", "read")
+        shown = {node["id"]: node["display_label"] for node in limited["nodes"] if "display_label" in node}
+        self.assertEqual(shown, {"1990": "Ridge Hill .3", "1991": "Ridge Hill .5", "1992": "Ridge Hill · HDC", "1996": "Ridge Hill · VRA"})
+        self.assertEqual(shown, {node["id"]: node["display_label"] for node in read["nodes"] if "display_label" in node})
+
+
 class ToneTests(SiteApp, AioHTTPTestCase):
     """A repeater's tone (arakasi1/sm-elite#95) is public, like its frequency: limited sends it to everyone, the
     partner repeater's included, and a node without one carries no tone key."""

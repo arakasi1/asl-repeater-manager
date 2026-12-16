@@ -768,7 +768,7 @@ class StoreTests(unittest.TestCase):
 
 class WordsTests(unittest.TestCase):
     def test_labels_and_names_are_made_fit_to_be_spoken(self):
-        verbs = SimpleNamespace(name=lambda node: {"1": "Mesa_Peak <147.1>"}.get(node, node), repeaters=())
+        verbs = SimpleNamespace(label=lambda node: {"1": "Mesa_Peak <147.1>"}.get(node, node), repeaters=())
         for start, spoken in (("00:00", "midnight"), ("00:05", "12:05 AM"), ("12:00", "noon"), ("19:00", "7 PM")):
             self.assertEqual(standard(BEFORE, "Net *one* 🎙", "1", "512345", start, verbs),
                              f"Net one starts at {spoken}. Mesa Peak 147.1 will be linked to node 5 1 2 3 4 5.")

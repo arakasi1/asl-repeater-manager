@@ -376,7 +376,7 @@ A site could only show a repeater's frequency by putting it in the label, and tw
   146.940 · PL 123.0
   1996
   ```
-  MHz is implied. A CTCSS tone shows as "PL 100.0", a DCS code as "DCS 023". Neither is cut short to fit the number; on a narrow tile the line wraps. Hub rows add them after the name ("`VRA` 1996 · **Valley** · 146.940 · PL 123.0"). Last heard adds the frequency alone after the name of a repeater's own rows ("`HDC` 1990 · **Ridge Hill** 147.300 `RF in`"), in the tile's quieter mono style, and so does a hub card's "On the air" line, so members who name repeaters by frequency can tell two on one hill apart. Connections and Stats don't show them. A tile with neither shows just its number, as before.
+  MHz is implied. A CTCSS tone shows as "PL 100.0", a DCS code as "DCS 023". Neither is cut short to fit the number; on a narrow tile the line wraps. Hub rows add them after the name ("`VRA` 1996 · **Valley** · 146.940 · PL 123.0"). Last heard adds the frequency alone after the name of a repeater's own rows ("`HDC` 1990 · **Ridge Hill** 147.300 `RF in`"), in the tile's quieter mono style, and so does a hub card's "On the air" line, so members who name repeaters by frequency can tell two on one hill apart. Connections and Stats don't show them, apart from the short form that tells [repeaters with the same name](#repeaters-with-the-same-name) apart. A tile with neither shows just its number, as before.
 - **Who sees it:** everyone who sees the label, including people who aren't logged in under `public = limited`. The startup data carries `frequency` on each node, and `tone` only on a node that has one ("100.0" or "D023").
 - **Turn it on:** on a node in `nodes.ini` (in its stanza, or its own section under `multinodes`):
   - `frequency = <text>`, up to 16 characters; a longer value is ignored with a warning.
@@ -793,3 +793,17 @@ People whose username is their callsign often type it in capitals, and the login
 - **What doesn't:** the account keeps the name it was added with, which the page and the action log show. A failed login is still logged with the name as typed, and the action log's user filter counts it as the same user.
 - **New accounts:** a username that differs from another only in capitals is refused. If a site already has two such accounts, each logs in by its exact name.
 - **Turn it on:** nothing to set. This is a general fix (see [ADR 0003](adr/0003-fork-features-are-opt-in-and-general.md), "Exceptions"), so it reaches every site.
+
+## Repeaters with the same name
+
+Two repeaters on one hill often have the same label, ours and a partner's for example. Most of the page named both the same way, so only the number or the tag said which one a tile, a Stats line or a message meant.
+
+- **What changes:** when two or more of the site's nodes have the same `label`, each one shows a suffix wherever the page shows its label. Capitals and spaces don't count, so "Ridge Hill" and "ridgehill" are the same label. The suffix is the first of these that tells them apart:
+  1. The short frequency: the first decimal number in `frequency`, from the point on, without the zeros at its end. 146.940 gives "**Ridge Hill .94**" and 444.750 gives "**Ridge Hill .75**".
+  2. The whole number, for the nodes whose short form is the same: 147.750 and 444.750 give "Ridge Hill 147.75" and "Ridge Hill 444.75". A frequency such as 147.000 has no short form and gives "Ridge Hill 147".
+  3. The tag, for a node whose `frequency` is unset or has no decimal number: its `operator` tag, else the site's `site_tag` ("Ridge Hill · VRA"). Two nodes on the same frequency get their tags too.
+  4. The node number: "Ridge Hill · 1990".
+- **Where it shows:** the node buttons, repeater tiles, hub cards and their rows, Last heard, the Stats page, Connections, the network map and its details panel, the menus and dialogs that name a node, and the messages and action log entries the server writes. Entries already in the action log stay as they were.
+- **Not changed:** the label in `nodes.ini`, and what a [scheduled link](scheduled-links.md#what-it-says-on-the-air) says on the air, which is the label alone.
+- **Who sees it:** everyone who sees the label, including people who aren't logged in under `public = limited`. The startup data carries it as `display_label`, only on a node that shares its label.
+- **Turn it on:** nothing to set. It reaches every site with node roles where nodes share a label (see [ADR 0003](adr/0003-fork-features-are-opt-in-and-general.md), "Exceptions"). A label only one node has stays as it is, and a site with no roles sees no change. To get the short form, give the nodes a `frequency` (see [Configuration](configuration.md#node-roles-labels-and-operators)).

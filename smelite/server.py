@@ -45,6 +45,7 @@ from . import netmap  # Fork feature (network map)
 from . import netmap_far  # Fork feature (network map far rings)
 from . import link_isp  # Fork feature (link ISPs)
 from . import tag_colors  # Fork feature (site tag colours)
+from .shared_labels import display_labels  # Fork feature (shared labels)
 from . import site_logo  # Fork feature (site logo)
 from . import site_themes  # Fork feature (site themes)
 from .isp_names import short_name as isp_short_name  # Fork feature (ISP short names)
@@ -478,6 +479,7 @@ async def bootstrap(request: web.Request) -> web.Response:
         nodes.append({"id": node.node, "system": node.system, "voters": node.voters, "extras": node.extras})
         for extra in node.extras:
             nodes.append({"id": extra, "system": node.system, "voters": [], "extras": []})
+    shared = display_labels(settings)  # Fork feature (shared labels): only a node that shares its label carries the key
     for item in nodes:
         item.update(asdict(settings.node_info(item["id"])))
         item["tone"] = engine.tone_of(item["id"])  # Fork feature (directory tones): nodes.ini's, else AllStarLink's
@@ -486,6 +488,8 @@ async def bootstrap(request: web.Request) -> web.Response:
         # Fork feature (site tag): our own hubs and repeaters (a role, no operator tag) carry the site's tag.
         if settings.site_tag and item["role"] and not item["operator"]:
             item["site_tag"] = settings.site_tag
+        if item["id"] in shared:
+            item["display_label"] = shared[item["id"]]
     nodes.sort(key=lambda item: settings.display_key(item["id"]))
     reply = {
         "title": settings.title,
