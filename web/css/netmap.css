@@ -1,7 +1,8 @@
-/* Fork feature (network map, arakasi1/sm-elite#99): the bubble map, a section of the page that opens in place
-   (arakasi1/sm-elite#117, js/netmap.js).
-   Amber (--keyed, Transmitting in the key) is the one loud colour: the talker and the audio's path. Links are quiet
-   lines, our bubbles carry a lighter fill than outside nodes, and app users are small dots. */
+/* Fork feature (network map, arakasi1/sm-elite#99): the map in bands (arakasi1/sm-elite#160), a section of the page that
+   opens in place (arakasi1/sm-elite#117, js/netmap.js).
+   Amber (--keyed, Transmitting in the key) is the one loud colour: the talker and the audio's path. The hub's rail is
+   the heaviest mark, our repeaters carry the tower, and a station's shape says what it is: square for a node, round for
+   an app user. */
 .netmap-section { scroll-margin-top: 0.6rem; }
 /* Spaced by margins, not flex: not every browser lays out a <details> as a flex box. */
 .netmap-section[open] > :not(summary) { margin-top: 0.5rem; }
@@ -24,86 +25,100 @@
 .netmap-scope { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.6rem; margin: 0.15rem 0 0; font-size: 0.85rem; }
 .netmap-whole { padding: 0.2rem 0.6rem; font-size: 0.8rem; }
 
+/* As tall as the bands in it. A map too wide for a phone scrolls sideways in here, never the page. */
 .netmap-stage {
   position: relative;
-  /* Tall enough to spread a hub's links out, short enough to see the heading and key with it. */
-  height: clamp(22rem, 70vh, 40rem);
-  overflow: hidden;
+  min-height: 6rem;
+  overflow: auto hidden;
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--bg);
 }
-.netmap-svg { position: absolute; inset: 0; display: block; }
-.netmap-empty { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; }
+.netmap-svg { display: block; }
+.netmap-empty { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 0 1rem; text-align: center; }
+.netmap-empty[hidden] { display: none; }
 
-/* Links: quiet lines; connecting ones dotted; a monitor link's arrowhead marks the end that listens. */
-.netmap-link { stroke: color-mix(in srgb, var(--muted) 60%, transparent); stroke-width: 1.5; }
-.netmap-link.mode-connecting { stroke: var(--idle); stroke-dasharray: 2 4; }
-.netmap-arrow path { fill: color-mix(in srgb, var(--muted) 80%, transparent); }
+/* Everything slides to its new place together, so a band's lines stay on its rail. */
+.netmap-svg { --slide: 0.45s cubic-bezier(0.3, 0, 0.2, 1); }
+.netmap-band > * { transition: transform var(--slide); }
+.netmap-node > rect, .netmap-box > rect { transition: height var(--slide); }
+.netmap-svg.still :is(.netmap-band > *, rect) { transition: none; }
+
+/* Lines: quiet, with a joint where one plugs into a rail; dotted while the link is still connecting. A listen-only
+   link's arrowhead marks the end that listens. */
+.netmap-band .wire { pointer-events: none; }
+.netmap-band .wire.none { display: none; }
+.wire .link { fill: none; stroke: color-mix(in srgb, var(--muted) 75%, transparent); stroke-width: 1.5; }
+.wire .link.mode-connecting { stroke: var(--idle); stroke-dasharray: 2 4; }
+.wire .joint { fill: var(--bg); stroke: var(--text); stroke-width: 1.5; }
+.netmap-arrow path { fill: var(--muted); }
 .netmap-arrow.hot path { fill: var(--keyed); }
 
-/* Fork fix (arakasi1/sm-elite#119): a leader from a bubble to its label placed further out; thinner than a link,
-   dashed (longer dashes than a connecting link's dots), and it ends short of the label, so it doesn't read as one.
-   75% keeps its dashes at 3:1 on the stage in every built-in theme. */
-.netmap-leader {
-  stroke: color-mix(in srgb, var(--muted) 75%, transparent);
-  stroke-width: 1;
-  stroke-dasharray: 3 2;
-  pointer-events: none;
-}
-
 /* The audio's path: dashes running from the source outward. */
-.netmap-flow {
+.wire .flow { display: none; }
+.wire .flow:is(.in, .out) {
+  display: inline;
+  fill: none;
   stroke: var(--keyed);
   stroke-width: 3;
   stroke-linecap: round;
-  stroke-dasharray: 7 7;
-  animation: netmap-flow 0.7s linear infinite;
+  stroke-dasharray: 4 6;
+  animation: netmap-flow 0.6s linear infinite;
 }
-@keyframes netmap-flow { to { stroke-dashoffset: -14; } }
+@keyframes netmap-flow { to { stroke-dashoffset: -10; } }
 
-/* Bubbles */
+/* Cards, rails and pills: one plate each, with the selection ring and the talker's glow round it. */
 .netmap-node { cursor: pointer; outline: none; }
-.netmap-node .bubble { fill: var(--bg-raise); stroke: var(--muted); stroke-width: 1.25; }
-.netmap-node.kind-hub .bubble { fill: color-mix(in srgb, var(--text) 14%, var(--bg-raise)); stroke: var(--text); stroke-width: 2; }
-.netmap-node.kind-ours .bubble { fill: color-mix(in srgb, var(--text) 9%, var(--bg-raise)); stroke: var(--text); stroke-width: 1.5; }
-.netmap-node.kind-app .bubble { fill: var(--muted); stroke: none; }
-.netmap-node .hit { fill: transparent; }
-.netmap-node .halo, .netmap-node .ring { fill: none; stroke: none; }
-.netmap-node.offline .bubble { fill: var(--bg); stroke: var(--idle); stroke-dasharray: 3 3; }
-.netmap-node.carrying .bubble { stroke: var(--keyed); stroke-width: 2.5; }
-.netmap-node.talker .bubble { fill: color-mix(in srgb, var(--keyed) 32%, var(--bg-raise)); stroke: var(--keyed); stroke-width: 2.5; }
-.netmap-node.kind-app.talker .bubble { fill: var(--keyed); }
-.netmap-node.talker .halo {
-  stroke: var(--keyed);
-  stroke-width: 2;
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: netmap-glow 1.4s cubic-bezier(0.16, 1, 0.3, 1) infinite;
-}
+.netmap-node .plate { fill: var(--bg-raise); stroke: color-mix(in srgb, var(--muted) 70%, var(--line)); stroke-width: 1; }
+.netmap-card .plate { stroke: color-mix(in srgb, var(--text) 60%, transparent); stroke-width: 1.25; }
+.netmap-rail .plate { fill: color-mix(in srgb, var(--text) 12%, var(--bg-raise)); stroke: var(--text); stroke-width: 2; }
+.netmap-node.connecting .plate { fill: var(--bg); stroke: var(--idle); stroke-dasharray: 2 3; }
+.netmap-node.offline .plate { fill: var(--bg); stroke: var(--idle); stroke-dasharray: 3 3; }
+.netmap-node:hover .plate { stroke: var(--accent); }
+.netmap-node :is(.halo, .ring) { fill: none; stroke: none; pointer-events: none; }
+.netmap-node.carrying .plate { stroke: var(--keyed); stroke-width: 2; }
+.netmap-node.talker .plate { fill: color-mix(in srgb, var(--keyed) 16%, var(--bg-raise)); stroke: var(--keyed); stroke-width: 2; stroke-dasharray: none; }
+.netmap-node.talker .halo { stroke: var(--keyed); stroke-width: 2; animation: netmap-glow 1.4s cubic-bezier(0.16, 1, 0.3, 1) infinite; }
 @keyframes netmap-glow {
-  from { opacity: 0.9; transform: scale(0.8); }
-  to { opacity: 0; transform: scale(1.7); }
+  from { opacity: 0.9; stroke-width: 2; }
+  to { opacity: 0; stroke-width: 14; }
 }
 .netmap-node.selected .ring, .netmap-node:focus-visible .ring { stroke: var(--accent); stroke-width: 2; }
 .netmap-node:focus-visible .ring { stroke-dasharray: 4 3; }
 
-/* Labels: text colours on the stage, with a halo of the stage's colour so a line under them never cuts a letter. */
-.netmap-node text {
-  paint-order: stroke;
-  stroke: var(--bg);
-  stroke-width: 3.5px;
-  stroke-linejoin: round;
-  pointer-events: none;
-}
-.netmap-node .name { fill: var(--text); font-size: 12px; font-weight: 600; }
-.netmap-node:is(.kind-outside, .kind-app) .name { font-family: var(--mono); font-weight: 500; font-size: 11px; }
-.netmap-node.kind-app .name { fill: var(--muted); font-size: 10.5px; }
-.netmap-node .sub { fill: var(--muted); font-size: 10.5px; font-family: var(--mono); }
-.netmap-node.talker .name { fill: var(--keyed); }
+.netmap-box > .plate { fill: color-mix(in srgb, var(--bg-raise) 45%, var(--bg)); stroke: var(--line); stroke-width: 1; }
 
-/* The selected bubble, under the map; a fixed height so the map doesn't jump as the selection changes. */
-.netmap-info { min-height: 4.4rem; font-size: 0.9rem; }
+/* The tower on its mountain that marks our repeaters. */
+.netmap-tower { fill: none; stroke: var(--text); stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.netmap-tower .hill { fill: color-mix(in srgb, var(--muted) 45%, var(--bg-raise)); stroke: none; }
+.netmap-tower .tip { fill: var(--text); stroke: none; }
+.netmap-tower .arc { stroke: var(--muted); }
+.netmap-node.talker .netmap-tower { stroke: var(--keyed); }
+.netmap-node.talker .netmap-tower .tip { fill: var(--keyed); }
+.netmap-node.talker .netmap-tower .arc { stroke: var(--keyed); }
+
+/* Words. js/netmap.js measures them in these fonts (netmapProbe), so a role's font is set on its class alone. */
+.netmap-svg text { fill: var(--muted); pointer-events: none; }
+.netmap-svg .netmap-name { fill: var(--text); font-size: 13.5px; font-weight: 600; }
+.netmap-number { font-size: 11.5px; font-family: var(--mono); white-space: pre; }
+.netmap-note { font-size: 11.5px; }
+.netmap-svg .netmap-note.warn { fill: var(--warn); font-weight: 600; }
+.netmap-svg .netmap-call { fill: var(--text); font-size: 12.5px; font-weight: 600; }
+.netmap-title { font-size: 12px; font-weight: 600; }
+.netmap-count { font-size: 11.5px; }
+.netmap-svg .netmap-app { fill: var(--network); font-size: 11px; font-weight: 700; }
+.netmap-app-frame { fill: color-mix(in srgb, var(--network) 10%, transparent); stroke: color-mix(in srgb, var(--network) 50%, transparent); }
+.netmap-tag-text { font-size: 11px; font-weight: 700; }
+.netmap-svg .netmap-tag-text { fill: var(--text); }
+.netmap-tag rect { fill: none; stroke: color-mix(in srgb, var(--muted) 60%, transparent); }
+.netmap-tag.tinted rect { fill: var(--tag-fill); stroke: var(--tag-fill); }
+.netmap-svg .netmap-tag.tinted .netmap-tag-text { fill: var(--tag-ink); }
+.netmap-svg .netmap-band-title { font-size: 12px; font-weight: 600; }
+.netmap-node.talker :is(.netmap-name, .netmap-number, .netmap-call, .netmap-note:not(.warn)) { fill: var(--keyed); }
+.netmap-svg .listens, .netmap-swatch .listens { fill: var(--muted); stroke: var(--muted); stroke-width: 1.5; }
+
+/* The selected node, under the map; a fixed height so the key doesn't jump as the selection changes. */
+.netmap-info { min-height: 6.4rem; font-size: 0.9rem; }
 .netmap-info p { margin: 0.1rem 0; }
 .netmap-info .sub { color: var(--muted); font-family: var(--mono); }
 .netmap-role { font-size: 0.75rem; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 0.3rem; }
@@ -113,60 +128,26 @@
 .netmap-key { display: flex; flex-wrap: wrap; gap: 0.2rem 0.9rem; margin: 0; font-size: 0.78rem; }
 .netmap-key-item { display: inline-flex; align-items: center; gap: 0.3rem; }
 .netmap-swatch { width: 28px; height: 14px; overflow: visible; }
-.netmap-swatch .key-talker { fill: color-mix(in srgb, var(--keyed) 32%, var(--bg-raise)); stroke: var(--keyed); stroke-width: 2; }
+.netmap-swatch .key-talker { fill: color-mix(in srgb, var(--keyed) 16%, var(--bg-raise)); stroke: var(--keyed); stroke-width: 2; }
 .netmap-swatch .key-audio { stroke: var(--keyed); stroke-width: 3; stroke-dasharray: 5 4; }
-.netmap-swatch .key-link { stroke: color-mix(in srgb, var(--muted) 60%, transparent); stroke-width: 1.5; }
-.netmap-swatch .key-connecting { stroke: var(--idle); stroke-width: 1.5; stroke-dasharray: 2 4; }
-.netmap-swatch .key-app { fill: var(--muted); }
-.netmap-swatch .key-far-link { stroke: color-mix(in srgb, var(--muted) 32%, transparent); stroke-width: 1; }
-.netmap-swatch .key-far { fill: var(--bg); stroke: color-mix(in srgb, var(--muted) 55%, transparent); stroke-width: 1; }
-.netmap-swatch .key-far-keyed {
-  fill: color-mix(in srgb, var(--keyed) 14%, var(--bg));
-  stroke: var(--keyed);
-  stroke-width: 1.5;
-  stroke-dasharray: 2 2;
-}
+.netmap-swatch .key-pill { fill: var(--bg-raise); stroke: var(--muted); }
+.netmap-swatch .key-connecting { fill: none; stroke: var(--idle); stroke-dasharray: 2 3; }
 
-/* Far rings (arakasi1/sm-elite#100), from AllStarLink's stats: the same marks, quieter, under the live layer.
-   Lines and rims fade; the numbers stay in the muted text colour so they still read. Keyed comes from a flag up to a
-   minute or more old, so it is a dotted amber rim with no glow, and no audio path is ever drawn to or from it. */
-.netmap-link.far { stroke: color-mix(in srgb, var(--muted) 32%, transparent); stroke-width: 1; }
-.netmap-link.far.mode-connecting { stroke: color-mix(in srgb, var(--idle) 60%, transparent); }
-.netmap-node.far .bubble { fill: var(--bg); stroke: color-mix(in srgb, var(--muted) 55%, transparent); stroke-width: 1; }
-.netmap-node.far .name { fill: var(--muted); font-size: 10px; font-weight: 400; }
-.netmap-node.delayed-keyed .bubble {
-  fill: color-mix(in srgb, var(--keyed) 14%, var(--bg));
-  stroke: var(--keyed);
-  stroke-width: 1.5;
-  stroke-dasharray: 2 2;
-}
-.netmap-node.delayed-keyed .name { fill: var(--text); }
-.netmap-far:empty { display: none; }
-
-/* "+N": a small pill outward from a node, for the links its stats list beyond the map. */
-.netmap-more-btn { cursor: pointer; outline: none; }
-.netmap-more-btn .hit { fill: transparent; }
-.netmap-more-btn .pill { fill: var(--bg-raise); stroke: var(--line); stroke-width: 1; }
-.netmap-more-btn .count { fill: var(--muted); font-size: 10px; font-family: var(--mono); pointer-events: none; }
-.netmap-more-btn:hover .pill { stroke: var(--accent); }
-.netmap-more-btn:hover .count { fill: var(--text); }
-.netmap-more-btn:focus-visible .pill { stroke: var(--accent); stroke-width: 2; stroke-dasharray: 4 3; }
-
-/* A phone: the column's full width, taller than wide so the groups stack, and touch-sized controls. */
+/* A phone: the column's full width and touch-sized controls. */
 @media (max-width: 640px) {
   .netmap-section { padding: 0.5rem 0.6rem 0.7rem; }
   .netmap-summary { min-height: 44px; }
   /* The talker line over the scope, each with the full width. */
   .netmap-head { flex-direction: column; align-items: flex-start; gap: 0.2rem; }
   /* The stage runs to the section's edges, for every pixel of width a phone has. */
-  .netmap-stage { height: clamp(26rem, 72dvh, 36rem); margin-inline: -0.6rem; border-inline: 0; border-radius: 0; }
+  .netmap-stage { margin-inline: -0.6rem; border-inline: 0; border-radius: 0; }
   .netmap-whole, .netmap-centre-btn { min-height: 44px; }
 }
 
-/* Reduced motion: the path is a solid amber line and the talker a steady ring; nothing moves. */
+/* Reduced motion: a repeater is in its new band at once, the path is a solid amber line and the talker's glow a steady
+   ring; nothing moves. */
 @media (prefers-reduced-motion: reduce) {
-  .netmap-summary::before { transition: none; }
-  .netmap-flow { animation: none; stroke-dasharray: none; stroke-width: 3.5; }
-  /* The scale is NETMAP_GLOW in js/netmap.js, which keeps the labels past this ring (arakasi1/sm-elite#119). */
-  .netmap-node.talker .halo { animation: none; opacity: 0.55; transform: scale(1.15); }
+  .netmap-summary::before, .netmap-band > *, .netmap-node > rect, .netmap-box > rect { transition: none; }
+  .wire .flow:is(.in, .out) { animation: none; stroke-dasharray: none; stroke-width: 3.5; }
+  .netmap-node.talker .halo { animation: none; opacity: 0.55; }
 }

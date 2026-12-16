@@ -1,7 +1,7 @@
 """The network map (fork feature, arakasi1/sm-elite#99), through the HTTP app.
 
 ``[site] network_map`` (``no``, ``local`` or ``asl``; default ``no``) turns on
-a bubble map of our nodes and their links. Its near layer is built on the
+a map of our nodes and their links. Its near layer is built on the
 server from the snapshots the engine already polls and sent as ``netmap``
 messages to pages that open it. What someone who isn't logged in gets under
 ``public = limited`` is in test_public_limited.py.

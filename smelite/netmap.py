@@ -1,4 +1,4 @@
-"""Fork feature (network map, arakasi1/sm-elite#99): the near layer of the bubble map.
+"""Fork feature (network map, arakasi1/sm-elite#99): the near layer of the network's map.
 
 ``[site] network_map`` is ``no`` (the default), ``local`` or ``asl``. ``local``
 draws our own nodes and their direct links, live. ``asl`` adds far rings from
