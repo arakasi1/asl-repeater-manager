@@ -1,3 +1,22 @@
+sm-elite (0.2.24+fork30) unstable; urgency=medium
+
+  * Every link made from the page asks first, on every site. Connect, Monitor
+    and Local monitor ask before linking, also from Enter in Target, Favorites
+    and Find a node; with disconnect first, the question about the links it
+    drops is the only one. On sites with node roles, Link to and Add ask also
+    when they replace nothing. DTMF, commands from commands.ini, scheduled
+    actions and Run now don't ask.
+  * On sites with node roles and two or more hubs, Who can connect adds an
+    entry, changes its comment or removes it on several hubs at once. Each
+    entry shows which other hubs have it, and the result says what happened on
+    each hub. Adding the first entry to an allow list, or removing its last
+    one, names the hubs where that shuts others out or lets everyone in.
+  * While a scheduled link is up to an outside node, people who are logged in
+    see on the hub card when it ends, a countdown in the last 15 minutes, and
+    past the end time what it waits for and the latest it can end.
+
+ -- Cody Anderson <cody@arakasi.net>  Wed, 16 Dec 2026 08:47:20 -0700
+
 sm-elite (0.2.24+fork29) unstable; urgency=medium
 
   * The network map has a new layout, on every site that has the map on. Each
