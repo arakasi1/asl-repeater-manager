@@ -52,6 +52,12 @@ def _list(value: str) -> str:
     return name
 
 
+def log_name(value: object) -> str:
+    """Fork fix (a deny's disconnect, arakasi1/sm-elite#179): what the action log calls a list. Never raises, since a
+    change refused for its list's name is logged too."""
+    return "deny list" if str(value or "").strip().lower().startswith("deny") else "allow list"
+
+
 def show_command(which: str, local: str) -> str:
     return check_command(f"database show {_list(which)}/{_node(local, 'local node')}")
 

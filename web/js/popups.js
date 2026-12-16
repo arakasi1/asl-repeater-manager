@@ -152,3 +152,20 @@ document.addEventListener("keydown", (event) => {
 });
 
 for (const dialog of document.querySelectorAll("dialog")) popup(dialog);
+
+// Fork fix (✕ over a button, arakasi1/sm-elite#179): in Who can connect a part of the dialog scrolls, not the dialog
+// itself (css/popups.css). The browser scrolls for a key pressed inside that part; the dialog, which a click on its text
+// puts the focus on, and the ✕ are outside it, so there the scroll keys are passed on.
+document.getElementById("access-dialog").addEventListener("keydown", (event) => {
+  const onX = event.target.classList.contains("popup-x");
+  if ((event.target !== event.currentTarget && !onX) || event.ctrlKey || event.altKey || event.metaKey) return;
+  const body = event.currentTarget.querySelector(".access-body");
+  const page = body.clientHeight * 0.875; // what browsers go by, so a line or two stays in view
+  const by = {
+    ArrowUp: -40, ArrowDown: 40, PageUp: -page, PageDown: page, Home: -body.scrollHeight, End: body.scrollHeight,
+    " ": onX ? 0 : event.shiftKey ? -page : page, // Space presses the ✕
+  }[event.key];
+  if (!by) return;
+  event.preventDefault();
+  body.scrollBy(0, by);
+});

@@ -2058,6 +2058,8 @@ async function openAccess() {
   openAccessHubs(); // Fork feature (Who can connect on several hubs): js/access-hubs.js
   renderAccess();
   if (!$("access-dialog").open) $("access-dialog").showModal();
+  // Fork fix (✕ over a button, arakasi1/sm-elite#179): the part that scrolls would take the focus from what had it.
+  $("access-dialog").querySelector(".access-lines, #access-results").focus({ preventScroll: true });
 }
 
 // Fork fix (callsigns in the lists): a list's entries are node numbers and the callsigns of app users.
@@ -2136,10 +2138,13 @@ async function changeAccess(body) {
     return false; // Fork feature (operators' allow list): one slip in a long list would shut a member out.
   }
   try {
-    state.access = await api("/api/access", { method: "POST", body: { node, ...body } });
+    const reply = await api("/api/access", { method: "POST", body: { node, ...body } });
     $("access-error").textContent = "";
+    // Fork fix (a deny's disconnect, arakasi1/sm-elite#179): lists that could not be read again stay as they were, and
+    // js/access-hubs.js says so and how the disconnect went.
+    if (reply.allow) state.access = reply;
     renderAccess();
-    if (state.access.detail) showResult("Disconnected", state.access.detail);
+    tellAccess(body, node, reply);
     return true;
   } catch (error) {
     $("access-error").textContent = error.message;

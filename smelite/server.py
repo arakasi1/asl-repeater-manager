@@ -1416,6 +1416,7 @@ async def access_post(request: web.Request) -> web.Response:
         remote = access.entry(remote)  # Fork fix (callsigns in the lists): logged as it is stored
     if add and remote == local:
         raise ValueError("a node cannot be listed against itself")
+    which = access._list(which)  # Fork fix (a deny's disconnect, arakasi1/sm-elite#179): one spelling from here on
     comment = str(body.get("comment") or "")
     # One change to a node's lists at a time, an admin's too, so the list an operator's was checked against still stands.
     async with engine.access_locks[local]:
@@ -1424,14 +1425,10 @@ async def access_post(request: web.Request) -> web.Response:
         await engine.access_change(local, which, remote, comment, add)
     # Fork feature (action log): the same name a refusal is logged by.
     _log(request, _access_label(body), node=local, target=remote, detail=comment if add else "")
-    detail = ""
-    if add and which.startswith("deny") and body.get("disconnect"):
-        linked = {str(conn.get("node")) for conn in (engine.hub.snapshots.get(local) or {}).get("conns", [])}
-        if remote in linked and NODE_RE.fullmatch(remote):  # Fork fix (callsigns in the lists): app_rpt drops only nodes
-            detail = await engine.run_command(action_command("disconnect", local, remote), local)
-            _log(request, "disconnect", node=local, target=remote, detail="denied while linked")
-    lists = await engine.access_lists(local)
-    return web.json_response({"node": local, "allow": lists["allowlist"], "deny": lists["denylist"], "detail": detail})
+    # Fork fix (a deny's disconnect, arakasi1/sm-elite#179): the change is made, so nothing after it is raised.
+    from .access_hubs_api import change_reply  # Here, since it imports this module.
+    drop = add and which == "denylist" and bool(body.get("disconnect"))
+    return web.json_response(await change_reply(request, local, remote, drop))
 
 
 async def sounds_get(request: web.Request) -> web.Response:
@@ -2313,7 +2310,7 @@ async def _json(request: web.Request) -> dict:
 # Fork feature (action log): the names handlers log their actions by, shared with AUDIT_LABELS.
 
 def _access_label(body: dict) -> str:
-    list_name = "deny list" if str(body.get("list") or "").startswith("deny") else "allow list"
+    list_name = access.log_name(body.get("list"))  # Fork fix (a deny's disconnect, arakasi1/sm-elite#179): in any case
     return f"{list_name} {'add' if str(body.get('action') or 'add') == 'add' else 'remove'}"
 
 

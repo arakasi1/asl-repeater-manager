@@ -432,3 +432,19 @@ function sayAccess(title, lines) {
 function fitAccessForm() {
   fitAccess(state.access.node, state.access.allow);
 }
+
+// ---- One node, on every site ----
+
+// Fork fix (a deny's disconnect, arakasi1/sm-elite#179): what is left to say after a change on one node, whose lists
+// show the rest: how the disconnect went, and that the lists could not be read again when the reply has none.
+function tellAccess({ action, list, target }, node, { allow, detail, lists_why: unread, disconnect, disconnect_why: why }) {
+  const failed = disconnect === "failed" && `${why}\n\n${target} is on the deny list, but may still be linked to ${node}.`;
+  if (allow) {
+    if (failed) showResult(`Could not disconnect ${target}`, failed);
+    else if (detail) showResult("Disconnected", detail);
+    return;
+  }
+  const saved = `${target} was ${action === "remove" ? "removed from" : "added to"} the ${list} list, but the lists could not be read again, so the ones shown are from before that: ${unread}`;
+  const dropped = failed ? `Could not disconnect it: ${failed}` : detail && `Disconnected: ${detail}`;
+  showResult("The change was saved", [saved, dropped].filter(Boolean).join("\n\n"));
+}

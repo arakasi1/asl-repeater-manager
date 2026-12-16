@@ -29,6 +29,8 @@ class FakeAsterisk:
         self.cut = ""  # ... is not carried out, and the connection closed with no answer
         self.lose = ""  # ... gets a yes, and nothing happens
         self.hang = ""  # ... gets no answer at all
+        self.dies = ""  # ... takes Asterisk down: no answer, nor to anything after it
+        self.dead = False
         self.paused = None  # an Event a read waits for
 
     async def start(self):
@@ -48,6 +50,9 @@ class FakeAsterisk:
         return []
 
     async def _serve(self, reader, writer):
+        if self.dead:
+            writer.close()
+            return
         writer.write(b"Asterisk Call Manager/7.0.3\r\n")
         try:
             await reader.readuntil(b"\r\n\r\n")
@@ -59,6 +64,9 @@ class FakeAsterisk:
                 command = headers["Command"]
                 self.commands.append(command)
                 if self.cut and command.startswith(self.cut):
+                    return
+                if self.dies and command.startswith(self.dies):
+                    self.dead = True
                     return
                 if self.hang and command.startswith(self.hang):
                     continue
@@ -327,6 +335,123 @@ class DenyTests(HubsCase):
         self.assertEqual(await self.states("ada", [HUB], "add", "2000", "deny", disconnect=True), ["failed"])
         self.assertEqual(await self.states("ada", [EVENT_1], "add", "2000", disconnect=True), ["done"])
         self.assertEqual([command for hub in (HUB, EVENT_1) for command in self.asterisk[hub].commands if "ilink" in command], [])
+
+
+class OneNodeDenyTests(HubsCase):
+    """/api/access, for one node: a deny that also disconnects is logged and answered with what became of it."""
+
+    local = HUB
+    seen = 0
+
+    def fresh(self):
+        """The action log's lines since the last time asked."""
+        lines = self.lines()[self.seen:]
+        self.seen += len(lines)
+        return lines
+
+    async def deny(self, which="deny", **more):
+        """Deny a linked node; the deny itself must be made, logged and shown whatever the disconnect comes to."""
+        self.engine.hub.snapshots[self.local] = {"conns": [{"node": "2000"}]}
+        status, data = await self.change("ada", self.local, "add", "2000", which, disconnect=True, **more)
+        self.assertEqual(status, 200, data)
+        self.assertEqual([row["node"] for row in data.pop("deny")], ["2000"])
+        self.assertEqual((data.pop("node"), data.pop("allow")), (self.local, []))
+        self.assertIn("2000", self.on(self.local, "denylist"))
+        first, *rest = self.fresh()
+        self.assertEqual(first, ("deny list add", self.local, "2000", "done"))
+        return data, rest
+
+    async def test_one_that_works_answers_as_before(self):
+        data, rest = await self.deny()
+        self.assertEqual(data, {"detail": "OK"})
+        self.assertEqual(rest, [("disconnect", self.local, "2000", "done")])
+        self.assertEqual(self.details()[-1], "denied while linked")
+        self.assertEqual(self.asterisk[self.local].commands.count(f"rpt cmd {self.local} ilink 11 2000"), 1)
+
+    async def test_one_refused_is_logged_as_failed_and_told(self):
+        self.asterisk[self.local].refuse = "rpt cmd"
+        data, rest = await self.deny()
+        self.assertEqual(data, {"detail": "", "disconnect": "failed", "disconnect_why": "Permission denied"})
+        self.assertEqual(rest, [("disconnect", self.local, "2000", "failed")])
+        self.assertEqual(self.details()[-1], "denied while linked · Permission denied")
+
+    async def test_one_with_no_answer_is_logged_as_failed_and_the_deny_still_shown(self):
+        for fault in ("cut", "dies"):  # "dies": the lists can't be read after it either
+            with self.subTest(fault=fault):
+                setattr(self.asterisk[self.local], fault, "rpt cmd")
+                data, rest = await self.deny()
+                self.assertEqual(data, {"detail": "", "disconnect": "failed", "disconnect_why": "AMI closed the connection"})
+                self.assertEqual(rest, [("disconnect", self.local, "2000", "failed")])
+                setattr(self.asterisk[self.local], fault, "")
+
+    async def unread(self, fault, action, which, **more):
+        """A change made while the lists can't be read back: what is told, without what is always there, and the log."""
+        setattr(self.asterisk[self.local], fault, "database show")
+        status, data = await self.change("ada", self.local, action, "2000", which, **more)
+        setattr(self.asterisk[self.local], fault, "")
+        self.assertEqual((status, data.pop("node"), data.pop("saved")), (200, self.local, True), data)
+        self.assertNotIn("allow", data)  # rather than an empty one
+        self.assertNotIn("deny", data)
+        return data, self.fresh()
+
+    async def test_a_change_made_is_told_and_logged_once_when_the_lists_cannot_be_read_back(self):
+        for fault, why in (("refuse", "Permission denied"), ("cut", "AMI closed the connection")):
+            for which in ("allow", "deny"):
+                for action in ("add", "remove"):
+                    with self.subTest(fault=fault, which=which, action=action):
+                        data, lines = await self.unread(fault, action, which)
+                        self.assertEqual(data, {"lists_why": why, "detail": ""})
+                        self.assertEqual(lines, [(f"{which} list {action}", self.local, "2000", "done")])
+                        self.assertEqual("2000" in self.on(self.local, f"{which}list"), action == "add")
+
+    async def test_the_disconnect_still_runs_and_is_told_when_the_lists_cannot_be_read_back(self):
+        self.engine.hub.snapshots[self.local] = {"conns": [{"node": "2000"}]}
+        denied = ("deny list add", self.local, "2000", "done")
+        data, lines = await self.unread("cut", "add", "deny", disconnect=True)
+        self.assertEqual(data, {"lists_why": "AMI closed the connection", "detail": "OK", "disconnect": "done", "disconnect_why": ""})
+        self.assertEqual(lines, [denied, ("disconnect", self.local, "2000", "done")])
+        self.assertIn(f"rpt cmd {self.local} ilink 11 2000", self.asterisk[self.local].commands)
+        data, lines = await self.unread("dies", "add", "deny", disconnect=True)  # the disconnect gets no answer either
+        self.assertEqual((data.pop("lists_why"), data.pop("disconnect"), data.pop("detail")), ("AMI closed the connection", "failed", ""))
+        self.assertEqual(lines, [denied, ("disconnect", self.local, "2000", "failed")])
+        self.assertEqual(self.details()[-1], f"denied while linked · {data.pop('disconnect_why')}")
+        self.assertEqual(data, {})
+
+    async def test_a_change_that_is_not_made_is_refused_and_logged_as_failed_once(self):
+        self.engine.hub.snapshots[self.local] = {"conns": [{"node": "2000"}]}
+        for fault, why in (("refuse", "Error: Permission denied"), ("cut", "AMI closed the connection")):
+            with self.subTest(fault=fault):
+                setattr(self.asterisk[self.local], fault, "database put")
+                status, data = await self.change("ada", self.local, "add", "2000", "deny", disconnect=True)
+                setattr(self.asterisk[self.local], fault, "")
+                self.assertEqual((status, data), (502, {"error": f"Asterisk did not accept the request: {why}"}))
+                self.assertEqual(self.fresh(), [("deny list add", self.local, "2000", "failed")])
+                self.assertEqual([command for command in self.asterisk[self.local].commands if "ilink" in command], [])
+
+    async def test_every_spelling_of_the_deny_list_acts_alike(self):
+        for which in ("Deny", "denylist", "DENYLIST", " deny "):
+            with self.subTest(which=which):
+                data, rest = await self.deny(which)
+                self.assertEqual((data, rest), ({"detail": "OK"}, [("disconnect", self.local, "2000", "done")]))
+                self.assertEqual((await self.change("ada", self.local, "remove", "2000", which))[0], 200)
+                self.assertEqual((self.fresh(), self.on(self.local, "denylist")), ([("deny list remove", self.local, "2000", "done")], {}))
+
+    async def test_a_name_that_is_no_list_changes_nothing_and_is_logged_once(self):
+        self.engine.hub.snapshots[self.local] = {"conns": [{"node": "2000"}]}
+        for user, expected in (("ada", (400, "list must be allow or deny")), ("op", (401, "admin required"))):
+            for which in ("", "other", "deny list"):
+                with self.subTest(user=user, which=which):
+                    status, data = await self.change(user, self.local, "add", "2000", which, disconnect=True)
+                    self.assertEqual((status, data["error"]), expected)
+                    self.assertEqual([line[1:] for line in self.fresh()], [(self.local, "2000", "refused")])
+            self.assertEqual(self.asterisk[self.local].writes(), [])
+
+
+class OneNodeDenyStockTests(OneNodeDenyTests):
+    """The same on a site with no roles."""
+
+    local = "1998"
+    numbers = {"1998": "", "1999": ""}
 
 
 class RightsTests(HubsCase):

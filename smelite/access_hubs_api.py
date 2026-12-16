@@ -4,7 +4,8 @@
 do it on any number of the site's hubs: GET shows the lists of every hub the
 account may control, and POST adds an entry, changes its comment or removes it
 on the hubs picked. Each hub has its own outcome, so POST answers 200 with a
-result per hub and writes the action log itself, one line per hub.
+result per hub and writes the action log itself, one line per hub. What
+``/api/access`` answers after its change is here too (``change_reply``).
 
 ``server.create_app`` calls ``add_routes``. This module imports server.py, never
 the other way round at import time.
@@ -210,19 +211,57 @@ async def _outcome(request: web.Request, hub: str, change: Change) -> Outcome:
         return Outcome("failed", "server error")
 
 
-async def _drop(request: web.Request, hub: str, target: str) -> dict[str, str]:
-    """Disconnect a node just denied, when it is linked to this hub. The deny stands whatever comes of it."""
+@dataclass(frozen=True)
+class Dropped:
+    """What came of disconnecting a denied node."""
+
+    answer: str = ""  # Asterisk's, when it did it
+    why: str = ""  # the reason when it didn't
+
+    @property
+    def result(self) -> str:
+        return FAILED if self.why else DONE
+
+    def told(self) -> dict[str, str]:
+        """How it went, as both routes answer it."""
+        return {"disconnect": self.result, "disconnect_why": self.why}
+
+
+async def drop_denied(request: web.Request, local: str, target: str) -> Dropped | None:
+    """Disconnect a node just denied, and log how that went; None when it isn't linked.
+
+    The deny stands whatever comes of it, so nothing is raised for a command that is refused or gets no answer.
+    """
     engine: Engine = request.app["engine"]
-    if target not in _linked(engine, hub):
-        return {}
+    if target not in _linked(engine, local):
+        return None
     try:
-        answer = await engine.run_command(action_command("disconnect", hub, target), hub)
-        why = answer[6:].strip() if answer.startswith("Error:") else ""
+        answer = await engine.run_command(action_command("disconnect", local, target), local)
+        dropped = Dropped(why=answer[6:].strip()) if answer.startswith("Error:") else Dropped(answer)
     except (AmiError, ValueError) as exc:
-        why = str(exc)
-    result = FAILED if why else DONE
-    _log(request, "disconnect", node=hub, target=target, detail=" · ".join(filter(None, ["denied while linked", why])), result=result)
-    return {"disconnect": result, "disconnect_why": why}
+        dropped = Dropped(why=str(exc) or "no answer")
+    detail = " · ".join(filter(None, ["denied while linked", dropped.why]))
+    _log(request, "disconnect", node=local, target=target, detail=detail, result=dropped.result)
+    return dropped
+
+
+async def change_reply(request: web.Request, local: str, target: str, drop: bool) -> dict:
+    """What ``/api/access`` answers once its change is made and logged; ``drop`` disconnects the node just denied.
+
+    Lists that can't be read again are left out, not shown as empty, and the answer says that the change is saved. They
+    are read first: an Asterisk that doesn't answer the disconnect wouldn't answer that either.
+    """
+    reply: dict = {"node": local}
+    try:
+        lists = await request.app["engine"].access_lists(local, strict=True)
+        reply |= {"allow": lists["allowlist"], "deny": lists["denylist"]}
+    except (AmiError, ValueError) as exc:
+        reply |= {"saved": True, "lists_why": str(exc)}
+    dropped = await drop_denied(request, local, target) if drop else None
+    reply["detail"] = dropped.answer if dropped else ""
+    if dropped and (dropped.why or "saved" in reply):  # one that worked answers as it always has
+        reply |= dropped.told()
+    return reply
 
 
 async def access_hubs_post(request: web.Request) -> web.Response:
@@ -243,16 +282,16 @@ async def access_hubs_post(request: web.Request) -> web.Response:
              detail=said if outcome.state == "done" else outcome.why or "already listed", result=RESULTS[outcome.state])
         row = {"node": hub, "state": outcome.state, "why": outcome.why}
         if change.action == "add" and change.which == "denylist" and body.get("disconnect") and RESULTS[outcome.state] == DONE:
-            row.update(await _drop(request, hub, change.target))
+            if dropped := await drop_denied(request, hub, change.target):
+                row |= dropped.told()
         results.append(row)
     return web.json_response({"results": results})
 
 
 def _label(body: dict) -> str:
     """The action's name in the log; ``/api/access`` has the same for add and remove."""
-    which = "deny list" if str(body.get("list") or "").strip().lower().startswith("deny") else "allow list"
     action = str(body.get("action") or "add")
-    return f"{which} {action if action in ACTIONS else 'change'}"
+    return f"{access.log_name(body.get('list'))} {action if action in ACTIONS else 'change'}"
 
 
 # What ``guard`` logs a request it refused as a whole by.

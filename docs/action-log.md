@@ -14,6 +14,8 @@ A scheduled action that is skipped (its owner was removed or lost access to the 
 
 A change made in **Who can connect** on [several hubs at once](fork-features.md#who-can-connect-on-several-hubs-at-once) has one entry per hub, each with that hub's own result. A hub that was skipped (it would be on its own list, or doesn't have the entry whose comment was changed) is recorded as refused, and one that already had the entry as done.
 
+Denying a linked node with **Disconnect it now** ticked has two entries: the deny, and a `disconnect` with its own result. When Asterisk refuses the disconnect or doesn't answer, that one is recorded as failed and the deny stays done. An entry added or removed is done too when only reading the lists again failed.
+
 ## Finding entries
 
 The bar above the table picks a time range (past hour, 3, 12, 24 or 48 hours, 7 days, or everything kept) and narrows by user, action, node, and result. The search box matches every word you type anywhere in an entry, including the address. **Load older** pages back through the matching entries.

@@ -63,8 +63,8 @@ class HubNetworkTests(AccessCase):
                 await self.fill(HUB, "2001", "2000")
                 read = self.engine.access_lists
 
-                async def slow(local):
-                    lists = await read(local)
+                async def slow(local, **how):
+                    lists = await read(local, **how)
                     await asyncio.sleep(0.05)  # the other request gets its turn between the check and the change
                     return lists
 
@@ -129,6 +129,11 @@ class HubNetworkTests(AccessCase):
             for action in ("add", "remove"):
                 self.assertEqual((await self.change("op", HUB, action, "2001", which))[0], 401, (which, action))
         self.assertEqual(await self.listed(HUB, "deny"), ["2000", "2001"])
+
+    async def test_a_refused_change_is_logged_by_the_list_it_names_in_any_case(self):
+        for which in ("deny", "Deny", "DENYLIST"):
+            self.assertEqual((await self.change("op", HUB, "add", "2001", which))[0], 401)
+        self.assertEqual(self.entries(), [("op", "deny list add", HUB, "refused")] * 3)
 
     async def test_an_operator_kept_to_some_nodes_changes_only_theirs(self):
         for hub in (HUB, EVENT_1):

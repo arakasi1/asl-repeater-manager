@@ -196,6 +196,8 @@
 
   <dialog id="access-dialog" class="wide">
     <h2 id="access-title">Who can connect</h2>
+    <!-- Fork fix (✕ over a button, arakasi1/sm-elite#179): this scrolls, below the title and the ✕ (css/popups.css). -->
+    <div class="access-body">
     <p id="access-mode" class="hint"></p>
     <div class="access-grid">
       <section><h3>Allow list</h3><div id="access-allow"></div></section>
@@ -224,6 +226,7 @@
       </div>
     </form>
     <p id="access-readonly" class="hint" hidden>Only admins can change these lists.</p>
+    </div>
     <!-- Fork feature (popup close): no Close button; js/popups.js closes the dialog. -->
   </dialog>
 
