@@ -14,6 +14,7 @@ from pathlib import Path
 from aiohttp import web
 from aiohttp.test_utils import AioHTTPTestCase
 
+from smelite import demo, netmap
 from smelite.astdb import NodeDirectory
 from smelite.auth import AuthStore
 from smelite.config import NodeConfig, load_settings
@@ -211,7 +212,7 @@ class NoRolesMapOffTests(MapApp):
 
 
 # The hub demo's made-up nodes: the hub, two of its repeaters, an outside station, an app user and a listening post.
-HUB, RIDGE, MESA = "1993", "1990", "1991"
+HUB, EVENT, RIDGE, MESA = "1993", "1994", "1990", "1991"
 PARTNER_HUB = "1997"
 OUTSIDE, APP, LISTENER, VISITOR = "1981", "N0APP", "1982", "1984"
 OURS = ["1993", "1994", "1995", "1997", "1990", "1991", "1992", "1996"]  # in nodes.ini's order
@@ -261,6 +262,19 @@ class NearLayerTests(MapApp):
         await self.open_map(socket, False)
         await self.poll(snap(HUB))
         self.assertEqual(await self.maps(socket), [])
+        await socket.close()
+
+    async def test_when_a_station_was_last_heard_is_sent_once_per_key_up(self):
+        socket = await self.client.ws_connect("/ws")
+        await self.open_map(socket)
+        found = []
+        for now, since in ((5000.2, 60), (5001.1, 60), (5002.0, 61), (5003.4, 63), (5090.7, 2)):
+            self.engine.clock = lambda now=now: now
+            await self.poll(snap(HUB, talked(OUTSIDE, since)))
+            await self.poll(snap(RIDGE))
+            found += [node["heard"] for item in await self.maps(socket) for node in item["nodes"] if "heard" in node]
+        # The first poll of the hub and of the repeater are changes too, then only the key-up is.
+        self.assertEqual(found, [4940, 4940, 5089])
         await socket.close()
 
     async def latest(self, *snapshots):
@@ -335,6 +349,88 @@ class NearLayerTests(MapApp):
         await self.poll(snap(HUB, conn(OUTSIDE, "IN")))
         self.assertEqual(await self.maps(socket), [])
         await socket.close()
+
+
+class HeardTests(unittest.TestCase):
+    """``heard``: when each outside node and app user last keyed up (arakasi1/sm-elite#162), from its link's key timer.
+
+    app_rpt counts that timer in whole seconds, so the clock minus the timer wobbles by a second or so between polls of
+    the same key-up.
+    """
+
+    def setUp(self):
+        self.settings = load_settings(HUB_DEMO)
+        self.snapshots, self.polled, self.sent = {}, {}, None
+
+    def poll(self, now, *snapshots):
+        """The map after these snapshots arrived at ``now``, given the one before it."""
+        for snapshot in snapshots:
+            self.snapshots[snapshot["node"]] = snapshot
+            self.polled[snapshot["node"]] = now
+        self.sent = netmap.build(self.settings, self.snapshots, self.polled, self.sent)
+        return self.sent
+
+    def heard(self):
+        return {node["id"]: node["heard"] for node in self.sent["nodes"] if "heard" in node}
+
+    def test_the_last_key_up_of_each_outside_node_and_app_user_and_none_for_one_never_heard_or_ours(self):
+        self.poll(5000.0, snap(HUB, talked(RIDGE, 12), talked(OUTSIDE, 40), talked(APP, 900), conn(LISTENER, "IN")))
+        self.assertEqual(self.heard(), {OUTSIDE: 4960, APP: 4100})
+
+    def test_one_key_up_keeps_its_second_through_the_polls_so_the_map_is_sent_once_per_change(self):
+        # The station keys up at 995.2 and unkeys at 1001.7. The timers are app_rpt's: whole seconds of its clock, read
+        # up to a second before the reply is here.
+        keyed = [self.poll(now, snap(HUB, talked(OUTSIDE, since, ptt=True)))
+                 for now, since in ((995.9, 0), (996.3, 1), (997.1, 1), (1000.95, 5), (1001.35, 6))]
+        for later in keyed[1:]:
+            self.assertEqual(later, keyed[0])
+        quiet = [self.poll(now, snap(HUB, talked(OUTSIDE, since)))
+                 for now, since in ((1002.03, 6), (1002.9, 8), (1003.4, 7), (1063.6, 67), (4600.2, 3605))]
+        self.assertEqual(quiet[0], {**keyed[0], "talkers": [], "audio": []})
+        for later in quiet[1:]:
+            self.assertEqual(later, quiet[0])
+        # Its next key-up is a change.
+        self.poll(4610.4, snap(HUB, talked(OUTSIDE, 3)))
+        self.assertEqual(self.heard(), {OUTSIDE: 4607})
+
+    def test_a_station_on_two_of_our_hubs_goes_by_the_one_that_heard_it_last(self):
+        first = self.poll(2000.0, snap(HUB, talked(OUTSIDE, 30)), snap(EVENT, talked(OUTSIDE, 500)))
+        self.assertEqual(self.heard(), {OUTSIDE: 1970})
+        # The hubs are read in turn, and each counts on its own clock.
+        for now, event in ((2000.6, talked(OUTSIDE, 501)), (2001.9, talked(OUTSIDE, 501))):
+            self.assertEqual(self.poll(now, snap(EVENT, event)), first)
+            self.assertEqual(self.poll(now + 0.5, snap(HUB, talked(OUTSIDE, round(now) - 1970))), first)
+        # It keys up where both hear it: one change, whichever hub is read first.
+        second = self.poll(2100.2, snap(EVENT, talked(OUTSIDE, 0)))
+        self.assertEqual(self.heard(), {OUTSIDE: 2100})
+        self.assertEqual(self.poll(2101.4, snap(HUB, talked(OUTSIDE, 2))), second)
+        self.assertEqual(self.poll(2102.6, snap(EVENT, talked(OUTSIDE, 2)), snap(HUB, conn(OUTSIDE, "IN"))), second)
+
+    def test_a_node_that_has_not_been_read_lately_counts_from_when_it_was(self):
+        first = self.poll(3000.0, snap(HUB, talked(OUTSIDE, 10)))
+        self.assertEqual(self.poll(3090.0, snap(RIDGE)), {**first, "nodes": self.sent["nodes"]})
+        self.assertEqual(self.heard(), {OUTSIDE: 2990})
+
+
+class StockDemoHeardTests(unittest.TestCase):
+    """The stock demo's timers count the way app_rpt's do, so its map is quiet between its scripted key-ups."""
+
+    def test_its_map_changes_only_when_someone_keys_or_unkeys(self):
+        settings = stock_nodes(load_settings(STOCK))
+        sent, changes, start = None, [], 1_800_000_000
+        for step in range(48 * 5):
+            now = start + step / 5
+            message = netmap.build(settings, {"1998": demo.snapshot("1998", now)}, {"1998": now}, sent)
+            if message != sent:
+                changes.append(now - start)
+            sent = message
+        # The script: local RF for 6 s, the reflector for 6, an ID (nobody talking) for 6, the reflector again for 6.
+        self.assertEqual(changes, [0, 6, 12, 18, 24, 30, 36, 42])
+
+
+def talked(node, since_key, ptt=False):
+    """A link whose far end last keyed up ``since_key`` seconds ago, as app_rpt counts them."""
+    return {**conn(node, "IN", ptt=ptt), "since_key": since_key}
 
 
 def stock_nodes(settings):

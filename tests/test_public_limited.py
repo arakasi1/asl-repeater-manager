@@ -961,6 +961,12 @@ class NetworkMapTests(SiteApp, AioHTTPTestCase):
         join = next(link for link in (await self.live_map("limited"))["links"] if link["b"] == PARTNER_HUB)
         self.assertEqual(join["dialer"], PARTNER_HUB)
 
+    async def test_not_logged_in_gets_when_a_station_was_last_heard_as_in_the_hub_table(self):
+        self.engine.clock = lambda: 5000.0  # the station's key timer says 1 s
+        for public, token in (("limited", None), ("none", self.log_in("viewer"))):
+            nodes = (await self.live_map(public, token))["nodes"]
+            self.assertEqual({node["id"]: node["heard"] for node in nodes if "heard" in node}, {self.OUTSIDE: 4999})
+
     async def test_a_public_value_this_view_does_not_know_opens_no_map_without_a_login(self):
         # limited_view decides who may open the map, and a new public value fails closed.
         self.engine.settings.public = "members"

@@ -71,7 +71,8 @@ def snapshot(node: str, now: float | None = None, links: demo_network.LiveLinks 
             "state": "ESTABLISHED",
             "mode": "Transceive",
             "ptt": remote_keyed,
-            "since_key": 2 if remote_keyed else 40,
+            # Fork feature (network map): key timers count up from a key-up, as app_rpt's do, so the map is sent on change only.
+            "since_key": 2 + (phase + 6) % 12,
             "since_unkey": 8 if not remote_keyed else 2,
         },
         {
@@ -84,7 +85,7 @@ def snapshot(node: str, now: float | None = None, links: demo_network.LiveLinks 
             "state": "ESTABLISHED",
             "mode": "Monitor",
             "ptt": False,
-            "since_key": 600,
+            "since_key": 600 + int(now) % 3600,  # Fork feature (network map): counts up too
             "since_unkey": 180,
         },
         {

@@ -8,7 +8,8 @@ event hub has dialed out to an outside node (a Linked node), and the other has
 a visitor now and then. In the running demo (``RUNNING_LINKS``), one repeater
 leaves the hub for part of each visit cycle to sit on a Linked node it dialed
 itself. The Linked nodes have made-up nodes behind them, in their dialers'
-linked-node counts.
+linked-node counts. At each quarter hour the other event hub has a busy session
+for four minutes: a net it dialed, with over thirty nodes and app users on it.
 Traffic follows a one-minute script: RF key-ups that echo across every linked
 node, outside talkers, IDs, and a kerchunk. Every snapshot is a function of
 the clock, so all nodes agree about the same moment.
@@ -49,6 +50,20 @@ STATEWIDE = "1986"
 # Fork feature (linked wording): made-up nodes behind each Linked node, which their dialers count as linked.
 BEHIND = {EVENT_GUEST: 12, STATEWIDE: 40}
 
+# Fork feature (network map): who is on Event 2 in the running demo's busy session (``crowd``), made up like
+# the rest of the demo.
+NET = "1987"
+BEHIND[NET] = 30
+NO_CALL = "1973"  # no directory entry, so no callsign either
+CROWD_NODES = {
+    "1960": "N0XGR", "1961": "N0XAL", "1962": "N0XPM", "1963": "N0XDV", "1964": "N0XWK", "1965": "N0XBH", "1966": "N0XTC",
+    "1967": "N0XMO", "1968": "N0XFE", "1969": "N0XRS", "1970": "N0XJN", "1971": "N0XCU", "1972": "N0XZB",
+}
+CROWD_APPS = (
+    "N0XKD", "N0XAB", "N0XVN", "N0XEG", "N0XTW", "N0XLI", "N0XBE", "N0XOP", "N0XHY", "N0XSD", "N0XCA", "N0XRM", "N0XFT",
+    "N0XUL", "N0XJE", "N0XPO", "N0XMI", "N0XDA", "N0XYT",
+)
+
 # What run_command shows for "Response: Error" with no output, which is what
 # a login without the command privilege gets back.
 REFUSED = "Error: command was rejected"
@@ -68,13 +83,17 @@ DIRECTORY = {
     EVENT_GUEST: {"call": "N0NET", "desc": "Event net control", "location": "Fairgrounds"},
     VISITOR: {"call": "N0VIS", "desc": "Visiting node", "location": "Out of state"},
     STATEWIDE: {"call": "N0SWN", "desc": "Statewide net", "location": "Elsewhere"},
+    NET: {"call": "N0XRN", "desc": "Regional net", "location": "Elsewhere"},
+    **{node: {"call": call, "desc": "Home station", "location": "Elsewhere"} for node, call in CROWD_NODES.items()},
 }
 
 IPS = {
     HUB: "192.0.2.10", RIDGE: "192.0.2.11", MESA: "192.0.2.12", CANYON: "192.0.2.13",
     PARTNER: "198.51.100.20", PARTNER_HUB: "127.0.0.1", PARTNER_STATION: "198.51.100.21", OUTSIDE: "198.51.100.30",
     MONITOR: "198.51.100.31", APP: "203.0.113.40", EVENT_GUEST: "198.51.100.32", VISITOR: "198.51.100.33",
-    STATEWIDE: "198.51.100.34",
+    STATEWIDE: "198.51.100.34", NET: "198.51.100.35",
+    **{node: f"198.51.100.{number}" for number, node in enumerate((*CROWD_NODES, NO_CALL), 100)},
+    **{call: f"203.0.113.{number}" for number, call in enumerate(CROWD_APPS, 100)},
 }
 
 # Fork feature (connection history): the hub's allowlist, so the demo has Members.
@@ -101,6 +120,9 @@ VARS = {
 
 TRAFFIC_CYCLE = 60.0
 VISIT_CYCLE = 180.0
+# Fork feature (network map): a quarter hour by the clock, and the part of it the busy session takes.
+CROWD_CYCLE = 900.0
+CROWD_SECONDS = 240.0
 
 
 @dataclass(frozen=True)
@@ -110,9 +132,10 @@ class Link:
     caller: str
     callee: str
     mode: str = "Transceive"
-    # Up only for this part of each VISIT_CYCLE; None means always up. A window that ends before it
+    # Up only for this part of each ``cycle``; None means always up. A window that ends before it
     # starts wraps around the cycle's end.
     window: tuple[float, float] | None = None
+    cycle: float = VISIT_CYCLE
     # When a link command made it (LiveLinks); None for the script's links.
     made: float | None = None
     # How long a made link shows as CONNECTING before it is established.
@@ -121,11 +144,11 @@ class Link:
     permanent: bool = True
 
     def up(self, now: float) -> bool:
-        """Whether the link is up at ``now``: always, or inside its window of each visit cycle."""
+        """Whether the link is up at ``now``: always, or inside its window of each cycle."""
         if self.window is None:
             return True
         start, end = self.window
-        phase = now % VISIT_CYCLE
+        phase = now % self.cycle
         return start <= phase < end if start < end else (phase >= start or phase < end)
 
     def established(self, now: float) -> bool:
@@ -138,7 +161,7 @@ class Link:
             return int(max(0.0, now - self.made))
         if self.window is None:
             return int(7200 + now % 86400)
-        return int((now % VISIT_CYCLE - self.window[0]) % VISIT_CYCLE)
+        return int((now % self.cycle - self.window[0]) % self.cycle)
 
 
 @dataclass(frozen=True)
@@ -174,6 +197,18 @@ LINKS = (
     Link(VISITOR, EVENT_2, window=(150, 180)),
 )
 
+
+def crowd() -> tuple[Link, ...]:
+    """Fork feature (network map): the busy session's links, joining Event 2 one a second and leaving in another order."""
+    here = (*CROWD_NODES, NO_CALL, *CROWD_APPS)
+    links = [Link(EVENT_2, NET, window=(0, CROWD_SECONDS), cycle=CROWD_CYCLE)]
+    for index, node in enumerate(here):
+        joins = index * 7 % len(here) + 1  # nodes and app users mixed
+        leaves = CROWD_SECONDS - 1 - index * 5 % len(here)
+        links.append(Link(node, EVENT_2, "Monitor" if node == "1964" else "Transceive", (joins, leaves), cycle=CROWD_CYCLE))
+    return tuple(links)
+
+
 # Fork feature (linked wording): the running demo's links: the script's, with Canyon Point leaving the hub for
 # 40 s of each visit cycle to sit on a Linked node it dialed. Kept apart from LINKS, since tests that run in real time
 # need every repeater in the hub all the time.
@@ -181,6 +216,7 @@ RUNNING_LINKS = (
     *(link for link in LINKS if link != Link(CANYON, HUB)),
     Link(CANYON, HUB, window=(165, 125)),
     Link(CANYON, STATEWIDE, window=(125, 165)),
+    *crowd(),
 )
 
 # Fork feature (alerts through a gate): the running demo's repeaters with a gate that speaks and plays sounds. The gate
@@ -202,6 +238,15 @@ TRAFFIC = (
     Burst(47, 3, "link", EVENT_1, EVENT_GUEST),
     Burst(52, 3, "rf", PARTNER),  # reaches the hub only while the partner hub is joined
     Burst(57, 2, "id", RIDGE),
+    # Fork feature (network map): only heard in Event 2's busy session.
+    Burst(1, 6, "link", EVENT_2, "1966"),
+    Burst(8, 7, "link", EVENT_2, "N0XKD"),
+    Burst(16, 5, "link", EVENT_2, NET),
+    Burst(22, 4, "link", EVENT_2, "N0XTW"),
+    Burst(27, 4, "link", EVENT_2, "1971"),
+    Burst(32, 4, "link", EVENT_2, "1962"),
+    Burst(42, 6, "link", EVENT_2, "N0XBE"),
+    Burst(49, 7, "link", EVENT_2, "N0XRM"),
 )
 
 

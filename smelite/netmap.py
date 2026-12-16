@@ -6,12 +6,13 @@ AllStarLink's stats on top (``smelite/netmap_far.py``, arakasi1/sm-elite#100).
 
 The map is built from the snapshots the engine already publishes, so it
 carries only what a hub table shows: each link's node, description, class,
-mode and state, who is keyed, and an outside node's tone when the snapshot has
-one (arakasi1/sm-elite#98). A join, a link between two of our nodes that
-aren't repeaters, also names the end that dialed (``dialer``), since the map
-puts that one below the other (arakasi1/sm-elite#161). Timers, addresses, host
-vars and operator tags stay out, which also keeps the message from changing on
-every poll.
+mode and state, who is keyed, when each outside node and app user last keyed up
+(``heard``, an epoch second, arakasi1/sm-elite#162), and an outside node's tone
+when the snapshot has one (arakasi1/sm-elite#98). A join, a link between two of
+our nodes that aren't repeaters, also names the end that dialed (``dialer``),
+since the map puts that one below the other (arakasi1/sm-elite#161). Running
+timers, addresses, host vars and operator tags stay out, which also keeps the
+message from changing on every poll.
 Pages ask for it with the socket action ``{"action": "netmap", "open": true}``
 and get ``netmap`` messages, on change only, while it is open.
 
@@ -35,6 +36,9 @@ NO, LOCAL, ASL = "no", "local", "asl"
 MODES = (NO, LOCAL, ASL)
 # app_rpt's link modes as parser.MODE_NAMES names them; the map's words for them.
 LINK_MODES = {"Transceive": "transceive", "Monitor": "monitor", "Connecting": "connecting"}
+
+# Seconds two polls may differ about one key-up: app_rpt counts whole seconds since it, and a reply takes a moment.
+HEARD_SLACK = 3.0
 
 
 def parse_mode(value: str) -> str:
@@ -60,10 +64,13 @@ def our_nodes(settings: Any) -> list[str]:
     return sorted(dict.fromkeys(found), key=settings.display_key)
 
 
-def build(settings: Any, snapshots: dict[str, dict]) -> dict[str, Any]:
+def build(settings: Any, snapshots: dict[str, dict], polled: dict[str, float] | None = None,
+          previous: dict[str, Any] | None = None) -> dict[str, Any]:
     """The ``netmap`` message body: our nodes, the nodes linked to them, the links, the talkers and the audio's path.
 
-    ``snapshots`` are the ones the socket sends (no addresses or host vars), by node.
+    ``snapshots`` are the ones the socket sends (no addresses or host vars), by node, and ``polled`` says when each
+    was read; without it nothing has a ``heard``. ``previous`` is the message before this one, for what must not
+    change while nothing happens.
     """
     ours = our_nodes(settings)
     mine = set(ours)
@@ -72,6 +79,7 @@ def build(settings: Any, snapshots: dict[str, dict]) -> dict[str, Any]:
     links: dict[frozenset[str], dict[str, Any]] = {}
     rails = {node for node in ours if settings.node_info(node).role != "repeater"}
     dialers: dict[frozenset[str], set[str]] = {}
+    heard: dict[str, float] = {}
     for node in ours:
         snapshot = snapshots.get(node)
         entry: dict[str, Any] = {"id": node, "ours": True, "online": bool(snapshot and snapshot.get("online"))}
@@ -86,6 +94,9 @@ def build(settings: Any, snapshots: dict[str, dict]) -> dict[str, Any]:
                     outside[other]["app"] = True
                 if conn.get("tone"):  # Fork feature (directory tones): set on the snapshot only with [database] tones on
                     outside[other]["tone"] = conn["tone"]
+            since = conn.get("since_key")
+            if other not in mine and since is not None and since >= 0 and node in (polled or {}):
+                heard[other] = max(heard.get(other, 0.0), polled[node] - since)
             key = frozenset((node, other))
             if node in rails and other in rails and (dialer := _dialer(node, other, conn)):
                 dialers.setdefault(key, set()).add(dialer)
@@ -101,6 +112,10 @@ def build(settings: Any, snapshots: dict[str, dict]) -> dict[str, Any]:
     for key, found in dialers.items():
         if len(found) == 1:  # ends that disagree (one redialed since the other's poll) leave it unknown
             links[key]["dialer"] = found.pop()
+    said = {node["id"]: node.get("heard") for node in (previous or {}).get("nodes", ())}
+    for other, when in heard.items():
+        before = said.get(other)
+        outside[other]["heard"] = before if before is not None and abs(when - before) <= HEARD_SLACK else round(when)
     # Sorted, so a snapshot's rows reordering (by last key-up) is no change.
     order = {node: index for index, node in enumerate(ours)}
     ordered = sorted(links.values(), key=lambda link: (order[link["a"]], settings.display_key(link["b"])))
@@ -174,7 +189,7 @@ def _audio(ours: list[str], snapshots: dict[str, dict],
 
 def current(engine: Any) -> dict[str, Any]:
     """The map as it is now, from the snapshots the socket sends."""
-    data = build(engine.settings, engine.hub.snapshots)
+    data = build(engine.settings, engine.hub.snapshots, engine.hub.polled, engine.hub.netmap)
     # Fork feature (network map far rings): with asl, the network beyond our links from AllStarLink's stats.
     return engine.far.extend(data) if engine.far is not None else data
 

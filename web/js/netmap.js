@@ -205,6 +205,7 @@ function netmapKey() {
   item("Talking", netmapSvg("rect", { x: 3, y: 1, width: 22, height: 12, rx: 3, class: "key-talker" }));
   item("Audio", netmapSvg("path", { d: "M2 7H26", class: "key-audio" }));
   item("Listens only", netmapListens(5, 7, false));
+  if (allNodeIds().some(networkRole)) item("Dialed out", netmapLeads(6, 7)); // only a site with roles has link classes
   item("Connecting", netmapSvg("rect", { x: 3, y: 1, width: 22, height: 12, rx: 3, class: "key-connecting" }));
   item("Node", netmapSvg("rect", { x: 3, y: 1, width: 22, height: 12, rx: 3, class: "key-pill" }));
   item("App user", netmapSvg("rect", { x: 3, y: 1, width: 22, height: 12, rx: 6, class: "key-pill" }));
@@ -218,6 +219,12 @@ function netmapListens(x, y, away) {
   return netmapSvg("path", {
     class: "listens", d: away ? `M${x + 18} ${y}H${x + 7}M${x} ${y}l8 -4.5v9z` : `M${x} ${y}H${x + 11}M${x + 18} ${y}l-8 -4.5v9z`,
   });
+}
+
+// The mark of a node ours dialed out to, 13 wide from `x`: before its name, with an open head, so it doesn't read as the
+// listen-only mark that follows one.
+function netmapLeads(x, y) {
+  return netmapSvg("path", { class: "leads", d: `M${x} ${y}h12M${x + 7.5} ${y - 4.5}l4.5 4.5l-4.5 4.5` });
 }
 
 // A tile's or hub card's Network map item: open the section (kept open, like a click on its heading), go to the node.
@@ -783,31 +790,34 @@ function netmapTag(text, x, y, room) {
   return [badge, width + NETMAP_FACE.part];
 }
 
-// A pill's parts, left to right: a node's number and callsign, or an app user's callsign and an "app" mark, then the
-// listen-only arrow.
-function netmapPillParts(node, link) {
+// A pill's parts, left to right: the arrow of a node ours dialed out to, a node's number and callsign, or an app user's
+// callsign and an "app" mark, then the listen-only arrow. A `compact` one has its callsign alone, or the number of a node
+// without one; its box says which are nodes and which app users.
+function netmapPillParts(node, link, compact) {
   const call = netmapCall(node);
-  const parts = node.app ? [["call", call], ["app", "app"]] : call ? [["number", node.id], ["call", call]] : [["call", node.id]];
+  const parts = compact || !call ? [["call", call || node.id]] : node.app ? [["call", call], ["app", "app"]] : [["number", node.id], ["call", call]];
+  if (link.class === "linked") parts.unshift(["leads", ""]);
   if (link.mode === "monitor" && link.listener) parts.push(["listens", link.listener === node.id ? "to" : "away"]);
   return parts;
 }
 
-// A part's width: the listen-only arrow's is fixed, and "app" has its frame's padding.
+// A part's width: the arrows' are fixed, and "app" has its frame's padding.
 function netmapPartWidth([role, text]) {
+  if (role === "leads") return 13;
   return role === "listens" ? 18 : netmapWidth(role, text) + (role === "app" ? 10 : 0);
 }
 
-function netmapPillWidth(node, link) {
-  const parts = netmapPillParts(node, link).map(netmapPartWidth);
+function netmapPillWidth(node, link, compact) {
+  const parts = netmapPillParts(node, link, compact).map(netmapPartWidth);
   return parts.reduce((sum, width) => sum + width + NETMAP_FACE.part, 2 * NETMAP_FACE.pill - NETMAP_FACE.part) + netmapMoreRoom(node);
 }
 
 function netmapDrawPill(element, node, at, live) {
-  const { link } = at;
+  const { link, compact } = at;
   netmapPlate(element, at, node.app ? at.height / 2 : 5);
   const spare = netmapMoreSpare(node, live.branches);
-  netmapBody(element, JSON.stringify([netmapPillParts(node, link), at.width, spare]), () => {
-    const [parts, over] = netmapMoreParts(node, netmapPillParts(node, link), Math.max(0, netmapPillWidth(node, link) - at.width - spare));
+  netmapBody(element, JSON.stringify([netmapPillParts(node, link, compact), at.width, spare]), () => {
+    const [parts, over] = netmapMoreParts(node, netmapPillParts(node, link, compact), Math.max(0, netmapPillWidth(node, link, compact) - at.width - spare));
     const middle = at.height / 2;
     let x = NETMAP_FACE.pill;
     return parts.flatMap(([role, text]) => {
@@ -816,6 +826,7 @@ function netmapDrawPill(element, node, at, live) {
       const from = x;
       const width = netmapPartWidth([role, shown]);
       x += width + NETMAP_FACE.part;
+      if (role === "leads") return [netmapLeads(from, middle)];
       if (role === "listens") return [netmapListens(from, middle, text === "away")];
       if (role !== "app") return [netmapText(role, shown, from, middle + 4)];
       return [netmapSvg("rect", { class: "netmap-app-frame", x: from, y: middle - 8, width, height: 16, rx: 4 }), netmapText(role, shown, from + 5, middle + 4)];
@@ -823,8 +834,9 @@ function netmapDrawPill(element, node, at, live) {
   });
   element.querySelector(":scope > .wire").classList.add("none");
   const call = netmapCall(node);
+  const owner = nodeLabel(at.owner) || at.owner;
   netmapDescribe(element, node, "pill", node.app ? [node.id] : [node.id, call],
-    [`on ${nodeLabel(at.owner) || at.owner}`, netmapMode(link, node.id)], live);
+    [`on ${owner}`, link.class === "linked" ? `${owner} dialed it` : "", netmapMode(link, node.id)], live);
   element.classList.toggle("connecting", link.mode === "connecting");
 }
 

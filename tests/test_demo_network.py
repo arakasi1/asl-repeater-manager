@@ -123,6 +123,32 @@ class HubDemoLinkTests(unittest.TestCase):
         self.assertLess(empty, 180)
         self.assertTrue(links(EVENT_1, T0 + 1))
 
+    def test_event_2_has_a_busy_session_for_a_few_minutes_of_each_quarter_hour(self):
+        # Fork feature (network map): a net with a crowd on it. The script itself leaves Event 2 as it was.
+        running = demo_network.LiveLinks(links=demo_network.RUNNING_LINKS)
+
+        def on(now):
+            return {conn["node"]: conn for conn in demo.snapshot(EVENT_2, now, links=running)["conns"]}
+
+        quarter = 1_800_000_000.0  # a quarter hour on any clock
+        for now in (quarter + 60, quarter + 180, quarter + 900 + 120):
+            crowd = on(now)
+            apps = [node for node in crowd if not node.isdigit()]
+            self.assertGreaterEqual(len(crowd), 30)
+            self.assertGreater(len(apps), 12)
+            self.assertGreater(len(crowd) - len(apps), 12)
+            self.assertFalse(set(crowd) & set(NETWORK))
+            self.assertEqual([node for node, conn in crowd.items() if conn["direction"] == "OUT"], ["1987"])
+            self.assertFalse(set(links(EVENT_2, now)) - {"1984"})
+        # Several of them talk, nodes and app users, and the rest have said nothing yet.
+        talked = {node for second in range(60, 120) for node, conn in on(quarter + second).items() if conn["ptt"]}
+        self.assertGreater(len([node for node in talked if node.isdigit()]), 1)
+        self.assertGreater(len([node for node in talked if not node.isdigit()]), 1)
+        self.assertGreater(len([conn for conn in on(quarter + 150).values() if conn["since_key"] < 0]), 10)
+        # It comes and goes: Event 2 is as quiet as before for most of the time.
+        busy = [second for second in range(0, 900, 5) if set(on(quarter + second)) - {"1984"}]
+        self.assertEqual(busy, list(range(0, 240, 5)))
+
 
 class HubDemoTrafficTests(unittest.TestCase):
     def test_rf_keyup_echoes_across_every_linked_node(self):

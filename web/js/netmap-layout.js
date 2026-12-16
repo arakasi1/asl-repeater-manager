@@ -30,6 +30,7 @@ const NETMAP_RAIL = { height: 64, min: 96, max: 170, count: 60, step: 15 }; // c
 const NETMAP_PILL = { height: 26, gap: 6, max: 210, usual: 1.4 }; // usual: times the middle width, at most one column
 const NETMAP_BOX = { pad: 9, title: 26, min: 190 }; // title: the box's name above its pills, level with its line
 const NETMAP_HEADING = 24; // the heading over the repeaters that are in no hub
+const NETMAP_COMPACT = 12; // a box with more pills than this shows callsigns alone
 const NETMAP_INDENT = 22; // a repeater's own links hang under its card, this far in
 // A bracket between two joined rails. reach: from the rail to the nearest one; lane: from one to the next, side by side
 // or along a rail's edge; end: from a rail's end to the first; clear: from one to a card's line, or past the last lane.
@@ -38,8 +39,8 @@ const NETMAP_JOIN = { reach: 16, lane: 8, end: 8, clear: 6 };
 // The network map's layout: what netmap.js's netmapDraw draws. `data` is the server's netmap message with the far nodes
 // apart from the rest, in `branches` (netmapNear): everything live is placed without them, then the open branches go
 // beside it (js/netmap-far.js, arakasi1/sm-elite#166); `stage` the width to fill; `centre` the node the page was asked for, or "". `size` measures without drawing:
-// card(node), rail(node) and pill(node, link) give the width each needs, title(kind, count) the width of a box's
-// name; far(node, link) and branch(node, on, count) do the same for a branch. docs/fork-features.md says what each case does.
+// card(node), rail(node) and pill(node, link, compact) give the width each needs, title(kind, count) the width
+// of a box's name; far(node, link) and branch(node, on, count) do the same for a branch. docs/fork-features.md says what each case does.
 // stage.hidden is the set of kinds the page's filters hide ("nodes", "apps"): their boxes aren't drawn, and the rail or
 // card they belong to carries a count in their place (arakasi1/sm-elite#164).
 function netmapLayout(data, stage, centre, size) {
@@ -89,8 +90,10 @@ function netmapGroups(data, centre) {
     links.get(link.a)?.push({ link, node: nodes.get(link.b) });
     links.get(link.b)?.push({ link, node: nodes.get(link.a) });
   }
+  const talkers = new Set((data.talkers || []).map((item) => item.node));
   // A node's own pills: its links to nodes that aren't ours.
-  const stations = (id) => links.get(id).filter(({ node }) => node && !node.ours);
+  const stations = (id) => links.get(id).filter(({ node }) => node && !node.ours)
+    .map((item) => ({ ...item, talking: talkers.has(item.node.id) }));
   const home = new Map();
   for (const node of repeaters) {
     // Established links first: a repeater still calling one hub while it sits in another is in the one it has.
@@ -337,16 +340,22 @@ function netmapShut(stations, hidden) {
 }
 
 // A box and its pills, wrapped into as many columns as fit in `room`. A column is as wide as the widest usual pill; one
-// much wider (a long app user name) takes two or more, so it doesn't cost every other pill its place.
+// much wider (a long app user name) takes two or more, so it doesn't cost every other pill its place. A busy box's pills
+// are compact, and once they wrap its columns share all of `room`.
 function netmapPlaceBox(out, { owner, band, kind, list, x, y, room }, size) {
   const { pad, title } = NETMAP_BOX;
   const { gap, height } = NETMAP_PILL;
   const inner = room - 2 * pad;
   const sorted = [...list].sort(netmapPillOrder);
-  const widths = sorted.map(({ node, link }) => Math.min(Math.ceil(size.pill(node, link)), NETMAP_PILL.max, inner));
-  const middle = [...widths].sort((a, b) => a - b)[widths.length >> 1];
-  const column = Math.max(...widths.filter((width) => width <= middle * NETMAP_PILL.usual)) + gap;
-  const fit = Math.max(1, Math.floor((inner + gap) / column));
+  const compact = list.length > NETMAP_COMPACT;
+  const measure = (node, link) => Math.min(Math.ceil(size.pill(node, link, compact)), NETMAP_PILL.max, inner);
+  const widths = sorted.map(({ node, link }) => measure(node, link));
+  // Next to a bare callsign an arrow is a lot of width: in a compact box only its own pill pays for it.
+  const bare = compact ? sorted.map(({ node }) => measure(node, {})) : widths;
+  const middle = [...bare].sort((a, b) => a - b)[bare.length >> 1];
+  const usual = Math.max(...bare.filter((width) => width <= middle * NETMAP_PILL.usual)) + gap;
+  const fit = Math.max(1, Math.floor((inner + gap) / usual));
+  const column = compact && fit < list.length ? Math.floor((inner + gap) / fit) : usual;
   const key = `${owner}:${kind}`;
   const pills = [];
   let [row, at, used] = [0, 0, 0];
@@ -355,7 +364,7 @@ function netmapPlaceBox(out, { owner, band, kind, list, x, y, room }, size) {
     if (at + span > fit) [row, at] = [row + 1, 0];
     const pill = `${owner}|${node.id}`;
     out.pills.set(pill, {
-      id: node.id, owner, link, box: key, width: Math.min(span * column - gap, inner), height,
+      id: node.id, owner, link, box: key, compact, width: Math.min(span * column - gap, inner), height,
       x: x + pad + at * column, y: y + title + row * (height + gap),
     });
     pills.push(pill);
@@ -371,8 +380,11 @@ function netmapPlaceBox(out, { owner, band, kind, list, x, y, room }, size) {
   return box;
 }
 
-// By callsign, then the nodes whose description has none, by number.
+// A node ours dialed out to (class Linked) first, then who is talking, then who was heard last, newest first. The rest
+// by callsign, then the nodes whose description has none, by number.
 function netmapPillOrder(a, b) {
   const [first, second] = [a, b].map(({ node }) => netmapCall(node));
-  return !first - !second || first.localeCompare(second) || a.node.id.localeCompare(b.node.id, undefined, { numeric: true });
+  return (b.link.class === "linked") - (a.link.class === "linked") || b.talking - a.talking
+    || (b.node.heard || 0) - (a.node.heard || 0)
+    || !first - !second || first.localeCompare(second) || a.node.id.localeCompare(b.node.id, undefined, { numeric: true });
 }

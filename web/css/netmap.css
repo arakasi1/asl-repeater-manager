@@ -136,6 +136,9 @@
 .netmap-svg .netmap-band-title { font-size: 12px; font-weight: 600; }
 .netmap-node.talker :is(.netmap-name, .netmap-number, .netmap-call, .netmap-note:not(.warn)) { fill: var(--keyed); }
 .netmap-svg .listens, .netmap-swatch .listens { fill: var(--muted); stroke: var(--muted); stroke-width: 1.5; }
+/* A node ours dialed out to: an open-headed arrow before its name. */
+.netmap-svg .leads, .netmap-swatch .leads { fill: none; stroke: var(--text); stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.netmap-svg .netmap-node.talker .leads { stroke: var(--keyed); }
 
 /* The selected node, under the map; a fixed height so the key doesn't jump as the selection changes. */
 .netmap-info { min-height: 6.4rem; font-size: 0.9rem; }
