@@ -1,3 +1,31 @@
+sm-elite (0.2.24+fork29) unstable; urgency=medium
+
+  * The network map has a new layout, on every site that has the map on. Each
+    hub is a band: its repeaters on the left, the hub as a tall bar, then a
+    Linked nodes box and an App users box. Nobody is hidden on a busy night:
+    the map grows taller, and past 12 stations a box shows callsigns only.
+    The talker comes first, then whoever was heard last. Hubs joined to each
+    other sit together with a bracket between them, and hubs with no links
+    are hidden. A site with no roles gets a bar for each of its nodes.
+    - Only the talker is in the Transmitting color, with a timer. Set the new
+      timeout in nodes.ini to a node's own time-out, in seconds, and the timer
+      warns for the last 30 seconds.
+    - Linked nodes and App users can be hidden; a count takes their place and
+      names whoever in it is talking.
+    - Pop out opens the map alone in its own window, for a second screen or a
+      wall display (/?view=map).
+    - With network_map = asl, a +N on a linked node opens what is linked
+      beyond it. None is open at first.
+    - On a phone the bands are stacked, with no scrolling sideways.
+  * On sites with node roles, nodes with the same label are told apart by
+    their short frequency ("Ridge Hill .94"), or by their tag or number when
+    they have none.
+  * An admin can put everyone back on the site's default theme, under
+    Settings, Theme. Each browser drops its own pick once, on its next page
+    load, and a theme picked after that stays.
+
+ -- Cody Anderson <cody@arakasi.net>  Tue, 15 Dec 2026 23:53:41 -0700
+
 sm-elite (0.2.24+fork28) unstable; urgency=medium
 
   * With a site logo, the header menus (Settings, the machine stats and the
