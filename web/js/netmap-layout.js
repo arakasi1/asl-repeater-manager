@@ -23,7 +23,7 @@ const NETMAP_WIRE = 30; // the length of a line between two columns; a card's me
 const NETMAP_BAND_GAP = 22;
 const NETMAP_STACK = 10; // between the cards, and between the boxes, of a band
 const NETMAP_CARD = { height: 46, note: 15, min: 150, max: 200 };
-const NETMAP_RAIL = { height: 64, min: 96, max: 170 };
+const NETMAP_RAIL = { height: 64, min: 96, max: 170, count: 60, step: 15 }; // count: the first hidden box's count's baseline
 const NETMAP_PILL = { height: 26, gap: 6, max: 210, usual: 1.4 }; // usual: times the middle width, at most one column
 const NETMAP_BOX = { pad: 9, title: 26, min: 190 }; // title: the box's name above its pills, level with its line
 const NETMAP_HEADING = 24; // the heading over the repeaters that are in no hub
@@ -33,7 +33,10 @@ const NETMAP_INDENT = 22; // a repeater's own links hang under its card, this fa
 // nodes; `stage` the width to fill; `centre` the node the page was asked for, or "". `size` measures without drawing:
 // card(node), rail(node) and pill(node, link) give the width each needs, title(kind, count) the width of a box's
 // name. docs/fork-features.md says what each case does.
+// stage.hidden is the set of kinds the page's filters hide ("nodes", "apps"): their boxes aren't drawn, and the rail or
+// card they belong to carries a count in their place (arakasi1/sm-elite#164).
 function netmapLayout(data, stage, centre, size) {
+  const hidden = stage.hidden || new Set();
   const net = netmapGroups(data, centre);
   const rails = net.hubs.map((hub) => size.rail(hub));
   const cards = net.repeaters.map((node) => size.card(node));
@@ -47,7 +50,7 @@ function netmapLayout(data, stage, centre, size) {
   const out = { width: boxX + room + NETMAP_PAD, height: 0, bands: [], cards: new Map(), rails: new Map(), boxes: new Map(), pills: new Map() };
   let y = NETMAP_PAD;
   for (const band of net.bands) {
-    const placed = band.hub ? netmapHubBand(out, band, y, columns, size) : netmapLooseBand(out, band, y, columns, size);
+    const placed = band.hub ? netmapHubBand(out, band, y, columns, size, hidden) : netmapLooseBand(out, band, y, columns, size, hidden);
     out.bands.push({ id: band.id, y, height: placed, ...(band.hub ? {} : { title: { x: NETMAP_PAD, y: y + 12 } }) });
     y += placed + NETMAP_BAND_GAP;
   }
@@ -105,27 +108,30 @@ function netmapGroups(data, centre) {
 }
 
 // A hub's band, from `top`; returns its height.
-function netmapHubBand(out, band, top, columns, size) {
+function netmapHubBand(out, band, top, columns, size, hidden) {
   const { id } = band.hub;
   const edge = { left: columns.railX, right: columns.railX + columns.rail };
   let left = top;
   for (const item of band.repeaters) {
-    const card = netmapPlaceCard(out, item, id, left, columns);
+    const card = netmapPlaceCard(out, item, id, left, columns, hidden);
     const mid = left + NETMAP_CARD.height / 2;
     card.line = [[card.x + card.width, mid], [edge.left, mid]];
     left += card.height + NETMAP_STACK;
-    left = netmapHangBox(out, item, card, left, columns, size);
+    left = netmapHangBox(out, item, card, left, columns, size, hidden);
   }
   let right = top;
-  for (const [kind, list] of netmapKinds(band.stations)) {
+  for (const [kind, list] of netmapKinds(band.stations, hidden)) {
     const box = netmapPlaceBox(out, { owner: id, band: id, kind, list, x: columns.boxX, y: right, room: columns.room }, size);
     const wire = right + NETMAP_BOX.title / 2;
     box.line = [[box.x, wire], [edge.right, wire]];
     right += box.height + NETMAP_STACK;
   }
-  const height = Math.max(NETMAP_RAIL.height, left - top - NETMAP_STACK, right - top - NETMAP_STACK);
+  // The counts of hidden boxes go under the rail's number, so it has to be tall enough for them.
+  const shut = netmapShut(band.stations, hidden);
+  const counts = shut.length ? NETMAP_RAIL.count + NETMAP_RAIL.step * (shut.length - 1) + 8 : 0;
+  const height = Math.max(NETMAP_RAIL.height, counts, left - top - NETMAP_STACK, right - top - NETMAP_STACK);
   out.rails.set(id, {
-    x: columns.railX, y: top, width: columns.rail, height, band: id,
+    x: columns.railX, y: top, width: columns.rail, height, band: id, hidden: shut,
     // Where "No links" goes, level with a box's line.
     idle: band.linked ? null : { x: columns.boxX - NETMAP_WIRE / 2, y: top + NETMAP_BOX.title / 2 },
   });
@@ -133,13 +139,13 @@ function netmapHubBand(out, band, top, columns, size) {
 }
 
 // Our repeaters in no hub: a heading, then a row each, its own boxes beside it with no rail between.
-function netmapLooseBand(out, band, top, columns, size) {
+function netmapLooseBand(out, band, top, columns, size, hidden) {
   let y = top + NETMAP_HEADING;
   for (const item of band.repeaters) {
-    const card = netmapPlaceCard(out, item, "", y, columns);
+    const card = netmapPlaceCard(out, item, "", y, columns, hidden);
     const mid = y + NETMAP_CARD.height / 2;
     let right = y + (NETMAP_CARD.height - NETMAP_BOX.title) / 2; // the first box's line leaves the card level
-    for (const [kind, list] of netmapKinds(item.stations)) {
+    for (const [kind, list] of netmapKinds(item.stations, hidden)) {
       const box = netmapPlaceBox(out, { owner: item.node.id, band: "", kind, list, x: columns.boxX, y: right, room: columns.room }, size);
       const wire = right + NETMAP_BOX.title / 2;
       const bend = box.x - NETMAP_WIRE / 2;
@@ -152,11 +158,12 @@ function netmapLooseBand(out, band, top, columns, size) {
   return y - NETMAP_STACK - top;
 }
 
-function netmapPlaceCard(out, item, band, y, columns) {
-  const noted = item.also.length > 0 || !item.node.online;
+function netmapPlaceCard(out, item, band, y, columns, hidden) {
+  const shut = netmapShut(item.stations, hidden);
+  const noted = item.also.length > 0 || !item.node.online || shut.length > 0;
   const card = {
     x: NETMAP_PAD, y, width: columns.card, height: NETMAP_CARD.height + (noted ? NETMAP_CARD.note : 0),
-    band, link: item.link, also: item.also, line: null,
+    band, link: item.link, also: item.also, hidden: shut, line: null,
   };
   out.cards.set(item.node.id, card);
   return card;
@@ -164,10 +171,12 @@ function netmapPlaceCard(out, item, band, y, columns) {
 
 // A repeater in a hub can have links of its own too. They aren't the hub's, so they don't go in its boxes: they hang in
 // one under the repeater's card. Returns where the next card goes.
-function netmapHangBox(out, item, card, y, columns, size) {
-  if (!item.stations.length) return y;
+function netmapHangBox(out, item, card, y, columns, size, hidden) {
+  // It mixes both kinds: a filter drops that kind's pills, and the box goes when none are left.
+  const list = item.stations.filter(({ node }) => !hidden.has(netmapStation(node)));
+  if (!list.length) return y;
   const box = netmapPlaceBox(out, {
-    owner: item.node.id, band: card.band, kind: "own", list: item.stations,
+    owner: item.node.id, band: card.band, kind: "own", list,
     x: card.x + NETMAP_INDENT, y: y - NETMAP_STACK / 2, room: columns.card - NETMAP_INDENT,
   }, size);
   const wire = box.y + NETMAP_BOX.title / 2;
@@ -177,9 +186,31 @@ function netmapHangBox(out, item, card, y, columns, size) {
 }
 
 // A node's stations by box: linked nodes, then app users; a box with nobody in it isn't drawn.
-function netmapKinds(stations) {
+// A kind the page's filters hide is left out.
+function netmapKinds(stations, hidden) {
   return [["nodes", stations.filter(({ node }) => !node.app)], ["apps", stations.filter(({ node }) => node.app)]]
-    .filter(([, list]) => list.length);
+    .filter(([kind, list]) => list.length && !hidden.has(kind));
+}
+
+// The kinds a filter can hide, and the ones named in a list of them ("apps,nodes"), as the stored choice has it. A name
+// that isn't a kind is ignored.
+const NETMAP_KINDS = ["nodes", "apps"];
+
+function netmapKindsIn(list) {
+  const named = list.split(",").map((kind) => kind.trim());
+  return new Set(NETMAP_KINDS.filter((kind) => named.includes(kind)));
+}
+
+// Which of them a station is under.
+function netmapStation(node) {
+  return node.app ? "apps" : "nodes";
+}
+
+// The kinds the filters hide, and who is in each, as counts for the rail or card in place of their boxes.
+function netmapShut(stations, hidden) {
+  return NETMAP_KINDS
+    .map((kind) => ({ kind, ids: stations.filter(({ node }) => netmapStation(node) === kind).map(({ node }) => node.id) }))
+    .filter(({ kind, ids }) => hidden.has(kind) && ids.length);
 }
 
 // A box and its pills, wrapped into as many columns as fit in `room`. A column is as wide as the widest usual pill; one
