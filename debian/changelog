@@ -1,3 +1,21 @@
+sm-elite (0.2.24+fork31) unstable; urgency=medium
+
+  * A scheduled link between your own nodes shows its name and when it ends, as
+    one to an outside node did: on the hub card, on the line below the repeater
+    or hub it linked, and on both cards when it joined two hubs. A repeater it
+    put into a hub has the name on its tile. Only people who are logged in see
+    this.
+  * Who can connect, on every site: when you deny a linked node and it can't be
+    disconnected, the page and the action log say so, where the log said it was
+    done. A change that was saved is no longer reported as failed when the lists
+    can't be read again afterwards. The title and the close button stay in place
+    while the lists scroll, so the button no longer covers others.
+  * On sites with node roles, repeaters with the same label no longer get their
+    short frequency where the full one is already beside the name ("Ridge Hill
+    147.300", not "Ridge Hill .3 147.300"). Where the name stands alone it stays.
+
+ -- Cody Anderson <cody@arakasi.net>  Wed, 16 Dec 2026 09:58:52 -0700
+
 sm-elite (0.2.24+fork30) unstable; urgency=medium
 
   * Every link made from the page asks first, on every site. Connect, Monitor
