@@ -855,3 +855,15 @@ Two repeaters on one hill often have the same label, ours and a partner's for ex
 - **Not changed:** the label in `nodes.ini`, and what a [scheduled link](scheduled-links.md#what-it-says-on-the-air) says on the air, which is the label alone.
 - **Who sees it:** everyone who sees the label, including people who aren't logged in under `public = limited`. The startup data carries it as `display_label`, only on a node that shares its label.
 - **Turn it on:** nothing to set. It reaches every site with node roles where nodes share a label (see [ADR 0003](adr/0003-fork-features-are-opt-in-and-general.md), "Exceptions"). A label only one node has stays as it is, and a site with no roles sees no change. To get the short form, give the nodes a `frequency` (see [Configuration](configuration.md#node-roles-labels-and-operators)).
+
+## Theme reset (general fix)
+
+A theme pick is kept in each browser and beats the site default, so after an admin changed the default, everyone who had ever picked a theme kept the old look.
+
+- **What changes:** **Reset everyone to the site default**, under **Site default** in the Theme dialog, has every browser drop its pick once, the next time it loads the page. It asks first. The admin's own browser changes right away. After that a new pick stays, until another reset.
+- **What stays:** custom themes made in a browser, and the site's themes. Changing the site default never resets anyone by itself.
+- **Who may:** admins only. It reaches everyone, logged in or not, under any `public` value.
+- **How it works:** the startup data carries when the last reset was, as `theme_reset`, and only once there has been one. Each browser remembers the last one it applied and acts only on a newer one. `POST /api/site/theme/reset` makes one.
+- **Action log:** `reset everyone's theme`, with the site default's name.
+- **Turn it on:** use it. This is a general fix (see [ADR 0003](adr/0003-fork-features-are-opt-in-and-general.md), "Exceptions"): admins on every site see the button. Nothing else changes until one is used. See [Themes](themes.md).
+- **Settings:** none. The time of the last reset is kept in `smelite.db`, in the users group of a [settings backup](backup.md). Restoring an older backup doesn't undo a reset in browsers that have applied it, or reset them again.

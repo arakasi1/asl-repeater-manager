@@ -1179,6 +1179,16 @@ class NoRolesSiteTests(SiteApp, AioHTTPTestCase):
             _, reply = await self.ask("/api/bootstrap", public)
             self.assertEqual(reply["site_themes"], expected, public)
 
+    async def test_a_theme_reset_reaches_everyone_under_every_public_value(self):
+        # arakasi1/sm-elite#170: a visitor's browser keeps a theme pick too, and the login screen is painted with it.
+        for public in ("read", "limited", "none"):
+            _, reply = await self.ask("/api/bootstrap", public)
+            self.assertNotIn("theme_reset", reply, public)
+        self.auth.set_setting("theme_reset", "1700000000")
+        for public in ("read", "limited", "none"):
+            _, reply = await self.ask("/api/bootstrap", public)
+            self.assertEqual(reply["theme_reset"], 1700000000, public)
+
     async def test_the_site_logo_goes_to_everyone_under_every_public_value(self):
         # arakasi1/sm-elite#156: it names the site, like its title and theme, and the login screen shows it too.
         for public in ("read", "limited", "none"):

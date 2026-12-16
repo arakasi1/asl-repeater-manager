@@ -318,6 +318,7 @@ function renderThemes() {
     const current = state.boot.site_theme;
     $("theme-site-now").textContent = `Everyone who has not picked a theme sees ${current ? siteTheme(current).label : "Dark (the stock theme)"}.`;
     $("theme-site-clear").disabled = !current;
+    renderThemeReset(); // Fork feature (theme reset): js/theme-reset.js
   }
 }
 
@@ -455,6 +456,7 @@ function openThemes() {
 }
 
 function wireThemes() {
+  wireThemeReset(); // Fork feature (theme reset): first, so a pick it drops isn't painted again below
   rememberSiteTheme(state.boot?.site_theme || null);
   wireSiteThemes(); // Fork feature (site themes)
   $("theme-colors-page").replaceChildren(...themeInputs("page"));

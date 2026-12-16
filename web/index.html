@@ -366,7 +366,17 @@
       <div class="theme-tools">
         <button type="button" id="theme-site-set">Use my current theme for everyone</button>
         <button type="button" id="theme-site-clear" class="ghost">Go back to the stock dark theme</button>
+        <button type="button" id="theme-reset" class="ghost" aria-expanded="false" aria-controls="theme-reset-ask">Reset everyone to the site default</button> <!-- Fork feature (theme reset) -->
       </div>
+      <!-- Fork feature (theme reset): js/theme-reset.js -->
+      <fieldset id="theme-reset-ask" class="scope" aria-describedby="theme-reset-what" hidden>
+        <legend>Reset everyone?</legend>
+        <p id="theme-reset-what"></p>
+        <div class="theme-tools">
+          <button type="button" id="theme-reset-yes" class="danger">Reset everyone</button>
+          <button type="button" id="theme-reset-no" class="ghost">Cancel</button>
+        </div>
+      </fieldset>
       <!-- Fork feature (site themes): js/site-themes.js -->
       <h3>Site themes</h3>
       <p class="hint">The site's themes are listed in everyone's Theme menu, after the built-in ones. Add one of your own custom themes with its Add to site button, or import a theme file. Making another theme the default keeps them.</p>
@@ -589,6 +599,7 @@
   <script src="js/netmap-far.js"></script> <!-- Fork feature (network map far rings) -->
   <script src="js/key.js"></script> <!-- Fork feature (grouped key) -->
   <script src="js/site-themes.js"></script> <!-- Fork feature (site themes) -->
+  <script src="js/theme-reset.js"></script> <!-- Fork feature (theme reset) -->
   <script src="js/site-logo.js"></script> <!-- Fork feature (site logo) -->
   <script src="js/expiry.js"></script> <!-- Fork fix (login expiry) -->
   <script src="js/favorites-shown.js"></script> <!-- Fork fix (favorites on demand) -->

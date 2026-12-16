@@ -19,6 +19,8 @@ The stock theme is still dark; an admin can make any of these the site default (
 
 Admins also see **Site default**: **Use my current theme for everyone** makes the theme in use the default for every browser that has not picked one, including people who are not logged in. **Go back to the stock dark theme** clears it. The site default is kept in `smelite.db`, so it is part of the users group in a [settings backup](backup.md).
 
+Changing the site default leaves every browser that has picked a theme on its pick. **Reset everyone to the site default** puts those back too. It asks first, naming the site default. Your own browser changes right away, and every other browser, logged in or not, drops its pick the next time it loads the page. That happens once per reset: a theme picked after that stays. Custom themes made in a browser stay in its list, and so do the site's themes. The reset is in the [action log](action-log.md).
+
 ## Site themes
 
 A site keeps its own list of custom themes beside the default, so a custom theme isn't lost when another theme becomes the default. Every visitor's **Theme** menu lists the site's themes after the built-in ones, including for people who are not logged in, and anyone can pick one in their own browser. A pick follows the theme when an admin renames it; if an admin removes it, that browser goes back to the site default.

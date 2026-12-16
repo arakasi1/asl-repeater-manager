@@ -87,6 +87,12 @@ everyone under every value, cut by ``public_site_themes`` to what a theme is
 (its key, name, colours and font), whatever the stored entries carry
 (arakasi1/sm-elite#108).
 
+When an admin last reset everyone's theme (``theme_reset`` in the startup
+data) goes to everyone under every value there is (``may_see_theme_reset``): a
+visitor's browser keeps a theme pick like anyone's, and the login screen is
+painted with it. It is a time and nothing else, not who did it; a new value
+fails closed (arakasi1/sm-elite#170).
+
 The site logo (``/site/logo``, and its version as ``site_logo`` in the startup
 data) names the site, like its title and theme, and the login screen shows it
 too. So it goes to everyone under every value there is (``may_see_logo``); a new
@@ -315,6 +321,14 @@ def may_see_logo(request: web.Request) -> bool:
     """Whether this request may load the site logo and learn its version: anyone, under every public value there is.
 
     With none, someone who isn't logged in gets it for the login screen. A new public value fails closed.
+    """
+    return request["user"] is not None or request.app["engine"].settings.public in ("read", "limited", "none")
+
+
+def may_see_theme_reset(request: web.Request) -> bool:
+    """Whether this request learns when everyone's theme was last reset: anyone, under every public value there is.
+
+    A browser that isn't logged in may hold a theme pick to drop too. A new public value fails closed.
     """
     return request["user"] is not None or request.app["engine"].settings.public in ("read", "limited", "none")
 

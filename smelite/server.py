@@ -48,6 +48,7 @@ from . import tag_colors  # Fork feature (site tag colours)
 from .shared_labels import display_labels  # Fork feature (shared labels)
 from . import site_logo  # Fork feature (site logo)
 from . import site_themes  # Fork feature (site themes)
+from . import theme_reset  # Fork feature (theme reset)
 from .isp_names import short_name as isp_short_name  # Fork feature (ISP short names)
 from .limit_key import limit_key  # Fork fix (per-network limits)
 from .sounds import MAX_UPLOAD_BYTES, SCOPES
@@ -93,6 +94,7 @@ def create_app(engine: Engine) -> web.Application:
     app.router.add_delete("/api/users/{name}", users_delete)
     app.router.add_post("/api/account/password", account_password)
     app.router.add_post("/api/site/theme", site_theme_set)
+    app.router.add_post("/api/site/theme/reset", site_theme_reset)  # Fork feature (theme reset)
     # Fork feature (site themes): the site's own custom themes, beside the default.
     app.router.add_post("/api/site/themes", site_themes_add)
     app.router.add_post("/api/site/themes/{key}", site_themes_rename)
@@ -377,6 +379,7 @@ ASSETS = (
     "js/netmap-layout.js", "js/netmap-phone.js", "js/netmap.js", "js/netmap-far.js", "js/netmap-timer.js", "js/shown-report.js",  # Fork feature (network map)
     "js/key.js", "css/key.css",  # Fork feature (grouped key)
     "js/site-themes.js",  # Fork feature (site themes)
+    "js/theme-reset.js",  # Fork feature (theme reset)
     "js/site-logo.js", "css/site-logo.css",  # Fork feature (site logo)
     "js/expiry.js",  # Fork fix (login expiry)
     "js/favorites-shown.js",  # Fork fix (favorites on demand)
@@ -534,6 +537,10 @@ async def bootstrap(request: web.Request) -> web.Response:
     listed = site_themes.listed(engine.auth)  # Fork feature (site themes): absent when the site has none
     if listed:
         reply["site_themes"] = limited_view.public_site_themes(listed)
+    # Fork feature (theme reset): when an admin last reset everyone's theme; absent until the first time.
+    reset_at = theme_reset.last(engine.auth) if limited_view.may_see_theme_reset(request) else None
+    if reset_at is not None:
+        reply["theme_reset"] = reset_at
     # Fork feature (site logo): the version to load it by; absent when the site has none.
     logo = site_logo.version(engine.auth) if limited_view.may_see_logo(request) else None
     if logo is not None:
@@ -568,6 +575,16 @@ async def site_theme_set(request: web.Request) -> web.Response:
     theme = site_themes.set_default(engine.auth, body.get("theme"))
     _log(request, "set site theme", detail=themes.label(theme))
     return web.json_response(site_themes.reply(engine.auth))
+
+
+async def site_theme_reset(request: web.Request) -> web.Response:
+    """Fork feature (theme reset): have every browser drop its theme pick once, on its next page load."""
+    if _require(request, "admin") is None:
+        return web.json_response({"error": "admin required"}, status=401)
+    engine: Engine = request.app["engine"]
+    at = theme_reset.reset(engine.auth)
+    _log(request, "reset everyone's theme", detail=f"to the site default, {themes.label(site_themes.default(engine.auth))}")
+    return web.json_response({**site_themes.reply(engine.auth), "theme_reset": at})
 
 
 # Fork feature (site themes): admins add, rename and remove the site's own custom themes; site_themes.py does the work.
@@ -2319,6 +2336,7 @@ AUDIT_LABELS = {
     users_delete: "remove user",
     account_password: "change password",
     site_theme_set: "set site theme",
+    site_theme_reset: "reset everyone's theme",  # Fork feature (theme reset)
     # Fork feature (site themes)
     site_themes_add: "add site theme",
     site_themes_rename: "rename site theme",
