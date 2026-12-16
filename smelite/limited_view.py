@@ -58,10 +58,11 @@ sends them: they ride only the socket's ``names`` messages, which go only where
 
 The network map (``network_map`` in the startup data, ``netmap`` messages on
 the socket) is built from the same snapshots as the hub table and carries only
-what it shows: links, their classes, modes and states, and who is keyed, with
-no addresses, host vars or operator tags. So ``limited`` sends it to everyone
-who may watch the network; with ``none``, someone who isn't logged in gets
-neither (arakasi1/sm-elite#99). Its far rings (``network_map = asl``) are
+what it shows: links, their classes, modes and states, which of two joined hubs
+dialed the other (arakasi1/sm-elite#161), and who is keyed, with no addresses,
+host vars or operator tags. So ``limited`` sends it to everyone who may watch
+the network; with ``none``, someone who isn't logged in gets neither
+(arakasi1/sm-elite#99). Its far rings (``network_map = asl``) are
 AllStarLink's public stats: node numbers, directory descriptions, link modes,
 a keyed flag and which branch each node is in (``via``), with none of the stats'
 server facts. So they ride the same message to the same people, and anyone who

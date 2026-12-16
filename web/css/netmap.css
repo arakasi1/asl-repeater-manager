@@ -64,6 +64,11 @@
 .wire .link { fill: none; stroke: color-mix(in srgb, var(--muted) 75%, transparent); stroke-width: 1.5; }
 .wire .link.mode-connecting { stroke: var(--idle); stroke-dasharray: 2 4; }
 .wire .joint { fill: var(--bg); stroke: var(--text); stroke-width: 1.5; }
+/* The bracket between two joined hubs' rails: as firm as a rail, since it joins their whole networks, but as quiet as any
+   line under the audio's dashes. */
+.netmap-join .link:not(.live, .mode-connecting) { stroke: color-mix(in srgb, var(--text) 70%, transparent); stroke-width: 2; }
+.netmap-join path { stroke-linejoin: round; }
+.netmap-join .joint.none { display: none; }
 .netmap-arrow path { fill: var(--muted); }
 .netmap-arrow.hot path { fill: var(--keyed); }
 

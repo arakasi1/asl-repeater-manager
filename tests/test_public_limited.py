@@ -956,6 +956,11 @@ class NetworkMapTests(SiteApp, AioHTTPTestCase):
             self.assertNotIn(hidden, text)
         self.assertEqual(limited["talkers"], [{"node": self.OUTSIDE, "kind": "link"}])
 
+    async def test_not_logged_in_gets_which_hub_dialed_a_join(self):
+        # Each hub's snapshot already tells them the link's direction; the map puts the hub that dialed below the other.
+        join = next(link for link in (await self.live_map("limited"))["links"] if link["b"] == PARTNER_HUB)
+        self.assertEqual(join["dialer"], PARTNER_HUB)
+
     async def test_a_public_value_this_view_does_not_know_opens_no_map_without_a_login(self):
         # limited_view decides who may open the map, and a new public value fails closed.
         self.engine.settings.public = "members"

@@ -186,7 +186,7 @@ class NoRolesTests(MapApp):
         latest = (await self.maps(socket))[-1]
         self.assertEqual(latest["nodes"], [{"id": node, "ours": True, "online": True, "desc": f"Node {node}"}
                                            for node in ("1998", "1999")])
-        self.assertEqual(latest["links"], [{"a": "1998", "b": "1999", "mode": "transceive"}])
+        self.assertEqual(latest["links"], [{"a": "1998", "b": "1999", "mode": "transceive", "dialer": "1999"}])
         await socket.close()
 
 
@@ -212,6 +212,7 @@ class NoRolesMapOffTests(MapApp):
 
 # The hub demo's made-up nodes: the hub, two of its repeaters, an outside station, an app user and a listening post.
 HUB, RIDGE, MESA = "1993", "1990", "1991"
+PARTNER_HUB = "1997"
 OUTSIDE, APP, LISTENER, VISITOR = "1981", "N0APP", "1982", "1984"
 OURS = ["1993", "1994", "1995", "1997", "1990", "1991", "1992", "1996"]  # in nodes.ini's order
 
@@ -300,6 +301,33 @@ class NearLayerTests(MapApp):
         latest = await self.latest(snap(HUB, conn(RIDGE, "IN")), snap(RIDGE, conn(HUB, "OUT", mode="Monitor")))
         self.assertEqual([{key: link[key] for key in ("a", "b", "mode", "listener")} for link in latest["links"]],
                          [{"a": HUB, "b": RIDGE, "mode": "monitor", "listener": RIDGE}])
+
+    async def dialer(self, *snapshots):
+        """Who dialed the link between the club hub and the partner's hub, by a map opened after these polls."""
+        await self.poll(*snapshots)
+        socket = await self.client.ws_connect("/ws")
+        (opened,) = await self.open_map(socket)
+        await socket.close()
+        links = [link for link in opened["links"] if {link["a"], link["b"]} == {HUB, PARTNER_HUB}]
+        self.assertEqual(len(links), 1)
+        return links[0].get("dialer")
+
+    async def test_a_join_of_two_hubs_names_the_one_that_dialed_whichever_end_reports_it(self):
+        dialed, answered = snap(PARTNER_HUB, conn(HUB, "OUT")), snap(HUB, conn(PARTNER_HUB, "IN"))
+        self.assertEqual(await self.dialer(answered, dialed), PARTNER_HUB)
+        self.assertEqual(await self.dialer(dialed, answered), PARTNER_HUB)
+        self.assertEqual(await self.dialer(answered, snap(PARTNER_HUB, online=False)), PARTNER_HUB)
+        self.assertEqual(await self.dialer(snap(HUB, online=False), dialed), PARTNER_HUB)
+
+    async def test_a_join_still_connecting_names_its_dialer_too(self):
+        dialing = snap(PARTNER_HUB, conn(HUB, "OUT", state="CONNECTING", mode="Connecting"))
+        self.assertEqual(await self.dialer(dialing), PARTNER_HUB)
+
+    async def test_a_join_whose_dialer_is_not_known_names_none(self):
+        self.assertIsNone(await self.dialer(snap(HUB, conn(PARTNER_HUB, "")), snap(PARTNER_HUB, conn(HUB, ""))))
+        # One end's row fills in for the other's, and two that disagree settle nothing.
+        self.assertEqual(await self.dialer(snap(HUB, conn(PARTNER_HUB, "")), snap(PARTNER_HUB, conn(HUB, "OUT"))), PARTNER_HUB)
+        self.assertIsNone(await self.dialer(snap(HUB, conn(PARTNER_HUB, "OUT")), snap(PARTNER_HUB, conn(HUB, "OUT"))))
 
     async def test_a_page_that_has_not_opened_the_map_gets_none(self):
         socket = await self.client.ws_connect("/ws")

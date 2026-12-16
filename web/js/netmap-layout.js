@@ -8,7 +8,9 @@
 // cards, the hub as a rail as tall as its band, then a box of linked nodes and
 // a box of app users. Every line is horizontal and meets the rail at the height
 // of its own card or box, so a line belongs to that card or box and moves with
-// it. Our repeaters that are in no hub come last, in a group without a rail.
+// it. A hub joined to another of our hubs sits below it, with a bracket between
+// their rails (arakasi1/sm-elite#161). Our repeaters that are in no hub come
+// last, in a group without a rail.
 //
 // A card or a rail is one of our nodes and is drawn once. A pill is one link,
 // so a station linked to two of our hubs has a pill on each.
@@ -29,6 +31,9 @@ const NETMAP_PILL = { height: 26, gap: 6, max: 210, usual: 1.4 }; // usual: time
 const NETMAP_BOX = { pad: 9, title: 26, min: 190 }; // title: the box's name above its pills, level with its line
 const NETMAP_HEADING = 24; // the heading over the repeaters that are in no hub
 const NETMAP_INDENT = 22; // a repeater's own links hang under its card, this far in
+// A bracket between two joined rails. reach: from the rail to the nearest one; lane: from one to the next, side by side
+// or along a rail's edge; end: from a rail's end to the first; clear: from one to a card's line, or past the last lane.
+const NETMAP_JOIN = { reach: 16, lane: 8, end: 8, clear: 6 };
 
 // The network map's layout: what netmap.js's netmapDraw draws. `data` is the server's netmap message with the far nodes
 // apart from the rest, in `branches` (netmapNear): everything live is placed without them, then the open branches go
@@ -40,24 +45,28 @@ const NETMAP_INDENT = 22; // a repeater's own links hang under its card, this fa
 function netmapLayout(data, stage, centre, size) {
   const hidden = stage.hidden || new Set();
   const net = netmapGroups(data, centre);
+  const joins = netmapPlanJoins(net);
   const rails = net.hubs.map((hub) => size.rail(hub));
   const cards = net.repeaters.map((node) => size.card(node));
   // Every hub and repeater counts, shown or not, so the columns stay put when a hub gets its first link or a repeater moves.
   const card = cards.length ? netmapClamp(Math.max(...cards), NETMAP_CARD) : 0;
   const rail = rails.length ? netmapClamp(Math.max(...rails), NETMAP_RAIL) : 0;
-  const railX = NETMAP_PAD + (card ? card + NETMAP_WIRE : 0);
+  const { left, reach } = netmapJoinRoom(joins);
+  const cardX = NETMAP_PAD + left;
+  const railX = card ? cardX + card + Math.max(NETMAP_WIRE, reach) : Math.max(NETMAP_PAD, reach);
   const boxX = railX + rail + NETMAP_WIRE;
   const room = Math.max(stage.width - NETMAP_PAD - boxX, NETMAP_BOX.min);
-  const columns = { card, rail, railX, boxX, room };
+  const columns = { card, rail, cardX, railX, boxX, room };
   const out = { width: boxX + room + NETMAP_PAD, height: 0, bands: [], cards: new Map(), rails: new Map(), boxes: new Map(), pills: new Map(), branches: new Map(), far: new Map() };
   let y = NETMAP_PAD;
   for (const band of net.bands) {
     const live = band.hub ? netmapHubBand(out, band, y, columns, size, hidden) : netmapLooseBand(out, band, y, columns, size, hidden);
     const placed = Math.max(live, netmapPlaceBranches(out, band.id, y, data, size));
-    out.bands.push({ id: band.id, y, height: placed, ...(band.hub ? {} : { title: { x: NETMAP_PAD, y: y + 12 } }) });
+    out.bands.push({ id: band.id, y, height: placed, ...(band.hub ? {} : { title: { x: cardX, y: y + 12 } }) });
     y += placed + NETMAP_BAND_GAP;
   }
   out.width = Math.max(out.width, ...[...out.branches.values()].map((box) => box.x + box.width + NETMAP_PAD));
+  netmapPlaceJoins(out, joins, columns);
   out.height = out.bands.length ? y - NETMAP_BAND_GAP + NETMAP_PAD : 0;
   return out;
 }
@@ -95,20 +104,127 @@ function netmapGroups(data, centre) {
       stations: stations(node.id),
     });
   }
+  const joins = data.links.filter((link) => order.has(link.a) && order.has(link.b));
   const bands = [];
-  for (const hub of hubs) {
+  for (const hub of netmapNest(hubs, joins, order)) {
     const linked = links.get(hub.id).length > 0;
     // An idle hub is hidden unless the page asked for it. A node with no role isn't one people come and go from, so
     // it always shows.
     if (!linked && netmapKind(hub) === "hub" && hub.id !== centre) continue;
     bands.push({
-      id: hub.id, hub, linked, stations: stations(hub.id),
+      id: hub.id, hub, linked, feet: 0, stations: stations(hub.id),
       repeaters: repeaters.map((node) => home.get(node.id)).filter((item) => item.hub === hub.id),
     });
   }
   const loose = repeaters.map((node) => home.get(node.id)).filter((item) => !item.hub);
   if (loose.length) bands.push({ id: "", hub: null, repeaters: loose });
-  return { repeaters, hubs, bands };
+  return { repeaters, hubs, bands, joins };
+}
+
+// ---- Joined hubs (arakasi1/sm-elite#161) ----
+
+// The hubs in band order: the page's, but one joined to another goes below it, under any that joined it earlier in the
+// order and whatever is joined to those. The hub that dialed is the one below; with that unknown, the later of the two.
+function netmapNest(hubs, joins, order) {
+  const over = new Map();
+  const ends = joins.map((link) => {
+    const [first, second] = [link.a, link.b].sort((a, b) => order.get(a) - order.get(b));
+    return { link, below: link.dialer || second, above: link.dialer === first ? second : first };
+  });
+  // One in two others sits below the first, and one it has reached before one it is still connecting to.
+  ends.sort((a, b) => (a.link.mode === "connecting") - (b.link.mode === "connecting") || order.get(a.above) - order.get(b.above));
+  for (const { below, above } of ends) if (!over.has(below)) over.set(below, above);
+  // Hubs joined in a ring are each below another: its first hub is put on top instead.
+  for (const { id } of hubs) {
+    const seen = new Set();
+    let at = over.get(id);
+    while (at && at !== id && !seen.has(at)) {
+      seen.add(at);
+      at = over.get(at);
+    }
+    if (at === id) over.delete(id);
+  }
+  const sorted = [];
+  const add = (hub) => {
+    sorted.push(hub);
+    hubs.filter(({ id }) => over.get(id) === hub.id).forEach(add);
+  };
+  hubs.filter(({ id }) => !over.has(id)).forEach(add);
+  return sorted;
+}
+
+// Each join as a bracket from its upper band to its lower, and how many leave each band's foot. One that would cross
+// the card lines of a band in between goes `round`, left of the cards. `lane` counts outward from the rail, and `side`
+// outward from the cards: a bracket round others lies outside them.
+function netmapPlanJoins({ bands, joins }) {
+  const place = new Map(bands.map((band, index) => [band.id, index]));
+  const plan = joins.map((link) => {
+    const [upper, lower] = [place.get(link.a), place.get(link.b)].sort((a, b) => a - b);
+    bands[upper].feet += 1;
+    return { link, upper, lower, round: bands.slice(upper + 1, lower).some((band) => band.repeaters.length > 0), lane: 0, side: 0 };
+  }).sort((a, b) => a.lower - a.upper - (b.lower - b.upper) || a.upper - b.upper);
+  const spread = (list, key) => list.forEach((join, index) => {
+    const beside = list.slice(0, index).filter((other) => other.upper < join.lower && join.upper < other.lower);
+    join[key] = Math.max(-1, ...beside.map((other) => other[key])) + 1;
+  });
+  spread(plan, "lane");
+  spread(plan.filter((join) => join.round), "side");
+  return plan;
+}
+
+// What the brackets need: `reach` left of the rails, and `left` of the cards beyond the edge's own padding, which has
+// room for one.
+function netmapJoinRoom(joins) {
+  if (!joins.length) return { left: 0, reach: 0 };
+  const { reach, lane, clear } = NETMAP_JOIN;
+  return { left: lane * Math.max(0, ...joins.map((join) => join.side)), reach: reach + lane * Math.max(...joins.map((join) => join.lane)) + clear };
+}
+
+// From a rail's last card line to its end, for this many brackets to leave below it.
+function netmapFoot(count) {
+  return count ? NETMAP_JOIN.clear + (count - 1) * NETMAP_JOIN.lane + NETMAP_JOIN.end : 0;
+}
+
+// Each bracket's line, from its lower rail's head to its upper rail's foot, kept with the lower rail so it slides along.
+function netmapPlaceJoins(out, joins, columns) {
+  const { reach, lane, end, clear } = NETMAP_JOIN;
+  const rail = (index) => out.rails.get(out.bands[index].id);
+  const heads = new Map();
+  const feet = new Map();
+  // The joins come nearest lane first; a bracket outside another meets the rail further from its end.
+  const spot = (store, index, step) => {
+    store.set(index, (store.get(index) ?? -1) + 1);
+    return end + store.get(index) * step;
+  };
+  for (const join of joins) {
+    const coming = joins.filter((other) => other.lower === join.lower).length;
+    // Above a rail's first card line there is room for two, or more closer together.
+    const step = Math.min(lane, (NETMAP_CARD.height / 2 - clear - end) / Math.max(1, coming - 1));
+    const [lower, upper] = [rail(join.lower), rail(join.upper)];
+    const head = lower.y + spot(heads, join.lower, step);
+    const foot = upper.y + upper.height - spot(feet, join.upper, lane);
+    const x = columns.railX - reach - lane * join.lane;
+    const past = columns.cardX - clear - lane * join.side;
+    let middle = [];
+    if (join.round) {
+      const [down, back] = [join.upper, join.lower - 1].map((index) => netmapJoinGap(out, joins, join, index));
+      middle = [[x, back], [past, back], [past, down], [x, down]];
+    }
+    lower.joins.push({
+      link: join.link, to: out.bands[join.upper].id,
+      line: [[columns.railX, head], [x, head], ...middle, [x, foot], [columns.railX, foot]],
+    });
+  }
+}
+
+// How far down a bracket crosses the gap below band `index` on its way round the cards. The ones that leave the rail
+// above turn first, outermost highest; the ones going to the rail below follow, outermost lowest, so none cross.
+function netmapJoinGap(out, joins, join, index) {
+  const through = joins.filter((other) => other.round && (other.upper === index || other.lower === index + 1));
+  const rank = ({ upper, side }) => (upper === index ? -side - 1 : side + 1);
+  through.sort((a, b) => rank(a) - rank(b));
+  const { y, height } = out.bands[index];
+  return y + height + ((through.indexOf(join) + 1) * NETMAP_BAND_GAP) / (through.length + 1);
 }
 
 // A hub's band, from `top`; returns its height.
@@ -116,10 +232,12 @@ function netmapHubBand(out, band, top, columns, size, hidden) {
   const { id } = band.hub;
   const edge = { left: columns.railX, right: columns.railX + columns.rail };
   let left = top;
+  let last = top; // the last card's line
   for (const item of band.repeaters) {
     const card = netmapPlaceCard(out, item, id, left, columns, hidden);
     const mid = left + NETMAP_CARD.height / 2;
     card.line = [[card.x + card.width, mid], [edge.left, mid]];
+    last = mid;
     left += card.height + NETMAP_STACK;
     left = netmapHangBox(out, item, card, left, columns, size, hidden);
   }
@@ -133,11 +251,12 @@ function netmapHubBand(out, band, top, columns, size, hidden) {
   // The counts of hidden boxes go under the rail's number, so it has to be tall enough for them.
   const shut = netmapShut(band.stations, hidden);
   const counts = shut.length ? NETMAP_RAIL.count + NETMAP_RAIL.step * (shut.length - 1) + 8 : 0;
-  const height = Math.max(NETMAP_RAIL.height, counts, left - top - NETMAP_STACK, right - top - NETMAP_STACK);
+  const height = Math.max(NETMAP_RAIL.height, counts, left - top - NETMAP_STACK, right - top - NETMAP_STACK, last - top + netmapFoot(band.feet));
   out.rails.set(id, {
     x: columns.railX, y: top, width: columns.rail, height, band: id, hidden: shut,
     // Where "No links" goes, level with a box's line.
     idle: band.linked ? null : { x: columns.boxX - NETMAP_WIRE / 2, y: top + NETMAP_BOX.title / 2 },
+    joins: [], // netmapPlaceJoins fills it
   });
   return height;
 }
@@ -166,7 +285,7 @@ function netmapPlaceCard(out, item, band, y, columns, hidden) {
   const shut = netmapShut(item.stations, hidden);
   const noted = item.also.length > 0 || !item.node.online || shut.length > 0;
   const card = {
-    x: NETMAP_PAD, y, width: columns.card, height: NETMAP_CARD.height + (noted ? NETMAP_CARD.note : 0),
+    x: columns.cardX, y, width: columns.card, height: NETMAP_CARD.height + (noted ? NETMAP_CARD.note : 0),
     band, link: item.link, also: item.also, hidden: shut, line: null,
   };
   out.cards.set(item.node.id, card);

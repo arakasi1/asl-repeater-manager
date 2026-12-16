@@ -6,6 +6,8 @@
 // two boxes on its right. Two chips above the map, Linked nodes and App users,
 // hide those boxes on every band (arakasi1/sm-elite#164): each box shrinks to a
 // count on its rail, or on its repeater's card for a repeater's own links.
+// A hub joined to another of our hubs is drawn below it, a bracket between the
+// two rails (arakasi1/sm-elite#161).
 // It opens and closes in place, closed at first, and each browser keeps its
 // choice (arakasi1/sm-elite#117). Pop out, in its heading, opens the map alone in
 // a window of its own, /?view=map (js/netmap-only.js, arakasi1/sm-elite#165).
@@ -28,7 +30,8 @@
 // this file draws it there. Everything is SVG, at the page's own scale. Elements
 // are kept per card, rail, box and pill and moved in place, so a repeater that
 // changes hub slides there and a running animation isn't restarted. A card and a
-// box each carry their own line to the rail, so it can't come apart from them.
+// box each carry their own line to the rail, so it can't come apart from them,
+// and the lower of two joined rails carries their bracket.
 //
 // Loaded after netmap-layout.js and before netmap-far.js and app.js; uses app.js's globals
 // (state, $, networkNode, nodeLabel, nodeName, nodeTag, endsInNumber, labelled,
@@ -496,15 +499,19 @@ function netmapOrder(host, elements) {
       next = staying(next.nextElementSibling);
       continue;
     }
-    const seen = element.isConnected ? getComputedStyle(element).transform : "";
+    // A band has no place of its own: what's in it does, and slides when a join moves the band.
+    const parts = element.matches(".netmap-band") ? [...element.children] : [element];
+    const seen = element.isConnected ? parts.map((part) => [part, getComputedStyle(part).transform]).filter(([, was]) => was !== "none") : [];
     const focused = element.contains(document.activeElement) ? document.activeElement : null;
     host.insertBefore(element, next);
     focused?.focus({ preventScroll: true });
-    if (!seen || seen === "none") continue;
-    element.style.transition = "none";
-    element.style.transform = seen;
+    if (!seen.length) continue;
+    for (const [part, was] of seen) {
+      part.style.transition = "none";
+      part.style.transform = was;
+    }
     element.getBoundingClientRect(); // without this the browser never sees the old place, and nothing slides
-    element.style.transition = "";
+    for (const [part] of seen) part.style.transition = "";
   }
 }
 
@@ -718,7 +725,50 @@ function netmapDrawRail(element, node, at, live) {
     ];
   });
   element.querySelector(":scope > .wire").classList.add("none");
-  netmapDescribe(element, node, "rail", [name, mark, number === "offline" ? node.id : number], [at.idle ? "no links" : "", ...counts.map((count) => `${count.said} hidden`)], live);
+  netmapDrawJoins(element, at, live);
+  netmapDescribe(element, node, "rail", [name, mark, number === "offline" ? node.id : number],
+    [at.idle ? "no links" : "", ...at.joins.map((join) => netmapJoinSaid(node.id, join)), ...counts.map((count) => `${count.said} hidden`)], live);
+}
+
+// The brackets from a rail up to the hubs it is joined with, one for each, kept by the other hub.
+function netmapDrawJoins(element, at, live) {
+  const gone = new Map([...element.querySelectorAll(":scope > .netmap-join")].map((wire) => [wire.dataset.join, wire]));
+  for (const join of at.joins) {
+    let wire = gone.get(join.to);
+    gone.delete(join.to);
+    if (!wire) {
+      wire = netmapSvg("g", { class: "wire netmap-join" });
+      wire.dataset.join = join.to;
+      wire.append(netmapSvg("path", { class: "link" }), netmapSvg("path", { class: "flow" }),
+        netmapSvg("circle", { class: "joint", r: 3.5 }), netmapSvg("circle", { class: "joint", r: 3.5 }));
+      element.querySelector(":scope > .halo").before(wire);
+    }
+    netmapDrawJoin(wire, element.dataset.id, at, join, live);
+  }
+  gone.forEach((wire) => wire.remove());
+}
+
+// One bracket: a joint against each rail, or an arrowhead at the one that only listens.
+function netmapDrawJoin(wire, id, at, { link, to, line }, { audio }) {
+  const [path, dashes, ...joints] = wire.children;
+  const points = line.map(([x, y]) => [x - at.x, y - at.y]);
+  const listener = link.mode === "monitor" ? link.listener : "";
+  const flow = netmapFlow(audio, to, [id]);
+  for (const [end, hub] of [[0, id], [points.length - 1, to]]) {
+    const joint = joints[end ? 1 : 0];
+    points[end][0] -= hub === listener ? 2 : 5; // clear of the rail's edge, as on a card's line
+    netmapAttrs(joint, { cx: points[end][0], cy: points[end][1] });
+    joint.classList.toggle("none", hub === listener);
+  }
+  if (listener ? listener === id : flow !== "in") points.reverse(); // the way the audio goes
+  const d = `M${points.map((point) => point.join(" ")).join("L")}`;
+  netmapAttrs(path, { class: `link mode-${link.mode}${flow ? " live" : ""}`, d, "marker-end": listener && !flow ? "url(#netmap-arrow)" : null });
+  netmapAttrs(dashes, { class: `flow${flow ? ` ${flow}` : ""}`, d, "marker-end": listener && flow ? "url(#netmap-arrow-hot)" : null });
+}
+
+function netmapJoinSaid(id, { link, to }) {
+  const name = nodeLabel(to) || to;
+  return link.mode === "connecting" ? `connecting to ${name}` : [`joined to ${name}`, netmapMode(link, id)].filter(Boolean).join(", ");
 }
 
 // A site or partner tag, filled with its colour when it has one (network.js's tintSiteTag), and the width it takes.

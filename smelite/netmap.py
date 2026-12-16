@@ -7,8 +7,11 @@ AllStarLink's stats on top (``smelite/netmap_far.py``, arakasi1/sm-elite#100).
 The map is built from the snapshots the engine already publishes, so it
 carries only what a hub table shows: each link's node, description, class,
 mode and state, who is keyed, and an outside node's tone when the snapshot has
-one (arakasi1/sm-elite#98). Timers, addresses, host vars and operator
-tags stay out, which also keeps the message from changing on every poll.
+one (arakasi1/sm-elite#98). A join, a link between two of our nodes that
+aren't repeaters, also names the end that dialed (``dialer``), since the map
+puts that one below the other (arakasi1/sm-elite#161). Timers, addresses, host
+vars and operator tags stay out, which also keeps the message from changing on
+every poll.
 Pages ask for it with the socket action ``{"action": "netmap", "open": true}``
 and get ``netmap`` messages, on change only, while it is open.
 
@@ -67,6 +70,8 @@ def build(settings: Any, snapshots: dict[str, dict]) -> dict[str, Any]:
     nodes: list[dict[str, Any]] = []
     outside: dict[str, dict[str, Any]] = {}
     links: dict[frozenset[str], dict[str, Any]] = {}
+    rails = {node for node in ours if settings.node_info(node).role != "repeater"}
+    dialers: dict[frozenset[str], set[str]] = {}
     for node in ours:
         snapshot = snapshots.get(node)
         entry: dict[str, Any] = {"id": node, "ours": True, "online": bool(snapshot and snapshot.get("online"))}
@@ -82,6 +87,8 @@ def build(settings: Any, snapshots: dict[str, dict]) -> dict[str, Any]:
                 if conn.get("tone"):  # Fork feature (directory tones): set on the snapshot only with [database] tones on
                     outside[other]["tone"] = conn["tone"]
             key = frozenset((node, other))
+            if node in rails and other in rails and (dialer := _dialer(node, other, conn)):
+                dialers.setdefault(key, set()).add(dialer)
             link = links.get(key)
             if link is None:
                 links[key] = _link(node, other, conn)
@@ -91,6 +98,9 @@ def build(settings: Any, snapshots: dict[str, dict]) -> dict[str, Any]:
             elif _mode(conn) == "monitor" and link["mode"] == "transceive":
                 # Either end may be the one that reports a monitor link; the other's row can read Transceive.
                 link.update({key: value for key, value in _link(node, other, conn).items() if key in ("mode", "listener")})
+    for key, found in dialers.items():
+        if len(found) == 1:  # ends that disagree (one redialed since the other's poll) leave it unknown
+            links[key]["dialer"] = found.pop()
     # Sorted, so a snapshot's rows reordering (by last key-up) is no change.
     order = {node: index for index, node in enumerate(ours)}
     ordered = sorted(links.values(), key=lambda link: (order[link["a"]], settings.display_key(link["b"])))
@@ -109,13 +119,16 @@ def _mode(conn: dict) -> str:
     return LINK_MODES.get(str(conn.get("mode") or ""), "transceive")
 
 
+def _dialer(node: str, other: str, conn: dict) -> str:
+    """Which end of a link dialed the other, by ``node``'s row for it; empty when the row doesn't say."""
+    return {"OUT": node, "IN": other}.get(str(conn.get("direction") or "").upper(), "")
+
+
 def _link(node: str, other: str, conn: dict) -> dict[str, Any]:
     """A link as ``node`` reports it. On a monitor link the node that dialed listens (app_rpt's ilink 2)."""
     link: dict[str, Any] = {"a": node, "b": other, "mode": _mode(conn)}
-    if link["mode"] == "monitor":
-        direction = str(conn.get("direction") or "").upper()
-        if direction in ("IN", "OUT"):
-            link["listener"] = other if direction == "IN" else node
+    if link["mode"] == "monitor" and (dialer := _dialer(node, other, conn)):
+        link["listener"] = dialer
     if conn.get("class"):
         link["class"] = conn["class"]
     return link
