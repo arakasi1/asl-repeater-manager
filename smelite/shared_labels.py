@@ -3,7 +3,9 @@
 Two repeaters on one hill often have the same label. ``display_labels`` gives
 each of them a label of its own to show: "Ridge Hill .94" and "Ridge Hill .75",
 by the decimals of their frequencies. Everything that shows a node's name uses
-it; the label itself stays as ``nodes.ini`` has it.
+it, except where the page shows what the suffix says beside the name
+(``labelBesideFrequency`` in network.js, which reads the suffix's form); the
+label itself stays as ``nodes.ini`` has it.
 """
 
 from __future__ import annotations

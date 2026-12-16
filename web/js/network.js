@@ -109,9 +109,10 @@ function tileFor(id) {
     </dl>
     <div class="tile-actions"></div>`;
   // The name and the number on lines of their own, so a long name never wraps away from its number.
-  const named = Boolean(nodeLabel(id));
-  tile.querySelector(".tile-name").replaceChildren(...labelled(id, id).filter((part) => !part.classList?.contains("sub")));
-  tile.querySelector(".tile-number").textContent = named ? id : "";
+  const name = nameParts(id, "", labelBesideFrequency(id, nodeTag(id), id));
+  const badge = siteTag(id);
+  tile.querySelector(".tile-name").replaceChildren(...(name.length ? name : [id]), ...(badge ? [" ", badge] : []));
+  tile.querySelector(".tile-number").textContent = name.length ? id : "";
   tileRadioLine(tile, id);
   tile.querySelector("header").append(scheduleFlag(id), healthDot(id)); // scheduleFlag: js/schedule-flags.js
   fillTileVerbs(tile, id); // Fork feature (manager verbs): js/verbs.js
@@ -150,6 +151,18 @@ function frequencyParts(id) {
   span.className = "node-frequency";
   span.textContent = frequency;
   return [" ", span];
+}
+
+// Fork feature (shared labels, arakasi1/sm-elite#168): one of our nodes' label for a place that always shows its
+// frequency too, if it has one. The suffix that tells nodes with the same label apart (nodeLabel) is left out where
+// that place says it already: one made from the frequency (" .94", " 146.94"), or a tag or number (" · VRA", " · 1990")
+// that is among the texts also shown there. A node without a frequency keeps its suffix.
+function labelBesideFrequency(id, ...shown) {
+  const { label, display_label: full, frequency } = networkNode(id) || {};
+  if (!full || !frequency) return nodeLabel(id);
+  const suffix = full.slice(label.length);
+  const said = suffix.startsWith(" · ") ? shown.includes(suffix.slice(3)) : frequency.includes(suffix.trim());
+  return said ? label : full;
 }
 
 // Fork feature (repeater tone): a served tone as hams write it, CTCSS "100.0" as "PL 100.0", DCS "D023" as "DCS 023",
@@ -400,7 +413,7 @@ function renderOnAir(line, origins) {
 }
 
 function originParts(origin) {
-  if (origin.kind === "rf") return [nodeLabel(origin.node) || origin.node, ...frequencyParts(origin.node), " ", rfInTag()];
+  if (origin.kind === "rf") return [labelBesideFrequency(origin.node) || origin.node, ...frequencyParts(origin.node), " ", rfInTag()];
   const label = nodeLabel(origin.node);
   if (label) return [label];
   const [name, extra] = outsideName(origin.node, origin.desc);
@@ -428,9 +441,9 @@ function appTagLast() {
 }
 
 // What follows one of our nodes', or a partner's, number: its label as the strong text, then the rest
-// ("Ridge Hill · 147.300 · PL 100.0"). A node with no label is the rest alone, or nothing.
-function nameParts(id, rest = "") {
-  const label = nodeLabel(id);
+// ("Ridge Hill · 147.300 · PL 100.0"). A node with no label is the rest alone, or nothing. Where its frequency shows
+// as well, the caller gives the label to use (labelBesideFrequency).
+function nameParts(id, rest = "", label = nodeLabel(id)) {
   if (!label) return rest ? [rest] : [];
   const name = document.createElement("strong");
   name.textContent = label;
@@ -537,7 +550,8 @@ function siteTag(id) {
 // A Last heard row for a repeater's own receiver, also the key's sample of one: "[HDC] 1990 · Ridge Hill 147.300 RF in".
 // RF in stays on the frequency's line in a narrow column.
 function rfOriginParts(id) {
-  const name = whoGroups([whoDot(), ...nameParts(id), ...frequencyParts(id)], [], ["\u00a0", rfInTag()]); // Fork feature (stacked rows)
+  const label = labelBesideFrequency(id, nodeTag(id), id);
+  const name = whoGroups([whoDot(), ...nameParts(id, "", label), ...frequencyParts(id)], [], ["\u00a0", rfInTag()]); // Fork feature (stacked rows)
   return [whoColumns(tagsFirst(siteTag(id)), [id], name)]; // Fork feature (name columns)
 }
 
@@ -714,7 +728,7 @@ function renderHubRow(card, hub, conn, favorites = favoriteNodes()) {
     named = rest ? [rest] : [];
   } else {
     // Fork feature (repeater frequency, tone): one of our nodes' frequency and tone follow its name.
-    named = nameParts(id, frequencyLine(id));
+    named = nameParts(id, frequencyLine(id), labelBesideFrequency(id, nodeTag(id), id));
   }
   const scheduled = conn.class === "linked" ? scheduledLinkTag(hub, id) : null; // Fork feature (scheduled links)
   const tags = tagsFirst(...(scheduled ? [scheduled] : whoTags(id, conn.class))); // Fork feature (one tag for who it is)
@@ -921,5 +935,5 @@ function navButtonParts(id) {
   if (node?.role !== "repeater") return null;
   const badge = siteTag(id);
   badge?.removeAttribute("title"); // the button's own title says what a click does
-  return [...tagsFirst(badge), nodeLabel(id) || node.id, ...frequencyParts(id)];
+  return [...tagsFirst(badge), labelBesideFrequency(id, nodeTag(id)) || node.id, ...frequencyParts(id)];
 }
