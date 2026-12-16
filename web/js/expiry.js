@@ -15,7 +15,8 @@
 // unsaved work (popupUnsaved), the page says so in that dialog and reloads
 // only once it closes. A refused action meanwhile fails with the expired note.
 //
-// Loaded before app.js, and uses its globals (state, api, $, loggedIn) only when called.
+// Loaded before app.js, and uses its globals (state, api, $, loggedIn, loginRequired) and
+// js/netmap-only.js's netmapOnly only when called.
 
 const LOGIN_EXPIRED_KEY = "smelite-login-expired";
 const LOGIN_EXPIRED_TEXT = "Your login has expired. Log in again.";
@@ -97,7 +98,8 @@ function holdOffOrReload() {
 function wireLoginExpiry() {
   if (sessionStorage.getItem(LOGIN_EXPIRED_KEY)) {
     sessionStorage.removeItem(LOGIN_EXPIRED_KEY);
-    if (!loggedIn()) {
+    // Fork feature (map-only page): the map goes on without a login there, and nobody may be there to close the dialog.
+    if (!loggedIn() && !(netmapOnly && !loginRequired())) {
       $("login-error").textContent = LOGIN_EXPIRED_TEXT;
       $("login-dialog").showModal();
     }

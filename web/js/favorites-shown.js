@@ -16,7 +16,7 @@
 // when called.
 
 function favoritesShown() {
-  if (!operator()) return false;
+  if (netmapOnly || !operator()) return false; // Fork feature (map-only page): only its stylesheet hides the panel
   if (pickerShowsFavorites()) return true; // Fork feature (favorites on sites with roles): js/verbs.js
   if (document.body.classList.contains("hide-favorites")) return false;
   return drawerLayout() ? $("drawer").open : true;

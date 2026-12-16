@@ -1,0 +1,16 @@
+/* Fork feature (network map, arakasi1/sm-elite#165): the map-only page (js/netmap-only.js) shows the site's name and
+   the map's section, and nothing else. Hidden until the page has drawn, so nothing flashes up while it loads. */
+html.netmap-only:not(.netmap-ready) body { visibility: hidden; }
+html.netmap-only :is(#tx-dot, #site-sub, #setup-banner, #node-nav, #control, .side, footer.legend, .netmap-summary, #toasts),
+html.netmap-only .top-actions,
+html.netmap-only #nodes > :not(#netmap-section, .netmap-only-note) { display: none; }
+/* A page that needs a login keeps that button and nothing else. */
+html.netmap-only.netmap-login .top-actions { display: flex; }
+html.netmap-only.netmap-login .top-actions > :not(#login-btn) { display: none; }
+/* A start-up error is the one thing #welcome says here. */
+html.netmap-only #welcome:empty { display: none; }
+/* The whole window's width, so a wall display isn't a narrow column. */
+html.netmap-only .layout { grid-template-columns: minmax(0, 1fr); padding: 0 0.6rem 0.6rem; }
+.netmap-only-note { margin: 0; }
+
+.netmap-popout { margin-left: auto; padding: 0.2rem 0.6rem; font-size: 0.8rem; }

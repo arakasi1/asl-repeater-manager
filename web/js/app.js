@@ -3556,10 +3556,11 @@ async function boot() {
   wireDrawer(); // Fork feature (Find & favorites drawer): js/drawer.js
   wireFavoritesShown(); // Fork fix (favorites on demand): js/favorites-shown.js
   wireNetmap(); // Fork feature (network map): js/netmap.js
+  wireNetmapOnly(); // Fork feature (map-only page): js/netmap-only.js
   wireKey(); // Fork feature (grouped key): js/key.js
   wireLoginExpiry(); // Fork fix (login expiry): js/expiry.js
   if (drawerLayout()) watchHeardFit(); // Fork feature (heard fit)
-  if (state.boot.needs_setup) $("setup-dialog").showModal();
+  if (state.boot.needs_setup && !netmapOnly) $("setup-dialog").showModal(); // Fork feature (map-only page): no dialog there
   // A logged-out page on a login-only site would only be refused; login reloads the page.
   if (state.boot.public !== "none" || state.boot.user) connectSocket();
   // Fork feature (public limited): someone who isn't logged in has no favorites to load or watch.
@@ -3575,5 +3576,6 @@ async function boot() {
 }
 
 boot().catch((error) => {
+  document.documentElement.classList.add("netmap-ready"); // Fork feature (map-only page): show the error
   $("welcome").textContent = error.message;
 });

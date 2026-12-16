@@ -40,6 +40,7 @@ An unknown value falls back to `read`.
 | [Tones from AllStarLink's directory](configuration.md#tones-from-allstarlinks-directory) (when turned on) | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | [Callsign names](configuration.md#callsign-names) (when turned on) | ✗ | ✓ | ✗ | ✓ | ✓ | ✓ |
 | [Network map](fork-features.md#network-map), when it's on | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| [Network map's **Pop out** button and map-only page](fork-features.md#network-map-the-map-only-page-and-pop-out) (`/?view=map`), as the map | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | [Network map's far rings](fork-features.md#network-map-far-rings) and their **+N**, with `asl` | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Each hub's [next scheduled link](scheduled-links.md#what-is-next-on-the-hub-card): its name and start time | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | The name of the [scheduled link](scheduled-links.md) that made a link | ✗ | ✗ | ✗ | ✓ | ✓ | ✓ |

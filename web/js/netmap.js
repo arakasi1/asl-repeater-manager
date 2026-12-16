@@ -7,7 +7,9 @@
 // hide those boxes on every band (arakasi1/sm-elite#164): each box shrinks to a
 // count on its rail, or on its repeater's card for a repeater's own links.
 // It opens and closes in place, closed at first, and each browser keeps its
-// choice (arakasi1/sm-elite#117). The server builds the map (smelite/netmap.py)
+// choice (arakasi1/sm-elite#117). Pop out, in its heading, opens the map alone in
+// a window of its own, /?view=map (js/netmap-only.js, arakasi1/sm-elite#165).
+// The server builds the map (smelite/netmap.py)
 // and sends it as "netmap" messages while the page says the map is open, which
 // it does only while the section is open and the tab is visible, so a page in
 // the background costs no polls and no far-ring crawl. It carries our nodes,
@@ -50,12 +52,14 @@ const netmapState = {
 function wireNetmap() {
   if (!state.boot?.network_map) return;
   const section = netmapSection();
-  section.open = localStorage.getItem(NETMAP_OPEN_KEY) === "yes";
-  netmapState.hidden = netmapStoredHidden();
+  section.open = netmapOnly || localStorage.getItem(NETMAP_OPEN_KEY) === "yes"; // Fork feature (map-only page): always open
+  netmapState.hidden = netmapOnlyHidden() || netmapStoredHidden();
   netmapChips();
   section.addEventListener("toggle", () => {
-    if (section.open) localStorage.setItem(NETMAP_OPEN_KEY, "yes");
-    else localStorage.removeItem(NETMAP_OPEN_KEY);
+    if (!netmapOnly) { // Fork feature (map-only page): its opening is no choice of the browser's
+      if (section.open) localStorage.setItem(NETMAP_OPEN_KEY, "yes");
+      else localStorage.removeItem(NETMAP_OPEN_KEY);
+    }
     netmapSync();
     netmapDraw(true);
   });
@@ -76,8 +80,10 @@ function netmapToggle(kind) {
   const hidden = new Set(netmapHidden());
   if (!hidden.delete(kind)) hidden.add(kind);
   netmapState.hidden = hidden;
-  if (hidden.size) localStorage.setItem(NETMAP_HIDE_KEY, [...hidden].join(","));
-  else localStorage.removeItem(NETMAP_HIDE_KEY);
+  if (!netmapOnly) { // Fork feature (map-only page): its chips change this page only
+    if (hidden.size) localStorage.setItem(NETMAP_HIDE_KEY, [...hidden].join(","));
+    else localStorage.removeItem(NETMAP_HIDE_KEY);
+  }
   netmapChips();
   netmapDraw(true);
 }
@@ -119,6 +125,8 @@ function netmapSection() {
   section.id = "netmap-section";
   const summary = netmapEl("summary", "netmap-summary");
   summary.append(netmapEl("h2", "", "Network map"));
+  const popOut = netmapPopOutButton(); // Fork feature (map-only page): js/netmap-only.js
+  if (popOut) summary.append(popOut);
   const head = netmapEl("header", "netmap-head");
   const air = netmapEl("p", "netmap-air", "Quiet");
   air.setAttribute("aria-live", "polite");

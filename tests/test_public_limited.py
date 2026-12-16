@@ -933,6 +933,7 @@ class NetworkMapTests(SiteApp, AioHTTPTestCase):
 
         self.engine._poll_node = answer
         app.router.add_get("/ws", websocket)
+        app.router.add_get("/", server.index)
         return app
 
     async def live_map(self, public, token=None):
@@ -973,6 +974,41 @@ class NetworkMapTests(SiteApp, AioHTTPTestCase):
         self.assertNotIn("network_map", startup)
         _, startup = await self.ask("/api/bootstrap", "none", self.log_in("viewer"))
         self.assertEqual(startup["network_map"], "local")
+
+
+    # The map-only page (/?view=map, arakasi1/sm-elite#165) is the same page: the query changes nothing the server
+    # sends, so the startup data and the socket give exactly what the normal page gets, under every public value.
+    async def page(self, path, public, token=None):
+        self.engine.settings.public = public
+        response = await self.client.get(path, headers={"Cookie": f"smelite={token}"} if token else {})
+        return response.status, await response.text()
+
+    async def test_the_map_only_page_is_the_normal_page_with_every_public_value(self):
+        viewer = self.log_in("viewer")
+        for public in ("none", "limited", "read"):
+            for token in (None, viewer):
+                self.assertEqual(await self.page("/?view=map&hide=apps", public, token), await self.page("/", public, token), public)
+
+    async def test_the_startup_data_does_not_depend_on_the_page_asked_for(self):
+        # The page reads it from /api/bootstrap, which no query on / reaches: none gives a logged-out visitor no
+        # map setting, limited gives them the one read does.
+        await self.page("/?view=map", "none")
+        _, none = await self.ask("/api/bootstrap", "none")
+        self.assertNotIn("network_map", none)
+        await self.page("/?view=map", "limited")
+        _, limited = await self.ask("/api/bootstrap", "limited")
+        _, read = await self.ask("/api/bootstrap", "read")
+        self.assertEqual(limited["network_map"], "local")
+        self.assertEqual([node["id"] for node in limited["nodes"]], [node["id"] for node in read["nodes"]])
+
+    async def test_the_socket_gives_the_map_to_whom_the_normal_page_gets_it(self):
+        await self.page("/?view=map", "limited")
+        self.assertEqual(await self.live_map("limited"), await self.live_map("read"))
+        self.engine.settings.public = "none"
+        with self.assertRaises(WSServerHandshakeError):
+            await self.client.ws_connect("/ws")
+        token = self.log_in("viewer")
+        self.assertEqual((await self.live_map("none", token))["links"], (await self.live_map("read"))["links"])
 
 
 class FarRingsTests(SiteApp, AioHTTPTestCase):

@@ -389,6 +389,7 @@ ASSETS = (
     "js/scheduled-links.js", "css/scheduled-links.css",  # Fork feature (scheduled links)
     "css/app.css", "css/network.css", "css/verbs.css", "css/advanced.css", "css/stats.css", "css/popups.css", "css/drawer.css",
     "css/netmap.css",  # Fork feature (network map)
+    "js/netmap-only.js", "css/netmap-only.css",  # Fork feature (map-only page)
 )
 
 

@@ -454,6 +454,7 @@ The node card's link map draws one node's direct links, and AllStarLink's bubble
 - **Link marks:** a listen-only link has an arrow after the callsign, pointing right when that station only listens and left when the hub only listens to it; on a repeater's line the arrowhead is at the end that listens. A link still connecting is dotted.
 - **Who is talking:** the talker glows in the Transmitting colour, and dashes run along the lines the audio crosses, from its source outward: back to the hub it came in on and out to everything that hub carries it to. The line above the map names the talker ("On the air: Ridge Hill RF in"). With reduced motion the path is a solid line and the glow a steady ring.
 - **Opening it:** the map is a **Network map** section of the page, right after the hub cards (after the node cards on a site without hubs): click its heading to open or close it in place ([Network map as a section of the page](#network-map-as-a-section-of-the-page)). **Network map** in a hub card's **More** menu, or a repeater tile's **⋯** menu, opens the section, scrolls to that node and marks it; people who can't control the node get the menu too, with **Network map** (and, on our own repeaters' tiles, [AllStarLink's pages](#isp-in-parentheses-no-links-on-our-repeaters-rows)).
+- **Alone in a window:** **Pop out** on the section's heading opens the map by itself ([the map-only page](#network-map-the-map-only-page-and-pop-out)).
 - **Details:** click or tap a card, rail, node or app user (or Tab to it and press Enter) for its name, callsign, description, frequency, its links and its **stats** and **map** links to AllStarLink. Its PL tone shows there too where the dashboard knows one. **Centre here** scrolls back to it on the map, which helps on a tall one.
 - **A site with no roles:** each of your nodes is a rail with its number and callsign, linked or not, and there is no repeater column.
 - **On a phone** a map with repeaters is wider than the screen and scrolls sideways in its frame.
@@ -572,6 +573,21 @@ The [network map](#network-map) was a popup behind a header button, which covere
 - **Only while someone looks:** the page tells the server the map is open only while the section is open and its tab is visible. A tab sent to the background, or a closed section, stops counting, so the polling the map adds and the far rings' requests to AllStarLink ([Network map: far rings](#network-map-far-rings)) stop when nobody is looking. Back in front, the page gets the map as it is now. With far rings, a map nobody was looking at starts again from two rings, with its **+N** branches closed, as after closing it.
 - **Who sees it:** the same people as before: everyone who may watch the network, people who aren't logged in under `public = limited` included; with `public = none`, nobody until they log in.
 - **Turn it on:** `network_map = local` or `asl` in `[site]`, as before. With `no` (the default) nothing changes, on a site with roles or without.
+
+## Network map: the map-only page and Pop out
+
+For a second screen or a wall display, the [network map](#network-map) can have a page of its own: the site's name (and logo, if it has one) and the map, open, and nothing else (no sections, header menus, key or footer). Same page, same startup data, its own live connection, like any other tab.
+
+- **Pop out:** a button on the **Network map** heading, on the normal page. It opens the map-only page in a new window of its own, with the filters as they are now. It isn't on the map-only page itself, and clicking it doesn't open or close the section.
+- **The address:** `/?view=map`, with an optional `hide=`: `hide=apps` (no **App users** boxes), `hide=nodes` (no **Linked nodes** boxes) or `hide=apps,nodes`. Anything else in it is ignored. **Pop out** always states the filters, `hide=` empty when nothing is hidden, so the new window shows what the page showed and not what the browser last stored. A page opened with no `hide=` at all uses this browser's stored filters.
+- **A kiosk:** point the browser at `https://hub.example/?view=map&hide=apps`, for example `chromium --kiosk "https://hub.example/?view=map&hide=apps"`. The chips stay on the page, and a click on one changes only that page.
+- **Nothing is remembered:** opening it, closing a tab or using its chips never changes the browser's stored choice of an open section or of filters, so a kiosk doesn't alter how the same browser shows the dashboard.
+- **Still a viewer:** it counts as a viewer, so the server builds the map for it, only while its tab is visible, like the section. Click a station for its details, with **Centre here** and its **stats** and **map** links.
+- **Who sees it:** as the page does. With `public = none` someone who isn't logged in gets the login, and after logging in lands on the map-only page with its address kept; with `limited` or `read` the map shows without a login, with what the section shows. When a login runs out there, `public = none` asks for it again, as the page does, and with the others the map goes on without it.
+- **No dialog over the map:** on a site that has no users yet, the first-run setup dialog stays closed here. Open the dashboard itself to set the site up.
+- **Map off:** with `network_map = no` the page says the map is turned off on this site.
+- **Width:** the map takes the window's full width and lays out again when the window is resized.
+- **Turn it on:** nothing extra; it comes with `network_map` (`local` or `asl`).
 
 ## Favorites checked only while shown (general fix)
 
