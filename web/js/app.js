@@ -141,9 +141,14 @@ async function sendCommand(action, extra = {}) {
     else showResult("Login required", "Log in as an operator to control this node.");
     return;
   }
-  if (["connect", "monitor", "local_monitor"].includes(action) && state.dropFirst) {
+  // Fork feature (confirm every link, arakasi1/sm-elite#171): one question before each link, the disconnect-first one when
+  // that drops links. None for a target that is no node number (NODE_RE in smelite/commands.py): the server refuses it.
+  const question = { connect: `Connect ${node} to ${state.target}?`, monitor: `Monitor ${state.target} on ${node}?`,
+    local_monitor: `Local monitor ${state.target} on ${node}?` }[action];
+  if (question && /^[0-9]{1,8}$/.test(state.target)) {
     const current = (state.nodes.get(node)?.conns || []).map((conn) => String(conn.node)).filter((id) => id !== state.target);
-    if (current.length && !confirm(`Disconnect ${current.join(", ")} from ${node} before linking ${state.target}?`)) return;
+    const drops = state.dropFirst && current.length > 0;
+    if (!confirm(drops ? `Disconnect ${current.join(", ")} from ${node} before linking ${state.target}?` : question)) return;
   }
   try {
     const result = await api("/api/command", {

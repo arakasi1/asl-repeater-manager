@@ -14,13 +14,13 @@ it is never touched, nor one whose direction isn't known. A node sits in at most
 one of our hubs, so its hub links are replaced whichever end dialed them (ADR 0006).
 
 ``Verbs.link`` has a hub dial an outside node or another of our hubs, and
-replaces every link the hub dialed out by the same rule. Both ask first when
-they replace a link, naming it (``_ask_to_replace``). A
-link that would close a loop between our hubs is refused (``refuse_loop``): the
-check counts the links that will be left, so one that replaces part of the loop
-is made, though all of them are up for the moment before the old one is
-dropped. Undo makes the same check. Add brings in only our repeaters and
-partner hubs, so it never gives a hub a second dialed-out link.
+replaces every link the hub dialed out by the same rule. Both always ask first,
+naming any link they replace (``_ask_to_link``); the schedule has nobody to ask
+and passes the question by. A link that would close a loop between our hubs is
+refused (``refuse_loop``): the check counts the links that will be left, so one
+that replaces part of the loop is made, though all of them are up for the moment
+before the old one is dropped. Undo makes the same check. Add brings in only our
+repeaters and partner hubs, so it never gives a hub a second dialed-out link.
 
 Each dropped link is kept as it was: its mode, and whether it was permanent
 (``read_permanence``). Undo puts every one back that way. app_rpt 3.10.9 and
@@ -147,9 +147,8 @@ class Step:
 
 @dataclass
 class Change:
-    """What a verb will do. ``confirm`` is the question to ask first: always for Remove and
-    Disconnect, for Link to and Add when they replace a link, and for Undo when
-    it would leave a repeater in no hub.
+    """What a verb will do. ``confirm`` is the question to ask first: always for Link to, Add,
+    Remove and Disconnect, and for Undo when it would leave a repeater in no hub.
 
     ``made`` and ``dropped`` are the links it makes and drops, ``kept`` those it
     should have dropped but couldn't, and ``hubs_after`` the hubs each repeater
@@ -650,11 +649,11 @@ class Verbs:
 
     # ---- the verbs ----
 
-    def _ask_to_replace(self, node: str, target: str, replaced: Iterable[Link], warning: str = "") -> str:
-        """The question before ``node`` leaves the links it ``replaced``, named, for ``target``; "" when there are none."""
+    def _ask_to_link(self, node: str, target: str, replaced: Iterable[Link], warning: str = "") -> str:
+        """The question before ``node`` is linked to ``target`` (arakasi1/sm-elite#171), naming the links ``replaced``, if any."""
         names = [self.name(link.b) for link in replaced]
         if not names:
-            return ""
+            return f"Link {self.name(node)} to {self.name(target)}?"
         return f"{self.name(node)} is linked to {listed(names)}. Link it to {self.name(target)} instead?{warning}"
 
     def check_move(self, node: Any, target: Any) -> tuple[str, str]:
@@ -668,7 +667,7 @@ class Verbs:
 
     async def move(self, node: Any, target: Any) -> Change:
         """Link to for a repeater or a partner hub: into a hub or onto an outside node, replacing every link it dialed
-        out; asks before replacing."""
+        out; always asks first."""
         node, target = self.check_move(node, target)
         links = await self._links(node)
         if target in links:
@@ -677,7 +676,7 @@ class Verbs:
         replaced = await self.as_they_are(node, self.dialed_out(node, links))
         # A partner hub's repeater stays in it wherever it goes, so only a repeater can be stranded.
         stranded = node in self.repeaters and hubs and target not in self.hubs
-        confirm = self._ask_to_replace(node, target, replaced, " It will be in no hub." if stranded else "")
+        confirm = self._ask_to_link(node, target, replaced, " It will be in no hub." if stranded else "")
         change = self._change(node, target, f"Linked {self.name(node)} to {self.name(target)}",
                               [Link(node, target)], replaced, confirm, {node: hubs})
         change.cleared = True
@@ -694,7 +693,7 @@ class Verbs:
         return hub, target
 
     async def link(self, hub: Any, target: Any) -> Change:
-        """Have a hub dial an outside node or another hub, replacing every link it dialed out; asks before replacing."""
+        """Have a hub dial an outside node or another hub, replacing every link it dialed out; always asks first."""
         hub, target = self.check_link(hub, target)
         links = await self.links_now(hub)  # refuses a silent one: what it dialed isn't known, so the link could be its second
         if target in links:
@@ -712,7 +711,7 @@ class Verbs:
                 raise VerbError(f"{self.name(target)} is in {self.name(joined[0])}, and it sits in one hub at a time. "
                                 f"Use Add to bring it into {self.name(hub)}")
         change = self._change(hub, target, f"Linked {self.name(hub)} to {self.name(target)}", [new], replaced,
-                              self._ask_to_replace(hub, target, replaced), before)
+                              self._ask_to_link(hub, target, replaced), before)
         change.cleared = True
         return change
 

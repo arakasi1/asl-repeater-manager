@@ -401,6 +401,12 @@ class HubControlTests(RunnerCase):
         await self.tick("01:00", day=18)
         self.assertEqual(set(self.linked(CANYON)), {HUB})
 
+    async def test_one_that_replaces_nothing_starts_without_a_question(self):
+        self.links.links = []
+        self.schedule(CANYON, EVENT_1)
+        await self.tick("19:45")
+        self.assertEqual((set(self.linked(CANYON)), self.flags()), ({EVENT_1}, {}))
+
     async def test_the_owners_undo_is_left_alone(self):
         verbs = self.engine.verbs
         await verbs.carry_out(lambda: verbs.move(MESA, EVENT_2), "ada")

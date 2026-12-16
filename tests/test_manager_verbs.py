@@ -229,13 +229,18 @@ class HubControlTests(VerbCase):
         self.assertEqual((self.sent, self.entries()), ([], []))
         self.assertEqual(set(self.linked(CANYON)), {HUB})
 
-    async def test_a_repeater_with_nothing_to_replace_is_linked_without_asking(self):
+    async def test_a_repeater_with_nothing_to_replace_is_linked_only_after_asking(self):
         for verb, body, said in (("move", {"node": CANYON, "target": EVENT_1}, "Linked Canyon Point to Event 1"),
                                  ("add", {"node": EVENT_1, "target": CANYON}, "Added Canyon Point to Event 1")):
             with self.subTest(verb):
-                # A link an outside node dialed into it stays, so it is no reason to ask.
+                # A link an outside node dialed into it stays, so the question doesn't name it.
                 self.links.links = [demo_network.Link(VISITOR, CANYON)]
+                self.sent.clear()
+                logged = len(self.entries())
                 status, data = await self.post(verb, **body)
+                self.assertEqual((status, data), (200, {"ok": False, "confirm": "Link Canyon Point to Event 1?"}))
+                self.assertEqual((self.sent, len(self.entries()), set(self.linked(CANYON))), ([], logged, {VISITOR}))
+                status, data = await self.post(verb, **body, confirm="Link Canyon Point to Event 1?")
                 self.assertEqual((status, data["ok"], data["message"]), (200, True, said), data)
                 self.assertEqual(set(self.linked(CANYON)), {VISITOR, EVENT_1})
 
@@ -330,7 +335,7 @@ class HubControlTests(VerbCase):
         self.assertEqual(self.linked(MESA), {})
 
     async def test_undo_drops_only_what_is_still_there(self):
-        await self.post("link", node=EVENT_2, target=OUTSIDE)
+        await self.post("link", node=EVENT_2, target=OUTSIDE, confirm=True)
         demo.command_result(f"rpt cmd {EVENT_2} ilink 11 {OUTSIDE}", EVENT_2, self.links)
         self.sent.clear()
         status, data = await self.post("undo")
@@ -378,7 +383,7 @@ class HubControlTests(VerbCase):
         self.assertEqual(set(self.linked(CANYON)), {HUB})
 
     async def test_removing_an_outside_node_asks_first(self):
-        await self.post("link", node=EVENT_2, target=OUTSIDE)
+        await self.post("link", node=EVENT_2, target=OUTSIDE, confirm=True)
         status, data = await self.post("remove", node=EVENT_2, target=OUTSIDE)
         self.assertEqual((status, data["ok"], data["confirm"]), (200, False, f"Remove {OUTSIDE} from Event 2?"))
         self.assertIn(OUTSIDE, self.linked(EVENT_2))
@@ -401,7 +406,7 @@ class HubControlTests(VerbCase):
 
     async def test_undo_restores_a_monitor_link_as_monitor(self):
         await self.post("remove", node=HUB, target=MONITOR, confirm=True)
-        # Undo of a Remove runs at once: only Remove and Disconnect always ask.
+        # Undo of a Remove runs at once, though it makes a link: pressing Undo is the answer.
         status, data = await self.post("undo")
         self.assertEqual((status, data["ok"]), (200, True), data)
         self.assertEqual(self.sent[-1], (HUB, f"rpt cmd {HUB} ilink 12 {MONITOR}"))
@@ -701,7 +706,7 @@ class PartnerHubTests(VerbCase):
         return set(self.linked(PARTNER_HUB))
 
     async def test_adding_the_partner_hub_to_a_club_hub_joins_it_from_its_own_login(self):
-        status, data = await self.post("add", node=HUB, target=PARTNER_HUB)
+        status, data = await self.post("add", node=HUB, target=PARTNER_HUB, confirm=True)
         self.assertEqual((status, data["ok"], data["message"]), (200, True, "Added Valley Hub to Hub"), data)
         self.assertEqual(self.sent, [(PARTNER_HUB, f"rpt cmd {PARTNER_HUB} ilink 13 {HUB}")])
         self.assertEqual(self.linked(HUB)[PARTNER_HUB], "ESTABLISHED")
@@ -712,7 +717,7 @@ class PartnerHubTests(VerbCase):
         self.assertEqual(self.partner_hub_links(), {PARTNER, PARTNER_STATION})
 
     async def test_adding_a_club_hub_on_the_partner_hubs_card_joins_it_too(self):
-        status, data = await self.post("add", node=PARTNER_HUB, target=HUB)
+        status, data = await self.post("add", node=PARTNER_HUB, target=HUB, confirm=True)
         self.assertEqual((status, data["message"]), (200, "Added Valley Hub to Hub"), data)
         self.assertEqual(self.sent, [(PARTNER_HUB, f"rpt cmd {PARTNER_HUB} ilink 13 {HUB}")])
 
@@ -818,7 +823,7 @@ class PartnerHubTests(VerbCase):
         self.assertEqual(self.sent, [])
 
     async def test_an_operator_may_take_their_own_partner_hub_visiting(self):
-        status, data = await self.post("move", user="vra", node=PARTNER_HUB, target=OUTSIDE)
+        status, data = await self.post("move", user="vra", node=PARTNER_HUB, target=OUTSIDE, confirm=True)
         self.assertEqual((status, data["ok"]), (200, True), data)
         status, data = await self.post("undo", user="vra")
         self.assertEqual((status, data["ok"]), (200, True), data)
@@ -895,8 +900,11 @@ class LinkToTests(VerbCase):
         ])
         self.assertEqual(set(self.linked(EVENT_1)), {EVENT_2})
 
-    async def test_a_hub_with_nothing_dialed_out_links_without_asking(self):
+    async def test_a_hub_with_nothing_dialed_out_links_only_after_asking(self):
         status, data = await self.post("link", node=EVENT_2, target=OUTSIDE)
+        self.assertEqual((status, data), (200, {"ok": False, "confirm": f"Link Event 2 to {OUTSIDE}?"}))
+        self.assertEqual((self.sent, self.entries()), ([], []))
+        status, data = await self.post("link", node=EVENT_2, target=OUTSIDE, confirm=data["confirm"])
         self.assertEqual((status, data["ok"], data["message"]), (200, True, f"Linked Event 2 to {OUTSIDE}"), data)
         self.assertEqual(self.sent, [(EVENT_2, f"rpt cmd {EVENT_2} ilink 13 {OUTSIDE}")])
 
@@ -910,7 +918,7 @@ class LinkToTests(VerbCase):
     async def test_a_repeater_the_hub_dialed_stays(self):
         # control = hub: the hub dials its repeaters, which are in it rather than linked out to.
         self.links.links = [demo_network.Link(EVENT_1, CANYON)]
-        status, data = await self.post("link", node=EVENT_1, target=MONITOR)
+        status, data = await self.link(EVENT_1, MONITOR)
         self.assertEqual((status, data["ok"]), (200, True), data)
         self.assertEqual(set(self.linked(EVENT_1)), {CANYON, MONITOR})
 
@@ -1081,7 +1089,7 @@ class MeanwhileTests(VerbCase):
         return go
 
     async def test_a_change_planned_before_another_one_is_planned_again(self):
-        await self.post("link", node=EVENT_2, target=OUTSIDE)
+        await self.post("link", node=EVENT_2, target=OUTSIDE, confirm=True)
         question = f"Event 2 is linked to {OUTSIDE}. Link it to {MONITOR} instead?"
         go = self.first_plan_waits()
         second = asyncio.create_task(self.post("link", node=EVENT_2, target=MONITOR, confirm=question))
@@ -1115,8 +1123,24 @@ class MeanwhileTests(VerbCase):
             self.assertEqual(data, {"ok": False, "confirm": f"Event 1 is linked to {question}. Link it to {MONITOR} instead?"})
         self.assertEqual((self.sent, self.dialed(EVENT_1)), ([], {STATEWIDE}))
 
+    async def test_a_yes_to_a_link_that_replaced_nothing_is_no_yes_to_replacing_one(self):
+        _, asked = await self.post("link", node=EVENT_2, target=MONITOR)
+        self.assertEqual(asked["confirm"], f"Link Event 2 to {MONITOR}?")
+        await self.post("link", node=EVENT_2, target=STATEWIDE, confirm=True)
+        self.sent.clear()
+        _, data = await self.post("link", node=EVENT_2, target=MONITOR, confirm=asked["confirm"])
+        self.assertEqual(data, {"ok": False, "confirm": f"Event 2 is linked to {STATEWIDE}. Link it to {MONITOR} instead?"})
+        self.assertEqual((self.sent, self.dialed(EVENT_2)), ([], {STATEWIDE}))
+
+    async def test_a_yes_to_replacing_a_link_that_is_gone_is_asked_again(self):
+        _, asked = await self.post("move", node=CANYON, target=EVENT_1)
+        demo.command_result(f"rpt cmd {HUB} ilink 11 {CANYON}", HUB, self.links)
+        _, data = await self.post("move", node=CANYON, target=EVENT_1, confirm=asked["confirm"])
+        self.assertEqual(data, {"ok": False, "confirm": "Link Canyon Point to Event 1?"})
+        self.assertEqual((self.sent, self.linked(CANYON)), ([], {}))
+
     async def test_an_undo_undoes_only_the_change_it_was_asked_for(self):
-        await self.post("link", node=EVENT_2, target=OUTSIDE)
+        await self.post("link", node=EVENT_2, target=OUTSIDE, confirm=True)
         verbs = self.engine.verbs
         last = verbs.last_change("ada")
         await verbs.carry_out(lambda: verbs.move(CANYON, EVENT_1), "ada")  # from another page of theirs
@@ -1125,7 +1149,7 @@ class MeanwhileTests(VerbCase):
 
 
     async def test_an_undo_pressed_in_time_is_made_however_long_it_takes_to_plan(self):
-        await self.post("link", node=EVENT_2, target=OUTSIDE)
+        await self.post("link", node=EVENT_2, target=OUTSIDE, confirm=True)
         verbs, now, read = self.engine.verbs, time.monotonic, self.engine.verbs.read
         passed = 0.0
         verbs.clock = lambda: now() + passed
@@ -1171,8 +1195,8 @@ class FourHubsTests(VerbCase):
             return found
 
         self.engine.verbs.read = slow
-        answers = await asyncio.gather(self.post("link", node=HUB, target=EVENT_1),
-                                       self.post("link", node=EVENT_2, target=PARTNER_HUB))
+        answers = await asyncio.gather(self.post("link", node=HUB, target=EVENT_1, confirm="Link Hub to Event 1?"),
+                                       self.post("link", node=EVENT_2, target=PARTNER_HUB, confirm="Link Event 2 to Event 3?"))
         self.assertEqual(sorted(status for status, _ in answers), [200, 400])
         self.assertEqual([data["error"] for status, data in answers if status == 400],
                          ["another link between two hubs is still being made"])

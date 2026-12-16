@@ -2,9 +2,9 @@
 // control a node get Link to…, Disconnect and Schedule in a menu on each repeater tile,
 // Add (our repeaters and partner hubs) and Link to… (an outside node or another hub)
 // on each hub card, and a ✕ on each hub connection.
-// The server plans every verb, asks a question back for Remove and Disconnect,
-// for a Link to or Add that replaces a link, and for an Undo that would leave a
-// repeater in no hub (answered inline, here), and keeps the Undo.
+// The server plans every verb, asks a question back for Link to, Add, Remove and
+// Disconnect, and for an Undo that would leave a repeater in no hub (answered
+// inline, here), and keeps the Undo.
 // A repeater's Link to is the server's ``move``, a hub's its ``link``.
 //
 // Loaded after network.js and before app.js; uses their globals (state, $,

@@ -436,6 +436,13 @@ class StockCommandTests(CommandCase):
         status, _ = await self.post("op", node="1998", action="connect", target="2000", disconnect_first=True)
         self.assertEqual(status, 200)
 
+    async def test_the_server_links_at_once_since_only_the_page_asks(self):
+        # arakasi1/sm-elite#171: a script that posts here isn't asked.
+        for action, code in (("connect", 3), ("monitor", 2), ("local_monitor", 8)):
+            self.sent.clear()
+            status, data = await self.post("op", node="1998", action=action, target="2000")
+            self.assertEqual((status, data["ok"], self.sent), (200, True, [("1998", f"rpt cmd 1998 ilink {code} 2000")]), data)
+
     async def test_an_operator_may_monitor_and_send_commands(self):
         for body in ({"action": "monitor", "target": "2000"}, {"action": "local_monitor", "target": "2000"},
                      {"action": "custom", "template": TIME}):

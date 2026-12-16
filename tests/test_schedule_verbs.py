@@ -61,6 +61,16 @@ class ScheduledMoveTests(ScheduleCase):
         self.assertEqual(self.entries(), [("ada", "scheduled link to", CANYON, EVENT_1, "done")])
         self.assertEqual(self.flags(), {})
 
+    async def test_a_link_that_replaces_nothing_is_made_without_a_question_when_due_and_by_run_now(self):
+        # The button asks first (arakasi1/sm-elite#171); saving the action, or pressing Run now, is the answer here.
+        saved = self.job("move", CANYON, EVENT_1)
+        for run in (lambda: self.engine.run_due(DUE), lambda: self.call("POST", f"/api/schedule/{saved.id}/run", body={})):
+            self.links.links = []
+            self.sent.clear()
+            await run()
+            self.assertEqual(self.sent, [(EVENT_1, f"rpt cmd {EVENT_1} ilink 13 {CANYON}")])
+            self.assertIn("Linked Canyon Point to Event 1", self.store.get(saved.id).last_result)
+
     async def test_it_leaves_its_owners_undo_alone(self):
         status, data = await self.post("move", node=RIDGE, target=EVENT_2, confirm=True)
         self.assertTrue(data["ok"], data)
