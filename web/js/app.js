@@ -551,11 +551,12 @@ function labelled(id, rest = "") {
 // Fork feature (repeater strip): the hubs a repeater is in.
 const HUB_NONE = "Not in a hub";
 
-function hubsText(id) {
+// after(id, hub) is what a caller adds behind each hub's name (a tile: the scheduled link, arakasi1/sm-elite#178).
+function hubsText(id, after = () => "") {
   const entry = state.network?.repeaters?.[String(id)];
   if (!entry || !entry.hubs) return "";
   if (!entry.hubs.length) return linkedOnText(id) || HUB_NONE;
-  return `In ${entry.hubs.map((hub) => nodeLabel(hub) || hub).join(", ")}`;
+  return `In ${entry.hubs.map((hub) => `${nodeLabel(hub) || hub}${after(id, hub)}`).join(", ")}`;
 }
 
 // Fork feature (linked wording): a repeater in no hub that dialed an outside node itself

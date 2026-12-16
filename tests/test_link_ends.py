@@ -11,7 +11,7 @@ from functools import partial
 from unittest import mock
 
 from test_scheduled_link_end import EndCase
-from test_scheduled_links import CANYON, EVENT_1, EVENT_2, EVENT_GUEST, HUB, MESA, OUTSIDE, SUNDAY, SiteCase, at
+from test_scheduled_links import CANYON, EVENT_1, EVENT_2, EVENT_GUEST, HUB, MESA, OUTSIDE, PARTNER_HUB, SUNDAY, SiteCase, at
 
 from smelite.config import Settings
 from smelite.schedule import Job
@@ -51,6 +51,14 @@ class PhaseTests(LinkEndCase):
         told = await self.run_now()
         self.assertEqual((told["phase"], told["ends"], told["latest"]), ("linked", at("21:00"), at("22:00")))
         self.assertEqual((told["ends_label"], told["latest_label"]), (f"21:00 {zone()}", "22:00"))
+
+    async def test_links_between_our_own_nodes_have_one_under_the_one_that_was_linked(self):
+        for node, target in ((PARTNER_HUB, EVENT_2), (HUB, EVENT_2)):
+            self.schedule(node, target)
+        await self.begin(CANYON, EVENT_1)
+        [message] = (await self.open())[1]
+        self.assertEqual({node: {far: end["ends"] for far, end in ends.items()} for node, ends in message["data"].items()},
+                         {CANYON: {EVENT_1: at("21:00")}, PARTNER_HUB: {EVENT_2: at("21:00")}, HUB: {EVENT_2: at("21:00")}})
 
     async def test_an_open_page_is_told_of_each_phase_as_it_comes_and_that_it_is_over(self):
         await self.begin(CANYON, EVENT_1)

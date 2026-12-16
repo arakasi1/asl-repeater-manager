@@ -4,8 +4,10 @@
 // and then put back. The dialog lists them and adds, edits, pauses and removes
 // them. The server checks every one, works out the next run and carries it out.
 //
-// While one is linked, people who are logged in see its name in place of
-// Linked on the hub's row, and on the tile of a repeater that is out on it.
+// While one is linked, people who are logged in see its name: in place of
+// Linked on the hub's row for an outside node, on the line below a row between
+// two of our own nodes (arakasi1/sm-elite#178), and on the tile of a repeater
+// that is out on it or that it put into a hub.
 //
 // Each hub card says what is next on it ("Next: Sunday Net, Sun Jan 17, 19:45
 // MST"), to everyone who may watch the network, people who aren't logged in too
@@ -48,6 +50,37 @@ function scheduledLinkTag(node, far) {
   const badge = tag(name, "class-tag class-linked scheduled-link-tag");
   badge.title = `Linked by the scheduled link "${name}"`;
   return badge;
+}
+
+// Fork feature (scheduled links between our own nodes, arakasi1/sm-elite#178): what a scheduled link made between two
+// nodes as {node, far, name}, node being the one that was linked, which either of them may be. Null for any other link.
+function scheduledLinkBetween(one, other) {
+  for (const [node, far] of [[one, other], [other, one]]) {
+    const name = scheduledLinkName(node, far);
+    if (name) return { node, far, name };
+  }
+  return null;
+}
+
+// A hub's row for one of our own nodes keeps its tag, so the name goes on the line below it, in front of the end.
+// A scheduled link whose node was moved by hand is kept until its end time. If one the other way round starts in that
+// time there are two, and the hub that dialed is the one that was linked, on both hubs' cards.
+function scheduledLinkLine(hub, conn) {
+  const id = String(conn.node);
+  const made = conn.direction === "OUT" ? scheduledLinkBetween(hub, id) : scheduledLinkBetween(id, hub);
+  if (!made) return null;
+  const line = tag("", "scheduled-link-line");
+  const name = tag(made.name, "scheduled-link-name");
+  name.title = `Linked by the scheduled link "${made.name}"`;
+  const end = scheduledLinkEnd(made.node, made.far); // js/link-ends.js
+  line.append(name, ...(end ? [" · ", end] : []));
+  return line;
+}
+
+// What follows a hub on the tile of a repeater that a scheduled link put into it.
+function scheduledIntoHub(id, hub) {
+  const made = scheduledLinkBetween(id, hub);
+  return made ? ` · ${made.name}` : "";
 }
 
 // ---- What is next on each hub ----

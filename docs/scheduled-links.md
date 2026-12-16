@@ -22,7 +22,12 @@ Each one has a name, a node, where to link it, a start and an end, and the days 
 - **One that can't be read**, after a damaged restore for example, is paused with a **⚠**, and the others go on. Edit it or remove it.
 - An old link is not made again if it would now close a loop between your hubs, if its partner hub has joined another hub since, or if someone has linked the node elsewhere as well.
 
-While a hub or repeater is out on a scheduled link to an outside node, people who are logged in see its name in place of **Linked** on the hub's row, and on the repeater's tile. Anyone else sees **Linked**.
+While a scheduled link is up, people who are logged in see its name:
+
+- **To an outside node:** in place of **Linked** on the hub's row, and on the tile of a repeater that is out on it ("On Sunday Net (1986 N0SWN)"). Anyone else sees **Linked**.
+- **Between two of your own nodes** (a repeater or partner hub in a hub, or two hubs): on the line below the hub card's row, in front of [when it ends](#when-it-ends-on-the-hub-card). The row keeps its own tag. Two hubs each have it on their card, whichever of them was linked. The tile of a repeater that it put into a hub says so too: "In Event 1 · Sunday Net".
+
+Anyone else sees only the tag and the hub. A link that someone made by hand, or that was there before the start, has no name, with one exception: when someone takes the node off its target by hand and links it there again before the end time, the scheduled link goes on with that link. It has the name and the end, and is dropped at the end like the first one.
 
 A net made of several links is several scheduled links. Give them the same name, days and times, and the dialog lists them under one heading. Each keeps its own **Edit**, **Pause** and **Remove**.
 
@@ -68,7 +73,7 @@ They can be fractions, such as `1.5`. A value that isn't a number above 0 is ign
 
 ## When it ends, on the hub card
 
-While a scheduled link's name is on a hub card's row, the line under it says when it ends:
+While a scheduled link is up, the line below its row on the hub card says when it ends. On a row between two of your own nodes the name is in front: "Sunday Net · until 21:05 MST".
 
 | Line | When |
 | --- | --- |
@@ -82,7 +87,7 @@ While a scheduled link's name is on a hub card's row, the line under it says whe
 - **Hover over the line** for the rule, with your own settings: "Ends after 2 minutes with nobody keyed up; after 10 minutes only local key-ups count; at 22:05 MST whatever is on the air."
 - **Times** are on the dashboard's clock, whatever zone the browser is in. The countdown allows for a browser whose clock is off. Open pages follow each change by themselves, within 10 seconds. The countdown can stand at 0:00 for that long.
 - **Who sees it:** everyone who is logged in, whatever their role, as with the name. People who aren't logged in are sent none of it, under any `public` value.
-- **Where:** on the hub's row for the outside node it is linked to, the rows that show the name. It isn't on repeater tiles or the network map, nor on a row between two of your own nodes, which shows no name either.
+- **Where:** on the hub card's row for the link, whether it goes to an outside node or to another of your own. A link between two hubs, a partner's included, has it on both cards. A repeater's tile has the name but not the end, and the network map has neither. A repeater's link to an outside node is on no hub's card, so its end shows only in the **Scheduled links…** dialog.
 
 ## What it says on the air
 

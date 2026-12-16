@@ -979,6 +979,16 @@ class LinkNameTests(SiteCase):
         await self.tick("21:00")
         self.assertEqual(await self.names(socket), [{}])
 
+    async def test_links_between_our_own_nodes_are_named_under_the_one_that_was_linked(self):
+        # A repeater and a partner hub into a hub, and two hubs: the page finds each from either end.
+        socket, _ = await self.open("vic")
+        for node, target in ((CANYON, EVENT_1), (PARTNER_HUB, EVENT_2), (HUB, EVENT_2)):
+            self.schedule(node, target, name=f"Net {node}")
+        await self.tick("19:45")
+        expected = {CANYON: {EVENT_1: "Net 1992"}, PARTNER_HUB: {EVENT_2: "Net 1997"}, HUB: {EVENT_2: "Net 1993"}}
+        self.assertEqual((await self.names(socket))[-1], expected)
+        self.assertEqual((await self.open("vic"))[1], [expected])
+
     async def test_a_link_that_was_there_before_keeps_its_own_label(self):
         self.schedule(EVENT_1, EVENT_GUEST)
         await self.tick("19:45")

@@ -163,7 +163,7 @@ function renderTile(snap) {
   const tile = tileFor(snap.node);
   tile.classList.toggle("offline", !snap.online);
   const hubs = tile.querySelector(".tile-hubs");
-  const text = hubsText(snap.node);
+  const text = hubsText(snap.node, scheduledIntoHub); // Fork feature (scheduled links, arakasi1/sm-elite#178): js/scheduled-links.js
   hubs.textContent = text || "Hub unknown";
   hubs.classList.toggle("none", text === HUB_NONE);
   if (!snap.online) hubs.textContent += ` · ${snap.error || "offline"}`;
@@ -732,7 +732,9 @@ function renderHubRow(card, hub, conn, favorites = favoriteNodes()) {
   const name = whoGroups(shown, [...linkIspParts(hub, id), ...links, ...notes], app ? appTagLast() : []);
   // Fork feature (callsign names): an app user's name on a line of its own, a node's owner on hover (js/callsigns.js).
   const columns = whoColumns(tags, numbered, [...name, ...nameLine(id)]);
-  const end = scheduled && scheduledLinkEnd(hub, id); // Fork feature (scheduled link countdown, arakasi1/sm-elite#172): js/link-ends.js
+  // Fork feature (scheduled link countdown, arakasi1/sm-elite#172, #178): when it ends (js/link-ends.js); a row between two
+  // of our own nodes has the name there too (js/scheduled-links.js).
+  const end = kind === "outside" ? scheduled && scheduledLinkEnd(hub, id) : scheduledLinkLine(hub, conn);
   if (end) columns.append(end);
   who.replaceChildren(columns);
   ownerTitle(who, id);

@@ -121,7 +121,7 @@ operator gets only those of scheduled links, since Schedule is for admins.
 Which links a scheduled link made, by its name (``link_names`` messages on the
 socket), tell which node a run took where, so under every public value only
 logged-in users get them, for as long as the login lasts
-(``may_see_scheduled_links``); for anyone else the link is Linked like any other.
+(``may_see_scheduled_links``); for anyone else the link looks like any other.
 The list itself (``/api/scheduled-links``) is for operators and admins
 (arakasi1/sm-elite#148). When such a link ends, what it still waits for and when
 it ends at the latest (``link_ends`` messages) go to the same people by the same
