@@ -8,7 +8,8 @@
 // repeater's card says when it only listens or is still connecting, and a small loudspeaker stands on every bar, card
 // and box the audio reaches. It is in the text's own colour: the Transmitting colour is the talker's.
 //
-// Loaded after netmap-layout.js and before netmap.js, and uses their functions and netmap-far.js's only when called.
+// Loaded after netmap-layout.js and before netmap-timer.js and netmap.js, and uses their functions and netmap-far.js's
+// only when called.
 // netmapLayout hands over to netmapPhoneLayout; what it returns is marked `phone`, and so is each card, bar and box in
 // it, which netmap.js then draws with the functions here. The layout half touches neither the page nor netmapState.
 
@@ -17,10 +18,11 @@ const NETMAP_PHONE = {
   pad: 8, // from the stage's edges
   gap: 8, beside: 6, // between a bar, row or box and the one under it; between two cards side by side
   line: 44, more: 4, note: 15, // a bar's or card's height: with its name alone, more with a first line under it, and for each after it
-  pill: { height: 36, gap: 8 }, // as NETMAP_PILL: taller, for a finger, and 44 from one row to the next
+  pill: { height: 36, gap: 8, under: true }, // as NETMAP_PILL: taller, for a finger, and 44 from one row to the next; a talker's timer goes under its words
   far: { height: 32, gap: 12 }, // as NETMAP_FAR_NODE: smaller than a live pill, and 44 again
   indent: 14, deepest: 3, // a branch, from what it hangs from; one further in than this is level with the last
   tap: 44, // a "+N", each way
+  timed: 18, // the name's line on a card with the talker's timer under it
   face: 30, end: 6, mark: 14, // a card's words, right of its tower; what's kept right of them; the loudspeaker's width
 };
 
@@ -163,11 +165,12 @@ function netmapDrawBar(element, node, at, live) {
   const room = at.width - left - NETMAP_FACE.end;
   const joins = at.joins.map((join) => netmapJoinLine(node.id, join, room));
   const lines = joins.length + (at.idle ? 1 : 0) + (counts.length ? 1 : 0);
+  const timer = node.tx ? netmapTxWidth() + gap : 0;
   netmapPlate(element, at, 8);
-  netmapBody(element, JSON.stringify(["bar", name, mark, number, at.width, joins, at.idle !== null, counts, reached]), () => {
+  netmapBody(element, JSON.stringify(["bar", name, mark, number, at.width, joins, at.idle !== null, counts, reached, node.tx]), () => {
     const base = netmapPhoneLine(lines);
     // The name is cut to leave the tag and number whole. The loudspeaker's place is kept free, so the words don't change when it comes.
-    const line = room - gap - speaker;
+    const line = room - gap - speaker - timer;
     const [badge, taken] = mark ? netmapTag(mark, 0, base, line / 3) : [null, 0];
     const shown = netmapFit("name", name, line - gap - taken - netmapWidth("number", number));
     const next = left + netmapWidth("name", shown) + gap;
@@ -177,6 +180,7 @@ function netmapDrawBar(element, node, at, live) {
       netmapText("name", shown, left, base), ...(badge ? [badge] : []), netmapText("number", number, next + taken, base),
       ...notes.map((text, index) => netmapText("note", text, left, netmapPhoneLine(lines, index))),
       ...(counts.length ? [netmapHiddenLine(counts, left, netmapPhoneLine(lines, notes.length), room)] : []),
+      ...(node.tx ? [netmapTxMark(node.tx, at.width - NETMAP_FACE.end - speaker - timer, base - 4)] : []),
       ...(reached ? [netmapReached(at.width - NETMAP_FACE.end - speaker, base - 5)] : []),
     ];
   });
@@ -221,24 +225,33 @@ function netmapPhoneNeeds(node, at = { also: [], hidden: [] }) {
   const { face, end, mark } = NETMAP_PHONE;
   const notes = netmapPhoneNotes(node, at);
   const widths = [netmapWidth("name", netmapCardFace(node).name) + NETMAP_FACE.part + mark, ...notes.map(({ text }) => netmapWidth("note", text))];
-  return { width: Math.ceil(face + Math.max(...widths) + end), lines: notes.length + at.hidden.length };
+  // A timer always has room, so a card is no wider while its repeater talks.
+  return { width: Math.ceil(face + Math.max(netmapTxWidth(), ...widths) + end), lines: notes.length + at.hidden.length };
 }
 
+// The talker's timer goes under the label, where a card has a little room to spare, so its row stays as tall as it was. On
+// one with other lines it takes the end of the first, which is cut for it.
 function netmapDrawPhoneCard(element, node, at, live) {
-  const { line, more, face, end, mark } = NETMAP_PHONE;
+  const { line, more, face, end, mark, timed } = NETMAP_PHONE;
   const { name } = netmapCardFace(node);
   const notes = [...netmapPhoneNotes(node, at), ...netmapCounts(at.hidden, live)];
   const reached = netmapReaches(live.audio, node.id);
   const room = at.width - face - end;
   netmapPlate(element, at, 8);
-  netmapBody(element, JSON.stringify(["phone", name, notes, at.width, at.height, reached]), () => {
-    const base = notes.length ? netmapPhoneLine(notes.length) : at.height / 2 + 5; // level with the others in its row
+  netmapBody(element, JSON.stringify(["phone", name, notes, at.width, at.height, reached, node.tx]), () => {
+    const base = notes.length ? netmapPhoneLine(notes.length) : node.tx ? timed : at.height / 2 + 5; // level with the others in its row
+    const left = room - netmapTxWidth() - NETMAP_FACE.part;
+    const cut = (text, index) => {
+      if (!node.tx || index) return netmapFit("note", text, room);
+      return left < netmapWidth("note", "…") * 3 ? "" : netmapFit("note", text, left);
+    };
     const tower = netmapTower();
     tower.setAttribute("transform", `translate(4 ${Math.min(at.height, line + more) / 2 - 10}) scale(0.72)`);
     return [
       tower, netmapText("name", netmapFit("name", name, room - NETMAP_FACE.part - mark), face, base),
-      ...notes.map(({ text, warn, keyed }, index) => netmapText(`note${warn ? " warn" : keyed ? " keyed" : ""}`, netmapFit("note", text, room),
+      ...notes.map(({ text, warn, keyed }, index) => netmapText(`note${warn ? " warn" : keyed ? " keyed" : ""}`, cut(text, index),
         face, netmapPhoneLine(notes.length, index))),
+      ...(node.tx ? [notes.length ? netmapTxMark(node.tx, at.width - end - netmapTxWidth(), 33) : netmapTxMark(node.tx, face, 32)] : []),
       ...(reached ? [netmapReached(at.width - end - mark, base - 5)] : []),
     ];
   });

@@ -163,6 +163,34 @@ class NodeRoleConfigTests(unittest.TestCase):
         self.assertEqual(settings.node_info("1991").frequency, "")
         self.assertIn("146.940 -600 PL 100.0", " ".join(logged))
 
+    def test_timeout_is_a_whole_number_of_seconds_with_no_default(self):
+        settings, logged = load_logged("""\
+            [1993]
+            host = hub.example
+            role = hub
+            timeout = 180
+            multinodes = 1994, 1995
+            [1994]
+            timeout = 0240
+            [1990]
+            host = ridge.example
+            timeout =
+            """)
+        self.assertEqual({node: settings.node_info(node).timeout for node in settings.monitored_ids()},
+                         {"1993": 180, "1994": 240, "1995": None, "1990": None})
+        self.assertEqual(logged, [])
+
+    def test_any_other_timeout_is_ignored_with_a_warning(self):
+        for value in ("0", "-180", "+180", "180.5", "3m", "1_80", "\u0661\u0662", "180 240", "no"):
+            settings, logged = load_logged(f"""\
+                [1990]
+                host = ridge.example
+                timeout = {value}
+                """)
+            self.assertIsNone(settings.node_info("1990").timeout, value)
+            self.assertEqual(len(logged), 1, value)
+            self.assertIn(f"[1990]: ignoring timeout = {value} ", logged[0])
+
     def test_tone_is_a_ctcss_tone_or_dcs_code_in_one_form(self):
         settings = load("""\
             [1991]

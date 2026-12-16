@@ -7,7 +7,9 @@ messages to pages that open it. What someone who isn't logged in gets under
 ``public = limited`` is in test_public_limited.py.
 """
 
+import re
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -18,6 +20,7 @@ from smelite import demo, netmap
 from smelite.astdb import NodeDirectory
 from smelite.auth import AuthStore
 from smelite.config import NodeConfig, load_settings
+from smelite.history import HistoryStore
 from smelite.monitor import Engine
 from smelite.server import bootstrap, forwarded, guard, headers, websocket
 
@@ -52,6 +55,10 @@ class MapApp(AioHTTPTestCase):
     def settings(self):
         settings = load_settings(self.CONFIG)
         settings.network_map = self.MODE
+        # The hub demo's time-outs suit its script; TimeoutTests sets its own.
+        for node in settings.nodes:
+            for info in (node.network, *node.extra_info.values()):
+                info.timeout = None
         return settings
 
     async def get_application(self):
@@ -278,6 +285,7 @@ class NearLayerTests(MapApp):
         await socket.close()
 
     async def latest(self, *snapshots):
+        self.engine.clock = lambda: 5000.0  # a link that is keyed has been for a second (``conn``)
         socket = await self.client.ws_connect("/ws")
         await self.open_map(socket)
         await self.poll(*snapshots)
@@ -292,7 +300,7 @@ class NearLayerTests(MapApp):
             snap(HUB, conn(RIDGE, "IN", ptt=True), conn(MESA, "IN"), conn(OUTSIDE, "IN"), conn(APP, "IN"),
                  conn(LISTENER, "IN", mode="Monitor"), conn(VISITOR, "OUT", mode="Monitor")),
         )
-        self.assertEqual(latest["talkers"], [{"node": RIDGE, "kind": "rf"}])
+        self.assertEqual(latest["talkers"], [{"node": RIDGE, "kind": "rf", "since": 5000}])
         # Out to everything linked to the hub, except the net the hub only listens to.
         self.assertEqual(latest["audio"], [[RIDGE, HUB], [HUB, MESA], [HUB, OUTSIDE], [HUB, LISTENER], [HUB, APP]])
 
@@ -303,12 +311,12 @@ class NearLayerTests(MapApp):
             snap(HUB, conn(RIDGE, "IN"), conn(MESA, "IN"), conn(OUTSIDE, "IN", ptt=True), conn(APP, "IN"),
                  conn(LISTENER, "IN", mode="Monitor")),
         )
-        self.assertEqual(latest["talkers"], [{"node": OUTSIDE, "kind": "link"}])
+        self.assertEqual(latest["talkers"], [{"node": OUTSIDE, "kind": "link", "since": 4999}])
         self.assertEqual(latest["audio"], [[HUB, RIDGE], [OUTSIDE, HUB], [HUB, LISTENER], [HUB, APP]])
 
     async def test_one_of_ours_heard_keyed_with_nothing_behind_it_yet_is_the_talker(self):
         latest = await self.latest(snap(RIDGE, conn(HUB, "OUT")), snap(HUB, conn(RIDGE, "IN", ptt=True)))
-        self.assertEqual((latest["talkers"], latest["audio"]), ([{"node": RIDGE, "kind": "link"}], [[RIDGE, HUB]]))
+        self.assertEqual((latest["talkers"], latest["audio"]), ([{"node": RIDGE, "kind": "link", "since": 4999}], [[RIDGE, HUB]]))
 
     async def test_a_monitor_link_between_two_of_ours_keeps_its_arrow_whichever_side_says_so(self):
         # The repeater dialed the hub in monitor mode; only the repeater's row says so.
@@ -412,6 +420,244 @@ class HeardTests(unittest.TestCase):
         self.assertEqual(self.heard(), {OUTSIDE: 2990})
 
 
+class SinceTests(unittest.TestCase):
+    """``since`` on each talker: the epoch second its key-up started (arakasi1/sm-elite#163), for the map's TX timer.
+
+    A link talker's comes from its link's key timer, in whole seconds like ``heard``. A node's own receiver has no timer,
+    so the engine says when it started (``rx_since``).
+    """
+
+    def setUp(self):
+        self.settings = load_settings(HUB_DEMO)
+        self.snapshots, self.polled, self.sent = {}, {}, None
+
+    def poll(self, now, *snapshots, rx_since=None):
+        """The map after these snapshots arrived at ``now``, given the one before it."""
+        for snapshot in snapshots:
+            self.snapshots[snapshot["node"]] = snapshot
+            self.polled[snapshot["node"]] = now
+        self.sent = netmap.build(self.settings, self.snapshots, self.polled, self.sent, rx_since)
+        return self.sent
+
+    def since(self):
+        return {talker["node"]: talker["since"] for talker in self.sent["talkers"]}
+
+    def test_a_link_talker_counts_from_its_key_timer_through_its_key_up_and_is_gone_after(self):
+        # It keys up at 995.2; the timers are app_rpt's, whole seconds read up to a second before the reply is here.
+        keyed = [self.poll(now, snap(HUB, talked(OUTSIDE, since, ptt=True)))
+                 for now, since in ((995.9, 0), (996.3, 1), (997.1, 1), (1000.95, 5), (1001.35, 6))]
+        self.assertEqual(self.since(), {OUTSIDE: 996})
+        for later in keyed[1:]:
+            self.assertEqual(later, keyed[0])
+        self.poll(1002.0, snap(HUB, talked(OUTSIDE, 7, since_unkey=0)))
+        self.assertEqual(self.sent["talkers"], [])
+        self.poll(1012.0, snap(HUB, talked(OUTSIDE, 1, ptt=True, since_unkey=10)))
+        self.assertEqual(self.since(), {OUTSIDE: 1011})
+
+    def test_a_map_opened_mid_transmission_has_the_start_at_once(self):
+        self.poll(2000.0, snap(HUB, talked(OUTSIDE, 95, ptt=True)), snap(RIDGE, rx=True), rx_since={RIDGE: 1861.8})
+        self.assertEqual(self.since(), {RIDGE: 1862, OUTSIDE: 1905})
+
+    def test_a_talker_who_rekeys_between_two_polls_counts_from_the_new_key_up(self):
+        self.poll(1000.0, snap(HUB, talked(OUTSIDE, 20, ptt=True)), snap(RIDGE, rx=True), rx_since={RIDGE: 900.0})
+        self.poll(1001.0, snap(HUB, talked(OUTSIDE, 0, ptt=True, since_unkey=1)), snap(RIDGE, rx=True), rx_since={RIDGE: 1000.7})
+        self.assertEqual(self.since(), {RIDGE: 1001, OUTSIDE: 1001})
+
+    def test_a_key_up_from_before_the_last_page_closed_the_map_is_not_carried_over(self):
+        # The last map sent is an old one: both keyed up again while nobody looked.
+        self.poll(1000.0, snap(HUB, talked(OUTSIDE, 20, ptt=True)), snap(RIDGE, rx=True), rx_since={RIDGE: 980.0})
+        self.poll(1600.0, snap(HUB, talked(OUTSIDE, 45, ptt=True, since_unkey=60)), snap(RIDGE, rx=True), rx_since={RIDGE: 1570.0})
+        self.assertEqual(self.since(), {RIDGE: 1570, OUTSIDE: 1555})
+
+    def test_a_station_heard_on_two_of_our_hubs_has_one_start_that_holds_still(self):
+        first = self.poll(2000.2, snap(HUB, talked(OUTSIDE, 30, ptt=True)), snap(EVENT, talked(OUTSIDE, 29, ptt=True)))
+        self.assertEqual(self.since(), {OUTSIDE: 1970})
+        for now, hub, since in ((2000.9, EVENT, 31), (2001.3, HUB, 31), (2002.8, EVENT, 31), (2003.1, HUB, 34)):
+            self.assertEqual(self.poll(now, snap(hub, talked(OUTSIDE, since, ptt=True))), first)
+        # It keys up again. One hub is read before the other, which still has the old key-up: one change, not three.
+        self.poll(2050.0, snap(HUB, talked(OUTSIDE, 2, ptt=True, since_unkey=4)))
+        self.assertEqual(self.since(), {OUTSIDE: 1970})
+        self.poll(2050.6, snap(EVENT, talked(OUTSIDE, 2, ptt=True, since_unkey=4)))
+        self.assertEqual(self.since(), {OUTSIDE: 2048})
+        self.poll(2051.1, snap(HUB, talked(OUTSIDE, 3, ptt=True, since_unkey=5)))
+        self.assertEqual(self.since(), {OUTSIDE: 2048})
+
+    def test_a_talker_whose_link_moves_to_another_hub_keeps_its_start(self):
+        self.poll(3000.0, snap(HUB, talked(OUTSIDE, 60, ptt=True)))
+        # The new link's timers start with the link, so they say nothing of the audio before it.
+        for now in (3002.0, 3003.0, 3040.0):
+            self.poll(now, snap(HUB), snap(EVENT, talked(OUTSIDE, int(now - 3001), ptt=True)))
+            self.assertEqual(self.since(), {OUTSIDE: 2940})
+        # On its new hub it keys up again.
+        self.poll(3050.0, snap(EVENT, talked(OUTSIDE, 3, ptt=True, since_unkey=5)))
+        self.assertEqual(self.since(), {OUTSIDE: 3047})
+
+    def test_one_of_ours_named_a_link_until_its_own_poll_catches_up_keeps_its_start(self):
+        self.poll(4000.0, snap(RIDGE, conn(HUB, "OUT")), snap(HUB, talked(RIDGE, 1, ptt=True)))
+        self.assertEqual(self.sent["talkers"], [{"node": RIDGE, "kind": "link", "since": 3999}])
+        for now, started in ((4000.4, 3998.9), (4020.0, 3998.9)):
+            self.poll(now, snap(RIDGE, conn(HUB, "OUT"), rx=True), rx_since={RIDGE: started})
+            self.assertEqual(self.sent["talkers"], [{"node": RIDGE, "kind": "rf", "since": 3999}])
+        # And the other way round, when the repeater's poll sees the end first. The hub's link was keyed a while already.
+        self.poll(4021.0, snap(RIDGE, conn(HUB, "OUT")), snap(HUB, talked(RIDGE, 90, ptt=True)))
+        self.assertEqual(self.sent["talkers"], [{"node": RIDGE, "kind": "link", "since": 3999}])
+
+    def test_a_key_up_nothing_times_counts_from_the_poll_that_saw_it(self):
+        untimed = {**conn(OUTSIDE, "IN", ptt=True), "since_key": -1}
+        first = self.poll(5000.4, snap(HUB, untimed), snap(RIDGE, rx=True))
+        self.assertEqual(self.since(), {RIDGE: 5000, OUTSIDE: 5000})
+        self.assertEqual(self.poll(5009.0, snap(HUB, untimed), snap(RIDGE, rx=True)), first)
+
+    def test_without_the_times_of_the_polls_no_talker_has_a_start(self):
+        made = netmap.build(self.settings, {HUB: snap(HUB, talked(OUTSIDE, 5, ptt=True)), RIDGE: snap(RIDGE, rx=True)})
+        self.assertEqual(made["talkers"], [{"node": RIDGE, "kind": "rf"}, {"node": OUTSIDE, "kind": "link"}])
+
+
+class StartOfKeyUpTests(MapApp):
+    """What the engine knows of a key-up before anyone opens the map (arakasi1/sm-elite#163): pages are on other sections,
+    or nobody is looking and Last heard keeps the polls going."""
+
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        self.now = 1000.0
+        self.engine.clock = lambda: self.now
+
+    async def polled_at(self, now, *snapshots):
+        self.now = now
+        await self.poll(*snapshots)
+
+    async def opened(self, socket):
+        (latest,) = await self.open_map(socket)
+        return {talker["node"]: talker["since"] for talker in latest["talkers"]}
+
+    async def test_a_repeater_keyed_before_the_map_was_opened_counts_from_the_first_poll_that_saw_it(self):
+        for now in (1000.0, 1004.0, 1008.0):
+            await self.polled_at(now, snap(RIDGE, rx=True))
+        socket = await self.client.ws_connect("/ws")
+        self.assertEqual(await self.opened(socket), {RIDGE: 1000})
+        # It stays so through the polls, and through closing the map and opening it again.
+        await self.polled_at(1012.0, snap(RIDGE, rx=True))
+        self.assertEqual(await self.maps(socket), [])
+        await self.open_map(socket, False)
+        await self.polled_at(1016.0, snap(RIDGE, rx=True))
+        self.assertEqual(await self.opened(socket), {RIDGE: 1000})
+        await socket.close()
+
+    async def test_a_talker_who_keys_up_again_while_no_page_has_the_map_open_counts_from_then(self):
+        socket = await self.client.ws_connect("/ws")
+        self.now = 1010.0
+        await self.poll(snap(RIDGE, rx=True), snap(HUB, talked(OUTSIDE, 10, ptt=True)))
+        self.assertEqual(await self.opened(socket), {RIDGE: 1010, OUTSIDE: 1000})
+        await self.open_map(socket, False)
+        # The station left and came back, so its link's timers are new too.
+        await self.polled_at(1015.0, snap(RIDGE), snap(HUB))
+        await self.polled_at(1020.0, snap(RIDGE, rx=True), snap(HUB, talked(OUTSIDE, 2, ptt=True)))
+        self.assertEqual(await self.opened(socket), {RIDGE: 1020, OUTSIDE: 1018})
+        await socket.close()
+
+    async def test_a_key_up_from_before_the_polls_stopped_is_neither_shown_nor_carried_on(self):
+        # With Last heard off nothing is polled while no page is open, so what was read last can be old.
+        await self.polled_at(1000.0, snap(RIDGE, rx=True), snap(HUB, talked(OUTSIDE, 10, ptt=True)))
+        self.now = 1600.0
+        socket = await self.client.ws_connect("/ws")
+        self.assertEqual(await self.opened(socket), {})
+        await self.polled_at(1600.5, snap(RIDGE, rx=True))
+        await self.polled_at(1600.6, snap(HUB, talked(OUTSIDE, 4, ptt=True)))
+        latest = (await self.maps(socket))[-1]
+        self.assertEqual({talker["node"]: talker["since"] for talker in latest["talkers"]}, {RIDGE: 1600, OUTSIDE: 1597})
+        await socket.close()
+
+
+class PollIntervalTests(MapApp):
+    """A ``pollinterval`` longer than netmap.STALE: no node is read less often than every second whatever it says, so a
+    long key-up stays on the map with the start it had."""
+
+    def settings(self):
+        return no_roles_site("pollinterval = 15\n", "pollinterval = 60\n")
+
+    async def test_a_long_key_up_shows_all_along_with_one_start(self):
+        socket = await self.client.ws_connect("/ws")
+        await self.open_map(socket)
+        step = self.engine._poll_interval(self.engine._polled(set()))
+        sent, now = [], 1000.0
+        self.engine.clock = lambda: now
+        while now < 1060.0:
+            await self.poll(snap("1999", rx=True), snap("1998", talked(OUTSIDE, int(now - 990), ptt=True)))
+            sent += await self.maps(socket)
+            now += step
+        self.assertEqual([{talker["node"]: talker["since"] for talker in message["talkers"]} for message in sent],
+                         [{"1999": 1000}, {"1999": 1000, OUTSIDE: 990}])
+        await socket.close()
+
+
+class KeyEventStartTests(MapApp):
+    """With Last heard on, a repeater's key-up starts where its key events say, as in its row there."""
+
+    async def get_application(self):
+        app = await super().get_application()
+        self.engine.settings.history_enabled = True
+        self.engine.history = HistoryStore(Path(self.tmp.name) / "history.db")
+        return app
+
+    async def asyncTearDown(self):
+        self.engine.history.close()
+        await super().asyncTearDown()
+
+    async def test_the_start_is_the_key_event_s_not_the_poll_s(self):
+        start = time.time()
+        self.engine.clock = lambda: start + 30
+        listener = self.engine.key_listener
+        await listener.up([RIDGE], start - 60)
+        await listener.receive({"event": "RPT_RXKEYED", "node": RIDGE, "eventvalue": "1"}, start)
+        await self.poll(snap(RIDGE, rx=True))
+        socket = await self.client.ws_connect("/ws")
+        (opened,) = await self.open_map(socket)
+        self.assertEqual(opened["talkers"], [{"node": RIDGE, "kind": "rf", "since": round(start)}])
+        await socket.close()
+
+
+class TimeoutTests(MapApp):
+    """``timeout`` in nodes.ini (arakasi1/sm-elite#163) reaches the page with the map, which is all that uses it."""
+
+    def settings(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            nodes = HUB_DEMO.with_name("nodes.ini").read_text(encoding="utf-8")
+            nodes = re.sub(r"^timeout = .*\n", "", nodes, flags=re.M)
+            for node, seconds in ((EVENT, 180), (RIDGE, 240)):  # the event hub has a hostless section under multinodes
+                nodes = nodes.replace(f"[{node}]\n", f"[{node}]\ntimeout = {seconds}\n")
+            Path(tmp, "nodes.ini").write_text(nodes, encoding="utf-8")
+            Path(tmp, "smelite.ini").write_text("[site]\nnetwork_map = local\n", encoding="utf-8")
+            return load_settings(Path(tmp, "smelite.ini"))
+
+    async def test_each_of_our_nodes_that_has_one_carries_it_on_the_map(self):
+        socket = await self.client.ws_connect("/ws")
+        await self.open_map(socket)
+        await self.poll(snap(HUB, conn(OUTSIDE, "IN")))
+        latest = (await self.maps(socket))[-1]
+        self.assertEqual({node["id"]: node["timeout"] for node in latest["nodes"] if "timeout" in node}, {EVENT: 180, RIDGE: 240})
+        await socket.close()
+
+    async def test_the_startup_data_does_not_carry_it(self):
+        self.assertEqual([node for node in (await self.get("/api/bootstrap"))["nodes"] if "timeout" in node], [])
+
+
+class NoRolesTimeoutTests(MapApp):
+    """``timeout`` on a site with no roles: the node that has one carries it, and nothing else changes."""
+
+    def settings(self):
+        return no_roles_site("timeout = 180\n", "")
+
+    async def test_it_goes_with_the_map_and_not_the_startup_data(self):
+        socket = await self.client.ws_connect("/ws")
+        await self.open_map(socket)
+        await self.poll(snap("1998", conn("1999", "IN")), snap("1999", conn("1998", "OUT")))
+        self.assertEqual((await self.maps(socket))[-1]["nodes"], [
+            {"id": "1998", "ours": True, "online": True, "desc": "Node 1998", "timeout": 180},
+            {"id": "1999", "ours": True, "online": True, "desc": "Node 1999"}])
+        self.assertEqual([node for node in (await self.get("/api/bootstrap"))["nodes"] if "timeout" in node], [])
+        await socket.close()
+
+
 class StockDemoHeardTests(unittest.TestCase):
     """The stock demo's timers count the way app_rpt's do, so its map is quiet between its scripted key-ups."""
 
@@ -428,15 +674,25 @@ class StockDemoHeardTests(unittest.TestCase):
         self.assertEqual(changes, [0, 6, 12, 18, 24, 30, 36, 42])
 
 
-def talked(node, since_key, ptt=False):
-    """A link whose far end last keyed up ``since_key`` seconds ago, as app_rpt counts them."""
-    return {**conn(node, "IN", ptt=ptt), "since_key": since_key}
+def talked(node, since_key, ptt=False, since_unkey=-1):
+    """A link whose far end last keyed up ``since_key`` seconds ago, as app_rpt counts them, and unkeyed ``since_unkey`` ago."""
+    return {**conn(node, "IN", ptt=ptt), "since_key": since_key, "since_unkey": since_unkey}
 
 
 def stock_nodes(settings):
     """The stock demo's nodes, which its config leaves to demo mode, as plain stanzas with no roles."""
     settings.nodes = [NodeConfig(node=node, host="demo", port=0, user="demo", password="") for node in ("1998", "1999")]
     return settings
+
+
+def no_roles_site(*keys):
+    """Two nodes with no roles, 1998 and 1999, read from a nodes.ini with these lines added to each."""
+    with tempfile.TemporaryDirectory() as tmp:
+        nodes = "".join(f"[{node}]\nhost = demo.invalid\nuser = demo\npass = demo\n{extra}"
+                        for node, extra in zip(("1998", "1999"), keys, strict=True))
+        Path(tmp, "nodes.ini").write_text(nodes, encoding="utf-8")
+        Path(tmp, "smelite.ini").write_text("[site]\nnetwork_map = local\n", encoding="utf-8")
+        return load_settings(Path(tmp, "smelite.ini"))
 
 
 def conn(node, direction, ptt=False, mode="Transceive", state="ESTABLISHED"):

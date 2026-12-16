@@ -466,7 +466,7 @@ class LocalTests(FarApp):
         await self.poll(snap(HUB, conn(NEAR, "IN")))
         latest = await self.latest(socket)
         self.assertEqual(set(latest), {"nodes", "links", "talkers", "audio"})
-        self.assertEqual([node for node in latest["nodes"] if set(node) - {"id", "ours", "online", "desc", "app"}], [])
+        self.assertEqual([node for node in latest["nodes"] if set(node) - {"id", "ours", "online", "desc", "app", "timeout"}], [])
         await socket.close()
 
 

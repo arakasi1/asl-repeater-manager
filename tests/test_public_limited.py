@@ -918,10 +918,15 @@ class NetworkMapTests(SiteApp, AioHTTPTestCase):
     def settings(self):
         settings = load_settings(HUB_DEMO)
         settings.network_map = "local"
+        for node in settings.nodes:
+            node.network.timeout = 180 if node.node == self.HUB else None
+            for extra, info in node.extra_info.items():
+                info.timeout = 120 if extra == PARTNER_HUB else None
         return settings
 
     async def get_application(self):
         app = await super().get_application()
+        self.engine.clock = lambda: 5000.0  # the station's key timer says 1 s
         link = {"node": self.OUTSIDE, "desc": "Station", "ip": "192.0.2.7", "reconnects": 0, "direction": "IN",
                 "elapsed": "00:10:00", "state": "ESTABLISHED", "mode": "Transceive", "ptt": True, "since_key": 1,
                 "since_unkey": -1}
@@ -951,10 +956,22 @@ class NetworkMapTests(SiteApp, AioHTTPTestCase):
         self.assertEqual(startup["network_map"], "local")
         limited = await self.live_map("limited")
         self.assertEqual(limited, await self.live_map("read"))
+        # When the talker's key-up started (arakasi1/sm-elite#163) is the one "since" in it, and it holds still; the link
+        # timers count on with every poll and stay out.
+        self.assertEqual(limited["talkers"], [{"node": self.OUTSIDE, "kind": "link", "since": 4999}])
+        del limited["talkers"][0]["since"]
         text = json.dumps(limited)
         for hidden in ("192.0.2.7", "\"ip\"", "VRA", "\"operator\"", "cpu_temp", "elapsed", "since"):
             self.assertNotIn(hidden, text)
-        self.assertEqual(limited["talkers"], [{"node": self.OUTSIDE, "kind": "link"}])
+
+    async def test_not_logged_in_gets_our_nodes_time_outs_with_the_map_and_nowhere_else(self):
+        # How long each node lets someone talk, a partner's included, is heard on the air, like its frequency.
+        viewer = self.log_in("viewer")
+        for public, token in (("limited", None), ("read", None), ("none", viewer)):
+            nodes = (await self.live_map(public, token))["nodes"]
+            self.assertEqual({node["id"]: node["timeout"] for node in nodes if "timeout" in node}, {self.HUB: 180, PARTNER_HUB: 120})
+            _, startup = await self.ask("/api/bootstrap", public, token)
+            self.assertNotIn("timeout", json.dumps(startup["nodes"]), public)
 
     async def test_not_logged_in_gets_which_hub_dialed_a_join(self):
         # Each hub's snapshot already tells them the link's direction; the map puts the hub that dialed below the other.
@@ -962,7 +979,6 @@ class NetworkMapTests(SiteApp, AioHTTPTestCase):
         self.assertEqual(join["dialer"], PARTNER_HUB)
 
     async def test_not_logged_in_gets_when_a_station_was_last_heard_as_in_the_hub_table(self):
-        self.engine.clock = lambda: 5000.0  # the station's key timer says 1 s
         for public, token in (("limited", None), ("none", self.log_in("viewer"))):
             nodes = (await self.live_map(public, token))["nodes"]
             self.assertEqual({node["id"]: node["heard"] for node in nodes if "heard" in node}, {self.OUTSIDE: 4999})

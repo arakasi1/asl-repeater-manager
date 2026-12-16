@@ -118,7 +118,9 @@ class Hub:
         # Fork feature (network map): sockets with the map open, and the map they were last sent.
         self.map_viewers: set[Any] = set()
         self.netmap: dict | None = None
-        self.polled: dict[str, float] = {}  # when each snapshot was read; never on the socket, it changes every poll
+        # When each snapshot was read, and since when each receiver keyed now was; never on the socket as they are.
+        self.polled: dict[str, float] = {}
+        self.rx_since: dict[str, float] = {}
         # Fork fix (favorites on demand): sockets whose page shows favorites; the stats loop runs only for them.
         self.favorites = FavoritesViewers()
         # Fork feature (failure flags): sockets that may get flags, each with what reads its user's and what it was sent.
@@ -812,7 +814,7 @@ class Engine:
         for node_id in nodes:
             cfg = self.settings.node_by_id(node_id)
             snapshot = await self._poll_node(node_id)
-            self.hub.polled[node_id] = self.clock()  # Fork feature (network map): its timers count back from here
+            netmap.note_poll(self, snapshot)  # Fork feature (network map): its timers count back from here
             self.verbs.note(snapshot)  # Fork feature (scheduled links): what a hub had, should it fall silent
             # Fork feature (link classes): the class on each link, before anyone sees it.
             if self.link_classes is not None:

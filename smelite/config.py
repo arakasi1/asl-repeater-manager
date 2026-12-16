@@ -50,6 +50,8 @@ class NodeInfo:
     frequency: str = ""
     # Fork feature (repeater tone): CTCSS "100.0" or DCS "D023" (smelite/tone.py); "" = none.
     tone: str = ""
+    # Fork feature (network map): the node's own time-out in seconds, for the talker's timer there; None = not set.
+    timeout: int | None = None
 
 
 @dataclass
@@ -250,7 +252,19 @@ def _node_info(entry: configparser.SectionProxy) -> NodeInfo:
         rx_meter=_rx_meter(entry),
         frequency=_frequency(entry),
         tone=parse_tone(entry.get("tone", ""), entry.name),  # Fork feature (repeater tone)
+        timeout=_timeout(entry),  # Fork feature (network map)
     )
+
+
+# Fork feature (network map): a positive whole number of seconds; anything else is a warning and no time-out.
+def _timeout(entry: configparser.SectionProxy) -> int | None:
+    value = entry.get("timeout", "").strip()
+    if not value:
+        return None
+    if value.isascii() and value.isdigit() and int(value) > 0:
+        return int(value)
+    log.warning("nodes.ini [%s]: ignoring timeout = %s (expected a whole number of seconds above 0)", entry.name, value)
+    return None
 
 
 # Fork feature (repeater frequency): long enough for "146.640" or "447.125 MHz", short enough to fit a phone tile.

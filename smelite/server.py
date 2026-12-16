@@ -374,7 +374,7 @@ async def icon(request: web.Request) -> web.StreamResponse:
 # (callsign names) callsigns.js.
 ASSETS = (
     "js/theme.js", "js/popups.js", "js/network.js", "js/isp.js", "js/callsigns.js", "js/verbs.js", "js/advanced.js", "js/sessions.js", "js/statspage.js", "js/drawer.js", "js/app.js",
-    "js/netmap-layout.js", "js/netmap-phone.js", "js/netmap.js", "js/netmap-far.js", "js/shown-report.js",  # Fork feature (network map)
+    "js/netmap-layout.js", "js/netmap-phone.js", "js/netmap.js", "js/netmap-far.js", "js/netmap-timer.js", "js/shown-report.js",  # Fork feature (network map)
     "js/key.js", "css/key.css",  # Fork feature (grouped key)
     "js/site-themes.js",  # Fork feature (site themes)
     "js/site-logo.js", "css/site-logo.css",  # Fork feature (site logo)
@@ -486,6 +486,7 @@ async def bootstrap(request: web.Request) -> web.Response:
         item["tone"] = engine.tone_of(item["id"])  # Fork feature (directory tones): nodes.ini's, else AllStarLink's
         if not item["tone"]:
             del item["tone"]  # Fork feature (repeater tone): only a node with a tone carries the key
+        del item["timeout"]  # Fork feature (network map): it goes with the map, which alone uses it
         # Fork feature (site tag): our own hubs and repeaters (a role, no operator tag) carry the site's tag.
         if settings.site_tag and item["role"] and not item["operator"]:
             item["site_tag"] = settings.site_tag

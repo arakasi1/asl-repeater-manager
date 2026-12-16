@@ -17,7 +17,7 @@
 // so a station linked to two of our hubs has a pill on each.
 //
 // Loaded before netmap.js; uses its netmapKind and netmapCall, netmap-phone.js's
-// netmapPhoneBelow and netmapPhoneLayout, and netmap-far.js's netmapPlaceBranches, only when called. It touches
+// netmapPhoneBelow and netmapPhoneLayout, netmap-timer.js's NETMAP_TX and netmap-far.js's netmapPlaceBranches, only when called. It touches
 // neither the page nor netmapState, so the same arguments always give the same
 // layout.
 
@@ -27,7 +27,9 @@ const NETMAP_WIRE = 30; // the length of a line between two columns; a card's me
 const NETMAP_BAND_GAP = 22;
 const NETMAP_STACK = 10; // between the cards, and between the boxes, of a band
 const NETMAP_CARD = { height: 46, note: 15, min: 150, max: 200 };
-const NETMAP_RAIL = { height: 64, min: 96, max: 170, count: 60, step: 15 }; // count: the first hidden box's count's baseline
+// count: the first hidden box's count's baseline; timer: the middle of a talker's timer, above the counts; talking: the
+// height it needs.
+const NETMAP_RAIL = { height: 64, min: 96, max: 170, count: 60, step: 15, timer: 59, talking: 74 };
 const NETMAP_PILL = { height: 26, gap: 6, max: 210, usual: 1.4 }; // usual: times the middle width, at most one column
 const NETMAP_BOX = { pad: 9, title: 26, min: 190 }; // title: the box's name above its pills, level with its line
 const NETMAP_HEADING = 24; // the heading over the repeaters that are in no hub
@@ -41,7 +43,7 @@ const NETMAP_JOIN = { reach: 16, lane: 8, end: 8, clear: 6 };
 // apart from the rest, in `branches` (netmapNear): everything live is placed without them, then the open branches go
 // beside it (js/netmap-far.js, arakasi1/sm-elite#166); `stage` the width to fill; `centre` the node the page was asked for, or "". `size` measures without drawing:
 // card(node), rail(node) and pill(node, link, compact) give the width each needs, title(kind, count) the width
-// of a box's name; far(node, link) and branch(node, on, count) do the same for a branch. docs/fork-features.md says what each case does.
+// of a box's name, timed(node, width, under) what a talker's pill needs with its timer; far(node, link) and branch(node, on, count) do the same for a branch. docs/fork-features.md says what each case does.
 // stage.hidden is the set of kinds the page's filters hide ("nodes", "apps"): their boxes aren't drawn, and the rail or
 // card they belong to carries a count in their place (arakasi1/sm-elite#164).
 function netmapLayout(data, stage, centre, size) {
@@ -255,8 +257,10 @@ function netmapHubBand(out, band, top, columns, size, hidden) {
   }
   // The counts of hidden boxes go under the rail's number, so it has to be tall enough for them.
   const shut = netmapShut(band.stations, hidden);
-  const counts = shut.length ? NETMAP_RAIL.count + NETMAP_RAIL.step * (shut.length - 1) + 8 : 0;
-  const height = Math.max(NETMAP_RAIL.height, counts, left - top - NETMAP_STACK, right - top - NETMAP_STACK, last - top + netmapFoot(band.feet));
+  const counts = shut.length ? netmapRailCount(band.hub) + NETMAP_RAIL.step * (shut.length - 1) + 8 : 0;
+  // A node with no role talks on its own receiver all the time, so its rail keeps the room; a hub's rarely needs it.
+  const least = band.hub.tx || netmapKind(band.hub) === "node" ? NETMAP_RAIL.talking : NETMAP_RAIL.height;
+  const height = Math.max(least, counts, left - top - NETMAP_STACK, right - top - NETMAP_STACK, last - top + netmapFoot(band.feet));
   out.rails.set(id, {
     x: columns.railX, y: top, width: columns.rail, height, band: id, hidden: shut,
     // Where "No links" goes, level with a box's line.
@@ -264,6 +268,11 @@ function netmapHubBand(out, band, top, columns, size, hidden) {
     joins: [], // netmapPlaceJoins fills it
   });
   return height;
+}
+
+// The first count's baseline on a rail, below its timer while it talks.
+function netmapRailCount(hub) {
+  return NETMAP_RAIL.count + (hub.tx ? NETMAP_TX.height + 4 : 0);
 }
 
 // Our repeaters in no hub: a heading, then a row each, its own boxes beside it with no rail between.
@@ -346,36 +355,41 @@ function netmapShut(stations, hidden) {
 // are compact, and once they wrap its columns share all of `room`, as they always do with `fill`. `shape` is the pills'.
 function netmapPlaceBox(out, { owner, band, kind, list, x, y, room, shape = NETMAP_PILL, fill = false }, size) {
   const { pad, title } = NETMAP_BOX;
-  const { gap, height } = shape;
+  const { gap, height, under = false } = shape;
   const inner = room - 2 * pad;
   const sorted = [...list].sort(netmapPillOrder);
   const compact = list.length > NETMAP_COMPACT;
   const measure = (node, link) => Math.min(Math.ceil(size.pill(node, link, compact)), NETMAP_PILL.max, inner);
-  const widths = sorted.map(({ node, link }) => measure(node, link));
+  // A talker's timer comes on top, and only its own pill pays for it: the columns stay as wide as they were.
+  const quiet = sorted.map(({ node, link }) => ({ node: node.tx ? { ...node, tx: null } : node, link }));
+  const widths = quiet.map(({ node, link }, index) => (
+    sorted[index].node.tx ? Math.min(size.timed(node, measure(node, link), under), inner) : measure(node, link)));
   // Next to a bare callsign an arrow is a lot of width: in a compact box only its own pill pays for it.
-  const bare = compact ? sorted.map(({ node }) => measure(node, {})) : widths;
+  const bare = quiet.map(({ node, link }) => measure(node, compact ? {} : link));
   const middle = [...bare].sort((a, b) => a - b)[bare.length >> 1];
   const usual = Math.max(...bare.filter((width) => width <= middle * NETMAP_PILL.usual)) + gap;
   const fit = Math.max(1, Math.floor((inner + gap) / usual));
   const column = fill || (compact && fit < list.length) ? Math.floor((inner + gap) / fit) : usual;
+  const grid = widths.map((width) => Math.min(Math.ceil((width + gap) / column), fit) * column - gap);
+  // With one column, or room for everyone in one row, a talker's pill takes just what it needs, so a key-up doesn't
+  // start another row.
+  const snug = grid.map((width, index) => (sorted[index].node.tx ? Math.max(widths[index], column - gap) : width));
+  const placed = fit === 1 || snug.reduce((sum, width) => sum + width + gap, -gap) <= inner ? snug : grid;
   const key = `${owner}:${kind}`;
   const pills = [];
-  let [row, at, used] = [0, 0, 0];
+  let [row, left, used] = [0, 0, 0];
   sorted.forEach(({ node, link }, index) => {
-    const span = Math.min(Math.ceil((widths[index] + gap) / column), fit);
-    if (at + span > fit) [row, at] = [row + 1, 0];
+    const width = Math.min(placed[index], inner);
+    if (left + width > inner) [row, left] = [row + 1, 0];
     const pill = `${owner}|${node.id}`;
-    out.pills.set(pill, {
-      id: node.id, owner, link, box: key, compact, width: Math.min(span * column - gap, inner), height,
-      x: x + pad + at * column, y: y + title + row * (height + gap),
-    });
+    out.pills.set(pill, { id: node.id, owner, link, box: key, compact, under, width, height, x: x + pad + left, y: y + title + row * (height + gap) });
     pills.push(pill);
-    at += span;
-    used = Math.max(used, at);
+    left += width + gap;
+    used = Math.max(used, left - gap);
   });
   const box = {
     x, y, owner, band, kind, pills, line: null,
-    width: Math.max(Math.min(used * column - gap, inner), Math.min(Math.ceil(size.title(kind, list.length)), inner)) + 2 * pad,
+    width: Math.max(used, Math.min(Math.ceil(size.title(kind, list.length)), inner)) + 2 * pad,
     height: title + (row + 1) * (height + gap) - gap + pad,
   };
   out.boxes.set(key, box);

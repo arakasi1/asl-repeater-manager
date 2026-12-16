@@ -1,6 +1,6 @@
 /* Fork feature (network map, arakasi1/sm-elite#99): the map in bands (arakasi1/sm-elite#160), a section of the page that
    opens in place (arakasi1/sm-elite#117, js/netmap.js).
-   Amber (--keyed, Transmitting in the key) is the one loud colour: the talker and the audio's path. The hub's rail is
+   Amber (--keyed, Transmitting in the key) is the one loud colour: the talker, and the dashes along the audio's path. The hub's rail is
    the heaviest mark, our repeaters carry the tower, and a station's shape says what it is: square for a node, round for
    an app user. */
 .netmap-section { scroll-margin-top: 0.6rem; }
@@ -95,7 +95,6 @@
 .netmap-node.offline .plate { fill: var(--bg); stroke: var(--idle); stroke-dasharray: 3 3; }
 .netmap-node:hover .plate { stroke: var(--accent); }
 .netmap-node :is(.halo, .ring) { fill: none; stroke: none; pointer-events: none; }
-.netmap-node.carrying .plate { stroke: var(--keyed); stroke-width: 2; }
 .netmap-node.talker .plate { fill: color-mix(in srgb, var(--keyed) 16%, var(--bg-raise)); stroke: var(--keyed); stroke-width: 2; stroke-dasharray: none; }
 .netmap-node.talker .halo { stroke: var(--keyed); stroke-width: 2; animation: netmap-glow 1.4s cubic-bezier(0.16, 1, 0.3, 1) infinite; }
 @keyframes netmap-glow {
@@ -115,6 +114,27 @@
 .netmap-node.talker .netmap-tower { stroke: var(--keyed); }
 .netmap-node.talker .netmap-tower .tip { fill: var(--keyed); }
 .netmap-node.talker .netmap-tower .arc { stroke: var(--keyed); }
+/* A repeater's own receiver keyed: its arcs pulse, the outer after the inner. */
+.netmap-node.own-rf .netmap-tower .arc { animation: netmap-arcs 1.2s ease-out infinite; }
+.netmap-node.own-rf .netmap-tower .far-arc { animation-delay: 0.25s; }
+@keyframes netmap-arcs {
+  0%, 100% { opacity: 0.2; }
+  35% { opacity: 1; }
+}
+
+/* The talker's timer (arakasi1/sm-elite#163, js/netmap-timer.js), in a frame on the panel's colour: --danger falls short
+   of AA on the talker's fill. */
+.netmap-tx { font-variant-numeric: tabular-nums; }
+.netmap-tx rect { fill: var(--bg-raise); stroke: var(--keyed); stroke-width: 1; }
+.netmap-tx-text { font-size: 11.5px; font-weight: 700; font-variant-numeric: tabular-nums; text-anchor: middle; }
+.netmap-svg .netmap-tx-text { fill: var(--keyed); }
+.netmap-tx.warn rect { stroke: var(--warn); stroke-width: 1.5; }
+.netmap-svg .netmap-tx.warn .netmap-tx-text { fill: var(--warn); }
+.netmap-tx.over rect { stroke: var(--danger); stroke-width: 2; }
+.netmap-svg .netmap-tx.over .netmap-tx-text { fill: var(--danger); }
+.netmap-air .netmap-tx { border: 1px solid; border-radius: 4px; padding: 0 0.35rem; font-size: 0.85em; white-space: nowrap; }
+.netmap-air .netmap-tx.warn { color: var(--warn); }
+.netmap-air .netmap-tx.over { color: var(--danger); }
 
 /* Words. js/netmap.js measures them in these fonts (netmapProbe), so a role's font is set on its class alone. */
 .netmap-svg text { fill: var(--muted); pointer-events: none; }
@@ -207,9 +227,10 @@
 }
 
 /* Reduced motion: a repeater is in its new band at once, the path is a solid amber line and the talker's glow a steady
-   ring; nothing moves. */
+   ring; nothing moves but the numbers of its timer. */
 @media (prefers-reduced-motion: reduce) {
   .netmap-summary::before, .netmap-band > *, .netmap-node > rect, .netmap-box > rect { transition: none; }
   .wire .flow:is(.in, .out) { animation: none; stroke-dasharray: none; stroke-width: 3.5; }
   .netmap-node.talker .halo { animation: none; opacity: 0.55; }
+  .netmap-node.own-rf .netmap-tower .arc { animation: none; }
 }
