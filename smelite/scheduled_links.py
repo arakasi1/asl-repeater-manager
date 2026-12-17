@@ -145,7 +145,8 @@ class Run:
 
     ``made`` is False when the node was already on the target at the start:
     the end then leaves that link. ``gone`` is set once the link the run made
-    was seen gone, so one there after that was made by someone else. ``tried``
+    was seen gone, so one there after that was made by someone else. ``start`` is
+    the window's start as its alerts say it, "" in a run from before it was kept. ``tried``
     is when the end first failed. ``broken`` says what of a saved run can't be
     read, and what comes of that.
 
@@ -171,6 +172,7 @@ class Run:
     alerts: dict[str, Say] = field(default_factory=lambda: load(""))
     gone: bool = False
     broken: str = ""
+    start: str = ""
     unread: dict[str, bool] = field(default_factory=dict)
 
     def remember(self, links: Iterable[Link]) -> None:
@@ -369,7 +371,8 @@ class ScheduledLinkStore(SQLiteStore):
         for table, column in (("links", "alerts TEXT NOT NULL DEFAULT ''"), ("links", "warned REAL"),
                               ("runs", "alerts TEXT NOT NULL DEFAULT ''"), ("runs", "gone INTEGER NOT NULL DEFAULT 0"),
                               ("dropped", "gone INTEGER NOT NULL DEFAULT 0"),
-                              ("dropped", "unread INTEGER NOT NULL DEFAULT 0")):
+                              ("dropped", "unread INTEGER NOT NULL DEFAULT 0"),
+                              ("runs", "start TEXT NOT NULL DEFAULT ''")):  # arakasi1/sm-elite#201
             if column.split()[0] not in {row["name"] for row in self._db.execute(f"PRAGMA table_info({table})")}:
                 self._db.execute(f"ALTER TABLE {table} ADD COLUMN {column}")
 
@@ -501,8 +504,9 @@ class ScheduledLinkStore(SQLiteStore):
         started, ends, tried = (row[key] if isinstance(row[key], float) else None for key in ("started", "ends", "tried"))
         if started is None or ends is None:
             started, ends, broken = started or 0.0, 0.0, "its times can't be read, so it ends now"
+        start = row["start"] if isinstance(row["start"], str) and TIME_RE.fullmatch(row["start"]) else ""
         return Run(row["link"], row["name"], row["node"], row["target"], row["owner"], started, ends, row["phase"],
-                   bool(row["made"]), tried, dropped, row["id"], alerts, bool(row["gone"]), broken, unread)
+                   bool(row["made"]), tried, dropped, row["id"], alerts, bool(row["gone"]), broken, start, unread)
 
     def under_way(self) -> list[Run]:
         """The runs that aren't over: without those that only watch a silent hub."""
@@ -539,10 +543,10 @@ class ScheduledLinkStore(SQLiteStore):
 
     def _write_run(self, run: Run) -> None:
         written = self._db.execute(
-            "INSERT OR REPLACE INTO runs (id, link, name, node, target, owner, started, ends, phase, made, tried, alerts, gone)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT OR REPLACE INTO runs (id, link, name, node, target, owner, started, ends, phase, made, tried, alerts, gone,"
+            " start) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (run.id, run.link_id, run.name, run.node, run.target, run.owner, run.started, run.ends, run.phase,
-             int(run.made), run.tried, dump(run.alerts), int(run.gone)))
+             int(run.made), run.tried, dump(run.alerts), int(run.gone), run.start))
         run.id = written.lastrowid
         self._db.execute("DELETE FROM dropped WHERE run = ? AND unread = 0", (run.id,))
         self._db.executemany(

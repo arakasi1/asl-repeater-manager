@@ -10,9 +10,10 @@ from aiohttp.test_utils import TestClient, TestServer
 from test_node_roles import load, no_user
 
 from smelite.auth import AuthStore
-from smelite.link_alerts import AFTER, standard
+from smelite.link_alerts import AFTER, AlertWords, LinkForm
 from smelite.monitor import Engine
 from smelite.server import bootstrap
+from smelite.wording import NodeWords
 
 
 def node(number: str, label: str, *keys: str, role: str = "repeater") -> str:
@@ -122,7 +123,8 @@ class MessageTests(SharedLabelCase):
 
     def test_what_is_spoken_on_the_air_keeps_the_label_alone(self):
         verbs = self.engine(*self.RIDGES).verbs
-        self.assertEqual(standard(AFTER, "Net", "1993", "1996", "19:45", verbs), "Net has ended here. Hub is no longer linked to Ridge Hill.")
+        words = AlertWords(NodeWords({}, verbs.name), verbs, 300)
+        self.assertEqual(words.standard(AFTER, LinkForm("Net", "1993", "1996", "19:45"))[0], "Net has ended here. Hub is no longer linked to Ridge Hill.")
 
 
 if __name__ == "__main__":

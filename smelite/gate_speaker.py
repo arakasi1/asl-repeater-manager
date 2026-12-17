@@ -119,15 +119,17 @@ class GateSpeaker:
 
     ``ask(command, node, seconds)`` gives the raw answer to a command sent over
     ``node``'s AMI login, on a session of its own when ``seconds`` is more than
-    ``QUICK``, and ``login(node)`` tells the logins apart.
+    ``QUICK``, and ``login(node)`` tells the logins apart. ``said(words)`` spells
+    them out for the voice (``NodeWords.said``): the gate speaks just what it is sent.
     """
 
     def __init__(self, ask: Callable[[str, str, float], Awaitable[str]], *, login: Callable[[str], Hashable],
-                 repeaters: Iterable[str], name: Callable[[str], str]):
+                 repeaters: Iterable[str], name: Callable[[str], str], said: Callable[[str], str]):
         self.ask = ask
         self.login = login
         self.repeaters = frozenset(repeaters)
         self.name = name
+        self.said = said
         self.clock: Callable[[], float] = time.monotonic
         self.sleep: Callable[[float], Awaitable[None]] = asyncio.sleep
         self._features = Remembered()
@@ -194,12 +196,14 @@ class GateSpeaker:
         found = await self._offered(node)
         if found.why:
             raise (Unanswered if found.silent else Skip)(self._cannot(node, found.why).why)
-        text = fitted(alert.text, found.max_chars) if alert.say.play == STANDARD else unicodedata.normalize("NFC", alert.text)
-        if why := unspoken(text, found.max_chars, self.name(node)):
+        text = (fitted((alert.text, *alert.shorter), found.max_chars, self.said) if alert.say.play == STANDARD
+                else unicodedata.normalize("NFC", alert.text))
+        spoken = self.said(text)
+        if why := unspoken(spoken, found.max_chars, self.name(node)):
             raise Skip(why)
         # The end's two alerts are got ready together, and a gate makes one at a time.
         async with self._rendering.setdefault(node, asyncio.Lock()):
-            lines = await self._render(alert, f"gate render {node} {text}")
+            lines = await self._render(alert, f"gate render {node} {spoken}")
         said = pairs(lines[0]) if len(lines) == 1 else {}
         ident, seconds, expires = (said.get(key, "") for key in ("id", "seconds", "expires"))
         if not (IDENT.fullmatch(ident) and AMOUNT.fullmatch(seconds) and AMOUNT.fullmatch(expires)):

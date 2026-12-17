@@ -33,7 +33,7 @@ from typing import Protocol
 
 from .ami import AmiError
 from .hearers import hearers
-from .link_alerts import MAX_SECONDS, OFF, SOUND, Say
+from .link_alerts import MAX_SECONDS, OFF, SOUND, STANDARD, Say, within
 from .sounds import SoundBusy, SoundError, Sounds
 from .verbs import VerbBusy, Verbs
 
@@ -82,7 +82,12 @@ class Unplayed(Broken):
 
 @dataclass(frozen=True)
 class Alert:
-    """One alert of a scheduled link (``of`` tells them apart), in full: ``say`` is never off, and ``text`` is what to speak."""
+    """One alert of a scheduled link (``of`` tells them apart), in full: ``say`` is never off, and ``text`` is what to speak,
+    as the page and the log show it. A ``Speaker`` has QST and callsigns in it spelled out for its voice.
+
+    ``shorter`` are the forms of a standard message for where ``text`` is too long, and ``unsayable`` is why there is no
+    ``text``: a blank in it that can't be filled in, say.
+    """
 
     of: tuple[str, int, str]
     node: str
@@ -90,6 +95,8 @@ class Alert:
     owner: str
     say: Say
     text: str
+    shorter: tuple[str, ...] = ()
+    unsayable: str = ""
 
     @property
     def what(self) -> str:
@@ -146,16 +153,17 @@ class OwnAsterisk:
     ``saved(sound, node)`` gives the file for a saved sound, and its length when that isn't the library's
     (``Engine.saved_sound``). ``unfiled()`` has the messages that play without a file, with about how long each takes. One
     with blanks to fill in has no length, since an alert can't ask: that keeps it from being picked, and one set before its
-    message got a blank says why it doesn't play.
+    message got a blank says why it doesn't play. ``said(words)`` spells them out for the voice (``NodeWords.said``).
     """
 
     def __init__(self, sounds: Sounds, *, here: Callable[[str], Awaitable[bool]],
-                 play: Callable[[str, str, str, str], Awaitable[object]], name: Callable[[str], str],
+                 play: Callable[[str, str, str, str], Awaitable[object]], name: Callable[[str], str], said: Callable[[str], str],
                  saved: Callable[[str, str], Awaitable[tuple[str, float | None]]], unfiled: Callable[[], Mapping[str, float | None]] = dict):
         self.sounds = sounds
         self.here = here
         self.play = play
         self.name = name
+        self.said = said
         self.saved = saved
         self.unfiled = unfiled
         self._turn = asyncio.Lock()
@@ -177,6 +185,7 @@ class OwnAsterisk:
             return None
 
     async def prepare(self, alert: Alert) -> Clip:
+        says = ""
         if alert.say.play == SOUND:
             path, seconds = await self.saved(alert.say.sound, alert.node)
             if seconds is None:
@@ -184,19 +193,20 @@ class OwnAsterisk:
             if seconds is None:
                 raise Broken(f"the length of the sound {alert.say.sound} can't be read")
         else:
-            path, seconds = await self._speak(alert.text)
+            says = within((alert.text, *alert.shorter), self.sounds.max_chars) if alert.say.play == STANDARD else alert.text
+            path, seconds = await self._speak(says)
 
         async def play() -> None:
             await self.play(alert.node, path, alert.scope, alert.owner)
 
-        return Clip(seconds, play)
+        return Clip(seconds, play, says=says)
 
     async def _speak(self, text: str) -> tuple[str, float]:
         # One at a time: several repeaters can join a net in the same minute, and someone may be using Announce.
         async with self._turn:
             while True:
                 try:
-                    return await self.sounds.speak(text, next(iter(self.sounds.voices()), ""))
+                    return await self.sounds.speak(text, next(iter(self.sounds.voices()), ""), self.said(text))
                 except SoundBusy:
                     await asyncio.sleep(RETRY)
 
@@ -283,6 +293,8 @@ class AlertPlayer:
         return SILENT if isinstance(why, Unanswered) and tries < why.tries else FRESH
 
     async def _prepare(self, alert: Alert) -> Clip:
+        if alert.unsayable:
+            raise Broken(alert.unsayable)
         speaker, offer = await self._speaker(alert.node)
         if speaker is None:
             raise (Unanswered if offer.silent else Skip)(offer.why)

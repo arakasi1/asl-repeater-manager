@@ -57,6 +57,8 @@ callsign = N0HUB
 
 Restart the dashboard to load them. With no template, the box starts empty.
 
+`club` and `callsign` belong in the sections of your repeaters too: Announce plays on hubs, but the alerts of a repeater's [scheduled links](scheduled-links.md#your-own-words) name them, and their standard messages end with the callsign. Nothing is changed on the repeater itself.
+
 - **The preview** under the box shows the exact words for the node Announce is on: "On Hub it says: QST from the Hub Demo Radio Club. … This is N0HUB." It follows the **Node** menu, and the editor has one too.
 - **A node with no club name or callsign set** can't say a message that needs it. The page names the missing setting, and the server refuses to play, speak or save it there. It can't be [scheduled](#scheduling-a-message) there either, and one that was scheduled before the setting went fails with that reason and a **⚠**, and so does the alert of a [scheduled link](scheduled-links.md#what-it-says-on-the-air).
 - **The length limit** (`max_chars`) counts the finished words, so a message can fit on one hub and be too long on another.
@@ -75,7 +77,7 @@ On a site with node roles, a message can have blanks for what changes each time,
 - **The length limit** counts the finished words. Saving refuses only a text that would be too long whatever is filled in.
 - **A brace that isn't part of a blank,** such as `{event` or `{}`, can't be saved or spoken; the page says how to write one.
 - **Editing a message that is scheduled:** each schedule keeps its words, and they go into the new wording. The editor shows what each one will say. A new blank is refused while something scheduled has nothing filled in for it: remove that from the schedule first, save, and schedule it again.
-- **Where nobody can be asked,** it isn't offered: in [Schedule (advanced)](schedule.md) and in the alerts of [scheduled links](scheduled-links.md#what-it-says-on-the-air). An alert set to a message that gets a blank later doesn't play, and raises a **⚠** that names the blank.
+- **Where nobody can be asked,** it isn't offered: in [Schedule (advanced)](schedule.md) and in the alerts of [scheduled links](scheduled-links.md#what-it-says-on-the-air), whose own words have [blanks the link fills in](scheduled-links.md#your-own-words) instead. An alert set to a message that gets a blank later doesn't play, and raises a **⚠** that names the blank.
 - **A message saved before blanks were added** with a name in braces has a blank now. If it is scheduled, it fails with that reason and a **⚠** until you remove it and schedule it again. One with a stray brace plays as before until its wording is changed.
 
 The speech for a schedule is made the first time it plays, and kept until nothing scheduled says it any more. The speech for a single play isn't kept. Such a message has no file in the sounds folder.

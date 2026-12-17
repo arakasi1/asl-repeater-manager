@@ -24,11 +24,12 @@ from smelite.auth import AuthStore
 from smelite.config import NodeConfig, NodeInfo, Settings
 from smelite.gate_speaker import GateSpeaker
 from smelite.link_alert_player import LOCAL, Alert, Broken, Skip
-from smelite.link_alerts import AFTER, BEFORE, GOING_BACK, OFF, SOUND, TEXT, Say, fitted, load, standard
+from smelite.link_alerts import AFTER, BEFORE, GOING_BACK, OFF, SOUND, TEXT, AlertWords, LinkForm, Say, fitted, load
 from smelite.monitor import Engine
 from smelite.schedule import ScheduleStore
 from smelite.scheduled_links import ScheduledLinkStore
 from smelite.scheduled_links_api import scheduled_links_alerts
+from smelite.wording import NodeWords, OnAir
 
 NOT_PERMITTED = "Command not permitted by the gate"
 SECRET = "gate-secret"
@@ -541,7 +542,8 @@ class PlayTests(GateCase):
 
     async def test_a_standard_message_is_cut_to_the_gates_limit_and_logged_as_spoken(self):
         self.gate.max_chars = 40
-        alert = self.alert("Sunday Net starts at 7:45 PM. This repeater will be linked to Event 1.", Say())
+        whole = "Sunday Net starts at 7:45 PM. This repeater will be linked to Event 1."
+        alert = replace(self.alert(whole, Say()), shorter=("Sunday Net starts at 7:45 PM.",))
         await self.play(alert)
         self.assertEqual((self.gate.on_air, self.said), ([(CANYON, "Sunday Net starts at 7:45 PM.")], ['"Sunday Net starts at 7:45 PM."']))
         self.gate.max_chars, self.later = 12, 3600
@@ -549,11 +551,11 @@ class PlayTests(GateCase):
         self.assertEqual(self.gate.on_air[-1], (CANYON, "Sunday Net"))
 
     def test_the_first_sentence_is_the_whole_of_it_whatever_the_names(self):
-        verbs = SimpleNamespace(repeaters=(), label=lambda node: "St. Mary Hill")
+        words = AlertWords(NodeWords({}, str), SimpleNamespace(repeaters=(), label=lambda node: "St. Mary Hill"), 300)
         for which, start, text in ((BEFORE, "19:45", "St. Mary Net starts at 7:45 PM."), (BEFORE, "12:00", "St. Mary Net starts at noon."),
                                    (BEFORE, "", "St. Mary Net starts at the start time."),
                                    (GOING_BACK, "", "St. Mary Net is ending here."), (AFTER, "", "St. Mary Net has ended here.")):
-            self.assertEqual(fitted(standard(which, "St. Mary Net", CANYON, EVENT_1, start, verbs), 45), text)
+            self.assertEqual(fitted(words.standard(which, LinkForm("St. Mary Net", CANYON, EVENT_1, start)), 45, str), text)
 
 
 class DemoCase(AlertCase):
@@ -612,6 +614,17 @@ class RunTests(DemoCase):
             ("failed", "confirmation that it has left: failed: the sound announcements/net-tonight is no longer there")])
         self.assertIn("is no longer there", self.flags()[CANYON])
 
+    async def test_the_gate_gets_callsigns_letter_by_letter_and_the_log_has_them_as_written(self):  # arakasi1/sm-elite#201
+        self.engine.settings.on_air[CANYON] = OnAir("Canyon Club", "N0CYN")
+        self.schedule(CANYON, EVENT_1, alerts={**load(""), BEFORE: Say(TEXT, text="QST {club}: {name}, {node} to {target}. {callsign}"),
+                                               GOING_BACK: Say(OFF)})
+        await self.through(CANYON)
+        self.assertEqual([play.sound for play in self.links.plays], [
+            "Q, S, T Canyon Club: Sunday Net, This repeater to Event 1. N, 0, C, Y, N", f"{LEFT[1:-1]} This is N, 0, C, Y, N."])
+        self.assertEqual(self.told(), [
+            ("done", 'warning before the start: played "QST Canyon Club: Sunday Net, This repeater to Event 1. N0CYN"'),
+            ("done", f'confirmation that it has left: played {LEFT[:-1]} This is N0CYN."')])
+
     async def test_words_the_gate_refuses_are_skipped_with_its_reason(self):
         self.schedule(CANYON, EVENT_1, alerts={**{which: Say(OFF) for which in load("")}, BEFORE: Say(TEXT, text="Net_soon")})
         await self.through(CANYON)
@@ -669,9 +682,24 @@ class DialogTests(SiteCase):
     async def test_words_its_gate_would_refuse_are_refused_as_they_are_saved(self):
         await self.refused("warning before the start: Canyon Point's gate can't speak “_”", alerts=self.alerts(play="text", text="Net_soon"))
         self.links.gate.max_chars, self.later = 10, 3600
-        await self.refused("warning before the start: keep it under 10 characters", alerts=self.alerts(play="text", text="Net is soon"))
+        await self.refused("warning before the start: Canyon Point's gate takes 10 characters at most, and this comes to 11 as it is spoken", alerts=self.alerts(play="text", text="Net is soon"))
         self.links.gate.nodes, self.later = set(), 7200  # it can't be known now, so it is skipped when it is due
         self.assertEqual((await self.save(alerts=self.alerts(play="text", text="Net_soon")))[0], 200)
+
+    async def test_its_limit_is_on_the_words_as_they_are_spelled_out(self):  # arakasi1/sm-elite#201
+        self.engine.settings.on_air[CANYON] = OnAir("Canyon_Club", "N0CYN")
+        whole = "Sunday Net starts at 7:45 PM. This repeater will be linked to Event 1. This is N0CYN."  # 12 more spoken
+        form = {"name": "Sunday Net", "target": EVENT_1, "start": "19:45"}
+        for step, (most, shown) in enumerate(((len(whole) + 8, whole), (len(whole) + 7, whole.removesuffix(" This is N0CYN.")),
+                                              (40, "Sunday Net starts at 7:45 PM."))):
+            self.links.gate.max_chars, self.later = most, 3600 * step
+            self.assertEqual((await self.preview(**form))["alerts"][0]["text"], shown)
+        self.links.gate.max_chars, self.later = 12, 14400
+        await self.refused("Canyon Point's gate takes 12 characters at most, and this comes to 13 as it is spoken",
+                           alerts=self.alerts(play="text", text="{callsign}"))
+        self.links.gate.max_chars, self.later = 13, 18000
+        await self.refused("Canyon Point's gate can't speak “_”", alerts=self.alerts(play="text", text="{club}"))
+        self.assertEqual((await self.save(alerts=self.alerts(play="text", text="{callsign}")))[0], 200)
 
     async def test_an_edit_keeps_a_sound_while_the_gate_cannot_be_asked(self):
         _, data = await self.save(alerts=self.alerts(play="sound", sound="net-soon"))

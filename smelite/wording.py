@@ -3,7 +3,9 @@
 A message can have **blanks**, each a name in braces. ``{club}`` and
 ``{callsign}`` are filled in from the settings of the node it plays on. Any
 other, such as ``{event}``, is filled in by whoever plays or schedules it
-(arakasi1/sm-elite#197). ``NodeWords.finish`` is the one place that does it: it
+(arakasi1/sm-elite#197). In a scheduled link's alert nobody can be asked, so
+there the link fills in a few more and any other is refused (link_alerts.py,
+arakasi1/sm-elite#201). ``NodeWords.finish`` is the one place that does it: it
 gives the **finished wording**, the words a node is heard saying, or raises
 SoundError when a setting is missing, a blank is left empty or the result is too
 long. Nothing is rendered or played from wording that hasn't been through it.
@@ -14,7 +16,8 @@ The finished wording is what the page shows and the log keeps. The voice gets
 The settings are ``club``, ``callsign`` and ``message_template`` in a node's
 section of nodes.ini, and ``message_template`` in ``[sounds]`` for every node
 without its own. They aren't part of ``NodeInfo``, which goes to everyone who
-opens the page; only ``GET /api/sounds`` sends them, to whoever may play there.
+opens the page; only ``GET /api/sounds`` and ``/api/scheduled-links/alerts`` send
+them, to whoever may play there.
 """
 
 from __future__ import annotations
@@ -24,7 +27,7 @@ import logging
 import re
 import unicodedata
 from collections import Counter
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -33,7 +36,7 @@ from .sounds import SoundError, clean_text
 
 log = logging.getLogger("smelite")
 
-# The page uses both patterns too (js/message-words.js), so they keep to what JavaScript reads the same way.
+# The page uses both patterns too (js/message-words.js, and js/link-alerts.js the first), so they keep to what JavaScript reads the same way.
 # With one space at most between words, as clean_text leaves them.
 BLANK = r"\{ ?([^{}\s](?:[^{}]{0,28}[^{}\s])?) ?\}"
 # A callsign in free text, in capitals. A pattern can't know them all, so it keeps to forms that ordinary words, sizes,
@@ -117,11 +120,36 @@ def fill(text: str, words: object) -> dict[str, str]:
     return filled
 
 
+def _has_stray(text: str) -> bool:
+    """Whether ``text`` has a brace that isn't part of a blank."""
+    return bool(re.search("[{}]", _BLANK.sub("", _one_line(text))))
+
+
 def refuse_braces(text: str) -> None:
     """Raise SoundError when ``text`` has a brace that isn't part of a blank. Not asked when a message plays: one saved
     before blanks could be written goes on as it was."""
-    if re.search("[{}]", _BLANK.sub("", _one_line(text))):
+    if _has_stray(text):
         raise SoundError(BRACES)
+
+
+def _refuse_others(text: str, names: Collection[str]) -> None:
+    """Raise SoundError when ``text`` has a blank that is neither a node's setting nor one of ``names``, or a stray brace."""
+    work = blanks_that_work(names)
+    if others := [name for name in to_fill(text) if name not in names]:
+        raise SoundError(f"{_listed(others)} can't be filled in: {work}")
+    if _has_stray(text):
+        raise SoundError(f"{{ and }} are only for blanks: {work}")
+
+
+def blanks_that_work(names: Iterable[str]) -> str:
+    """Names the blanks of a text in which only a node's settings and ``names`` can be filled in."""
+    return f"the blanks that work here are {_listed([*NAMES, *names])}"
+
+
+def _listed(names: list[str]) -> str:
+    """The blanks as they are written: "{club}, {name} and {start}"."""
+    written = [f"{{{name}}}" for name in names]
+    return " and ".join(filter(None, [", ".join(written[:-1]), written[-1]]))
 
 
 class NodeWords:
@@ -133,11 +161,20 @@ class NodeWords:
         known = sorted({re.escape(node.callsign) for node in nodes.values() if node.callsign}, key=len, reverse=True)
         self._letters = re.compile("|".join([CALLSIGN, rf"(?i:\b(?:{'|'.join(['QST', *known])})\b)"]))
 
-    def finish(self, text: str, node: str, limit: int, words: object = None) -> str:
+    def settings(self, node: str) -> OnAir:
+        """What ``node`` has set; all of it empty when nothing is."""
+        return self.nodes.get(node, OnAir())
+
+    def finish(self, text: str, node: str, limit: int, words: object = None, *, asks: bool = True) -> str:
         """The words ``text`` comes to on ``node``, at most ``limit`` characters of them.
 
-        ``words`` has what someone filled in, by the blank's name.
+        ``words`` has what someone filled in, by the blank's name. Without ``asks`` nobody can be asked for more, so
+        ``words`` has every blank there is besides the node's settings, and any other is refused, as a stray brace is.
         """
+        if not asks:
+            if has_blanks(text):  # first, as in _filled_in: it bounds how many names the message can hold
+                self._refuse_long(len(_BLANK.sub("x", clean_text(text, len(text)))), node, limit, least=True)
+            _refuse_others(text, dict(words or {}))
         return self._filled_in(text, node, limit, words) if has_blanks(text) else clean_text(text, limit)
 
     def refuse_hopeless(self, text: str, node: str, limit: int) -> None:
@@ -158,7 +195,7 @@ class NodeWords:
         asked = NAMES.keys() & uses.keys()
         if asked and not node:
             raise SoundError("pick the node whose club name and callsign to fill in")
-        here = self.nodes.get(node, OnAir())
+        here = self.settings(node)
         if missing := [key for key in NAMES if key in asked and not getattr(here, key)]:
             raise SoundError(f"{self.name(node)} has no {' or '.join(NAMES[key] for key in missing)} set, so it can't say this: "
                              f"set {' and '.join(missing)} for {node} in nodes.ini")
@@ -187,6 +224,6 @@ class NodeWords:
 
     def page(self, nodes: Iterable[str]) -> dict[str, Any]:
         """What the page needs to show the finished wording on each of ``nodes``."""
-        here = {node: self.nodes.get(node, OnAir()) for node in nodes}
+        here = {node: self.settings(node) for node in nodes}
         return {"blank": BLANK, "braces": BRACES, "callsign": CALLSIGN,
                 "nodes": {node: {"club": own.club, "callsign": own.callsign, "template": own.template} for node, own in here.items()}}

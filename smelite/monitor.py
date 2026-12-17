@@ -39,6 +39,7 @@ from .end_wait import Ear, EndWait
 from .gate_speaker import QUICK, GateSpeaker
 from .hearers import WouldHear, refuse_outside  # Fork feature (outside links)
 from .link_alert_player import AlertPlayer, OwnAsterisk, on_this_machine
+from .link_alerts import AlertWords  # Fork feature (scheduled link alerts)
 from .link_ends import link_ends  # Fork feature (scheduled link countdown)
 from .run_summaries import RunSummaries
 from .messages import Messages, MessageStore  # Fork feature (saved messages)
@@ -578,16 +579,18 @@ class Engine:
         pause = settings.end_pause_minutes * 60
         self.ear = Ear(self._transmissions, self._live_rows, keep=pause + 60)
         # Fork feature (scheduled link alerts).
+        self.alert_words = AlertWords(self.words, self.verbs, self.sounds.max_chars)
         self.link_alerts = AlertPlayer(
-            [OwnAsterisk(self.sounds, here=self.on_own_asterisk, play=self._play, name=self.verbs.name, saved=self.saved_sound,
-                         unfiled=lambda: self.messages.unfiled() if self.messages is not None else {}),
-             GateSpeaker(self._ask_gate, login=self._gate_login, repeaters=self.verbs.repeaters, name=self.verbs.name)],
+            [OwnAsterisk(self.sounds, here=self.on_own_asterisk, play=self._play, name=self.verbs.name, said=self.words.said,
+                         saved=self.saved_sound, unfiled=lambda: self.messages.unfiled() if self.messages is not None else {}),
+             GateSpeaker(self._ask_gate, login=self._gate_login, repeaters=self.verbs.repeaters, name=self.verbs.name,
+                         said=self.words.said)],
             self.verbs, clock=lambda: self.clock(), clear=self.wait_until_clear)
         self.link_runner = None if scheduled_links is None else ScheduledLinkRunner(
             scheduled_links, self.verbs, barred=self.owner_barred, record=self.record, flag=partial(self.flag_failure, kind=LINK),
             changed=self._runs_changed, dropped=self._run_dropped,
             waited=lambda: self._start_link_work(self.publish_link_ends()),  # Fork feature (scheduled link countdown)
-            alerts=self.link_alerts, lead=settings.alert_lead_minutes * 60,
+            alerts=self.link_alerts, words=self.alert_words, lead=settings.alert_lead_minutes * 60,
             actions=lambda: schedule.jobs() if schedule is not None else (),
             wait=EndWait(self.ear, self.verbs, pause=pause, local_after=settings.end_local_minutes * 60,
                          limit=settings.end_limit_minutes * 60))

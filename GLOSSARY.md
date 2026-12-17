@@ -66,11 +66,11 @@ _Avoid_: announcement (what is heard when one plays; `announcements/` is the fol
 : The text a new message starts with in Announce, usually an opener and a closer. It is a setting, for the site or for one node. Once in the text box it is ordinary text, and a saved message has no tie to it.
 
 **Blank**
-: A name in braces in a message's wording, such as `{event}`. `{club}` and `{callsign}` are filled in from the settings of the node it plays on, and every other by whoever plays or schedules the message. The message keeps its blanks, and a scheduled one keeps what was filled in for it. Nothing plays with a blank left empty.
+: A name in braces in a message's wording, such as `{event}`. `{club}` and `{callsign}` are filled in from the settings of the node it plays on, and every other by whoever plays or schedules the message. In a scheduled link's alert nobody can be asked, so besides `{club}` and `{callsign}` only `{name}`, `{start}`, `{node}` and `{target}` work, which the link fills in. The message keeps its blanks, and a scheduled one keeps what was filled in for it. Nothing plays with a blank left empty.
 _Avoid_: placeholder, variable, template (a Message template is what a new message starts with)
 
 **Finished wording**
-: What a message says on one node: its wording with every blank filled in. It is what the preview shows, the length limit counts and the voice speaks. Only the voice gets QST and callsigns letter by letter.
+: What a message or an alert says on one node: its wording with every blank filled in. It is what the preview shows, the length limit counts and the voice speaks. Only the voice gets QST and callsigns letter by letter, and a gate's own limit counts them that way.
 
 **Scheduled message**
 : A message set to play on a hub, and on to its links, at one or more times: once on a date, every week on chosen days, or every month on a weekday such as the 3rd Wednesday or on a date, perhaps some days before it and perhaps until a last date. It belongs to its message: it plays whatever wording the message has by then, and goes when the message is deleted. Any operator who may control the hub keeps it, whoever added it. It is also one of the actions in Schedule (advanced), where admins keep every kind.

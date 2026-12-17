@@ -28,7 +28,7 @@ from smelite.schedule import Job, ScheduleStore
 from smelite.schedule_flags import LINK, MESSAGE
 from smelite.scheduled_links import ScheduledLink, ScheduledLinkStore
 from smelite.server import bootstrap, forwarded, guard, headers, health, heard, websocket
-from smelite.scheduled_links_api import scheduled_links_get
+from smelite.scheduled_links_api import scheduled_links_alerts, scheduled_links_get
 from smelite.server import favorites_get, favorites_watch, link_isps, sessions_csv, sessions_list
 from smelite.sessions import SessionStore
 from smelite.statspage import stats_page
@@ -439,6 +439,7 @@ class ScheduledLinkNameTests(HistoryApp, AioHTTPTestCase):
     async def get_application(self):
         app = await super().get_application()
         app.router.add_get("/api/scheduled-links", scheduled_links_get)
+        app.router.add_get("/api/scheduled-links/alerts", scheduled_links_alerts)
         return app
 
     async def test_only_logged_in_users_get_the_names_on_connect_and_later(self):
@@ -499,6 +500,17 @@ class ScheduledLinkNameTests(HistoryApp, AioHTTPTestCase):
             for role, expected in (("", 401), ("viewer", 401), ("operator", 200), ("admin", 200)):
                 status, _ = await self.ask("/api/scheduled-links", public, tokens[role])
                 self.assertEqual(status, expected, (public, role))
+
+    async def test_what_the_alerts_say_is_for_who_may_play_on_the_node(self):  # arakasi1/sm-elite#201
+        self.engine.settings.on_air[self.NODE] = wording.OnAir("Made-up Club", "N0MUC")
+        tokens = {"": None, **{role: self.log_in(role) for role in ("viewer", "operator", "admin")}}
+        for public in ("read", "limited", "none"):
+            for role, expected in (("", 401), ("viewer", 401), ("operator", 200), ("admin", 200)):
+                status, data = await self.ask(f"/api/scheduled-links/alerts?node={self.NODE}", public, tokens[role])
+                self.assertEqual((status, "N0MUC" in json.dumps(data)), (expected, expected == 200), (public, role))
+        for public in ("read", "limited"):
+            _, startup = await self.ask("/api/bootstrap", public)
+            self.assertNotIn("N0MUC", json.dumps(startup))
 
 
 class NextScheduledLinkTests(HistoryApp, AioHTTPTestCase):

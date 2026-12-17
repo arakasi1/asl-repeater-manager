@@ -79,13 +79,14 @@ from .actions import DONE, FAILED, REFUSED
 from .ami import AmiError
 from .end_wait import BEFORE_END, CLEAR_BEFORE, EndWait, in_words
 from .link_alert_player import AHEAD, LINKS, LOCAL, Alert, AlertPlayer, Broken, Skip, wanted
-from .link_alerts import AFTER, BEFORE, GOING_BACK, STANDARD, TEXT, TITLES, alerts_of, standard
+from .link_alerts import AFTER, BEFORE, GOING_BACK, STANDARD, TEXT, TITLES, AlertWords, alerts_of
 from .schedule import ACTIONS, LINK_ACTIONS, VERB_ACTIONS, Job, run_label
 from .schedule_verbs import IN_PLACE
 from .scheduled_links import (
     ENDING, LEAVING, LINKED, LOCAL_WAIT, STARTING, UNDOING, WAITING, WATCHING, Dropped, Run, ScheduledLink, ScheduledLinkStore, seats,
 )
 from .network import is_established
+from .sounds import SoundError
 from .verbs import BUSY_SECONDS, Change, Link, Outcome, Unread, VerbBusy, VerbError, Verbs
 
 log = logging.getLogger("smelite")
@@ -151,13 +152,13 @@ class ScheduledLinkRunner:
     called as a run's end begins to wait, waits for something else or goes ahead. ``wait``
     decides when an end goes ahead, and ``actions`` are the Schedule dialog's,
     which an end makes way for. ``alerts`` plays what it says on the air, the
-    warning of a start ``lead`` seconds before it.
+    warning of a start ``lead`` seconds before it, and ``words`` puts it in words.
     """
 
     def __init__(self, store: ScheduledLinkStore, verbs: Verbs, *, barred: Callable[[str, Iterable[str]], str],
                  record: Callable[..., None], flag: Callable[[str, str, float], Awaitable[None]],
                  changed: Callable[[], Awaitable[None]], wait: EndWait, actions: Callable[[], Iterable[Job]],
-                 alerts: AlertPlayer, lead: float,
+                 alerts: AlertPlayer, words: AlertWords, lead: float,
                  dropped: Callable[[Run], None] = lambda run: None,
                  waited: Callable[[], None] = lambda: None,
                  zone: tzinfo | None = None):
@@ -172,6 +173,7 @@ class ScheduledLinkRunner:
         self.dropped = dropped
         self.waited = waited
         self.alerts = alerts
+        self.words = words
         self.lead = lead
         self.zone = zone
         # Whether an end is waiting or near, so every hub and repeater must be polled, page open or not.
@@ -399,7 +401,7 @@ class ScheduledLinkRunner:
             await self._skipped(link, now, refusal)
             return
         run = Run(link.id, link.name, link.node, link.target, link.owner, begins, link.ends_after(begins, self.zone),
-                  alerts=dict(link.alerts))
+                  alerts=dict(link.alerts), start=link.start)
         earlier = None
         try:
             earlier, kept = await self._make_room(link, run)
@@ -1030,13 +1032,24 @@ class ScheduledLinkRunner:
 
     # ---- the alerts ----
 
-    def _alert(self, item: ScheduledLink | Run, which: str, of: tuple[str, int, str], start: str = "") -> Alert | None:
-        """One alert of a link or of its run, with its words; None when it is off or ``item`` has none such."""
+    def _alert(self, item: ScheduledLink | Run, which: str, of: tuple[str, int, str]) -> Alert | None:
+        """One alert of a link or of its run, with its words; None when it is off or ``item`` has none such.
+
+        Never raises, since an end goes by it: words that can't be said are for ``AlertPlayer`` to refuse.
+        """
         say = item.alerts[which]
         if which not in alerts_of(item.node, self.verbs) or not wanted(say):
             return None
-        text = {TEXT: say.text, STANDARD: standard(which, item.name, item.node, item.target, start, self.verbs)}.get(say.play, "")
-        return Alert(of, item.node, LOCAL if item.node in self.verbs.repeaters else LINKS, item.owner, say, text)
+        forms, unsayable = ("",), ""
+        try:
+            if say.play == STANDARD:
+                forms = self.words.standard(which, item)
+            elif say.play == TEXT:
+                forms = (self.words.own(say.text, item),)
+        except SoundError as exc:
+            unsayable = str(exc)
+        return Alert(of, item.node, LOCAL if item.node in self.verbs.repeaters else LINKS, item.owner, say, forms[0],
+                     forms[1:], unsayable)
 
     def _to_warn(self, link: ScheduledLink, now: float) -> float | None:
         """The start whose warning is to be got ready now, if there is one."""
@@ -1047,7 +1060,7 @@ class ScheduledLinkRunner:
 
     async def _warn(self, link: ScheduledLink, begins: float) -> None:
         """Get the warning of a start ready, and play it when it is due."""
-        alert = self._alert(link, BEFORE, ("link", link.id, BEFORE), link.start)
+        alert = self._alert(link, BEFORE, ("link", link.id, BEFORE))
         self.alerts.prepare(alert)
         await self.alerts.sleep(max(0.0, begins - self.lead - self.alerts.clock()))
         if self._changed(link):

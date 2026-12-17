@@ -24,13 +24,13 @@ from smelite.astdb import NodeDirectory
 from smelite.config import NodeConfig, Settings, load_settings
 from smelite.demo_network import LiveLinks
 from smelite.link_alert_player import OwnAsterisk
-from smelite.link_alerts import AFTER, BEFORE, GOING_BACK, OFF, SOUND, TEXT, Say, load, standard
+from smelite.link_alerts import AFTER, ALERTS, BEFORE, GOING_BACK, OFF, SOUND, TEXT, AlertWords, LinkForm, Say, load, within
 from smelite.message_schedule import MessageSchedules
 from smelite.messages import Message, Messages, MessageStore
 from smelite.monitor import Engine
 from smelite.schedule import Job
 from smelite.scheduled_links import ScheduledLink, ScheduledLinkStore
-from smelite.sounds import Sounds
+from smelite.sounds import SoundError, Sounds
 from smelite.wording import NodeWords, OnAir
 
 JOINS = '"Sunday Net starts at 7:45 PM. This repeater will be linked to Event 1."'
@@ -381,7 +381,7 @@ class OnTimeTests(AlertCase):
     async def test_a_start_goes_ahead_while_a_warning_is_still_being_made(self):
         self.schedule(CANYON, EVENT_1)
         never = asyncio.Event()
-        self.engine.sounds.speak = lambda text, voice: never.wait()
+        self.engine.sounds.speak = lambda *_: never.wait()
         self.engine.link_alerts.sleep = lambda seconds: asyncio.Event().wait()  # hangs, whatever the time
         self.now = at("19:43")
         warning = asyncio.create_task(self.engine.link_runner.tick(self.now))
@@ -394,7 +394,7 @@ class OnTimeTests(AlertCase):
     async def test_slow_speech_holds_the_end_up_for_half_a_minute_at_most(self):
         await self.linked_for_a_while(CANYON, EVENT_1)
         never = asyncio.Event()
-        self.engine.sounds.speak = lambda text, voice: never.wait()
+        self.engine.sounds.speak = lambda *_: never.wait()
         dropped = []
         self.on_send = lambda command, local: dropped.append(self.now) if "ilink 11" in command else None
         await self.tick("21:00")
@@ -502,9 +502,9 @@ class OnTimeTests(AlertCase):
         spoken = []
         speak = self.engine.sounds.speak
 
-        async def counted(text, voice):
+        async def counted(*words):
             spoken.append(self.clock(self.now))
-            return await speak(text, voice)
+            return await speak(*words)
 
         self.engine.sounds.speak = counted
         self.links.plays.clear()
@@ -595,6 +595,106 @@ class StillTests(AlertCase):
         self.assertEqual(self.alerts(), [])
         await self.tick("19:43:10")
         self.assertEqual(self.alerts(), [(CANYON, "done", 'warning before the start: played "New words"')])
+
+
+class WordingTests(AlertCase):
+    """Club names, callsigns and the link's own blanks in what is heard (arakasi1/sm-elite#201)."""
+
+    def start_service(self):
+        super().start_service()
+        self.engine.settings.on_air.update({CANYON: OnAir("Canyon Club", "N0CYN"), EVENT_2: OnAir("Event Club", "N0RDG")})
+        self.voiced = []
+        speak = self.engine.sounds.speak
+
+        async def noted(text, voice, said=""):
+            self.voiced.append(said)
+            return await speak(text, voice, said)
+
+        self.engine.sounds.speak = noted
+
+    def own(self, text):
+        return {which: Say(TEXT, text=text) for which in ALERTS}
+
+    async def through(self):
+        for clock in ("19:43", "19:45", "21:00"):
+            await self.tick(clock)
+
+    def played(self):
+        return [text.split(": played ")[-1] for _node, _result, text in self.alerts()]
+
+    async def test_standard_messages_name_the_callsign_which_only_the_voice_gets_letter_by_letter(self):
+        self.schedule(CANYON, EVENT_1)
+        await self.through()
+        self.assertEqual(self.played(), [f'{words[:-1]} This is N0CYN."' for words in (JOINS, LEAVES, LEFT)])
+        self.assertEqual(self.voiced[0], "Sunday Net starts at 7:45 PM. This repeater will be linked to Event 1. This is N, 0, C, Y, N.")
+
+    async def test_own_words_on_a_repeater_and_a_hub_say_that_nodes_settings_and_the_links_facts(self):
+        self.schedule(CANYON, EVENT_1, alerts=self.own("QST {club}: {name} {start}, {node} to {target}, {callsign}"))
+        self.schedule(EVENT_2, OUTSIDE, alerts=self.own("{club}: {start}, {node} to {target}, {callsign}"))
+        await self.through()
+        told = {node: {text.split(": played ")[-1] for on, _result, text in self.alerts() if on == node} for node in (CANYON, EVENT_2)}
+        self.assertEqual(told, {CANYON: {'"QST Canyon Club: Sunday Net 7:45 PM, This repeater to Event 1, N0CYN"'},
+                                EVENT_2: {'"Event Club: 7:45 PM, Event 2 to node 1 9 8 1, N0RDG"'}})
+        self.assertEqual(len(self.alerts()), 5)
+        self.assertIn("Q, S, T Canyon Club: Sunday Net 7:45 PM, This repeater to Event 1, N, 0, C, Y, N", self.voiced)
+
+    async def test_own_words_follow_a_later_change_to_the_link(self):
+        link = self.schedule(CANYON, EVENT_1, alerts=self.own("{name} at {start} on {target}"))
+        link.name, link.target, link.start = "Late Net", EVENT_2, "20:00"
+        self.store.update(link, self.now)
+        await self.tick("19:58")
+        self.assertEqual(self.played(), ['"Late Net at 8 PM on Event 2"'])
+
+    async def test_the_end_says_the_start_of_its_own_window_after_an_edit_and_a_restart(self):
+        link = await self.linked_for_a_while(CANYON, EVENT_1, alerts=self.own("It began at {start}"))
+        link.start = "18:30"
+        self.store.update(link, self.now)
+        await self.restart()
+        await self.tick("21:00")
+        self.assertEqual(self.played(), ['"It began at 7:45 PM"'] * 2)
+
+    async def test_a_run_without_a_start_that_can_be_read_ends_as_usual(self):
+        self.schedule(CANYON, EVENT_1, alerts=self.own("It began at {start}"))
+        for day, start in ((17, ""), (24, "soon")):
+            with self.subTest(start=start):
+                await self.tick("19:45", day)
+                self.assertIn(EVENT_1, self.linked(CANYON))
+                self.store._db.execute("UPDATE runs SET start = ?", (start,))
+                await self.tick("21:00", day)
+                self.assertEqual(set(self.linked(CANYON)), {HUB})
+                self.assertEqual(self.played()[-2:], ['"It began at the start time"'] * 2)
+
+    async def test_words_that_cannot_be_said_are_flagged_and_never_played_and_the_link_still_runs(self):
+        work = "the blanks that work here are {club}, {callsign}, {name}, {start}, {node} and {target}"
+        for day, text, why in (
+            (17, "{event} soon", f"{{event}} can't be filled in: {work}"),
+            (24, "Soon }", f"{{ and }} are only for blanks: {work}"),
+            (31, "{callsign}", f"Canyon Point has no callsign set, so it can't say this: set callsign for {CANYON} in nodes.ini"),
+        ):
+            with self.subTest(text):
+                self.engine.settings.on_air[CANYON] = OnAir("Canyon Club")
+                link = self.schedule(CANYON, EVENT_1, alerts=self.own(text))
+                await self.tick("19:43", day)
+                await self.tick("19:45", day)
+                self.assertIn(EVENT_1, self.linked(CANYON))
+                await self.tick("21:00", day)
+                self.assertEqual(set(self.linked(CANYON)), {HUB})
+                self.assertEqual(self.alerts()[-3:], [(CANYON, "failed", f"{title}: failed: {why}") for title in (
+                    "warning before the start", "warning before it goes back", "confirmation that it has left")])
+                self.assertIn(why, self.flags()[CANYON])
+                self.store.delete(link.id)
+        self.assertEqual((self.heard(), self.voiced), ([], []))
+
+    async def test_own_words_without_braces_are_said_as_before(self):
+        self.schedule(CANYON, EVENT_1, alerts=self.own("Net soon, on 1 4 7 point 3"))
+        await self.tick("19:43")
+        self.assertEqual((self.played(), self.voiced), (['"Net soon, on 1 4 7 point 3"'], ["Net soon, on 1 4 7 point 3"]))
+
+    async def test_a_closer_that_does_not_fit_the_dashboards_limit_is_left_out(self):
+        self.engine.sounds.max_chars = len(JOINS)
+        self.schedule(CANYON, EVENT_1)
+        await self.tick("19:43")
+        self.assertEqual(self.played(), [JOINS])
 
 
 class CannotPlayTests(AlertCase):
@@ -718,6 +818,31 @@ class SetupTests(SiteCase):
         ):
             await self.refused(error, alerts=self.alerts(before=say))
 
+    async def test_own_words_are_checked_as_they_are_heard_and_kept_with_their_blanks(self):  # arakasi1/sm-elite#201
+        self.links.read_only = frozenset()
+        self.engine.settings.on_air[EVENT_1] = OnAir("Event Club", "N0RDG")
+        text = "{name} at {start} from the {club}. This is {callsign}."
+        _, data = await self.save(node=EVENT_1, target=OUTSIDE, alerts=self.alerts(before={"play": "text", "text": text}))
+        self.assertEqual(data["link"]["alerts"]["before"]["text"], text)
+        for typed, error in (("{callsign}", "warning before the start: Canyon Point has no callsign set"),
+                             ("{event} soon", "warning before the start: {event} can't be filled in: the blanks that work here are {club}"),
+                             ("soon }", "warning before the start: { and } are only for blanks"),
+                             ("{name}" + "x" * 291, "this comes to 301 characters, and 300 is the most")):
+            await self.refused(error, alerts=self.alerts(before={"play": "text", "text": typed}))
+        self.assertEqual((await self.save(alerts=self.alerts(before={"play": "text", "text": "{start}" + "x" * 293})))[0], 200)
+
+    async def test_the_dialog_gets_what_fills_in_someones_own_words(self):
+        self.engine.settings.on_air[EVENT_1] = OnAir("Event Club", "N0RDG")
+        form = {"name": "Sunday Net", "target": OUTSIDE, "start": "19:45"}
+        _, data = await self.preview("op", node=EVENT_1, **form)
+        self.assertEqual(data["alerts"][0]["template"], "{name} starts at {start}. {node} will be linked to {target}. This is {callsign}.")
+        self.assertTrue(data["alerts"][0]["text"].endswith("linked to node 1 9 8 1. This is N0RDG."))
+        self.assertEqual(data["wording"]["values"], {"club": "Event Club", "callsign": "N0RDG", "name": "Sunday Net", "start": "7:45 PM",
+                                                     "node": "Event 1", "target": "node 1 9 8 1"})
+        _, data = await self.preview("op", node=CANYON, **form)
+        self.assertEqual(data["alerts"][0]["template"], "{name} starts at {start}. {node} will be linked to {target}.")
+        self.assertEqual((data["wording"]["values"]["callsign"], data["wording"]["values"]["node"]), ("", "This repeater"))
+
     async def test_a_message_the_node_has_no_callsign_for_is_refused(self):  # arakasi1/sm-elite#194
         self.links.read_only = frozenset()
         store = MessageStore(self.data / "messages.db")
@@ -764,7 +889,7 @@ class StoreTests(unittest.TestCase):
                 store = ScheduledLinkStore(path)
                 link, run = store.links()[0], store.runs()[0]
                 self.assertEqual((link.name, link.checked, link.warned, link.alerts), ("Net", 5.0, None, load("")))
-                self.assertEqual((run.name, run.ends, run.made, run.alerts), ("Net", 2.0, True, load("")))
+                self.assertEqual((run.name, run.ends, run.made, run.alerts, run.start), ("Net", 2.0, True, load(""), ""))
                 store.close()
 
     def test_a_backup_from_before_there_were_alerts_restores(self):
@@ -773,7 +898,7 @@ class StoreTests(unittest.TestCase):
             old.add(ScheduledLink("Net", CANYON, EVENT_1, "19:45", "21:00", [SUNDAY], "ada"), 5.0)
             old.backup_to(path)
             with sqlite3.connect(path) as db:
-                for table, column in (("links", "alerts"), ("links", "warned"), ("runs", "alerts")):
+                for table, column in (("links", "alerts"), ("links", "warned"), ("runs", "alerts"), ("runs", "start")):
                     db.execute(f"ALTER TABLE {table} DROP COLUMN {column}")
             db.close()
             old.restore_from(path)
@@ -782,12 +907,64 @@ class StoreTests(unittest.TestCase):
 
 
 class WordsTests(unittest.TestCase):
+    """The words of an alert: the standard message, and someone's own with blanks in them (arakasi1/sm-elite#201)."""
+
+    def words(self, *, labels={}, repeaters=(), on_air={}, most=300):
+        verbs = SimpleNamespace(label=lambda node: labels.get(node, node), repeaters=repeaters)
+        return AlertWords(NodeWords(on_air, lambda node: labels.get(node, node)), verbs, most)
+
+    def link(self, name="Sunday Net", node="1", target="2", start="19:45"):
+        return LinkForm(name, node, target, start)
+
     def test_labels_and_names_are_made_fit_to_be_spoken(self):
-        verbs = SimpleNamespace(label=lambda node: {"1": "Mesa_Peak <147.1>"}.get(node, node), repeaters=())
+        words = self.words(labels={"1": "Mesa_Peak <147.1>"})
         for start, spoken in (("00:00", "midnight"), ("00:05", "12:05 AM"), ("12:00", "noon"), ("19:00", "7 PM")):
-            self.assertEqual(standard(BEFORE, "Net *one* 🎙", "1", "512345", start, verbs),
+            self.assertEqual(words.standard(BEFORE, self.link("Net *one* 🎙", "1", "512345", start))[0],
                              f"Net one starts at {spoken}. Mesa Peak 147.1 will be linked to node 5 1 2 3 4 5.")
-        self.assertTrue(standard(AFTER, "🎙", "1", "2", "", verbs).startswith("The scheduled link has ended here."))
+        self.assertTrue(words.standard(AFTER, self.link("🎙"))[0].startswith("The scheduled link has ended here."))
+
+    def test_a_standard_message_ends_with_the_callsign_of_the_node_it_plays_on(self):
+        words = self.words(labels={"1": "Canyon", "2": "Event"}, repeaters=("1",), on_air={"1": OnAir(callsign="N0CYN"), "2": OnAir()})
+        self.assertEqual([words.standard(which, self.link())[0] for which in ALERTS], [
+            "Sunday Net starts at 7:45 PM. This repeater will be linked to Event. This is N0CYN.",
+            "Sunday Net is ending here. This repeater is leaving Event now. This is N0CYN.",
+            "Sunday Net has ended here. This repeater is no longer linked to Event. This is N0CYN."])
+        self.assertEqual(words.standard(BEFORE, self.link(node="2", target="1")),
+                         ("Sunday Net starts at 7:45 PM. Event will be linked to Canyon.", "Sunday Net starts at 7:45 PM."))
+
+    def test_someones_own_start_from_the_standard_message_with_its_blanks(self):
+        words = self.words(repeaters=("1",), on_air={"1": OnAir(callsign="N0CYN")})
+        self.assertEqual(words.template(BEFORE, "1"), "{name} starts at {start}. {node} will be linked to {target}. This is {callsign}.")
+        self.assertEqual(words.template(BEFORE, "2"), "{name} starts at {start}. {node} will be linked to {target}.")
+        self.assertEqual(words.own(words.template(GOING_BACK, "1"), self.link()),
+                         "Sunday Net is ending here. This repeater is leaving node 2 now. This is N0CYN.")
+
+    def test_own_words_take_the_nodes_blanks_and_the_links(self):
+        words = self.words(labels={"2": "Event"}, on_air={"1": OnAir("Canyon Club", "N0CYN")})
+        self.assertEqual(words.own("{Club}: { name } at {start}, {node} to {target}. {callsign}", self.link("The {club} net", start="")),
+                         "Canyon Club: The club net at the start time, node 1 to Event. N0CYN")
+
+    def test_a_blank_nobody_can_fill_in_and_a_stray_brace_are_refused(self):
+        words = self.words(on_air={"1": OnAir("Canyon Club", "N0CYN")})
+        use = "the blanks that work here are {club}, {callsign}, {name}, {start}, {node} and {target}"
+        for text, why in (("{event} at {time}, {event}", f"{{event}} and {{time}} can't be filled in: {use}"),
+                          ("Net at 8 }", f"{{ and }} are only for blanks: {use}"), ("{}", f"{{ and }} are only for blanks: {use}")):
+            with self.subTest(text), self.assertRaises(SoundError) as raised:
+                words.own(text, self.link())
+            self.assertEqual(str(raised.exception), why)
+
+    def test_the_limit_is_on_the_finished_words(self):
+        words = self.words(on_air={"1": OnAir(callsign="N0CYN")}, most=13)
+        self.assertEqual(words.own("is {callsign}", self.link()), "is N0CYN")
+        with self.assertRaisesRegex(SoundError, "this comes to 15 characters, and 13 is the most"):
+            words.own("{name} {callsign}", self.link("Net today"))
+
+    def test_a_standard_message_over_the_dashboards_limit_loses_its_closer(self):
+        link = self.link()
+        words = self.words(on_air={"1": OnAir(callsign="N0CYN")})
+        forms = words.standard(AFTER, link)
+        self.assertEqual(within(forms, 70), "Sunday Net has ended here. node 1 is no longer linked to node 2.")
+        self.assertEqual(within(forms, 40), forms[0])  # too long either way, so it fails as before
 
     def test_stored_alerts_hold_only_what_was_set(self):
         self.assertEqual(json.loads('{"before": {"play": "off", "text": "", "sound": ""}}')["before"]["play"], load(
@@ -817,7 +994,7 @@ class OwnAsteriskTests(unittest.IsolatedAsyncioTestCase):
             Path(tmp, "odd.wav").write_bytes(b"RIFF")
             Path(tmp, "old.ulaw").write_bytes(bytes(16000))
             speaker = OwnAsterisk(Sounds(Settings(sounds_dir=Path(tmp)), helper=None), here=mock.AsyncMock(return_value=True),
-                                  play=mock.AsyncMock(), name=str, saved=mock.AsyncMock())
+                                  play=mock.AsyncMock(), name=str, said=str, saved=mock.AsyncMock())
             self.assertEqual((await speaker.offer(HUB)).sounds, {"net": 3.0, "odd": None, "old": 2.0})
 
 

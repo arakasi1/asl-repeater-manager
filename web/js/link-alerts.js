@@ -5,8 +5,13 @@
 // (smelite/link_alerts.py), from what is in the form so far, and says what the
 // node can play.
 //
+// Someone's own words can have the standard message's blanks, and the node's
+// {club} and {callsign} (arakasi1/sm-elite#201). The server fills them in as it
+// plays them (smelite/wording.py); this shows the finished words first.
+//
 // Loaded before js/scheduled-links.js, whose form it is part of; uses its
-// linksText and app.js's api and nodeLabel only when called.
+// linksText, message-words.js's MESSAGE_SETTINGS and app.js's api and nodeLabel
+// only when called.
 
 const LINK_ALERT_PLAYS = [["standard", "Standard message"], ["text", "My own words"], ["sound", "A saved sound"], ["off", "Off"]];
 // What is set, by alert, and the server's last answer for this form.
@@ -29,6 +34,7 @@ function linkAlertsField(form) {
 // Show the form's link, or the standard alerts for a new one.
 function setLinkAlerts(form, link) {
   linkAlerts.set = structuredClone(link?.alerts || {});
+  linkAlerts.info = null; // so what was saved isn't taken for an untouched start
   form.querySelector(".links-alerts-list").replaceChildren();
   return refreshLinkAlerts(form);
 }
@@ -47,6 +53,11 @@ async function refreshLinkAlerts(form) {
     return;
   }
   if (asked !== linkAlerts.asked) return; // a later change is on its way
+  // Own words nobody has touched yet are the standard message's, which differs by node.
+  for (const { which, template } of info.alerts) {
+    const set = linkAlerts.set[which];
+    if (set?.text && set.text === linkAlertInfo(which)?.template) set.text = template;
+  }
   linkAlerts.info = info;
   const node = nodeLabel(form.node.value) || form.node.value;
   form.querySelector(".links-alerts-where").textContent = info.why
@@ -88,18 +99,61 @@ function linkAlertRow({ which }) {
   sound.setAttribute("aria-label", `${linkAlertTitle(which)}: the sound`);
   play.addEventListener("change", () => {
     set.play = play.value;
-    // The standard words are a start for someone's own.
-    if (set.play === "text" && !set.text) set.text = text.value = standardLinkAlert(which);
+    // The standard words are a start for someone's own, with their blanks, so that they follow the link too.
+    if (set.play === "text" && !set.text) set.text = linkAlertInfo(which)?.template || "";
     paintLinkAlert(row);
   });
-  text.addEventListener("input", () => { set.text = text.value; });
+  text.addEventListener("input", () => {
+    set.text = text.value;
+    previewLinkAlert(row);
+  });
   sound.addEventListener("change", () => { set.sound = sound.value; });
-  row.append(label, linksText("p", "links-alert-standard", ""), text, sound);
+  row.append(label, linksText("p", "links-alert-standard", ""), text, linksText("div", "message-preview small", ""), sound);
   return row;
 }
 
-function standardLinkAlert(which) {
-  return linkAlerts.info.alerts.find((alert) => alert.which === which)?.text || "";
+function linkAlertInfo(which) {
+  return linkAlerts.info?.alerts.find((alert) => alert.which === which);
+}
+
+// What ``text`` comes to, and what stops it there. The server checks it again on saving, and a gate's limit with the
+// letters it spells out.
+function linkAlertWords(text) {
+  const { wording, repeater, max_chars: most } = linkAlerts.info;
+  const { blank, values, work } = wording;
+  const oneLine = (typed) => typed.replace(/[\s\p{C}]+/gu, " ").trim();
+  const [missing, unknown] = [new Set(), new Set()];
+  const pattern = new RegExp(blank, "gu");
+  const typed = oneLine(text);
+  const words = typed.replace(pattern, (written, name) => {
+    const key = name.toLowerCase();
+    if (Object.hasOwn(values, key) && values[key]) return values[key];
+    (Object.hasOwn(values, key) ? missing : unknown).add(key);
+    return written;
+  });
+  const unset = Object.keys(MESSAGE_SETTINGS).filter((key) => missing.has(key));
+  const over = [...words].length - most;
+  let problem = "";
+  if (unknown.size) problem = `${[...unknown].map((key) => `{${key}}`).join(" and ")} can't be filled in: ${work}.`;
+  else if (/[{}]/.test(typed.replace(pattern, ""))) problem = `{ and } are only for blanks: ${work}.`;
+  else if (unset.length) {
+    problem = `This ${repeater ? "repeater" : "hub"} has no ${unset.map((key) => MESSAGE_SETTINGS[key]).join(" or ")} set, `
+      + `so it can't say this. An admin sets ${unset.join(" and ")} for it in nodes.ini.`;
+  } else if (over > 0) problem = `This is ${over} character${over === 1 ? "" : "s"} too long.`;
+  return { words, problem, work };
+}
+
+// Under someone's own words: the words as they are heard, then what stops them.
+function previewLinkAlert(row) {
+  const preview = row.querySelector(".message-preview");
+  const set = linkAlerts.set[row.dataset.which];
+  preview.hidden = set.play !== "text";
+  if (preview.hidden) return;
+  const { words, problem, work } = linkAlertWords(set.text);
+  const said = linksText("p", "message-said", "");
+  said.append(linksText("span", "muted", "It says: "), words);
+  preview.replaceChildren(...(words ? [said] : []), problem ? linksText("p", "message-audio", problem)
+    : linksText("p", "muted", `${work[0].toUpperCase()}${work.slice(1)}.`));
 }
 
 function paintLinkAlert(row) {
@@ -108,11 +162,12 @@ function paintLinkAlert(row) {
   const standard = row.querySelector(".links-alert-standard");
   const text = row.querySelector(".links-alert-text");
   const sound = row.querySelector(".links-alert-sound");
-  standard.textContent = `“${standardLinkAlert(which)}”`;
+  standard.textContent = `“${linkAlertInfo(which)?.text || ""}”`;
   standard.hidden = set.play !== "standard";
   text.hidden = text.disabled = set.play !== "text";
   text.required = !text.disabled;
-  text.maxLength = linkAlerts.info.max_chars;
+  if (text.value !== set.text) text.value = set.text;
+  previewLinkAlert(row);
   sound.hidden = sound.disabled = set.play !== "sound";
   const sounds = linkAlerts.info.sounds;
   // One that is gone stays listed, so that nobody saves another one without seeing it.

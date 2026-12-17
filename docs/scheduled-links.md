@@ -107,11 +107,28 @@ They always play on the node that is linked, the one picked under **Node**, neve
 - "Sunday Evening Net is ending here. This repeater is leaving Event 1 now."
 - "Sunday Evening Net has ended here. This repeater is no longer linked to Event 1."
 
-On a hub they name it by its label instead of "This repeater", since they go to everything linked to it. They say a label as it is in `nodes.ini`, without the [suffix](fork-features.md#repeaters-with-the-same-name) the page adds when two nodes share one. A node with no label is read digit by digit.
+On a hub they name it by its label instead of "This repeater", since they go to everything linked to it. Where the node they play on has a `callsign` set in `nodes.ini`, they end with it: "This is N0CALL." It is left out if it makes the message longer than `max_chars` in `[sounds]`. They say a label as it is in `nodes.ini`, without the [suffix](fork-features.md#repeaters-with-the-same-name) the page adds when two nodes share one. A node with no label is read digit by digit.
 
-**On the air** in the dialog shows the words. For each alert you can keep the standard message, write your own words (up to the same length as typed speech in [Announce](announce.md)), pick a saved sound of up to 60 seconds (not a message with [blanks to fill in](announce.md#blanks-to-fill-in), as nobody is there to ask), or turn it off. For a repeater behind a gate, the sounds are [the gate's own](#repeaters-behind-a-gate). The standard message follows later changes to the name, time or labels; your own words don't. The warning before the start can play at any time from 2 minutes before it, so your own words should name the time rather than say "in 2 minutes". Typed speech uses the first installed voice. A saved message says the node's own [club name and callsign](announce.md#opener-closer-and-callsign); your own words and the standard messages have no such blanks.
+**On the air** in the dialog shows the words. For each alert you can keep the standard message, write [your own words](#your-own-words), pick a saved sound of up to 60 seconds (not a message with [blanks to fill in](announce.md#blanks-to-fill-in), as nobody is there to ask), or turn it off. For a repeater behind a gate, the sounds are [the gate's own](#repeaters-behind-a-gate). The standard message follows later changes to the name, time, labels or callsign. The warning before the start can play at any time from 2 minutes before it, so your own words should name the time rather than say "in 2 minutes". Typed speech uses the first installed voice. QST and callsigns go to the voice letter by letter, also in names and labels; the dialog and the action log show them as written. A saved message says the node's own [club name and callsign](announce.md#opener-closer-and-callsign).
 
 A hub with no radio needs `linktolink = yes` in `rpt.conf`, or nobody hears it: see [Announce](announce.md).
+
+### Your own words
+
+**My own words** starts with the standard message as it is made, with its blanks in braces, so what you write can follow later changes to the scheduled link too. All of it can be changed or deleted.
+
+| Blank | What it says |
+| --- | --- |
+| `{name}` | the scheduled link's name |
+| `{start}` | its start, such as "7:45 PM", "noon" or "midnight" |
+| `{node}` | the node that is linked: its label, or "This repeater" on a repeater |
+| `{target}` | where it is linked to: its label, or its number digit by digit |
+| `{club}`, `{callsign}` | the `club` and `callsign` of the node the alert plays on, set in [its own section of `nodes.ini`](announce.md#opener-closer-and-callsign) |
+
+- **The preview** below the box shows the finished words for the node and link in the form. It names a club name or callsign the node doesn't have set.
+- **At the end,** `{start}` is the start of the window that is ending, even if the scheduled link was edited meanwhile. In a run that began before an upgrade to the version with these blanks, it says "the start time".
+- **No other blank works,** since nobody is there to ask, and a brace that isn't part of a blank is refused too. Own words saved by an older version with braces in them were read out as typed, and now aren't played until you correct them: their alert fails with that reason and a **⚠**, and the link runs all the same.
+- **The length limit** counts the finished words, as in [Announce](announce.md). A [gate's](#repeaters-behind-a-gate) counts them with the letters spelled out, which is longer, so saving can refuse words that look short enough. The same goes for a name or label that makes them too long later: the alert isn't played then.
 
 ### Outside nodes never hear them
 
@@ -144,7 +161,7 @@ alert_lead_minutes = 2
 The link is made or dropped all the same, and the [action log](action-log.md) has a `scheduled link alert` with the reason. Each one that did play is there too, with its words.
 
 - **Skipped:** nothing has to be put right, so there is no **⚠**. The node stayed busy, an outside node would have heard it, the owner may no longer control the node, speech isn't installed on the dashboard's machine (see [Announce](announce.md)), the node can't play anything, or its gate wouldn't take the words or stopped answering. If the gate stopped answering just as it was told to play the alert, the log says that it isn't known whether it played. It isn't sent again, so nobody hears it twice.
-- **Failed:** someone has to put something right, so the node gets a [**⚠**](fork-features.md#failure-flag-for-scheduled-actions). The saved sound is gone or has become too long, making the speech failed, or Asterisk or the gate refused to play it.
+- **Failed:** someone has to put something right, so the node gets a [**⚠**](fork-features.md#failure-flag-for-scheduled-actions). Your own words have a blank that can't be filled in, such as a callsign that is no longer set, or have become too long. The saved sound is gone or has become too long, making the speech failed, or Asterisk or the gate refused to play it.
 
 **Which nodes can play:**
 
@@ -158,7 +175,7 @@ Any other node has its alerts skipped. The dialog says so, and why, when you pic
 A repeater with its own Asterisk elsewhere can play its alerts when its AMI login goes through [`allstar-ami-gate`](https://github.com/arakasi1/allstar-ami-gate), with `[speak]` or `[play]` turned on there and `mode = write` for the dashboard's login. Nothing is set on the dashboard: it asks the gate what that login may use.
 
 - **On its own RF only.** The gate can't play to links, so a hub elsewhere has its alerts skipped.
-- **Speech** is made on the repeater, with the voice set there, about a minute before it is due. The gate has its own limit for a text, 300 characters unless it is set otherwise, and takes letters, digits and common punctuation only. Saving your own words says so if they are too long or have something else in them, such as `_` or `*`. A standard message is shortened to fit.
+- **Speech** is made on the repeater, with the voice set there, about a minute before it is due. The gate has its own limit for a text, 300 characters unless it is set otherwise, and takes letters, digits and common punctuation only. It is sent the words with QST and callsigns spelled out, so "N0CALL" counts as 16 characters there. Saving your own words says so if they are too long or have something else in them, such as `_` or `*`. A standard message is shortened to fit: first it loses the callsign at its end, then its second sentence. The dialog shows what is left.
 - **Saved sounds** are the files in the gate's sounds folder, put there by hand. The dialog lists those in place of the dashboard's own. The gate doesn't say how long one is, so the dashboard allows 20 seconds for it. A longer one plays to its end, also while the links change.
 - **A change on the gate**, such as an upgrade or a section turned on, is noticed within 10 minutes; a new sound within half a minute.
 - **A gate that doesn't answer** when an alert is made ready is asked again, twice at most, as long as the alert can still be on time.

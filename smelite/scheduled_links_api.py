@@ -123,15 +123,18 @@ async def scheduled_links_alerts(request: web.Request) -> web.Response:
     # An alert is a play, so the same right as for the sounds API.
     _access_node(request, node, "operator")
     offer = await engine.link_alerts.offer(node)
-    target = target if NODE_RE.fullmatch(target) else ""
-    start = start if TIME_RE.fullmatch(start) else ""
+    words = engine.alert_words
+    link = link_alerts.LinkForm(scheduled_links.clean_name(name), node, target if NODE_RE.fullmatch(target) else "",
+                                start if TIME_RE.fullmatch(start) else "")
 
-    def words(which: str) -> str:
-        text = link_alerts.standard(which, scheduled_links.clean_name(name), node, target, start, engine.verbs)
-        return link_alerts.fitted(text, offer.max_chars) if offer.max_chars else text
+    def standard(which: str) -> str:
+        forms = words.standard(which, link)
+        return (link_alerts.fitted(forms, offer.max_chars, engine.words.said) if offer.max_chars
+                else link_alerts.within(forms, words.max_chars))
 
     return web.json_response({
-        "alerts": [{"which": which, "title": link_alerts.TITLES[which], "text": words(which)}
+        "alerts": [{"which": which, "title": link_alerts.TITLES[which], "text": standard(which),
+                    "template": words.template(which, node)}
                    for which in link_alerts.alerts_of(node, engine.verbs)],
         "lead_seconds": engine.settings.alert_lead_minutes * 60,
         "repeater": node in engine.verbs.repeaters,
@@ -140,6 +143,8 @@ async def scheduled_links_alerts(request: web.Request) -> web.Response:
         "no_sounds": offer.no_sounds,
         "sounds": [sound for sound, seconds in offer.sounds.items()
                    if seconds is not None and seconds <= link_alerts.MAX_SECONDS],
+        # What the page shows someone's own words with, before they are saved (arakasi1/sm-elite#201).
+        "wording": words.page(link),
         "max_chars": min(engine.sounds.max_chars, offer.max_chars or engine.sounds.max_chars),
     })
 
@@ -176,8 +181,7 @@ async def _link_from_body(request: web.Request, *, edits: bool = False) -> tuple
     now = engine.clock()
     _check_scheduled_link(request, link, now)
     if "alerts" in body:
-        link.alerts = link_alerts.from_page(body["alerts"], link.node, engine.verbs, max_chars=engine.sounds.max_chars,
-                                            sounds=sounds, gate_chars=offer.max_chars)
+        link.alerts = link_alerts.from_page(body["alerts"], link, engine.alert_words, sounds=sounds, gate_chars=offer.max_chars)
         # Fork feature (message wording): a message that can't be said on the node is refused now, not when it is due.
         for which, say in link.alerts.items():
             if say.sound and engine.messages is not None:
