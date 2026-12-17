@@ -1,5 +1,6 @@
 // Fork feature (network map, arakasi1/sm-elite#163): how long the talker has been talking. Each talker on the map has a
-// timer, "TX 2:41", on its card, rail or pill and in the line above the map, counting from the start of its key-up (the
+// timer, "TX 2:41", on its card, rail or pill and in the line above the map (a hub card's own "on the air" line,
+// js/hub-tabs.js), counting from the start of its key-up (the
 // server's `since`). With a `timeout` in nodes.ini it warns before that node's own time-out cuts the talker off: for the
 // last 30 s (half of a limit of 30 s or less) it says how long is left, and then "timed out?" until the key drops.
 //
@@ -10,8 +11,8 @@
 // A timer counts by its text alone: nothing is drawn or measured again, so each has room for the widest thing it says.
 // Screen readers get who is talking from the names and the line above the map, not the seconds.
 //
-// Loaded after netmap-layout.js and before netmap.js; uses netmap.js's functions and netmapState, and app.js's state,
-// only when called.
+// Loaded after netmap-layout.js and before netmap.js; uses netmap.js's functions, netmapShown among them, and app.js's
+// state, only when called.
 
 const NETMAP_TX = { height: 17, pad: 6, warn: 30, over: 6, call: 110, widest: ["TX 00:00", "00:00 left", "timed out?"] };
 const netmapTx = { timeout: 0, skew: 0 };
@@ -121,12 +122,14 @@ function netmapTxParts(parts, over) {
 
 // Move every timer on, and come back as the next second of the key-ups turns (they all start on a whole one). It stops
 // by itself with nobody talking, no map showing, the tab hidden or the connection lost, when nobody knows whether the
-// talker still is; netmapDraw starts it again.
+// talker still is; netmapDraw starts it again, and so does each draw of a hub card's line. Those lines have timers on
+// either of the card's tabs.
 function netmapTick() {
   clearTimeout(netmapTx.timeout);
   if (document.hidden || state.socket?.readyState !== WebSocket.OPEN) return;
-  const marks = netmapShown().flatMap(({ panel }) => [...panel.querySelectorAll(".netmap-tx")]);
-  if (!marks.length) return;
+  const maps = netmapShown().flatMap(({ panel }) => [...panel.querySelectorAll(".netmap-tx")]);
+  const marks = new Set([...maps, ...document.querySelectorAll(".on-air .netmap-tx")]);
+  if (!marks.size) return;
   const now = netmapTxNow();
   marks.forEach((mark) => netmapTxShow(mark, now));
   netmapTx.timeout = setTimeout(netmapTick, 1000 * (1 - (((now % 1) + 1) % 1)) + 10);

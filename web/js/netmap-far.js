@@ -315,15 +315,15 @@ function netmapFollowBranch(map, layout) {
 
 // ---- Around the map ----
 
-// Above the map, while it draws anything the stats say: how old they are (the oldest of the answers it draws from),
+// Above the map (under a hub card's), while it draws anything the stats say: how old they are (the oldest of the answers it draws from),
 // and on a full map a way to the rest.
-function netmapFarLine({ panel, root }, data, layout) {
+function netmapFarLine({ panel, hub, root }, data, layout) {
   const drawn = [...layout.pills.values(), ...layout.far.values()].map(({ id }) => data.known.get(id));
   const from = drawn.filter((node) => node.far || node.more || data.branches.has(node.id));
   const read = from.filter((node) => node.asof).map((node) => node.asof);
   const parts = read.length ? [`Beyond our links: AllStarLink stats as of ${whenLabel(Math.min(...read))}`] : [];
   if (read.length && data.capped) {
-    const chart = /^\d+$/.test(root) ? root : netmapBusiest(data, layout);
+    const chart = hub || (/^\d+$/.test(root) ? root : netmapBusiest(data, layout));
     parts.push(` · Map full at ${data.known.size} nodes: `, netmapChartLink(chart, "AllStarLink's chart"));
   }
   panel.querySelector(".netmap-asof").replaceChildren(...parts);

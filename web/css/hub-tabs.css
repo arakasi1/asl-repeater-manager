@@ -1,0 +1,34 @@
+/* Fork feature (network map, arakasi1/sm-elite#183): the List and Map tabs on the hub cards (js/hub-tabs.js). The maps
+   themselves are css/netmap.css's. */
+.hub-card { scroll-margin-top: 0.6rem; }
+.hub-tabbar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0 0.8rem; margin: 0.35rem 0 0.5rem; border-bottom: 1px solid var(--line); }
+.hub-tablist { display: flex; }
+.hub-tab {
+  margin-bottom: -1px; /* its underline lies on the bar's */
+  padding: 0.35rem 0.9rem;
+  color: var(--muted);
+  background: transparent;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  font-weight: 600;
+}
+.hub-tab:hover { color: var(--text); }
+.hub-tab[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
+.hub-map-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.45rem; margin-left: auto; padding-bottom: 0.35rem; }
+.hub-map-tools .netmap-popout { margin-left: 0; }
+.hub-map-key > summary { padding: 0.2rem 0.6rem; font-size: 0.8rem; }
+.hub-map-key .menu-panel { width: max-content; max-width: min(20rem, calc(100vw - 16px)); padding: 0.6rem 0.75rem; }
+.hub-map-key .netmap-key { flex-direction: column; gap: 0.35rem; }
+.hub-card:not(.netmap-phone) .netmap-key-phone { display: none; }
+.hub-panel-map .netmap-asof { margin: 0.35rem 0 0; font-size: 0.85rem; }
+.hub-panel-map .netmap-info { margin-top: 0.5rem; }
+
+@media (pointer: coarse) { .hub-map-key > summary { display: inline-flex; align-items: center; min-height: 2.25rem; } }
+
+/* A phone: touch-sized, and the map runs to the card's edges. */
+@media (max-width: 640px) {
+  .hub-tab, .hub-map-key > summary { min-height: 44px; }
+  .hub-map-key > summary { display: inline-flex; align-items: center; }
+  .hub-map-tools { margin-left: 0; }
+  .hub-panel-map .netmap-stage { margin-inline: -0.85rem; }
+}

@@ -1,5 +1,5 @@
-/* Fork feature (network map, arakasi1/sm-elite#99): the map in bands (arakasi1/sm-elite#160), a section of the page that
-   opens in place (arakasi1/sm-elite#117, js/netmap.js).
+/* Fork feature (network map, arakasi1/sm-elite#99): the map in bands (arakasi1/sm-elite#160), on each hub card's Map tab
+   (css/hub-tabs.css) or in a section of the page that opens in place (arakasi1/sm-elite#117, js/netmap.js).
    Amber (--keyed, Transmitting in the key) is the one loud color: the talker, and the dashes along the audio's path. The hub's rail is
    the heaviest mark, our repeaters carry the tower, and a station's shape says what it is: square for a node, round for
    an app user. */
@@ -132,9 +132,10 @@
 .netmap-svg .netmap-tx.warn .netmap-tx-text { fill: var(--warn); }
 .netmap-tx.over rect { stroke: var(--danger); stroke-width: 2; }
 .netmap-svg .netmap-tx.over .netmap-tx-text { fill: var(--danger); }
-.netmap-air .netmap-tx { border: 1px solid; border-radius: 4px; padding: 0 0.35rem; font-size: 0.85em; white-space: nowrap; }
-.netmap-air .netmap-tx.warn { color: var(--warn); }
-.netmap-air .netmap-tx.over { color: var(--danger); }
+:is(.netmap-air, .on-air) .netmap-tx { border: 1px solid; border-radius: 4px; padding: 0 0.35rem; font-size: 0.85em; white-space: nowrap; }
+.on-air .netmap-tx { background: var(--bg-raise); } /* that line has a tint of its own */
+:is(.netmap-air, .on-air) .netmap-tx.warn { color: var(--warn); }
+:is(.netmap-air, .on-air) .netmap-tx.over { color: var(--danger); }
 
 /* Words. js/netmap.js measures them in these fonts (netmapProbe), so a role's font is set on its class alone. */
 .netmap-svg text { fill: var(--muted); pointer-events: none; }

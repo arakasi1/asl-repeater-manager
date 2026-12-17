@@ -67,7 +67,9 @@ function redrawNetwork() {
 
 function pruneNetwork() {
   for (const item of $("network").querySelectorAll("[data-repeater], [data-hub]")) {
-    if (!state.selected.includes(item.dataset.repeater || item.dataset.hub)) item.remove();
+    if (state.selected.includes(item.dataset.repeater || item.dataset.hub)) continue;
+    dropHubTabs(item); // Fork feature (network map): js/hub-tabs.js
+    item.remove();
   }
   $("network").hidden = !$("network").querySelector("[data-repeater], [data-hub]");
 }
@@ -191,6 +193,7 @@ function renderTile(snap) {
   tx.classList.toggle("on", mode !== "idle");
   tx.title = TX_REASON_TITLE[mode] || "Not transmitting";
   tx.querySelector(".reason").textContent = TX_REASON[mode] || "";
+  paintMapItem(tile); // Fork feature (network map): js/hub-tabs.js
 }
 
 // ---- RX level meter (arakasi1/sm-elite#36) ----
@@ -398,6 +401,7 @@ function renderHubCard(snap) {
     if (!seen.has(row.dataset.node)) row.remove();
   }
   alignWho(card.querySelector(".hub-conns")); // Fork feature (name columns)
+  renderHubTabs(card); // Fork feature (network map): js/hub-tabs.js
 }
 
 function renderOnAir(line, origins) {
@@ -408,7 +412,7 @@ function renderOnAir(line, origins) {
   }
   // Fork feature (app and RF in tags): an RF origin and an app user carry the same tags as the hub table.
   const parts = ["On the air: "];
-  origins.forEach((origin, index) => parts.push(...(index ? [", "] : []), ...originParts(origin)));
+  origins.forEach((origin, index) => parts.push(...(index ? [", "] : []), ...originParts(origin), ...hubAirTimer(origin.node))); // js/hub-tabs.js
   line.replaceChildren(...parts);
 }
 

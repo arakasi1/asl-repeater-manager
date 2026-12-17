@@ -1,6 +1,6 @@
 // Fork feature (network map, arakasi1/sm-elite#99). With [site] network_map set,
-// a "Network map" section right after the hub cards, above any node cards
-// (after the node cards on a site without hubs), draws our nodes and their direct
+// a map on each hub card's Map tab (js/hub-tabs.js, arakasi1/sm-elite#183), or on
+// a site without hubs a "Network map" section after the node cards, draws our nodes and their direct
 // links, live, in bands (arakasi1/sm-elite#160): for each hub a rail, with the
 // repeaters in it as cards on its left and the stations linked to it as pills in
 // two boxes on its right. Two chips above the map, Linked nodes and App users,
@@ -8,12 +8,12 @@
 // count on its rail, or on its repeater's card for a repeater's own links.
 // A hub joined to another of our hubs is drawn below it, a bracket between the
 // two rails (arakasi1/sm-elite#161).
-// It opens and closes in place, closed at first, and each browser keeps its
-// choice (arakasi1/sm-elite#117). Pop out, in its heading, opens the map alone in
+// The section opens and closes in place, closed at first, and each browser keeps its
+// choice (arakasi1/sm-elite#117). Pop out, in its heading or beside a card's tabs, opens the map alone in
 // a window of its own, /?view=map (js/netmap-only.js, arakasi1/sm-elite#165).
 // The server builds the map (smelite/netmap.py)
 // and sends it as "netmap" messages while the page says the map is open, which
-// it does only while the section is open and the tab is visible, so a page in
+// it does only while the section or a card's Map tab is open and the page is visible, so a page in
 // the background costs no polls and no far-ring crawl. It carries our nodes,
 // the nodes and app users linked to them, each link's mode, the talkers and the
 // links the audio crosses. The talker alone glows in the Transmitting color, with
@@ -35,7 +35,7 @@
 // and the lower of two joined rails carries their bracket. On a phone the same elements are stacked with no lines, and
 // what differs in drawing them is in js/netmap-phone.js (arakasi1/sm-elite#167).
 //
-// The page can hold several maps (arakasi1/sm-elite#182); today it has one, the section's. They share the last message,
+// The page can hold several maps (arakasi1/sm-elite#182): one on each hub card, or the section's. They share the last message,
 // the filters and, in the message, the open branches. Each map keeps its own drawing, width, form, selected node and
 // pending scrolls, in the object netmapCreate returns:
 //   const map = netmapCreate({ panel, hub, shown, around });  then put map.stage on the page, inside `panel`
@@ -51,7 +51,7 @@
 // Loaded after netmap-layout.js, netmap-phone.js and netmap-timer.js and before netmap-far.js and app.js; uses app.js's globals
 // (state, $, networkNode, nodeLabel, nodeName, nodeTag, endsInNumber, labeled,
 // allNodeIds) and network.js's (outsideName, statsLinks, classTag, tag, tintSiteTag,
-// toneText, networkRole), and verbs.js's menuItem and actionsMenu, only when
+// toneText, networkRole), hub-tabs.js's, and verbs.js's menuItem and actionsMenu, only when
 // called. app.js calls wireNetmap, onNetmap and netmapResume, and inserts
 // node cards before netmapBelowCards(); network.js calls netmapMenu once per
 // tile and hub card. js/shown-report.js tells the server whether the map is open.
@@ -60,7 +60,7 @@ const NETMAP_SVG = "http://www.w3.org/2000/svg";
 const NETMAP_OPEN_KEY = "smelite-netmap-open";
 const NETMAP_HIDE_KEY = "smelite-netmap-hide";
 // What all the maps share. data: the last message. maps: every map on the page. section: the section's element, and
-// sectionMap its map. hidden: the kinds the chips hide ("nodes", "apps"), read through netmapHidden. clicked: when the
+// sectionMap its map, both null where the hub cards hold the maps. hidden: the kinds the chips hide ("nodes", "apps"), read through netmapHidden. clicked: when the
 // last click on a "+N" was sent, or will be. made: how many maps there have been, for their markers' ids.
 const netmapState = {
   data: null, maps: new Set(), section: null, sectionMap: null, frame: 0, measure: null, hidden: new Set(), clicked: 0, made: 0,
@@ -68,10 +68,10 @@ const netmapState = {
 
 function wireNetmap() {
   if (!state.boot?.network_map) return;
+  netmapState.hidden = netmapOnlyHidden() || netmapStoredHidden();
+  if (hubTabsOn()) return; // each hub card brings its own map
   const section = netmapSection();
   section.open = netmapOnly || localStorage.getItem(NETMAP_OPEN_KEY) === "yes"; // Fork feature (map-only page): always open
-  netmapState.hidden = netmapOnlyHidden() || netmapStoredHidden();
-  netmapChips();
   section.addEventListener("toggle", () => {
     if (!netmapOnly) { // Fork feature (map-only page): its opening is no choice of the browser's
       if (section.open) localStorage.setItem(NETMAP_OPEN_KEY, "yes");
@@ -113,11 +113,15 @@ function netmapChips() {
 }
 
 // A "Network map" item in a tile's ⋯ or a hub card's More, which listeners get too (js/verbs.js's actionsMenu).
+// js/hub-tabs.js's paintMapItem hides it while the node is on no card's map.
 function netmapMenu(host, id, kind) {
   if (!state.boot?.network_map) return;
   const name = nodeLabel(id) || id;
   const menu = actionsMenu(host, id, kind, `Network map of ${name}`);
-  menu.querySelector(".menu-panel").append(menuItem("Network map", `Show ${name} on the network map`, menu, () => openNetmap(id)));
+  const item = menuItem("Network map", `Show ${name} on the network map`, menu, () => openNetmap(id));
+  item.classList.add("netmap-item");
+  item.dataset.node = id;
+  menu.querySelector(".menu-panel").append(item);
 }
 
 // ---- The section ----
@@ -135,8 +139,8 @@ function netmapSvg(tag, attrs = {}) {
   return node;
 }
 
-// Built once, right after the hub cards, so a full node card shown below them doesn't push it down; on a site
-// without hubs, last in the nodes column, after the node cards. app.js's pruning leaves it alone.
+// Built once, last in the nodes column, after the node cards; on the map-only page of a site with hubs, right after the
+// hub cards, which are hidden there. app.js's pruning leaves it alone.
 function netmapSection() {
   const section = netmapEl("details", "netmap-section panel");
   section.id = "netmap-section";
@@ -158,19 +162,9 @@ function netmapSection() {
   });
   scope.append(netmapEl("span", "netmap-shown"), whole, netmapEl("span", "netmap-asof"));
   head.append(air, scope);
-  const filters = netmapEl("div", "netmap-filters");
-  filters.setAttribute("role", "group");
-  filters.setAttribute("aria-label", "Show on the map");
-  for (const kind of NETMAP_KINDS) {
-    const chip = netmapEl("button", "netmap-chip", NETMAP_BOX_NAMES[kind]);
-    chip.type = "button";
-    chip.dataset.kind = kind;
-    chip.addEventListener("click", () => netmapToggle(kind));
-    filters.append(chip);
-  }
   const info = netmapEl("section", "netmap-info");
   info.setAttribute("aria-label", "Selected node");
-  section.append(summary, head, filters, map.stage, info, netmapKey());
+  section.append(summary, head, netmapFilters(), map.stage, info, netmapKey());
   if (netmapAfterHubs()) $("network").after(section);
   else $("nodes").append(section);
   netmapState.section = section;
@@ -178,12 +172,28 @@ function netmapSection() {
   return section;
 }
 
+// The chips that hide a kind of box, one set for each map; netmapChips keeps them alike.
+function netmapFilters() {
+  const filters = netmapEl("div", "netmap-filters");
+  filters.setAttribute("role", "group");
+  filters.setAttribute("aria-label", "Show on the map");
+  for (const kind of NETMAP_KINDS) {
+    const chip = netmapEl("button", "netmap-chip", NETMAP_BOX_NAMES[kind]);
+    chip.type = "button";
+    chip.dataset.kind = kind;
+    chip.setAttribute("aria-pressed", String(!netmapHidden().has(kind)));
+    chip.addEventListener("click", () => netmapToggle(kind));
+    filters.append(chip);
+  }
+  return filters;
+}
+
 function netmapAfterHubs() {
   return allNodeIds().some((id) => networkRole(id) === "hub");
 }
 
 // app.js inserts a node card that sorts last before this: the section on a site without hubs, so the cards stay
-// above it; nothing (the end of the column) on a site with hubs, where the section sits above the cards.
+// above it; nothing (the end of the column) on a site with hubs.
 function netmapBelowCards() {
   return netmapState.section && !netmapAfterHubs() ? netmapState.section : null;
 }
@@ -275,8 +285,13 @@ function netmapLeads(x, y) {
   return netmapSvg("path", { class: "leads", d: `M${x} ${y}h12M${x + 7.5} ${y - 4.5}l4.5 4.5l-4.5 4.5` });
 }
 
-// A tile's or hub card's Network map item: open the section (kept open, like a click on its heading), go to the node.
+// A tile's or hub card's Network map item: open its hub's Map tab, or the section (kept open, like a click on its
+// heading), and go to the node.
 function openNetmap(id) {
+  if (hubTabsOn()) {
+    openHubMap(id);
+    return;
+  }
   const section = netmapState.section;
   if (!section) return;
   section.open = true; // its toggle event keeps the choice
@@ -336,6 +351,7 @@ function onNetmap(data) {
   netmapState.frame = requestAnimationFrame(() => {
     netmapState.frame = 0;
     netmapDrawAll();
+    paintHubAir(); // the timers on the hub cards' own lines: js/hub-tabs.js
   });
 }
 

@@ -22,7 +22,7 @@ function netmapOnlyHidden() {
   return asked === null ? null : netmapKindsIn(asked);
 }
 
-// Pop out, in the section's heading: the map alone in a window of its own, with the filters as they are now. They are
+// Pop out, in the section's heading or beside a hub card's tabs: the whole map alone in a window of its own, with the filters as they are now. They are
 // always stated, an empty `hide=` when nothing is hidden, so the new window doesn't fall back to a stored choice that
 // may differ from what this page shows. Not on the map-only page itself.
 function netmapPopOutButton() {
@@ -33,7 +33,7 @@ function netmapPopOutButton() {
   button.textContent = "Pop out";
   button.title = "Open the map alone in its own window";
   button.addEventListener("click", (event) => {
-    // The button sits in the heading, which opens and closes the section.
+    // In the section the button sits in the heading, which opens and closes it.
     event.preventDefault();
     event.stopPropagation();
     const hide = NETMAP_KINDS.filter((kind) => netmapHidden().has(kind)).join(",");
