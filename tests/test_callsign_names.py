@@ -16,7 +16,7 @@ from smelite import callsigns
 from smelite.astdb import NodeDirectory
 from smelite.auth import AuthStore
 from smelite.config import NodeConfig, load_settings
-from smelite.history import HistoryStore, Keyup
+from smelite.history import LOCAL, HistoryStore, Keyup
 from smelite.monitor import Engine, Hub
 from smelite.server import bootstrap, forwarded, guard, headers, heard, websocket
 
@@ -179,6 +179,14 @@ class NamesApp:
             messages.append(message)
         return messages
 
+    async def wait_for_names(self, count):
+        """Until the server holds ``count`` names."""
+        for _ in range(500):
+            if len(self.engine.hub.names) >= count:
+                return
+            await asyncio.sleep(0.01)
+        self.fail(f"{count} names expected, got {sorted(self.engine.hub.names)}")
+
     async def names(self, socket, count):
         """The names the socket gets, merged, until ``count`` keys have a name."""
         found = {}
@@ -273,6 +281,86 @@ class LastHeardNamesTests(NamesApp, AioHTTPTestCase):
         await socket.send_json({"action": "subscribe", "nodes": [HUB]})
         self.assertEqual(await self.names(socket, 1), {GUEST: {"name": "Richard Roe", "place": "Valley Town UT"}})
         await socket.close()
+
+
+class BusyLastHeardTests(NamesApp, AioHTTPTestCase):
+    """At start the most recently heard sources are looked up, however many rows each has (arakasi1/sm-elite#198)."""
+
+    GAP = 3600.0
+    ROWS = 150
+
+    def seed(self):
+        now = time.time()
+        self.history.add(Keyup(node=HUB, source=APP, desc="", started=now - 5000, ended=now - 4990))
+        for row in range(self.ROWS):
+            for source in ("2000001", LOCAL):
+                self.history.add(Keyup(node=HUB, source=source, desc="", started=now - row * 10 - 8, ended=now - row * 10))
+        cache = callsigns.CallsignCache(self.data / callsigns.CACHE_FILE)
+        cache.put(APP, "Jane Q Doe", "Ridge Town UT", now)
+        cache.close()
+
+    async def test_a_source_behind_many_newer_rows_gets_its_cached_name_at_start(self):
+        socket = await self.open()
+        await self.wait_for_names(1)
+        self.assertEqual(self.engine.hub.names, {APP: {"name": "Jane Q Doe", "place": "Ridge Town UT"}})
+        self.assertEqual(self.callook.asked, [])
+        await socket.close()
+
+
+class NoRolesBusyLastHeardTests(BusyLastHeardTests):
+    """The same on a site with no role keys."""
+
+    def settings(self):
+        return NoRolesOffTests.settings(self)
+
+
+class HeardLimitTests(NamesApp, AioHTTPTestCase):
+    """With more sources than are looked up at start, the ones heard last are; a source's extra rows take no place."""
+
+    def seed(self):
+        now = time.time()
+        for source, ages in {OUTSIDE: (40,), GUEST: (30,), APP: (10, 11, 12, 13, 5000), LOCAL: (5,)}.items():
+            for age in ages:
+                self.history.add(Keyup(node=HUB, source=source, desc="", started=now - age - 5, ended=now - age))
+
+    async def start_engine(self):
+        with mock.patch.object(callsigns, "HEARD_SEED", 2):
+            return await super().start_engine()
+
+    async def test_the_sources_heard_last_are_asked_newest_first(self):
+        await self.wait_for_names(2)
+        # The third source is first asked for once it is seen on a link.
+        self.assertEqual(self.callook.asked, [APP, GUEST])
+        self.links = [OUTSIDE]
+        await self.poll()
+        await self.wait_for_names(3)
+        self.assertEqual(self.callook.asked, [APP, GUEST, OWNER])
+
+
+class FullSeedTests(NamesApp, AioHTTPTestCase):
+    """A start with 200 calls to ask for: they are paced like any others, and leave room for the links on the page."""
+
+    GAP = 3600.0
+
+    def seed(self):
+        now = time.time()
+        for number in range(200):
+            call = f"N{number // 26 % 10}{chr(65 + number // 260)}{chr(65 + number % 26)}"
+            self.history.add(Keyup(node=HUB, source=call, desc="", started=now - number - 5, ended=now - number))
+        cache = callsigns.CallsignCache(self.data / callsigns.CACHE_FILE)
+        cache.put(APP, "Jane Q Doe", "Ridge Town UT", now)
+        cache.close()
+
+    async def test_one_request_goes_out_and_a_cached_link_still_gets_its_name(self):
+        for _ in range(500):
+            if self.callook.asked:
+                break
+            await asyncio.sleep(0.01)
+        self.links = [GUEST, OUTSIDE, APP]
+        await self.poll()
+        await self.wait_for_names(1)
+        self.assertEqual(set(self.engine.hub.names), {APP})
+        self.assertEqual(self.callook.asked, ["N0AA"])
 
 
 class CacheTests(NamesApp, AioHTTPTestCase):
@@ -436,6 +524,11 @@ class OffTests(NamesApp, AioHTTPTestCase):
         response = await self.client.get("/api/bootstrap")
         self.assertEqual(set(await response.json()), bootstrap_keys(self.engine.settings))
         await socket.close()
+
+    async def test_last_heard_is_not_read_at_start(self):
+        with mock.patch.object(self.engine, "history") as history:
+            await self.engine.start_callsign_names()
+        self.assertEqual(history.mock_calls, [])
 
 
 class NoRolesOffTests(OffTests):

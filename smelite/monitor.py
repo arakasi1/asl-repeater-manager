@@ -680,9 +680,10 @@ class Engine:
             await self.far.start()
 
     async def start_callsign_names(self) -> None:
-        """Fork feature (callsign names): start the lookups, with the sources Last heard already lists."""
+        """Fork feature (callsign names): start the lookups, with the sources most recently in Last heard."""
         if self.callsigns is not None:
-            heard = self.history.recent(self.settings.display_order(), callsigns.HEARD_SEED) if self._recording() else ()
+            nodes = self.settings.display_order()
+            heard = self.history.recent_sources(nodes, callsigns.HEARD_SEED) if self._recording() else ()
             await self.callsigns.start(heard)
 
     async def refresh_tones(self, now: float | None = None) -> None:

@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from smelite.history import OFFLINE_GRACE, HistoryStore, KeyTracker
+from smelite.history import OFFLINE_GRACE, HistoryStore, KeyTracker, Keyup
 
 
 def snap(rx=False, conns=(), online=True):
@@ -101,6 +101,20 @@ class StoreTests(unittest.TestCase):
             self.assertEqual(store.recent(["1999"]), [])
             self.assertEqual(store.prune(now=200010), 1)
             self.assertEqual(len(store.recent(["546050"])), 1)
+            store.close()
+
+    def test_recent_sources_lists_each_source_once_by_when_any_of_the_nodes_last_heard_it(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = HistoryStore(Path(tmp) / "history.db")
+            heard = [("1990", "N0AA", 100), ("1990", "N0AA", 200), ("1991", "N0AA", 900), ("1990", "N0BB", 500),
+                     ("1991", "N0CC", 700), ("1991", "N0BB", 300), ("1990", "local", 950), ("1992", "N0DD", 990)]
+            for node, source, ended in heard:
+                store.add(Keyup(node=node, source=source, desc="", started=ended - 5, ended=ended))
+            self.assertEqual(store.recent_sources(["1990", "1991"], 10), ["N0AA", "N0CC", "N0BB"])
+            self.assertEqual(store.recent_sources(["1990", "1991"], 2), ["N0AA", "N0CC"])
+            self.assertEqual(store.recent_sources(["1990"], 10), ["N0BB", "N0AA"])
+            self.assertEqual(store.recent_sources(["1999"], 10), [])
+            self.assertEqual(store.recent_sources([], 10), [])
             store.close()
 
 

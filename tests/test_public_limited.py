@@ -695,6 +695,24 @@ class CallsignNameTests(HistoryApp, AioHTTPTestCase):
         for socket in (reader, anonymous):
             await socket.close()
 
+    async def test_names_looked_up_at_start_from_last_heard_stay_hidden_too(self):
+        history = HistoryStore(Path(self.tmp.name) / "history.db")
+        self.addCleanup(history.close)
+        now = time.time()
+        history.add(Keyup(node=self.HUB, source=self.APP, desc="", started=now - 60, ended=now - 50))
+        self.engine.history = history
+        self.engine.settings.history_enabled = True
+        reader, _ = await self.open("read")
+        anonymous, _ = await self.open("limited")
+        await self.engine.start_callsign_names()
+        self.assertEqual(await self.names(reader), {self.APP: self.NAME})
+        await anonymous.send_json({"action": "ping"})
+        self.assertNotIn("names", await self.read_until(anonymous, {"type": "pong"}))
+        late, replayed = await self.open("limited")
+        self.assertNotIn("names", replayed)
+        for socket in (reader, anonymous, late):
+            await socket.close()
+
     async def test_read_and_logged_in_sockets_get_the_names(self):
         await self.engine._poll_group([self.HUB], {self.HUB})
         for _ in range(500):

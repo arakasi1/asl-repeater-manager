@@ -242,6 +242,30 @@ class HistoryStore(SQLiteStore):
         row = self._db.execute("SELECT MAX(ended) FROM heard WHERE node = ? AND source = ?", (node, source)).fetchone()
         return row[0]
 
+    # Fork fix (callsign names after a restart, arakasi1/sm-elite#198): read by Engine.start_callsign_names.
+    def recent_sources(self, nodes: list[str], limit: int) -> list[str]:
+        """The ``limit`` sources heard last on these nodes, newest first, each once; the local receivers left out."""
+        if not nodes:
+            return []
+        marks = ",".join("(?)" for _ in nodes)
+        # Steps from one source to the next in the (node, source, ended) index, so the work grows with the number of
+        # different sources, not with the rows; a GROUP BY over heard would read every row.
+        rows = self._db.execute(
+            f"""
+            WITH RECURSIVE pairs (node, source) AS (
+                SELECT column1, (SELECT MIN(source) FROM heard WHERE node = column1) FROM (VALUES {marks})
+                UNION ALL
+                SELECT node, (SELECT MIN(h.source) FROM heard h WHERE h.node = pairs.node AND h.source > pairs.source)
+                FROM pairs WHERE source IS NOT NULL
+            )
+            SELECT source,
+                MAX((SELECT MAX(h.ended) FROM heard h WHERE h.node = pairs.node AND h.source = pairs.source)) AS last
+            FROM pairs WHERE source IS NOT NULL AND source != ? GROUP BY source ORDER BY last DESC LIMIT ?
+            """,
+            (*nodes, LOCAL, limit),
+        ).fetchall()
+        return [row["source"] for row in rows]
+
     def prune(self, now: float | None = None) -> int:
         now = time.time() if now is None else now
         cur = self._db.execute("DELETE FROM heard WHERE started < ?", (now - self.keep_days * 86400,))

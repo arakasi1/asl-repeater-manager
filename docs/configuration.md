@@ -90,7 +90,7 @@ callsign_lookup = callook
 ```
 
 - **What shows:** an app user (a link with a callsign instead of a node number) gets its licensee's name and place on a second line, as in "Jane Q Doe, Ridge Town UT", in hub rows, node cards and Last heard. A node shows its owner's name on hover, from the callsign in its directory entry.
-- **What is looked up:** only the callsigns of the links the dashboard sees and the talkers already in Last heard, never anything a visitor asks for. Only US callsigns are asked; any other call, or one callook doesn't know, shows nothing.
+- **What is looked up:** only the callsigns of the links the dashboard sees and, when the service starts, of the 200 different talkers heard last in Last heard (a talker counts once, however often it was heard), never anything a visitor asks for. Only US callsigns are asked; any other call, or one callook doesn't know, shows nothing.
 - **Pacing and the cache:** one request at a time, at least 2 seconds apart. Each answer, "not found" included, is kept 30 days in `callsigns.db` in the data folder, so a restart asks nothing new. Only the name and the city and state are kept, never the street address. The cache isn't in the settings backup; it fills again from callook.
 - **When callook fails:** the log gets a warning, no name shows, and that call is tried again an hour later (any other call after five minutes).
 - **Who sees names:** everyone who may watch, except someone who isn't logged in with `public = limited`, who gets callsigns without names. See [Who sees what](users.md#who-sees-what).

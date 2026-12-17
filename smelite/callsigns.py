@@ -7,8 +7,9 @@ users show their name and place on a second line, node rows their owner's name
 on hover. Off by default, because it fetches from the internet (ADR 0003).
 
 What is looked up comes only from what the engine sees, the links its polls
-report and the sources already in Last heard, never from a request, so no visitor
-can spend callook's budget. One request at a time, at least ``GAP`` seconds apart.
+report and, at start, the ``HEARD_SEED`` newest sources in Last heard, never from
+a request, so no visitor can spend callook's budget. One request at a time, at
+least ``GAP`` seconds apart.
 Each answer, "not found" included, is kept ``KEEP_DAYS`` days in sqlite; a failed
 request logs a warning, shows nothing, and is tried again only after a pause.
 Demo mode reads the cache and never asks callook.
@@ -33,7 +34,6 @@ from pathlib import Path
 
 import aiohttp
 
-from .history import LOCAL
 from .store import SQLiteStore
 
 log = logging.getLogger("smelite")
@@ -49,11 +49,13 @@ KEEP_DAYS = 30
 # After a failed request: that call waits an hour, every call five minutes, so an outage logs a few warnings an hour.
 RETRY_SECONDS = 3600.0
 PAUSE_SECONDS = 300.0
-# Calls waiting for an answer, and names held for the socket's replay: a page's worth, many times over.
-MAX_PENDING = 200
+# Different sources in Last heard looked up at start, the last heard first. Sources, not rows: one transmission is a
+# row on each node that heard it, so a count of rows reaches back less far than the page does.
+HEARD_SEED = 200
+# Calls waiting for an answer, with room for the links on the page beside the sources looked up at start; and names
+# held for the socket's replay: a page's worth, many times over.
+MAX_PENDING = HEARD_SEED + 200
 MAX_NAMES = 500
-# Last heard rows whose sources are looked up at start.
-HEARD_SEED = 100
 # An answer is a few hundred bytes; anything far bigger isn't one.
 MAX_REPLY = 64 * 1024
 # A US call: a K, N or W prefix of one or two letters, or AA to AL; a digit; a suffix of one to three letters.
@@ -177,12 +179,12 @@ class CallsignNames:
         cache = CallsignCache(Path(settings.data_dir) / CACHE_FILE)
         return cls(cache, publish, call_of, "" if settings.demo else CALLOOK_URL, GAP)
 
-    async def start(self, heard: Iterable[dict] = ()) -> None:
-        """Start the lookups, with the sources of Last heard's rows ``heard`` (the local receiver's left out)."""
+    async def start(self, heard: Iterable[str] = ()) -> None:
+        """Start the lookups, with the sources in Last heard ``heard``, in the order to ask for them."""
         if self._task is None:
             self._http = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=15))
             self._task = asyncio.create_task(self._run(), name="callsign names")
-        await self.observe(row["source"] for row in heard if row["source"] != LOCAL)
+        await self.observe(heard)
 
     async def close(self) -> None:
         if self._task is not None:
