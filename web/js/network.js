@@ -590,7 +590,7 @@ function heardWho(entry) {
   }
   // Fork feature (link ISPs, ISP in parentheses: js/isp.js; stats links; app last; stacked rows)
   const name = whoGroups(rest, [...heardIspParts(entry, true), ...statsLinks(entry.source)], app ? appTagLast() : []);
-  name.push(...nameLine(entry.source)); // Fork feature (callsign names): js/callsigns.js
+  name.push(...nameLine(entry.source, entry.class)); // Fork feature (callsign names): js/callsigns.js
   // Fork feature (site tag, link classes, one tag for who it is)
   return [whoColumns(tagsFirst(...whoTags(source, entry.class)), app ? [] : id, name)];
 }
@@ -771,8 +771,8 @@ function hubRowWho(hub, conn, pick = pickTarget) {
   const notes = [...new Set(unusual)].flatMap((value) => [" ", tag(value, "conn-note")]);
   // Fork feature (app last, stacked rows): app ends the row, on a phone too.
   const name = whoGroups(shown, [...linkIspParts(hub, id), ...links, ...notes], app ? appTagLast() : []);
-  // Fork feature (callsign names): an app user's name on a line of its own, a node's owner on hover (js/callsigns.js).
-  const columns = whoColumns(tags, numbered, [...name, ...nameLine(id)]);
+  // Fork feature (callsign names): an app user's or a node owner's name on a line of its own (js/callsigns.js).
+  const columns = whoColumns(tags, numbered, [...name, ...nameLine(id, conn.class)]);
   // Fork feature (scheduled link countdown, arakasi1/sm-elite#172, #178): when it ends (js/link-ends.js); a row between two
   // of our own nodes has the name there too (js/scheduled-links.js).
   const end = kind === "outside" ? scheduled && scheduledLinkEnd(hub, id) : scheduledLinkLine(hub, conn);

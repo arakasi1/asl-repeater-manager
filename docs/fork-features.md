@@ -435,7 +435,8 @@ DB-IP names each network by its owner's formal name, so the page showed "Century
 
 App users and node owners showed as bare callsigns, with no name or place.
 
-- **What changes:** with the setting on, an app user's name and place from the FCC's license data show on a second line under its callsign ("Jane Q Doe, Ridge Town UT") in hub rows, node cards and Last heard, and a node's owner shows on hover, from the callsign in its directory entry. Non-US and unknown calls show nothing.
+- **What changes:** with the setting on, an app user's name and place from the FCC's license data show on a second line under its callsign ("Jane Q Doe, Ridge Town UT") in hub rows, node cards, Last heard and the [details of a node](#network-map-a-nodes-details) on the network map. A node's owner, from the callsign in its directory entry, shows on hover ("Owner: Richard Roe"). Non-US and unknown calls show nothing.
+- **An owner's name as text:** hover is easy to miss, and a phone has none, so in those four places an outside node also has its owner's name on a second line, without a place (the license's mailing address needn't be where the node is). With node roles that is each Member and Visitor, and any outside link that has no class yet; without roles, every outside node. Linked nodes keep the name on hover only, since many stations can be behind one and the name would read as whoever is talking, and so do the site's and its partners' own nodes. The map's pills have no names. A name that arrives while the page is open shows at once, in open details too.
 - **How:** the server looks up the callsigns it sees on links, and at each start those of the 200 different talkers heard last in Last heard, at callook.info, one request at a time and at least 2 seconds apart, and keeps each answer, "not found" included, 30 days in `callsigns.db`. A failed lookup logs a warning and shows nothing. Names reach the page over the live connection as they arrive, so a lookup never holds up a page load; they never ride the startup data, the snapshots or Last heard. Demo mode reads the cache only.
 - **Who sees it:** everyone who may watch, except someone who isn't logged in with `public = limited`, who gets no names at all.
 - **Turn it on:** `callsign_lookup = callook` in `[database]`. Off by default, since it fetches from the internet ([ADR 0003](adr/0003-fork-features-are-opt-in-and-general.md)). With it off nothing is asked, stored or sent, on a site with roles or without.
@@ -580,7 +581,7 @@ Our own nodes and outside nodes were written in opposite orders: a hub row read 
 - **What changes:** every row in a hub card and every From cell in Last heard reads in one order:
   1. who it is: the site or partner tag (`HDC`, `VRA`), or the link class (`Club`, `Partner`, `Linked`, `Member`, `Visitor`). A site or partner tag already says the node is Club or Partner, so that class is left out beside it; Linked, Member and Visitor always show. A site with roles but no `site_tag` still shows Club on its own nodes;
   2. the node number (an app user has none: its callsign is its name);
-  3. the name, still the strong text for our own nodes: their label, or an outside node's callsign and description, with the [callsign name](#callsign-names) as before (a second line for app users, on hover for owners);
+  3. the name, still the strong text for our own nodes: their label, or an outside node's callsign and description, with the [callsign name](#callsign-names) as before (a second line for app users and for the owners of Member and Visitor nodes, on hover for every owner);
   4. the rest: frequency and tone, the description, the ISP in parentheses, the **stats** and **map** links (none on our own repeaters' hub rows), a link note such as `monitor` (see [ISP in parentheses, no links on our repeaters' rows](#isp-in-parentheses-no-links-on-our-repeaters-rows));
   5. how the audio came in: `RF in` on a repeater's own receiver, `app` for an app user.
 
@@ -955,7 +956,7 @@ The [network map](#network-map) was a section of its own under the hub cards, wh
 
 The [network map](#network-map) has room for a number and a callsign. The rest was in a panel under the map, off the screen on a tall one, and said less than the hub card's list. Now it shows beside the node.
 
-- **Hover** a repeater, hub, node or app user for what its row in the list shows: its tag, number, callsign, description, tone, ISP and any note (a listen-only link, a scheduled link's end), how long it has been connected and when it last talked. The times run as the list's do.
+- **Hover** a repeater, hub, node or app user for what its row in the list shows: its tag, number, callsign, description, tone, ISP, [callsign name](#callsign-names) and any note (a listen-only link, a scheduled link's end), how long it has been connected and when it last talked. The times run as the list's do.
 - **Click or tap** to keep them open, with a ring round the node, and to get its **stats** and **map** links to AllStarLink. A click or tap anywhere else, the ✕ in the corner or Escape closes them. They close by themselves when the node leaves the map.
 - **✕ Remove** is the ✕ of the node's list row, for the same people on the same rows. It asks the same question, in the details, and takes the node off the hub they name.
 - **One link at a time:** a station linked to two hubs has a pill on each, and the details are those of the link you point at ("On Event 1 · 1994").

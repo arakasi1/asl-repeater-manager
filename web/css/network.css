@@ -238,7 +238,7 @@ a.menu-item { display: flex; align-items: center; text-decoration: none; }
 .hub-conns tr.favorite:not(.keyed) td.who, table.heard tr.favorite:not(.keyed) :is(span.node, strong) { color: var(--heat); }
 /* Fork feature (link ISPs): a link's ISP, quieter than its tags. */
 .isp-tag { color: var(--muted); font-size: 0.8em; white-space: nowrap; }
-/* Fork feature (callsign names): an app user's name and place, on a quieter line under the callsign. */
+/* Fork feature (callsign names): an app user's name and place, or a node owner's name, on a quieter line under the callsign. */
 .call-name { display: block; color: var(--muted); font-size: 0.8em; font-weight: normal; }
 tr.keyed td .call-name { color: inherit; }
 /* Fork feature (frequency in Last heard): a repeater's frequency after its name, in the tile's quieter mono style;

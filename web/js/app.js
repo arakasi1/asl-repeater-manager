@@ -676,7 +676,7 @@ function renderSnapshot(snap) {
     }
     // Fork feature (directory tones): on a site with no roles, a link's tone follows its description (js/network.js).
     const described = state.boot?.network ? conn.desc || "" : [conn.desc, toneText(conn.tone)].filter(Boolean).join(" · ");
-    cells[1].replaceChildren(...labeled(conn.node, described), ...nameLine(conn.node)); // Fork feature (node roles, callsign names)
+    cells[1].replaceChildren(...labeled(conn.node, described), ...nameLine(conn.node, conn.class)); // Fork feature (node roles, callsign names)
     ownerTitle(cells[1], conn.node); // Fork feature (callsign names): js/callsigns.js
     cells[2].textContent = clock(conn.since_unkey);
     cells[3].textContent = conn.elapsed || "";
@@ -1438,7 +1438,7 @@ function renderHeard() {
       node.className = "muted";
     } else {
       node.replaceChildren(...pickTarget(nodeName(entry.source)), ...statsLinks(entry.source), ...heardIspParts(entry)); // Fork feature (node roles, stats links, link ISPs); fix (keyboard targets)
-      node.append(...nameLine(entry.source)); // Fork feature (callsign names): js/callsigns.js
+      node.append(...nameLine(entry.source, entry.class)); // Fork feature (callsign names): js/callsigns.js
       ownerTitle(node, entry.source);
       node.className = "node";
       node.addEventListener("click", () => chooseTarget(entry.source));

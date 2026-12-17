@@ -4,7 +4,8 @@ With ``[database] callsign_lookup = callook`` the server looks up the callsigns
 on the page at callook.info (the FCC's license data, so US calls only): an app
 user's callsign, and for a node number the callsign in its directory entry. App
 users show their name and place on a second line, node rows their owner's name
-on hover. Off by default, because it fetches from the internet (ADR 0003).
+on hover and, for some outside nodes, on a second line (``ownerShown`` in
+js/callsigns.js). Off by default, because it fetches from the internet (ADR 0003).
 
 What is looked up comes only from what the engine sees, the links its polls
 report and, at start, the ``HEARD_SEED`` newest sources in Last heard, never from

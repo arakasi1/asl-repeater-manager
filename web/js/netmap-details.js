@@ -206,7 +206,7 @@ function netmapDetailsPaint() {
   const node = data.known.get(id);
   const conn = netmapDetailsConn(hub, id);
   const { columns, end } = hubRowWho(hub, conn || {
-    node: id, desc: node.desc, tone: node.tone, class: link?.class,
+    node: id, desc: node.desc, tone: node.tone, class: link?.far ? "far" : link?.class, // far: nobody knows its class
     state: link?.mode === "connecting" ? "CONNECTING" : "", mode: link?.mode === "monitor" ? "Monitor" : "",
   }, (...content) => content);
   // Our own repeaters' rows have no links to AllStarLink, which their tiles' menus have: here there's no tile beside them.
