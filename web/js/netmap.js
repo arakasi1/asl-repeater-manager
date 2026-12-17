@@ -35,6 +35,19 @@
 // and the lower of two joined rails carries their bracket. On a phone the same elements are stacked with no lines, and
 // what differs in drawing them is in js/netmap-phone.js (arakasi1/sm-elite#167).
 //
+// The page can hold several maps (arakasi1/sm-elite#182); today it has one, the section's. They share the last message,
+// the filters and, in the message, the open branches. Each map keeps its own drawing, width, form, selected node and
+// pending scrolls, in the object netmapCreate returns:
+//   const map = netmapCreate({ panel, hub, shown, around });  then put map.stage on the page, inside `panel`
+//   netmapDraw(map, true);   once it shows, and netmapSync() whenever what shown() answers may have changed
+//   netmapCenter(map, id);   go to a node: select it, scroll to it and mark it
+//   netmapRemove(map);       take it off the page for good
+// panel: the element the map stands in, with its heading: what a scroll to the map goes to. hub: draw this hub's part of
+// the network only, that hub first (js/netmap-layout.js), or "" for all of it. shown(): whether anyone can see the map;
+// one that nobody can isn't drawn, and the server is told a map is open while any is. around(map, { data, layout,
+// talkers, count }): called after each draw, for what the page shows around the map; optional. Every new message and
+// filter click draws all the maps that show. A function that draws an item has its map in `live.map`.
+//
 // Loaded after netmap-layout.js, netmap-phone.js and netmap-timer.js and before netmap-far.js and app.js; uses app.js's globals
 // (state, $, networkNode, nodeLabel, nodeName, nodeTag, endsInNumber, labeled,
 // allNodeIds) and network.js's (outsideName, statsLinks, classTag, tag, tintSiteTag,
@@ -46,14 +59,11 @@
 const NETMAP_SVG = "http://www.w3.org/2000/svg";
 const NETMAP_OPEN_KEY = "smelite-netmap-open";
 const NETMAP_HIDE_KEY = "smelite-netmap-hide";
-// root: the node the page was asked to go to, which keeps an idle hub on the map. reveal: one still to be scrolled to,
-// when it is drawn. items: the drawn cards, rails, boxes and pills, by kind and key. width: the stage's, at the last draw.
-// hidden: the kinds the chips hide ("nodes", "apps"), read through netmapHidden. holder: a hidden station's id to the id
-// of the rail or card that holds its count. opening: the "+N" this page clicked, until its branch is drawn. clicked:
-// when the last of those clicks was sent, or will be. phone: whether the last draw was the phone's form.
+// What all the maps share. data: the last message. maps: every map on the page. section: the section's element, and
+// sectionMap its map. hidden: the kinds the chips hide ("nodes", "apps"), read through netmapHidden. clicked: when the
+// last click on a "+N" was sent, or will be. made: how many maps there have been, for their markers' ids.
 const netmapState = {
-  data: null, root: "", selected: "", reveal: "", section: null, frame: 0, width: 0, items: new Map(), bands: new Map(), measure: null,
-  hidden: new Set(), holder: new Map(), opening: null, clicked: 0, phone: false,
+  data: null, maps: new Set(), section: null, sectionMap: null, frame: 0, measure: null, hidden: new Set(), clicked: 0, made: 0,
 };
 
 function wireNetmap() {
@@ -68,7 +78,7 @@ function wireNetmap() {
       else localStorage.removeItem(NETMAP_OPEN_KEY);
     }
     netmapSync();
-    netmapDraw(true);
+    netmapDraw(netmapState.sectionMap, true);
   });
 }
 
@@ -92,12 +102,12 @@ function netmapToggle(kind) {
     else localStorage.removeItem(NETMAP_HIDE_KEY);
   }
   netmapChips();
-  netmapDraw(true);
+  netmapDrawAll(true);
 }
 
-// Pressed means shown.
+// Pressed means shown. Every chip on the page, since they are one choice for all the maps.
 function netmapChips() {
-  for (const chip of netmapState.section.querySelectorAll(".netmap-chip")) {
+  for (const chip of document.querySelectorAll(".netmap-chip")) {
     chip.setAttribute("aria-pressed", String(!netmapHidden().has(chip.dataset.kind)));
   }
 }
@@ -130,6 +140,7 @@ function netmapSvg(tag, attrs = {}) {
 function netmapSection() {
   const section = netmapEl("details", "netmap-section panel");
   section.id = "netmap-section";
+  const map = netmapCreate({ panel: section, shown: () => section.open, around: netmapAround });
   const summary = netmapEl("summary", "netmap-summary");
   summary.append(netmapEl("h2", "", "Network map"));
   const popOut = netmapPopOutButton(); // Fork feature (map-only page): js/netmap-only.js
@@ -141,9 +152,9 @@ function netmapSection() {
   const whole = netmapEl("button", "ghost netmap-whole", "Hide it");
   whole.type = "button";
   whole.addEventListener("click", () => {
-    netmapState.root = "";
-    netmapState.selected = "";
-    netmapDraw();
+    map.root = "";
+    map.selected = "";
+    netmapDraw(map);
   });
   scope.append(netmapEl("span", "netmap-shown"), whole, netmapEl("span", "netmap-asof"));
   head.append(air, scope);
@@ -157,29 +168,13 @@ function netmapSection() {
     chip.addEventListener("click", () => netmapToggle(kind));
     filters.append(chip);
   }
-  const stage = netmapEl("div", "netmap-stage");
-  const svg = netmapSvg("svg", { class: "netmap-svg", role: "group" });
-  const defs = netmapSvg("defs");
-  for (const [id, className] of [["netmap-arrow", "netmap-arrow"], ["netmap-arrow-hot", "netmap-arrow hot"]]) {
-    const marker = netmapSvg("marker", {
-      id, class: className, viewBox: "0 0 10 10", refX: "9", refY: "5", markerWidth: "9", markerHeight: "9",
-      markerUnits: "userSpaceOnUse", orient: "auto",
-    });
-    marker.append(netmapSvg("path", { d: "M0 0 L10 5 L0 10 z" }));
-    defs.append(marker);
-  }
-  svg.append(defs, netmapProbe(), netmapSvg("g", { class: "netmap-bands" }));
-  stage.append(svg, netmapEl("p", "netmap-empty muted"));
   const info = netmapEl("section", "netmap-info");
   info.setAttribute("aria-label", "Selected node");
-  section.append(summary, head, filters, stage, info, netmapKey());
+  section.append(summary, head, filters, map.stage, info, netmapKey());
   if (netmapAfterHubs()) $("network").after(section);
   else $("nodes").append(section);
-  // Only for a new width: the drawing sets the stage's height itself.
-  new ResizeObserver(() => {
-    if (stage.clientWidth !== netmapState.width) netmapDraw(true);
-  }).observe(stage);
   netmapState.section = section;
+  netmapState.sectionMap = map;
   return section;
 }
 
@@ -191,6 +186,56 @@ function netmapAfterHubs() {
 // above it; nothing (the end of the column) on a site with hubs, where the section sits above the cards.
 function netmapBelowCards() {
   return netmapState.section && !netmapAfterHubs() ? netmapState.section : null;
+}
+
+// ---- The maps ----
+
+// A map, which the file's head describes. root: the node the page was asked to go to, which keeps an idle hub on the map.
+// reveal: one still to be scrolled to, when it is drawn. items: the drawn cards, rails, boxes and pills, by kind and key.
+// width: the stage's, at the last draw. phone: whether that was the phone's form. holder: a hidden station's id to the id
+// of the rail or card that holds its count. opening: the "+N" clicked on this map, until its branch is drawn. mark: what
+// its markers' ids start with: an id is the whole page's, and a url() takes the first of two alike.
+function netmapCreate({ panel, hub = "", shown, around = null }) {
+  netmapState.made += 1;
+  const map = {
+    panel, hub, shown, around, stage: netmapEl("div", "netmap-stage"), mark: `netmap-${netmapState.made}-arrow`,
+    root: "", selected: "", reveal: "", width: 0, phone: false, items: new Map(), bands: new Map(), holder: new Map(), opening: null,
+  };
+  const svg = netmapSvg("svg", { class: "netmap-svg", role: "group" });
+  const defs = netmapSvg("defs");
+  for (const [id, className] of [[map.mark, "netmap-arrow"], [`${map.mark}-hot`, "netmap-arrow hot"]]) {
+    const marker = netmapSvg("marker", {
+      id, class: className, viewBox: "0 0 10 10", refX: "9", refY: "5", markerWidth: "9", markerHeight: "9",
+      markerUnits: "userSpaceOnUse", orient: "auto",
+    });
+    marker.append(netmapSvg("path", { d: "M0 0 L10 5 L0 10 z" }));
+    defs.append(marker);
+  }
+  svg.append(defs, netmapProbe(), netmapSvg("g", { class: "netmap-bands" }));
+  map.stage.append(svg, netmapEl("p", "netmap-empty muted"));
+  // Only for a new width: the drawing sets the stage's height itself.
+  map.observer = new ResizeObserver(() => {
+    if (map.stage.clientWidth !== map.width) netmapDraw(map, true);
+  });
+  map.observer.observe(map.stage);
+  netmapState.maps.add(map);
+  return map;
+}
+
+function netmapRemove(map) {
+  netmapState.maps.delete(map);
+  map.observer.disconnect();
+  map.stage.remove();
+  map.items.clear(); // a scroll that follows one of them stops
+  netmapSync();
+}
+
+function netmapShown() {
+  return [...netmapState.maps].filter((map) => map.shown());
+}
+
+function netmapDrawAll(still = false) {
+  for (const map of netmapShown()) netmapDraw(map, still);
 }
 
 // The key below the map, drawn with the map's own marks.
@@ -238,36 +283,35 @@ function openNetmap(id) {
   netmapSync();
   section.querySelector("summary").focus({ preventScroll: true }); // the menu that had focus has closed
   section.scrollIntoView({ block: "start", behavior: netmapStill() ? "auto" : "smooth" });
-  netmapCenter(id);
+  netmapCenter(netmapState.sectionMap, id);
 }
 
 // Go to a node: select it, bring it into view and mark it, on this draw or, with no map yet, on the first one.
-function netmapCenter(id) {
-  netmapState.root = id;
-  netmapState.selected = id;
-  netmapState.reveal = id;
-  netmapDraw();
+function netmapCenter(map, id) {
+  map.root = id;
+  map.selected = id;
+  map.reveal = id;
+  netmapDraw(map);
 }
 
 function netmapStill() {
   return matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-// Bring a node's card, rail or (first) pill into view, focus it and flash its ring. A node the section's top already
-// shows on the screen keeps the section where it is, with its heading.
-function netmapReveal(section, id) {
+// Bring a node's card, rail or (first) pill into view, focus it and flash its ring. A node the panel's top already
+// shows on the screen keeps the panel where it is, with its heading.
+function netmapReveal({ panel, stage, holder }, id) {
   // A station whose pill is hidden by a chip is reached at the rail or card that holds its count.
-  const named = (name) => section.querySelector(`.netmap-node[data-id="${CSS.escape(name)}"]`);
-  const element = named(id) || named(netmapState.holder.get(id) || "");
+  const named = (name) => stage.querySelector(`.netmap-node[data-id="${CSS.escape(name)}"]`);
+  const element = named(id) || named(holder.get(id) || "");
   if (!element) return;
   element.focus({ preventScroll: true });
   const box = element.querySelector(".plate").getBoundingClientRect();
   const behavior = netmapStill() ? "auto" : "smooth";
-  if (box.bottom - section.getBoundingClientRect().top > innerHeight) {
+  if (box.bottom - panel.getBoundingClientRect().top > innerHeight) {
     element.scrollIntoView({ block: box.height > innerHeight ? "start" : "center", inline: "nearest", behavior });
   } else {
-    section.scrollIntoView({ block: "start", behavior });
-    const stage = section.querySelector(".netmap-stage");
+    panel.scrollIntoView({ block: "start", behavior });
     const left = box.left - stage.getBoundingClientRect().left;
     if (left < 0 || left + box.width > stage.clientWidth) stage.scrollBy({ left: left - 14, behavior });
   }
@@ -276,11 +320,11 @@ function netmapReveal(section, id) {
   }
 }
 
-// Tell the server the map is open only while the section is open and the tab is visible, so a page nobody
+// Tell the server the map is open only while a map shows and the tab is visible, so a page nobody
 // looks at stops counting as a viewer (local polls, the far rings' crawl). Sent only on a change (js/shown-report.js).
-const netmapSync = shownReport("netmap", "open", () => Boolean(netmapState.section?.open));
+const netmapSync = shownReport("netmap", "open", () => netmapShown().length > 0);
 
-// A new socket starts with the map closed: ask again while the section is open and in view.
+// A new socket starts with the map closed: ask again while a map shows and is in view.
 function netmapResume() {
   netmapSync(true);
 }
@@ -288,10 +332,10 @@ function netmapResume() {
 // The websocket's netmap message.
 function onNetmap(data) {
   netmapState.data = data;
-  if (!netmapState.section?.open || netmapState.frame) return;
+  if (netmapState.frame || !netmapShown().length) return;
   netmapState.frame = requestAnimationFrame(() => {
     netmapState.frame = 0;
-    netmapDraw();
+    netmapDrawAll();
   });
 }
 
@@ -309,11 +353,10 @@ function netmapCall(node) {
 
 // ---- Drawing ----
 
-// `still` places everything without sliding: a new width, or a section just opened.
-function netmapDraw(still = false) {
-  const section = netmapState.section;
-  if (!section?.open) return;
-  const stage = section.querySelector(".netmap-stage");
+// `still` places everything without sliding: a new width, or a map that just came to show.
+function netmapDraw(map, still = false) {
+  if (!map.shown()) return;
+  const { stage } = map;
   const svg = stage.querySelector("svg");
   const width = stage.clientWidth;
   const empty = stage.querySelector(".netmap-empty");
@@ -323,46 +366,45 @@ function netmapDraw(still = false) {
     return;
   }
   const data = netmapNear(netmapState.data);
-  const layout = netmapLayout(data, { width, hidden: netmapHidden() }, netmapState.root, netmapSize());
+  const layout = netmapLayout(data, { width, hidden: netmapHidden(), hub: map.hub }, map.root, netmapSize(map));
   const phone = Boolean(layout.phone);
   // A message can be drawn before the ResizeObserver tells of a new width: that places everything too, as any change of form does.
-  svg.classList.toggle("still", still || width !== netmapState.width || phone !== netmapState.phone);
+  svg.classList.toggle("still", still || width !== map.width || phone !== map.phone);
   // The forms differ in height, which a body's sign leaves out: its words have to be placed again.
-  if (phone !== netmapState.phone) netmapState.items.forEach((element) => delete element.dataset.body);
-  netmapState.width = width;
-  netmapState.phone = phone;
-  section.classList.toggle("netmap-phone", phone);
+  if (phone !== map.phone) map.items.forEach((element) => delete element.dataset.body);
+  map.width = width;
+  map.phone = phone;
   svg.setAttribute("viewBox", `0 0 ${layout.width} ${layout.height}`);
   svg.setAttribute("width", layout.width);
   svg.setAttribute("height", layout.height);
   empty.hidden = layout.bands.length > 0;
   empty.textContent = "No links right now. A hub shows here while something is linked to it.";
   // A station in a hidden box is still on the map, as a count: filters change neither the selection nor the tally.
-  netmapState.holder = new Map();
+  map.holder = new Map();
   for (const [holder, at] of [...layout.rails, ...layout.cards]) {
-    for (const { ids } of at.hidden) ids.forEach((id) => netmapState.holder.has(id) || netmapState.holder.set(id, holder));
+    for (const { ids } of at.hidden) ids.forEach((id) => map.holder.has(id) || map.holder.set(id, holder));
   }
   const drawn = new Set([
-    ...layout.cards.keys(), ...layout.rails.keys(), ...[...layout.pills.values()].map((pill) => pill.id), ...netmapState.holder.keys(),
+    ...layout.cards.keys(), ...layout.rails.keys(), ...[...layout.pills.values()].map((pill) => pill.id), ...map.holder.keys(),
   ]);
-  const isFar = data.known.get(netmapState.selected)?.far;
-  if (isFar) netmapState.holder.set(netmapState.selected, netmapState.holder.get(netmapFarRoot(netmapState.data, netmapState.selected)) || "");
-  if (!isFar && !drawn.has(netmapState.selected)) netmapState.selected = netmapBusiest(data, layout);
-  const count = `${netmapPlural(drawn.size, "node")}, ${netmapPlural(data.links.length, "link")}`;
-  svg.setAttribute("aria-label", `Network map: ${count}`);
+  const root = netmapFarRoot(netmapState.data, map.selected);
+  const isFar = data.known.get(map.selected)?.far && drawn.has(root); // its hub can have left this hub's map
+  if (isFar) map.holder.set(map.selected, map.holder.get(root) || "");
+  if (!isFar && !drawn.has(map.selected)) map.selected = netmapBusiest(data, layout);
+  const links = data.links.filter((link) => drawn.has(link.a) && drawn.has(link.b)); // one hub's map hasn't all of them
+  const count = `${netmapPlural(drawn.size, "node")}, ${netmapPlural(links.length, "link")}`;
+  svg.setAttribute("aria-label", `Network map${map.hub ? ` of ${nodeName(map.hub)}` : ""}: ${count}`);
   const talkers = new Map((data.talkers || []).map((item) => [item.node, item.kind]));
   const audio = data.audio || [];
   const live = {
-    nodes: new Map(data.nodes.map((node) => [node.id, node])), branches: data.branches, talkers,
+    map, nodes: new Map(data.nodes.map((node) => [node.id, node])), branches: data.branches, talkers,
     carrying: new Set(audio.flat()), audio: new Set(audio.map(([from, to]) => `${from}>${to}`)),
   };
   netmapDrawBands(svg.querySelector(".netmap-bands"), data, layout, live);
-  netmapHead(section, data, talkers, count);
-  netmapFarLine(section, data, layout);
-  netmapInfo(section, { ...data, nodes: netmapState.data.nodes, links: netmapState.data.links }, talkers);
-  netmapFollowBranch(stage, layout);
-  if (netmapState.reveal) netmapReveal(section, netmapState.reveal);
-  netmapState.reveal = "";
+  map.around?.(map, { data, layout, talkers, count });
+  netmapFollowBranch(map, layout);
+  if (map.reveal) netmapReveal(map, map.reveal);
+  map.reveal = "";
   netmapTick();
 }
 
@@ -388,6 +430,7 @@ function netmapBusiest(data, layout) {
 
 // Draw each band's cards, rail, boxes and pills in reading order, which is the Tab order too, and drop what's gone.
 function netmapDrawBands(host, data, layout, live) {
+  const { map } = live;
   const nodes = new Map(data.nodes.map((node) => [node.id, node]));
   const keep = new Set();
   const groups = new Map();
@@ -402,9 +445,9 @@ function netmapDrawBands(host, data, layout, live) {
     for (const pill of at.pills) {
       const spot = layout.pills.get(pill);
       add(at.band, `pill ${pill}`, spot, (element) => netmapDrawPill(element, nodes.get(spot.id), spot, live));
-      netmapAddMore(add, at.band, pill, spot, nodes.get(spot.id), data, layout.phone);
+      netmapAddMore(map, add, at.band, pill, spot, nodes.get(spot.id), data, layout.phone);
     }
-    netmapAddBranches(add, layout, at.pills, data);
+    netmapAddBranches(map, add, layout, at.pills, data);
   };
   const boxes = (owner) => [...layout.boxes].filter(([, at]) => at.owner === owner).map(([key]) => key);
   // The phone's form reads down: the bar, its cards, then all the boxes as they were placed.
@@ -416,15 +459,15 @@ function netmapDrawBands(host, data, layout, live) {
     }
   }
   if (layout.phone) [...layout.boxes.keys()].forEach(box);
-  netmapPrune(netmapState.items, keep);
+  netmapPrune(map.items, keep);
   const bands = [];
   for (const [id, { band, items }] of groups) {
-    let group = netmapState.bands.get(id);
+    let group = map.bands.get(id);
     if (!group) {
       group = netmapSvg("g", { class: "netmap-band", role: "group" });
       group.dataset.band = id;
       if (!id) group.append(netmapSvg("text", { class: "netmap-band-title" }));
-      netmapState.bands.set(id, group);
+      map.bands.set(id, group);
     }
     group.setAttribute("aria-label", id ? nodeName(id) : "Not in a hub");
     bands.push(group);
@@ -436,18 +479,18 @@ function netmapDrawBands(host, data, layout, live) {
   }
   netmapOrder(host, bands);
   for (const [id, { items }] of groups) {
-    const group = netmapState.bands.get(id);
+    const group = map.bands.get(id);
     const title = group.querySelector(".netmap-band-title");
     const place = ({ key, at, draw }) => {
-      netmapMove(netmapItem(key), at);
-      draw(netmapItem(key));
+      netmapMove(netmapItem(map, key), at);
+      draw(netmapItem(map, key));
     };
-    const fresh = new Set(items.filter(({ key }) => !netmapItem(key).isConnected));
+    const fresh = new Set(items.filter(({ key }) => !netmapItem(map, key).isConnected));
     fresh.forEach(place); // before they're on the page, or they would slide in from its corner
-    netmapOrder(group, [...(title ? [title] : []), ...items.map(({ key }) => netmapItem(key))]);
+    netmapOrder(group, [...(title ? [title] : []), ...items.map(({ key }) => netmapItem(map, key))]);
     items.filter((item) => !fresh.has(item)).forEach(place);
   }
-  netmapPrune(netmapState.bands, new Set(groups.keys()));
+  netmapPrune(map.bands, new Set(groups.keys()));
 }
 
 function netmapPrune(store, keep) {
@@ -461,13 +504,13 @@ function netmapPrune(store, keep) {
 
 // The kept element of a card or rail ("node 1990"), a box ("box 1993:nodes") or a pill ("pill 1993|1981"), made the
 // first time. css/netmap.css styles the parts; netmapPlate sizes the three rects.
-function netmapItem(key) {
-  const known = netmapState.items.get(key);
+function netmapItem(map, key) {
+  const known = map.items.get(key);
   if (known) return known;
   const [kind, name] = key.split(/ (.*)/s);
-  const far = netmapFarItem(kind, name);
+  const far = netmapFarItem(map, kind, name);
   if (far) {
-    netmapState.items.set(key, far);
+    map.items.set(key, far);
     return far;
   }
   const element = netmapSvg("g");
@@ -484,9 +527,9 @@ function netmapItem(key) {
     element.dataset.id = id;
     element.append(wire, netmapSvg("rect", { class: "halo" }), netmapSvg("rect", { class: "ring" }), netmapSvg("rect", { class: "plate" }),
       netmapSvg("g", { class: "body" }), netmapSvg("title"));
-    netmapPress(element, () => netmapSelect(id));
+    netmapPress(element, () => netmapSelect(map, id));
   }
-  netmapState.items.set(key, element);
+  map.items.set(key, element);
   return element;
 }
 
@@ -537,9 +580,9 @@ function netmapMove(element, { x, y }) {
   element.style.transform = `translate(${x}px, ${y}px)`; // a style, not the attribute: css/netmap.css slides it
 }
 
-function netmapSelect(id) {
-  netmapState.selected = id;
-  netmapDraw();
+function netmapSelect(map, id) {
+  map.selected = id;
+  netmapDraw(map);
 }
 
 function netmapAttrs(element, attrs) {
@@ -560,7 +603,7 @@ function netmapPlate(element, { width, height }, radius) {
 
 // A line from a card or box to what it is linked to. `line` runs from the item to the hub, in the map's coordinates;
 // `flow` is which way the audio goes along it: "in" to the hub, "out" from it, or "".
-function netmapWire(element, at, line, { link = null, flow = "" } = {}) {
+function netmapWire(map, element, at, line, { link = null, flow = "" } = {}) {
   const [path, dashes, joint] = element.querySelector(":scope > .wire").children;
   const points = line.map(([x, y]) => [x - at.x, y - at.y]);
   const draw = (list) => `M${list.map((point) => point.join(" ")).join("L")}`;
@@ -573,10 +616,10 @@ function netmapWire(element, at, line, { link = null, flow = "" } = {}) {
   const listener = link?.mode === "monitor" && link.listener ? (link.listener === element.dataset.id ? "item" : "hub") : "";
   const way = flow === "in" || (!flow && listener === "hub") ? toHub : toItem;
   netmapAttrs(path, {
-    class: `link mode-${link?.mode || "transceive"}`, d: draw(way), "marker-end": listener && !flow ? "url(#netmap-arrow)" : null,
+    class: `link mode-${link?.mode || "transceive"}`, d: draw(way), "marker-end": listener && !flow ? `url(#${map.mark})` : null,
   });
   netmapAttrs(dashes, {
-    class: `flow${flow ? ` ${flow}` : ""}`, d: draw(way), "marker-end": listener && flow ? "url(#netmap-arrow-hot)" : null,
+    class: `flow${flow ? ` ${flow}` : ""}`, d: draw(way), "marker-end": listener && flow ? `url(#${map.mark}-hot)` : null,
   });
   netmapAttrs(joint, { cx: hub[0], cy: hub[1] });
 }
@@ -589,12 +632,12 @@ function netmapFlow(audio, hub, ids) {
 }
 
 // A card's, rail's or pill's classes and spoken name. `facts` follow its names and what it is.
-function netmapDescribe(element, node, shape, names, facts, { talkers, carrying }) {
+function netmapDescribe(element, node, shape, names, facts, { map, talkers, carrying }) {
   const talking = talkers.has(node.id);
   const offline = node.ours && !node.online;
   element.setAttribute("class", [
     `netmap-node netmap-${shape} kind-${netmapKind(node)}`, offline && "offline", talking && "talker", talkers.get(node.id) === "rf" && "own-rf",
-    node.id === netmapState.selected && "selected",
+    node.id === map.selected && "selected",
   ].filter(Boolean).join(" "));
   const doing = talking ? (talkers.get(node.id) === "rf" ? "talking on its own receiver" : "talking")
     : offline ? "offline" : carrying.has(node.id) ? "carrying the audio" : "";
@@ -656,7 +699,7 @@ function netmapDrawCard(element, node, at, live) {
   ]);
   netmapDescribeCard(element, node, at, live);
   element.querySelector(":scope > .wire").classList.toggle("none", !at.line);
-  if (at.line) netmapWire(element, at, at.line, { link: at.link, flow: netmapFlow(live.audio, at.band, [node.id]) });
+  if (at.line) netmapWire(live.map, element, at, at.line, { link: at.link, flow: netmapFlow(live.audio, at.band, [node.id]) });
 }
 
 function netmapDescribeCard(element, node, at, live) {
@@ -794,7 +837,7 @@ function netmapDrawJoins(element, at, live) {
 }
 
 // One bracket: a joint against each rail, or an arrowhead at the one that only listens.
-function netmapDrawJoin(wire, id, at, { link, to, line }, { audio }) {
+function netmapDrawJoin(wire, id, at, { link, to, line }, { map, audio }) {
   const [path, dashes, ...joints] = wire.children;
   const points = line.map(([x, y]) => [x - at.x, y - at.y]);
   const listener = link.mode === "monitor" ? link.listener : "";
@@ -807,8 +850,8 @@ function netmapDrawJoin(wire, id, at, { link, to, line }, { audio }) {
   }
   if (listener ? listener === id : flow !== "in") points.reverse(); // the way the audio goes
   const d = `M${points.map((point) => point.join(" ")).join("L")}`;
-  netmapAttrs(path, { class: `link mode-${link.mode}${flow ? " live" : ""}`, d, "marker-end": listener && !flow ? "url(#netmap-arrow)" : null });
-  netmapAttrs(dashes, { class: `flow${flow ? ` ${flow}` : ""}`, d, "marker-end": listener && flow ? "url(#netmap-arrow-hot)" : null });
+  netmapAttrs(path, { class: `link mode-${link.mode}${flow ? " live" : ""}`, d, "marker-end": listener && !flow ? `url(#${map.mark})` : null });
+  netmapAttrs(dashes, { class: `flow${flow ? ` ${flow}` : ""}`, d, "marker-end": listener && flow ? `url(#${map.mark}-hot)` : null });
 }
 
 function netmapJoinSaid(id, { link, to }, name = nodeLabel(to) || to) {
@@ -909,7 +952,7 @@ function netmapDrawBox(element, at, layout, live) {
   // Every link in it still connecting: so is the line.
   const link = pills.every((pill) => pill.link.mode === "connecting") ? { mode: "connecting" } : null;
   element.querySelector(":scope > .wire").classList.remove("none"); // the phone's form draws none
-  netmapWire(element, at, at.line, { link, flow: netmapFlow(live.audio, at.owner, pills.map((pill) => pill.id)) });
+  netmapWire(live.map, element, at, at.line, { link, flow: netmapFlow(live.audio, at.owner, pills.map((pill) => pill.id)) });
 }
 
 // ---- Measuring ----
@@ -925,8 +968,8 @@ function netmapProbe() {
 
 // What the layout measures with: the width each card, rail, pill and box name needs, in the fonts as they are now (a
 // theme can bring its own).
-function netmapSize() {
-  const probe = netmapState.section.querySelector(".netmap-probe");
+function netmapSize(map) {
+  const probe = map.stage.querySelector(".netmap-probe");
   netmapState.measure ||= { context: document.createElement("canvas").getContext("2d"), fonts: {} };
   NETMAP_FONTS.forEach((role, index) => {
     const { fontStyle, fontWeight, fontSize, fontFamily } = getComputedStyle(probe.children[index]);
@@ -968,6 +1011,14 @@ function netmapFit(role, text, room) {
 
 // ---- Around the map ----
 
+// What the section shows around its map, brought up to date after each draw.
+function netmapAround(map, { data, layout, talkers, count }) {
+  map.panel.classList.toggle("netmap-phone", map.phone);
+  netmapHead(map, data, talkers, count);
+  netmapFarLine(map, data, layout);
+  netmapInfo(map, { ...data, nodes: netmapState.data.nodes, links: netmapState.data.links }, talkers);
+}
+
 function netmapRole(node) {
   if (node.app) return "app user";
   if (node.far) return "beyond our links";
@@ -976,8 +1027,8 @@ function netmapRole(node) {
 }
 
 // The talker line, with each one's timer, and what the map shows.
-function netmapHead(section, data, talkers, count) {
-  const air = section.querySelector(".netmap-air");
+function netmapHead({ panel, root }, data, talkers, count) {
+  const air = panel.querySelector(".netmap-air");
   const names = [...talkers].map(([id, kind]) => {
     const node = data.nodes.find((item) => item.id === id) || { id };
     const name = node.ours ? nodeLabel(id) || id : node.app ? id : outsideName(id, node.desc).join(" ");
@@ -991,16 +1042,15 @@ function netmapHead(section, data, talkers, count) {
   }
   air.classList.toggle("live", names.length > 0);
   // An idle hub is on the map only because someone asked for it, so it can be put away again.
-  const { root } = netmapState;
   const idle = networkRole(root) === "hub" && !data.links.some((link) => link.a === root || link.b === root);
-  section.querySelector(".netmap-shown").textContent = idle ? `${nodeLabel(root) || root} has no links.` : count;
-  section.querySelector(".netmap-whole").hidden = !idle;
+  panel.querySelector(".netmap-shown").textContent = idle ? `${nodeLabel(root) || root} has no links.` : count;
+  panel.querySelector(".netmap-whole").hidden = !idle;
 }
 
 // What's known about the selected node, with its stats links and a button that goes to it on the map.
-function netmapInfo(section, data, talkers) {
-  const box = section.querySelector(".netmap-info");
-  const id = netmapState.selected;
+function netmapInfo(map, data, talkers) {
+  const box = map.panel.querySelector(".netmap-info");
+  const id = map.selected;
   const node = data.nodes.find((item) => item.id === id);
   if (!node) {
     box.replaceChildren();
@@ -1043,8 +1093,8 @@ function netmapInfo(section, data, talkers) {
   const actions = netmapEl("p", "netmap-info-actions");
   const center = netmapEl("button", "ghost netmap-center-btn", "Center here");
   center.type = "button";
-  center.addEventListener("click", () => netmapCenter(id));
-  actions.append(center, ...netmapFarActions(node, data));
+  center.addEventListener("click", () => netmapCenter(map, id));
+  actions.append(center, ...netmapFarActions(map, node, data));
   box.append(actions);
 }
 

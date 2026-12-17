@@ -46,9 +46,11 @@ const NETMAP_JOIN = { reach: 16, lane: 8, end: 8, clear: 6 };
 // of a box's name, timed(node, width, under) what a talker's pill needs with its timer; far(node, link) and branch(node, on, count) do the same for a branch. docs/fork-features.md says what each case does.
 // stage.hidden is the set of kinds the page's filters hide ("nodes", "apps"): their boxes aren't drawn, and the rail or
 // card they belong to carries a count in their place (arakasi1/sm-elite#164).
+// stage.hub is the hub to draw for, or "" for the whole map (arakasi1/sm-elite#182): its band comes first, then those of
+// the hubs joined to it, directly or through another, and nothing else. Both forms get it through netmapGroups.
 function netmapLayout(data, stage, center, size) {
   const hidden = stage.hidden || new Set();
-  const net = netmapGroups(data, center);
+  const net = netmapGroups(data, center, stage.hub);
   const joins = netmapPlanJoins(net);
   const rails = net.hubs.map((hub) => size.rail(hub));
   const cards = net.repeaters.map((node) => size.card(node));
@@ -81,8 +83,9 @@ function netmapClamp(value, { min, max }) {
 }
 
 // Who goes in which band. The data's nodes are in the page's order (nodes.ini's, on a site with roles), and so are the
-// bands and the cards in each.
-function netmapGroups(data, center) {
+// bands and the cards in each. `only` is the hub to draw for, if one was asked for: `repeaters` and `hubs` still have all
+// of them, since the columns and the width that stacks them go by every one, so each hub's map has the same.
+function netmapGroups(data, center, only = "") {
   const nodes = new Map(data.nodes.map((node) => [node.id, node]));
   const ours = data.nodes.filter((node) => node.ours);
   const repeaters = ours.filter((node) => netmapKind(node) === "repeater");
@@ -113,19 +116,20 @@ function netmapGroups(data, center) {
   }
   const joins = data.links.filter((link) => order.has(link.a) && order.has(link.b));
   const bands = [];
-  for (const hub of netmapNest(hubs, joins, order)) {
+  const sorted = only ? netmapJoined(only, hubs, joins, order) : netmapNest(hubs, joins, order);
+  for (const hub of sorted) {
     const linked = links.get(hub.id).length > 0;
     // An idle hub is hidden unless the page asked for it. A node with no role isn't one people come and go from, so
-    // it always shows.
-    if (!linked && netmapKind(hub) === "hub" && hub.id !== center) continue;
+    // it always shows, and so does the hub the map is for.
+    if (!linked && netmapKind(hub) === "hub" && hub.id !== center && hub.id !== only) continue;
     bands.push({
       id: hub.id, hub, linked, feet: 0, stations: stations(hub.id),
       repeaters: repeaters.map((node) => home.get(node.id)).filter((item) => item.hub === hub.id),
     });
   }
   const loose = repeaters.map((node) => home.get(node.id)).filter((item) => !item.hub);
-  if (loose.length) bands.push({ id: "", hub: null, repeaters: loose });
-  return { repeaters, hubs, bands, joins };
+  if (loose.length && !only) bands.push({ id: "", hub: null, repeaters: loose });
+  return { repeaters, hubs, bands, joins: only ? joins.filter((link) => sorted.some((hub) => hub.id === link.a)) : joins };
 }
 
 // ---- Joined hubs (arakasi1/sm-elite#161) ----
@@ -158,6 +162,25 @@ function netmapNest(hubs, joins, order) {
   };
   hubs.filter(({ id }) => !over.has(id)).forEach(add);
   return sorted;
+}
+
+// One hub, then every hub joined to it, each below the one it is reached through, whoever dialed; none for an id that
+// isn't one of ours. As in netmapNest, one it can reach over a finished join isn't put under one still connecting.
+function netmapJoined(only, hubs, joins, order) {
+  if (!order.has(only)) return [];
+  const places = ({ a, b }) => [order.get(a), order.get(b)].sort((x, y) => x - y);
+  const ends = [...joins].sort((a, b) => (a.mode === "connecting") - (b.mode === "connecting")
+    || places(a)[0] - places(b)[0] || places(a)[1] - places(b)[1]);
+  const under = new Map([[only, []]]);
+  for (;;) {
+    const next = ends.find(({ a, b }) => under.has(a) !== under.has(b));
+    if (!next) break;
+    const [above, below] = under.has(next.a) ? [next.a, next.b] : [next.b, next.a];
+    under.get(above).push(below);
+    under.set(below, []);
+  }
+  const down = (id) => [id, ...under.get(id).flatMap(down)];
+  return down(only).map((id) => hubs[order.get(id)]);
 }
 
 // Each join as a bracket from its upper band to its lower, and how many leave each band's foot. One that would cross

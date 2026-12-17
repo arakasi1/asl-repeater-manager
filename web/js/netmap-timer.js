@@ -120,13 +120,12 @@ function netmapTxParts(parts, over) {
 // ---- Counting ----
 
 // Move every timer on, and come back as the next second of the key-ups turns (they all start on a whole one). It stops
-// by itself with nobody talking, the map closed, the tab hidden or the connection lost, when nobody knows whether the
+// by itself with nobody talking, no map showing, the tab hidden or the connection lost, when nobody knows whether the
 // talker still is; netmapDraw starts it again.
 function netmapTick() {
   clearTimeout(netmapTx.timeout);
-  const { section } = netmapState;
-  if (!section?.open || document.hidden || state.socket?.readyState !== WebSocket.OPEN) return;
-  const marks = section.querySelectorAll(".netmap-tx");
+  if (document.hidden || state.socket?.readyState !== WebSocket.OPEN) return;
+  const marks = netmapShown().flatMap(({ panel }) => [...panel.querySelectorAll(".netmap-tx")]);
   if (!marks.length) return;
   const now = netmapTxNow();
   marks.forEach((mark) => netmapTxShow(mark, now));

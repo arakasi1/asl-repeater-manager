@@ -149,7 +149,7 @@ function netmapPlaceBranch(out, { key, of, on, band, x, y, room = 0 }, data, siz
 // ---- Drawing ----
 
 // What follows a pill or far node: its "+N".
-function netmapAddMore(add, band, key, at, node, data, phone) {
+function netmapAddMore(map, add, band, key, at, node, data, phone) {
   const open = data.branches.has(node.id);
   if (!open && !node.more) return;
   const spot = { x: at.x + at.width - NETMAP_MORE.width - NETMAP_MORE.inset, y: at.y + NETMAP_MORE.inset, height: at.height - 2 * NETMAP_MORE.inset, phone };
@@ -157,23 +157,23 @@ function netmapAddMore(add, band, key, at, node, data, phone) {
 }
 
 // The open branches of these pills or far nodes, each followed by the ones opened inside it.
-function netmapAddBranches(add, layout, keys, data) {
+function netmapAddBranches(map, add, layout, keys, data) {
   for (const key of keys) {
     const at = layout.branches.get(key);
     if (!at) continue;
     add(at.band, `branch ${key}`, at, (element) => netmapDrawBranch(element, at));
     for (const name of at.nodes) {
       const spot = layout.far.get(name);
-      add(at.band, `far ${name}`, spot, (element) => netmapDrawFar(element, spot));
-      netmapAddMore(add, at.band, name, spot, spot.node, data, layout.phone);
+      add(at.band, `far ${name}`, spot, (element) => netmapDrawFar(map, element, spot));
+      netmapAddMore(map, add, at.band, name, spot, spot.node, data, layout.phone);
     }
-    netmapAddBranches(add, layout, at.nodes, data);
+    netmapAddBranches(map, add, layout, at.nodes, data);
   }
 }
 
 // The elements of a "+N" ("more 1993|1981"), a branch ("branch 1993|1981") and a far node ("far 1993|1981|1801"), by
 // the pill they hang from; null for any other kind (netmap.js's netmapItem).
-function netmapFarItem(kind, key) {
+function netmapFarItem(map, kind, key) {
   const element = netmapSvg("g");
   const id = key.slice(key.lastIndexOf("|") + 1);
   if (kind === "branch") {
@@ -195,7 +195,7 @@ function netmapFarItem(kind, key) {
     element.dataset.id = id;
     element.append(netmapSvg("rect", { class: "ring" }), netmapSvg("rect", { class: "plate" }), netmapSvg("g", { class: "body" }), netmapSvg("title"));
   }
-  netmapPress(element, kind === "more" ? () => netmapMore(id, key) : () => netmapSelect(id));
+  netmapPress(element, kind === "more" ? () => netmapMore(map, id, key) : () => netmapSelect(map, id));
   return element;
 }
 
@@ -252,7 +252,7 @@ function netmapFarWidth(node, link) {
   return netmapFarParts(node, link).reduce((sum, part) => sum + netmapPartWidth(part) + NETMAP_FACE.part, NETMAP_FACE.pill + NETMAP_MORE.width + NETMAP_MORE.inset);
 }
 
-function netmapDrawFar(element, at) {
+function netmapDrawFar(map, element, at) {
   const { node, link } = at;
   netmapPlate(element, at, 5);
   netmapBody(element, JSON.stringify([netmapFarParts(node, link), at.width]), () => {
@@ -267,7 +267,7 @@ function netmapDrawFar(element, at) {
   });
   element.setAttribute("class", [
     "netmap-node netmap-far", link.mode === "connecting" && "connecting", node.keyed && "delayed-keyed",
-    node.id === netmapState.selected && "selected",
+    node.id === map.selected && "selected",
   ].filter(Boolean).join(" "));
   netmapSay(element, [
     node.id, netmapCall(node), netmapRole(node), `linked to ${at.via}`, netmapMode(link, node.id),
@@ -279,32 +279,32 @@ function netmapDrawFar(element, at) {
 
 // A click on a "+N", `key` its pill: ask the server to open or close the branch, and show the node. On a full map
 // there is nothing to open, and the details link to AllStarLink's chart instead.
-function netmapMore(id, key = "") {
+function netmapMore(map, id, key = "") {
   const data = netmapState.data;
   const open = !data.nodes.some((node) => node.via === id);
   if (!open || !data.capped) {
     const now = Date.now();
     netmapState.clicked = Math.max(now, netmapState.clicked + NETMAP_CLICKS); // a quick second click waits its turn
-    netmapState.opening = open ? { id, key, until: netmapState.clicked + NETMAP_OPENING } : null;
+    map.opening = open ? { id, key, until: netmapState.clicked + NETMAP_OPENING } : null;
     setTimeout(() => {
       // Says which it wants, so two pages that click at once don't undo each other.
       if (state.socket?.readyState === WebSocket.OPEN) state.socket.send(JSON.stringify({ action: "netmap-more", node: id, open }));
     }, netmapState.clicked - now);
   }
-  netmapSelect(id);
+  netmapSelect(map, id);
 }
 
-// Scroll the stage sideways to the branch this page just opened, as little as it takes and, where both fit, keeping
+// Scroll the stage sideways to the branch just opened on this map, as little as it takes and, where both fit, keeping
 // its pill in view.
-function netmapFollowBranch(stage, layout) {
-  const { opening } = netmapState;
+function netmapFollowBranch(map, layout) {
+  const { stage, opening } = map;
   if (!opening) return;
   const key = layout.branches.has(opening.key) ? opening.key : [...layout.branches.keys()].find((name) => layout.branches.get(name).of.id === opening.id);
   if (!key && Date.now() < opening.until) return;
-  netmapState.opening = null;
+  map.opening = null;
   if (!key || Date.now() >= opening.until) return;
   if (layout.phone) {
-    netmapFollowPhoneBranch(key);
+    netmapFollowPhoneBranch(map, key);
     return;
   }
   const box = layout.branches.get(key);
@@ -317,17 +317,17 @@ function netmapFollowBranch(stage, layout) {
 
 // Above the map, while it draws anything the stats say: how old they are (the oldest of the answers it draws from),
 // and on a full map a way to the rest.
-function netmapFarLine(section, data, layout) {
+function netmapFarLine({ panel, root }, data, layout) {
   const drawn = [...layout.pills.values(), ...layout.far.values()].map(({ id }) => data.known.get(id));
   const from = drawn.filter((node) => node.far || node.more || data.branches.has(node.id));
   const read = from.filter((node) => node.asof).map((node) => node.asof);
   const parts = read.length ? [`Beyond our links: AllStarLink stats as of ${whenLabel(Math.min(...read))}`] : [];
   if (read.length && data.capped) {
-    const chart = /^\d+$/.test(netmapState.root) ? netmapState.root : netmapBusiest(data, layout);
+    const chart = /^\d+$/.test(root) ? root : netmapBusiest(data, layout);
     parts.push(` · Map full at ${data.known.size} nodes: `, netmapChartLink(chart, "AllStarLink's chart"));
   }
-  section.querySelector(".netmap-asof").replaceChildren(...parts);
-  for (const item of section.querySelectorAll(".netmap-key-far")) item.hidden = !layout.far.size;
+  panel.querySelector(".netmap-asof").replaceChildren(...parts);
+  for (const item of panel.querySelectorAll(".netmap-key-far")) item.hidden = !layout.far.size;
 }
 
 // The key's entries for what is in a branch, hidden while none is drawn.
@@ -352,19 +352,19 @@ function netmapFarFacts(node) {
 
 // The details' way to open or close a node's branch, or past a full map. A branch opens for every page, so there is no
 // button to open one this page wouldn't draw: that of a node in a box a filter hides, or in a branch from there.
-// netmapState.holder has the rail or card that counts it instead.
-function netmapFarActions(node, data) {
+// map.holder has the rail or card that counts it instead.
+function netmapFarActions(map, node, data) {
   const button = (text) => {
     const element = netmapEl("button", "ghost netmap-center-btn", text);
     element.type = "button";
-    element.addEventListener("click", () => netmapMore(node.id));
+    element.addEventListener("click", () => netmapMore(map, node.id));
     return element;
   };
   const actions = [];
   if (data.branches.has(node.id)) actions.push(button("Close its branch"));
   if (node.more && data.capped) {
     actions.push(netmapEl("span", "muted", `${netmapMoreLinks(node.more)}; the map is full:`), netmapChartLink(node.id, "AllStarLink's chart"));
-  } else if (node.more && !actions.length && !netmapState.holder.get(node.id)) actions.push(button(`Show ${netmapMoreLinks(node.more)}`));
+  } else if (node.more && !actions.length && !map.holder.get(node.id)) actions.push(button(`Show ${netmapMoreLinks(node.more)}`));
   return actions;
 }
 

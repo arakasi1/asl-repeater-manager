@@ -286,16 +286,16 @@ function netmapDrawPhoneBox(element, at, layout, live) {
 
 const NETMAP_FOLLOWING = 3000; // how long a branch just opened is kept in view, ms
 
-// Bring the branch this page just opened into view: it can be a long way under its pill in a busy box. A smooth scroll
+// Bring the branch just opened on this map into view: it can be a long way under its pill in a busy box. A smooth scroll
 // goes to where the branch was when it set off, and what is above it can change on the way or just after (someone leaves a
 // box, a hub card loses a row). So whenever the page is at rest it goes the rest of the way, until the time is up or the
 // visitor does something themselves.
-function netmapFollowPhoneBranch(key) {
+function netmapFollowPhoneBranch(map, key) {
   const until = Date.now() + NETMAP_FOLLOWING;
   const done = new AbortController();
   let was = scrollY;
   const show = () => {
-    const branch = netmapState.items.get(`branch ${key}`);
+    const branch = map.items.get(`branch ${key}`);
     if (!branch || Date.now() > until) done.abort();
     else if (scrollY !== was) was = scrollY;
     // One taller than the screen starts at its name; "nearest" would leave it wherever it fills the screen.
