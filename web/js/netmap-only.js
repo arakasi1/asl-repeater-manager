@@ -3,7 +3,7 @@
 // its own socket, for a second screen or a wall display. `hide=apps`, `hide=nodes` or `hide=apps,nodes` sets the
 // filters for that page alone: unknown values are ignored, and with no `hide=` at all the browser's stored choice
 // applies. Nothing on that page writes the stored choices (the open or closed section, the filters). The map still
-// counts as a viewer only while it is open and its tab is visible (js/netmap.js's netmapSync); the page's own login
+// counts as a viewer only while it is on the screen and its tab is visible (js/netmap-watch.js); the page's own login
 // handling is untouched, so under public = none a visitor who isn't logged in gets the login and, once logged in,
 // this page again with its query kept. Two dialogs that would cover the map stay closed, since a wall display has nobody
 // to close them: the first-run setup (js/app.js), and the login after one ran out where the map shows without it

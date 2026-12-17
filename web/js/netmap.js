@@ -13,8 +13,9 @@
 // a window of its own, /?view=map (js/netmap-only.js, arakasi1/sm-elite#165).
 // The server builds the map (smelite/netmap.py)
 // and sends it as "netmap" messages while the page says the map is open, which
-// it does only while the section or a card's Map tab is open and the page is visible, so a page in
-// the background costs no polls and no far-ring crawl. It carries our nodes,
+// it does only while a map is on the screen and the page is visible, and for 30 s after the last one scrolls off it
+// (js/netmap-watch.js, arakasi1/sm-elite#184), so a page nobody looks at
+// costs no polls and no far-ring crawl. It carries our nodes,
 // the nodes and app users linked to them, each link's mode, the talkers and the
 // links the audio crosses. The talker alone glows in the Transmitting color, with
 // a timer of how long it has talked (js/netmap-timer.js, arakasi1/sm-elite#163), and
@@ -38,15 +39,17 @@
 // The page can hold several maps (arakasi1/sm-elite#182): one on each hub card, or the section's. They share the last message,
 // the filters and, in the message, the open branches. Each map keeps its own drawing, width, form, selected node and
 // pending scrolls, in the object netmapCreate returns:
-//   const map = netmapCreate({ panel, hub, shown, around });  then put map.stage on the page, inside `panel`
+//   const map = netmapCreate({ panel, hub, shown, here, around });  then put map.stage on the page, inside `panel`
 //   netmapDraw(map, true);   once it shows, and netmapSync() whenever what shown() answers may have changed
 //   netmapCenter(map, id);   go to a node: select it, scroll to it and mark it
 //   netmapRemove(map);       take it off the page for good
 // panel: the element the map stands in, with its heading: what a scroll to the map goes to. hub: draw this hub's part of
-// the network only, that hub first (js/netmap-layout.js), or "" for all of it. shown(): whether anyone can see the map;
-// one that nobody can isn't drawn, and the server is told a map is open while any is. around(map, { data, layout,
+// the network only, that hub first (js/netmap-layout.js), or "" for all of it. shown(): whether the map has its place on
+// the page now, on the screen or scrolled off it; one that hasn't isn't drawn. here(): whether it is there to come back
+// to while it doesn't show, as behind a card's List tab; optional, and yes when left out. around(map, { data, layout,
 // talkers, count }): called after each draw, for what the page shows around the map; optional. Every new message and
-// filter click draws all the maps that show. A function that draws an item has its map in `live.map`.
+// filter click draws all the maps on the screen; one off it catches up when it comes back. A function that draws an item
+// has its map in `live.map`.
 //
 // Hovering a node shows its details beside it, and a click keeps them open: js/netmap-details.js
 // (arakasi1/sm-elite#188).
@@ -57,7 +60,7 @@
 // netmap-details.js's, hub-tabs.js's, and verbs.js's menuItem and actionsMenu, only when
 // called. app.js calls wireNetmap, onNetmap and netmapResume, and inserts
 // node cards before netmapBelowCards(); network.js calls netmapMenu once per
-// tile and hub card. js/shown-report.js tells the server whether the map is open.
+// tile and hub card. js/netmap-watch.js tells the server whether a map is open.
 
 const NETMAP_SVG = "http://www.w3.org/2000/svg";
 const NETMAP_OPEN_KEY = "smelite-netmap-open";
@@ -166,6 +169,7 @@ function netmapSection() {
   scope.append(netmapEl("span", "netmap-shown"), whole, netmapEl("span", "netmap-asof"));
   head.append(air, scope);
   section.append(summary, head, netmapFilters(), map.stage, netmapKey());
+  map.screen.observe(head); // who is talking is in there, so it counts as the map's
   if (netmapAfterHubs()) $("network").after(section);
   else $("nodes").append(section);
   netmapState.section = section;
@@ -206,10 +210,11 @@ function netmapBelowCards() {
 // drawn: the data and the layout of the last draw. width: the stage's, at that draw. phone: whether that was the phone's form. holder: a hidden station's id to the id
 // of the rail or card that holds its count. opening: the "+N" clicked on this map, until its branch is drawn. mark: what
 // its markers' ids start with: an id is the whole page's, and a url() takes the first of two alike.
-function netmapCreate({ panel, hub = "", shown, around = null }) {
+// inView: its parts that are on the screen, which `screen` keeps (js/netmap-watch.js).
+function netmapCreate({ panel, hub = "", shown, here = () => true, around = null }) {
   netmapState.made += 1;
   const map = {
-    panel, hub, shown, around, stage: netmapEl("div", "netmap-stage"), mark: `netmap-${netmapState.made}-arrow`,
+    panel, hub, shown, here, around, stage: netmapEl("div", "netmap-stage"), inView: new Set(), mark: `netmap-${netmapState.made}-arrow`,
     root: "", selected: "", reveal: "", drawn: null, width: 0, phone: false, items: new Map(), bands: new Map(), holder: new Map(), opening: null,
   };
   const svg = netmapSvg("svg", { class: "netmap-svg", role: "group" });
@@ -229,6 +234,7 @@ function netmapCreate({ panel, hub = "", shown, around = null }) {
     if (map.stage.clientWidth !== map.width) netmapDraw(map, true);
   });
   map.observer.observe(map.stage);
+  map.screen = netmapObserve(map);
   netmapDetailsWatch(map); // js/netmap-details.js
   netmapState.maps.add(map);
   return map;
@@ -237,6 +243,7 @@ function netmapCreate({ panel, hub = "", shown, around = null }) {
 function netmapRemove(map) {
   netmapState.maps.delete(map);
   map.observer.disconnect();
+  map.screen.disconnect();
   map.stage.remove();
   map.items.clear(); // a scroll that follows one of them stops
   netmapDetailsDrawn(map);
@@ -247,8 +254,9 @@ function netmapShown() {
   return [...netmapState.maps].filter((map) => map.shown());
 }
 
+// One off the screen keeps its last drawing, but has to have one: without it the page would grow when it comes up.
 function netmapDrawAll(still = false) {
-  for (const map of netmapShown()) netmapDraw(map, still);
+  for (const map of netmapShown()) if (map.inView.size || !map.width) netmapDraw(map, still);
 }
 
 // The key below the map, drawn with the map's own marks.
@@ -337,19 +345,11 @@ function netmapReveal({ panel, stage, holder }, id) {
   }
 }
 
-// Tell the server the map is open only while a map shows and the tab is visible, so a page nobody
-// looks at stops counting as a viewer (local polls, the far rings' crawl). Sent only on a change (js/shown-report.js).
-const netmapSync = shownReport("netmap", "open", () => netmapShown().length > 0);
-
-// A new socket starts with the map closed: ask again while a map shows and is in view.
-function netmapResume() {
-  netmapSync(true);
-}
-
 // The websocket's netmap message.
 function onNetmap(data) {
   netmapState.data = data;
-  if (netmapState.frame || !netmapShown().length) return;
+  netmapWatch.fresh = netmapOpen() && !document.hidden;
+  if (netmapState.frame || !netmapWatch.fresh) return;
   netmapState.frame = requestAnimationFrame(() => {
     netmapState.frame = 0;
     netmapDrawAll();
@@ -408,7 +408,7 @@ function netmapDraw(map, still = false) {
   const drawn = new Set([
     ...layout.cards.keys(), ...layout.rails.keys(), ...[...layout.pills.values()].map((pill) => pill.id), ...map.holder.keys(),
   ]);
-  if (!drawn.has(map.selected) && !data.known.get(map.selected)?.far) map.selected = "";
+  if (!map.reveal && !drawn.has(map.selected) && !data.known.get(map.selected)?.far) map.selected = "";
   const links = data.links.filter((link) => drawn.has(link.a) && drawn.has(link.b)); // one hub's map hasn't all of them
   const count = `${netmapPlural(drawn.size, "node")}, ${netmapPlural(links.length, "link")}`;
   svg.setAttribute("aria-label", `Network map${map.hub ? ` of ${nodeName(map.hub)}` : ""}: ${count}`);
@@ -423,8 +423,10 @@ function netmapDraw(map, still = false) {
   map.drawn = { data, layout };
   netmapDetailsDrawn(map);
   netmapFollowBranch(map, layout);
-  if (map.reveal) netmapReveal(map, map.reveal);
-  map.reveal = "";
+  if (map.reveal && netmapWatch.fresh) { // the node may have come since an old message: wait for the new one
+    netmapReveal(map, map.reveal);
+    map.reveal = "";
+  }
   netmapTick();
 }
 

@@ -6,7 +6,7 @@
 // background tab shows nothing, so each report asks again when the tab's
 // visibility changes.
 //
-// Loaded before the files that use it (netmap.js, favorites-shown.js); uses
+// Loaded before the files that use it (netmap-watch.js, favorites-shown.js); uses
 // app.js's state only when called.
 
 // A report for one action: shown() says whether the page shows it, leaving the tab's visibility to this.

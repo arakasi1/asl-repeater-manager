@@ -6,13 +6,13 @@
 // map-only page, still have. A card with nothing linked stays short, with no tabs; with the map off no card changes.
 //
 // The card's "on the air" line gets each talker's timer (js/netmap-timer.js). When the key-up started, and the node's
-// time-out, come only with the map's message, which the server sends while a map is open on the page: so the timers show
-// on every card, on either tab, while any card is on Map, and on none when all are on List.
+// time-out, come only with the map's message, which the server sends while a map is on the screen and for 30 s after
+// (js/netmap-watch.js): so the timers show on every card, on either tab, for that long, and then on none.
 //
 // Loaded after the netmap files and before app.js, and uses their functions, network.js's (originParts, renderOnAir,
 // networkRole, networkLive, alignWho) and app.js's (state, $, nodeName) only when called. network.js calls renderHubTabs
 // and paintMapItem on each draw of a card or tile, hubAirTimer for each talker, and dropHubTabs for a card that goes;
-// netmap.js calls openHubMap and paintHubAir. css/hub-tabs.css styles it.
+// netmap.js calls openHubMap and paintHubAir, and netmap-watch.js the latter too. css/hub-tabs.css styles it.
 
 const HUB_LIST_KEY = "smelite-hub-list"; // the hubs whose card is on List, by number, with commas: any other is on Map
 const HUB_TABS = { list: "List", map: "Map" };
@@ -73,13 +73,13 @@ function buildHubTabs(card) {
   const table = card.querySelector(".hub-conns");
   table.before(tabs.bar, tabs.panels.list, tabs.panels.map);
   tabs.panels.list.append(table);
-  tabs.map = netmapCreate({ panel: card, hub, shown: () => tabs.linked && tabs.tab === "map", around: hubMapAround });
+  tabs.map = netmapCreate({ panel: card, hub, shown: () => tabs.linked && tabs.tab === "map", here: () => tabs.linked, around: hubMapAround });
   tabs.panels.map.append(tabs.map.stage, netmapEl("p", "netmap-asof muted"));
   hubTabs.set(hub, tabs);
   return tabs;
 }
 
-// Show the tab a card is on. Whether its map shows may have changed, so the server is told and the timers follow.
+// Show the tab a card is on. Its map may have gone or come, which js/netmap-watch.js looks at, and the timers follow.
 function paintHubTabs(tabs) {
   tabs.bar.hidden = !tabs.linked;
   tabs.tools.hidden = tabs.tab !== "map";
@@ -145,7 +145,7 @@ function hubMapAround(map, { data, layout }) {
   netmapFarLine(map, data, layout);
 }
 
-// A card about to leave the page: its map goes too, or the server would go on being told that it is open.
+// A card about to leave the page: its map goes too, so that it counts as open no longer.
 function dropHubTabs(card) {
   const tabs = hubTabs.get(card.dataset.hub);
   if (!tabs) return;
@@ -155,10 +155,10 @@ function dropHubTabs(card) {
 
 // ---- The line above the tabs ----
 
-// A talker's timer on a card's "on the air" line; none while no map is open, when the last message is old.
+// A talker's timer on a card's "on the air" line; none once the last message is no longer kept up to date.
 function hubAirTimer(id) {
   const data = netmapState.data;
-  if (!data || !hubTabsOn() || !netmapShown().length) return [];
+  if (!hubTabsOn() || !netmapWatch.fresh) return [];
   const tx = netmapTimed(data, data.nodes).find((node) => node.id === id)?.tx;
   return tx ? [" ", netmapTxLine(tx)] : [];
 }

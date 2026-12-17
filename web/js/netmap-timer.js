@@ -11,8 +11,8 @@
 // A timer counts by its text alone: nothing is drawn or measured again, so each has room for the widest thing it says.
 // Screen readers get who is talking from the names and the line above the map, not the seconds.
 //
-// Loaded after netmap-layout.js and before netmap.js; uses netmap.js's functions, netmapShown among them, and app.js's
-// state, only when called.
+// Loaded after netmap-layout.js and before netmap.js; uses netmap.js's functions, netmap-watch.js's netmapOnScreen and
+// app.js's state only when called.
 
 const NETMAP_TX = { height: 17, pad: 6, warn: 30, over: 6, call: 110, widest: ["TX 00:00", "00:00 left", "timed out?"] };
 const netmapTx = { timeout: 0, skew: 0 };
@@ -121,13 +121,13 @@ function netmapTxParts(parts, over) {
 // ---- Counting ----
 
 // Move every timer on, and come back as the next second of the key-ups turns (they all start on a whole one). It stops
-// by itself with nobody talking, no map showing, the tab hidden or the connection lost, when nobody knows whether the
-// talker still is; netmapDraw starts it again, and so does each draw of a hub card's line. Those lines have timers on
-// either of the card's tabs.
+// by itself with nobody talking, no map on the screen, the tab hidden or the connection lost, when nobody knows whether
+// the talker still is; netmapDraw starts it again, and so does each draw of a hub card's line. Those lines have timers
+// on either of the card's tabs, and for a while after the last map went off the screen (js/netmap-watch.js).
 function netmapTick() {
   clearTimeout(netmapTx.timeout);
   if (document.hidden || state.socket?.readyState !== WebSocket.OPEN) return;
-  const maps = netmapShown().flatMap(({ panel }) => [...panel.querySelectorAll(".netmap-tx")]);
+  const maps = netmapOnScreen().flatMap(({ panel }) => [...panel.querySelectorAll(".netmap-tx")]);
   const marks = new Set([...maps, ...document.querySelectorAll(".on-air .netmap-tx")]);
   if (!marks.size) return;
   const now = netmapTxNow();
