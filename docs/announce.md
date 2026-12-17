@@ -11,6 +11,17 @@ On a site with [node roles](fork-features.md#advanced-controls-announce-and-sche
 
 **A node with no radio** (`duplex = 0` in `rpt.conf`, as hubs often have) sends announcements to its links only with `linktolink = yes` in its stanza (app_rpt 3.6.0 and later). Without it, app_rpt plays them to nobody and reports no error, so the dashboard says they played. Restart Asterisk after adding it. This also applies to sounds in the [schedule](schedule.md) and to what a hub says for a [scheduled link](scheduled-links.md#what-it-says-on-the-air).
 
+## When an outside node would hear it
+
+What a hub plays goes to everything linked to it, through your other hubs too. On a site with [node roles](fork-features.md#hub-sounds-stay-out-of-outside-links), **Play** and **Speak** read the links first and ask before an outside node that one of your nodes dialed, such as another club's net, hears it: "1981 would hear it: Event 1 is linked to it. Play it anyway?"
+
+- **Who doesn't count:** whoever dialed in to you. Visitors, members and your own repeaters hear it, and nothing is asked. Nor does a link still connecting, since nobody hears you over it yet.
+- **Also asked about:** a link to an outside node where it can't be told who dialed, and one of your nodes that isn't answering, since who hears it there isn't known.
+- **Yes** covers the nodes the question named. If another outside node is linked before the sound plays, you are asked again. A **Polite** one that waited looks again right before it plays; with nobody there to ask by then, it isn't played, and the action log says why.
+- **On a repeater,** "This node's radio only" plays without asking. "This node and every connected link" goes out through its hub, so it asks as a hub does.
+
+An outside node linked while a sound is already playing, or whose link comes up then, hears the rest of it.
+
 ## Saving and uploading sounds
 
 Admins can save typed text as an announcement, or upload their own recording: pick an MP3 or WAV file (up to 20 MB and 10 minutes), give it a name of lowercase letters, numbers, `-`, and `_`, and press **Upload**. Both kinds land in `/usr/local/share/asterisk/sounds/announcements/` as 8 kHz mu-law, show up in the list of saved sounds, and can be deleted there. Uploading a name that already exists replaces it after asking.

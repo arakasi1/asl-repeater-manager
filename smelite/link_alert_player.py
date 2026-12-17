@@ -11,7 +11,7 @@ before it plays, ``still`` says whether it still applies.
 
 **Outside nodes never hear one.** What a hub plays goes to everything linked to
 it, through our other hubs too. So before each play the links are read afresh,
-from the hub on through every node of ours they lead to (``_reach``). One
+from the hub on through every node of ours they lead to (``hearers.py``). One
 outside node that the hub or any of those dialed, or may have dialed, and it
 isn't played; the same when one of our nodes can't be read. Whoever dialed in is
 that hub's own user and does hear it. While it plays, all those nodes are kept
@@ -32,10 +32,10 @@ from dataclasses import dataclass, field
 from typing import Protocol
 
 from .ami import AmiError
+from .hearers import hearers
 from .link_alerts import MAX_SECONDS, OFF, SOUND, Say
-from .network import is_established
 from .sounds import SoundBusy, SoundError, Sounds
-from .verbs import VerbBusy, VerbError, Verbs
+from .verbs import VerbBusy, Verbs
 
 log = logging.getLogger("smelite")
 
@@ -388,29 +388,10 @@ class AlertPlayer:
 
     async def _reach(self, hub: str) -> set[str]:
         """Our nodes that hear what ``hub`` plays to its links; raises Skip when an outside node one of them dialed would too."""
-        reached = {hub: True}  # and whether a link that is up leads there
-        unread: dict[str, str] = {}
-        ahead = [hub]
-        while ahead:
-            node = ahead.pop()
-            try:
-                links = await self.verbs.answering(node)
-            except (VerbError, AmiError) as exc:
-                unread[node] = str(exc)
-                continue
-            for other, conn in links.items():
-                if other in self.verbs.roles:
-                    if other not in reached:
-                        ahead.append(other)
-                    reached[other] = reached.get(other, False) or is_established(conn)
-                elif (dialed := str(conn.get("direction") or "").upper()) != "IN":
-                    raise Skip(f"{other} would hear it: {self.verbs.name(node)} " + (
-                        "is linked to it" if dialed == "OUT" else "has a link to it, and who dialed isn't known"))
-        for node, why in unread.items():
-            # A link still trying to reach a node that is down carries nothing.
-            if reached[node]:
-                raise Skip(f"who would hear it isn't known: {why}")
-        return set(reached)
+        heard = await hearers(self.verbs, hub)
+        if heard.doubts:
+            raise Skip(next(iter(heard.doubts.values())))
+        return heard.ours
 
 
 def wanted(say: Say) -> bool:

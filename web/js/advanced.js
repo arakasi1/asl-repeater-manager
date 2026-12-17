@@ -106,6 +106,21 @@ async function announceOn(hub) {
   helperNote(sounds_state.info?.helper === false);
 }
 
+// Play or Speak. When an outside node would hear it, the server asks first; a yes goes back with the nodes it named,
+// so a link that came up meanwhile is asked about again. Returns null when the answer is no.
+async function askToPlay(path, body) {
+  try {
+    return await api(path, { method: "POST", body });
+  } catch (error) {
+    if (!error.data?.confirm) throw error;
+    if (!confirm(error.data.confirm)) {
+      soundsStatus("Not played.");
+      return null;
+    }
+    return askToPlay(path, { ...body, confirmed: error.data.nodes });
+  }
+}
+
 // Shown to admins when the root helper can't save files on this server, in
 // place of the Save and Upload controls the server has turned off.
 function helperNote(show) {

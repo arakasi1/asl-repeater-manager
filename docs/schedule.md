@@ -13,7 +13,7 @@ On a site with [node roles](fork-features.md#advanced-controls-announce-and-sche
 - A one-time action pauses itself after it runs. Edit it to give it a new date.
 - An action whose time passes while SM-Elite is stopped is skipped; it runs again at its next time.
 - When daylight saving time starts, actions set in the skipped hour run as the clocks jump forward; when it ends, actions in the repeated hour run once.
-- On a site with node roles, an action that fails or is skipped puts a **⚠** on its node's hub card or repeater tile, for the admins who may control that node. Hover it for the time and the reason, or click it to open Schedule with that node picked. Opening Schedule clears it for you; others keep theirs until they open it, and the next failure brings it back. See [Fork features](fork-features.md#failure-flag-for-scheduled-actions).
+- On a site with node roles, an action that fails or is skipped (other than a sound [an outside node would hear](#what-the-result-says)) puts a **⚠** on its node's hub card or repeater tile, for the admins who may control that node. Hover it for the time and the reason, or click it to open Schedule with that node picked. Opening Schedule clears it for you; others keep theirs until they open it, and the next failure brings it back. See [Fork features](fork-features.md#failure-flag-for-scheduled-actions).
 - Every run is in the [action log](action-log.md), with its result.
 
 ## Link to and Remove from hub
@@ -40,5 +40,7 @@ On a site with node roles, each action that changes links reads the node's links
 app_rpt shows a local monitor link as a normal one, so a Local monitor is sent every time, and reading it back only checks that the link is up. A Command isn't read back. When a node's links can't be read, its Connect, Monitor or Disconnect is sent anyway and the result says it wasn't checked.
 
 A **Play sound** waits until nobody is talking on the node, on its own receiver or on a link, and plays once it has been quiet for a moment. This works with no page open. If the node stays busy for 5 minutes, it gives up and is recorded as failed. Other actions set for the same time don't wait for it. **Run now** on a busy node answers that the sound is waiting, and the last run column shows how it went. An action that is removed, edited or paused while it waits doesn't play, nor does one whose owner may no longer control the node.
+
+A **Play sound** that goes to the node's links is skipped while [an outside node that one of your nodes dialed would hear it](announce.md#when-an-outside-node-would-hear-it), whoever or whatever made that link. A link still connecting doesn't count. The links are read right before it plays, after the wait, and it is skipped too when they can't be read. The last run and the action log name the link. It isn't played later, and the next time on its schedule runs as usual. There is no **⚠**, since nothing has to be put right. **Run now** skips it in the same way; to play it all the same, use [Announce](announce.md), which asks. One that plays on a repeater's own radio plays regardless.
 
 On a site without node roles none of this applies: each action is sent when it comes due, and the result is the node's reply.

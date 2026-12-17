@@ -15,7 +15,7 @@ import re
 import sqlite3
 import time
 from collections import defaultdict
-from collections.abc import Awaitable, Callable, Coroutine, Iterable  # Fork feature (scheduled link countdown, arakasi1/sm-elite#172): Coroutine
+from collections.abc import Awaitable, Callable, Collection, Coroutine, Iterable  # Fork feature (scheduled link countdown, arakasi1/sm-elite#172): Coroutine; (outside links): Collection
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from functools import partial  # Fork feature (failure flags)
@@ -36,6 +36,7 @@ from .schedule import ACTIONS, VERB_ACTIONS, Job, ScheduleStore, due_minutes, ne
 # Fork feature (scheduled links), with their pause, alerts and run summaries.
 from .end_wait import Ear, EndWait
 from .gate_speaker import QUICK, GateSpeaker
+from .hearers import WouldHear, refuse_outside  # Fork feature (outside links)
 from .link_alert_player import AlertPlayer, OwnAsterisk, on_this_machine
 from .link_ends import link_ends  # Fork feature (scheduled link countdown)
 from .run_summaries import RunSummaries
@@ -564,7 +565,7 @@ class Engine:
         self.ear = Ear(self._transmissions, self._live_rows, keep=pause + 60)
         # Fork feature (scheduled link alerts).
         self.link_alerts = AlertPlayer(
-            [OwnAsterisk(self.sounds, here=self.on_own_asterisk, play=self.play_sound, name=self.verbs.name),
+            [OwnAsterisk(self.sounds, here=self.on_own_asterisk, play=self._play, name=self.verbs.name),
              GateSpeaker(self._ask_gate, login=self._gate_login, repeaters=self.verbs.repeaters, name=self.verbs.name)],
             self.verbs, clock=lambda: self.clock(), clear=self.wait_until_clear)
         self.link_runner = None if scheduled_links is None else ScheduledLinkRunner(
@@ -1578,9 +1579,11 @@ class Engine:
 
     async def run_scheduled(self, job: Job, *, by: str = "", peer: str = "schedule") -> str:
         """Run one job as its owner, store the result, and log it."""
-        stopped = None
+        stopped, expected = None, False
         try:
             result = await self._run_job(job, by)
+        except WouldHear as exc:  # Fork feature (outside links): nothing has to be put right, so it isn't flagged.
+            result, expected = f"skipped: {exc}", True
         except asyncio.CancelledError as exc:
             # Fork feature (scheduled verbs): a play may have waited for minutes, so say it never played.
             if not self.settings.has_roles():
@@ -1599,7 +1602,7 @@ class Engine:
             # Fork feature (action log): a skipped job is refused, one Asterisk rejected failed.
             result=REFUSED if result.startswith("skipped") else FAILED if result.startswith("failed") else DONE,
         )
-        if result.startswith(("skipped", "failed")):
+        if result.startswith(("skipped", "failed")) and not expected:
             await self._flag_job(job, result)  # Fork feature (failure flags)
         if stopped is not None:
             raise stopped
@@ -1781,18 +1784,30 @@ class Engine:
             raise StayedBusy(f"{name} isn't answering, so it can't be told whether it is busy" if silent
                              else f"{name} stayed busy for {amount}")
 
+    async def refuse_outside(self, local: str, scope: str, confirmed: Collection[str] = ()) -> None:
+        """Fork feature (outside links): raise WouldHear when a sound played there would reach an outside node that one
+        of our nodes dialed and that isn't ``confirmed``. A sound on the node's own radio reaches nobody else, and a site
+        without node roles has no outside nodes."""
+        if self.settings.has_roles() and scope == "links":
+            await refuse_outside(self.verbs, local, confirmed)
+
     async def play_sound(
         self, local: str, path: str, scope: str, actor: str, polite: bool = False, label: str = "",
+        confirmed: Collection[str] = (),
     ) -> bool:
-        """Play now and return True, or with ``polite`` on a busy node, wait in the background and return False."""
+        """Play now and return True, or with ``polite`` on a busy node, wait in the background and return False.
+
+        Fork feature (outside links): raises WouldHear when an outside node not ``confirmed`` would hear it.
+        """
         verb = SCOPES.get(scope)
         if verb is None:
             raise ValueError("pick where to play it")
+        await self.refuse_outside(local, scope, confirmed)
         if polite and self.node_busy(local):
             if local in self._polite:
                 raise ValueError(f"an announcement is already waiting for {local} to clear")
             task = asyncio.create_task(
-                self._play_when_clear(local, path, scope, actor, label or path), name=f"polite-{local}",
+                self._play_when_clear(local, path, scope, actor, label or path, confirmed), name=f"polite-{local}",
             )
             self._polite[local] = task
             task.add_done_callback(lambda _task: self._polite.pop(local, None))
@@ -1823,7 +1838,8 @@ class Engine:
                 return True
         return False
 
-    async def _play_when_clear(self, local: str, path: str, scope: str, actor: str, name: str) -> None:
+    async def _play_when_clear(self, local: str, path: str, scope: str, actor: str, name: str,
+                               confirmed: Collection[str] = ()) -> None:
         async def busy() -> bool:
             return self.node_busy(local)
 
@@ -1832,7 +1848,11 @@ class Engine:
             self.record(actor, "sound not played", node=local, target=name, detail="the node stayed busy for 5 minutes")
             return
         try:
+            await self.refuse_outside(local, scope, confirmed)
             await self._play(local, path, scope, actor)
+        except WouldHear as exc:  # Fork feature (outside links): nobody is there to ask any more.
+            log.info("sound: %s on %s not played: %s", name, local, exc)
+            self.record(actor, "sound not played", node=local, target=name, detail=str(exc), result=REFUSED)
         except (AmiError, OSError, ValueError) as exc:
             log.warning("sound: %s on %s failed after waiting: %s", name, local, exc)
             self.record(actor, "sound not played", node=local, target=name, detail=str(exc))

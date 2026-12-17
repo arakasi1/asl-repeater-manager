@@ -58,6 +58,7 @@ async function api(path, { method = "GET", body } = {}) {
     await checkLogin(response.status); // Fork fix (login expiry): js/expiry.js
     const error = new Error(data.error || `request failed (${response.status})`);
     error.status = response.status; // Fork feature (favorites version check): a 409 reloads the list
+    error.data = data; // Fork feature (outside links): a question comes with its nodes
     throw error;
   }
   return data;
@@ -2295,10 +2296,10 @@ async function speakText() {
   soundsStatus("Preparing speech…");
   $("tts-speak").disabled = true;
   try {
-    const result = await api("/api/sounds/speak", {
-      method: "POST",
-      body: { node: sounds_state.node, text, voice: $("tts-voice").value, scope: soundScope(), mode: soundMode() },
+    const result = await askToPlay("/api/sounds/speak", { // Fork feature (outside links): js/advanced.js
+      node: sounds_state.node, text, voice: $("tts-voice").value, scope: soundScope(), mode: soundMode(),
     });
+    if (!result) return;
     soundsStatus(playingNote(`the announcement (${result.seconds}s)`, result));
   } catch (error) {
     soundsStatus(error.message, true);
@@ -2310,10 +2311,10 @@ async function speakText() {
 async function playSound(name) {
   if (!confirmScope(name)) return;
   try {
-    const result = await api("/api/sounds/play", {
-      method: "POST",
-      body: { node: sounds_state.node, name, scope: soundScope(), mode: soundMode() },
+    const result = await askToPlay("/api/sounds/play", { // Fork feature (outside links): js/advanced.js
+      node: sounds_state.node, name, scope: soundScope(), mode: soundMode(),
     });
+    if (!result) return;
     soundsStatus(playingNote(name, result));
   } catch (error) {
     soundsStatus(error.message, true);

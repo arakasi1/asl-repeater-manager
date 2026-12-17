@@ -31,6 +31,7 @@ from .commands import NODE_RE, CommandError, action_command, check_command, refu
 from .favorites import GENERAL, Favorite, add_favorite, list_files, load_file, remove_favorite, save_file
 from .favorites_version import StaleFavorites, load_current, read_versioned  # Fork feature (favorites version check)
 from .favorites_edit import add_heading, move_entry, remove_entry, rename_entry, show_on, target as entry_target  # Fork feature (favorites Edit list)
+from .hearers import WouldHear  # Fork feature (outside links)
 from .monitor import Engine
 from . import schedule_verbs  # Fork feature (scheduled verbs)
 from .schedule import ACTIONS as SCHEDULE_ACTIONS, VERB_ACTIONS, Job, validate
@@ -295,6 +296,9 @@ async def guard(request: web.Request, handler):
         response = web.json_response({"error": str(exc)}, status=400)
     except StaleFavorites as exc:  # Fork feature (favorites version check)
         response = web.json_response({"error": str(exc)}, status=409)
+    except WouldHear as exc:  # Fork feature (outside links): a question, like the verbs', so it isn't logged as a refusal.
+        request["logged_unfinished"] = True
+        response = web.json_response({"error": str(exc), "confirm": exc.question, "nodes": exc.nodes}, status=409)
     except AmiError as exc:
         response = web.json_response({"error": f"Asterisk did not accept the request: {exc}"}, status=502)
     except web.HTTPException as exc:
@@ -1468,8 +1472,10 @@ async def sounds_speak(request: web.Request) -> web.Response:
         raise ValueError("pick where to play it")
     text = str(body.get("text") or "")
     polite = _polite(body)
+    confirmed = _confirmed(body)  # Fork feature (outside links): asked before the speech is made, which takes a while.
+    await engine.refuse_outside(local, scope, confirmed)
     path, seconds = await engine.sounds.speak(text, str(body.get("voice") or ""))
-    played = await engine.play_sound(local, path, scope, user.name, polite=polite, label="speech")
+    played = await engine.play_sound(local, path, scope, user.name, polite=polite, label="speech", confirmed=confirmed)
     _log(request, "speak", node=local, target=SCOPE_LABELS.get(scope, scope), detail=_waiting_note(text, played))
     return web.json_response({"ok": True, "seconds": seconds, "waiting": not played})
 
@@ -1479,6 +1485,12 @@ def _polite(body: dict) -> bool:
     if mode not in ("polite", "priority"):
         raise ValueError("pick polite or priority")
     return mode == "polite"
+
+
+def _confirmed(body: dict) -> list[str]:
+    """Fork feature (outside links): the nodes the question named that this person said yes to; see hearers.WouldHear."""
+    nodes = body.get("confirmed")
+    return [str(node) for node in nodes] if isinstance(nodes, list) else []
 
 
 def _waiting_note(detail: str, played: bool) -> str:
@@ -1494,7 +1506,7 @@ async def sounds_play(request: web.Request) -> web.Response:
     scope = str(body.get("scope") or "local")
     polite = _polite(body)
     path = engine.sounds.resolve(name)
-    played = await engine.play_sound(local, path, scope, user.name, polite=polite, label=name)
+    played = await engine.play_sound(local, path, scope, user.name, polite=polite, label=name, confirmed=_confirmed(body))
     _log(request, "play sound", node=local, target=SCOPE_LABELS.get(scope, scope), detail=_waiting_note(name, played))
     return web.json_response({"ok": True, "waiting": not played})
 
