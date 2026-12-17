@@ -1,3 +1,28 @@
+sm-elite (0.2.24+fork34) unstable; urgency=medium
+
+  * With the network map on, each hub card has two tabs, List and Map. Map is
+    that hub's own map and opens first; the browser keeps your choice for each
+    hub. A hub joined to another shows both maps. On sites with hubs the separate
+    Network map section is gone. The map-only page still shows every hub.
+  * On a phone the map reads from top to bottom, repeaters, hub, then linked
+    nodes and app users, with lines and moving traffic as on a computer.
+  * The talker is filled in solid, the audio's path is a thick moving line, and
+    everything that gets the audio has an outline. Lines at rest are heavier.
+  * Hovering over a node shows what its list row shows. A click or tap keeps that
+    open, with its links and, where the list row has it, the button that removes
+    it. "Center here" and the details under the map are gone.
+  * A +N branch opens beside its node where it fits and below where it doesn't,
+    so the map no longer scrolls sideways. A box with more than five rows of
+    stations scrolls inside itself, except on the map-only page.
+  * Pop out opens one hub's map: /?view=map takes an optional hub= with its node
+    number.
+  * A map counts as open, and is polled for, only while it is on the screen and
+    for 30 seconds after.
+  * Sites without node roles get the new drawing and the on-screen rule too when
+    they have the map on. With the map off nothing changes.
+
+ -- Cody Anderson <cody@arakasi.net>  Wed, 16 Dec 2026 21:31:51 -0700
+
 sm-elite (0.2.24+fork33) unstable; urgency=medium
 
   * On sites with node roles, Announce and a scheduled Play sound on a hub play
