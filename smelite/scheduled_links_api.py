@@ -20,6 +20,7 @@ from .commands import NODE_RE
 from .schedule import TIME_RE
 from .scheduled_links import Run, ScheduledLink
 from .server import AUDIT_LABELS, _access_node, _json, _log, _refuse_nodes, _require
+from .sounds import SoundError
 from .verbs import VerbError, refused
 
 if TYPE_CHECKING:
@@ -177,6 +178,13 @@ async def _link_from_body(request: web.Request, *, edits: bool = False) -> tuple
     if "alerts" in body:
         link.alerts = link_alerts.from_page(body["alerts"], link.node, engine.verbs, max_chars=engine.sounds.max_chars,
                                             sounds=sounds, gate_chars=offer.max_chars)
+        # Fork feature (message wording): a message that can't be said on the node is refused now, not when it is due.
+        for which, say in link.alerts.items():
+            if say.sound and engine.messages is not None:
+                try:
+                    engine.messages.on(link.node, say.sound)
+                except SoundError as exc:
+                    raise ValueError(f"{link_alerts.TITLES[which]}: {exc}") from exc
     elif old:
         link.alerts = old.alerts
     return link, old, now

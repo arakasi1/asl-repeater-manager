@@ -62,6 +62,12 @@ _Avoid_: long QSO (a long one is just a QSO; a planned one is a Net)
 : Something ready to be said in Announce: a sound with a title, and for a typed one the wording and voice its audio was made from. A recording is a message without wording. It keeps its name in the sounds library through every edit, so whatever is set to play it goes on working. Only on sites with node roles.
 _Avoid_: announcement (what is heard when one plays; `announcements/` is the folder)
 
+**Message template**
+: The text a new message starts with in Announce, usually an opener and a closer. It is a setting, for the site or for one node. Once in the text box it is ordinary text, and a saved message has no tie to it.
+
+**Finished wording**
+: What a message says on one node: its wording with `{club}` and `{callsign}` filled in from that node's settings. It is what the preview shows, the length limit counts and the voice speaks. Only the voice gets QST and callsigns letter by letter.
+
 **Scheduled link**
 : A named window (days, a start and an end) during which one node is linked somewhere and then put back: one of our hubs to an outside node or to another of our hubs, or a repeater or partner hub into one of our hubs (or to an outside node). At the start it drops every link the node dialed out; at the end, after a pause in traffic, it drops the scheduled link and restores what it dropped. It says so on the air with **alerts**: warnings and a confirmation, on a repeater's own RF or to a hub's links, which an outside node a hub dialed never hears. Its figures are what was heard in its window.
 _Avoid_: net, event (a Net is what people use scheduled links for; Event 1 and 2 are hubs)

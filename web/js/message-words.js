@@ -1,0 +1,99 @@
+// Fork feature (message wording, arakasi1/sm-elite#194). A message can name the
+// club and callsign of the node it plays on, as {club} and {callsign}. The
+// server fills them in (smelite/wording.py); this shows the finished words first,
+// for the node picked in Announce, and puts the node's template in the box of a
+// new message.
+//
+// Loaded before app.js; uses messageText, nodeName, sounds_state
+// and updateTtsCount only when called, on sites whose server sends messages.
+
+const MESSAGE_SETTINGS = { club: "club name", callsign: "callsign" };
+// The template as it was put in the box: text that is still this hasn't been touched.
+let message_start = "";
+let message_spot = false;
+
+// What ``text`` comes to on Announce's node: its words, whether any were filled in, what stops it there, and whether
+// a callsign is in it.
+function wordsHere(text) {
+  const { wording, max_chars: most } = sounds_state.info;
+  const own = wording.nodes[sounds_state.node] || {};
+  const missing = new Set();
+  let blanks = false;
+  const words = text.replace(new RegExp(wording.blank, "gi"), (blank, name) => {
+    const key = name.toLowerCase();
+    blanks = true;
+    if (!own[key]) missing.add(key);
+    return own[key] || blank;
+  }).replace(/\s+/g, " ").trim();
+  const length = [...words].length;
+  const unset = Object.keys(MESSAGE_SETTINGS).filter((key) => missing.has(key));
+  let problem = "";
+  if (unset.length) {
+    problem = `${nodeName(sounds_state.node)} has no ${unset.map((key) => MESSAGE_SETTINGS[key]).join(" or ")} set, so it can't say this. `
+      + `An admin sets ${unset.join(" and ")} for ${sounds_state.node} in nodes.ini.`;
+  } else if (length > most) {
+    problem = `This is ${length - most} characters too long.`;
+  }
+  const known = Object.values(wording.nodes).map((node) => node.callsign).filter(Boolean);
+  const callsign = new RegExp(wording.callsign).test(words) || known.some((call) => words.toUpperCase().includes(call));
+  return { words, length, blanks, problem, callsign };
+}
+
+// Under a text box: the exact words, then what stops them or a reminder. ``count`` is the box's character count.
+function previewWords(text, preview, count) {
+  const { words, length, problem, callsign } = wordsHere(text);
+  count.textContent = `${length} / ${sounds_state.info.max_chars} characters`;
+  preview.hidden = !words;
+  const said = messageText("p", "message-said", "");
+  said.append(messageText("span", "muted", `On ${nodeName(sounds_state.node)} it says: `), words);
+  const notes = [];
+  if (problem) notes.push(messageText("p", "message-audio", problem));
+  else if (!callsign) notes.push(messageText("p", "muted", "There is no callsign in it. You can still play or save it."));
+  preview.replaceChildren(said, ...notes);
+}
+
+function wordsPreview() {
+  return messageText("div", "message-preview small", "");
+}
+
+// ---- Announce's own box ----
+
+// In place of app.js's updateTtsCount.
+function showTypedWords() {
+  const box = $("tts-text");
+  let preview = $("tts-preview");
+  if (!preview) {
+    preview = Object.assign(wordsPreview(), { id: "tts-preview" });
+    $("tts-count").after(preview);
+    box.addEventListener("focus", pickMessageSpot);
+  }
+  box.removeAttribute("maxlength"); // the limit is on the finished words
+  previewWords(box.value, preview, $("tts-count"));
+}
+
+function startMessage() {
+  const box = $("tts-text");
+  message_start = sounds_state.info.wording.nodes[sounds_state.node]?.template || "";
+  message_spot = message_start.includes("…");
+  box.value = message_start;
+}
+
+// Announce is on another node, or is being opened. Text someone typed stays.
+function fitMessageNode() {
+  if (!sounds_state.info?.messages) return;
+  const box = $("tts-text");
+  const opened = $("sounds-dialog").open;
+  if (box.value === message_start || (!opened && !box.value.trim())) startMessage();
+  if (!opened) return; // openSounds draws the rest
+  updateTtsCount();
+  renderSoundList();
+}
+
+// The … in a template is where the message goes, so the first visit to the box selects it.
+function pickMessageSpot() {
+  const box = $("tts-text");
+  if (!message_spot || box.value !== message_start) return;
+  message_spot = false;
+  const at = box.value.indexOf("…");
+  setTimeout(() => box.setSelectionRange(at, at + 1)); // after the click has placed the cursor
+}

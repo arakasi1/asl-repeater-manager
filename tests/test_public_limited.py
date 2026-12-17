@@ -11,7 +11,7 @@ from unittest import mock
 from aiohttp import WSServerHandshakeError, web
 from aiohttp.test_utils import AioHTTPTestCase
 
-from smelite import messages_api, netmap_far, server, site_logo, site_logo_api
+from smelite import messages_api, netmap_far, server, site_logo, site_logo_api, wording
 from smelite.airtime import TxCounters
 from smelite.astdb import NodeDirectory
 from smelite.auth import AuthStore
@@ -676,6 +676,22 @@ class SavedMessageTests(HistoryApp, AioHTTPTestCase):
                     for told in (self.WORDING, "Net tonight", "messages"):
                         self.assertNotIn(told, answer, path)
         self.assertEqual([message.title for message in self.messages.messages()], ["Net tonight"])
+
+    async def test_only_operators_and_admins_get_the_nodes_club_names_callsigns_and_templates(self):
+        # arakasi1/sm-elite#194. They aren't in NodeInfo, all of which the startup data sends to everyone.
+        self.engine.settings.on_air["1993"] = wording.OnAir("A Club Name", "N0CLB", "This is {callsign}.")
+        hidden = ("A Club Name", "N0CLB", "This is {callsign}.", "wording")
+        _, told = await self.call("GET", "/api/sounds", None, "limited", self.log_in("operator"))
+        self.assertTrue(all(value in told for value in hidden), told)
+        for public, token in (("read", None), ("limited", None), ("none", None), ("limited", self.log_in("viewer"))):
+            answers = [(await self.call("GET", path, None, public, token))[1] for path in ("/api/bootstrap", "/api/sounds")]
+            if public != "none":
+                socket, replay = await self.open(public, token)
+                await socket.close()
+                answers.append(json.dumps(replay))
+            for value in hidden:
+                for answer in answers:
+                    self.assertNotIn(value, answer, public)
 
 
 class CallsignNameTests(HistoryApp, AioHTTPTestCase):

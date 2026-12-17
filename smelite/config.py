@@ -22,6 +22,7 @@ from .tones import parse_setting as parse_tones  # Fork feature (directory tones
 from .isp_names import parse_aliases as parse_isp_names  # Fork feature (ISP short names)
 from .netmap import parse_mode as parse_network_map  # Fork feature (network map)
 from . import tag_colors  # Fork feature (site tag colors)
+from . import wording  # Fork feature (message wording)
 from .stats import STATS_MAX_GAP, STATS_MIN_GAP
 from .tone import parse_setting as parse_tone  # Fork feature (repeater tone)
 
@@ -169,6 +170,8 @@ class Settings:
     sox: str = "/usr/bin/sox"
     tts_max_chars: int = 300
     system_services: list[str] = field(default_factory=lambda: ["asterisk"])
+    # Fork feature (message wording): each node's club name, callsign and message template. Not in NodeInfo, which is public.
+    on_air: dict[str, wording.OnAir] = field(default_factory=dict)
     dvswitch_file: Path = Path("config/dvswitch.ini")
     nodes: list[NodeConfig] = field(default_factory=list)
     groups: list[GroupConfig] = field(default_factory=list)
@@ -526,6 +529,8 @@ def load_settings(path: Path) -> Settings:
     settings.dvswitch_file = resolve(dvswitch.get("file", "dvswitch.ini"))
 
     settings.nodes, settings.groups = _load_nodes(settings.nodes_file)
+    # Fork feature (message wording)
+    settings.on_air = wording.load(settings.nodes_file, sounds.get("message_template", ""))
     settings.commands = _load_commands(settings.commands_file)
     settings.data_dir.mkdir(parents=True, exist_ok=True)
     return settings

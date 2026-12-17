@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING
 from aiohttp import web
 
 from .messages import Message, MessageGone
-from .server import AUDIT_LABELS, _json, _log, _message_manager, _sound_lists
+from .server import AUDIT_LABELS, _json, _log, _message_manager, _message_node, _sound_lists
 
 if TYPE_CHECKING:
     from .monitor import Engine
@@ -41,7 +41,7 @@ async def message_edit(request: web.Request) -> web.Response:
     body = await _json(request)
     name, title, text, voice = (str(body.get(key) or "") for key in ("name", "title", "text", "voice"))
     try:
-        before, after = await engine.messages.edit(name, title, text, voice)
+        before, after = await engine.messages.edit(name, title, text, voice, _message_node(request, body))
     except MessageGone as exc:
         raise web.HTTPNotFound(text=json.dumps({"error": str(exc)}), content_type="application/json") from exc
     log.warning("sound: %s edited %s", user.name, name)

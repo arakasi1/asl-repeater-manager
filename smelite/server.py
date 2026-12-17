@@ -402,6 +402,7 @@ ASSETS = (
     "js/scheduled-links.js", "css/scheduled-links.css",  # Fork feature (scheduled links)
     "js/access-hubs.js", "css/access-hubs.css",  # Fork feature (Who can connect on several hubs)
     "js/messages.js", "css/messages.css",  # Fork feature (saved messages)
+    "js/message-words.js",  # Fork feature (message wording)
     "js/link-ends.js",  # Fork feature (scheduled link countdown, arakasi1/sm-elite#172)
     "css/app.css", "css/network.css", "css/verbs.css", "css/advanced.css", "css/stats.css", "css/popups.css", "css/drawer.css",
     "css/netmap.css",  # Fork feature (network map)
@@ -1464,6 +1465,8 @@ async def sounds_get(request: web.Request) -> web.Response:
         # [sounds] uploads = yes offers saving and uploading with the Admin page off.
         helper = may_manage and await engine.admin.check()
         reply.update(helper=helper, can_save=helper, can_upload=helper and reply["can_upload"])
+        # Fork feature (message wording): for the preview, on the nodes this user may play on.
+        reply["wording"] = engine.words.page(node for node in engine.settings.monitored_ids() if user.can_command(node))
     return web.json_response(reply)
 
 
@@ -1472,6 +1475,14 @@ def _message_manager(request: web.Request) -> User:
     if refused := refuses_messages(request.app["engine"], request["user"]):
         raise web.HTTPForbidden(text=json.dumps({"error": refused}), content_type="application/json")
     return request["user"]
+
+
+def _message_node(request: web.Request, body: dict[str, Any]) -> str:
+    """Fork feature (message wording): the node a message is saved for, whose club name and callsign it says; "" for none."""
+    node = str(body.get("node") or "").strip()
+    if node:
+        _access_node(request, node, "operator")
+    return node
 
 
 def _sound_lists(engine: Engine) -> dict[str, Any]:
@@ -1489,9 +1500,13 @@ async def sounds_speak(request: web.Request) -> web.Response:
         raise ValueError("pick where to play it")
     text = str(body.get("text") or "")
     polite = _polite(body)
+    said = ""
+    if engine.settings.has_roles():  # Fork feature (message wording): this node's club name and callsign filled in.
+        text = engine.words.finish(text, local, engine.sounds.max_chars)
+        said = engine.words.said(text)
     confirmed = _confirmed(body)  # Fork feature (outside links): asked before the speech is made, which takes a while.
     await engine.refuse_outside(local, scope, confirmed)
-    path, seconds = await engine.sounds.speak(text, str(body.get("voice") or ""))
+    path, seconds = await engine.sounds.speak(text, str(body.get("voice") or ""), said)
     played = await engine.play_sound(local, path, scope, user.name, polite=polite, label="speech", confirmed=confirmed)
     _log(request, "speak", node=local, target=SCOPE_LABELS.get(scope, scope), detail=_waiting_note(text, played))
     return web.json_response({"ok": True, "seconds": seconds, "waiting": not played})
@@ -1522,8 +1537,10 @@ async def sounds_play(request: web.Request) -> web.Response:
     name = str(body.get("name") or "")
     scope = str(body.get("scope") or "local")
     polite = _polite(body)
-    path = engine.sounds.resolve(name)
-    played = await engine.play_sound(local, path, scope, user.name, polite=polite, label=name, confirmed=_confirmed(body))
+    confirmed = _confirmed(body)
+    # Fork feature (message wording): the sound as this node plays it. Outside links are asked about before speech is made.
+    path, _ = await engine.saved_sound(name, local, before=lambda: engine.refuse_outside(local, scope, confirmed))
+    played = await engine.play_sound(local, path, scope, user.name, polite=polite, label=name, confirmed=confirmed)
     _log(request, "play sound", node=local, target=SCOPE_LABELS.get(scope, scope), detail=_waiting_note(name, played))
     return web.json_response({"ok": True, "waiting": not played})
 
@@ -1534,7 +1551,7 @@ async def sounds_save(request: web.Request) -> web.Response:
     body = await _json(request)
     name, text, voice = str(body.get("name") or "").strip(), str(body.get("text") or ""), str(body.get("voice") or "")
     if engine.messages is not None:  # Fork feature (saved messages)
-        entry = await engine.messages.save(str(body.get("title") or ""), text, voice, name)
+        entry = await engine.messages.save(str(body.get("title") or ""), text, voice, name, _message_node(request, body))
     else:
         entry = await engine.sounds.save(name, text, voice)
     log.warning("sound: %s saved %s", request["user"].name, entry["name"])

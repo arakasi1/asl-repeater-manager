@@ -9,3 +9,6 @@
 .message-buttons { display: flex; flex: none; align-items: flex-start; gap: 0.3rem; }
 #sound-list .message-buttons button + button { margin-left: 0; }
 #message-dialog { width: min(34rem, 94vw); }
+.message-preview { border-left: 3px solid var(--line); padding-left: 0.6rem; margin: 0.4rem 0; }
+.message-preview p { margin: 0.2rem 0; overflow-wrap: anywhere; }
+.message-preview .message-audio { margin-left: calc(-0.6rem - 3px); padding-left: 0.6rem; }

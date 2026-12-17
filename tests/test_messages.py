@@ -21,7 +21,7 @@ from smelite.config import NodeConfig, NodeInfo, Settings
 from smelite.messages import Message, MessageStore, short_name
 from smelite.monitor import Engine
 from smelite.schedule import ScheduleStore
-from smelite.server import guard, schedule_add, sounds_delete, sounds_get, sounds_play, sounds_save, sounds_upload
+from smelite.server import guard, schedule_add, sounds_delete, sounds_get, sounds_play, sounds_save, sounds_speak, sounds_upload
 
 HUB, EVENT_1 = "1993", "1994"
 AMY, RYAN = "en_US-amy-low", "en_US-ryan-low"
@@ -51,6 +51,8 @@ def node(number, role="", label=""):
 class AnnounceCase(AioHTTPTestCase):
     """The sound routes on a real (not demo) engine, with stand-ins for piper, sox, the root helper and Asterisk."""
 
+    on_air = {}  # what nodes.ini says of each node's club name, callsign and template
+
     @staticmethod
     def nodes():
         return [node(HUB, "hub", "Hub"), node(EVENT_1, "hub", "Event 1")]
@@ -74,6 +76,7 @@ class AnnounceCase(AioHTTPTestCase):
         settings = Settings(demo=False, data_dir=data, sounds_dir=self.library, voices_dir=data / "voices",
                             piper=self.script("piper", PIPER), sox=self.script("sox", SOX), sounds_uploads=True)
         settings.nodes = self.nodes()
+        settings.on_air = dict(self.on_air)
         self.auth = AuthStore(data / "smelite.db")
         self.tokens = {}
         for name, role, limit in (("ada", "admin", None), ("op", "operator", None), ("eve", "operator", [EVENT_1]),
@@ -106,7 +109,8 @@ class AnnounceCase(AioHTTPTestCase):
         app = web.Application(middlewares=[guard])
         app["engine"] = self.engine
         app.router.add_get("/api/sounds", sounds_get)
-        for action, handler in (("save", sounds_save), ("upload", sounds_upload), ("delete", sounds_delete), ("play", sounds_play)):
+        for action, handler in (("save", sounds_save), ("upload", sounds_upload), ("delete", sounds_delete), ("play", sounds_play),
+                                ("speak", sounds_speak)):
             app.router.add_post(f"/api/sounds/{action}", handler)
         app.router.add_post("/api/schedule", schedule_add)
         messages_api.add_routes(app)

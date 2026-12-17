@@ -29,11 +29,39 @@ On a site with [node roles](fork-features.md#node-roles-labels-and-hub-membershi
 - **Save as message** keeps the typed text under a title, with its voice and its audio. The audio is made once, when you save. **Play** uses it and makes nothing new.
 - **Edit** changes the title, the wording or the voice. New wording or a new voice makes the audio again. If that fails, the old wording and audio both stay. Anything set to play the message, such as a [scheduled action](schedule.md), plays the new wording from then on.
 - **Uploads** get a title too. They have no wording, and neither do sounds saved before messages were kept; the list says so. Typing wording for one in **Edit** replaces its audio with speech.
+- **The wording in the list** is what the message says on the node Announce is open on, with [that node's club name and callsign](#opener-closer-and-callsign) filled in.
 - **Saving or uploading under a title that is already there** asks whether to replace that message.
 - **Who may:** operators and admins, for any message and not only their own. An account limited to certain nodes can play only on those, but messages are shared by the whole site: when it edits, replaces or deletes one, that also reaches the scheduled actions and scheduled link alerts that play it on other nodes.
 - **If the audio and the wording don't belong together,** the list says so: the audio is missing after a [settings backup](backup.md) was restored on another machine, which brings back the wording but no audio, or someone changed the file by hand. **Edit**, then **Save**, makes it again.
 
 The audio is a file in the sounds folder, named after the title the message was first saved with ("Club meeting" is `announcements/club-meeting`). The name stays when the title changes, and the [schedule](schedule.md) lists the message by it. The `/usr/local/share/asterisk/sounds` folder's own sounds are listed after the messages and can only be played.
+
+## Opener, closer and callsign
+
+On a site with node roles, a new message can start with an opener and a closer already in the text box. They are ordinary text: change them, delete them, or type over the "…", which the first click in the box selects. Nothing is added that you can't see, and editing a saved message never puts them back.
+
+`{club}` and `{callsign}` in the text stand for the club name and callsign of the node the message plays on, so one saved message names the right ones on each hub. Set them in `nodes.ini`, and the text a new message starts with in `smelite.ini` (a node's own `message_template` wins over it):
+
+```ini
+; smelite.ini
+[sounds]
+message_template = QST from the {club}. … This is {callsign}.
+
+; nodes.ini
+[1993]
+role = hub
+club = Hub Demo Radio Club
+callsign = N0HUB
+```
+
+Restart the dashboard to load them. With no template, the box starts empty.
+
+- **The preview** under the box shows the exact words for the node Announce is on: "On Hub it says: QST from the Hub Demo Radio Club. … This is N0HUB." It follows the **Node** menu, and the editor has one too.
+- **A node with no club name or callsign set** can't say a message that needs it. The page names the missing setting, and the server refuses to play, speak or save it there. A [scheduled](schedule.md) one fails with that reason and a **⚠**, and so does the alert of a [scheduled link](scheduled-links.md#what-it-says-on-the-air).
+- **The length limit** (`max_chars`) counts the finished words, so a message can fit on one hub and be too long on another.
+- **No callsign in it?** The page says so, and you can still save and play it. It looks for a callsign in capitals, or any node's `callsign`.
+- **The voice spells** QST and callsigns letter by letter, in typed speech and saved messages. The page, the list and the action log show them as written. Besides every node's `callsign`, it knows the usual forms of a callsign in capitals, such as N0HUB or KA0XYZ; "room 2B", "MP3" and dates are read as usual. A message saved before this was added is spelled once its wording or voice is changed.
+- **The audio** of such a message is made once for each different finished wording, the first time it plays on a hub, and used again after that, also after a restart. New wording or a changed setting makes new audio, and audio no message uses any more is removed. It is kept in `message-audio/` in the data folder and needs no root helper. The message's file in the sounds folder says what it says on the node it was saved on, for anything outside the dashboard that plays it by name.
 
 ## Saving and uploading sounds
 

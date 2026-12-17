@@ -2225,6 +2225,7 @@ function setSoundsNode(id) {
   setLocalNode(node);
   $("sounds-title").textContent = `Announce on ${nodeName(node)}`; // Fork feature (node roles)
   fitPlayScope($("sounds-dialog"), "sound-scope", node); // Fork feature (Advanced drawer): js/advanced.js
+  fitMessageNode(); // Fork feature (message wording): js/message-words.js
   const pick = document.querySelector("#sounds-node");
   if (pick && pick.value !== node && [...pick.options].some((option) => option.value === node)) {
     pick.value = node;
@@ -2262,6 +2263,7 @@ async function openSounds() {
 }
 
 function updateTtsCount() {
+  if (sounds_state.info?.messages) return showTypedWords(); // Fork feature (message wording): js/message-words.js
   const max = sounds_state.info?.max_chars || 300;
   $("tts-count").textContent = `${$("tts-text").value.length} / ${max} characters`;
 }

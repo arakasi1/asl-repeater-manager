@@ -25,10 +25,12 @@ from smelite.config import NodeConfig, Settings, load_settings
 from smelite.demo_network import LiveLinks
 from smelite.link_alert_player import OwnAsterisk
 from smelite.link_alerts import AFTER, BEFORE, GOING_BACK, OFF, SOUND, TEXT, Say, load, standard
+from smelite.messages import Message, Messages, MessageStore
 from smelite.monitor import Engine
 from smelite.schedule import Job
 from smelite.scheduled_links import ScheduledLink, ScheduledLinkStore
 from smelite.sounds import Sounds
+from smelite.wording import NodeWords, OnAir
 
 JOINS = '"Sunday Net starts at 7:45 PM. This repeater will be linked to Event 1."'
 LEAVES = '"Sunday Net is ending here. This repeater is leaving Event 1 now."'
@@ -715,6 +717,18 @@ class SetupTests(SiteCase):
         ):
             await self.refused(error, alerts=self.alerts(before=say))
 
+    async def test_a_message_the_node_has_no_callsign_for_is_refused(self):  # arakasi1/sm-elite#194
+        self.links.read_only = frozenset()
+        store = MessageStore(self.data / "messages.db")
+        self.addCleanup(store.close)
+        store.put(Message("announcements/net-tonight", "Net tonight", "This is {callsign}.", "en_US-amy-low"))
+        words = NodeWords({EVENT_1: OnAir(callsign="N0HUB")}, self.engine.verbs.name)
+        self.engine.messages = Messages(store, self.engine.sounds, words)
+        sound = {"play": "sound", "sound": "announcements/net-tonight"}
+        await self.refused("warning before the start: Canyon Point has no callsign set", alerts=self.alerts(before=sound))
+        status, _ = await self.save(node=EVENT_1, target=OUTSIDE, alerts=self.alerts(before=sound))
+        self.assertEqual(status, 200)
+
     async def test_a_run_in_progress_keeps_its_own(self):
         self.links.read_only = frozenset()
         _, data = await self.save(alerts=self.alerts(after={"play": "text", "text": "Old words"}))
@@ -802,7 +816,7 @@ class OwnAsteriskTests(unittest.IsolatedAsyncioTestCase):
             Path(tmp, "odd.wav").write_bytes(b"RIFF")
             Path(tmp, "old.ulaw").write_bytes(bytes(16000))
             speaker = OwnAsterisk(Sounds(Settings(sounds_dir=Path(tmp)), helper=None), here=mock.AsyncMock(return_value=True),
-                                  play=mock.AsyncMock(), name=str)
+                                  play=mock.AsyncMock(), name=str, saved=mock.AsyncMock())
             self.assertEqual((await speaker.offer(HUB)).sounds, {"net": 3.0, "odd": None, "old": 2.0})
 
 

@@ -38,15 +38,19 @@ const MESSAGE_AUDIO = {
 
 function messageRow(item) {
   const row = messageText("div", "message", "");
+  const { words, blanks, problem } = wordsHere(item.text); // as Announce's node says it: js/message-words.js
   const about = messageText("div", "message-about", "");
   about.append(messageText("strong", "message-title", item.title), " ",
     messageText("span", "muted small", item.seconds == null ? "" : `${item.seconds}s`));
-  if (item.text) about.append(messageText("p", "message-wording", item.text));
+  if (item.text) about.append(messageText("p", "message-wording", words));
   else if (item.saved) about.append(messageText("p", "muted small", "No wording: a recording, or saved before wording was kept."));
   if (item.audio !== "ok") {
     about.append(messageText("p", "message-audio small", MESSAGE_AUDIO[item.audio]
       + (item.text ? "Press Edit, then Save, to make it again." : "Upload it again with the same title.")));
   }
+  // Wording with no blanks in it plays from its own file, however long.
+  const stopped = blanks && problem;
+  if (stopped) about.append(messageText("p", "message-audio small", stopped));
   const buttons = messageText("div", "message-buttons", "");
   const button = (label, onClick, disabled) => {
     const made = smallButton(label, onClick, disabled);
@@ -54,7 +58,7 @@ function messageRow(item) {
     made.dataset.does = `${label} ${item.name}`;
     buttons.append(made);
   };
-  button("Play", () => playSound(item.name, item.title), item.audio === "missing");
+  button("Play", () => playSound(item.name, item.title), item.audio === "missing" || Boolean(stopped));
   if (item.saved && sounds_state.info.can_save) {
     button("Edit", () => editMessage(item));
     button("Delete", () => deleteMessage(item));
@@ -90,8 +94,11 @@ async function saveMessage() {
   soundsStatus("Saving…");
   $("tts-save-btn").disabled = true;
   try {
-    const result = await api("/api/sounds/save", { method: "POST", body: { name, title, text, voice: $("tts-voice").value } });
+    const result = await api("/api/sounds/save", { method: "POST", body: { name, title, text, voice: $("tts-voice").value, node: sounds_state.node } });
     takeMessages(result);
+    startMessage();
+    updateTtsCount();
+    $("tts-name").value = "";
     soundsStatus(`Saved ${result.saved.title}. It can be played from the list.`);
   } catch (error) {
     soundsStatus(error.message, true);
@@ -153,6 +160,7 @@ function messageDialog() {
       <label>Title <input name="title" maxlength="60" required></label>
       <label>Wording <textarea name="text" rows="5"></textarea></label>
       <p class="message-count hint"></p>
+      <div class="message-preview small"></div>
       <label>Voice <select name="voice"></select></label>
       <p class="message-note hint"></p>
       <p class="form-error" role="alert"></p>
@@ -175,17 +183,16 @@ function voiceLabel(name) {
 }
 
 function countMessage(form) {
-  form.querySelector(".message-count").textContent = `${form.elements.text.value.length} / ${sounds_state.info.max_chars} characters`;
+  previewWords(form.elements.text.value, form.querySelector(".message-preview"), form.querySelector(".message-count"));
 }
 
 function editMessage(item) {
   const dialog = messageDialog();
   const form = dialog.querySelector("form");
-  const { tts, voices, max_chars: most } = sounds_state.info;
+  const { tts, voices } = sounds_state.info;
   form.dataset.name = item.name;
   form.elements.title.value = item.title;
   form.elements.text.value = item.text;
-  form.elements.text.maxLength = most;
   form.elements.text.required = Boolean(item.text);
   // A voice that was removed stays picked, so a new title alone changes nothing else.
   const gone = item.voice && !voices.includes(item.voice) ? [item.voice] : [];
@@ -213,7 +220,7 @@ async function storeMessage(dialog, form) {
   try {
     takeMessages(await api("/api/sounds/edit", {
       method: "POST",
-      body: { name: form.dataset.name, title: form.elements.title.value, text: form.elements.text.value, voice: form.elements.voice.value },
+      body: { name: form.dataset.name, title: form.elements.title.value, text: form.elements.text.value, voice: form.elements.voice.value, node: sounds_state.node },
     }));
     soundsStatus(`Saved ${form.elements.title.value.trim()}.`);
     dialog.close();

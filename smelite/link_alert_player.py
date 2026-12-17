@@ -143,14 +143,18 @@ class OwnAsterisk:
     """The dashboard's speech and sounds library, for the nodes of the Asterisk on the same machine: it plays files there.
 
     ``here(node)`` tells which those are, and ``play(node, path, scope, actor)`` has Asterisk play a file.
+    ``saved(sound, node)`` gives the file for a saved sound, and its length when that isn't the library's
+    (``Engine.saved_sound``).
     """
 
     def __init__(self, sounds: Sounds, *, here: Callable[[str], Awaitable[bool]],
-                 play: Callable[[str, str, str, str], Awaitable[object]], name: Callable[[str], str]):
+                 play: Callable[[str, str, str, str], Awaitable[object]], name: Callable[[str], str],
+                 saved: Callable[[str, str], Awaitable[tuple[str, float | None]]]):
         self.sounds = sounds
         self.here = here
         self.play = play
         self.name = name
+        self.saved = saved
         self._turn = asyncio.Lock()
 
     async def offer(self, node: str) -> Offer:
@@ -171,8 +175,9 @@ class OwnAsterisk:
 
     async def prepare(self, alert: Alert) -> Clip:
         if alert.say.play == SOUND:
-            path = self.sounds.resolve(alert.say.sound)
-            seconds = (await self.offer(alert.node)).sounds.get(alert.say.sound)
+            path, seconds = await self.saved(alert.say.sound, alert.node)
+            if seconds is None:
+                seconds = (await self.offer(alert.node)).sounds.get(alert.say.sound)
             if seconds is None:
                 raise Broken(f"the length of the sound {alert.say.sound} can't be read")
         else:

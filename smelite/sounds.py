@@ -191,14 +191,18 @@ class Sounds:
             raise SoundError("that sound is not in the library")
         return str(self.dir / name)
 
-    async def speak(self, text: str, voice: str) -> tuple[str, float]:
-        """Render ``text`` and return (path without extension, seconds)."""
+    async def speak(self, text: str, voice: str, said: str = "", wait: bool = False) -> tuple[str, float]:
+        """Render ``text`` and return (path without extension, seconds).
+
+        Fork feature (message wording): the voice gets ``said`` instead when there is one; the limit is on ``text``.
+        With ``wait`` it takes its turn after another rendering instead of raising SoundBusy.
+        """
         text = clean_text(text, self.max_chars)
         if voice not in self.voices():
             raise SoundError("pick one of the installed voices")
         if self.demo:
             return str(tts_dir() / "demo"), round(len(text) / 14, 1)
-        if self._lock.locked():
+        if self._lock.locked() and not wait:
             raise SoundBusy("another announcement is being prepared; try again in a moment")
         async with self._lock:
             folder = ensure_tts_dir(tts_dir())
@@ -208,7 +212,7 @@ class Sounds:
             wav, ulaw = base + ".wav", base + ".ul"
             try:
                 model = self.voices_dir / f"{voice}.onnx"
-                await self._run([self.piper, "--model", str(model), "--output_file", wav], text.encode())
+                await self._run([self.piper, "--model", str(model), "--output_file", wav], (said or text).encode())
                 await self._run([self.sox, wav, "-r", "8000", "-c", "1", "-t", "ul", ulaw])
                 # Asterisk must read this; fchmod the real file (UMask would leave 0600).
                 try:
@@ -230,11 +234,11 @@ class Sounds:
         asyncio.get_running_loop().call_later(seconds + 120 + POLITE_WAIT, _remove, ulaw)
         return base, seconds
 
-    async def save(self, name: str, text: str, voice: str) -> dict:
+    async def save(self, name: str, text: str, voice: str, said: str = "") -> dict:
         if not ANNOUNCE_NAME.fullmatch(name):
             raise SoundError("use lowercase letters, numbers, - and _ for the name (up to 40)")
         await self._check_folder()
-        base, seconds = await self.speak(text, voice)
+        base, seconds = await self.speak(text, voice, said)  # Fork feature (message wording): said
         if self.demo:
             self._demo_saved[f"{ANNOUNCE_DIR}/{name}"] = seconds
         else:

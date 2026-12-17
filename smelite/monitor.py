@@ -47,6 +47,7 @@ from .scheduled_links_runner import ScheduledLinkRunner
 from .admin import ASTERISK_ACTIONS, AdminTools
 from .dvswitch import DVSwitch
 from .sounds import POLITE_WAIT, SCOPES, Sounds
+from .wording import NodeWords  # Fork feature (message wording)
 from .ami import AmiDown, AmiError, AmiNotSent, AmiPool, AmiRejected, apart  # Fork feature (Who can connect on several hubs, arakasi1/sm-elite#155): AmiRejected
 from .astdb import NodeDirectory
 from .auth import AuthStore
@@ -548,7 +549,9 @@ class Engine:
         )
         # Fork feature (saved messages): only with node roles; the store is open on every site, for the settings backup.
         self.message_store = messages
-        self.messages = Messages(messages, self.sounds) if messages is not None and settings.has_roles() else None
+        # Fork feature (message wording): what {club} and {callsign} are on each node.
+        self.words = NodeWords(settings.on_air, lambda node: self.verbs.name(node))
+        self.messages = Messages(messages, self.sounds, self.words) if messages is not None and settings.has_roles() else None
         self.dvswitch = DVSwitch(settings.dvswitch_file, demo=settings.demo)
         self._demo_access: dict[tuple[str, str], dict[str, str]] = {}
         # Fork feature (operators' allow list): held from checking a node's lists until they are changed.
@@ -570,7 +573,7 @@ class Engine:
         self.ear = Ear(self._transmissions, self._live_rows, keep=pause + 60)
         # Fork feature (scheduled link alerts).
         self.link_alerts = AlertPlayer(
-            [OwnAsterisk(self.sounds, here=self.on_own_asterisk, play=self._play, name=self.verbs.name),
+            [OwnAsterisk(self.sounds, here=self.on_own_asterisk, play=self._play, name=self.verbs.name, saved=self.saved_sound),
              GateSpeaker(self._ask_gate, login=self._gate_login, repeaters=self.verbs.repeaters, name=self.verbs.name)],
             self.verbs, clock=lambda: self.clock(), clear=self.wait_until_clear)
         self.link_runner = None if scheduled_links is None else ScheduledLinkRunner(
@@ -1680,10 +1683,14 @@ class Engine:
             if job.action == "play":
                 if self._plays_when_clear(job):  # Fork feature (scheduled verbs): minutes may pass, so check again.
                     before = self.schedule.get(job.id)
+                    # Fork feature (message wording): spoken now, so it is ready once the node is clear, and asked for
+                    # again then, as the message may have been edited meanwhile.
+                    await self.saved_sound(job.sound, job.node)
                     await self.wait_until_clear(job.node)
                     if changed := self._changed_waiting(job, before):
                         return changed
-                await self.play_sound(job.node, self.sounds.resolve(job.sound), job.scope, job.owner)
+                path, _ = await self.saved_sound(job.sound, job.node)  # Fork feature (message wording)
+                await self.play_sound(job.node, path, job.scope, job.owner)
                 return f"played {job.sound}"
             if job.action == "command":
                 if job.template not in {item.command for item in self.settings.commands}:
@@ -1797,6 +1804,23 @@ class Engine:
         without node roles has no outside nodes."""
         if self.settings.has_roles() and scope == "links":
             await refuse_outside(self.verbs, local, confirmed)
+
+    async def saved_sound(
+        self, name: str, node: str, before: Callable[[], Awaitable[None]] | None = None,
+    ) -> tuple[str, float | None]:
+        """Fork feature (message wording): what Asterisk plays on ``node`` for the saved sound ``name``: its path, and its
+        length when that isn't the one in the library. Every play of a saved sound gets it here.
+
+        A message that says the node's club name or callsign is spoken for that node, once; SoundError says why it can't
+        be. ``before`` is awaited ahead of making that speech, which takes a while.
+        """
+        path = self.sounds.resolve(name)
+        speech = self.messages.on(node, name) if self.messages is not None else None
+        if speech is None:
+            return path, None
+        if before is not None and not self.messages.speeches.kept(speech):
+            await before()
+        return await self.messages.speeches.play_file(speech)
 
     async def play_sound(
         self, local: str, path: str, scope: str, actor: str, polite: bool = False, label: str = "",
