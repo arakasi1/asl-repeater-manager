@@ -85,6 +85,17 @@ function fitAccess(node, allow) {
     : "The allow list is off while it is empty. Only admins can turn it on or change the deny list.";
 }
 
+// Where a sound plays, for the radio buttons ``name`` in ``root``: a hub has no radio worth playing to alone, so it
+// offers only its links. Leaving a hub goes back to the node's own radio; otherwise the choice is left as it is.
+function fitPlayScope(root, name, node) {
+  const only = networkNode(node)?.role === "hub";
+  const local = root.querySelector(`input[name=${name}][value=local]`);
+  const label = local.closest("label");
+  if (only) root.querySelector(`input[name=${name}][value=links]`).checked = true;
+  else if (label.hidden) local.checked = true;
+  label.hidden = only;
+}
+
 async function announceOn(hub) {
   if (!setLocalNode(hub)) return;
   sounds_state.node = hub;

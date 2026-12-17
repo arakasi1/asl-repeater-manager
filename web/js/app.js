@@ -2222,6 +2222,7 @@ function setSoundsNode(id) {
   sounds_state.node = node;
   setLocalNode(node);
   $("sounds-title").textContent = `Announce on ${nodeName(node)}`; // Fork feature (node roles)
+  fitPlayScope($("sounds-dialog"), "sound-scope", node); // Fork feature (Advanced drawer): js/advanced.js
   const pick = document.querySelector("#sounds-node");
   if (pick && pick.value !== node && [...pick.options].some((option) => option.value === node)) {
     pick.value = node;
@@ -2525,6 +2526,7 @@ async function removeJob(job) {
 
 function updateScheduleForm() {
   const form = $("schedule-form");
+  fitPlayScope(form, "scope", form.node.value); // Fork feature (Advanced drawer): js/advanced.js
   const fields = [...(SCHEDULE_FIELDS[form.kind.value] || [])];
   if (form.kind.value === "command" && form.template.value.includes("%")) fields.push("target");
   for (const element of form.querySelectorAll("[data-when]")) {
@@ -2558,6 +2560,7 @@ function editJob(job) {
   if (job) {
     if (![...form.node.options].some((option) => option.value === job.node)) form.node.append(new Option(nodeName(job.node), job.node)); // Fork feature (node roles)
     form.node.value = job.node;
+    fitPlayScope(form, "scope", job.node); // Fork feature (Advanced drawer): before the job's own choice is set
     fillScheduleKinds(form); // Fork feature (scheduled verbs)
     form.kind.value = job.action;
     form.target.value = job.target;
