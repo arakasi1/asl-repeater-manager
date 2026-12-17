@@ -7,7 +7,8 @@
 // message-words.js's wordsHere only when called, on sites whose server sends
 // messages.
 
-const BLANKS_HINT = "For a part that changes each time, write a blank such as {event} or {time}. Playing or scheduling the message asks for it.";
+const BLANKS_HINT = "For a part that changes each time, write a blank such as {event} or {time}. Playing or scheduling the message asks for it. "
+  + "{club} and {callsign} are filled in by themselves, for a message that plays on hubs of different clubs.";
 
 // One field per blank in ``box``, named after it.
 function blankFields(box, names) {

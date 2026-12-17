@@ -1012,14 +1012,14 @@ Announce could save typed text, but kept only the audio: nobody could read what 
 
 ## Opener, closer and callsign in messages
 
-A club's announcement usually names the club first and ends with the callsign, and each hub may belong to another club. A new message can now start with both already in the text box, and one saved message names each hub's own.
+A club's announcement usually names the club first and ends with the callsign, and each hub may belong to another club. A new message can now start with both already in the text box, and one saved message can name each hub's own.
 
-- **The template** is ordinary text in the box of a new message, such as "QST from the {club}. … This is {callsign}." It can be changed or deleted, and editing a saved message never adds it back.
+- **The template** is a setting such as "QST from the {club}. … This is {callsign}." The box of a new message starts with it as plain text, with the names of the node Announce is on filled in. It can be changed or deleted, and editing a saved message never adds it back.
 - **`{club}` and `{callsign}`** are filled in from the node the message plays on: in Play, Speak, a scheduled Play sound and the alerts of scheduled links alike. The [preview](announce.md#opener-closer-and-callsign) shows the exact words for the node Announce is on.
 - **A missing setting** is named on the page, and the server won't play or save a message with the blank in it. A setting removed later stops a scheduled message with that reason and a **⚠**.
 - **Letter by letter:** the voice spells QST and callsigns, while the page and the action log show them as written.
 - **The audio** is made once for each different finished wording, so a changed setting or wording never plays from old audio. What nothing uses any more is removed. Playing needs no root helper.
-- **A reminder** shows when there is no callsign in the wording. It stops nothing.
+- **A reminder** shows when there is no callsign in the wording, and a warning when it has another hub's and not the hub's own. Neither stops anything.
 - **Who sees it:** the settings go only to operators and admins, each for the nodes they may control. They aren't in what people who aren't logged in or viewers receive, whatever `public` is.
 - **The API:** `GET /api/sounds` adds `wording` (the nodes' settings and the patterns the preview uses). `POST /api/sounds/save` and `/api/sounds/edit` take the `node` to save it for, which a wording with one of these in it needs.
 - **Turn it on:** set `club` and `callsign` for each hub in `nodes.ini`, and for each repeater whose [scheduled links](scheduled-links.md#your-own-words) should name them, and `message_template` in the `[sounds]` section of `smelite.ini`. The preview, the reminder and the spelling come with node roles. A site with no roles sees no change: its text is spoken as typed.

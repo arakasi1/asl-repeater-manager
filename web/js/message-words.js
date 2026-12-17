@@ -2,7 +2,7 @@
 // club and callsign of the node it plays on, as {club} and {callsign}. The
 // server fills them in (smelite/wording.py); this shows the finished words first,
 // for the node picked in Announce, and puts the node's template in the box of a
-// new message. Other blanks are filled in by whoever plays or schedules it:
+// new message, with that node's own names already in it as plain text. Other blanks are filled in by whoever plays or schedules it:
 // js/message-blanks.js.
 //
 // Loaded before app.js; uses messageText, nodeName, sounds_state
@@ -18,6 +18,7 @@ let message_spot = false;
 // - blanks: whether it has any, the node's own included; asks: those someone fills in; unfilled: those still empty
 // - problem: what else stops it there; stray: whether it has a brace that is no part of a blank, so it can't be saved
 // - callsign: whether there is one in it
+// - stranger: a warning when it has another node's callsign and not its own, as a message written for another hub has
 function wordsHere(text, node = sounds_state.node, filled = {}) {
   const { wording, max_chars: most } = sounds_state.info;
   const own = wording.nodes[node] || {};
@@ -56,14 +57,17 @@ function wordsHere(text, node = sounds_state.node, filled = {}) {
   const known = Object.values(wording.nodes).map((node) => node.callsign).filter(Boolean);
   const callsign = new RegExp(wording.callsign).test(words) || known.some((call) => words.toUpperCase().includes(call));
   const stray = /[{}]/.test(typed.replace(blank, ""));
-  return { words, length, blanks, asks: [...asks], unfilled: [...unfilled], problem, stray, callsign };
+  const says = (call) => words.toUpperCase().includes(call);
+  const other = own.callsign && !says(own.callsign)
+    ? Object.keys(wording.nodes).find((id) => wording.nodes[id].callsign && says(wording.nodes[id].callsign)) : "";
+  const stranger = other ? `It says ${wording.nodes[other].callsign}, but ${nodeName(node)}'s callsign is ${own.callsign}.` : "";
+  return { words, length, blanks, asks: [...asks], unfilled: [...unfilled], problem, stray, callsign, stranger };
 }
 
-// Under a text box: the exact words, then what stops them or a reminder. ``count`` is the box's character count.
+// Under a text box: the exact words when a blank makes them other than the box's, then what stops them or a reminder. ``count`` is the box's character count.
 function previewWords(text, preview, count) {
-  const { words, length, asks, problem, stray, callsign } = wordsHere(text);
+  const { words, length, blanks, asks, problem, stray, callsign, stranger } = wordsHere(text);
   count.textContent = `${length} / ${sounds_state.info.max_chars} characters${asks.length ? ", and what is filled in" : ""}`;
-  preview.hidden = !words;
   const said = messageText("p", "message-said", "");
   said.append(messageText("span", "muted", `On ${nodeName(sounds_state.node)} it says: `), words);
   const notes = [];
@@ -71,8 +75,10 @@ function previewWords(text, preview, count) {
   const braces = stray && sounds_state.info.wording.braces;
   if (braces) notes.push(messageText("p", "message-audio", `${braces[0].toUpperCase()}${braces.slice(1)}.`));
   else if (problem) notes.push(messageText("p", "message-audio", problem));
+  else if (stranger) notes.push(messageText("p", "message-audio", stranger));
   else if (!callsign) notes.push(messageText("p", "muted", "There is no callsign in it. You can still play or save it."));
-  preview.replaceChildren(said, ...notes);
+  preview.replaceChildren(...(blanks ? [said] : []), ...notes);
+  preview.hidden = !words || !preview.children.length;
 }
 
 function wordsPreview() {
@@ -96,7 +102,8 @@ function showTypedWords() {
 
 function startMessage() {
   const box = $("tts-text");
-  message_start = sounds_state.info.wording.nodes[sounds_state.node]?.template || "";
+  // A blank this node has no setting for stays, and the preview names the setting.
+  message_start = wordsHere(sounds_state.info.wording.nodes[sounds_state.node]?.template || "").words;
   message_spot = message_start.includes("…");
   box.value = message_start;
 }

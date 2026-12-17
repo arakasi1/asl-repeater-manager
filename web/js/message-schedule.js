@@ -292,9 +292,10 @@ function fitScheduleMessage(form) {
     ? `A month without a ${day}${day === 31 ? "st" : "th"} is skipped.` : "";
   const rows = form.querySelectorAll(".plan-time");
   for (const row of rows) row.querySelector("button").hidden = rows.length < 2;
-  const { words } = planWords(form);
+  const { words, stranger } = planWords(form);
   form.querySelector(".plan-words").replaceChildren(...(words
-    ? [messageText("span", "muted", `On ${nodeName(form.elements.node.value)} it says: `), words] : []));
+    ? [messageText("span", "muted", `On ${nodeName(form.elements.node.value)} it says: `), words,
+      ...(stranger ? [messageText("div", "message-audio", stranger)] : [])] : []));
   form.querySelector(".form-error").textContent = "";
   clearTimeout(fitScheduleMessage.timer);
   fitScheduleMessage.timer = setTimeout(() => previewSchedule(form), 200);

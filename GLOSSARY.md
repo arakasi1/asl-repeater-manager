@@ -63,7 +63,7 @@ _Avoid_: long QSO (a long one is just a QSO; a planned one is a Net)
 _Avoid_: announcement (what is heard when one plays; `announcements/` is the folder)
 
 **Message template**
-: The text a new message starts with in Announce, usually an opener and a closer. It is a setting, for the site or for one node. Once in the text box it is ordinary text, and a saved message has no tie to it.
+: The text a new message starts with in Announce, usually an opener and a closer. It is a setting, for the site or for one node. It goes into the text box as plain text, with that node's club name and callsign filled in, and a saved message has no tie to it.
 
 **Blank**
 : A name in braces in a message's wording, such as `{event}`. `{club}` and `{callsign}` are filled in from the settings of the node it plays on, and every other by whoever plays or schedules the message. In a scheduled link's alert nobody can be asked, so besides `{club}` and `{callsign}` only `{name}`, `{start}`, `{node}` and `{target}` work, which the link fills in. The message keeps its blanks, and a scheduled one keeps what was filled in for it. Nothing plays with a blank left empty.

@@ -39,9 +39,11 @@ The audio is a file in the sounds folder, named after the title the message was 
 
 ## Opener, closer and callsign
 
-On a site with node roles, a new message can start with an opener and a closer already in the text box. They are ordinary text: change them, delete them, or type over the "…", which the first click in the box selects. Nothing is added that you can't see, and editing a saved message never puts them back.
+On a site with node roles, a new message can start with an opener and a closer already in the text box. They are plain text with the club name and callsign of the node Announce is on already in it, such as "QST from the Hub Demo Radio Club. … This is N0HUB.", and follow the **Node** menu until you type. Change them, delete them, or type over the "…", which the first click in the box selects. Nothing is added that you can't see, and editing a saved message never puts them back.
 
-`{club}` and `{callsign}` in the text stand for the club name and callsign of the node the message plays on, so one saved message names the right ones on each hub. Set them in `nodes.ini`, and the text a new message starts with in `smelite.ini` (a node's own `message_template` wins over it):
+For one saved message that plays on hubs of different clubs, write `{club}` and `{callsign}` instead of the names: they stand for the club name and callsign of the node the message plays on. A message with a name typed out says that name on every hub. Where it says another hub's callsign and not the hub's own, the list, the preview and the **Schedule…** form warn about it, for the hubs you may control, but it can still be played.
+
+Set both in `nodes.ini`, and the text a new message starts with in `smelite.ini` (a node's own `message_template` wins over it):
 
 ```ini
 ; smelite.ini
@@ -59,7 +61,7 @@ Restart the dashboard to load them. With no template, the box starts empty.
 
 `club` and `callsign` belong in the sections of your repeaters too: Announce plays on hubs, but the alerts of a repeater's [scheduled links](scheduled-links.md#your-own-words) name them, and their standard messages end with the callsign. Nothing is changed on the repeater itself.
 
-- **The preview** under the box shows the exact words for the node Announce is on: "On Hub it says: QST from the Hub Demo Radio Club. … This is N0HUB." It follows the **Node** menu, and the editor has one too.
+- **The preview** under the box shows the exact words for the node Announce is on when the text has a blank: "On Hub it says: QST from the Hub Demo Radio Club. … This is N0HUB." It follows the **Node** menu, and the editor has one too.
 - **A node with no club name or callsign set** can't say a message that needs it. The page names the missing setting, and the server refuses to play, speak or save it there. It can't be [scheduled](#scheduling-a-message) there either, and one that was scheduled before the setting went fails with that reason and a **⚠**, and so does the alert of a [scheduled link](scheduled-links.md#what-it-says-on-the-air).
 - **The length limit** (`max_chars`) counts the finished words, so a message can fit on one hub and be too long on another.
 - **No callsign in it?** The page says so, and you can still save and play it. It looks for a callsign in capitals, or any node's `callsign`.

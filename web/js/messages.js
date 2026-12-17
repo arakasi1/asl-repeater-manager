@@ -42,7 +42,7 @@ function messageAudio(item) {
 
 function messageRow(item) {
   const row = messageText("div", "message", "");
-  const { words, blanks, asks, problem } = wordsHere(item.text); // as Announce's node says it: js/message-words.js
+  const { words, blanks, asks, problem, stranger } = wordsHere(item.text); // as Announce's node says it: js/message-words.js
   const about = messageText("div", "message-about", "");
   about.append(messageText("strong", "message-title", item.title), " ",
     messageText("span", "muted small", item.seconds == null ? "" : `${item.seconds}s`));
@@ -53,7 +53,7 @@ function messageRow(item) {
   const silent = item.audio === "missing" && !item.text;
   // Wording with no blanks in it plays from its own file, however long, while that is there.
   const stopped = (blanks || item.audio !== "ok") && problem;
-  if (stopped) about.append(messageText("p", "message-audio small", stopped));
+  if (stopped || stranger) about.append(messageText("p", "message-audio small", stopped || stranger));
   const buttons = messageText("div", "message-buttons", "");
   const button = (label, onClick, disabled) => {
     const made = smallButton(label, onClick, disabled);
