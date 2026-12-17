@@ -115,7 +115,9 @@ A hub with no radio needs `linktolink = yes` in `rpt.conf`, or nobody hears it: 
 
 ### Your own words
 
-**My own words** starts with the standard message as it is made, with its blanks in braces, so what you write can follow later changes to the scheduled link too. All of it can be changed or deleted.
+**My own words** starts with the words of the standard message, to change as you like. Until you change them, they follow the name, nodes and start in the form. After that they stay as you typed them, so check them when you change the scheduled link.
+
+To have a part follow later changes by itself, write one of these in its place. It is filled in each time the alert plays:
 
 | Blank | What it says |
 | --- | --- |
@@ -125,7 +127,7 @@ A hub with no radio needs `linktolink = yes` in `rpt.conf`, or nobody hears it: 
 | `{target}` | where it is linked to: its label, or its number digit by digit |
 | `{club}`, `{callsign}` | the `club` and `callsign` of the node the alert plays on, set in [its own section of `nodes.ini`](announce.md#opener-closer-and-callsign) |
 
-- **The preview** below the box shows the finished words for the node and link in the form. It names a club name or callsign the node doesn't have set.
+- **The preview** below the box shows the finished words for the node and link in the form, when there is a blank in them. It names a club name or callsign the node doesn't have set.
 - **At the end,** `{start}` is the start of the window that is ending, even if the scheduled link was edited meanwhile. In a run that began before an upgrade to the version with these blanks, it says "the start time".
 - **No other blank works,** since nobody is there to ask, and a brace that isn't part of a blank is refused too. Own words saved by an older version with braces in them were read out as typed, and now aren't played until you correct them: their alert fails with that reason and a **⚠**, and the link runs all the same.
 - **The length limit** counts the finished words, as in [Announce](announce.md). A [gate's](#repeaters-behind-a-gate) counts them with the letters spelled out, which is longer, so saving can refuse words that look short enough. The same goes for a name or label that makes them too long later: the alert isn't played then.

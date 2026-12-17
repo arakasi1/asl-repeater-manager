@@ -133,8 +133,7 @@ async def scheduled_links_alerts(request: web.Request) -> web.Response:
                 else link_alerts.within(forms, words.max_chars))
 
     return web.json_response({
-        "alerts": [{"which": which, "title": link_alerts.TITLES[which], "text": standard(which),
-                    "template": words.template(which, node)}
+        "alerts": [{"which": which, "title": link_alerts.TITLES[which], "text": standard(which)}
                    for which in link_alerts.alerts_of(node, engine.verbs)],
         "lead_seconds": engine.settings.alert_lead_minutes * 60,
         "repeater": node in engine.verbs.repeaters,

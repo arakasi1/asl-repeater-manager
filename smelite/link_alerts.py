@@ -161,7 +161,7 @@ class AlertWords:
                 "target": _called(link.target, self.verbs)}
 
     def template(self, which: str, node: str) -> str:
-        """The standard message with its blanks, where someone's own words start. It says the callsign of a node that has one."""
+        """The standard message with its blanks. It says the callsign of a node that has one."""
         return " ".join([*STANDARD_WORDS[which], *self._closer(node)])
 
     def _closer(self, node: str) -> list[str]:

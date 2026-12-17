@@ -5,9 +5,10 @@
 // (smelite/link_alerts.py), from what is in the form so far, and says what the
 // node can play.
 //
-// Someone's own words can have the standard message's blanks, and the node's
-// {club} and {callsign} (arakasi1/sm-elite#201). The server fills them in as it
-// plays them (smelite/wording.py); this shows the finished words first.
+// Someone's own words start as the standard message. They can have blanks for the
+// link's facts and the node's {club} and {callsign} (arakasi1/sm-elite#201). The
+// server fills them in as it plays them (smelite/wording.py); this shows the
+// finished words first.
 //
 // Loaded before js/scheduled-links.js, whose form it is part of; uses its
 // linksText, message-words.js's MESSAGE_SETTINGS and app.js's api and nodeLabel
@@ -34,7 +35,7 @@ function linkAlertsField(form) {
 // Show the form's link, or the standard alerts for a new one.
 function setLinkAlerts(form, link) {
   linkAlerts.set = structuredClone(link?.alerts || {});
-  linkAlerts.info = null; // so what was saved isn't taken for an untouched start
+  linkAlerts.info = null; // what was saved is compared with its own link's standard message, not the last form's
   form.querySelector(".links-alerts-list").replaceChildren();
   return refreshLinkAlerts(form);
 }
@@ -53,10 +54,10 @@ async function refreshLinkAlerts(form) {
     return;
   }
   if (asked !== linkAlerts.asked) return; // a later change is on its way
-  // Own words nobody has touched yet are the standard message's, which differs by node.
-  for (const { which, template } of info.alerts) {
+  // Own words that are still the standard message follow the form, also when a saved link is opened again.
+  for (const { which, text } of info.alerts) {
     const set = linkAlerts.set[which];
-    if (set?.text && set.text === linkAlertInfo(which)?.template) set.text = template;
+    if (set?.text && set.text === linkAlertInfo(which)?.text) set.text = text;
   }
   linkAlerts.info = info;
   const node = nodeLabel(form.node.value) || form.node.value;
@@ -99,8 +100,8 @@ function linkAlertRow({ which }) {
   sound.setAttribute("aria-label", `${linkAlertTitle(which)}: the sound`);
   play.addEventListener("change", () => {
     set.play = play.value;
-    // The standard words are a start for someone's own, with their blanks, so that they follow the link too.
-    if (set.play === "text" && !set.text) set.text = linkAlertInfo(which)?.template || "";
+    // The standard words are a start for someone's own.
+    if (set.play === "text" && !set.text) set.text = linkAlertInfo(which)?.text || "";
     paintLinkAlert(row);
   });
   text.addEventListener("input", () => {
@@ -140,20 +141,20 @@ function linkAlertWords(text) {
     problem = `This ${repeater ? "repeater" : "hub"} has no ${unset.map((key) => MESSAGE_SETTINGS[key]).join(" or ")} set, `
       + `so it can't say this. An admin sets ${unset.join(" and ")} for it in nodes.ini.`;
   } else if (over > 0) problem = `This is ${over} character${over === 1 ? "" : "s"} too long.`;
-  return { words, problem, work };
+  return { words, problem, names: Object.keys(values).map((key) => `{${key}}`), filled: words !== typed };
 }
 
-// Under someone's own words: the words as they are heard, then what stops them.
+// Under someone's own words: the words as they are heard, where they aren't just those in the box, then what stops them.
 function previewLinkAlert(row) {
   const preview = row.querySelector(".message-preview");
   const set = linkAlerts.set[row.dataset.which];
   preview.hidden = set.play !== "text";
   if (preview.hidden) return;
-  const { words, problem, work } = linkAlertWords(set.text);
+  const { words, problem, names, filled } = linkAlertWords(set.text);
   const said = linksText("p", "message-said", "");
   said.append(linksText("span", "muted", "It says: "), words);
-  preview.replaceChildren(...(words ? [said] : []), problem ? linksText("p", "message-audio", problem)
-    : linksText("p", "muted", `${work[0].toUpperCase()}${work.slice(1)}.`));
+  preview.replaceChildren(...(filled ? [said] : []), problem ? linksText("p", "message-audio", problem)
+    : linksText("p", "muted", `Change it as you like. To have something filled in as it plays, write ${names.slice(0, -1).join(", ")} or ${names.at(-1)}.`));
 }
 
 function paintLinkAlert(row) {

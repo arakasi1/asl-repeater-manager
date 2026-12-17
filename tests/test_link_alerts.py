@@ -835,12 +835,10 @@ class SetupTests(SiteCase):
         self.engine.settings.on_air[EVENT_1] = OnAir("Event Club", "N0RDG")
         form = {"name": "Sunday Net", "target": OUTSIDE, "start": "19:45"}
         _, data = await self.preview("op", node=EVENT_1, **form)
-        self.assertEqual(data["alerts"][0]["template"], "{name} starts at {start}. {node} will be linked to {target}. This is {callsign}.")
         self.assertTrue(data["alerts"][0]["text"].endswith("linked to node 1 9 8 1. This is N0RDG."))
         self.assertEqual(data["wording"]["values"], {"club": "Event Club", "callsign": "N0RDG", "name": "Sunday Net", "start": "7:45 PM",
                                                      "node": "Event 1", "target": "node 1 9 8 1"})
         _, data = await self.preview("op", node=CANYON, **form)
-        self.assertEqual(data["alerts"][0]["template"], "{name} starts at {start}. {node} will be linked to {target}.")
         self.assertEqual((data["wording"]["values"]["callsign"], data["wording"]["values"]["node"]), ("", "This repeater"))
 
     async def test_a_message_the_node_has_no_callsign_for_is_refused(self):  # arakasi1/sm-elite#194
@@ -932,7 +930,7 @@ class WordsTests(unittest.TestCase):
         self.assertEqual(words.standard(BEFORE, self.link(node="2", target="1")),
                          ("Sunday Net starts at 7:45 PM. Event will be linked to Canyon.", "Sunday Net starts at 7:45 PM."))
 
-    def test_someones_own_start_from_the_standard_message_with_its_blanks(self):
+    def test_own_words_with_the_standard_messages_blanks_say_the_same(self):
         words = self.words(repeaters=("1",), on_air={"1": OnAir(callsign="N0CYN")})
         self.assertEqual(words.template(BEFORE, "1"), "{name} starts at {start}. {node} will be linked to {target}. This is {callsign}.")
         self.assertEqual(words.template(BEFORE, "2"), "{name} starts at {start}. {node} will be linked to {target}.")
