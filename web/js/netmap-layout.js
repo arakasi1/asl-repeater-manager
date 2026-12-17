@@ -31,7 +31,9 @@ const NETMAP_CARD = { height: 46, note: 15, min: 150, max: 200 };
 // height it needs.
 const NETMAP_RAIL = { height: 64, min: 96, max: 170, count: 60, step: 15, timer: 59, talking: 74 };
 const NETMAP_PILL = { height: 26, gap: 6, max: 210, usual: 1.4 }; // usual: times the middle width, at most one column
-const NETMAP_BOX = { pad: 9, title: 26, min: 190 }; // title: the box's name above its pills, level with its line
+// title: the box's name above its pills, level with its line. min: the width the columns leave it; least: what brackets
+// side by side may squeeze it to.
+const NETMAP_BOX = { pad: 9, title: 26, min: 190, least: 128 };
 const NETMAP_HEADING = 24; // the heading over the repeaters that are in no hub
 const NETMAP_COMPACT = 12; // a box with more pills than this shows callsigns alone
 const NETMAP_INDENT = 22; // a repeater's own links hang under its card, this far in
@@ -41,7 +43,7 @@ const NETMAP_JOIN = { reach: 16, lane: 8, end: 8, clear: 6 };
 
 // The network map's layout: what netmap.js's netmapDraw draws. `data` is the server's netmap message with the far nodes
 // apart from the rest, in `branches` (netmapNear): everything live is placed without them, then the open branches go
-// beside it (js/netmap-far.js, arakasi1/sm-elite#166); `stage` the width to fill; `center` the node the page was asked for, or "". `size` measures without drawing:
+// beside it or below (js/netmap-far.js, arakasi1/sm-elite#189), never past `stage.width`; `stage` the width to fill; `center` the node the page was asked for, or "". `size` measures without drawing:
 // card(node), rail(node) and pill(node, link, compact) give the width each needs, title(kind, count) the width
 // of a box's name, timed(node, width, under) what a talker's pill needs with its timer; far(node, link) and branch(node, on, count) do the same for a branch. docs/fork-features.md says what each case does.
 // stage.hidden is the set of kinds the page's filters hide ("nodes", "apps"): their boxes aren't drawn, and the rail or
@@ -57,22 +59,23 @@ function netmapLayout(data, stage, center, size) {
   // Every hub and repeater counts, shown or not, so the columns stay put when a hub gets its first link or a repeater moves.
   const card = cards.length ? netmapClamp(Math.max(...cards), NETMAP_CARD) : 0;
   const rail = rails.length ? netmapClamp(Math.max(...rails), NETMAP_RAIL) : 0;
-  if (stage.width < netmapPhoneBelow(card, rail)) return netmapPhoneLayout(net, joins, data, stage, size);
   const { left, reach } = netmapJoinRoom(joins);
   const cardX = NETMAP_PAD + left;
   const railX = card ? cardX + card + Math.max(NETMAP_WIRE, reach) : Math.max(NETMAP_PAD, reach);
   const boxX = railX + rail + NETMAP_WIRE;
-  const room = Math.max(stage.width - NETMAP_PAD - boxX, NETMAP_BOX.min);
+  const room = stage.width - NETMAP_PAD - boxX;
+  // The form goes by the site's nodes and not by who is joined, so every card's map changes at the same width. Brackets
+  // side by side take their room from the boxes; only with more than those can spare does a map change sooner.
+  if (stage.width < netmapPhoneBelow(card, rail) || room < NETMAP_BOX.least) return netmapPhoneLayout(net, joins, data, stage, size);
   const columns = { card, rail, cardX, railX, boxX, room };
-  const out = { width: boxX + room + NETMAP_PAD, height: 0, bands: [], cards: new Map(), rails: new Map(), boxes: new Map(), pills: new Map(), branches: new Map(), far: new Map() };
+  const out = { width: stage.width, height: 0, bands: [], cards: new Map(), rails: new Map(), boxes: new Map(), pills: new Map(), branches: new Map(), far: new Map() };
   let y = NETMAP_PAD;
   for (const band of net.bands) {
     const live = band.hub ? netmapHubBand(out, band, y, columns, size, hidden) : netmapLooseBand(out, band, y, columns, size, hidden);
-    const placed = Math.max(live, netmapPlaceBranches(out, band.id, y, data, size));
+    const placed = Math.max(live, netmapPlaceBranches(out, band.id, y, columns, data, size));
     out.bands.push({ id: band.id, y, height: placed, ...(band.hub ? {} : { title: { x: cardX, y: y + 12 } }) });
     y += placed + NETMAP_BAND_GAP;
   }
-  out.width = Math.max(out.width, ...[...out.branches.values()].map((box) => box.x + box.width + NETMAP_PAD));
   netmapPlaceJoins(out, joins, columns);
   out.height = out.bands.length ? y - NETMAP_BAND_GAP + NETMAP_PAD : 0;
   return out;
@@ -386,8 +389,9 @@ function netmapPlaceBox(out, { owner, band, kind, list, x, y, room, shape = NETM
   const measure = (node, link) => Math.min(Math.ceil(size.pill(node, link, compact)), NETMAP_PILL.max, inner);
   // A talker's timer comes on top, and only its own pill pays for it: the columns stay as wide as they were.
   const quiet = sorted.map(({ node, link }) => ({ node: node.tx ? { ...node, tx: null } : node, link }));
-  const widths = quiet.map(({ node, link }, index) => (
-    sorted[index].node.tx ? Math.min(size.timed(node, measure(node, link), under), inner) : measure(node, link)));
+  const silent = quiet.map(({ node, link }) => measure(node, link));
+  const timed = quiet.map(({ node }, index) => Math.min(size.timed(node, silent[index], under), inner));
+  const widths = silent.map((width, index) => (sorted[index].node.tx ? timed[index] : width));
   // Next to a bare callsign an arrow is a lot of width: in a compact box only its own pill pays for it.
   const bare = quiet.map(({ node, link }) => measure(node, compact ? {} : link));
   const middle = [...bare].sort((a, b) => a - b)[bare.length >> 1];
@@ -415,9 +419,21 @@ function netmapPlaceBox(out, { owner, band, kind, list, x, y, room, shape = NETM
     x, y, owner, band, kind, pills, line: null,
     width: Math.max(used, Math.min(Math.ceil(size.title(kind, list.length)), inner)) + 2 * pad,
     height: title + (row + 1) * (height + gap) - gap + pad,
+    most: netmapBoxMost(silent, timed, { column, fit, gap, inner }) + 2 * pad,
   };
   out.boxes.set(key, box);
   return box;
+}
+
+// The widest the pills above get with any one of them talking, or none: an open branch goes by this and not by the width
+// now, so that a key-up doesn't move it (js/netmap-far.js). Once they wrap they are taken to fill their columns.
+function netmapBoxMost(silent, timed, { column, fit, gap, inner }) {
+  const cells = silent.map((width) => Math.min(Math.ceil((width + gap) / column), fit) * column - gap);
+  const talking = timed.map((width) => Math.max(width, column - gap));
+  if (fit === 1) return Math.min(Math.max(...cells, ...talking), inner);
+  const row = cells.reduce((sum, width) => sum + width + gap, -gap);
+  const rows = [row, ...cells.map((cell, index) => row - cell + talking[index])];
+  return Math.max(...rows.map((width) => (width <= inner ? width : fit * column - gap)));
 }
 
 // A node ours dialed out to (class Linked) first, then who is talking, then who was heard last, newest first. The rest

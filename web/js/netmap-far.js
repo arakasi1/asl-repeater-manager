@@ -7,14 +7,16 @@
 //
 // A "+N" at the end of a pill opens that node's branch, for every page that shows
 // the map (the server keeps which are open), and a second click closes it. The
-// branch is a dimmed box to the right of everything live in its band, named after
-// its node and joined to it by a line, and its nodes have a "+N" of their own. The
-// rail stands between a repeater's own links and that box: its name says whose link
-// it is instead of a line.
-// The live part never moves sideways for a branch; a band only gets taller when
-// its branches are taller than it. A branch past the stage's edge is scrolled to,
-// on the page that opened it. On a phone it goes under the box of its pill instead,
-// set in, with a line down to it (js/netmap-phone.js, arakasi1/sm-elite#186).
+// branch is a dimmed box to the right of everything live in its band, or on a new
+// row below where the map isn't wide enough for that (arakasi1/sm-elite#189), named
+// after its node and joined to it by a line, and its nodes have a "+N" of their own.
+// The rail stands between a repeater's own links and that box: its name says whose
+// link it is instead of a line.
+// The live part of a band never moves for a branch, and nothing is ever wider than
+// the map: a band only gets taller when its branches reach further down than it. The
+// page that opened one scrolls to it if it is off the screen. On a phone it goes
+// under the box of its pill instead, set in, with a line down to it
+// (js/netmap-phone.js, arakasi1/sm-elite#186).
 //
 // Far nodes are never live. One whose stats say it is keyed gets a dotted ring: it
 // is no talker, has no glow and no audio runs to it.
@@ -23,12 +25,14 @@
 // netmap-layout.js call in here for anything far, only when called.
 
 const NETMAP_FAR_NODE = { height: 22, gap: 5, max: 180, rows: 10, columns: [2, 4] }; // columns: as many as keep to `rows`
-const NETMAP_BRANCH = { pad: 8, title: 24, lane: 5 }; // title: as a live box's; lane: between two lines side by side
+// title: as a live box's; lane: between two lines side by side; clear: from a box to a line that passes it
+const NETMAP_BRANCH = { pad: 8, title: 24, lane: 5, clear: 8 };
 // The "+N" inside a pill's end, and the room it takes there: kept whether there is one or not, since the stats come in
 // one node at a time and each would otherwise widen its pill and wrap the box again.
 const NETMAP_MORE = { width: 32, inset: 3, room: 32 };
-const NETMAP_OPENING = 5000; // how long a click waits for its branch before it no longer scrolls the map, ms
+const NETMAP_OPENING = 5000; // how long a click waits for its branch before it no longer scrolls the page, ms
 const NETMAP_CLICKS = 1100; // between two clicks sent: the server drops a second one within a second (its MORE_GAP), ms
+const NETMAP_FOLLOWING = 3000; // how long a branch just opened is kept in view, ms
 
 // ---- What the message says ----
 
@@ -68,70 +72,158 @@ function netmapMoreParts(node, parts, over) {
 
 // ---- Layout ----
 
-// The open branches of a band's pills, in columns right of everything live in it: those of its pills, then those of
-// the far nodes in them, and so on. Returns how far below `top` they reach. A pill on two of our hubs has its branch
-// beside both, as it has a pill on both.
-function netmapPlaceBranches(out, band, top, data, size) {
+// The open branches of a band's pills (arakasi1/sm-elite#189). Each goes right of what it hangs from where it fits the
+// map's width, and else on a new row below, from the left edge of the boxes, with its own branches beside it or on rows
+// below in turn. Returns how far below `top` they reach. A pill on two of our hubs has its branch beside both, as it has
+// a pill on both.
+//
+// No line crosses another. Those going down run right of everything they pass, the one that starts highest outermost, so
+// the rows take them from the inside out: the lowest node's branch is the nearest, as on a phone.
+function netmapPlaceBranches(out, band, top, { railX, boxX, room }, data, size) {
   const inBand = (at) => at.band === band;
-  let from = [...out.pills].filter(([, pill]) => inBand(out.boxes.get(pill.box)));
-  let edge = Math.max(...[...out.rails.values(), ...out.boxes.values()].filter(inBand).map((at) => at.x + at.width));
-  let reach = 0;
+  const live = [...out.rails.values(), ...out.boxes.values()].filter(inBand);
+  const limit = boxX + room;
+  const at = { band, top, limit };
+  // Only the boxes are in the way of a row; the cards and the rail are left of it.
+  const first = netmapBranchesBeside(out, at, [...out.pills].filter(([, pill]) => inBand(out.boxes.get(pill.box))), {
+    edge: Math.max(...live.map((item) => item.x + Math.max(item.width, item.most || 0))), // the same during a key-up
+    bottom: Math.max(top - NETMAP_STACK, ...live.filter((item) => item.pills && item.x > railX).map((item) => item.y + item.height)),
+  }, data, size);
+  const { clear, lane } = NETMAP_BRANCH;
+  // Each row's right edge, and where the line down to it is: a line goes right of the row it starts in, and of every row
+  // it passes with that row's line.
+  const rows = [{ edge: first.edge, down: 0 }];
+  const waiting = first.below.map((item) => ({ ...item, from: 0 }));
+  const lines = [];
+  let { bottom } = first;
+  while (waiting.length) {
+    const { key, pill, on, from, line, level } = waiting.pop();
+    const box = netmapPlaceBranch(out, { key, of: pill.id, on, band, x: boxX, y: bottom + NETMAP_STACK, room }, data, size);
+    const down = on ? 0 : Math.max(...rows.slice(from).map((row) => row.edge + clear), ...rows.slice(from + 1).map((row) => row.down + lane));
+    if (!on) lines.push({ box, line, level, down });
+    const row = netmapBranchesBeside(out, { ...at, top: box.y }, box.nodes.map((node) => [node, out.far.get(node)]),
+      { edge: box.x + box.width, bottom: box.y + box.height }, data, size);
+    waiting.push(...row.below.map((item) => ({ ...item, from: rows.length })));
+    rows.push({ edge: row.edge, down });
+    bottom = row.bottom;
+  }
+  netmapBranchesDown(lines, limit);
+  return Math.ceil(bottom - top);
+}
+
+// The branches that fit right of `edge`, in columns: those of `from`, then those of the far nodes in them, and so on.
+// Returns the right `edge` and the `bottom` of it all, and the ones that go `below`, the last to be placed first. The line
+// of one of those passes between the boxes of each column, in a place of its own as if it had a box there, and comes out
+// at the edge.
+function netmapBranchesBeside(out, { band, top, limit }, from, { edge, bottom }, data, size) {
+  const below = [];
+  let open = netmapOpenBranches(out, from, data);
   for (;;) {
-    const open = from.filter(([, pill]) => data.branches.has(pill.id)).map(([key, pill]) => {
-      const box = out.boxes.get(pill.box);
-      return { key, pill, exit: netmapBranchExit(pill, from), on: box?.kind === "own" ? box.owner : "" };
-    }).sort((a, b) => Boolean(a.on) - Boolean(b.on) || a.exit.at(-1)[1] - b.exit.at(-1)[1]);
-    if (!open.length) return reach;
     const x = edge + NETMAP_WIRE + NETMAP_BRANCH.lane * (open.length - 1);
+    const fits = ({ pill, on }) => x + netmapBranchShape({ of: pill.id, on }, data, size).width <= limit;
+    const beside = new Set(open.filter(fits));
+    // One of a repeater's own links has no line to take along, and its row comes after the others'.
+    below.unshift(...open.filter((item) => item.on && !beside.has(item)).reverse());
+    if (!beside.size) return { edge, bottom, below: [...below, ...open.filter((item) => !item.on)] };
+    const passing = [];
+    const opened = [];
     let y = top;
-    from = [];
-    open.forEach(({ key, pill, exit, on }, index) => {
-      const level = exit.at(-1)[1];
-      const box = netmapPlaceBranch(out, { key, of: pill.id, on, band, x, y: Math.max(y, level - NETMAP_BRANCH.title / 2) }, data, size);
-      const wire = box.y + NETMAP_BRANCH.title / 2;
-      // The upper a line starts, the further right it turns down: so none crosses another.
-      const turn = x - NETMAP_WIRE / 2 - NETMAP_BRANCH.lane * index;
-      box.line = on ? null : [...exit, ...(wire === level ? [] : [[turn, level], [turn, wire]]), [x, wire]];
-      y = box.y + box.height + NETMAP_STACK;
-      edge = Math.max(edge, x + box.width);
-      from.push(...box.nodes.map((node) => [node, out.far.get(node)]));
+    open.forEach((item, index) => {
+      const { key, pill, on, line, level } = item;
+      const turn = x - NETMAP_WIRE / 2 - NETMAP_BRANCH.lane * index; // the upper a line starts, the further right it turns down
+      const down = (to) => [...line, ...(to === level ? [] : [[turn, level], [turn, to]])];
+      if (beside.has(item)) {
+        const box = netmapPlaceBranch(out, { key, of: pill.id, on, band, x, y: Math.max(y, level - NETMAP_BRANCH.title / 2) }, data, size);
+        const wire = box.y + NETMAP_BRANCH.title / 2;
+        box.line = on ? null : [...down(wire), [x, wire]];
+        y = box.y + box.height;
+        edge = Math.max(edge, x + box.width);
+        opened.push(...box.nodes.map((node) => [node, out.far.get(node)]));
+      } else if (!on) {
+        y = Math.max(y, level);
+        passing.push({ ...item, line: down(y), level: y });
+      }
+      bottom = Math.max(bottom, y);
+      y += NETMAP_STACK;
     });
-    reach = Math.max(reach, y - NETMAP_STACK - top);
+    open = [...passing, ...netmapOpenBranches(out, opened, data)].sort((a, b) => a.level - b.level);
   }
 }
 
-// Where a branch's line leaves its pill: straight out of the last one in a row; from under the "+N" of any other, into
-// the space between two rows, so it runs past its neighbors and not through them.
-function netmapBranchExit(pill, pills) {
+// The open ones of these pills or far nodes, each with the start of its line, from the highest down; those of repeaters'
+// own links last, with `on` the repeater.
+function netmapOpenBranches(out, spots, data) {
+  return spots.filter(([, pill]) => data.branches.has(pill.id)).map(([key, pill], index, open) => {
+    const box = out.boxes.get(pill.box);
+    const line = netmapBranchExit(pill, spots, open);
+    return { key, pill, line, level: line.at(-1)[1], on: box?.kind === "own" ? box.owner : "" };
+  }).sort((a, b) => Boolean(a.on) - Boolean(b.on) || a.level - b.level);
+}
+
+// The lines to the rows below: each has come out at `level` and goes `down` to its box. Past `limit` there is only the
+// map's padding, for all of them.
+function netmapBranchesDown(lines, limit) {
+  const { clear, title } = NETMAP_BRANCH;
+  const past = Math.max(0, ...lines.map(({ down }) => down - limit));
+  const squeeze = Math.min(1, (NETMAP_PAD - 3) / past);
+  for (const { box, line, level, down } of lines) {
+    const x = down > limit ? limit + (down - limit) * squeeze : down;
+    const right = box.x + box.width;
+    // Straight into its top where the box reaches that far, and else back to its right edge, level with its name.
+    const end = x <= right - clear ? [[x, box.y]] : [[x, box.y + title / 2], [right, box.y + title / 2]];
+    box.line = [...line, [x, level], ...end];
+  }
+}
+
+// Where a branch's line leaves its pill, in either place: straight out of the last one in a row; from under the "+N" of
+// any other, into the space between two rows, so it runs past its neighbors and not through them. With several `open` in
+// a row, the further left the lower, so they don't meet there. The rest of the line follows from its last point.
+function netmapBranchExit(pill, pills, open) {
   const right = pill.x + pill.width;
-  const last = !pills.some(([, other]) => other.box === pill.box && other.y === pill.y && other.x > pill.x);
-  if (last) return [[right, pill.y + pill.height / 2]];
+  const row = pills.filter(([, other]) => other.box === pill.box && other.y === pill.y).map(([, other]) => other.x);
+  const last = Math.max(...row);
+  if (pill.x === last) return [[right, pill.y + pill.height / 2]];
+  const sharing = open.filter(([, other]) => other.box === pill.box && other.y === pill.y && other.x < last);
+  const place = sharing.filter(([, other]) => other.x >= pill.x).length;
   const x = right - NETMAP_MORE.inset - NETMAP_MORE.width / 2;
-  return [[x, pill.y + pill.height], [x, pill.y + pill.height + 3]];
+  const bottom = pill.y + pill.height;
+  return [[x, bottom], [x, bottom + (NETMAP_PILL.gap * place) / (sharing.length + 1)]];
+}
+
+// How a branch lays its nodes out in at most `room`: the `list` of them, in `columns` as wide as a `cell`, and the
+// `width` of its box. In the phone's form (js/netmap-phone.js) it fills the room; elsewhere it takes what it needs.
+function netmapBranchShape({ of, on }, data, size, room = Infinity, phone = false) {
+  const { max, rows, columns: [fewest, most] } = NETMAP_FAR_NODE;
+  const { gap } = phone ? NETMAP_PHONE.far : NETMAP_FAR_NODE;
+  const inner = room - 2 * NETMAP_BRANCH.pad;
+  const list = [...data.branches.get(of)].sort(netmapPillOrder);
+  const widest = Math.min(Math.ceil(Math.max(...list.map(({ node, link }) => size.far(node, link)))), max, inner);
+  if (phone) {
+    const { count, width } = netmapPhoneColumns(widest, gap, inner);
+    return { list, columns: count, cell: width, width: room };
+  }
+  const wanted = Math.min(Math.max(Math.ceil(list.length / rows), fewest), most, list.length);
+  const columns = Math.max(1, Math.min(wanted, Math.floor((inner + gap) / (widest + gap))));
+  const title = Math.ceil(size.branch(data.known.get(of), on, list.length));
+  return { list, columns, cell: widest, width: Math.min(Math.max(columns * (widest + gap) - gap, title), inner) + 2 * NETMAP_BRANCH.pad };
 }
 
 // `on` is the repeater whose own link the branch hangs from, else "".
-// `room` is the width it has and fills in the phone's form (js/netmap-phone.js); beside the live map it takes what it needs.
-function netmapPlaceBranch(out, { key, of, on, band, x, y, room = 0 }, data, size) {
+// `room` is the width it may take, all of which it fills in the phone's form.
+function netmapPlaceBranch(out, { key, of, on, band, x, y, room }, data, size) {
   const { pad, title } = NETMAP_BRANCH;
-  const { max, rows, columns: [fewest, most] } = NETMAP_FAR_NODE;
-  const { height, gap } = room ? NETMAP_PHONE.far : NETMAP_FAR_NODE;
-  const list = [...data.branches.get(of)].sort(netmapPillOrder);
-  const widest = Math.min(Math.ceil(Math.max(...list.map(({ node, link }) => size.far(node, link)))), max);
-  const { count: columns, width } = room ? netmapPhoneColumns(widest, gap, room - 2 * pad)
-    : { count: Math.min(Math.max(Math.ceil(list.length / rows), fewest), most, list.length), width: widest };
+  const { height, gap } = out.phone ? NETMAP_PHONE.far : NETMAP_FAR_NODE;
+  const { list, columns, cell, width } = netmapBranchShape({ of, on }, data, size, room, out.phone);
   const nodes = list.map(({ node, link }, index) => {
     const name = `${key}|${node.id}`;
     out.far.set(name, {
-      id: node.id, node, link, via: of, box: key, width, height,
-      x: x + pad + (index % columns) * (width + gap), y: y + title + Math.floor(index / columns) * (height + gap),
+      id: node.id, node, link, via: of, box: key, width: cell, height,
+      x: x + pad + (index % columns) * (cell + gap), y: y + title + Math.floor(index / columns) * (height + gap),
     });
     return name;
   });
-  const opener = data.known.get(of);
   const box = {
-    x, y, band, of: opener, on, nodes, line: null,
-    width: room || Math.max(columns * (width + gap) - gap, Math.ceil(size.branch(opener, on, list.length))) + 2 * pad,
+    x, y, band, of: data.known.get(of), on, nodes, line: null, width,
     height: title + Math.ceil(list.length / columns) * (height + gap) - gap + pad,
   };
   out.branches.set(key, box);
@@ -221,7 +313,6 @@ function netmapBranchCount(node, count) {
 
 function netmapDrawBranch(element, at) {
   const count = netmapBranchCount(at.of, at.nodes.length);
-  // Only the phone's form is ever too narrow for it.
   const title = netmapFit("far-title", netmapBranchTitle(at.of, at.on), Math.ceil(at.width - 2 * NETMAP_BRANCH.pad - NETMAP_FACE.part - netmapWidth("far-number", count)));
   netmapAttrs(element.querySelector(":scope > .plate"), { x: 0, y: 0, width: at.width, height: at.height });
   netmapBody(element, `${title} ${count}`, () => [
@@ -289,23 +380,41 @@ function netmapMore(map, id, key = "") {
   if (element) netmapDetailsKeep(map, element);
 }
 
-// Scroll the stage sideways to the branch just opened on this map, as little as it takes and, where both fit, keeping
-// its pill in view.
+// Once the branch just opened on this map is drawn, bring it into view.
 function netmapFollowBranch(map, layout) {
-  const { stage, opening } = map;
+  const { opening } = map;
   if (!opening) return;
   const key = layout.branches.has(opening.key) ? opening.key : [...layout.branches.keys()].find((name) => layout.branches.get(name).of.id === opening.id);
   if (!key && Date.now() < opening.until) return;
   map.opening = null;
   if (!key || Date.now() >= opening.until) return;
-  if (layout.phone) {
-    netmapFollowPhoneBranch(map, key);
-    return;
+  netmapKeepInView(map, key);
+}
+
+// Bring the branch just opened on this map into view: it can be a long way under its pill in a busy box. A smooth scroll
+// goes to where the branch was when it set off, and what is above it can change on the way or just after (someone leaves a
+// box, a hub card loses a row). So whenever the page is at rest it goes the rest of the way, until the time is up or the
+// visitor does something themselves.
+function netmapKeepInView(map, key) {
+  const until = Date.now() + NETMAP_FOLLOWING;
+  const done = new AbortController();
+  let was = scrollY;
+  const show = () => {
+    // Its box alone: the line to it can start far above.
+    const branch = map.items.get(`branch ${key}`)?.querySelector(":scope > .plate");
+    if (!branch || Date.now() > until) done.abort();
+    else if (scrollY !== was) was = scrollY;
+    // One taller than the screen starts at its name; "nearest" would leave it wherever it fills the screen.
+    else branch.scrollIntoView({
+      block: branch.getBoundingClientRect().height > innerHeight ? "start" : "nearest", inline: "nearest", behavior: netmapStill() ? "auto" : "smooth",
+    });
+  };
+  show();
+  const timer = setInterval(show, 100);
+  done.signal.addEventListener("abort", () => clearInterval(timer));
+  for (const type of ["touchstart", "wheel", "pointerdown", "keydown"]) {
+    addEventListener(type, () => done.abort(), { capture: true, passive: true, signal: done.signal });
   }
-  const box = layout.branches.get(key);
-  const left = Math.min(box.x + box.width + NETMAP_PAD - stage.clientWidth, box.x - NETMAP_PAD);
-  if (left > stage.scrollLeft) stage.scrollTo({ left, behavior: netmapStill() ? "auto" : "smooth" });
-  else if (box.x - NETMAP_PAD < stage.scrollLeft) stage.scrollTo({ left: box.x - NETMAP_PAD, behavior: netmapStill() ? "auto" : "smooth" });
 }
 
 // ---- Around the map ----

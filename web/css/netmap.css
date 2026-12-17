@@ -38,8 +38,8 @@
 .netmap-chip[aria-pressed="true"] { border-color: var(--accent); color: var(--text); }
 @media (pointer: coarse) { .netmap-chip { min-height: 2.25rem; } }
 
-/* As tall as the bands in it. What is too wide for it (an open branch) scrolls sideways in here, never the page; a stage
-   too narrow for the columns has a form that reads down (arakasi1/sm-elite#167). */
+/* As tall as the bands in it, and they are never wider than it: an open branch with no room beside its node goes below
+   (arakasi1/sm-elite#189), and a stage too narrow for the columns has a form that reads down (arakasi1/sm-elite#167). */
 .netmap-stage {
   position: relative;
   min-height: 6rem;

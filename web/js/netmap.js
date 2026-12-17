@@ -25,7 +25,7 @@
 //
 // With network_map = asl the server adds nodes from AllStarLink's stats
 // ("far": true, arakasi1/sm-elite#100). js/netmap-far.js draws them, in branches
-// that open beside the live map (arakasi1/sm-elite#166); netmapNear keeps them
+// that open beside or below the live map (arakasi1/sm-elite#166); netmapNear keeps them
 // apart, so nothing here counts or draws one as live.
 //
 // js/netmap-layout.js decides where everything goes (arakasi1/sm-elite#169);
@@ -337,8 +337,6 @@ function netmapReveal({ panel, stage, holder }, id) {
     element.scrollIntoView({ block: box.height > innerHeight ? "start" : "center", inline: "nearest", behavior });
   } else {
     panel.scrollIntoView({ block: "start", behavior });
-    const left = box.left - stage.getBoundingClientRect().left;
-    if (left < 0 || left + box.width > stage.clientWidth) stage.scrollBy({ left: left - 14, behavior });
   }
   if (!netmapStill()) {
     element.querySelector(".ring").animate([{ strokeWidth: "7px" }, { strokeWidth: "2px" }], { duration: 1200, easing: "ease-out" });
