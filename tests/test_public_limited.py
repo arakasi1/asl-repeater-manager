@@ -21,6 +21,7 @@ from smelite.limited_view import SOCKETS_PER_ADDRESS
 from smelite.message_schedule import MessageSchedules
 from smelite.messages import Message, Messages, MessageStore
 from smelite.monitor import Engine
+from smelite.monthly import Monthly
 from smelite.netmap_far import Entry
 from smelite.run_summaries import COUNTED, Keyed, Summary
 from smelite.schedule import Job, ScheduleStore
@@ -660,6 +661,8 @@ class SavedMessageTests(HistoryApp, AioHTTPTestCase):
         message_schedule_api.add_routes(app)  # arakasi1/sm-elite#195
         self.engine.schedule = ScheduleStore(Path(self.tmp.name) / "schedule.db")
         self.job = self.engine.schedule.add(Job(node="1993", action="play", at="19:00", days=[2], owner="op", sound="announcements/net"))
+        self.monthly = self.engine.schedule.add(Job(node="1993", action="play", at="19:00", days=[], monthly=Monthly(day=15), owner="op",
+                                                    sound="announcements/net"))
         return app
 
     async def asyncTearDown(self):
@@ -678,15 +681,17 @@ class SavedMessageTests(HistoryApp, AioHTTPTestCase):
                                            ("POST", "/api/sounds/delete", {"name": "announcements/net"}), *self.schedule_calls()):
                     status, answer = await self.call(method, path, body, public, token)
                     self.assertIn(status, (200,) if path == "/api/bootstrap" else (401, 403), path)
-                    for told in (self.WORDING, "Net tonight", "messages", "Wed at 19:00", "schedules"):
+                    for told in (self.WORDING, "Net tonight", "messages", "Wed at 19:00", "15th of the month", "schedules"):
                         self.assertNotIn(told, answer, path)
         self.assertEqual([message.title for message in self.messages.messages()], ["Net tonight"])
-        self.assertEqual([(job.id, job.enabled) for job in self.engine.schedule.jobs()], [(self.job.id, True)])
+        self.assertEqual([(job.id, job.enabled) for job in self.engine.schedule.jobs()], [(self.job.id, True), (self.monthly.id, True)])
 
     def schedule_calls(self):
         when = {"node": "1993", "name": "announcements/net", "times": ["19:00"], "days": [2]}
+        monthly = {**when, "days": [], "monthly": {"day": 15, "before": 1}}  # arakasi1/sm-elite#196
         return (("GET", "/api/message-schedules?node=1993", None), ("POST", "/api/message-schedules", when),
-                ("POST", "/api/message-schedules/preview", when), ("POST", f"/api/message-schedules/{self.job.id}", {"enabled": False}),
+                ("POST", "/api/message-schedules/preview", when), ("POST", "/api/message-schedules", monthly),
+                ("POST", "/api/message-schedules/preview", monthly), ("POST", f"/api/message-schedules/{self.job.id}", {"enabled": False}),
                 ("DELETE", f"/api/message-schedules/{self.job.id}", None))
 
     async def test_only_operators_and_admins_get_coming_up_and_the_flag_of_one_that_failed(self):
@@ -695,7 +700,7 @@ class SavedMessageTests(HistoryApp, AioHTTPTestCase):
         tokens = {role: self.log_in(role) for role in ("operator", "admin", "viewer")}
         for role in ("operator", "admin"):
             status, body = await self.call("GET", "/api/message-schedules?node=1993", None, "limited", tokens[role])
-            self.assertEqual((status, "Wed at 19:00" in body), (200, True), role)
+            self.assertEqual((status, "Wed at 19:00" in body, "15th of the month at 19:00" in body), (200, True, True), role)
         for public, role, got in (("limited", "operator", [failed]), ("limited", "viewer", []), ("limited", None, []), ("read", None, [])):
             self.engine.settings.public = public
             socket = await self.client.ws_connect("/ws", headers={"Cookie": f"smelite={tokens[role]}"} if role else {})

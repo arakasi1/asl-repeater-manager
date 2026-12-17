@@ -69,7 +69,7 @@ _Avoid_: announcement (what is heard when one plays; `announcements/` is the fol
 : What a message says on one node: its wording with `{club}` and `{callsign}` filled in from that node's settings. It is what the preview shows, the length limit counts and the voice speaks. Only the voice gets QST and callsigns letter by letter.
 
 **Scheduled message**
-: A message set to play on a hub, and on to its links, at one or more times: once on a date, or every week on chosen days, perhaps until a last date. It belongs to its message: it plays whatever wording the message has by then, and goes when the message is deleted. Any operator who may control the hub keeps it, whoever added it. It is also one of the actions in Schedule (advanced), where admins keep every kind.
+: A message set to play on a hub, and on to its links, at one or more times: once on a date, every week on chosen days, or every month on a weekday such as the 3rd Wednesday or on a date, perhaps some days before it and perhaps until a last date. It belongs to its message: it plays whatever wording the message has by then, and goes when the message is deleted. Any operator who may control the hub keeps it, whoever added it. It is also one of the actions in Schedule (advanced), where admins keep every kind.
 _Avoid_: scheduled announcement, scheduled sound (a sound in the schedule that isn't a message, or plays on a repeater, is an admin's)
 
 **Scheduled link**

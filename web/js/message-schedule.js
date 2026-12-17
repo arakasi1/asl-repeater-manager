@@ -126,6 +126,11 @@ function scheduledWhere(name) {
 
 // ---- The form ----
 
+// What a monthly repeat is picked from; smelite/monthly.py holds the rule and its limits.
+const MONTH_WEEKS = [["1", "1st"], ["2", "2nd"], ["3", "3rd"], ["4", "4th"], ["last", "Last"]];
+const MONTH_WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+const MONTH_DAYS = 31;
+const MAX_DAYS_BEFORE = 28;
 const TIME_PART = { hour: ["Hour", 24], minute: ["Minute", 60] };
 
 function scheduleMessageDialog() {
@@ -143,9 +148,15 @@ function scheduleMessageDialog() {
       <fieldset class="scope">
         <legend>Days</legend>
         <label class="check"><input type="radio" name="repeat" value="once" checked> Once on <input name="date" type="date" aria-label="Date"></label>
-        <label class="check"><input type="radio" name="repeat" value="weekly"> Every week on</label>
-        <div class="schedule-days"></div>
-        <label class="plan-until">Last date, if it should end. It still plays that day. <input name="until" type="date"></label>
+        <label class="check"><input type="radio" name="repeat" value="weekly"> Every week</label>
+        <div class="schedule-days" data-repeat="weekly"></div>
+        <label class="check"><input type="radio" name="repeat" value="weekday"> Every month, by weekday</label>
+        <div class="schedule-days plan-weeks" data-repeat="weekday" role="group" aria-label="Weekday of the month"><select name="weekday" aria-label="Weekday"></select></div>
+        <label class="check"><input type="radio" name="repeat" value="monthday"> Every month, by date</label>
+        <div class="schedule-days" data-repeat="monthday"><select name="monthday" aria-label="Day of the month"></select></div>
+        <p class="plan-short hint"></p>
+        <label class="plan-before" data-repeat="weekday monthday">Play it <select name="before"></select></label>
+        <label class="plan-until" data-repeat="weekly weekday monthday">Last date, if it should end. It still plays that day. <input name="until" type="date"></label>
       </fieldset>
       <fieldset class="scope">
         <legend>Times, 24-hour</legend>
@@ -161,12 +172,18 @@ function scheduleMessageDialog() {
       <p class="form-error" role="alert"></p>
       <div class="dialog-actions"><button type="submit">Schedule</button></div>
     </form>`;
-  dialog.querySelector(".schedule-days").replaceChildren(...DAY_LABELS.map((label, index) => {
+  const boxes = (name, choices) => choices.map(([value, label]) => {
     const wrap = messageText("label", "check", "");
-    wrap.append(Object.assign(document.createElement("input"), { type: "checkbox", name: "day", value: String(index) }), label);
+    wrap.append(Object.assign(document.createElement("input"), { type: "checkbox", name, value }), label);
     return wrap;
-  }));
+  });
+  dialog.querySelector(".schedule-days").replaceChildren(...boxes("day", DAY_LABELS.map((label, index) => [String(index), label])));
+  dialog.querySelector(".plan-weeks").prepend(...boxes("week", MONTH_WEEKS));
   const form = dialog.querySelector("form");
+  form.elements.weekday.append(new Option("Weekday", ""), ...MONTH_WEEKDAYS.map((label, index) => new Option(label, String(index))));
+  form.elements.monthday.append(new Option("Day", ""), ...Array.from({ length: MONTH_DAYS }, (_, index) => new Option(String(index + 1))));
+  form.elements.before.append(new Option("on that day", "0"), ...Array.from({ length: MAX_DAYS_BEFORE },
+    (_, index) => new Option(`${index + 1} day${index ? "s" : ""} before`, String(index + 1))));
   form.addEventListener("input", () => fitScheduleMessage(form));
   form.addEventListener("submit", (event) => {
     event.preventDefault();
@@ -208,13 +225,25 @@ function planTimes(form) {
   return [...form.querySelectorAll(".plan-time")].map((row) => [row.querySelector(".hour").value, row.querySelector(".minute").value]);
 }
 
+// The monthly rule picked, or null when it isn't monthly. What is still to be picked is left out of it.
+function planMonthly(form) {
+  const repeat = form.elements.repeat.value;
+  const number = (name) => (form.elements[name].value ? Number(form.elements[name].value) : undefined);
+  const before = number("before");
+  if (repeat === "monthday") return { day: number("monthday"), before };
+  if (repeat !== "weekday") return null;
+  return { weeks: [...form.querySelectorAll("input[name=week]:checked")].map((box) => box.value), weekday: number("weekday"), before };
+}
+
 function messageScheduleBody(form) {
   const once = form.elements.repeat.value === "once";
+  const weekly = form.elements.repeat.value === "weekly";
   return {
     name: form.dataset.name,
     node: form.elements.node.value,
     times: planTimes(form).filter((parts) => parts.every(Boolean)).map((parts) => parts.join(":")),
-    days: once ? [] : [...form.querySelectorAll("input[name=day]:checked")].map((box) => Number(box.value)),
+    days: weekly ? [...form.querySelectorAll("input[name=day]:checked")].map((box) => Number(box.value)) : [],
+    monthly: planMonthly(form),
     date: once ? form.elements.date.value : "",
     until: once ? "" : form.elements.until.value,
   };
@@ -231,15 +260,20 @@ function planMissing(form, body) {
   if (blanks && problem) return problem;
   if (form.elements.repeat.value === "once" && !body.date) return "Pick a date.";
   if (form.elements.repeat.value === "weekly" && !body.days.length) return "Pick at least one day.";
+  if (body.monthly?.weeks && !body.monthly.weeks.length) return "Pick 1st, 2nd, 3rd, 4th or last.";
+  if (body.monthly?.weeks && body.monthly.weekday === undefined) return "Pick a weekday.";
+  if (form.elements.repeat.value === "monthday" && !body.monthly.day) return "Pick a day of the month.";
   if (!body.times.length || planTimes(form).some((parts) => parts.some(Boolean) && !parts.every(Boolean))) return "Pick a time.";
   return "";
 }
 
 function fitScheduleMessage(form) {
-  const once = form.elements.repeat.value === "once";
-  form.elements.date.disabled = !once;
-  for (const box of form.querySelectorAll("input[name=day]")) box.disabled = once;
-  form.querySelector(".plan-until").hidden = once;
+  const repeat = form.elements.repeat.value;
+  form.elements.date.disabled = repeat !== "once";
+  for (const part of form.querySelectorAll("[data-repeat]")) part.hidden = !part.dataset.repeat.split(" ").includes(repeat);
+  const day = Number(form.elements.monthday.value);
+  form.querySelector(".plan-short").textContent = repeat === "monthday" && day > 28
+    ? `A month without a ${day}${day === 31 ? "st" : "th"} is skipped.` : "";
   const rows = form.querySelectorAll(".plan-time");
   for (const row of rows) row.querySelector("button").hidden = rows.length < 2;
   const { words } = planWords(form);

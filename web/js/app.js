@@ -2485,6 +2485,7 @@ function renderScheduleList() {
     const when = row.insertCell();
     // Fork feature (scheduled messages): scheduleWhen, above.
     when.textContent = `${scheduleWhen(job)}${job.enabled ? "" : " (paused)"}`;
+    if (job.when) when.className = "when-words"; // Fork feature (monthly messages): long, so it wraps.
     // Fork feature (next run): worked out and worded by the server, on its own clock.
     if (job.next_run_label) when.append(Object.assign(document.createElement("div"), { className: "next-run muted small", textContent: `next: ${job.next_run_label}` }));
     row.insertCell().textContent = job.node;

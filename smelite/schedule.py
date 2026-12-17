@@ -17,6 +17,7 @@ from datetime import MAXYEAR, date, datetime, timedelta, tzinfo  # Fork feature 
 from typing import Any
 
 from .commands import NODE_RE
+from .monthly import Monthly, load as load_monthly  # Fork feature (monthly messages)
 from .schedule_flags import ScheduleFlags  # Fork feature (failure flags)
 from .store import SQLiteStore
 
@@ -40,8 +41,9 @@ DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 MAX_JOBS = 100
 CATCH_UP_MINUTES = 5
 MAX_GAP_MINUTES = 120
-# Fork feature (scheduled messages): how far ahead a job's next runs are looked for.
-LOOK_AHEAD_DAYS = 366
+# Fork feature (scheduled messages): how far ahead a job's next runs are looked for. The rarest repeat, the 31st
+# of a month, comes 7 times a year, which is as many as a page asks for: a year and some days hold the next 7 of any.
+LOOK_AHEAD_DAYS = 400
 
 
 @dataclass
@@ -66,6 +68,7 @@ class Job:
     # Fork feature (scheduled messages): more times on the same days, all later than ``at``, and the last date it runs on.
     more_times: list[str] = field(default_factory=list)
     until: str = ""
+    monthly: Monthly | None = None  # Fork feature (monthly messages): in place of days and date
 
     def as_dict(self, now: float | None = None, zone: tzinfo | None = None) -> dict[str, Any]:
         # Fork feature (next run).
@@ -79,7 +82,7 @@ class Job:
             "action_label": ACTIONS.get(self.action, self.action),
             "at": self.at,
             "days": self.days,
-            "days_label": when_label(self.days, self.date),
+            "days_label": self.days_words(),  # Fork feature (monthly messages)
             "date": self.date,
             "owner": self.owner,
             "target": self.target,
@@ -111,12 +114,14 @@ class Job:
     @property
     def plain(self) -> bool:
         """Whether ``at``, ``days`` and ``date`` say all there is, which is all the Schedule dialog's form can edit."""
-        return not self.more_times and not self.until
+        return not self.more_times and not self.until and not self.monthly
 
     def runs_on(self, day: date) -> bool:
         if self.date:
             return day.isoformat() == self.date
-        return day.weekday() in self.days and (not self.until or day.isoformat() <= self.until)
+        if self.until and day.isoformat() > self.until:
+            return False
+        return self.monthly.runs_on(day) if self.monthly else day.weekday() in self.days
 
     def next_runs(self, now: float, zone: tzinfo | None = None, count: int = 1) -> list[float]:
         """Epoch seconds of the first ``count`` runs after the minute of ``now``, paused or not; fewer when it ends before."""
@@ -134,7 +139,11 @@ class Job:
         """When it runs, in words: "Mon Wed at 12:00 and 18:00, until Thu Dec 31, 2026"."""
         times = " and ".join(filter(None, [", ".join(self.times[:-1]), self.times[-1]]))
         ends = f", until {day_label(self.until)}" if self.until else ""
-        return f"{when_label(self.days, self.date)} at {times}{ends}"
+        comma = "," if self.monthly and self.monthly.before else ""  # "3rd Wednesday, 1 day before, at 12:00"
+        return f"{self.days_words()}{comma} at {times}{ends}"
+
+    def days_words(self) -> str:
+        return self.monthly.label() if self.monthly else when_label(self.days, self.date)
 
 
 def when_label(days: list[int], once: str = "") -> str:
@@ -173,7 +182,10 @@ def validate(job: Job, *, nodes: list[str], commands: set[str], sounds: set[str]
     if not TIME_RE.fullmatch(job.at):
         raise ValueError("pick a time")
     job.date = job.date.strip()
-    if job.date:
+    if job.monthly:  # Fork feature (monthly messages)
+        if job.date or job.days:
+            raise ValueError("pick one way to repeat")
+    elif job.date:
         try:
             once = date.fromisoformat(job.date) if DATE_RE.fullmatch(job.date) else None
         except ValueError:
@@ -333,7 +345,7 @@ class ScheduleStore(SQLiteStore):
         )
         columns = {row["name"] for row in self._db.execute("PRAGMA table_info(jobs)")}
         # Fork feature (scheduled messages): '' is what a job from before has, so it runs as it did.
-        for added in ("date", "more_times", "until"):
+        for added in ("date", "more_times", "until", "monthly"):
             if added not in columns:
                 self._db.execute(f"ALTER TABLE jobs ADD COLUMN {added} TEXT NOT NULL DEFAULT ''")
         self._db.commit()
@@ -365,6 +377,7 @@ class ScheduleStore(SQLiteStore):
             # Fork feature (scheduled messages): the columns _init adds for them.
             more_times=[at for at in row["more_times"].split(",") if at],
             until=row["until"],
+            monthly=load_monthly(row["monthly"]),
         )
 
     def jobs(self) -> list[Job]:
@@ -383,8 +396,8 @@ class ScheduleStore(SQLiteStore):
         cur = self._db.execute(
             """
             INSERT INTO jobs (id, node, action, at, days, owner, target, permanent, sound, scope, template, note, date,
-                              more_times, until, enabled, created)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                              more_times, until, monthly, enabled, created)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (self._last_id + 1, *self._fields(job), int(job.enabled), job.created),
         )
@@ -398,7 +411,7 @@ class ScheduleStore(SQLiteStore):
         return (
             job.node, job.action, job.at, ",".join(map(str, job.days)), job.owner, job.target,
             int(job.permanent), job.sound, job.scope, job.template, job.note, job.date,
-            ",".join(job.more_times), job.until,
+            ",".join(job.more_times), job.until, job.monthly.stored() if job.monthly else "",
         )
 
     def update(self, job: Job) -> Job:
@@ -407,7 +420,8 @@ class ScheduleStore(SQLiteStore):
         self._db.execute(
             """
             UPDATE jobs SET node = ?, action = ?, at = ?, days = ?, owner = ?, target = ?, permanent = ?, sound = ?,
-                            scope = ?, template = ?, note = ?, date = ?, more_times = ?, until = ?, enabled = 1
+                            scope = ?, template = ?, note = ?, date = ?, more_times = ?, until = ?, monthly = ?,
+                            enabled = 1
             WHERE id = ?
             """,
             (*self._fields(job), job.id),

@@ -6,7 +6,10 @@
 #message-schedule-dialog { width: min(34rem, 94vw); }
 #message-schedule-dialog :is(h2, .plan-words) { overflow-wrap: anywhere; }
 #message-schedule-dialog .check input[type="date"] { width: auto; min-width: 0; }
-.plan-until[hidden] { display: none; }
+#message-schedule-dialog [data-repeat][hidden], .plan-short:empty { display: none; }
+#message-schedule-dialog :is(.schedule-days, .plan-before) select { width: auto; }
+#message-schedule-dialog .plan-before { flex-direction: row; align-items: center; gap: 0.45rem; }
+.plan-short { margin: 0 0 0.4rem 1.6rem; }
 .plan-until input { max-width: 12rem; }
 .plan-time { display: flex; align-items: center; gap: 0.3rem; margin: 0.35rem 0; }
 .plan-time select { width: auto; min-width: 4.2rem; font-variant-numeric: tabular-nums; }
@@ -16,6 +19,7 @@
 .plan-runs p { margin: 0; }
 .plan-runs ul { list-style: none; margin: 0.2rem 0 0; padding: 0 0 0 0.6rem; border-left: 3px solid var(--accent); font-variant-numeric: tabular-nums; }
 .plan-runs ul:empty { display: none; }
+#schedule-list td.when-words { white-space: normal; }
 .message-scheduled { font-size: 0.85rem; margin: 0.4rem 0; overflow-wrap: anywhere; }
 .message-scheduled ul { margin: 0.2rem 0 0; padding-left: 1.2rem; }
 @media (max-width: 640px) {

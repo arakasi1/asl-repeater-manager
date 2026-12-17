@@ -7,7 +7,7 @@ import sqlite3
 import tempfile
 import time
 import unittest
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from unittest import mock
 from zoneinfo import ZoneInfo
@@ -15,6 +15,7 @@ from zoneinfo import ZoneInfo
 from test_messages import AMY, EVENT_1, HUB, NET, AnnounceCase, node
 
 from smelite import message_schedule_api, monitor
+from smelite.monthly import Monthly
 from smelite.schedule import Job, ScheduleStore, due_minutes, run_label
 from smelite.server import schedule_delete, schedule_edit, schedule_get, schedule_run, schedule_seen, schedule_update, websocket
 from smelite.wording import OnAir
@@ -83,6 +84,102 @@ class TimesTests(unittest.TestCase):
             self.assertEqual(job.when(), words)
 
 
+WED, SAT, SUN = 2, 5, 6
+
+
+def weekday(*weeks, on=WED, before=0):
+    return Monthly(weeks=weeks, weekday=on, before=before)
+
+
+def monthday(day, before=0):
+    return Monthly(day=day, before=before)
+
+
+class MonthlyTests(unittest.TestCase):
+    """The expected dates are read off a calendar."""
+
+    def check_days(self, monthly, start, expected, **fields):
+        """The dates shown from ``start`` on are ``expected``, and the schedule's own check picks the same days."""
+        job = message("12:00", monthly=monthly, **fields)
+        shown = [datetime.fromtimestamp(stamp, DENVER) for stamp in
+                 job.next_runs(datetime.fromisoformat(start).replace(tzinfo=DENVER).timestamp(), DENVER, len(expected))]
+        self.assertEqual([f"{run:%a} {run:%Y-%m-%d}" for run in shown], expected)
+        day, ran = datetime.fromisoformat(f"{start} 12:00"), []
+        while len(ran) < len(expected):
+            if job.runs_at(day):
+                ran.append(f"{day:%a} {day:%Y-%m-%d}")
+            day += timedelta(days=1)
+        self.assertEqual(ran, expected)
+
+    def test_one_weekday_of_the_month_or_several(self):
+        self.check_days(weekday("3"), "2026-12-17", ["Wed 2027-01-20", "Wed 2027-02-17", "Wed 2027-03-17"])
+        self.check_days(weekday("1", "3"), "2026-12-16", ["Wed 2026-12-16", "Wed 2027-01-06", "Wed 2027-01-20", "Wed 2027-02-03"])
+
+    def test_last_is_the_fourth_or_the_fifth_and_both_together_play_once(self):
+        # December 2026 and March 2027 have five Wednesdays, January and February four.
+        self.check_days(weekday("last"), "2026-12-17", ["Wed 2026-12-30", "Wed 2027-01-27", "Wed 2027-02-24", "Wed 2027-03-31"])
+        self.check_days(weekday("4"), "2026-12-17", ["Wed 2026-12-23", "Wed 2027-01-27", "Wed 2027-02-24", "Wed 2027-03-24"])
+        self.check_days(weekday("4", "last"), "2026-12-17", [
+            "Wed 2026-12-23", "Wed 2026-12-30", "Wed 2027-01-27", "Wed 2027-02-24", "Wed 2027-03-24", "Wed 2027-03-31"])
+
+    def test_the_day_before_the_second_saturday_is_not_always_the_second_friday(self):
+        # January 2027 starts on a Friday, so the 2nd Saturday is the 9th and the day before it the 2nd Friday; May starts on a
+        # Saturday, where the 2nd Friday is the 14th.
+        self.check_days(weekday("2", on=SAT, before=1), "2026-12-17", ["Fri 2027-01-08", "Fri 2027-02-12", "Fri 2027-03-12",
+                                                                         "Fri 2027-04-09", "Fri 2027-05-07"])
+
+    def test_days_before_reach_into_the_month_and_the_year_before(self):
+        self.check_days(weekday("1", on=SAT, before=2), "2026-12-17", ["Thu 2026-12-31", "Thu 2027-02-04", "Thu 2027-03-04", "Thu 2027-04-01"])
+        self.check_days(weekday("1", on=SAT, before=7), "2026-12-17", ["Sat 2026-12-26", "Sat 2027-01-30", "Sat 2027-02-27"])
+        self.check_days(monthday(1, before=1), "2026-12-17", ["Thu 2026-12-31", "Sun 2027-01-31", "Sun 2027-02-28", "Wed 2027-03-31"])
+        self.check_days(monthday(1, before=1), "2028-01-31", ["Mon 2028-01-31", "Tue 2028-02-29", "Fri 2028-03-31"])
+        self.check_days(monthday(15, before=28), "2026-12-17", ["Fri 2026-12-18", "Mon 2027-01-18", "Mon 2027-02-15"])
+
+    def test_a_month_without_the_day_is_skipped(self):
+        self.check_days(monthday(31), "2026-12-17", ["Thu 2026-12-31", "Sun 2027-01-31", "Wed 2027-03-31", "Mon 2027-05-31"])
+        self.check_days(monthday(30), "2027-01-31", ["Tue 2027-03-30"])
+        self.check_days(monthday(29), "2027-01-30", ["Mon 2027-03-29"])
+        self.check_days(monthday(29), "2028-01-30", ["Tue 2028-02-29", "Wed 2028-03-29"])
+        # Counted back from the 31st that isn't there, February and April send nothing either.
+        self.check_days(monthday(31, before=1), "2027-01-31", ["Tue 2027-03-30", "Sun 2027-05-30"])
+
+    def test_the_rarest_rule_shows_as_many_dates_as_any(self):
+        # Right after a 31st, with a leap day on the way.
+        self.check_days(monthday(31), "2028-02-01", ["Fri 2028-03-31", "Wed 2028-05-31", "Mon 2028-07-31", "Thu 2028-08-31",
+                                                      "Tue 2028-10-31", "Sun 2028-12-31", "Wed 2029-01-31"])
+        for now, before in (("2028-01-31 12:00", 0), ("2028-01-30 12:00", 1), ("2028-01-03 12:00", 28)):
+            self.assertEqual(len(labels(message("12:00", monthly=monthday(31, before)), now, 7)), 7, now)
+
+    def test_the_last_date_is_about_the_day_it_plays(self):
+        # The meeting on January 9 is after the last date; the reminder the day before isn't.
+        job = message("12:00", monthly=weekday("2", on=SAT, before=1), until="2027-01-08", more=["18:00"])
+        self.assertEqual(labels(job, "2026-12-17 00:00", 5), ["Fri Jan 8, 12:00 MST", "Fri Jan 8, 18:00 MST"])
+        job.until = "2027-01-07"
+        self.assertEqual(labels(job, "2026-12-17 00:00", 5), [])
+        self.assertFalse(job.runs_at(datetime(2027, 1, 8, 12, 0)))
+
+    def test_the_dates_shown_are_when_it_plays_when_the_clocks_change(self):
+        # The clocks go forward on March 14, 2027, the 2nd Sunday, and back on November 7, the 1st.
+        job = message("02:30", monthly=weekday("2", on=SUN), more=["19:00"])
+        self.assertEqual(labels(job, "2027-03-13 12:00", 3), ["Sun Mar 14, 03:00 MDT", "Sun Mar 14, 19:00 MDT", "Sun Apr 11, 02:30 MDT"])
+        self.assertEqual(played(job, "2027-03-13 12:00", 36), ["Sun Mar 14, 03:00 MDT", "Sun Mar 14, 19:00 MDT"])
+        job = message("01:30", monthly=monthday(8, before=1), more=["19:00"])
+        self.assertEqual(labels(job, "2027-11-06 12:00", 3), ["Sun Nov 7, 01:30 MDT", "Sun Nov 7, 19:00 MST", "Tue Dec 7, 01:30 MST"])
+        self.assertEqual(played(job, "2027-11-06 12:00", 36), ["Sun Nov 7, 01:30 MDT", "Sun Nov 7, 19:00 MST"])
+
+    def test_it_is_told_in_words(self):
+        for monthly, fields, words in (
+            (weekday("3", before=1), {"more": ["18:00"]}, "3rd Wednesday, 1 day before, at 12:00 and 18:00"),
+            (weekday("2", on=SAT), {}, "2nd Saturday at 12:00"),
+            (weekday("1", "3", "last", on=SUN), {}, "1st, 3rd and last Sunday at 12:00"),
+            (weekday("last", before=2), {"until": "2026-12-31"}, "Last Wednesday, 2 days before, at 12:00, until Thu Dec 31, 2026"),
+            (monthday(31), {}, "31st of the month at 12:00"),
+            (monthday(22, before=3), {}, "22nd of the month, 3 days before, at 12:00"),
+            (monthday(12), {}, "12th of the month at 12:00"),
+        ):
+            self.assertEqual(message("12:00", monthly=monthly, **fields).when(), words)
+
+
 class StoredTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -111,6 +208,7 @@ class StoredTests(unittest.TestCase):
     def check_old_jobs(self, store):
         weekly, once = store.jobs()
         self.assertEqual((weekly.times, weekly.until, once.times, once.until), (["20:00"], "", ["19:55"], ""))
+        self.assertEqual((weekly.monthly, once.monthly, weekly.plain, once.plain), (None, None, True, True))
         self.assertEqual(labels(weekly, "2026-12-16 20:00"), ["Thu Dec 17, 20:00 MST", "Tue Dec 22, 20:00 MST", "Thu Dec 24, 20:00 MST"])
         self.assertEqual([weekly.runs_at(datetime(2026, 12, day, 20, 0)) for day in (15, 16, 17)], [True, False, True])
         self.assertTrue(once.runs_at(datetime(2099, 11, 10, 19, 55)))
@@ -133,6 +231,24 @@ class StoredTests(unittest.TestCase):
         saved = store.add(message("08:00", days=[1], more=["12:00", "18:00"], until="2099-01-01"))
         again = store.get(saved.id)
         self.assertEqual((again.times, again.until, again.when()), (["08:00", "12:00", "18:00"], "2099-01-01", saved.when()))
+
+    def test_a_monthly_repeat_is_kept_also_in_the_settings_backup(self):
+        store = self.open()
+        rules = (weekday("1", "last", on=SAT, before=1), weekday("3", on=0), monthday(31, before=28))
+        for monthly in rules:
+            store.add(message(monthly=monthly, until="2099-01-01"))
+        self.assertEqual(tuple(job.monthly for job in store.jobs()), rules)
+        store.backup_to(self.root / "copy.db")
+        other = self.open("other.db")
+        other.add(message(days=[1]))
+        other.restore_from(self.root / "copy.db")
+        self.assertEqual([(job.monthly, job.until) for job in other.jobs()], [(monthly, "2099-01-01") for monthly in rules])
+
+    def test_an_older_dashboard_never_plays_a_monthly_one(self):
+        store = self.open()
+        store.add(message(monthly=weekday("3")))
+        # It knows only these two, and would play weekly on any weekday here.
+        self.assertEqual((store.jobs()[0].days, store.jobs()[0].date), ([], ""))
 
 
 class MessageScheduleCase(AnnounceCase):
@@ -282,6 +398,66 @@ class ScheduleMessageTests(MessageScheduleCase):
                 status, reply = await self.ask("POST", path, body=self.body(**fields))
                 self.assertEqual((status, reply["error"].startswith(error)), (400, True), (fields, reply))
         self.assertEqual(self.jobs(), [])
+
+    async def test_an_operator_schedules_a_reminder_the_day_before_a_monthly_meeting(self):
+        rule = {"weeks": ["2"], "weekday": SAT, "before": 1}
+        body = self.body(days=[], monthly=rule, times=["18:00", "12:00"], until="2027-02-12")
+        status, shown = await self.ask("POST", "/api/message-schedules/preview", body=body)
+        self.assertEqual((status, shown), (200, {
+            "when": "2nd Saturday, 1 day before, at 12:00 and 18:00, until Fri Feb 12, 2027",
+            "runs": ["Fri Jan 8, 12:00 MST", "Fri Jan 8, 18:00 MST", "Fri Feb 12, 12:00 MST", "Fri Feb 12, 18:00 MST"], "more": False}))
+        made = await self.schedule(days=[], monthly=rule, times=["18:00", "12:00"], until="2027-02-12")
+        self.assertEqual((made["when"], made["next_run_label"], made["over"]), (shown["when"], shown["runs"][0], False))
+        self.assertEqual([(item["when"], item["next_run_label"]) for item in await self.coming()], [(shown["when"], shown["runs"][0])])
+        for day, clock in (("2027-01-08", "12:00"), ("2027-01-08", "18:00"), ("2027-01-09", "12:00"), ("2027-02-12", "18:00"), ("2027-03-12", "12:00")):
+            await self.run_at(day, clock)
+        self.assertEqual((len(self.sent), self.jobs()[0].enabled), (3, True))
+        self.now = datetime(2027, 2, 12, 18, 1, tzinfo=DENVER).timestamp()
+        self.assertEqual([(item["over"], item["next_run_label"]) for item in await self.coming()], [(True, "")])
+
+    async def test_a_day_of_the_month_shows_only_the_months_that_have_it(self):
+        for now, rule, when, runs in (
+            (NOON, {"day": 31}, "31st of the month at 19:00",
+             ["Thu Dec 31", "Sun Jan 31", "Wed Mar 31", "Mon May 31", "Sat Jul 31", "Tue Aug 31"]),
+            # Just after a 31st, a year with a leap day ahead: there are still more than the six shown.
+            (datetime(2028, 1, 31, 20, 0, tzinfo=DENVER).timestamp(), {"day": 31}, "31st of the month at 19:00",
+             ["Fri Mar 31", "Wed May 31", "Mon Jul 31", "Thu Aug 31", "Tue Oct 31", "Sun Dec 31"]),
+        ):
+            self.now = now
+            status, shown = await self.ask("POST", "/api/message-schedules/preview", body=self.body(days=[], monthly=rule))
+            self.assertEqual((status, shown["when"], [run.split(",")[0] for run in shown["runs"]], shown["more"]), (200, when, runs, True))
+
+    async def test_a_monthly_repeat_that_makes_no_sense_is_refused_in_words_and_not_stored(self):
+        for rule, error in (
+            ("monthly", "pick a weekday or a day of the month"),
+            ({}, "pick 1st, 2nd, 3rd, 4th or last"),
+            ({"weeks": [], "weekday": 2}, "pick 1st, 2nd, 3rd, 4th or last"),
+            ({"weeks": ["5"], "weekday": 2}, "pick 1st, 2nd, 3rd, 4th or last"),
+            ({"weeks": ["1", 2], "weekday": 2}, "pick 1st, 2nd, 3rd, 4th or last"),
+            ({"weeks": ["1"]}, "pick a weekday"),
+            ({"weeks": ["1"], "weekday": 7}, "pick a weekday"),
+            ({"weeks": ["1"], "weekday": True}, "pick a weekday"),
+            ({"day": 0}, "pick a day of the month"),
+            ({"day": 32}, "pick a day of the month"),
+            ({"day": "15"}, "pick a day of the month"),
+            ({"day": 15, "weeks": ["1"], "weekday": 2}, "pick a day of the month"),
+            ({"day": 15, "before": 29}, "pick how many days before, up to 28"),
+            ({"day": 15, "before": -1}, "pick how many days before"),
+            ({"day": 15, "before": 1.5}, "pick how many days before"),
+        ):
+            for path in ("/api/message-schedules", "/api/message-schedules/preview"):
+                status, reply = await self.ask("POST", path, body=self.body(days=[], monthly=rule))
+                self.assertEqual((status, reply["error"].startswith(error)), (400, True), (rule, reply))
+        for fields in ({"days": [2]}, {"days": [], "date": "2026-12-19"}):
+            status, reply = await self.ask("POST", "/api/message-schedules", body=self.body(monthly={"day": 15}, **fields))
+            self.assertEqual((status, reply["error"]), (400, "pick one way to repeat"))
+        self.assertEqual(self.jobs(), [])
+
+    async def test_the_number_of_times_a_day_has_a_limit(self):
+        times = [f"{hour:02}:{minute:02}" for hour in range(24) for minute in (0, 30)]
+        status, reply = await self.ask("POST", "/api/message-schedules/preview", body=self.body(times=[*times, "12:15"]))
+        self.assertEqual((status, reply["error"]), (400, "pick at most 48 times a day"))
+        self.assertEqual((await self.ask("POST", "/api/message-schedules/preview", body=self.body(times=times)))[0], 200)
 
     async def test_a_message_without_its_audio_is_not_scheduled(self):
         (self.library / f"{NET}.ulaw").unlink()
@@ -576,12 +752,16 @@ class AdvancedScheduleTests(MessageScheduleCase):
         _, info = await self.ask("GET", "/api/schedule", "ada")
         return info["jobs"]
 
-    async def test_one_with_more_times_or_a_last_date_is_shown_whole_and_the_form_cannot_cut_it_down(self):
-        for fields, when in (({"times": ["12:30", "19:00"]}, "Wed at 12:30 and 19:00"),
-                             ({"until": "2026-12-30"}, "Wed at 19:00, until Wed Dec 30, 2026")):
+    async def test_one_the_form_has_no_room_for_is_shown_whole_and_the_form_cannot_cut_it_down(self):
+        for fields, when, days in (({"times": ["12:30", "19:00"]}, "Wed at 12:30 and 19:00", "Wed"),
+                                   ({"until": "2026-12-30"}, "Wed at 19:00, until Wed Dec 30, 2026", "Wed"),
+                                   ({"days": [], "monthly": {"weeks": ["3", "last"], "weekday": WED, "before": 2}},
+                                    "3rd and last Wednesday, 2 days before, at 19:00", "3rd and last Wednesday, 2 days before"),
+                                   ({"days": [], "monthly": {"day": 29}}, "29th of the month at 19:00", "29th of the month")):
             made = await self.schedule(**fields)
             job, = await self.listed_jobs()
-            self.assertEqual((job["when"], job["days_label"], job["owner"]), (when, "Wed", "op"))
+            self.assertEqual((job["when"], job["days_label"], job["owner"]), (when, days, "op"))
+            self.assertTrue(job["next_run_label"])
             for body in (self.form(), self.form(at=job["at"], note="mine"), self.form(action="connect", target="1986")):
                 status, reply = await self.ask("PUT", f"/api/schedule/{made['id']}", "ada", body)
                 self.assertEqual((status, "schedule the message again in Announce" in reply["error"]), (400, True))
@@ -610,7 +790,9 @@ class NoRolesTests(MessageScheduleCase):
         return [node(HUB), node(EVENT_1)]
 
     async def test_there_is_nothing_new(self):
+        monthly = self.body(days=[], monthly={"day": 15})
         for method, path, body in (("GET", f"?node={HUB}", None), ("POST", "", self.body()), ("POST", "/preview", self.body()),
+                                   ("POST", "", monthly), ("POST", "/preview", monthly),
                                    ("POST", "/1", {"enabled": False}), ("DELETE", "/1", None)):
             self.assertEqual((await self.ask(method, f"/api/message-schedules{path}", "ada", body))[0], 404, (method, path))
         _, info = await self.call("op")

@@ -23,6 +23,7 @@ from datetime import date
 from typing import TYPE_CHECKING, Any
 
 from .messages import PREFIX
+from .monthly import from_request as monthly_from
 from .schedule import DATE_RE, TIME_RE, Job, run_label, validate
 from .sounds import SoundError
 
@@ -30,6 +31,9 @@ if TYPE_CHECKING:
     from .auth import User
     from .config import Settings
     from .monitor import Engine
+
+# Every half hour: more than anyone needs, and it bounds what a request can ask to have worked out.
+MAX_TIMES = 48
 
 
 class AskToDelete(Exception):
@@ -70,9 +74,11 @@ def job_from(engine: Engine, user: User, node: str, body: dict[str, Any]) -> Job
     if not isinstance(times, list) or not times or not all(isinstance(at, str) and TIME_RE.fullmatch(at) for at in times):
         raise ValueError("pick a time")
     first, *more = sorted(set(times))
+    if len(more) >= MAX_TIMES:
+        raise ValueError(f"pick at most {MAX_TIMES} times a day")
     today = date.fromtimestamp(engine.clock())
     job = Job(node=node, action="play", at=first, more_times=more, days=days if isinstance(days, list) else [], owner=user.name,
-              sound=name, scope="links", date=str(body.get("date") or ""))
+              sound=name, scope="links", date=str(body.get("date") or ""), monthly=monthly_from(body.get("monthly")))
     validate(job, nodes=[node], commands=set(), sounds=saved, today=today)
     if not job.date:
         job.until = _last_date(str(body.get("until") or ""), today)

@@ -70,11 +70,24 @@ On a site with [node roles](fork-features.md#node-roles-labels-and-hub-membershi
 
 - **Play on:** the hub Announce was opened on, or another one your account may control. It plays on the hub and every connected link. Repeaters aren't offered yet.
 - **On Hub it says:** the [finished wording](#opener-closer-and-callsign) for the hub you pick. If that hub has no club name or callsign set and the message needs one, the form says so and it can't be scheduled there.
-- **Days:** once on a date, or every week on the days you pick, with a last date if it should end by itself. It still plays on the last date.
-- **Times, 24-hour:** one or more a day, picked from menus that don't change with your browser's language, so 7 in the evening is always 19:00. They are on the clock of the machine the dashboard runs on, whose time zone the form names.
+- **Days:** once on a date, every week on the days you pick, or [every month](#every-month). All but once can have a last date, if it should end by itself. It still plays on the last date.
+- **Times, 24-hour:** one or more a day, up to 48, picked from menus that don't change with your browser's language, so 7 in the evening is always 19:00. They are on the clock of the machine the dashboard runs on, whose time zone the form names.
 - **It will play** lists the next dates and times as you pick, worked out by the server with the rule the schedule itself runs by, so a wrong day or hour is easy to see before you save. When the clocks go forward, a time in the skipped hour is shown, and plays, as they jump; when they go back, a time in the repeated hour plays once.
 
 When its time comes it waits until nobody is talking, for up to 5 minutes. It is skipped while [an outside node would hear it](#when-an-outside-node-would-hear-it): nobody is there to ask. A skipped one isn't played later. Two times so close together that the first is still waiting play as one.
+
+### Every month
+
+- **By weekday:** pick a weekday and which of the month's: 1st, 2nd, 3rd, 4th or last, one or more of them. Last is the 5th in a month that has five and the 4th in any other, so with 4th and last both picked it plays twice in a month with five, and once in a month with four.
+- **By date:** pick a day of the month, 1 to 31. A month without that day is skipped, and the form says so: the 31st plays in seven months of the year.
+- **Play it:** on that day, or up to 28 days before. The days are counted back from the day you picked, into the month before if need be, so the day before the 2nd Saturday is right also in a month where that isn't the 2nd Friday. The last date is about the day it plays, not the day it is counted back from.
+
+Two examples:
+
+- For a meeting on the 3rd Wednesday at 19:00, pick By weekday, 3rd and Wednesday, and the times 12:00, 15:00 and 18:00.
+- For a meeting on the 2nd Saturday, announced that day and the day before, schedule the message twice: once on that day, and once 1 day before. The second reads "2nd Saturday, 1 day before, at 12:00 and 18:00".
+
+### Coming up
 
 **Coming up**, below the messages, lists what is scheduled on that hub, the next first, with the words it says there, its next time and how the last one went. Any operator who may control the hub can **Pause**, **Resume** or **Remove** any of them, whoever added it. To change the days or times, remove it and schedule the message again. A one-time message that has played, or one past its last date, stays at the end of the list as done until someone removes it.
 

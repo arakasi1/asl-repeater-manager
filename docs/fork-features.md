@@ -1029,7 +1029,7 @@ A club's announcement usually names the club first and ends with the callsign, a
 
 Scheduling a saved message took an admin, a second dialog and a form with one time, and nobody could see from Announce what was due to play. Operators now do it all in Announce.
 
-- **Schedule…** on each [saved message](#saved-messages-in-announce) opens a [short form](announce.md#scheduling-a-message): which hub, once on a date or every week on chosen days, one or more times a day, and a last date if it should end by itself. Times are picked in 24-hour form whatever the browser's language, with the time zone named.
+- **Schedule…** on each [saved message](#saved-messages-in-announce) opens a [short form](announce.md#scheduling-a-message): which hub, once on a date, every week on chosen days or [every month](#monthly-schedules-for-messages), one or more times a day, and a last date if it should end by itself. Times are picked in 24-hour form whatever the browser's language, with the time zone named.
 - **It will play** lists the next dates and times before saving. The server works them out with the code that decides when a schedule runs, across a daylight saving change too, so the two can't disagree.
 - **The words** shown in the form and in Coming up are the [finished ones](#opener-closer-and-callsign-in-messages) for that hub. A message that can't be said there, since the hub has no callsign set, say, is refused when someone schedules it.
 - **Coming up** lists what is scheduled on the hub Announce is open on, with the next time and how the last one went, and **Pause**, **Resume** and **Remove**.
@@ -1039,5 +1039,21 @@ Scheduling a saved message took an admin, a second dialog and a form with one ti
 - **Editing a message** changes what its schedules play, and the editor lists them. **Deleting** one removes them on every node, after a question that names each, also those on nodes an operator limited to certain nodes may not control, since the message is shared by the whole site. A new message never takes a name something is still scheduled under.
 - **When one fails,** its hub's card shows a [⚠](#failure-flag-for-scheduled-actions) to operators too, which opens Coming up. One skipped because an outside node would hear it raises none, nor does one that someone pauses or removes while it waits for a quiet moment.
 - **Stored** in `schedule.db` with the other scheduled actions, so it is in the settings backup. A backup from before this restores as it was. An older version of the dashboard reading the file plays a message only at the first of its times, and doesn't know the last date.
-- **The API:** `GET /api/message-schedules?node=` lists a hub's, `POST /api/message-schedules` adds one (`node`, `name`, `times`, `days` or `date`, `until`), `/preview` answers when one would play, and `POST` or `DELETE` on `/api/message-schedules/{id}` pauses, resumes or removes one. `GET /api/sounds` adds `scheduled`. `POST /api/sounds/delete` answers 409 with the question (`confirm`) and the `schedules` it names, and deletes nothing until it is sent again with `confirmed` set to those; with `ask` it always answers with the question. In `/api/schedule`, an action with several times or a last date has `when`, in words.
+- **The API:** `GET /api/message-schedules?node=` lists a hub's, `POST /api/message-schedules` adds one (`node`, `name`, `times`, `days`, `date` or [`monthly`](#monthly-schedules-for-messages), `until`), `/preview` answers when one would play, and `POST` or `DELETE` on `/api/message-schedules/{id}` pauses, resumes or removes one. `GET /api/sounds` adds `scheduled`. `POST /api/sounds/delete` answers 409 with the question (`confirm`) and the `schedules` it names, and deletes nothing until it is sent again with `confirmed` set to those; with `ask` it always answers with the question. In `/api/schedule`, an action with several times, a last date or a monthly repeat has `when`, in words.
 - **Turn it on:** give nodes a `role` in `nodes.ini`. There is no setting. A site with no roles sees no change.
+
+## Monthly schedules for messages
+
+A club's meetings are on the 3rd Wednesday or the 2nd Saturday, which a weekly schedule can't say. A [scheduled message](#scheduled-messages-in-announce) can now repeat every month.
+
+- **By weekday or by date:** the 1st, 2nd, 3rd, 4th or last of a weekday, one or more of them, or a day of the month. A month without that day, such as the 31st, is skipped, and the form says so.
+- **Days before:** either can play up to 28 days before the day it names, also when that is in the next month or year. So a reminder goes out the day before the 2nd Saturday, which isn't always the 2nd Friday.
+- **As for a weekly one,** it can play at several times a day and have a last date, which is about the day it plays. The form lists the next dates before saving, from the rule it then runs by.
+- **In words:** the form, Coming up, the message's editor, [Schedule (advanced)](schedule.md) and the action log show the rule, such as "3rd Wednesday, 1 day before, at 12:00 and 18:00".
+- **Schedule (advanced)** shows the next time too. Its form has no room for a monthly repeat, so the server refuses to edit one there; Pause, Run now and Remove work.
+- **At most 48 times a day,** for every kind of repeat.
+- **Stored** in `schedule.db`, so it is in the settings backup. Schedules and backups from before this are unchanged. An older version of the dashboard reading the file lists a monthly one and never plays it.
+- **The API:** `monthly` in `POST /api/message-schedules` and `/preview` is `{"weeks": ["3", "last"], "weekday": 2, "before": 1}`, where 0 is Monday, or `{"day": 15, "before": 0}`, in place of `days` and `date`.
+- **Turn it on:** it comes with [scheduled messages](#scheduled-messages-in-announce), and the same people may use it. There is no setting. A site with no roles sees no change, and people who aren't logged in are sent none of it.
+
+See [Scheduling a message](announce.md#every-month).
