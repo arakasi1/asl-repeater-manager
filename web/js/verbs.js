@@ -1,7 +1,8 @@
 // Fork feature (manager verbs). With node roles configured, people who may
 // control a node get Link to…, Disconnect and Schedule in a menu on each repeater tile,
 // Add (our repeaters and other hubs) and Link to… (an outside node or another hub)
-// on each hub card, and a ✕ on each hub connection.
+// on each hub card (with the map on, in the hub's box, Link to… in its ⋯), and a ✕
+// on each hub connection.
 // The server plans every verb, asks a question back for Link to, Add, Remove and
 // Disconnect, and for an Undo that would leave a repeater in no hub (answered
 // inline, here), and keeps the Undo.
@@ -87,9 +88,10 @@ function actionsMenu(host, id, kind, title) {
   menu = document.createElement("details");
   menu.className = `menu ${kind === "tile" ? "tile-menu" : "hub-menu"}`;
   const summary = document.createElement("summary");
-  summary.textContent = kind === "tile" ? "⋯" : "More";
+  const dots = kind === "tile" || host.matches(".hub-box"); // Fork feature (hub box): ⋯ there too
+  summary.textContent = dots ? "⋯" : "More";
   summary.title = title;
-  if (kind === "tile") summary.setAttribute("aria-label", `Actions for ${name}`);
+  if (dots) summary.setAttribute("aria-label", `Actions for ${name}`);
   const panel = document.createElement("div");
   panel.className = "menu-panel";
   panel.setAttribute("role", "menu");
@@ -109,17 +111,33 @@ function actionsMenu(host, id, kind, title) {
   return menu;
 }
 
+// Fork feature (stats and buttons in the hub box, arakasi1/sm-elite#211): a hub box (js/hub-box.js) has its own question
+// slot, and Link to… in its ⋯ menu beside Add.
 function fillHubVerbs(card, id) {
-  const ask = document.createElement("div");
-  ask.className = "verb-slot";
-  card.querySelector(".on-air").before(ask);
+  const box = card.matches(".hub-box");
+  const ask = verbSlot(box && card.querySelector(".verb-slot"), (slot) => card.querySelector(".on-air").before(slot));
   if (!canCommand(id)) return;
+  const name = nodeLabel(id) || id;
+  const linkTitle = `Link ${name} to an outside node or another hub, replacing every link it dialed`;
+  const link = () => openPicker({ kind: "link", node: id, title: `Link ${nodeName(id)} to…`, host: ask });
   card.querySelector(".hub-actions").append(
-    verbButton("Add", `Bring a repeater or another hub into ${nodeLabel(id) || id}`,
+    verbButton("Add", `Bring a repeater or another hub into ${name}`,
       () => openPicker({ kind: "add", node: id, title: `Add to ${nodeName(id)}…`, host: ask })),
-    verbButton("Link to…", `Link ${nodeLabel(id) || id} to an outside node or another hub, replacing every link it dialed`,
-      () => openPicker({ kind: "link", node: id, title: `Link ${nodeName(id)} to…`, host: ask })),
+    ...(box ? [] : [verbButton("Link to…", linkTitle, link)]),
   );
+  if (box) {
+    const menu = actionsMenu(card, id, "hub", `Link ${name}, announce, and more`);
+    menu.querySelector(".menu-panel").append(menuItem("Link to…", linkTitle, menu, link));
+  }
+}
+
+// A question slot: `slot` where there is one, else a new one that `place` puts on the page. A hub's box has its own.
+function verbSlot(slot, place) {
+  if (slot) return slot;
+  const made = document.createElement("div");
+  made.className = "verb-slot";
+  place(made);
+  return made;
 }
 
 function isPartnerHub(id) {
@@ -153,9 +171,11 @@ async function runVerb(verb, body, askHost, button = null) {
     }
     // Whatever happened, the server's Undo now belongs to this change, or is gone.
     for (const old of document.querySelectorAll(".verb-toast.undoable")) old.remove();
-    if (data.ok) verbToast(data.message, { undo: data.undo });
+    // Fork feature (hub box): Undo's question shows in the box of the hub the change was on, where there is one.
+    const hub = networkRole(body.node) === "hub" ? body.node : "";
+    if (data.ok) verbToast(data.message, { undo: data.undo, hub });
     // A change done in part can be undone too.
-    else verbToast(data.error || "That did not work.", { failed: true, undo: data.undo });
+    else verbToast(data.error || "That did not work.", { failed: true, undo: data.undo, hub });
     return data;
   } catch (error) {
     verbToast(error.message, { failed: true });
@@ -196,7 +216,7 @@ function askInline(host, question) {
   });
 }
 
-function verbToast(text, { undo = 0, failed = false, lasting = false } = {}) {
+function verbToast(text, { undo = 0, failed = false, lasting = false, hub = "" } = {}) {
   // The server keeps one Undo per user, for the latest change only.
   if (undo) for (const old of document.querySelectorAll(".verb-toast.undoable")) old.remove();
   const box = document.createElement("div");
@@ -215,14 +235,14 @@ function verbToast(text, { undo = 0, failed = false, lasting = false } = {}) {
     button.textContent = "Undo";
     button.addEventListener("click", async () => {
       box.remove();
-      // Undo asks too when it would leave a repeater in no hub; the question shows in the toast strip.
-      const ask = document.createElement("div");
-      ask.className = "verb-slot";
-      $("toasts").append(ask);
+      // Undo asks too when it would leave a repeater in no hub; the question shows in the hub's box (js/hub-box.js), or
+      // else in the toast strip.
+      const slot = hub ? hubAskSlot(hub) : null;
+      const ask = verbSlot(slot, (made) => $("toasts").append(made));
       try {
         await runVerb("undo", {}, ask);
       } finally {
-        ask.remove();
+        if (!slot) ask.remove();
       }
     });
     box.append(" ", button);
@@ -436,6 +456,14 @@ async function searchPicker(dialog, query) {
 async function pick(target, button) {
   const dialog = verbPicker();
   const job = dialog.job;
+  // Fork feature (stats and buttons in the hub box, arakasi1/sm-elite#211): a hub's Add and Link to ask in its box, so
+  // the picker closes as soon as a node is picked.
+  const slot = hubPickSlot(job); // js/hub-box.js
+  if (slot) {
+    dialog.close();
+    await runVerb(job.kind, { node: job.node, target }, slot);
+    return;
+  }
   const data = await runVerb(job.kind, { node: job.node, target }, dialog.querySelector(".pick-ask"), button);
   if (data?.ok || data?.error) dialog.close();
 }

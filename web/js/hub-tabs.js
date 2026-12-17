@@ -1,7 +1,8 @@
 // Fork feature (network map, arakasi1/sm-elite#183): the List and Map tabs on each hub card. With the network map on
 // (network_map in [site]), a card with something linked has its table on one tab and that hub's own map on the other:
 // the hub first, then every hub joined to it. Map opens first, and the browser keeps each hub's choice. What the card
-// says above the tabs (its buttons, the "on the air" line, the next scheduled link, the day's counts) is there on both.
+// says above the tabs (the "on the air" line, the next scheduled link) is there on both; its buttons and the day's counts
+// are in the hub's box, on the map and at the top of List (js/hub-box.js, arakasi1/sm-elite#211).
 // A site with hubs has these maps in place of the Network map section (js/netmap.js), which a site without hubs, and the
 // map-only page, still have. A card with nothing linked stays short, with no tabs; with the map off no card changes.
 //
@@ -92,6 +93,7 @@ function paintHubTabs(tabs) {
     tabs.buttons[name].tabIndex = on ? 0 : -1;
     tabs.panels[name].hidden = !on || !tabs.linked;
   }
+  placeHubBox(tabs); // Fork feature (stats and buttons in the hub box, arakasi1/sm-elite#211): js/hub-box.js
   alignWho(tabs.card.querySelector(".hub-conns")); // it can't be measured while it is hidden
   netmapSync();
   netmapDraw(tabs.map, true);

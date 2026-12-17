@@ -220,11 +220,13 @@ function netmapPhoneOwn(out, cards, top, down, { x, room, size, data }) {
 }
 
 // A hub's bar; `marked` is how many of its joins it has a line of words for.
-function netmapPhoneBar(out, band, marked, y, { x, room, hidden }) {
+function netmapPhoneBar(out, band, marked, y, { x, room, hidden, size }) {
   const { line, more, note } = NETMAP_PHONE;
   const shut = netmapShut(band.stations, hidden);
   const lines = marked + (shut.length ? 1 : 0) + (band.linked ? 0 : 1);
-  const height = line + (lines ? more + note * (lines - 1) : 0);
+  // Fork feature (hub box, arakasi1/sm-elite#211): a hub's box is as tall as its content.
+  const box = size.railHeight?.(band.hub, { phone: true, width: room, idle: !band.linked, hidden: shut, marked }) || 0;
+  const height = box || line + (lines ? more + note * (lines - 1) : 0);
   out.rails.set(band.id, {
     phone: true, x, y, width: room, height, band: band.id, hidden: shut, idle: band.linked ? null : { x, y },
     joins: [], // netmapPlaceJoins fills it

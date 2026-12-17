@@ -1,0 +1,225 @@
+// Fork feature (stats and buttons in the hub box, arakasi1/sm-elite#211): on a site with hubs and the map on, a hub's
+// box holds its name, tag and number, Add, a ⋯ menu (Link to…, Announce, Who can connect, Scheduled links, Schedule) and
+// the day's stats: QSOs, Longest, Typical, Unanswered, Key-ups, Kerchunks, Talk. It stands for the hub on its map, over the
+// rail (js/netmap-cards.js lays it out and measures it), and on the hub card above the List tab's table, or alone while
+// nothing is linked. A verb's question shows in the box of the hub it is about.
+//
+//   hubBox(id, { where, controls })   build a box. where: "map" (over a rail) or "list" (on the hub card); later tickets
+//                                     add their own. controls: false leaves out Add, ⋯ and the question slot.
+//   hubBoxes(id)                      every live box of a hub (never a measuring sample).
+//   paintHubBox(box)                  the day's stats, from networkLive.today; onToday calls it for every box.
+//   hubAskSlot(id)                    the question slot of the hub's box on the screen, or null.
+//   hubPickSlot(job)                  where a picker's Add or Link to asks: the box it came from, or null.
+//
+// A box is built once and patched in place, never rebuilt, so an open menu or question survives; it can be moved, since
+// every verb in it captured its hub when it was built. Its size never depends on the figures: all seven rows are always
+// there, a dash where there is no figure. The role checks are the verbs' own (fillHubVerbs, fillHubMenu,
+// scheduledLinksMenu), so a box offers what the hub card's buttons and More did, to the same people. A visitor who
+// isn't logged in gets the name, tag, number and stats, with no buttons.
+//
+// Loaded after netmap-cards.js and before app.js; uses network.js's, verbs.js's, advanced.js's, scheduled-links.js's and
+// the netmap files' functions only when called. css/hub-box.css styles it.
+
+const HUB_BOX_STATS = [
+  ["qsos", "QSOs"], ["longest", "Longest"], ["typical", "Typical"], ["unanswered", "Unanswered"],
+  ["keyups", "Key-ups"], ["kerchunks", "Kerchunks"], ["talk", "Talk"],
+];
+const HUB_BOX_NONE = "–";
+
+function hubBox(id, { where = "list", controls = true } = {}) {
+  const box = document.createElement("section");
+  box.className = "hub-box";
+  box.dataset.hubBox = id;
+  box.dataset.where = where;
+  box.innerHTML = `
+    <header><h3 class="hub-box-name"></h3><p class="hub-box-id"></p></header>
+    <p class="hub-box-note" hidden></p>
+    ${controls ? '<div class="hub-actions"></div>' : ""}
+    <dl class="hub-box-stats">
+      ${HUB_BOX_STATS.map(([figure, label]) => `<div><dt>${label}</dt><dd data-figure="${figure}">${HUB_BOX_NONE}</dd></div>`).join("")}
+    </dl>
+    ${controls ? '<div class="verb-slot"></div>' : ""}`;
+  const label = nodeLabel(id);
+  box.querySelector(".hub-box-name").textContent = label || id;
+  const badge = siteTag(id); // js/network.js
+  const number = !label || endsInNumber(label, id) ? "" : id;
+  box.querySelector(".hub-box-id").replaceChildren(...(badge ? [badge, " "] : []), netmapEl("span", "hub-box-number", number));
+  box.setAttribute("aria-label", nodeName(id));
+  if (controls) {
+    fillHubVerbs(box, id); // js/verbs.js: Add, and Link to… in ⋯
+    fillHubMenu(box, id); // js/advanced.js: Announce, Who can connect, Schedule
+    scheduledLinksMenu(box, id, "hub"); // js/scheduled-links.js
+  }
+  paintHubBox(box);
+  return box;
+}
+
+function hubBoxes(id) {
+  return [...document.querySelectorAll(`.hub-box[data-hub-box="${nodeAttr(id)}"]`)];
+}
+
+// The question slot of the hub's box that is on the screen (the List tab's, or the map's), for a verb asked from
+// somewhere else (a List row's ✕, Undo): on its own card before a copy on another hub's map. Null on a site without
+// boxes, and where none shows.
+function hubAskSlot(id) {
+  const home = hubCard(id); // js/network.js
+  const boxes = hubBoxes(id).sort((a, b) => Number(!home?.contains(a)) - Number(!home?.contains(b)));
+  const box = boxes.find((item) => item.getClientRects().length && !item.closest("[inert]"));
+  return box?.querySelector(".verb-slot") || null;
+}
+
+// Where a picker's Add or Link to asks (js/verbs.js's pick): the box it was opened from while that is on the screen (a
+// joined hub's box on another hub's map included), or the hub's box that is. Null where there is no box: the picker
+// asks itself, as before.
+function hubPickSlot(job) {
+  if (job.kind !== "add" && job.kind !== "link") return null;
+  const own = job.host?.closest?.(".hub-box");
+  if (own?.dataset.hubBox && own.getClientRects().length) return job.host;
+  return hubAskSlot(job.node);
+}
+
+// The day's figures, as the hub card's line had them, each on a row of its own with a dash where there is none.
+function paintHubBox(box) {
+  const counts = todayFor(box.dataset.hubBox); // js/network.js
+  const has = counts && counts.transmission_seconds !== undefined; // only hubs have it
+  const longest = has ? Number(counts.qso_longest_seconds) || 0 : 0;
+  const count = (value) => (Number(value) || 0).toLocaleString();
+  const figures = !has ? {} : {
+    qsos: count(counts.qsos),
+    longest: longest ? talkClock(longest) : "",
+    typical: !longest ? "" : talkClock(Number(counts.qsos) === 1 ? longest : counts.qso_typical_seconds),
+    unanswered: typeof counts.unanswered === "number" ? count(counts.unanswered) : "",
+    keyups: count(counts.keyups),
+    kerchunks: count(counts.kerchunks),
+    talk: talkClock(counts.transmission_seconds),
+  };
+  for (const [figure] of HUB_BOX_STATS) {
+    const value = box.querySelector(`[data-figure="${figure}"]`);
+    const text = figures[figure] || HUB_BOX_NONE;
+    if (value.textContent !== text) value.textContent = text;
+  }
+  const stats = box.querySelector(".hub-box-stats");
+  if (!has) {
+    stats.title = "Today, since midnight";
+    return;
+  }
+  const quiet = networkLive.today.qso_quiet_seconds;
+  stats.title = `Since midnight: QSOs, unanswered key-ups, the key-ups and kerchunks this hub heard directly, outside talkers included, and how long they lasted. ${qsoNote(quiet)}. ${TYPICAL_QSO}. An unanswered key-up has ${unansweredNote(quiet)}.`;
+}
+
+// ---- On a hub card ----
+
+// The card's box, while the card is the hub's on a site where the boxes are: after the card's header and "Next:" line
+// while nothing is linked, at the top of the List tab once something is (placeHubBox).
+function hubCardBox(card, id) {
+  const box = hubBox(id, { where: "list" });
+  card.querySelector(".hub-next").after(box);
+  return box;
+}
+
+// Where the card's box goes as its tabs come and go. Moved, never rebuilt.
+function placeHubBox(tabs) {
+  const box = tabs.card.querySelector(':scope > .hub-box, :scope > .hub-panel-list > .hub-box');
+  if (!box) return;
+  if (tabs.linked && box.parentElement !== tabs.panels.list) tabs.panels.list.prepend(box); // then the cards' row, then the table
+  else if (!tabs.linked && box.parentElement !== tabs.card) tabs.card.querySelector(".hub-next").after(box);
+}
+
+// ---- On a map (js/netmap-cards.js) ----
+
+function netmapHubBoxMake(map, id) {
+  const box = hubBox(id, { where: "map", controls: map.controls });
+  box.classList.add("netmap-node");
+  box.dataset.id = id;
+  box.tabIndex = 0;
+  box.setAttribute("role", "group");
+  box.netmapMap = map;
+  // A click or Enter on the box keeps its details open; one on a control in it is the control's.
+  box.addEventListener("click", (event) => {
+    if (!netmapControl(event.target)) netmapDetailsKeep(map, box); // js/netmap-details.js
+  });
+  box.addEventListener("keydown", (event) => {
+    if (event.target !== box || (event.key !== "Enter" && event.key !== " ")) return;
+    event.preventDefault();
+    netmapDetailsKeep(map, box);
+  });
+  return box;
+}
+
+// What a draw says about a box: the stats, and what the rail under it said in words (the counts of hidden boxes, a
+// talker in one in its own color, a join that isn't a plain one, offline), on lines of its own.
+function netmapHubBoxPaint(box, node, at, live) {
+  const id = node.id;
+  paintHubBox(box);
+  const lines = netmapHubBoxLines(node, at, live);
+  const note = box.querySelector(".hub-box-note");
+  note.replaceChildren(...lines.map((parts) => {
+    const line = netmapEl("span", "hub-box-line");
+    line.append(...parts);
+    line.title = line.textContent;
+    return line;
+  }));
+  note.hidden = !lines.length;
+  box.dataset.lines = lines.length;
+  box.dataset.form = at.phone ? "phone" : "wide";
+  box.classList.toggle("offline", !node.online);
+  box.classList.toggle("talker", live.talkers.has(id));
+  box.classList.toggle("hears", !live.talkers.has(id) && live.hearing.has(id));
+  box.classList.toggle("selected", id === live.map.selected);
+  const label = live.map.items.get(`node ${id}`)?.getAttribute("aria-label");
+  if (label) box.setAttribute("aria-label", label);
+  netmapHubBoxCheck(box);
+}
+
+// The note's lines, each a list of parts. The layout makes room for as many as there are (netmapHubBoxCount).
+function netmapHubBoxLines(node, at, live) {
+  const lines = [];
+  if (!node.online) lines.push(["offline"]);
+  if (at.idle) lines.push(["No links"]);
+  if (at.phone) {
+    for (const join of at.joins.filter((item) => netmapMode(item.link, node.id))) lines.push([`↳ ${netmapJoinSaid(node.id, join)}`]);
+  }
+  // A hidden box's count; while someone in it talks, their callsign first, in the talking color, as the rail had it.
+  for (const shut of at.hidden || []) {
+    const count = netmapCounts([shut], live)[0];
+    const hidden = `${netmapPlural(shut.ids.length, shut.kind === "apps" ? "app" : "node")} hidden`;
+    lines.push(count.keyed ? [netmapEl("span", "keyed", count.text), ` · ${hidden}`] : [hidden]);
+  }
+  return lines;
+}
+
+// How many note lines a box placed at `at` has: what its height is measured with, before it is drawn.
+function netmapHubBoxCount(node, at) {
+  const joins = !at.phone ? 0 : at.marked ?? (at.joins || []).filter((item) => netmapMode(item.link, node.id)).length;
+  return (node.online ? 0 : 1) + (at.idle ? 1 : 0) + joins + (at.hidden?.length || 0);
+}
+
+// A box whose number of note lines changed since its map was laid out: draw that map again, once for each change.
+function netmapHubBoxCheck(box) {
+  if (!box.netmapMap || box.dataset.shape === undefined) return;
+  const shape = String(box.dataset.lines);
+  if (shape === box.dataset.shape || shape === box.dataset.asked) return;
+  box.dataset.asked = shape;
+  netmapDrawSoon(box.netmapMap);
+}
+
+// rail: the hub box, measured as netmap-cards.js measures a card. Its width is what its name and its widest row need; its
+// height, at the rail's width in that form, with its note lines.
+NETMAP_SAMPLES.rail = {
+  build: (id) => {
+    const box = hubBox(id, { where: "map" });
+    delete box.dataset.hubBox; // not a live box (hubBoxes)
+    box.dataset.sampleOf = id;
+    return box;
+  },
+  prepare: (sample, id, { form, noted }) => {
+    sample.dataset.form = form;
+    for (const value of sample.querySelectorAll(".hub-box-stats dd")) value.textContent = "0:00:00"; // the widest a figure gets today
+    const note = sample.querySelector(".hub-box-note");
+    note.replaceChildren(...Array.from({ length: Number(noted) || 0 }, () => Object.assign(document.createElement("span"), { className: "hub-box-line", textContent: "offline" })));
+    note.hidden = !noted;
+    sample.dataset.lines = Number(noted) || 0;
+    return sample.dataset.lines;
+  },
+  shape: (sample) => sample.dataset.lines,
+};

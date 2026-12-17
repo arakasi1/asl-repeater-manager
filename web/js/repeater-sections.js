@@ -30,7 +30,7 @@ function placeHubRepeaters(card) {
   let row = tabs.panels.list.querySelector(":scope > .rcard-row");
   if (!row) {
     row = netmapEl("div", "rcard-row");
-    tabs.panels.list.prepend(row);
+    tabs.panels.list.querySelector(":scope > .hub-conns").before(row); // after the hub's box (js/hub-box.js, #211)
   }
   const snap = state.nodes.get(card.dataset.hub);
   const ids = (snap?.online ? snap.conns || [] : []).map((conn) => String(conn.node)).filter((id) => networkRole(id) === "repeater");

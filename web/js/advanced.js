@@ -33,30 +33,16 @@ function foldAdvanced(bar) {
 
 // ---- The hub card menu: Announce and Schedule on this hub ----
 
+// Fork feature (stats and buttons in the hub box, arakasi1/sm-elite#211): in a hub box the items join its ⋯, after
+// Link to… (js/verbs.js's actionsMenu, which makes the More menu as it was where there is none yet).
 function fillHubMenu(card, id) {
   if (!canCommand(id)) return;
-  const menu = document.createElement("details");
-  menu.className = "menu hub-menu";
-  const summary = document.createElement("summary");
-  summary.textContent = "More";
-  summary.title = `Announce and scheduled changes on ${nodeLabel(id) || id}`;
-  const panel = document.createElement("div");
-  panel.className = "menu-panel";
-  panel.setAttribute("role", "menu");
-  panel.append(
+  const menu = actionsMenu(card, id, "hub", `Announce and scheduled changes on ${nodeLabel(id) || id}`);
+  menu.querySelector(".menu-panel").append(
     menuItem("Announce", "", menu, () => announceOn(id)),
     menuItem("Who can connect…", "", menu, () => accessOn(id)),
     ...(admin() ? [menuItem("Schedule (advanced)…", "", menu, () => scheduleOn(id))] : []), // operators have Scheduled links…, and Schedule… in Announce
   );
-  menu.append(summary, panel);
-  menu.addEventListener("click", (event) => event.stopPropagation());
-  menu.addEventListener("toggle", () => {
-    if (!menu.open) return;
-    for (const other of document.querySelectorAll("details.menu[open]")) {
-      if (other !== menu) other.open = false;
-    }
-  });
-  card.querySelector(".hub-actions").append(menu);
 }
 
 // Who can connect for this hub. Operators add and remove nodes on its allow list; the rest is for admins, which

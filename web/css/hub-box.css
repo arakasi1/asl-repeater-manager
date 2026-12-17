@@ -1,0 +1,99 @@
+/* Fork feature (stats and buttons in the hub box, arakasi1/sm-elite#211): a hub's box (js/hub-box.js), on its map over
+   the rail and on its hub card above the List tab's table. Its size never changes with the figures: every row is always
+   there and none wraps. On the map it runs the band's height, so each repeater's line meets it straight; what is under its
+   rows stays empty. Inside a hub card it inherits .panel header and .hub-card header, so the rules here say everything
+   about its own. */
+.hub-box {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+  padding: 0.6rem 0.7rem;
+  color: var(--text);
+  background: color-mix(in srgb, var(--text) 9%, var(--bg-raise));
+  border: 2px solid var(--text);
+  border-radius: 8px;
+}
+.hub-box > header { display: block; margin: 0; padding: 0; }
+.hub-box-name { margin: 0; font-size: 1rem; line-height: 1.25; overflow-wrap: anywhere; }
+.hub-box-id { margin: 0.1rem 0 0; min-height: 1.2rem; font-size: 0.8rem; color: var(--muted); }
+.hub-box-number { font-family: var(--mono); }
+
+/* What the rail said in words: offline, a hidden box's count (a talker in it in the talking color), a join that isn't a
+   plain one. One line each. */
+.hub-box-note { display: flex; flex-direction: column; margin: 0; font-size: 0.78rem; line-height: 1.3; color: var(--muted); }
+.hub-box-note[hidden] { display: none; }
+.hub-box-line { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.hub-box-note .keyed { color: var(--keyed); font-weight: 600; }
+
+.hub-box .hub-actions { display: flex; flex-wrap: nowrap; gap: 0.35rem; }
+.hub-box .hub-actions > button.verb { flex: 1; padding-block: 0.25rem; font-size: 0.85rem; color: var(--accent); border-color: var(--line); }
+.hub-box .hub-menu > summary { height: 100%; padding: 0.2rem 0.6rem; font-size: 0.85rem; font-weight: 700; }
+.hub-box .hub-menu > summary::after { content: none; }
+.hub-box .hub-menu[open] > summary { border-color: var(--accent); }
+.hub-box .hub-menu .menu-panel { width: max-content; max-width: min(18rem, calc(100vw - 16px)); }
+
+/* The day's figures: a row each, the name left and the figure right. */
+.hub-box-stats { display: grid; gap: 1px; margin: 0; font-size: 0.82rem; }
+.hub-box-stats > div { display: flex; justify-content: space-between; gap: 0.6rem; }
+.hub-box-stats dt { color: var(--muted); white-space: nowrap; }
+.hub-box-stats dd { margin: 0; font: 600 0.82rem var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* The stacked form, where the box has the map's width: the figures in two columns. */
+.hub-box[data-form="phone"] .hub-box-stats { grid-template-columns: 1fr 1fr; column-gap: 1.25rem; }
+
+/* On the List tab, and alone while nothing is linked: one band across the card, the figures each over its name. */
+.hub-box[data-where="list"] {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 1.1rem;
+  margin: 0.35rem 0 0.6rem;
+  border-width: 1px;
+}
+.hub-box[data-where="list"] .hub-box-stats { display: flex; flex-wrap: wrap; gap: 0.2rem 1rem; margin-left: auto; }
+.hub-box[data-where="list"] .hub-box-stats > div { flex-direction: column-reverse; gap: 0; }
+.hub-box[data-where="list"] .hub-box-stats dt { font-size: 0.72rem; }
+.hub-box[data-where="list"] > .verb-slot { flex-basis: 100%; }
+.hub-box[data-where="list"] > .verb-slot .verb-ask { margin: 0; }
+
+/* On the map: laid over the rail as a repeater's card is (css/netmap-cards.css). A verb's question shows under its rows,
+   over the room below them or past the box's foot, so the box keeps its size: the box is a block, where a question out of
+   the flow still starts where it would have been. */
+.hub-box[data-where="map"] { display: block; }
+.hub-box[data-where="map"] > :not([hidden]) ~ * { margin-top: 0.5rem; }
+.netmap-cards > .hub-box {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: auto;
+  cursor: pointer;
+  transition: transform var(--slide);
+}
+.netmap-cards > .hub-box:is(:focus-within, :has(details[open], .verb-ask)) { z-index: 2; }
+.netmap-cards > .hub-box:hover:not(.hears, .talker) { border-color: var(--accent); }
+.netmap-cards > .hub-box:focus-visible { outline: 2px dashed var(--accent); outline-offset: 3px; }
+.netmap-cards > .hub-box:is(.hears, .talker) { border-color: var(--talk-edge, var(--keyed)); box-shadow: 0 0 0 1px var(--talk-edge, var(--keyed)); }
+.netmap-cards > .hub-box.offline { border-style: dashed; }
+.netmap-stage.still .netmap-cards > .hub-box { transition: none; }
+.netmap-samples > .hub-box { position: absolute; top: 0; left: 0; }
+.hub-box[data-where="map"] > .verb-slot {
+  position: absolute;
+  left: 0;
+  width: max(100%, 18rem);
+  z-index: 1;
+}
+.hub-box[data-where="map"] > .verb-slot .verb-ask {
+  margin: 0.25rem 0 0;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .netmap-cards > .hub-box { transition: none; }
+}
+
+/* A phone: touch-sized buttons. */
+@media (max-width: 640px) {
+  .hub-box .hub-actions button.verb { min-height: 44px; }
+  .hub-box .hub-menu > summary { display: inline-flex; align-items: center; min-height: 44px; padding-inline: 0.9rem; }
+}

@@ -333,10 +333,15 @@ function hubCardFor(id) {
     </table>`;
   card.querySelector(".hub-name").replaceChildren(...labeled(id, id));
   card.querySelector(".hub-name").after(scheduleFlag(id)); // Fork feature (failure flags): js/schedule-flags.js
-  fillHubVerbs(card, id); // Fork feature (manager verbs): js/verbs.js
-  fillHubMenu(card, id); // Fork feature (Advanced drawer): js/advanced.js
-  scheduledLinksMenu(card, id, "hub"); // Fork feature (scheduled links): js/scheduled-links.js
-  netmapMenu(card, id, "hub"); // Fork feature (network map): js/netmap.js
+  if (hubTabsOn()) { // Fork feature (stats and buttons in the hub box, arakasi1/sm-elite#211): js/hub-box.js
+    card.querySelector(".hub-counts").remove();
+    hubCardBox(card, id);
+  } else {
+    fillHubVerbs(card, id); // Fork feature (manager verbs): js/verbs.js
+    fillHubMenu(card, id); // Fork feature (Advanced drawer): js/advanced.js
+    scheduledLinksMenu(card, id, "hub"); // Fork feature (scheduled links): js/scheduled-links.js
+    netmapMenu(card, id, "hub"); // Fork feature (network map): js/netmap.js
+  }
   insertInOrder($("hub-cards"), card, id, "hub");
   paintNextLink(card); // Fork feature (next scheduled link): js/scheduled-links.js
   paintHubCounts(card);
@@ -759,6 +764,7 @@ function onToday(today) {
   networkLive.today = today;
   for (const tile of document.querySelectorAll("#strip .tile, .rcard[data-card]")) paintTileCounts(tile); // js/repeater-card.js
   for (const card of $("hub-cards").querySelectorAll(".hub-card")) paintHubCounts(card);
+  for (const box of document.querySelectorAll(".hub-box[data-hub-box]")) paintHubBox(box); // Fork feature (hub box): js/hub-box.js
 }
 
 function todayFor(id) {
@@ -794,6 +800,7 @@ function paintTileUnanswered(figures, id, counts) {
 function paintHubCounts(card) {
   const counts = todayFor(card.dataset.hub);
   const line = card.querySelector(".hub-counts");
+  if (!line) return; // Fork feature (hub box): the box has them
   line.hidden = !counts || counts.transmission_seconds === undefined; // only hubs have it
   if (line.hidden) return;
   line.textContent = `Today ${plural(counts.qsos, "QSO")}${qsoLengths(counts)}${unansweredLabel(counts)} · ${keyupsLabel(counts)} · ${talkClock(counts.transmission_seconds)} talk`;

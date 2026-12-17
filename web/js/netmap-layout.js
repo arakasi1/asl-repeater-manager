@@ -55,6 +55,9 @@ const NETMAP_JOIN = { reach: 16, lane: 9, end: 8, clear: 6 };
 // also has cardBounds, the least and most a card's column may be, and cardHeight(node, card), the height of a card placed
 // at card.width in its form (card.phone), with its links (also) and hidden boxes (hidden). Its line meets it halfway down.
 // Without them a card is the SVG one: NETMAP_CARD tall, its line level with its first two lines.
+// Fork feature (hub box, arakasi1/sm-elite#211): size may also have railBounds, the least and most a rail's column may be,
+// and railHeight(node, rail), the least height of a hub's box placed at rail.width in its form (rail.phone), with its
+// note lines (idle, hidden, and on a phone `marked` joins); 0 for a rail drawn as before.
 // stage.hidden is the set of kinds the page's filters hide ("nodes", "apps"): their boxes aren't drawn, and the rail or
 // card they belong to carries a count in their place (arakasi1/sm-elite#164).
 // stage.hub is the hub to draw for, or "" for the whole map (arakasi1/sm-elite#182): its band comes first, then those of
@@ -69,7 +72,7 @@ function netmapLayout(data, stage, center, size) {
   const cards = net.repeaters.map((node) => size.card(node));
   // Every hub and repeater counts, shown or not, so the columns stay put when a hub gets its first link or a repeater moves.
   const card = cards.length ? netmapClamp(Math.max(...cards), size.cardBounds || NETMAP_CARD) : 0;
-  const rail = rails.length ? netmapClamp(Math.max(...rails), NETMAP_RAIL) : 0;
+  const rail = rails.length ? netmapClamp(Math.max(...rails), size.railBounds || NETMAP_RAIL) : 0;
   const { left, reach } = netmapJoinRoom(joins);
   const cardX = NETMAP_PAD + left;
   const railX = card ? cardX + card + Math.max(NETMAP_WIRE, reach) : Math.max(NETMAP_PAD, reach);
@@ -312,7 +315,9 @@ function netmapHubBand(out, band, top, columns, size, hidden) {
   const counts = shut.length ? netmapRailCount(band.hub) + NETMAP_RAIL.step * (shut.length - 1) + 8 : 0;
   // A node with no role talks on its own receiver all the time, so its rail keeps the room; a hub's rarely needs it.
   const least = band.hub.tx || netmapKind(band.hub) === "node" ? NETMAP_RAIL.talking : NETMAP_RAIL.height;
-  const height = Math.max(least, counts, left - top - NETMAP_STACK, right - top - NETMAP_STACK, last - top + netmapFoot(band.feet));
+  // Fork feature (hub box, arakasi1/sm-elite#211): a hub's box is at least as tall as its content, and runs the band's height.
+  const box = size.railHeight?.(band.hub, { width: columns.rail, idle: !band.linked, hidden: shut }) || 0;
+  const height = Math.max(least, box, counts, left - top - NETMAP_STACK, right - top - NETMAP_STACK, last - top + netmapFoot(band.feet));
   out.rails.set(id, {
     x: columns.railX, y: top, width: columns.rail, height, band: id, hidden: shut,
     // Where "No links" goes, level with a box's line.

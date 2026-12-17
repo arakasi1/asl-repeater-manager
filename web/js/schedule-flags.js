@@ -25,7 +25,9 @@ function scheduleFlag(id) {
   button.addEventListener("click", (event) => {
     event.stopPropagation();
     // The ⚠ goes once the schedule is open, so focus comes back to the card's own menu when it closes.
-    button.closest("article")?.querySelector(".hub-menu > summary, .tile-menu > summary")?.focus();
+    // Fork feature (hub box, arakasi1/sm-elite#211): a hub's menu is in its box on the screen (js/hub-box.js).
+    const home = hubAskSlot(id)?.closest(".hub-box") || button.closest("article");
+    home?.querySelector(".hub-menu > summary, .tile-menu > summary")?.focus();
     // Scheduled links have a dialog of their own (js/scheduled-links.js).
     if (scheduleFlags[id]?.kind === "link") openScheduledLinks(id);
     // Scheduled messages are in Announce (js/message-schedule.js).

@@ -586,7 +586,7 @@ function netmapItem(map, key) {
     element.append(...(kind === "pill" ? [] : [wire]), netmapSvg("rect", { class: "halo" }), netmapSvg("rect", { class: "ring" }),
       netmapSvg("rect", { class: "plate" }), netmapSvg("g", { class: "body" }));
     // Fork feature (full repeater cards on the map): a repeater's HTML card over it takes the focus and the clicks.
-    if (map.overlay && kind === "node" && networkRole(id) === "repeater") return netmapUnderCard(map, key, element);
+    if (map.overlay && kind === "node" && netmapBoxed(id)) return netmapUnderCard(map, key, element); // a hub's box too (#211)
     element.setAttribute("tabindex", "0");
     element.setAttribute("role", "button");
     netmapPress(element, () => netmapDetailsKeep(map, element)); // js/netmap-details.js
@@ -865,6 +865,14 @@ function netmapRailFace(node) {
 }
 
 function netmapDrawRail(element, node, at, live) {
+  if (live.map.overlay && netmapBoxed(node.id)) { // Fork feature (hub box, arakasi1/sm-elite#211): the box says it all, over its brackets
+    netmapPlate(element, at, 8);
+    element.querySelector(":scope > .wire").classList.add("none");
+    netmapDrawJoins(element, at, live);
+    netmapDescribeRail(element, node, at, netmapCounts(at.hidden, live), live);
+    element.classList.add("under-card");
+    return;
+  }
   if (at.phone) {
     netmapDrawBar(element, node, at, live);
     return;
@@ -1047,7 +1055,10 @@ function netmapProbe() {
 // What the layout measures with: the width each card, rail, pill and box name needs, in the fonts as they are now (a
 // theme can bring its own).
 function netmapSize(map) {
-  if (map.overlay) return { ...netmapSizes(map), ...netmapCardSizes(map) }; // Fork feature (full repeater cards on the map)
+  if (map.overlay) { // Fork feature (full repeater cards on the map)
+    const base = netmapSizes(map);
+    return { ...base, ...netmapCardSizes(map, base) };
+  }
   return netmapSizes(map);
 }
 

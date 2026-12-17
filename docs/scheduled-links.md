@@ -1,6 +1,6 @@
 # Scheduled links
 
-On a site with [node roles](fork-features.md#node-roles-labels-and-hub-membership), a scheduled link takes a node somewhere for a set time and then puts it back: a weekly net, for example. Open **Scheduled links…** from a hub card's **More** menu or a repeater tile's **⋯** menu. The dialog opens with that node picked.
+On a site with [node roles](fork-features.md#node-roles-labels-and-hub-membership), a scheduled link takes a node somewhere for a set time and then puts it back: a weekly net, for example. Open **Scheduled links…** from a hub card's **More** menu (with the network map on, its [hub box](fork-features.md#network-map-the-hub-box)'s **⋯**) or a repeater tile's **⋯** menu. The dialog opens with that node picked.
 
 Each one has a name, a node, where to link it, a start and an end, and the days it repeats on or a single date. It can link:
 

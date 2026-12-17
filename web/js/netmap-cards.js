@@ -28,6 +28,7 @@
 // when called.
 
 const NETMAP_HTML_CARD = { min: 240, max: 290 }; // the cards' column, as NETMAP_CARD is the SVG card's
+const NETMAP_HUB_BOX = { min: 190, max: 212 }; // the hub boxes' column, as NETMAP_RAIL is the SVG rail's (arakasi1/sm-elite#211)
 const PAGE_COLUMNS_AT = 1181; // the narrowest window with Last heard beside the maps on these sites: css/netmap-cards.css
 const netmapMeasured = new Map(); // the sizes measured, by what they depend on
 
@@ -77,9 +78,9 @@ function netmapOverlay(map) {
   return map.overlay;
 }
 
-// What the overlay holds after a draw, in the order Tab reaches it: each band's cards, top to bottom. #211 adds each
-// band's hub box after its cards here. An entry: its key, its place `at`, the key of its sample (netmapMeasure), and how to
-// make and to paint its element.
+// What the overlay holds after a draw, in the order Tab reaches it: each band's cards, top to bottom, then its hub's box
+// (js/hub-box.js, arakasi1/sm-elite#211). An entry: its key, its place `at`, the key of its sample (netmapMeasure), and how
+// to make and to paint its element.
 function netmapOverlayEntries(map, layout, live) {
   const entries = [];
   for (const band of layout.bands) {
@@ -90,8 +91,21 @@ function netmapOverlayEntries(map, layout, live) {
         make: () => netmapCardMake(map, id), paint: (element) => netmapCardPaint(element, live.nodes.get(id), at, live),
       });
     }
+    const rail = layout.rails.get(band.id);
+    if (rail && netmapBoxed(band.id)) {
+      entries.push({
+        key: `node ${band.id}`, at: rail, sample: `rail|${band.id}|${rail.phone ? "phone" : "wide"}`,
+        make: () => netmapHubBoxMake(map, band.id), paint: (element) => netmapHubBoxPaint(element, live.nodes.get(band.id), rail, live),
+      });
+    }
   }
   return entries;
+}
+
+// Whether a node on a map with an overlay is an HTML element there: a repeater's card, or a hub's box. A node with no
+// role keeps its SVG rail.
+function netmapBoxed(id) {
+  return ["repeater", "hub"].includes(networkRole(id));
 }
 
 // After each draw of a map with cards: every element in its place and at its size, in order, and those gone removed.
@@ -293,7 +307,7 @@ function netmapCardShape(card) {
 
 // Whether an event's target is one of a card's own controls, which never open the details.
 function netmapControl(target) {
-  return Boolean(target?.closest?.(".rcard :is(button, summary, details, a, input, select, .tile-actions, .menu-panel)"));
+  return Boolean(target?.closest?.(":is(.rcard, .hub-box) :is(button, summary, details, a, input, select, .tile-actions, .verb-slot, .menu-panel)"));
 }
 
 // ---- For the details box and netmapReveal ----
@@ -312,27 +326,33 @@ function netmapTarget(map, key) {
   return map.overlay?.items.get(key) || map.items.get(key);
 }
 
-// What to measure an element's place by: a card itself, or an SVG item's plate.
+// What to measure an element's place by: a card or a hub box itself, or an SVG item's plate.
 function netmapFrame(element) {
-  return element.matches(".rcard") ? element : element.querySelector(":scope > .plate");
+  return element.matches(".rcard, .hub-box") ? element : element.querySelector(":scope > .plate");
 }
 
-// The selection ring of an element: a card's is in the SVG item under it.
+// The selection ring of an element: a card's or a hub box's is in the SVG item under it.
 function netmapRing(map, element) {
-  const item = element.matches(".rcard") ? map.items.get(netmapKeyOf(map, element)) : element;
+  const item = element.matches(".rcard, .hub-box") ? map.items.get(netmapKeyOf(map, element)) : element;
   return item?.querySelector(":scope > .ring") || null;
 }
 
 // ---- Measuring ----
 
 // The size functions for netmapLayout on a map with cards (netmapSize adds them).
-function netmapCardSizes(map) {
+function netmapCardSizes(map, base) {
   const { samples, layer } = netmapOverlay(map);
   const look = `${getComputedStyle(layer).font}|${document.body.classList.contains("touch")}`;
   return {
     cardBounds: NETMAP_HTML_CARD,
     card: (node) => netmapMeasure(samples, look, "card", node.id, { form: "wide" }).width,
     cardHeight: (node, at) => netmapMeasure(samples, look, "card", node.id, { form: at.phone ? "phone" : "wide", width: at.width, noted: netmapCardNoted(node.id, at) }).height,
+    // Fork feature (stats and buttons in the hub box, arakasi1/sm-elite#211): a hub's rail is its box (js/hub-box.js).
+    // A node with no role keeps the SVG rail's sizes (railHeight 0).
+    railBounds: NETMAP_HUB_BOX,
+    rail: (node) => (networkRole(node.id) === "hub" ? netmapMeasure(samples, look, "rail", node.id, { form: "wide" }).width : base.rail(node)),
+    railHeight: (node, at) => (networkRole(node.id) !== "hub" ? 0
+      : netmapMeasure(samples, look, "rail", node.id, { form: at.phone ? "phone" : "wide", width: at.width, noted: netmapHubBoxCount(node, at) }).height),
   };
 }
 
