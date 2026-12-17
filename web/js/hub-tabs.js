@@ -67,13 +67,13 @@ function buildHubTabs(card) {
   }
   strip.addEventListener("keydown", (event) => hubTabKey(tabs, event));
   tabs.tools = netmapEl("div", "hub-map-tools");
-  tabs.tools.append(netmapFilters(), hubKeyMenu(), netmapPopOutButton()); // Pop out: js/netmap-only.js
+  tabs.tools.append(netmapFilters(), hubKeyMenu(), netmapPopOutButton(hub)); // Pop out: js/netmap-only.js
   tabs.bar = netmapEl("div", "hub-tabbar");
   tabs.bar.append(strip, tabs.tools);
   const table = card.querySelector(".hub-conns");
   table.before(tabs.bar, tabs.panels.list, tabs.panels.map);
   tabs.panels.list.append(table);
-  tabs.map = netmapCreate({ panel: card, hub, shown: () => tabs.linked && tabs.tab === "map", here: () => tabs.linked, around: hubMapAround });
+  tabs.map = netmapCreate({ panel: card, hub, shown: () => tabs.linked && tabs.tab === "map", here: () => tabs.linked, around: netmapAround });
   tabs.panels.map.append(tabs.map.stage, netmapEl("p", "netmap-asof muted"));
   hubTabs.set(hub, tabs);
   return tabs;
@@ -136,13 +136,6 @@ function hubKeyMenu() {
     if (left < 8) panel.style.right = `${left - 8}px`;
   });
   return menu;
-}
-
-// What a card shows around its map, after each draw: the age of AllStarLink's stats. Who is talking is in the card's
-// own line.
-function hubMapAround(map, { data, layout }) {
-  map.panel.classList.toggle("netmap-phone", map.phone);
-  netmapFarLine(map, data, layout);
 }
 
 // A card about to leave the page: its map goes too, so that it counts as open no longer.

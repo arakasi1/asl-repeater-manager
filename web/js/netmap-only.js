@@ -2,7 +2,9 @@
 // the same HTML and the same startup data, that shows only the site's name (and logo) and the network map, open, on
 // its own socket, for a second screen or a wall display. `hide=apps`, `hide=nodes` or `hide=apps,nodes` sets the
 // filters for that page alone: unknown values are ignored, and with no `hide=` at all the browser's stored choice
-// applies. Nothing on that page writes the stored choices (the open or closed section, the filters). The map still
+// applies. `hub=<node>` (arakasi1/sm-elite#185) draws that hub's map alone, as its card does: that hub first, then any
+// joined to it. Anything but one of the site's hubs is ignored, and every hub shows, as with no `hub=`. Nothing on
+// that page writes the stored choices (the open or closed section, the filters). The map still
 // counts as a viewer only while it is on the screen and its tab is visible (js/netmap-watch.js); the page's own login
 // handling is untouched, so under public = none a visitor who isn't logged in gets the login and, once logged in,
 // this page again with its query kept. Two dialogs that would cover the map stay closed, since a wall display has nobody
@@ -10,8 +12,8 @@
 // (js/expiry.js). css/netmap-only.css hides the rest of the page.
 //
 // Loaded in the head, before the body is drawn, so the page is marked before anything shows. Uses app.js's globals
-// (state, $, BASE, loginRequired), js/netmap.js's netmapHidden and js/netmap-layout.js's NETMAP_KINDS and netmapKindsIn
-// only when called.
+// (state, $, BASE, loginRequired), js/network.js's networkRole, js/netmap.js's netmapHidden and js/netmap-layout.js's
+// NETMAP_KINDS and netmapKindsIn only when called.
 
 const netmapOnly = new URLSearchParams(location.search).get("view") === "map";
 if (netmapOnly) document.documentElement.classList.add("netmap-only");
@@ -22,23 +24,31 @@ function netmapOnlyHidden() {
   return asked === null ? null : netmapKindsIn(asked);
 }
 
-// Pop out, in the section's heading or beside a hub card's tabs: the whole map alone in a window of its own, with the filters as they are now. They are
-// always stated, an empty `hide=` when nothing is hidden, so the new window doesn't fall back to a stored choice that
-// may differ from what this page shows. Not on the map-only page itself.
-function netmapPopOutButton() {
+// The hub the page is for, from `hub=`, or "" for every hub. The site's nodes have to be known.
+function netmapOnlyHub() {
+  const asked = netmapOnly ? new URLSearchParams(location.search).get("hub") : "";
+  return networkRole(asked) === "hub" ? asked : "";
+}
+
+// Pop out, beside a hub card's tabs (that `hub`'s map) or in the section's heading (the whole map): the map alone in a
+// window of its own, with the filters as they are now. They are always stated, an empty `hide=` when nothing is hidden,
+// so the new window doesn't fall back to a stored choice that may differ from what this page shows. Not on the map-only
+// page itself.
+function netmapPopOutButton(hub = "") {
   if (netmapOnly) return null;
   const button = document.createElement("button");
   button.type = "button";
   button.className = "ghost netmap-popout";
   button.textContent = "Pop out";
-  button.title = "Open the map alone in its own window";
+  button.title = `Open ${hub ? "this hub's" : "the"} map alone in its own window`;
   button.addEventListener("click", (event) => {
     // In the section the button sits in the heading, which opens and closes it.
     event.preventDefault();
     event.stopPropagation();
     const hide = NETMAP_KINDS.filter((kind) => netmapHidden().has(kind)).join(",");
     // Nothing in the new window needs this one, so it gets no handle to it.
-    window.open(`${BASE}/?view=map&hide=${hide}`, "_blank", "popup,noopener,width=1100,height=760");
+    const only = hub ? `&hub=${encodeURIComponent(hub)}` : "";
+    window.open(`${BASE}/?view=map${only}&hide=${hide}`, "_blank", "popup,noopener,width=1100,height=760");
   });
   return button;
 }

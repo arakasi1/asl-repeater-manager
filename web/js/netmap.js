@@ -150,7 +150,7 @@ function netmapSvg(tag, attrs = {}) {
 function netmapSection() {
   const section = netmapEl("details", "netmap-section panel");
   section.id = "netmap-section";
-  const map = netmapCreate({ panel: section, shown: () => section.open, around: netmapAround });
+  const map = netmapCreate({ panel: section, hub: netmapOnlyHub(), shown: () => section.open, around: netmapSectionAround });
   const summary = netmapEl("summary", "netmap-summary");
   summary.append(netmapEl("h2", "", "Network map"));
   const popOut = netmapPopOutButton(); // Fork feature (map-only page): js/netmap-only.js
@@ -412,7 +412,8 @@ function netmapDraw(map, still = false) {
   const links = data.links.filter((link) => drawn.has(link.a) && drawn.has(link.b)); // one hub's map hasn't all of them
   const count = `${netmapPlural(drawn.size, "node")}, ${netmapPlural(links.length, "link")}`;
   svg.setAttribute("aria-label", `Network map${map.hub ? ` of ${nodeName(map.hub)}` : ""}: ${count}`);
-  const talkers = new Map((data.talkers || []).map((item) => [item.node, item.kind]));
+  // One hub's map names only who is on it.
+  const talkers = new Map((data.talkers || []).filter((item) => !map.hub || drawn.has(item.node)).map((item) => [item.node, item.kind]));
   const audio = data.audio || [];
   const live = {
     map, nodes: new Map(data.nodes.map((node) => [node.id, node])), branches: data.branches, talkers,
@@ -1029,11 +1030,16 @@ function netmapFit(role, text, room) {
 
 // ---- Around the map ----
 
-// What the section shows around its map, brought up to date after each draw.
-function netmapAround(map, { data, layout, talkers, count }) {
+// What the section and a hub card both show around their map, brought up to date after each draw: the phone form's
+// controls, and the age of AllStarLink's stats. A card says who is talking in a line of its own.
+function netmapAround(map, { data, layout }) {
   map.panel.classList.toggle("netmap-phone", map.phone);
-  netmapHead(map, data, talkers, count);
   netmapFarLine(map, data, layout);
+}
+
+function netmapSectionAround(map, drawn) {
+  netmapHead(map, drawn.data, drawn.talkers, drawn.count);
+  netmapAround(map, drawn);
 }
 
 function netmapRole(node) {
@@ -1044,7 +1050,7 @@ function netmapRole(node) {
 }
 
 // The talker line, with each one's timer, and what the map shows.
-function netmapHead({ panel, root }, data, talkers, count) {
+function netmapHead({ panel, root, hub }, data, talkers, count) {
   const air = panel.querySelector(".netmap-air");
   const names = [...talkers].map(([id, kind]) => {
     const node = data.nodes.find((item) => item.id === id) || { id };
@@ -1058,8 +1064,9 @@ function netmapHead({ panel, root }, data, talkers, count) {
       ...names.flatMap(([name, tx], index) => [`${index ? ", " : ""}${name}`, ...(tx ? [" ", netmapTxLine(tx)] : [])]));
   }
   air.classList.toggle("live", names.length > 0);
-  // An idle hub is on the map only because someone asked for it, so it can be put away again.
-  const idle = networkRole(root) === "hub" && !data.links.some((link) => link.a === root || link.b === root);
-  panel.querySelector(".netmap-shown").textContent = idle ? `${nodeLabel(root) || root} has no links.` : count;
-  panel.querySelector(".netmap-whole").hidden = !idle;
+  // An idle hub is on the map only because someone asked for it, so it can be put away again, unless the map is its own.
+  const asked = hub || root;
+  const idle = networkRole(asked) === "hub" && !data.links.some((link) => link.a === asked || link.b === asked);
+  panel.querySelector(".netmap-shown").textContent = idle ? `${nodeLabel(asked) || asked} has no links.` : count;
+  panel.querySelector(".netmap-whole").hidden = !idle || Boolean(hub);
 }

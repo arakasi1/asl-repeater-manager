@@ -1050,7 +1050,7 @@ class NetworkMapTests(SiteApp, AioHTTPTestCase):
         viewer = self.log_in("viewer")
         for public in ("none", "limited", "read"):
             for token in (None, viewer):
-                self.assertEqual(await self.page("/?view=map&hide=apps", public, token), await self.page("/", public, token), public)
+                self.assertEqual(await self.page("/?view=map&hub=1993&hide=apps", public, token), await self.page("/", public, token), public)
 
     async def test_the_startup_data_does_not_depend_on_the_page_asked_for(self):
         # The page reads it from /api/bootstrap, which no query on / reaches: none gives a logged-out visitor no
