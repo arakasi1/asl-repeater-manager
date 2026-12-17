@@ -17,11 +17,12 @@
 // (js/netmap-watch.js, arakasi1/sm-elite#184), so a page nobody looks at
 // costs no polls and no far-ring crawl. It carries our nodes,
 // the nodes and app users linked to them, each link's mode, the talkers and the
-// links the audio crosses. The talker alone glows in the Transmitting color, with
-// a timer of how long it has talked (js/netmap-timer.js, arakasi1/sm-elite#163), and
-// dashes run along the audio's path from its source outward; a listen-only link
+// links the audio crosses. The talker is filled with the Transmitting color and glows, with
+// a timer of how long it has talked (js/netmap-timer.js, arakasi1/sm-elite#163),
+// thick dashes in that color run along the audio's path from the talker outward, and
+// what receives it is outlined in it (js/netmap-traffic.js, arakasi1/sm-elite#187); a listen-only link
 // gets an arrowhead at the end that listens. With prefers-reduced-motion the path
-// is highlighted and nothing moves (css/netmap.css).
+// is a solid line and nothing moves (css/netmap.css).
 //
 // With network_map = asl the server adds nodes from AllStarLink's stats
 // ("far": true, arakasi1/sm-elite#100). js/netmap-far.js draws them, in branches
@@ -54,7 +55,7 @@
 // Hovering a node shows its details beside it, and a click keeps them open: js/netmap-details.js
 // (arakasi1/sm-elite#188).
 //
-// Loaded after netmap-layout.js, netmap-phone.js and netmap-timer.js and before netmap-far.js and app.js; uses app.js's globals
+// Loaded after netmap-layout.js, netmap-phone.js, netmap-traffic.js and netmap-timer.js and before netmap-far.js and app.js; uses app.js's globals
 // (state, $, networkNode, nodeLabel, nodeName, nodeTag, endsInNumber,
 // allNodeIds) and network.js's (outsideName, tintSiteTag, networkRole),
 // netmap-details.js's, hub-tabs.js's, and verbs.js's menuItem and actionsMenu, only when
@@ -219,9 +220,10 @@ function netmapCreate({ panel, hub = "", shown, here = () => true, around = null
   };
   const svg = netmapSvg("svg", { class: "netmap-svg", role: "group" });
   const defs = netmapSvg("defs");
-  for (const [id, className] of [[map.mark, "netmap-arrow"], [`${map.mark}-hot`, "netmap-arrow hot"]]) {
+  const arrows = [[map.mark, "netmap-arrow", 9, 9], [`${map.mark}-hot`, "netmap-arrow hot", 13, 10 - (10 * NETMAP_TIP) / 13]];
+  for (const [id, className, size, refX] of arrows) {
     const marker = netmapSvg("marker", {
-      id, class: className, viewBox: "0 0 10 10", refX: "9", refY: "5", markerWidth: "9", markerHeight: "9",
+      id, class: className, viewBox: "0 0 10 10", refX, refY: "5", markerWidth: size, markerHeight: size,
       markerUnits: "userSpaceOnUse", orient: "auto",
     });
     marker.append(netmapSvg("path", { d: "M0 0 L10 5 L0 10 z" }));
@@ -271,7 +273,8 @@ function netmapKey() {
     return span;
   };
   item("Talking, and for how long", netmapSvg("rect", { x: 3, y: 1, width: 22, height: 12, rx: 3, class: "key-talker" }));
-  item("Audio", netmapSvg("path", { d: "M2 7H26", class: "key-audio" }));
+  item("The audio's path", ...["key-path", "key-audio"].map((name) => netmapSvg("path", { d: "M1 7H27", class: name })));
+  item("Gets the audio", netmapSvg("rect", { x: 3, y: 1, width: 22, height: 12, rx: 3, class: "key-hears" }));
   item("Listens only", netmapListens(5, 7, false));
   if (allNodeIds().some(networkRole)) item("Dialed out", netmapLeads(6, 7)); // only a site with roles has link classes
   item("Connecting", netmapSvg("rect", { x: 3, y: 1, width: 22, height: 12, rx: 3, class: "key-connecting" }));
@@ -415,7 +418,7 @@ function netmapDraw(map, still = false) {
   const audio = data.audio || [];
   const live = {
     map, nodes: new Map(data.nodes.map((node) => [node.id, node])), branches: data.branches, talkers,
-    carrying: new Set(audio.flat()), audio: new Set(audio.map(([from, to]) => `${from}>${to}`)),
+    carrying: new Set(audio.flat()), audio: new Set(audio.map(([from, to]) => `${from}>${to}`)), hearing: new Set(audio.map(([, to]) => to)),
   };
   netmapDrawBands(svg.querySelector(".netmap-bands"), data, layout, live);
   map.around?.(map, { data, layout, talkers, count });
@@ -465,7 +468,10 @@ function netmapDrawBands(host, data, layout, live) {
     add(at.band, `box ${key}`, at, (element) => netmapDrawBox(element, at, layout, live));
     for (const pill of at.pills) {
       const spot = layout.pills.get(pill);
-      add(at.band, `pill ${pill}`, spot, (element) => netmapDrawPill(element, nodes.get(spot.id), spot, live));
+      add(at.band, `pill ${pill}`, spot, (element) => {
+        netmapDrawPill(element, nodes.get(spot.id), spot, live);
+        netmapDrawTalkerLine(element, spot, layout, live);
+      });
       netmapAddMore(map, add, at.band, pill, spot, nodes.get(spot.id), data, layout.phone);
     }
     netmapAddBranches(map, add, layout, at.pills, data);
@@ -616,42 +622,54 @@ function netmapPlate(element, { width, height }, radius) {
   }
 }
 
-// A line from a card or box to what it is linked to. `line` runs from the item to the hub, in the map's coordinates;
-// `flow` is which way the audio goes along it: "in" to the hub, "out" from it, or "".
-function netmapWire(map, element, at, line, { link = null, flow = "" } = {}) {
-  const [path, dashes, joint] = element.querySelector(":scope > .wire").children;
-  const points = line.map(([x, y]) => [x - at.x, y - at.y]);
-  const draw = (list) => `M${list.map((point) => point.join(" ")).join("L")}`;
+// These points as a path, ending `by` short of the last one.
+function netmapPath(points, by = 0) {
+  return `M${netmapShort(points, by).map((point) => point.join(" ")).join("L")}`;
+}
+
+function netmapShort(points, by) {
+  const [[px, py], [x, y]] = points.slice(-2);
+  return [...points.slice(0, -1), [x + Math.sign(px - x) * by, y + Math.sign(py - y) * by]];
+}
+
+// A line from a card, a box or a talker's pill to what it is linked to. `line` runs from the item to the hub, in the map's
+// coordinates; `flow` is which way the audio goes along it: "in" to the hub, "out" from it, or "". `moved` is how far the
+// item is from its place, for a line whose other points stay in theirs (js/netmap-traffic.js).
+function netmapWire(map, element, at, line, { link = null, flow = "", moved: [dx, dy] = [0, 0] } = {}) {
+  const wire = element.querySelector(":scope > .wire");
+  const joint = wire.children[2];
   // The joint sits against the rail's edge, not under it, and an arrowhead's tip stops short of the joint.
-  const short = ([x, y], [px, py], by) => [x + Math.sign(px - x) * by, y + Math.sign(py - y) * by];
-  const hub = short(points.at(-1), points.at(-2), 5);
-  points[points.length - 1] = hub;
-  const toHub = [...points.slice(0, -1), short(hub, points.at(-2), 4)];
-  const toItem = [...points].reverse();
+  const points = netmapShort(line.map(([x, y], index) => [x - at.x - (index ? dx : 0), y - at.y - (index ? dy : 0)]), 5);
+  const hub = points.at(-1);
   const listener = link?.mode === "monitor" && link.listener ? (link.listener === element.dataset.id ? "item" : "hub") : "";
-  const way = flow === "in" || (!flow && listener === "hub") ? toHub : toItem;
-  netmapAttrs(path, {
-    class: `link mode-${link?.mode || "transceive"}`, d: draw(way), "marker-end": listener && !flow ? `url(#${map.mark})` : null,
-  });
-  netmapAttrs(dashes, {
-    class: `flow${flow ? ` ${flow}` : ""}`, d: draw(way), "marker-end": listener && flow ? `url(#${map.mark}-hot)` : null,
-  });
+  const way = flow === "in" || (!flow && listener === "hub") ? netmapShort(points, 4) : [...points].reverse();
+  const d = netmapPath(way, listener && flow ? NETMAP_TIP : 0);
+  netmapDrawWire(map, wire, d, { mode: link?.mode, flow, arrow: Boolean(listener) });
   netmapAttrs(joint, { cx: hub[0], cy: hub[1] });
 }
 
-// Which way the audio goes between a hub (or a card with boxes of its own) and the nodes at the other end of one line.
-// A box can hold the talker and people hearing them: the line then runs the talker's way, from the source outward.
-function netmapFlow(audio, hub, ids) {
-  if (ids.some((id) => audio.has(`${id}>${hub}`))) return "in";
-  return ids.some((id) => audio.has(`${hub}>${id}`)) ? "out" : "";
+// A line and the dashes over it, both along `d`, with an arrowhead at its end on a listen-only link.
+function netmapDrawWire(map, wire, d, { mode, flow, arrow }) {
+  const [path, dashes] = wire.children;
+  wire.classList.toggle("live", Boolean(flow));
+  netmapAttrs(path, { class: `link mode-${mode || "transceive"}`, d, "marker-end": arrow && !flow ? `url(#${map.mark})` : null });
+  netmapAttrs(dashes, { class: `flow${flow ? ` ${flow}` : ""}`, d, "marker-end": arrow && flow ? `url(#${map.mark}-hot)` : null });
+}
+
+// Which way the audio goes between a hub and a repeater in it, or a hub it is joined to. Where it goes both ways, with two
+// people talking, the line runs to the hub, as the talker's does.
+function netmapFlow(audio, hub, id) {
+  if (audio.has(`${id}>${hub}`)) return "in";
+  return audio.has(`${hub}>${id}`) ? "out" : "";
 }
 
 // A card's, rail's or pill's classes and spoken name. `facts` follow its names and what it is.
-function netmapDescribe(element, node, shape, names, facts, { map, talkers, carrying }) {
+function netmapDescribe(element, node, shape, names, facts, { map, talkers, carrying, hearing }) {
   const talking = talkers.has(node.id);
   const offline = node.ours && !node.online;
   element.setAttribute("class", [
     `netmap-node netmap-${shape} kind-${netmapKind(node)}`, offline && "offline", talking && "talker", talkers.get(node.id) === "rf" && "own-rf",
+    !talking && shape !== "pill" && hearing.has(node.id) && "hears", // a pill's box has the mark for all in it
     node.id === map.selected && "selected",
   ].filter(Boolean).join(" "));
   const doing = talking ? (talkers.get(node.id) === "rf" ? "talking on its own receiver" : "talking")
@@ -719,7 +737,7 @@ function netmapDrawCard(element, node, at, live) {
 function netmapDrawCardLine(element, node, at, live) {
   netmapDescribeCard(element, node, at, live);
   element.querySelector(":scope > .wire").classList.toggle("none", !at.line);
-  if (at.line) netmapWire(live.map, element, at, at.line, { link: at.link, flow: netmapFlow(live.audio, at.band, [node.id]) });
+  if (at.line) netmapWire(live.map, element, at, at.line, { link: at.link, flow: netmapFlow(live.audio, at.band, node.id) });
 }
 
 function netmapDescribeCard(element, node, at, live) {
@@ -820,7 +838,7 @@ function netmapDrawRail(element, node, at, live) {
       netmapText("name", netmapFit("name", name, room), NETMAP_FACE.rail, 23),
       ...(badge ? [badge] : []),
       ...(netmapWidth("number", number) <= left ? [netmapText("number", number, NETMAP_FACE.rail + taken, 42)] : []),
-      ...(at.idle ? [netmapText("note", "No links", at.idle.x - at.x, at.idle.y - at.y + 4)] : []),
+      ...(at.idle ? [netmapText("note apart", "No links", at.idle.x - at.x, at.idle.y - at.y + 4)] : []), // beside the rail, not on it
       ...(node.tx ? [netmapTxMark(node.tx, NETMAP_FACE.rail, NETMAP_RAIL.timer)] : []),
       // Under the number, where the hidden boxes' lines met the rail.
       ...counts.map(({ text, keyed }, index) => netmapText(`note${keyed ? " keyed" : ""}`, netmapFit("note", text, room),
@@ -858,10 +876,11 @@ function netmapDrawJoins(element, at, live) {
 
 // One bracket: a joint against each rail, or an arrowhead at the one that only listens.
 function netmapDrawJoin(wire, id, at, { link, to, line }, { map, audio }) {
-  const [path, dashes, ...joints] = wire.children;
+  const [, , ...joints] = wire.children;
   const points = line.map(([x, y]) => [x - at.x, y - at.y]);
   const listener = link.mode === "monitor" ? link.listener : "";
-  const flow = netmapFlow(audio, to, [id]);
+  const both = audio.has(`${id}>${to}`) && audio.has(`${to}>${id}`); // a talker on each side
+  const flow = both ? "both" : netmapFlow(audio, to, id);
   for (const [end, hub] of [[0, id], [points.length - 1, to]]) {
     const joint = joints[end ? 1 : 0];
     points[end][0] -= hub === listener ? 2 : 5; // clear of the rail's edge, as on a card's line
@@ -869,9 +888,7 @@ function netmapDrawJoin(wire, id, at, { link, to, line }, { map, audio }) {
     joint.classList.toggle("none", hub === listener);
   }
   if (listener ? listener === id : flow !== "in") points.reverse(); // the way the audio goes
-  const d = `M${points.map((point) => point.join(" ")).join("L")}`;
-  netmapAttrs(path, { class: `link mode-${link.mode}${flow ? " live" : ""}`, d, "marker-end": listener && !flow ? `url(#${map.mark})` : null });
-  netmapAttrs(dashes, { class: `flow${flow ? ` ${flow}` : ""}`, d, "marker-end": listener && flow ? `url(#${map.mark}-hot)` : null });
+  netmapDrawWire(map, wire, netmapPath(points, listener && flow ? NETMAP_TIP : 0), { mode: link.mode, flow, arrow: Boolean(listener) });
 }
 
 function netmapJoinSaid(id, { link, to }, name = nodeLabel(to) || to) {
@@ -925,6 +942,7 @@ function netmapDrawPill(element, node, at, live) {
     const wide = Math.max(0, netmapPillWidth(worded, link, compact) - at.width - spare);
     const [parts, over] = netmapMoreParts(node, ...netmapTxParts(netmapPillParts(worded, link, compact), wide));
     const middle = under ? 10 : at.height / 2;
+    const frame = under ? 14 : 16; // clear of the timer
     let x = NETMAP_FACE.pill;
     const words = parts.flatMap(([role, text]) => {
       // Only a callsign is ever cut, for a name longer than a pill may be.
@@ -936,11 +954,10 @@ function netmapDrawPill(element, node, at, live) {
       if (role === "tx") return [netmapTxMark(text, from, middle)];
       if (role === "listens") return [netmapListens(from, middle, text === "away")];
       if (role !== "app") return [netmapText(role, shown, from, middle + 4)];
-      return [netmapSvg("rect", { class: "netmap-app-frame", x: from, y: middle - 8, width, height: 16, rx: 4 }), netmapText(role, shown, from + 5, middle + 4)];
+      return [netmapSvg("rect", { class: "netmap-app-frame", x: from, y: middle - frame / 2, width, height: frame, rx: 4 }), netmapText(role, shown, from + 5, middle + 4)];
     });
     return under ? [...words, netmapTxMark(node.tx, netmapTxUnder(node, at.width), 26)] : words;
   });
-  element.querySelector(":scope > .wire").classList.add("none");
   const call = netmapCall(node);
   const owner = nodeLabel(at.owner) || at.owner;
   netmapDescribe(element, node, "pill", node.app ? [node.id] : [node.id, call],
@@ -967,9 +984,11 @@ function netmapDrawBox(element, at, layout, live) {
     netmapText("count", count, 10 + netmapWidth("title", title) + NETMAP_FACE.part, 17),
   ]);
   const pills = at.pills.map((pill) => layout.pills.get(pill));
+  const hears = pills.some((pill) => live.audio.has(`${at.owner}>${pill.id}`));
+  element.classList.toggle("hears", hears);
   // Every link in it still connecting: so is the line.
   const link = pills.every((pill) => pill.link.mode === "connecting") ? { mode: "connecting" } : null;
-  netmapWire(live.map, element, at, at.line, { link, flow: netmapFlow(live.audio, at.owner, pills.map((pill) => pill.id)) });
+  netmapWire(live.map, element, at, at.line, { link, flow: hears ? "out" : "" }); // a talker in it has a line of its own
 }
 
 // ---- Measuring ----

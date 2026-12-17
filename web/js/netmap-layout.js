@@ -8,7 +8,8 @@
 // cards, the hub as a rail as tall as its band, then a box of linked nodes and
 // a box of app users. Every line is horizontal and meets the rail at the height
 // of its own card or box, so a line belongs to that card or box and moves with
-// it. A hub joined to another of our hubs sits below it, with a bracket between
+// it. A talker in a box has one of its own beside the box's (js/netmap-traffic.js).
+// A hub joined to another of our hubs sits below it, with a bracket between
 // their rails (arakasi1/sm-elite#161). Our repeaters that are in no hub come
 // last, in a group without a rail. A stage too narrow for the columns gets a form that reads down instead:
 // js/netmap-phone.js (arakasi1/sm-elite#167).
@@ -17,7 +18,7 @@
 // so a station linked to two of our hubs has a pill on each.
 //
 // Loaded before netmap.js; uses its netmapKind and netmapCall, netmap-phone.js's
-// netmapPhoneBelow and netmapPhoneLayout, netmap-timer.js's NETMAP_TX and netmap-far.js's netmapPlaceBranches, only when called. It touches
+// netmapPhoneBelow and netmapPhoneLayout, netmap-traffic.js's netmapTalkerLines and netmapTurn, netmap-timer.js's NETMAP_TX and netmap-far.js's netmapPlaceBranches, only when called. It touches
 // neither the page nor netmapState, so the same arguments always give the same
 // layout.
 
@@ -35,11 +36,15 @@ const NETMAP_PILL = { height: 26, gap: 6, max: 210, usual: 1.4 }; // usual: time
 // side by side may squeeze it to.
 const NETMAP_BOX = { pad: 9, title: 26, min: 190, least: 128 };
 const NETMAP_HEADING = 24; // the heading over the repeaters that are in no hub
+// Their lines, beside such a card: step, from one to the next down its side; turn, from the boxes to where the first turns;
+// lane, from there to the next.
+const NETMAP_LOOSE = { step: 7, turn: 7, lane: 9 };
 const NETMAP_COMPACT = 12; // a box with more pills than this shows callsigns alone
 const NETMAP_INDENT = 22; // a repeater's own links hang under its card, this far in
+const NETMAP_HANG = 14; // and their box's line this far, with room left of it for a talker's (NETMAP_TALKER.own)
 // A bracket between two joined rails. reach: from the rail to the nearest one; lane: from one to the next, side by side
 // or along a rail's edge; end: from a rail's end to the first; clear: from one to a card's line, or past the last lane.
-const NETMAP_JOIN = { reach: 16, lane: 8, end: 8, clear: 6 };
+const NETMAP_JOIN = { reach: 16, lane: 9, end: 8, clear: 6 };
 
 // The network map's layout: what netmap.js's netmapDraw draws. `data` is the server's netmap message with the far nodes
 // apart from the rest, in `branches` (netmapNear): everything live is placed without them, then the open branches go
@@ -101,9 +106,11 @@ function netmapGroups(data, center, only = "") {
     links.get(link.b)?.push({ link, node: nodes.get(link.a) });
   }
   const talkers = new Set((data.talkers || []).map((item) => item.node));
-  // A node's own pills: its links to nodes that aren't ours.
+  const audio = new Set((data.audio || []).map(([from, to]) => `${from}>${to}`));
+  // A node's own pills: its links to nodes that aren't ours. `sends`: the node hears this one, which then has a line of
+  // its own to it (js/netmap-traffic.js).
   const stations = (id) => links.get(id).filter(({ node }) => node && !node.ours)
-    .map((item) => ({ ...item, talking: talkers.has(item.node.id) }));
+    .map((item) => ({ ...item, talking: talkers.has(item.node.id), sends: audio.has(`${item.node.id}>${id}`) }));
   const home = new Map();
   for (const node of repeaters) {
     // Established links first: a repeater still calling one hub while it sits in another is in the one it has.
@@ -280,6 +287,10 @@ function netmapHubBand(out, band, top, columns, size, hidden) {
     const box = netmapPlaceBox(out, { owner: id, band: id, kind, list, x: columns.boxX, y: right, room: columns.room }, size);
     const wire = right + NETMAP_BOX.title / 2;
     box.line = [[box.x, wire], [edge.right, wire]];
+    netmapTalkerLines(out, box, (leave) => {
+      const exit = leave("left");
+      return [...exit, [edge.right, exit.at(-1)[1]]];
+    });
     right += box.height + NETMAP_STACK;
   }
   // The counts of hidden boxes go under the rail's number, so it has to be tall enough for them.
@@ -309,14 +320,19 @@ function netmapLooseBand(out, band, top, columns, size, hidden) {
     const card = netmapPlaceCard(out, item, "", y, columns, hidden);
     const mid = y + NETMAP_CARD.height / 2;
     let right = y + (NETMAP_CARD.height - NETMAP_BOX.title) / 2; // the first box's line leaves the card level
-    for (const [kind, list] of netmapKinds(item.stations, hidden)) {
+    // Each other line has a place of its own further down the card's side, its talkers' before the next box's, and the
+    // lower it meets the card the nearer to it it turns, so none crosses another.
+    const meet = (exit, place) => {
+      const level = mid + NETMAP_LOOSE.step * place;
+      return [...netmapTurn(exit, columns.boxX - NETMAP_LOOSE.turn - NETMAP_LOOSE.lane * place, level), [card.x + card.width, level]];
+    };
+    netmapKinds(item.stations, hidden).forEach(([kind, list], index) => {
       const box = netmapPlaceBox(out, { owner: item.node.id, band: "", kind, list, x: columns.boxX, y: right, room: columns.room }, size);
       const wire = right + NETMAP_BOX.title / 2;
-      const bend = box.x - NETMAP_WIRE / 2;
-      box.line = wire === mid ? [[box.x, mid], [card.x + card.width, mid]]
-        : [[box.x, wire], [bend, wire], [bend, mid], [card.x + card.width, mid]];
+      box.line = index ? meet([[box.x, wire]], 2 * index) : [[box.x, mid], [card.x + card.width, mid]];
+      netmapTalkerLines(out, box, (leave) => meet(leave("left"), 2 * index + 1));
       right += box.height + NETMAP_STACK;
-    }
+    });
     y = Math.max(y + card.height, right - NETMAP_STACK) + NETMAP_STACK;
   }
   return y - NETMAP_STACK - top;
@@ -344,8 +360,8 @@ function netmapHangBox(out, item, card, y, columns, size, hidden) {
     x: card.x + NETMAP_INDENT, y: y - NETMAP_STACK / 2, room: columns.card - NETMAP_INDENT,
   }, size);
   const wire = box.y + NETMAP_BOX.title / 2;
-  const drop = card.x + NETMAP_INDENT / 2;
-  box.line = [[box.x, wire], [drop, wire], [drop, card.y + card.height]];
+  box.line = netmapTurn([[box.x, wire]], card.x + NETMAP_HANG, card.y + card.height);
+  netmapTalkerLines(out, box, (leave) => netmapTurn(leave("left"), card.x + NETMAP_TALKER.own, card.y + card.height));
   return box.y + box.height + NETMAP_STACK;
 }
 
@@ -406,17 +422,17 @@ function netmapPlaceBox(out, { owner, band, kind, list, x, y, room, shape = NETM
   const key = `${owner}:${kind}`;
   const pills = [];
   let [row, left, used] = [0, 0, 0];
-  sorted.forEach(({ node, link }, index) => {
+  sorted.forEach(({ node, link, sends = false }, index) => {
     const width = Math.min(placed[index], inner);
     if (left + width > inner) [row, left] = [row + 1, 0];
     const pill = `${owner}|${node.id}`;
-    out.pills.set(pill, { id: node.id, owner, link, box: key, compact, under, width, height, x: x + pad + left, y: y + title + row * (height + gap) });
+    out.pills.set(pill, { id: node.id, owner, link, box: key, compact, under, sends, line: null, width, height, x: x + pad + left, y: y + title + row * (height + gap) });
     pills.push(pill);
     left += width + gap;
     used = Math.max(used, left - gap);
   });
   const box = {
-    x, y, owner, band, kind, pills, line: null,
+    x, y, owner, band, kind, pills, gap, line: null,
     width: Math.max(used, Math.min(Math.ceil(size.title(kind, list.length)), inner)) + 2 * pad,
     height: title + (row + 1) * (height + gap) - gap + pad,
     most: netmapBoxMost(silent, timed, { column, fit, gap, inner }) + 2 * pad,

@@ -181,6 +181,15 @@ class BuiltInThemeTests(unittest.TestCase):
             for key in ("heat", "text", "muted"):
                 self.assertGreaterEqual(_contrast(c[key], favorite), 4.5, f"{theme_id}: {key} on a favorite row")
 
+    def test_the_network_maps_lines_show_at_rest(self):
+        # Fork feature (network map, arakasi1/sm-elite#187): netmap.css draws a link in --muted, the line between two
+        # joined hubs in 70% --text and one to a far branch in 75% --muted, over the map's background, --bg.
+        for theme_id in themes.BUILT_IN:
+            c = _built_in_colors(theme_id)
+            lines = {"link": c["muted"], "join": _tint(c["text"], 70, c["bg"]), "branch": _tint(c["muted"], 75, c["bg"])}
+            for name, color in lines.items():
+                self.assertGreaterEqual(_contrast(color, c["bg"]), 3, f"{theme_id}: {name}")
+
     def test_on_the_air_is_one_color(self):
         for theme_id in themes.BUILT_IN:
             c = _built_in_colors(theme_id)

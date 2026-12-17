@@ -8,12 +8,14 @@
 //   right of the card under them;
 // - a repeater's own links are in a box above its card, with a line down to it;
 // - the first box under a bar hangs from its middle, and the second from a lane left of the first;
+// - a talker in a box has one of its own, up the box's left or right padding, or the lane left of the second box's line
+//   (js/netmap-traffic.js); one in a repeater's own links goes down beside that box's line;
 // - a join runs down the left edge, from bar to bar;
 // - an open branch is under the box its node is in, with a line down that box's left padding.
 // Each is the `line` of the card, box, branch or join it belongs to, as in the wide form.
 //
-// Loaded after netmap-layout.js and before netmap-timer.js and netmap.js, and uses their functions and netmap-far.js's
-// only when called.
+// Loaded after netmap-layout.js and before netmap-traffic.js, netmap-timer.js and netmap.js, and uses their functions and
+// netmap-far.js's only when called.
 // netmapLayout hands over to netmapPhoneLayout; what it returns is marked `phone`, and so is each card, bar and box in
 // it, which netmap.js then draws with the functions here. The layout half touches neither the page nor netmapState.
 
@@ -21,10 +23,12 @@ const NETMAP_PHONE = {
   least: 200, // a stage narrower than any phone (a window being dragged shut) still gets a drawing this wide
   pad: 8, edge: 14, // from the stage's edges; from its left one where hubs can be joined, with room for a join
   gap: 8, wire: 20, // between a box and what is under it; the length of a line, and between two rows of cards
-  beside: 8, lane: 6, // between two cards side by side, with room for one line; what each further line there adds
+  beside: 10, lane: 9, // between two cards side by side, with room for one line; what each further line there adds
   clear: 6, // from a line to a box beside it
   own: 124, // the least width of a box of own links that has only its card's column
-  second: { inset: 16, lane: 7 }, // how far in the boxes are where there are two, and the second one's line
+  // How far in the boxes are where there are two, and left of them the second one's line and its talkers'.
+  second: { inset: 19, lane: 14, talker: 5 },
+  talker: 9, // from the line of a box of own links to its talkers'
   line: 44, more: 4, note: 15, // a bar's height: with its name alone, more with a first line under it, and for each after it
   pill: { height: 36, gap: 8, under: true }, // as NETMAP_PILL: taller, for a finger, and 44 from one row to the next; a talker's timer goes under its words
   far: { height: 32, gap: 12 }, // as NETMAP_FAR_NODE: smaller than a live pill, and 44 again
@@ -35,7 +39,7 @@ const NETMAP_PHONE = {
   name: 16, timer: 18, tower: 22, face: 30, end: 6, side: 4, rim: 4,
 };
 // A join's brackets (NETMAP_JOIN), closer to the bars: the first is inside the stage's edge.
-const NETMAP_PHONE_JOIN = { ...NETMAP_JOIN, reach: 9, lane: 6 };
+const NETMAP_PHONE_JOIN = { ...NETMAP_JOIN, reach: 9, lane: 9 };
 
 // ---- Layout ----
 
@@ -166,7 +170,7 @@ function netmapPhoneHeight(name, notes, above, online) {
 // outside in, so each has all the width between the lines already on their way down: those in `down`, from the rows above,
 // and those of the boxes before it. Returns where the row goes.
 function netmapPhoneOwn(out, cards, top, down, { x, room, size, data }) {
-  const { gap, wire, clear, indent, pill } = NETMAP_PHONE;
+  const { gap, wire, clear, indent, pill, talker } = NETMAP_PHONE;
   const owners = cards.filter(({ item }) => item.own.length);
   if (!owners.length) return top;
   const lines = [...down];
@@ -189,11 +193,23 @@ function netmapPhoneOwn(out, cards, top, down, { x, room, size, data }) {
       bottom += gap;
       box.line = [[right - indent / 2, end], [right - indent / 2, bottom], [middle, bottom]];
     }
-    lines.push(middle);
-    placed.push({ left, right, bottom, box, middle });
+    lines.push(middle, middle + talker);
+    placed.push({ left, right, bottom, box, middle, end });
   }
   const row = Math.max(...placed.map(({ bottom }) => bottom)) + wire;
-  for (const { box, middle } of placed) box.line.push([middle, row]);
+  for (const { right, bottom, box, middle, end } of placed) {
+    box.line.push([middle, row]);
+    const lane = middle + talker;
+    const level = end - NETMAP_BOX.pad / 2;
+    // Past its open branches with the box's line.
+    const past = bottom > end ? [[right - indent / 2, level], [right - indent / 2, bottom], [lane, bottom]] : [[lane, level]];
+    netmapTalkerLines(out, box, (leave, at) => {
+      const foot = at.y + at.height;
+      const x = Math.min(Math.max(lane, at.x + NETMAP_TALKER.corner), at.x + at.width - NETMAP_TALKER.corner);
+      const exit = foot + NETMAP_BOX.pad >= end ? [[x, foot], [x, level]] : netmapTurn(leave("left"), box.x + NETMAP_BOX.pad / 2, level);
+      return [...exit, ...past, [lane, row]];
+    });
+  }
   return row;
 }
 
@@ -223,6 +239,14 @@ function netmapPhoneBoxes(out, band, bar, { x, room, hidden, size, data }) {
     Object.assign(box, {
       phone: true, width: at.room,
       line: index ? [[at.x, level], [x + second.lane, level], [x + second.lane, bar]] : [[at.x + at.room / 2, at.y], [at.x + at.room / 2, bar]],
+    });
+    // A branch's line starts down the left padding, so where one is open the first talker's goes up the right.
+    const open = list.some(({ node }) => data.branches.has(node.id));
+    netmapTalkerLines(out, box, (leave, _pill, nth) => {
+      if (index) return netmapTurn(leave("left"), x + second.talker, bar);
+      const left = (nth % 2 === 0) !== open;
+      const lane = NETMAP_BOX.pad / 2;
+      return netmapTurn(leave(left ? "left" : "right"), left ? at.x + lane : at.x + at.room - lane, bar);
     });
     y = netmapPhoneBranches(out, box, { band: band.id, on: "", x: at.x, y: at.y + box.height, room: at.room }, { size, data });
   });

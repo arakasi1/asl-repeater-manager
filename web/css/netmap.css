@@ -1,6 +1,7 @@
 /* Fork feature (network map, arakasi1/sm-elite#99): the map in bands (arakasi1/sm-elite#160), on each hub card's Map tab
    (css/hub-tabs.css) or in a section of the page that opens in place (arakasi1/sm-elite#117, js/netmap.js).
-   Amber (--keyed, Transmitting in the key) is the one loud color: the talker, and the dashes along the audio's path. The hub's rail is
+   Amber (--keyed, Transmitting in the key) is the one loud color, and all of it is the audio (arakasi1/sm-elite#187): the
+   talker is filled with it, the path is thick dashes of it, and what receives is outlined in it. At rest the hub's rail is
    the heaviest mark, our repeaters carry the tower, and a station's shape says what it is: square for a node, round for
    an app user. */
 .netmap-section { scroll-margin-top: 0.6rem; }
@@ -58,33 +59,41 @@
 .netmap-node > rect, .netmap-box > rect { transition: height var(--slide); }
 .netmap-svg.still :is(.netmap-band > *, rect) { transition: none; }
 
-/* Lines: quiet, with a joint where one plugs into a rail; dotted while the link is still connecting. A listen-only
-   link's arrowhead marks the end that listens. */
+/* Lines: quiet, but at least 3:1 on the map's background in every built-in theme (--muted is 5.3:1 or better; --idle isn't
+   always 3:1), with a joint where one plugs into a rail; dotted while the link is still connecting. A listen-only link's
+   arrowhead marks the end that listens. */
 .netmap-band .wire { pointer-events: none; }
 .netmap-band .wire.none { display: none; }
-.wire .link { fill: none; stroke: color-mix(in srgb, var(--muted) 75%, transparent); stroke-width: 1.5; }
-.wire .link.mode-connecting { stroke: var(--idle); stroke-dasharray: 2 4; }
+.wire .link { fill: none; stroke: var(--muted); stroke-width: 2; stroke-linejoin: round; }
+.wire .link.mode-connecting { stroke-dasharray: 2 4; }
 .wire .joint { fill: var(--bg); stroke: var(--text); stroke-width: 1.5; }
 /* The bracket between two joined hubs' rails: as firm as a rail, since it joins their whole networks, but as quiet as any
    line under the audio's dashes. */
-.netmap-join .link:not(.live, .mode-connecting) { stroke: color-mix(in srgb, var(--text) 70%, transparent); stroke-width: 2; }
-.netmap-join path { stroke-linejoin: round; }
+.netmap-join .link:not(.mode-connecting) { stroke: color-mix(in srgb, var(--text) 70%, var(--bg)); stroke-width: 3; }
 .netmap-join .joint.none { display: none; }
 .netmap-arrow path { fill: var(--muted); }
 .netmap-arrow.hot path { fill: var(--keyed); }
 
-/* The audio's path: dashes running from the source outward. */
+/* The audio's path: thick, with dashes running from the talker outward over a paler line of the same width, so it holds
+   together between them. Between two hubs with a talker on each side it is solid, since the audio goes both ways. */
+.netmap-band .wire.live .link { stroke: color-mix(in srgb, var(--keyed) 40%, var(--bg)); stroke-width: 5; stroke-dasharray: none; }
+.wire.live .joint { fill: var(--keyed); stroke: var(--keyed); }
 .wire .flow { display: none; }
-.wire .flow:is(.in, .out) {
+.wire .flow:is(.in, .out, .both) {
   display: inline;
   fill: none;
   stroke: var(--keyed);
-  stroke-width: 3;
-  stroke-linecap: round;
-  stroke-dasharray: 4 6;
+  stroke-width: 5;
+  stroke-linejoin: round;
+}
+.wire .flow:is(.in, .out) {
+  stroke-dasharray: 9 7;
   animation: netmap-flow 0.6s linear infinite;
 }
-@keyframes netmap-flow { to { stroke-dashoffset: -10; } }
+@keyframes netmap-flow { to { stroke-dashoffset: -16; } }
+
+/* A box: a quiet frame. */
+.netmap-box > .plate { fill: color-mix(in srgb, var(--bg-raise) 45%, var(--bg)); stroke: var(--line); stroke-width: 1; }
 
 /* Cards, rails and pills: one plate each, with the selection ring and the talker's glow round it. */
 .netmap-node { cursor: pointer; outline: none; }
@@ -93,27 +102,32 @@
 .netmap-rail .plate { fill: color-mix(in srgb, var(--text) 12%, var(--bg-raise)); stroke: var(--text); stroke-width: 2; }
 .netmap-node.connecting .plate { fill: var(--bg); stroke: var(--idle); stroke-dasharray: 2 3; }
 .netmap-node.offline .plate { fill: var(--bg); stroke: var(--idle); stroke-dasharray: 3 3; }
+/* Receiving the audio: an outline and no more, heavier than at rest so it shows without its color. */
+:is(.netmap-card, .netmap-box).hears > .plate { stroke: var(--keyed); stroke-width: 2.25; }
+.netmap-rail.hears > .plate { stroke: var(--keyed); stroke-width: 3.25; }
 .netmap-node:hover .plate { stroke: var(--accent); }
 .netmap-node :is(.halo, .ring) { fill: none; stroke: none; pointer-events: none; }
-.netmap-node.talker .plate { fill: color-mix(in srgb, var(--keyed) 16%, var(--bg-raise)); stroke: var(--keyed); stroke-width: 2; stroke-dasharray: none; }
+.netmap-node.talker .plate { fill: var(--keyed); stroke: var(--keyed); stroke-width: 2; stroke-dasharray: none; }
 .netmap-node.talker .halo { stroke: var(--keyed); stroke-width: 2; animation: netmap-glow 1.4s cubic-bezier(0.16, 1, 0.3, 1) infinite; }
 @keyframes netmap-glow {
   from { opacity: 0.9; stroke-width: 2; }
   to { opacity: 0; stroke-width: 14; }
 }
+/* A pill's stops short of the box's name, which is right above the first row, and of the pills beside it. */
+.netmap-pill.talker .halo { animation-name: netmap-glow-pill; }
+@keyframes netmap-glow-pill {
+  from { opacity: 0.9; stroke-width: 2; }
+  to { opacity: 0; stroke-width: 5; }
+}
 .netmap-node.selected .ring, .netmap-node:focus-visible .ring { stroke: var(--accent); stroke-width: 2; }
 .netmap-node:focus-visible .ring { stroke-dasharray: 4 3; }
 
-.netmap-box > .plate { fill: color-mix(in srgb, var(--bg-raise) 45%, var(--bg)); stroke: var(--line); stroke-width: 1; }
 
 /* The tower on its mountain that marks our repeaters. */
 .netmap-tower { fill: none; stroke: var(--text); stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
 .netmap-tower .hill { fill: color-mix(in srgb, var(--muted) 45%, var(--bg-raise)); stroke: none; }
 .netmap-tower .tip { fill: var(--text); stroke: none; }
 .netmap-tower .arc { stroke: var(--muted); }
-.netmap-node.talker .netmap-tower { stroke: var(--keyed); }
-.netmap-node.talker .netmap-tower .tip { fill: var(--keyed); }
-.netmap-node.talker .netmap-tower .arc { stroke: var(--keyed); }
 /* A repeater's own receiver keyed: its arcs pulse, the outer after the inner. */
 .netmap-node.own-rf .netmap-tower .arc { animation: netmap-arcs 1.2s ease-out infinite; }
 .netmap-node.own-rf .netmap-tower .far-arc { animation-delay: 0.25s; }
@@ -122,8 +136,8 @@
   35% { opacity: 1; }
 }
 
-/* The talker's timer (arakasi1/sm-elite#163, js/netmap-timer.js), in a frame on the panel's color: --danger falls short
-   of AA on the talker's fill. */
+/* The talker's timer (arakasi1/sm-elite#163, js/netmap-timer.js), in a frame on the panel's color, where its own colors
+   read: they wouldn't on the talker's fill. */
 .netmap-tx { font-variant-numeric: tabular-nums; }
 .netmap-tx rect { fill: var(--bg-raise); stroke: var(--keyed); stroke-width: 1; }
 .netmap-tx-text { font-size: 11.5px; font-weight: 700; font-variant-numeric: tabular-nums; text-anchor: middle; }
@@ -156,17 +170,27 @@
 .netmap-tag.tinted rect { fill: var(--tag-fill); stroke: var(--tag-fill); }
 .netmap-svg .netmap-tag.tinted .netmap-tag-text { fill: var(--tag-ink); }
 .netmap-svg .netmap-band-title { font-size: 12px; font-weight: 600; }
-.netmap-node.talker :is(.netmap-name, .netmap-number, .netmap-call, .netmap-note:not(.warn)) { fill: var(--keyed); }
 .netmap-svg .listens, .netmap-swatch .listens { fill: var(--muted); stroke: var(--muted); stroke-width: 1.5; }
 /* A node ours dialed out to: an open-headed arrow before its name. */
 .netmap-svg .leads, .netmap-swatch .leads { fill: none; stroke: var(--text); stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
-.netmap-svg .netmap-node.talker .leads { stroke: var(--keyed); }
+
+/* All that is written or drawn on the talker's fill is in the panel's color, which every theme has at 4.5:1 or better on
+   --keyed (tests/test_themes.py checks the built-in ones), warnings included. Not its timer and a colored tag, which have a ground of their
+   own, nor the "No links" beside a rail. */
+.netmap-svg .netmap-node.talker .body > text:not(.apart), .netmap-svg .netmap-node.talker .body > text:not(.apart) tspan,
+.netmap-svg .netmap-node.talker .netmap-tag:not(.tinted) text { fill: var(--bg-raise); }
+.netmap-svg .netmap-node.talker :is(.netmap-tag:not(.tinted) rect, .netmap-app-frame) { fill: none; stroke: var(--bg-raise); }
+.netmap-svg .netmap-node.talker :is(.leads, .listens, .netmap-tower, .netmap-tower .arc) { stroke: var(--bg-raise); }
+.netmap-svg .netmap-node.talker :is(.listens, .netmap-tower .tip) { fill: var(--bg-raise); }
+.netmap-svg .netmap-node.talker .netmap-tower .hill { fill: color-mix(in srgb, var(--bg-raise) 45%, var(--keyed)); }
 
 .netmap-key { display: flex; flex-wrap: wrap; gap: 0.2rem 0.9rem; margin: 0; font-size: 0.78rem; }
 .netmap-key-item { display: inline-flex; align-items: center; gap: 0.3rem; }
 .netmap-swatch { width: 28px; height: 14px; overflow: visible; }
-.netmap-swatch .key-talker { fill: color-mix(in srgb, var(--keyed) 16%, var(--bg-raise)); stroke: var(--keyed); stroke-width: 2; }
-.netmap-swatch .key-audio { stroke: var(--keyed); stroke-width: 3; stroke-dasharray: 5 4; }
+.netmap-swatch .key-talker { fill: var(--keyed); stroke: var(--keyed); stroke-width: 2; }
+.netmap-swatch .key-path { stroke: color-mix(in srgb, var(--keyed) 40%, var(--bg)); stroke-width: 5; }
+.netmap-swatch .key-audio { stroke: var(--keyed); stroke-width: 5; stroke-dasharray: 9 7; }
+.netmap-swatch .key-hears { fill: var(--bg-raise); stroke: var(--keyed); stroke-width: 2.25; }
 .netmap-swatch .key-pill { fill: var(--bg-raise); stroke: var(--muted); }
 .netmap-swatch .key-connecting { fill: none; stroke: var(--idle); stroke-dasharray: 2 3; }
 .netmap-swatch .key-far { fill: var(--bg); stroke: color-mix(in srgb, var(--muted) 40%, transparent); }
@@ -178,7 +202,7 @@
    dotted rim in the Transmitting color with no glow, and no audio runs to it. */
 .netmap-branch { pointer-events: none; }
 .netmap-branch > .plate { fill: var(--bg); stroke: var(--line); stroke-width: 1; }
-.netmap-branch .wire .link { stroke: color-mix(in srgb, var(--muted) 55%, transparent); stroke-width: 1; }
+.netmap-branch .wire .link { stroke: color-mix(in srgb, var(--muted) 75%, var(--bg)); stroke-width: 1; } /* 3.2:1 or better */
 .netmap-node.netmap-far .plate { fill: var(--bg); stroke: color-mix(in srgb, var(--muted) 40%, transparent); }
 .netmap-node.netmap-far:hover .plate { stroke: var(--accent); }
 .netmap-node.netmap-far.connecting .plate { stroke: var(--idle); }
@@ -219,7 +243,7 @@
    ring; nothing moves but the numbers of its timer. */
 @media (prefers-reduced-motion: reduce) {
   .netmap-summary::before, .netmap-band > *, .netmap-node > rect, .netmap-box > rect { transition: none; }
-  .wire .flow:is(.in, .out) { animation: none; stroke-dasharray: none; stroke-width: 3.5; }
+  .wire .flow:is(.in, .out) { animation: none; stroke-dasharray: none; }
   .netmap-node.talker .halo { animation: none; opacity: 0.55; }
   .netmap-node.own-rf .netmap-tower .arc { animation: none; }
 }
