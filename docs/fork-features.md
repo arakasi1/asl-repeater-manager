@@ -545,13 +545,15 @@ Every tag on a hub network was the same gray outline, and the key's colors showe
 
 ## Grouped key with an explainer
 
-The key at the foot of the page listed seven colors in one small line, and nothing said where each one shows. On a site with node roles it is now grouped, larger, and explains itself.
+The key at the foot of the page listed seven colors in one small line, and nothing said where each one shows. On a site with node roles the foot of the page now shows only "Key" and a **?** button, which opens an explainer.
 
-- **Groups:** **Activity** holds the status colors (Local, Network, Telemetry, Playback, Favorite activity, Connected, Transmitting). **Links** holds the tags as the page draws them: `RF in`, `app`, and the link classes (Club, Partner, Linked, Member, Visitor). Club and Partner show the tag that stands for each on this site ("`HDC` = `Club`", "`VRA` = `Partner`"), and their entries note the color the site gave that tag in `site_tag_colors`, if it gave one; a tag shows once, never in an entry of its own. Hub rows and Last heard show that tag in place of the class ([Tags first](#tags-first-in-hub-rows-and-last-heard)).
-- **Explainer:** clicking an item, or the **?** beside "Key", opens a popup with a sample of each color and a line on where it shows: a tile's lamps for Local, Network, Telemetry and Playback, a Last heard row for Favorite activity and Transmitting (with a hub's on-the-air line), a linked node for Connected, and each tag. Telemetry and Playback show only on a tile's TX lamp and a full node card's TX line; Last heard has no rows for them, and the explainer says so. The samples use the page's own styles, so they follow the theme. An item opens the popup at its own entry.
-- **Keyboard:** each item is a button. Enter or Space opens the explainer, and Escape, ✕ or a click outside closes it, with focus back on the item ([Closing popups](#closing-popups-general-fix)).
-- **Who sees it:** everyone, as the key itself, including people who aren't logged in under `public = limited`: a partner's tag with a color is in their key too.
+- **Explainer:** the popup has a sample of each color and tag, and a line on where it shows, in two groups. **Activity** holds the status colors (Local, Network, Telemetry, Playback, Favorite activity, Connected, Transmitting). **Links** holds the tags as the page draws them: `RF in`, `app`, and the link classes (Club, Partner, Linked, Member, Visitor). Club and Partner show the tag that stands for each on this site ("`HDC` = `Club`", "`VRA` = `Partner`"), and their entries note the color the site gave that tag in `site_tag_colors`, if it gave one; a tag shows once, never in an entry of its own. Hub rows and Last heard show that tag in place of the class ([Tags first](#tags-first-in-hub-rows-and-last-heard)).
+- **Samples:** a tile's lamps for Local, Network, Telemetry and Playback, a Last heard row for Favorite activity and Transmitting (with a hub's on-the-air line), a linked node for Connected, and each tag. Telemetry and Playback show only on a tile's TX lamp and a full node card's TX line; Last heard has no rows for them, and the explainer says so. The samples use the page's own styles, so they follow the theme.
+- **Keyboard and touch:** Enter or Space on the **?** opens the explainer, and Escape, ✕ or a click outside closes it, with focus back on the **?** ([Closing popups](#closing-popups-general-fix)).
+- **Who sees it:** everyone, as the key itself, including people who aren't logged in under `public = limited`: a partner's tag with a color is in their explainer too.
 - **Turn it on:** give nodes a `role` in `nodes.ini`; there's no setting. **Settings**, then **Display**, then **Color key** still hides it. A site with no roles keeps the one-line key, unchanged.
+- **Last heard:** with node roles, the line under its heading, "Talkers behind a hub are listed as the link their audio came in on.", is gone too, and **Fit the column** uses the space. A site with no roles keeps it.
+- **Earlier:** when this first landed, the foot of the page also listed the colors in an **Activity** row and the tags in a **Links** row, and each item opened the explainer at its own entry.
 
 ## Site themes (general fix)
 
@@ -592,7 +594,7 @@ Our own nodes and outside nodes were written in opposite orders: a hub row read 
   [Member] 1981 · N0OUT Home station Elsewhere
   [Member] N0APP [app]
   ```
-  and in Last heard "`HDC` 1990 · **Ridge Hill** 147.300 `RF in`" and "`Linked` 1983 (+12 linked) · N0NET Event net control". A Linked node's count stays right after its number. The tags keep their [colors](#color-with-meaning-on-tags-and-rows). The key keeps Club and Partner, each with the tag that stands for it on this site ("`HDC` = `Club`", "`VRA` = `Partner`"), and its explainer draws its Last heard sample with the same code, so it reads the same way.
+  and in Last heard "`HDC` 1990 · **Ridge Hill** 147.300 `RF in`" and "`Linked` 1983 (+12 linked) · N0NET Event net control". A Linked node's count stays right after its number. The tags keep their [colors](#color-with-meaning-on-tags-and-rows). The key's explainer keeps Club and Partner, each with the tag that stands for it on this site ("`HDC` = `Club`", "`VRA` = `Partner`"), and draws its Last heard sample with the same code, so it reads the same way.
 - **Earlier:** when this first landed, a row showed both tags ("`HDC` `Club` 1990 · Ridge Hill") and an app user's tag came first ("`app` `Member` N0APP").
 - **Not changed:** repeater tiles, hub card titles, the "On the air" line, node cards and the pickers keep the label first.
 - **Who sees it:** everyone who sees the hub cards and Last heard, including people who aren't logged in under `public = limited`.

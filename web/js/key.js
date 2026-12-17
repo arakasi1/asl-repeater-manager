@@ -1,17 +1,16 @@
-// Fork feature (grouped key, arakasi1/sm-elite#102). On a site with node roles
-// the footer key is grouped into Activity (the status colors) and Links (the
-// RF in and app tags, the link classes, and any site tag with a color), and
-// each item is a button that opens an explainer: a sample of every color,
-// built from the page's own classes so it follows the theme, with a line on
-// where it shows. The ? beside the title opens it at the top. popups.js closes
-// it and sends focus back to the item that opened it. Stock sites keep the
-// plain key in index.html.
+// Fork feature (grouped key, arakasi1/sm-elite#102, #200). On a site with node
+// roles the footer key is just "Key" and a ? that opens an explainer, grouped
+// into Activity (the status colors) and Links (the RF in and app tags, the link
+// classes, and any site tag with a color): a sample of every color, built from
+// the page's own classes so it follows the theme, with a line on where it shows.
+// popups.js closes it and sends focus back to the ?. Stock sites keep the plain
+// key in index.html.
 //
 // Loaded after network.js and before app.js; uses their globals (state, $,
 // networkNode, nodeLabel, tag, classTag, tintSiteTag, rfOriginParts, LINK_CLASSES) only when
 // called. app.js calls wireKey once, in boot.
 
-// The status colors: the stock key's class for each (its entry id), its name, and where the color shows.
+// The status colors: the stock key's class for each (its sample's id), its name, and where the color shows.
 const KEY_ACTIVITY = [
   ["local", "Local", "A repeater's own receiver: the RX lamp while someone keys its input, and TX Repeating while it repeats them. The RF in tag, under Links, is this color too."],
   ["network", "Network", "TX Network on a repeater's tile: it's sending audio that came from the hub. The app tag, under Links, is this color too."],
@@ -24,67 +23,31 @@ const KEY_ACTIVITY = [
 
 function wireKey() {
   if (!state.boot?.network) return;
-  const footer = document.querySelector("footer.legend");
   const dialog = keyDialog();
-  footer.classList.add("key-grouped");
-  const title = document.createElement("div");
-  title.className = "key-head";
+  const head = document.createElement("div");
+  head.className = "key-head";
   const name = document.createElement("span");
   name.className = "legend-title";
   name.textContent = "Key";
-  const help = keyButton("key-help", "?", "");
+  const help = document.createElement("button");
+  help.type = "button";
+  help.className = "key-help";
+  help.textContent = "?";
   help.title = "What the colors mean";
   help.setAttribute("aria-label", "What the colors mean");
-  title.append(name, help);
-  const activity = KEY_ACTIVITY.map(([id, label]) => keyButton(`key-item key ${id}`, label, id));
-  const links = keyLinks().map(([id, sample]) => {
-    const button = keyButton("key-item key-tag-item", "", id);
-    button.append(sample);
-    return button;
-  });
-  footer.replaceChildren(title, keyGroup("Activity", activity), keyGroup("Links", links));
-  footer.addEventListener("click", (event) => {
-    const button = event.target.closest("button");
-    if (button) openKey(dialog, button.dataset.entry || "");
-  });
-}
-
-function keyButton(className, text, entry) {
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = className;
-  button.textContent = text;
-  if (entry) {
-    button.dataset.entry = entry;
-    button.title = "What this color means";
-  }
-  return button;
-}
-
-function keyGroup(label, items) {
-  const group = document.createElement("div");
-  group.className = "key-group";
-  group.setAttribute("role", "group");
-  const name = document.createElement("span");
-  name.className = "key-group-name";
-  name.id = `key-group-${label.toLowerCase()}`;
-  name.textContent = label;
-  group.setAttribute("aria-labelledby", name.id);
-  const list = document.createElement("div");
-  list.className = "key-items key-tags";
-  list.append(...items);
-  group.append(name, list);
-  return group;
+  help.addEventListener("click", () => openKey(dialog));
+  head.append(name, help);
+  document.querySelector("footer.legend").replaceChildren(head);
 }
 
 // The Links group: RF in and app, then the link classes. A tag standing in for Club or Partner notes the color the site gave it.
-// Each is [entry id, its tag as the page draws it, what it means, and its name when the sample isn't just that].
+// Each is [its tag as the page draws it, what it means, and its name when the sample isn't just that].
 function keyLinks() {
   const rf = tag("RF in", "rf-tag");
   const app = tag("app", "app-tag");
   const items = [
-    ["rf-in", rf, "Came in on that repeater's own receiver, in Last heard and a hub's on-the-air line. Local's color."],
-    ["app", app, "Someone on a phone or computer app (IAXRPT, DVSwitch, a web transceiver), with no node number of their own. In Last heard, the hub table and a hub's on-the-air line. Network's color."],
+    [rf, "Came in on that repeater's own receiver, in Last heard and a hub's on-the-air line. Local's color."],
+    [app, "Someone on a phone or computer app (IAXRPT, DVSwitch, a web transceiver), with no node number of their own. In Last heard, the hub table and a hub's on-the-air line. Network's color."],
   ];
   for (const [name, [label, meaning]] of Object.entries(LINK_CLASSES)) {
     const where = `${meaning}. A link's class, in the hub table and Last heard.`;
@@ -92,7 +55,7 @@ function keyLinks() {
     // Club or Partner, so the key says which tag stands for which here: "HDC = Club".
     const standIns = keyStandIns(name);
     if (!standIns.length) {
-      items.push([`class-${name}`, classTag(name), where]);
+      items.push([classTag(name), where]);
       continue;
     }
     const sample = document.createElement("span");
@@ -115,7 +78,7 @@ function keyLinks() {
     } else if (colored.length) {
       colorNote = ` ${tags} is drawn on the hubs and repeaters ${tags} runs, in the color this site gave it.`;
     }
-    items.push([`class-${name}`, sample, `${where} Here ${these} ${standIns.length > 1 ? "stand" : "stands"} for ${label}: a row with that tag leaves ${label} out.${colorNote}`, label]);
+    items.push([sample, `${where} Here ${these} ${standIns.length > 1 ? "stand" : "stands"} for ${label}: a row with that tag leaves ${label} out.${colorNote}`, label]);
   }
   return items;
 }
@@ -139,24 +102,17 @@ function keyDialog() {
 }
 
 // Built again on each opening, so the samples carry the site's current labels.
-function openKey(dialog, entry) {
+function openKey(dialog) {
   const heading = document.createElement("h2");
   heading.id = "key-dialog-title";
   heading.textContent = "What the colors mean";
   const intro = document.createElement("p");
   intro.className = "hint";
   intro.textContent = "Each color means the same thing wherever it shows on this page.";
-  const activity = KEY_ACTIVITY.map(([id, label, where]) => keyEntry(id, keyActivitySample(id), label, where));
-  const links = keyLinks().map(([id, sample, where, label]) => keyEntry(id, sample, label || sample.textContent, where));
+  const activity = KEY_ACTIVITY.map(([id, label, where]) => keyEntry(keyActivitySample(id), label, where));
+  const links = keyLinks().map(([sample, where, label]) => keyEntry(sample, label || sample.textContent, where));
   dialog.replaceChildren(dialog.querySelector(".popup-x"), heading, intro, keySection("Activity", activity), keySection("Links", links));
   dialog.showModal();
-  const target = entry && dialog.querySelector(`[data-entry="${CSS.escape(entry)}"]`);
-  if (!target) return;
-  // Focusable only now: an entry that could take focus would take it from the ✕ when the ? opens the explainer.
-  target.tabIndex = -1;
-  target.classList.add("current");
-  target.focus();
-  target.scrollIntoView({ block: "nearest" });
 }
 
 function keySection(label, entries) {
@@ -168,11 +124,10 @@ function keySection(label, entries) {
   return section;
 }
 
-// One color: its sample, its name, and where it shows. An item in the key moves focus to its entry.
-function keyEntry(id, sample, label, where) {
+// One color: its sample, its name, and where it shows.
+function keyEntry(sample, label, where) {
   const entry = document.createElement("div");
   entry.className = "key-entry";
-  entry.dataset.entry = id;
   const box = document.createElement("div");
   box.className = "key-sample key-tags";
   box.setAttribute("aria-hidden", "true");

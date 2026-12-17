@@ -1382,7 +1382,7 @@ function renderHeard() {
   const note = document.createElement("p");
   note.className = "muted small";
   note.textContent = "Talkers behind a hub are listed as the link their audio came in on.";
-  host.append(title, note);
+  host.append(title, ...(state.boot?.network ? [] : [note])); // Fork feature (grouped key, arakasi1/sm-elite#200): no note with node roles
 
   const many = state.selected.length > 1;
   // Fork feature (last heard by origin): one list for the page; kerchunks can be hidden.
