@@ -442,7 +442,7 @@ function netmapDraw(map, still = false) {
     netmapReveal(map, map.reveal);
     map.reveal = "";
   }
-  netmapTick();
+  talkTick();
 }
 
 function netmapPlural(count, noun) {

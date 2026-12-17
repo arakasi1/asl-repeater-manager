@@ -1453,6 +1453,7 @@ function renderHeard() {
   host.append(table);
   if (network) alignWho(table); // Fork feature (name columns): js/network.js
   if (heardFits()) fitHeard(host, body); // Fork feature (heard fit)
+  if (talkTimed()) talkTick(); // Fork feature (one talk timer): js/talk-time.js; the map's timers with the row
 }
 
 // Fork feature (heard fit): "fit" lists as many whole rows as the Last heard column has room for.
@@ -1524,6 +1525,12 @@ function heardLength(entry) {
     tag.textContent = "kerchunk";
     tag.title = "A short key-up on the local receiver";
     cell.append(tag, " ");
+  }
+  if (entry.live && talkTimed()) { // Fork feature (one talk timer, arakasi1/sm-elite#204): js/talk-time.js
+    const timer = document.createElement("span");
+    timer.className = "talk-time";
+    cell.append(talkMark(timer, { node: talkerOf(entry), since: entry.started }));
+    return cell;
   }
   cell.append(entry.live ? lengthLabel(liveSeconds(entry)) : lengthLabel(entry.seconds));
   return cell;
@@ -1725,6 +1732,7 @@ function connectSocket() {
     resetRepeaterHealth(); // Fork feature (repeater health): the replay brings back the dots still set
     subscribe();
     netmapResume(); // Fork feature (network map): a new socket starts with the map closed
+    talkTick(); // Fork feature (one talk timer): Last heard may have been drawn before this
     sendFavoritesShown(true); // Fork fix (favorites on demand): a new socket starts with favorites not shown
     // Key-ups may have ended while the socket was down; replay only carries live ones.
     if (state.socketOpened) loadHeard();
@@ -3618,7 +3626,8 @@ async function boot() {
   setInterval(refreshHealth, 15000);
   setInterval(paintKeyedAges, 1000); // Fork feature (Keyed column): ages count on between stats checks
   setInterval(() => {
-    if (state.heardLive.some(heardOnPage)) renderHeard(); // Fork feature (last heard by origin)
+    // Fork feature (one talk timer): where talkTick counts the Now row, the list isn't drawn again for it.
+    if (!talkTimed() && state.heardLive.some(heardOnPage)) renderHeard(); // Fork feature (last heard by origin)
   }, 1000);
 }
 

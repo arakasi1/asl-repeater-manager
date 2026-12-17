@@ -1,8 +1,9 @@
 // Fork feature (network map, arakasi1/sm-elite#163): how long the talker has been talking. Each talker on the map has a
-// timer, "TX 2:41", on its card, rail or pill and in the line above the map (a hub card's own "on the air" line,
-// js/hub-tabs.js), counting from the start of its key-up (the
-// server's `since`). With a `timeout` in nodes.ini it warns before that node's own time-out cuts the talker off: for the
-// last 30 s (half of a limit of 30 s or less) it says how long is left, and then "timed out?" until the key drops.
+// timer, "2:41", on its card, rail or pill and in the line above the map (a hub card's own "on the air" line,
+// js/hub-tabs.js), counting from the start of its key-up. With a `timeout` in nodes.ini it warns before that node's own
+// time-out cuts the talker off: for the last 30 s (half of a limit of 30 s or less) it says how long is left, and then
+// "timed out?" until the key drops. How long they have talked, the words and the tick are js/talk-time.js's, shared
+// with Last heard's Now row.
 //
 // The limit is the talker's own node's: one of ours has its own, and a station has that of the node of ours that hears
 // it, the lowest where several do, since the first to time out cuts it off there. So a station shows one time
@@ -11,15 +12,12 @@
 // A timer counts by its text alone: nothing is drawn or measured again, so each has room for the widest thing it says.
 // Screen readers get who is talking from the names and the line above the map, not the seconds.
 //
-// Loaded after netmap-layout.js and before netmap.js; uses netmap.js's functions, netmap-watch.js's netmapOnScreen and
-// app.js's state only when called.
+// Loaded after netmap-layout.js and before netmap.js; uses netmap.js's and talk-time.js's functions and
+// netmap-watch.js's netmapOnScreen only when called.
 
-const NETMAP_TX = { height: 17, pad: 6, warn: 30, over: 6, call: 110, widest: ["TX 00:00", "00:00 left", "timed out?"] };
-const netmapTx = { timeout: 0, skew: 0 };
+const NETMAP_TX = { height: 17, pad: 6, over: 6, call: 110, widest: ["00:00 left", "timed out?"] };
 
-document.addEventListener("visibilitychange", netmapTick);
-
-// The map's nodes, each talker's with `tx`: when it keyed up, and its limit in seconds (0 for none).
+// The map's nodes, each talker's with `tx`: who it is, when it keyed up, and its limit in seconds (0 for none).
 function netmapTimed(data, nodes) {
   const since = new Map((data.talkers || []).filter((talker) => talker.since).map((talker) => [talker.node, talker.since]));
   const limits = new Map(nodes.map((node) => [node.id, node.timeout || 0]));
@@ -28,26 +26,7 @@ function netmapTimed(data, nodes) {
     const heard = (data.audio || []).filter(([from]) => from === node.id).map(([, to]) => limits.get(to)).filter(Boolean);
     return heard.length ? Math.min(...heard) : 0;
   };
-  return nodes.map((node) => (since.has(node.id) ? { ...node, tx: { since: since.get(node.id), limit: limit(node) } } : node));
-}
-
-// What a timer says, and its state: "" counting, "warn" near the limit, "over" past it. A limit no longer than
-// the warning itself warns for its second half, or it would do nothing else.
-function netmapTxText({ since, limit }, now) {
-  const time = (seconds) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-  const up = Math.max(0, Math.floor(now - since));
-  const left = limit - up;
-  const warn = limit > NETMAP_TX.warn ? NETMAP_TX.warn : Math.floor(limit / 2);
-  if (!limit || left > warn) return [`TX ${time(up)}`, ""];
-  return left > 0 ? [`${time(left)} left`, "warn"] : ["timed out?", "over"];
-}
-
-// The server's clock, in seconds. A live row of Last heard says how long it has run by that clock, which gives this
-// browser's difference; until one has come it is taken as none.
-function netmapTxNow() {
-  const live = state.heardLive.find((row) => row.live && row.receivedAt);
-  if (live) netmapTx.skew = live.receivedAt / 1000 - live.started - live.seconds;
-  return Date.now() / 1000 - netmapTx.skew;
+  return nodes.map((node) => (since.has(node.id) ? { ...node, tx: { node: node.id, since: since.get(node.id), limit: limit(node) } } : node));
 }
 
 // ---- Drawing ----
@@ -77,30 +56,14 @@ function netmapTxMark(tx, x, middle) {
   const width = netmapTxWidth();
   mark.append(netmapSvg("rect", { x, y: middle - NETMAP_TX.height / 2, width, height: NETMAP_TX.height, rx: 4 }),
     netmapText("tx-text", "", x + width / 2, middle + 4));
-  return netmapTxStart(mark, tx);
+  return talkMark(mark, tx);
 }
 
 // The same in the line above the map. Hidden from screen readers: the line is a live region, and would be read every second.
 function netmapTxLine(tx) {
   const mark = netmapEl("span", "netmap-tx");
   mark.setAttribute("aria-hidden", "true");
-  return netmapTxStart(mark, tx);
-}
-
-function netmapTxStart(mark, tx) {
-  mark.dataset.since = tx.since;
-  mark.dataset.limit = tx.limit;
-  (mark.querySelector("text") || mark).append(document.createTextNode(""));
-  netmapTxShow(mark, netmapTxNow());
-  return mark;
-}
-
-function netmapTxShow(mark, now) {
-  const [text, tone] = netmapTxText({ since: Number(mark.dataset.since), limit: Number(mark.dataset.limit) }, now);
-  const words = (mark.querySelector("text") || mark).firstChild;
-  if (words.data !== text) words.data = text;
-  mark.classList.toggle("warn", tone === "warn");
-  mark.classList.toggle("over", tone === "over");
+  return talkMark(mark, tx);
 }
 
 // A pill too narrow for its timer gives up its number or "app" mark first, which its name and the details have, and then
@@ -118,19 +81,9 @@ function netmapTxParts(parts, over) {
   return timed[1] && netmapWidth("call", call) <= NETMAP_TX.call ? without("tx") : timed;
 }
 
-// ---- Counting ----
-
-// Move every timer on, and come back as the next second of the key-ups turns (they all start on a whole one). It stops
-// by itself with nobody talking, no map on the screen, the tab hidden or the connection lost, when nobody knows whether
-// the talker still is; netmapDraw starts it again, and so does each draw of a hub card's line. Those lines have timers
-// on either of the card's tabs, and for a while after the last map went off the screen (js/netmap-watch.js).
-function netmapTick() {
-  clearTimeout(netmapTx.timeout);
-  if (document.hidden || state.socket?.readyState !== WebSocket.OPEN) return;
+// The timers on show, for talkTick: those of the maps on the screen, and those on the hub cards' lines, on either of a
+// card's tabs and for a while after the last map went off the screen (js/netmap-watch.js).
+function netmapTxMarks() {
   const maps = netmapOnScreen().flatMap(({ panel }) => [...panel.querySelectorAll(".netmap-tx")]);
-  const marks = new Set([...maps, ...document.querySelectorAll(".on-air .netmap-tx")]);
-  if (!marks.size) return;
-  const now = netmapTxNow();
-  marks.forEach((mark) => netmapTxShow(mark, now));
-  netmapTx.timeout = setTimeout(netmapTick, 1000 * (1 - (((now % 1) + 1) % 1)) + 10);
+  return new Set([...maps, ...document.querySelectorAll(".on-air .netmap-tx")]);
 }

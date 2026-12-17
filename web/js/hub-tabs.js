@@ -40,7 +40,7 @@ function renderHubTabs(card) {
     for (const item of $("network").querySelectorAll(".tile")) paintMapItem(item); // a repeater's goes by its hub's card
   }
   paintMapItem(card);
-  netmapTick(); // the card's line was just written again
+  talkTick(); // the card's line was just written again
   sayHubAir();
 }
 
@@ -162,7 +162,7 @@ function paintHubAir() {
   for (const card of $("hub-cards").children) {
     renderOnAir(card.querySelector(".on-air"), networkLive.view?.on_air?.[card.dataset.hub] || []);
   }
-  netmapTick();
+  talkTick();
 }
 
 // Who has just keyed up, for screen readers. The cards' own lines can't be live regions: each snapshot writes them again,
