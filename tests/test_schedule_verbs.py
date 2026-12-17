@@ -367,7 +367,8 @@ class ScheduledPlayTests(ScheduleCase):
             self.keyed = {}
             await self.until(lambda: len(self.entries()) > logged)
             self.assertEqual(self.entries()[-1], ("ada", "scheduled play sound", HUB, SOUND, "refused"))
-            self.assertIn(f"skipped: it was {why} while it waited", self.flags()[HUB])
+            self.assertIn(f"skipped: it was {why} while it waited", self.log.recent()[0]["detail"])
+            self.assertEqual(self.flags(), {})  # somebody did that on purpose (arakasi1/sm-elite#195)
             self.store.delete(saved.id)
         self.assertEqual(self.sounds(), [])
 

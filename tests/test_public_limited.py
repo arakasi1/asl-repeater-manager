@@ -11,19 +11,20 @@ from unittest import mock
 from aiohttp import WSServerHandshakeError, web
 from aiohttp.test_utils import AioHTTPTestCase
 
-from smelite import messages_api, netmap_far, server, site_logo, site_logo_api, wording
+from smelite import message_schedule_api, messages_api, netmap_far, server, site_logo, site_logo_api, wording
 from smelite.airtime import TxCounters
 from smelite.astdb import NodeDirectory
 from smelite.auth import AuthStore
 from smelite.config import NodeConfig, load_settings
 from smelite.history import HistoryStore, Keyup
 from smelite.limited_view import SOCKETS_PER_ADDRESS
+from smelite.message_schedule import MessageSchedules
 from smelite.messages import Message, Messages, MessageStore
 from smelite.monitor import Engine
 from smelite.netmap_far import Entry
 from smelite.run_summaries import COUNTED, Keyed, Summary
-from smelite.schedule import ScheduleStore
-from smelite.schedule_flags import LINK
+from smelite.schedule import Job, ScheduleStore
+from smelite.schedule_flags import LINK, MESSAGE
 from smelite.scheduled_links import ScheduledLink, ScheduledLinkStore
 from smelite.server import bootstrap, forwarded, guard, headers, health, heard, websocket
 from smelite.scheduled_links_api import scheduled_links_get
@@ -648,13 +649,17 @@ class SavedMessageTests(HistoryApp, AioHTTPTestCase):
         app = await super().get_application()
         self.messages = MessageStore(Path(self.tmp.name) / "messages.db")
         self.messages.put(Message("announcements/net", "Net tonight", self.WORDING, "en_US-amy-low"))
-        self.engine.message_store, self.engine.messages = self.messages, Messages(self.messages, self.engine.sounds)
+        self.engine.message_store, self.engine.messages = self.messages, Messages(
+            self.messages, self.engine.sounds, MessageSchedules(self.engine))
         self.engine.settings.sounds_uploads = True
         app.router.add_get("/api/sounds", server.sounds_get)
         app.router.add_post("/api/sounds/save", server.sounds_save)
         app.router.add_post("/api/sounds/upload", server.sounds_upload)
         app.router.add_post("/api/sounds/delete", server.sounds_delete)
         messages_api.add_routes(app)
+        message_schedule_api.add_routes(app)  # arakasi1/sm-elite#195
+        self.engine.schedule = ScheduleStore(Path(self.tmp.name) / "schedule.db")
+        self.job = self.engine.schedule.add(Job(node="1993", action="play", at="19:00", days=[2], owner="op", sound="announcements/net"))
         return app
 
     async def asyncTearDown(self):
@@ -670,12 +675,38 @@ class SavedMessageTests(HistoryApp, AioHTTPTestCase):
                 for method, path, body in (("GET", "/api/sounds", None), ("GET", "/api/bootstrap", None),
                                            ("POST", "/api/sounds/edit", {"name": "announcements/net", "title": "x"}),
                                            ("POST", "/api/sounds/save", {"title": "x", "text": "x"}), ("POST", "/api/sounds/upload", {}),
-                                           ("POST", "/api/sounds/delete", {"name": "announcements/net"})):
+                                           ("POST", "/api/sounds/delete", {"name": "announcements/net"}), *self.schedule_calls()):
                     status, answer = await self.call(method, path, body, public, token)
                     self.assertIn(status, (200,) if path == "/api/bootstrap" else (401, 403), path)
-                    for told in (self.WORDING, "Net tonight", "messages"):
+                    for told in (self.WORDING, "Net tonight", "messages", "Wed at 19:00", "schedules"):
                         self.assertNotIn(told, answer, path)
         self.assertEqual([message.title for message in self.messages.messages()], ["Net tonight"])
+        self.assertEqual([(job.id, job.enabled) for job in self.engine.schedule.jobs()], [(self.job.id, True)])
+
+    def schedule_calls(self):
+        when = {"node": "1993", "name": "announcements/net", "times": ["19:00"], "days": [2]}
+        return (("GET", "/api/message-schedules?node=1993", None), ("POST", "/api/message-schedules", when),
+                ("POST", "/api/message-schedules/preview", when), ("POST", f"/api/message-schedules/{self.job.id}", {"enabled": False}),
+                ("DELETE", f"/api/message-schedules/{self.job.id}", None))
+
+    async def test_only_operators_and_admins_get_coming_up_and_the_flag_of_one_that_failed(self):
+        failed = {"1993": "late"}
+        await self.engine.flag_failure("1993", "late", kind=MESSAGE)
+        tokens = {role: self.log_in(role) for role in ("operator", "admin", "viewer")}
+        for role in ("operator", "admin"):
+            status, body = await self.call("GET", "/api/message-schedules?node=1993", None, "limited", tokens[role])
+            self.assertEqual((status, "Wed at 19:00" in body), (200, True), role)
+        for public, role, got in (("limited", "operator", [failed]), ("limited", "viewer", []), ("limited", None, []), ("read", None, [])):
+            self.engine.settings.public = public
+            socket = await self.client.ws_connect("/ws", headers={"Cookie": f"smelite={tokens[role]}"} if role else {})
+            await socket.send_json({"action": "subscribe", "nodes": ["1993"]})
+            await socket.send_json({"action": "ping"})
+            flags = []
+            while (message := await socket.receive_json(timeout=5))["type"] != "pong":
+                if message["type"] == "schedule_flags":
+                    flags.append({node: flag["reason"] for node, flag in message["data"].items()})
+            self.assertEqual(flags, got, (public, role))
+            await socket.close()
 
     async def test_only_operators_and_admins_get_the_nodes_club_names_callsigns_and_templates(self):
         # arakasi1/sm-elite#194. They aren't in NodeInfo, all of which the startup data sends to everyone.

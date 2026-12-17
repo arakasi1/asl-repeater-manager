@@ -68,6 +68,10 @@ _Avoid_: announcement (what is heard when one plays; `announcements/` is the fol
 **Finished wording**
 : What a message says on one node: its wording with `{club}` and `{callsign}` filled in from that node's settings. It is what the preview shows, the length limit counts and the voice speaks. Only the voice gets QST and callsigns letter by letter.
 
+**Scheduled message**
+: A message set to play on a hub, and on to its links, at one or more times: once on a date, or every week on chosen days, perhaps until a last date. It belongs to its message: it plays whatever wording the message has by then, and goes when the message is deleted. Any operator who may control the hub keeps it, whoever added it. It is also one of the actions in Schedule (advanced), where admins keep every kind.
+_Avoid_: scheduled announcement, scheduled sound (a sound in the schedule that isn't a message, or plays on a repeater, is an admin's)
+
 **Scheduled link**
 : A named window (days, a start and an end) during which one node is linked somewhere and then put back: one of our hubs to an outside node or to another of our hubs, or a repeater or partner hub into one of our hubs (or to an outside node). At the start it drops every link the node dialed out; at the end, after a pause in traffic, it drops the scheduled link and restores what it dropped. It says so on the air with **alerts**: warnings and a confirmation, on a repeater's own RF or to a hub's links, which an outside node a hub dialed never hears. Its figures are what was heard in its window.
 _Avoid_: net, event (a Net is what people use scheduled links for; Event 1 and 2 are hubs)

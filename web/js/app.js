@@ -2226,6 +2226,7 @@ function setSoundsNode(id) {
   $("sounds-title").textContent = `Announce on ${nodeName(node)}`; // Fork feature (node roles)
   fitPlayScope($("sounds-dialog"), "sound-scope", node); // Fork feature (Advanced drawer): js/advanced.js
   fitMessageNode(); // Fork feature (message wording): js/message-words.js
+  showComingUp(node); // Fork feature (scheduled messages): js/message-schedule.js
   const pick = document.querySelector("#sounds-node");
   if (pick && pick.value !== node && [...pick.options].some((option) => option.value === node)) {
     pick.value = node;
@@ -2446,6 +2447,11 @@ async function loadSchedule() {
   return true;
 }
 
+// Fork feature (scheduled messages): in the server's words when its days and one time can't say it all.
+function scheduleWhen(job) {
+  return job.when || `${job.days_label} ${job.at}`;
+}
+
 function scheduleWhat(job) {
   if (scheduledVerb(job)) return scheduledVerb(job); // Fork feature (scheduled verbs): js/schedule-verbs.js
   if (job.action === "play") {
@@ -2477,7 +2483,8 @@ function renderScheduleList() {
     const row = body.insertRow();
     if (!job.enabled) row.className = "paused";
     const when = row.insertCell();
-    when.textContent = `${job.days_label} ${job.at}${job.enabled ? "" : " (paused)"}`;
+    // Fork feature (scheduled messages): scheduleWhen, above.
+    when.textContent = `${scheduleWhen(job)}${job.enabled ? "" : " (paused)"}`;
     // Fork feature (next run): worked out and worded by the server, on its own clock.
     if (job.next_run_label) when.append(Object.assign(document.createElement("div"), { className: "next-run muted small", textContent: `next: ${job.next_run_label}` }));
     row.insertCell().textContent = job.node;
@@ -2488,13 +2495,20 @@ function renderScheduleList() {
     const actions = row.insertCell();
     actions.className = "row-actions";
     actions.append(
-      smallButton("Edit", () => editJob(job)),
+      editJobButton(job), // Fork feature (scheduled messages)
       smallButton(job.enabled ? "Pause" : "Resume", () => toggleJob(job)),
       smallButton("Run now", () => runJob(job)),
       smallButton("Remove", () => removeJob(job)),
     );
   }
   list.replaceChildren(table);
+}
+
+// Fork feature (scheduled messages): the form has one time and no last date, so the server takes no edit of one with more.
+function editJobButton(job) {
+  const button = smallButton("Edit", () => editJob(job), Boolean(job.when));
+  if (job.when) button.title = "This form can't hold when it plays. Remove it, and schedule the message again in Announce.";
+  return button;
 }
 
 async function toggleJob(job) {
@@ -2520,7 +2534,8 @@ async function runJob(job) {
 }
 
 async function removeJob(job) {
-  if (!confirm(`Remove the scheduled action "${scheduleWhat(job)}" on ${job.node} (${job.days_label} ${job.at})?`)) return;
+  // Fork feature (scheduled messages): scheduleWhen, above.
+  if (!confirm(`Remove the scheduled action "${scheduleWhat(job)}" on ${job.node} (${scheduleWhen(job)})?`)) return;
   try {
     await api(`/api/schedule/${job.id}`, { method: "DELETE" });
     if (schedule_state.editing === job.id) editJob(null);

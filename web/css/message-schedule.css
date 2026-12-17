@@ -1,0 +1,23 @@
+/* Fork feature (scheduled messages, js/message-schedule.js): Coming up and the Schedule… form in Announce, only used when nodes have roles. */
+#coming-up[hidden] { display: none; }
+#coming-up .message.paused .message-about { opacity: 0.65; }
+#coming-up .message-buttons button + button { margin-left: 0; }
+.coming-next { font-variant-numeric: tabular-nums; }
+#message-schedule-dialog { width: min(34rem, 94vw); }
+#message-schedule-dialog :is(h2, .plan-words) { overflow-wrap: anywhere; }
+#message-schedule-dialog .check input[type="date"] { width: auto; min-width: 0; }
+.plan-until[hidden] { display: none; }
+.plan-until input { max-width: 12rem; }
+.plan-time { display: flex; align-items: center; gap: 0.3rem; margin: 0.35rem 0; }
+.plan-time select { width: auto; min-width: 4.2rem; font-variant-numeric: tabular-nums; }
+.plan-time button[hidden] { display: none; }
+.plan-add { margin: 0.2rem 0 0.4rem; }
+.plan-runs h3 { margin-bottom: 0.2rem; }
+.plan-runs p { margin: 0; }
+.plan-runs ul { list-style: none; margin: 0.2rem 0 0; padding: 0 0 0 0.6rem; border-left: 3px solid var(--accent); font-variant-numeric: tabular-nums; }
+.plan-runs ul:empty { display: none; }
+.message-scheduled { font-size: 0.85rem; margin: 0.4rem 0; overflow-wrap: anywhere; }
+.message-scheduled ul { margin: 0.2rem 0 0; padding-left: 1.2rem; }
+@media (max-width: 640px) {
+  .plan-time select, .plan-time button, .plan-add { min-height: 44px; }
+}

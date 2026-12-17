@@ -22,6 +22,8 @@ that does is spoken for that node when it plays (``on``), and the file under
 its name holds what it says on the node it was saved on. So nothing may play a
 message straight from its file: ``Engine.saved_sound`` is the way.
 
+What is scheduled of a message goes with it (message_schedule.py).
+
 Only sites with node roles have messages. ``refuses_messages`` decides who may
 change them, on every site.
 """
@@ -34,6 +36,7 @@ import re
 import sqlite3
 import time
 import unicodedata
+from collections.abc import Collection
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 
@@ -45,6 +48,7 @@ from .wording import NodeWords, has_blanks
 
 if TYPE_CHECKING:
     from .auth import User
+    from .message_schedule import MessageSchedules
     from .monitor import Engine
 
 MAX_TITLE = 60
@@ -158,9 +162,10 @@ def _full(name: str) -> str:
 class Messages:
     """The saved messages over the sounds library. Every change to one, whatever made it, goes through here."""
 
-    def __init__(self, store: MessageStore, sounds: Sounds, words: NodeWords | None = None):
+    def __init__(self, store: MessageStore, sounds: Sounds, schedules: MessageSchedules, words: NodeWords | None = None):
         self.store = store
         self.sounds = sounds
+        self.schedules = schedules
         self.words = words or NodeWords({}, str)
         self.speeches = MessageAudio(sounds, store.path.parent / "message-audio")
         # One change at a time, from rendering to storing, so wording and audio always belong together.
@@ -264,15 +269,21 @@ class Messages:
                     after = await self._render(after, text, voice, node)
             return before, self._put(after)
 
-    async def delete(self, name: str) -> None:
+    async def delete(self, name: str, confirmed: Collection[str] = (), ask: bool = False) -> list[str]:
+        """Delete a message and all that is scheduled of it, on every node, and say what was. Raises AskToDelete, and
+        does nothing, unless the ids of those schedules are ``confirmed``, or with ``ask``, which only gets the question."""
         name = _full(name)
         async with self._lock:
             entry = self._entry(name)
+            self.schedules.ask_first(name, entry["title"] if entry else name.removeprefix(PREFIX), confirmed, ask)
             # A message without audio has no file for the root helper to delete.
             if entry is None or entry["audio"] != MISSING:
                 await self.sounds.delete(name)
             self.store.delete(name)
+            # With no wait since the sound went, so no new message can take the name first.
+            unscheduled = self.schedules.remove(name)
             self._tidy()
+            return unscheduled
 
     def _place(self, title: str, name: str) -> Message:
         """The message ``name``, with ``title`` if there is one, or a new one named after its title."""
@@ -283,11 +294,15 @@ class Messages:
             return Message(PREFIX + self._free_name(short_name(title)), title)
         if not ANNOUNCE_NAME.fullmatch(short):
             raise SoundError("use lowercase letters, numbers, - and _ for the name (up to 40)")
+        if PREFIX + short in self.schedules.names() and self._entry(PREFIX + short) is None:
+            raise SoundError("something is still scheduled under that name: give it another title")
         known = self.store.get(PREFIX + short) or Message(PREFIX + short, short)
         return replace(known, title=title or known.title)
 
     def _free_name(self, short: str) -> str:
-        taken = {item["name"].removeprefix(PREFIX) for item in self.listing() if item["saved"]}
+        # Also what a message that is gone left on the schedule, or the new one would play then.
+        taken = {name.removeprefix(PREFIX) for name in self.schedules.names()}
+        taken |= {item["name"].removeprefix(PREFIX) for item in self.listing() if item["saved"]}
         free, number = short, 1
         while free in taken:
             number += 1

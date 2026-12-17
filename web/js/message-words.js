@@ -12,11 +12,11 @@ const MESSAGE_SETTINGS = { club: "club name", callsign: "callsign" };
 let message_start = "";
 let message_spot = false;
 
-// What ``text`` comes to on Announce's node: its words, whether any were filled in, what stops it there, and whether
+// What ``text`` comes to on Announce's node, or another one: its words, whether any were filled in, what stops it there, and whether
 // a callsign is in it.
-function wordsHere(text) {
+function wordsHere(text, node = sounds_state.node) {
   const { wording, max_chars: most } = sounds_state.info;
-  const own = wording.nodes[sounds_state.node] || {};
+  const own = wording.nodes[node] || {};
   const missing = new Set();
   let blanks = false;
   const words = text.replace(new RegExp(wording.blank, "gi"), (blank, name) => {
@@ -29,8 +29,8 @@ function wordsHere(text) {
   const unset = Object.keys(MESSAGE_SETTINGS).filter((key) => missing.has(key));
   let problem = "";
   if (unset.length) {
-    problem = `${nodeName(sounds_state.node)} has no ${unset.map((key) => MESSAGE_SETTINGS[key]).join(" or ")} set, so it can't say this. `
-      + `An admin sets ${unset.join(" and ")} for ${sounds_state.node} in nodes.ini.`;
+    problem = `${nodeName(node)} has no ${unset.map((key) => MESSAGE_SETTINGS[key]).join(" or ")} set, so it can't say this. `
+      + `An admin sets ${unset.join(" and ")} for ${node} in nodes.ini.`;
   } else if (length > most) {
     problem = `This is ${length - most} characters too long.`;
   }

@@ -25,6 +25,7 @@ from smelite.config import NodeConfig, Settings, load_settings
 from smelite.demo_network import LiveLinks
 from smelite.link_alert_player import OwnAsterisk
 from smelite.link_alerts import AFTER, BEFORE, GOING_BACK, OFF, SOUND, TEXT, Say, load, standard
+from smelite.message_schedule import MessageSchedules
 from smelite.messages import Message, Messages, MessageStore
 from smelite.monitor import Engine
 from smelite.schedule import Job
@@ -723,7 +724,7 @@ class SetupTests(SiteCase):
         self.addCleanup(store.close)
         store.put(Message("announcements/net-tonight", "Net tonight", "This is {callsign}.", "en_US-amy-low"))
         words = NodeWords({EVENT_1: OnAir(callsign="N0HUB")}, self.engine.verbs.name)
-        self.engine.messages = Messages(store, self.engine.sounds, words)
+        self.engine.messages = Messages(store, self.engine.sounds, MessageSchedules(self.engine), words)
         sound = {"play": "sound", "sound": "announcements/net-tonight"}
         await self.refused("warning before the start: Canyon Point has no callsign set", alerts=self.alerts(before=sound))
         status, _ = await self.save(node=EVENT_1, target=OUTSIDE, alerts=self.alerts(before=sound))

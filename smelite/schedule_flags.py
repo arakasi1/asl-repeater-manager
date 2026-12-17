@@ -1,11 +1,11 @@
 """Fork feature (failure flags, arakasi1/sm-elite#143): the ⚠ on a node whose scheduled change went wrong.
 
 A flag says that something scheduled on a node failed or was skipped: which
-node, when, why, and whether an action of the Schedule dialog or a scheduled link
-failed, since each is listed in a dialog of its own. It comes from ``Engine.flag_failure``, whatever scheduled
+node, when, why, and whether an action of the Schedule dialog, a scheduled message
+or a scheduled link failed, since each is listed in a place of its own. It comes from ``Engine.flag_failure``, whatever scheduled
 the change, and knows nothing about the jobs table. A node keeps the newest
-failure of each kind, since an operator is told only of scheduled links, and
-shows the newest of those its user may see. Each user clears it for themselves by opening the schedule;
+failure of each kind, since an operator is told only of scheduled messages and
+links, and shows the newest of those its user may see. Each user clears it for themselves by opening the schedule;
 the next failure is a new flag, so everyone sees that one again.
 
 Flags and who has seen them are kept in ``schedule.db``, so they survive a
@@ -22,8 +22,8 @@ from typing import Any
 
 
 # What failed.
-ACTION, LINK = "action", "link"
-KINDS = (ACTION, LINK)
+ACTION, LINK, MESSAGE = "action", "link", "message"
+KINDS = (ACTION, LINK, MESSAGE)
 
 
 class ScheduleFlags:
@@ -65,7 +65,7 @@ class ScheduleFlags:
 
     def unseen(self, username: str, nodes: Collection[str], kinds: Collection[str] = KINDS) -> dict[str, dict[str, Any]]:
         """Each of ``nodes`` with a flag of these ``kinds`` this user hasn't seen: when it failed, why, and what it was."""
-        # Newest last, so it wins over one of the other kind, and where a rename (import-archive) has joined two
+        # Newest last, so it wins over one of another kind, and where a rename (import-archive) has joined two
         # numbers' flags.
         rows = self._db.execute(
             "SELECT node, at, reason, kind, EXISTS (SELECT 1 FROM flags_seen WHERE flag = id AND username = ?) AS seen"

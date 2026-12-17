@@ -46,7 +46,7 @@ function fillHubMenu(card, id) {
   panel.append(
     menuItem("Announce", "", menu, () => announceOn(id)),
     menuItem("Who can connect…", "", menu, () => accessOn(id)),
-    ...(admin() ? [menuItem("Schedule", "", menu, () => scheduleOn(id))] : []), // operators have Scheduled links… only
+    ...(admin() ? [menuItem("Schedule (advanced)…", "", menu, () => scheduleOn(id))] : []), // operators have Scheduled links…, and Schedule… in Announce
   );
   menu.append(summary, panel);
   menu.addEventListener("click", (event) => event.stopPropagation());
@@ -139,5 +139,6 @@ function helperNote(show) {
 // Opens the schedule with this node picked: from a hub card's More, a repeater tile's ⋯ (js/verbs.js) or a ⚠.
 async function scheduleOn(id) {
   if (!setLocalNode(id)) return;
+  $("schedule-dialog").querySelector("h2").textContent = "Schedule (advanced)"; // as its menu item, on a site with roles
   await openSchedule();
 }

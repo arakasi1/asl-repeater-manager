@@ -59,6 +59,7 @@ function messageRow(item) {
     buttons.append(made);
   };
   button("Play", () => playSound(item.name, item.title), item.audio === "missing" || Boolean(stopped));
+  if (item.saved && scheduleHubs().length) button("Schedule…", () => scheduleMessage(item), item.audio === "missing"); // js/message-schedule.js
   if (item.saved && sounds_state.info.can_save) {
     button("Edit", () => editMessage(item));
     button("Delete", () => deleteMessage(item));
@@ -67,11 +68,13 @@ function messageRow(item) {
   return row;
 }
 
-// The server's answer to every change carries both lists.
+// The server's answer to every change carries the lists, and what is scheduled.
 function takeMessages(result) {
   sounds_state.info.library = result.library;
   sounds_state.info.messages = result.messages;
+  sounds_state.info.scheduled = result.scheduled;
   renderSoundList();
+  showComingUp(); // js/message-schedule.js
 }
 
 // The saved message a title already stands for: "" for none, null when it is to be left alone.
@@ -79,7 +82,7 @@ function messageToReplace(title) {
   const same = title.toLowerCase();
   const found = sounds_state.info.messages.find((item) => item.saved && item.title.toLowerCase() === same);
   if (!found) return "";
-  return confirm(`Replace the message "${found.title}"?`) ? found.name : null;
+  return confirm(`Replace the message "${found.title}"?${scheduledNote(found.name)}`) ? found.name : null;
 }
 
 async function saveMessage() {
@@ -137,12 +140,16 @@ async function uploadMessage(form) {
   }
 }
 
-async function deleteMessage(item) {
-  if (!confirm(`Delete ${item.title}?`)) return;
+// The server words the question, as only it knows what is scheduled by now, and the yes goes back with the schedules it named.
+async function deleteMessage(item, confirmed = null) {
   try {
-    takeMessages(await api("/api/sounds/delete", { method: "POST", body: { name: item.name } }));
-    soundsStatus(`Deleted ${item.title}.`);
+    takeMessages(await api("/api/sounds/delete", { method: "POST", body: { name: item.name, ...(confirmed ? { confirmed } : { ask: true }) } }));
+    soundsStatus(confirmed?.length ? `Deleted ${item.title} and its schedules.` : `Deleted ${item.title}.`);
   } catch (error) {
+    if (error.data?.schedules) {
+      if (confirm(error.data.confirm)) await deleteMessage(item, error.data.schedules);
+      return;
+    }
     soundsStatus(error.message, true);
   }
 }
@@ -163,6 +170,7 @@ function messageDialog() {
       <div class="message-preview small"></div>
       <label>Voice <select name="voice"></select></label>
       <p class="message-note hint"></p>
+      <div class="message-where"></div>
       <p class="form-error" role="alert"></p>
       <div class="dialog-actions"><button type="submit">Save</button></div>
     </form>`;
@@ -206,6 +214,7 @@ function editMessage(item) {
     : item.text
       ? "New wording or a new voice makes the audio again. Whatever is set to play this message plays the new one."
       : "This one has no wording. Type some to replace its audio with speech, or leave it empty to keep the audio.";
+  form.querySelector(".message-where").replaceChildren(...[scheduledWhere(item.name)].filter(Boolean)); // js/message-schedule.js
   form.querySelector(".form-error").textContent = "";
   countMessage(form);
   dialog.showModal();

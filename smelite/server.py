@@ -32,9 +32,11 @@ from .favorites import GENERAL, Favorite, add_favorite, list_files, load_file, r
 from .favorites_version import StaleFavorites, load_current, read_versioned  # Fork feature (favorites version check)
 from .favorites_edit import add_heading, move_entry, remove_entry, rename_entry, show_on, target as entry_target  # Fork feature (favorites Edit list)
 from .hearers import WouldHear  # Fork feature (outside links)
+from .message_schedule import AskToDelete  # Fork feature (scheduled messages)
 from .monitor import Engine
 from . import schedule_verbs  # Fork feature (scheduled verbs)
 from .schedule import ACTIONS as SCHEDULE_ACTIONS, VERB_ACTIONS, Job, validate
+from .schedule_flags import LINK, MESSAGE  # Fork feature (failure flags)
 from .sessions import CLASSES as SESSION_CLASSES, PRIVATE as SESSION_PRIVATE, STATES as SESSION_STATES, public_view
 from .sessions import Private as SessionPrivate
 from .statspage import stats_on, stats_page
@@ -78,6 +80,7 @@ ICONS = {
 def create_app(engine: Engine) -> web.Application:
     from . import access_hubs_api  # Fork feature (Who can connect on several hubs): here for the same reason
     from . import messages_api  # Fork feature (saved messages): here for the same reason
+    from . import message_schedule_api  # Fork feature (scheduled messages): here for the same reason
     from . import scheduled_links_api  # Fork feature (scheduled links): here, since it imports this module
     from . import site_logo_api  # Fork feature (site logo): here for the same reason
 
@@ -141,6 +144,7 @@ def create_app(engine: Engine) -> web.Application:
     app.router.add_post("/api/sounds/upload", sounds_upload)
     app.router.add_post("/api/sounds/delete", sounds_delete)
     messages_api.add_routes(app)  # Fork feature (saved messages)
+    message_schedule_api.add_routes(app)  # Fork feature (scheduled messages)
     app.router.add_get("/api/dvswitch", dvswitch_get)
     app.router.add_post("/api/dvswitch/mode", dvswitch_mode)
     app.router.add_post("/api/dvswitch/tune", dvswitch_tune)
@@ -302,6 +306,9 @@ async def guard(request: web.Request, handler):
     except WouldHear as exc:  # Fork feature (outside links): a question, like the verbs', so it isn't logged as a refusal.
         request["logged_unfinished"] = True
         response = web.json_response({"error": str(exc), "confirm": exc.question, "nodes": exc.nodes}, status=409)
+    except AskToDelete as exc:  # Fork feature (scheduled messages): a question too.
+        request["logged_unfinished"] = True
+        response = web.json_response({"error": str(exc), "confirm": exc.question, "schedules": exc.schedules}, status=409)
     except AmiError as exc:
         response = web.json_response({"error": f"Asterisk did not accept the request: {exc}"}, status=502)
     except web.HTTPException as exc:
@@ -403,6 +410,7 @@ ASSETS = (
     "js/access-hubs.js", "css/access-hubs.css",  # Fork feature (Who can connect on several hubs)
     "js/messages.js", "css/messages.css",  # Fork feature (saved messages)
     "js/message-words.js",  # Fork feature (message wording)
+    "js/message-schedule.js", "css/message-schedule.css",  # Fork feature (scheduled messages)
     "js/link-ends.js",  # Fork feature (scheduled link countdown, arakasi1/sm-elite#172)
     "css/app.css", "css/network.css", "css/verbs.css", "css/advanced.css", "css/stats.css", "css/popups.css", "css/drawer.css",
     "css/netmap.css",  # Fork feature (network map)
@@ -1486,8 +1494,11 @@ def _message_node(request: web.Request, body: dict[str, Any]) -> str:
 
 
 def _sound_lists(engine: Engine) -> dict[str, Any]:
-    """The sounds there are. Fork feature (saved messages): with node roles, also each one's title and wording."""
-    return {"library": engine.sounds.library(), **({"messages": engine.messages.listing()} if engine.messages is not None else {})}
+    """The sounds there are. Fork feature (saved messages): with node roles, also each one's title and wording, and what is
+    scheduled of it, on every node: whoever edits or deletes a message changes that too."""
+    if engine.messages is None:
+        return {"library": engine.sounds.library()}
+    return {"library": engine.sounds.library(), "messages": engine.messages.listing(), "scheduled": engine.messages.schedules.ahead()}
 
 
 async def sounds_speak(request: web.Request) -> web.Response:
@@ -1520,7 +1531,8 @@ def _polite(body: dict) -> bool:
 
 
 def _confirmed(body: dict) -> list[str]:
-    """Fork feature (outside links): the nodes the question named that this person said yes to; see hearers.WouldHear."""
+    """Fork feature (outside links): the nodes, or schedules, the question named that this person said yes to; see
+    hearers.WouldHear and message_schedule.AskToDelete."""
     nodes = body.get("confirmed")
     return [str(node) for node in nodes] if isinstance(nodes, list) else []
 
@@ -1597,9 +1609,12 @@ async def sounds_delete(request: web.Request) -> web.Response:
     _message_manager(request)  # Fork feature (saved messages)
     body = await _json(request)
     name = str(body.get("name") or "")
-    await (engine.messages or engine.sounds).delete(name)  # Fork feature (saved messages)
+    if engine.messages is not None:  # Fork feature (saved messages), with what is scheduled of it
+        unscheduled = await engine.messages.delete(name, _confirmed(body), ask=bool(body.get("ask")))
+    else:
+        unscheduled = await engine.sounds.delete(name)
     log.warning("sound: %s deleted %s", request["user"].name, name)
-    _log(request, "delete sound", target=name)
+    _log(request, "delete sound", target=name, detail=f"removed from the schedule: {'; '.join(unscheduled)}" if unscheduled else "")
     return web.json_response(_sound_lists(engine))
 
 
@@ -1994,10 +2009,18 @@ async def schedule_seen(request: web.Request) -> web.Response:
         raise web.HTTPUnauthorized(text=json.dumps({"error": "operator required"}), content_type="application/json")
     if not engine.settings.has_roles():
         raise web.HTTPNotFound(text=json.dumps({"error": "no hub network is configured"}), content_type="application/json")
-    upto = (await _json(request)).get("upto")
+    body = await _json(request)
+    upto, node = body.get("upto"), body.get("node")
     if type(upto) is not int or not 0 <= upto < 2**63:
         raise ValueError("upto must be a flag number from the schedule")
-    _schedule(engine).flags.see(user.name, limited_view.flagged_nodes(engine, user), upto, limited_view.flagged_kinds(user))
+    # Fork feature (scheduled messages): Announce shows those of one node, and says which. Scheduled links shows none of
+    # them, so an operator's stay flagged then. An admin's whole schedule shows everything.
+    nodes, kinds = limited_view.flagged_nodes(engine, user), limited_view.flagged_kinds(user)
+    if node is not None:
+        nodes, kinds = [item for item in nodes if item == node], (MESSAGE,)
+    elif not user.allows("admin"):
+        kinds = (LINK,)
+    _schedule(engine).flags.see(user.name, nodes, upto, kinds)
     await engine.hub.publish_flags()
     return web.json_response({"ok": True})
 
@@ -2032,6 +2055,8 @@ async def _job_from_body(request: web.Request) -> Job:
         verbs=engine.settings.has_roles(),
     )
     _refuse_job(request, user, job)  # Fork feature (scheduled verbs).
+    if job.action == "play" and engine.messages is not None:
+        engine.messages.on(job.node, job.sound)  # Fork feature (message wording): raises when it can't be said there
     return job
 
 
@@ -2042,6 +2067,8 @@ def _refuse_job(request: web.Request, user: User, job: Job) -> None:
 
 
 def _job_summary(job: Job) -> str:
+    if not job.plain:  # Fork feature (scheduled messages)
+        return f"{job.when()} {SCHEDULE_ACTIONS.get(job.action, job.action).lower()}"
     return f"{job.as_dict()['days_label']} {job.at} {SCHEDULE_ACTIONS.get(job.action, job.action).lower()}"
 
 
@@ -2056,6 +2083,8 @@ async def schedule_add(request: web.Request) -> web.Response:
 async def schedule_edit(request: web.Request) -> web.Response:
     engine: Engine = request.app["engine"]
     old = _schedule_job(request)
+    if not old.plain:  # Fork feature (scheduled messages): the form would lose its other times and its last date.
+        raise ValueError("this form can't hold when it plays: remove it, and schedule the message again in Announce")
     job = await _job_from_body(request)
     job.id = old.id
     engine.schedule.update(job)
@@ -2089,8 +2118,9 @@ async def schedule_update(request: web.Request) -> web.Response:
         _refuse_job(request, request["user"], job)
     engine.schedule.set_enabled(job.id, enabled)
     # Fork feature (action log): the same name a refusal is logged by.
+    # Fork feature (scheduled messages): in words, when its days and one time can't say it all.
     _log(request, _pause_label(body), node=job.node, target=f"#{job.id}",
-         detail=f"{job.as_dict()['days_label']} {job.at}")
+         detail=f"{job.as_dict()['days_label']} {job.at}" if job.plain else job.when())
     return web.json_response({"job": engine.schedule.get(job.id).as_dict()})
 
 
@@ -2180,7 +2210,7 @@ async def command(request: web.Request) -> web.Response:
 ADVANCED_REFUSED = "admin required: this is under Settings ▾ → Advanced controls…"
 
 # Fork feature (scheduled links): commands.refuses_schedule decides; this is what a refusal says.
-SCHEDULE_REFUSED = "admin required: only admins may use Schedule here. Use Scheduled links… instead"
+SCHEDULE_REFUSED = "admin required: only admins may use Schedule (advanced). Use Scheduled links…, or Schedule… on a message in Announce"
 
 
 def _refuse_schedule(request: web.Request) -> None:

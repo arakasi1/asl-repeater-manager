@@ -80,7 +80,7 @@ from .ami import AmiError
 from .end_wait import BEFORE_END, CLEAR_BEFORE, EndWait, in_words
 from .link_alert_player import AHEAD, LINKS, LOCAL, Alert, AlertPlayer, Broken, Skip, wanted
 from .link_alerts import AFTER, BEFORE, GOING_BACK, STANDARD, TEXT, TITLES, alerts_of, standard
-from .schedule import ACTIONS, LINK_ACTIONS, VERB_ACTIONS, Job, next_run, run_label
+from .schedule import ACTIONS, LINK_ACTIONS, VERB_ACTIONS, Job, run_label
 from .schedule_verbs import IN_PLACE
 from .scheduled_links import (
     ENDING, LEAVING, LINKED, LOCAL_WAIT, STARTING, UNDOING, WAITING, WATCHING, Dropped, Run, ScheduledLink, ScheduledLinkStore, seats,
@@ -355,7 +355,7 @@ class ScheduledLinkRunner:
             if meets(job):
                 # From a minute back, so that one due this minute is still to come.
                 try:
-                    begins = next_run(job.days, job.date, job.at, now - 60, self.zone)
+                    begins = job.next_run(now - 60, self.zone)
                 except ValueError:
                     continue  # saved with a time that is none, so it never runs
                 if begins is not None:

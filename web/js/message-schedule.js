@@ -1,0 +1,321 @@
+// Fork feature (scheduled messages, arakasi1/sm-elite#195). On a site with node
+// roles, each saved message in Announce has Schedule…, a short form for when
+// and on which hub it plays, and Announce lists what is Coming up on its hub.
+// The server works out every date shown, by the rule it then plays by
+// (smelite/message_schedule.py).
+//
+// Times are picked from 24-hour menus: a browser's own time field follows its
+// language, which in the US means AM and PM.
+//
+// Loaded before app.js; uses its globals (api, canCommand, sounds_state,
+// soundsStatus, smallButton, nodeName, DAY_LABELS, ...),
+// messages.js's messageText, message-words.js's wordsHere, advanced.js's announceOn and
+// schedule-flags.js's scheduleSeen only when called.
+
+const comingUp = { node: "", info: null };
+
+// Where this person may schedule a message. Repeaters wait for arakasi1/sm-elite#154.
+function scheduleHubs() {
+  return (state.network?.hubs || []).map(String).filter(canCommand);
+}
+
+// ---- Coming up ----
+
+function comingUpSection() {
+  let section = document.getElementById("coming-up");
+  if (section) return section;
+  section = messageText("section", "", "");
+  section.id = "coming-up";
+  section.append(messageText("h3", "", "Coming up"), messageText("div", "coming-list", ""));
+  $("sound-list").closest("section").after(section);
+  return section;
+}
+
+// Called whenever Announce is on another node, and after anything here has changed.
+async function showComingUp(node = sounds_state.node) {
+  if (!sounds_state.info?.messages) return false;
+  const section = comingUpSection();
+  comingUp.node = scheduleHubs().includes(node) ? node : "";
+  section.hidden = !comingUp.node;
+  if (!comingUp.node) return false;
+  section.querySelector("h3").textContent = `Coming up on ${nodeName(node)}`;
+  const list = section.querySelector(".coming-list");
+  let info;
+  try {
+    info = await api(`/api/message-schedules?node=${encodeURIComponent(node)}`);
+  } catch (error) {
+    if (comingUp.node === node) list.replaceChildren(messageText("p", "form-error", error.message));
+    return false;
+  }
+  if (comingUp.node !== node) return false; // another node was picked meanwhile
+  comingUp.info = info;
+  sounds_state.info.scheduled = info.scheduled;
+  if (info.schedules.length) list.replaceChildren(...info.schedules.map(comingUpRow));
+  else list.replaceChildren(messageText("p", "muted small", "Nothing is scheduled here yet. Press Schedule… on a message."));
+  scheduleSeen(info, node); // js/schedule-flags.js: the ⚠ of what is listed here goes
+  return true;
+}
+
+function comingUpRow(item) {
+  const row = messageText("div", "message", "");
+  const about = messageText("div", "message-about", "");
+  row.classList.toggle("paused", !item.enabled || item.over);
+  const off = item.over ? " (done)" : item.enabled ? "" : " (paused)";
+  about.append(messageText("strong", "message-title", item.title), messageText("p", "", item.when + off));
+  if (item.next_run_label) about.append(messageText("p", "coming-next", `Next: ${item.next_run_label}`));
+  if (item.text) about.append(messageText("p", "message-wording", item.text)); // as it is said on this node
+  if (item.problem) about.append(messageText("p", "message-audio small", item.problem));
+  const ran = item.last_run_label ? `Last: ${item.last_run_label} · ${item.last_result}` : "Not played yet";
+  about.append(messageText("p", "muted small", `${ran} · added by ${item.owner}`));
+  const buttons = messageText("div", "message-buttons", "");
+  const button = (label, onClick) => {
+    const made = smallButton(label, onClick);
+    made.setAttribute("aria-label", `${label} ${item.title}, ${item.when}`);
+    buttons.append(made);
+  };
+  if (!item.over) {
+    button(item.enabled ? "Pause" : "Resume", () => changeSchedule(item, { method: "POST", body: { enabled: !item.enabled } },
+      item.enabled ? "Paused" : "Resumed"));
+  }
+  button("Remove", () => {
+    if (confirm(`Remove "${item.title}" from the schedule on ${nodeName(item.node)} (${item.when})?`)) {
+      changeSchedule(item, { method: "DELETE" }, "Removed");
+    }
+  });
+  row.append(about, buttons);
+  return row;
+}
+
+async function changeSchedule(item, options, done) {
+  try {
+    await api(`/api/message-schedules/${item.id}`, options);
+    soundsStatus(`${done}: ${item.title}, ${item.when}.`);
+  } catch (error) {
+    soundsStatus(error.message, true);
+  }
+  await showComingUp();
+}
+
+// From a ⚠ (js/schedule-flags.js).
+async function openComingUp(id) {
+  await announceOn(id);
+  document.getElementById("coming-up")?.scrollIntoView({ block: "center" });
+}
+
+// One of a message's schedules, in a line.
+function scheduledLine(item) {
+  return `${item.where}: ${item.when}${item.enabled ? "" : " (paused)"}`;
+}
+
+// What is added to the question before a message is replaced: "" when it isn't scheduled.
+function scheduledNote(name) {
+  const items = sounds_state.info.scheduled?.[name] || [];
+  return items.length ? `\n\nIt is scheduled, and plays the new one from then on:\n${items.map((item) => `- ${scheduledLine(item)}`).join("\n")}` : "";
+}
+
+// Where a message is scheduled, for its editor: null when it isn't.
+function scheduledWhere(name) {
+  const items = sounds_state.info.scheduled?.[name];
+  if (!items) return null;
+  const about = messageText("div", "message-scheduled", "");
+  const list = messageText("ul", "", "");
+  list.append(...items.map((item) => messageText("li", "", `${item.where}: ${item.when}${item.enabled ? "" : " (paused)"}`)));
+  about.append("It is scheduled, and plays what you save here from then on:", list);
+  return about;
+}
+
+// ---- The form ----
+
+const TIME_PART = { hour: ["Hour", 24], minute: ["Minute", 60] };
+
+function scheduleMessageDialog() {
+  let dialog = document.getElementById("message-schedule-dialog");
+  if (dialog) return dialog;
+  dialog = document.createElement("dialog");
+  dialog.id = "message-schedule-dialog";
+  dialog.innerHTML = `
+    <h2></h2>
+    <p class="plan-clock hint"></p>
+    <form>
+      <label>Play on <select name="node"></select></label>
+      <p class="hint">It plays on the hub and every connected link, once nobody is talking, and gives up after 5 minutes.
+        It is skipped while an outside node that one of your nodes dialed would hear it.</p>
+      <fieldset class="scope">
+        <legend>Days</legend>
+        <label class="check"><input type="radio" name="repeat" value="once" checked> Once on <input name="date" type="date" aria-label="Date"></label>
+        <label class="check"><input type="radio" name="repeat" value="weekly"> Every week on</label>
+        <div class="schedule-days"></div>
+        <label class="plan-until">Last date, if it should end. It still plays that day. <input name="until" type="date"></label>
+      </fieldset>
+      <fieldset class="scope">
+        <legend>Times, 24-hour</legend>
+        <div class="plan-times"></div>
+        <button type="button" class="plan-add ghost">Add a time</button>
+      </fieldset>
+      <p class="plan-words small"></p>
+      <section class="plan-runs" aria-live="polite">
+        <h3>It will play</h3>
+        <p class="plan-when"></p>
+        <ul></ul>
+      </section>
+      <p class="form-error" role="alert"></p>
+      <div class="dialog-actions"><button type="submit">Schedule</button></div>
+    </form>`;
+  dialog.querySelector(".schedule-days").replaceChildren(...DAY_LABELS.map((label, index) => {
+    const wrap = messageText("label", "check", "");
+    wrap.append(Object.assign(document.createElement("input"), { type: "checkbox", name: "day", value: String(index) }), label);
+    return wrap;
+  }));
+  const form = dialog.querySelector("form");
+  form.addEventListener("input", () => fitScheduleMessage(form));
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    storeMessageSchedule(dialog, form);
+  });
+  dialog.querySelector(".plan-add").addEventListener("click", () => {
+    addPlanTime(form).querySelector("select").focus();
+    fitScheduleMessage(form);
+  });
+  document.body.append(dialog);
+  popup(dialog); // js/popups.js
+  return dialog;
+}
+
+function addPlanTime(form) {
+  const row = messageText("div", "plan-time", "");
+  const [hour, minute] = Object.entries(TIME_PART).map(([part, [label, count]]) => {
+    const select = document.createElement("select");
+    select.className = part;
+    select.setAttribute("aria-label", label);
+    const two = (number) => String(number).padStart(2, "0");
+    select.append(new Option("--", ""), ...Array.from({ length: count }, (_, number) => new Option(two(number), two(number))));
+    return select;
+  });
+  hour.addEventListener("change", () => { if (hour.value && !minute.value) minute.value = "00"; });
+  const remove = smallButton("Remove", () => {
+    const next = row.previousElementSibling || row.nextElementSibling;
+    row.remove();
+    next?.querySelector("select").focus();
+    fitScheduleMessage(form);
+  });
+  remove.setAttribute("aria-label", "Remove this time");
+  row.append(hour, ":", minute, remove);
+  form.querySelector(".plan-times").append(row);
+  return row;
+}
+
+function planTimes(form) {
+  return [...form.querySelectorAll(".plan-time")].map((row) => [row.querySelector(".hour").value, row.querySelector(".minute").value]);
+}
+
+function messageScheduleBody(form) {
+  const once = form.elements.repeat.value === "once";
+  return {
+    name: form.dataset.name,
+    node: form.elements.node.value,
+    times: planTimes(form).filter((parts) => parts.every(Boolean)).map((parts) => parts.join(":")),
+    days: once ? [] : [...form.querySelectorAll("input[name=day]:checked")].map((box) => Number(box.value)),
+    date: once ? form.elements.date.value : "",
+    until: once ? "" : form.elements.until.value,
+  };
+}
+
+// What its message says on the hub picked: js/message-words.js.
+function planWords(form) {
+  return wordsHere(form.dataset.text, form.elements.node.value);
+}
+
+// What stops it from playing there, or is still to be picked before there is anything to show or save; "" when nothing is.
+function planMissing(form, body) {
+  const { blanks, problem } = planWords(form);
+  if (blanks && problem) return problem;
+  if (form.elements.repeat.value === "once" && !body.date) return "Pick a date.";
+  if (form.elements.repeat.value === "weekly" && !body.days.length) return "Pick at least one day.";
+  if (!body.times.length || planTimes(form).some((parts) => parts.some(Boolean) && !parts.every(Boolean))) return "Pick a time.";
+  return "";
+}
+
+function fitScheduleMessage(form) {
+  const once = form.elements.repeat.value === "once";
+  form.elements.date.disabled = !once;
+  for (const box of form.querySelectorAll("input[name=day]")) box.disabled = once;
+  form.querySelector(".plan-until").hidden = once;
+  const rows = form.querySelectorAll(".plan-time");
+  for (const row of rows) row.querySelector("button").hidden = rows.length < 2;
+  const { words } = planWords(form);
+  form.querySelector(".plan-words").replaceChildren(...(words
+    ? [messageText("span", "muted", `On ${nodeName(form.elements.node.value)} it says: `), words] : []));
+  form.querySelector(".form-error").textContent = "";
+  clearTimeout(fitScheduleMessage.timer);
+  fitScheduleMessage.timer = setTimeout(() => previewSchedule(form), 200);
+}
+
+let planAsked = 0;
+
+async function previewSchedule(form) {
+  const asked = ++planAsked;
+  const body = messageScheduleBody(form);
+  const show = (text, runs = [], isError = false) => {
+    if (asked !== planAsked) return; // something was picked since
+    const when = form.querySelector(".plan-when");
+    when.textContent = text;
+    when.classList.toggle("form-error", isError);
+    form.querySelector(".plan-runs ul").replaceChildren(...runs.map((run) => messageText("li", "", run)));
+  };
+  const missing = planMissing(form, body);
+  if (missing) {
+    show(missing);
+    return;
+  }
+  try {
+    const { when, runs, more } = await api("/api/message-schedules/preview", { method: "POST", body });
+    show(`${when}.`, more ? [...runs, "and so on"] : runs);
+  } catch (error) {
+    show(`${error.message[0].toUpperCase()}${error.message.slice(1)}.`, [], true);
+  }
+}
+
+async function scheduleMessage(item) {
+  const hubs = scheduleHubs();
+  const node = hubs.includes(sounds_state.node) ? sounds_state.node : hubs[0];
+  let info;
+  try {
+    info = await api(`/api/message-schedules?node=${encodeURIComponent(node)}`); // for today's date and the clock there now
+  } catch (error) {
+    soundsStatus(error.message, true);
+    return;
+  }
+  const dialog = scheduleMessageDialog();
+  const form = dialog.querySelector("form");
+  form.reset();
+  form.dataset.name = item.name;
+  form.dataset.text = item.text;
+  dialog.querySelector("h2").textContent = `Schedule "${item.title}"`;
+  dialog.querySelector(".plan-clock").textContent = `Times are on the dashboard's clock${info.timezone ? ` (${info.timezone})` : ""}. `
+    + `It is ${DAY_LABELS[info.weekday]} ${info.now} there now.`;
+  form.elements.node.replaceChildren(...hubs.map((id) => new Option(nodeName(id), id, id === node, id === node)));
+  form.elements.date.min = form.elements.date.value = form.elements.until.min = info.today;
+  form.querySelector(".plan-times").replaceChildren();
+  addPlanTime(form);
+  fitScheduleMessage(form);
+  dialog.showModal();
+}
+
+async function storeMessageSchedule(dialog, form) {
+  const failed = form.querySelector(".form-error");
+  const button = form.querySelector("button[type=submit]");
+  const body = messageScheduleBody(form);
+  failed.textContent = planMissing(form, body);
+  if (failed.textContent) return;
+  button.disabled = true;
+  try {
+    const { schedule } = await api("/api/message-schedules", { method: "POST", body });
+    dialog.close();
+    await showComingUp();
+    soundsStatus(`Scheduled ${schedule.title} on ${nodeName(schedule.node)}: ${schedule.when}. Next: ${schedule.next_run_label}.`);
+  } catch (error) {
+    failed.textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+}

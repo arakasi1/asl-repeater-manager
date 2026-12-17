@@ -11,6 +11,7 @@ from test_messages import AMY, EVENT_1, HUB, NET, RYAN, AnnounceCase, node
 from smelite.config import load_settings
 from smelite.link_alerts import SOUND, Say
 from smelite.link_alert_player import Alert, Broken
+from smelite.message_schedule import MessageSchedules
 from smelite.messages import Messages
 from smelite.schedule import Job
 from smelite.sounds import SoundError
@@ -127,7 +128,7 @@ class NodeWordingCase(AnnounceCase):
     def set_on_air(self, **nodes):
         """The service started again with other settings."""
         self.engine.words = NodeWords({number[1:]: values for number, values in nodes.items()}, self.engine.verbs.name)
-        self.engine.messages = Messages(self.store, self.engine.sounds, self.engine.words)
+        self.engine.messages = Messages(self.store, self.engine.sounds, MessageSchedules(self.engine), self.engine.words)
 
     def job(self, where, name=NET):
         job = Job(node=where, action="play", at="20:00", days=[1], owner="op", sound=name, scope="links")

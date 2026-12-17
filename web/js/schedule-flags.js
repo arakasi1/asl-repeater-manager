@@ -28,6 +28,8 @@ function scheduleFlag(id) {
     button.closest("article")?.querySelector(".hub-menu > summary, .tile-menu > summary")?.focus();
     // Scheduled links have a dialog of their own (js/scheduled-links.js).
     if (scheduleFlags[id]?.kind === "link") openScheduledLinks(id);
+    // Scheduled messages are in Announce (js/message-schedule.js).
+    else if (scheduleFlags[id]?.kind === "message") openComingUp(id);
     else scheduleOn(id);
   });
   paintScheduleFlag(button);
@@ -40,15 +42,17 @@ function paintScheduleFlag(button) {
   button.hidden = !flag;
   if (!flag) return;
   const text = `A scheduled change on ${nodeLabel(id) || id} didn't run as planned, ${whenLabel(flag.at)}: ${flag.reason}`;
-  button.title = `${text}\nOpen the schedule to clear this.`;
-  button.setAttribute("aria-label", `${text}. Open the schedule`);
+  const place = flag.kind === "message" ? "Announce" : "the schedule";
+  button.title = `${text}\nOpen ${place} to clear this.`;
+  button.setAttribute("aria-label", `${text}. Open ${place}`);
 }
 
 // The schedule list is on screen: the server drops the flags on every failure it shows. Sites with no roles have none.
-async function scheduleSeen(info) {
+// Coming up in Announce names the one node it shows.
+async function scheduleSeen(info, node) {
   if (info.flags_upto === undefined) return;
   try {
-    await api("/api/schedule/seen", { method: "POST", body: { upto: info.flags_upto } });
+    await api("/api/schedule/seen", { method: "POST", body: { upto: info.flags_upto, node } });
   } catch {
     // The ⚠ stays, and opening the schedule again retries.
   }

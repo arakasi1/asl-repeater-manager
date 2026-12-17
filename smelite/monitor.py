@@ -32,7 +32,8 @@ from .actions import DONE, FAILED, REFUSED, ActionLog
 from .commands import NODE_RE, action_command, check_command, refuses_advanced
 from . import limited_view  # Fork feature (next scheduled link)
 from . import schedule_verbs  # Fork feature (scheduled verbs)
-from .schedule import ACTIONS, VERB_ACTIONS, Job, ScheduleStore, due_minutes, next_run  # Fork feature (scheduled verbs): two more
+from .message_schedule import MessageSchedules, is_message_schedule, may_schedule  # Fork feature (scheduled messages)
+from .schedule import ACTIONS, VERB_ACTIONS, Job, ScheduleStore, due_minutes  # Fork feature (scheduled verbs): two more
 # Fork feature (scheduled links), with their pause, alerts and run summaries.
 from .end_wait import Ear, EndWait
 from .gate_speaker import QUICK, GateSpeaker
@@ -41,7 +42,7 @@ from .link_alert_player import AlertPlayer, OwnAsterisk, on_this_machine
 from .link_ends import link_ends  # Fork feature (scheduled link countdown)
 from .run_summaries import RunSummaries
 from .messages import Messages, MessageStore  # Fork feature (saved messages)
-from .schedule_flags import ACTION, LINK  # Fork feature (failure flags)
+from .schedule_flags import ACTION, LINK, MESSAGE  # Fork feature (failure flags)
 from .scheduled_links import Run, ScheduledLinkStore, next_on_hubs
 from .scheduled_links_runner import ScheduledLinkRunner
 from .admin import ASTERISK_ACTIONS, AdminTools
@@ -470,6 +471,10 @@ class StayedBusy(ValueError):
     """Fork feature (scheduled verbs): the node wasn't unkeyed for a moment within POLITE_WAIT, so nothing played."""
 
 
+class ChangedByHand(Exception):
+    """Fork feature (scheduled messages): somebody paused, removed or edited a scheduled play while it waited, so it doesn't play."""
+
+
 def _keyed(snapshot: dict) -> bool:
     """Fork feature (scheduled verbs): whether someone is talking on the node, on its own receiver or on a link."""
     return bool(snapshot.get("rx_keyed") or snapshot.get("remote_keyed"))
@@ -492,7 +497,7 @@ class Engine:
         messages: MessageStore | None = None,  # Fork feature (saved messages): their store.
     ):
         self.settings = settings
-        # Fork feature (scheduled links): the time scheduled links go by, and the demo network with them, so a test can
+        # Fork feature (scheduled links): the time scheduled links, and what pages show of scheduled messages, go by, and the demo network with them, so a test can
         # set both at once. Everything else keeps the real one.
         self.clock: Callable[[], float] = time.time
         self.auth = auth
@@ -551,7 +556,7 @@ class Engine:
         self.message_store = messages
         # Fork feature (message wording): what {club} and {callsign} are on each node.
         self.words = NodeWords(settings.on_air, lambda node: self.verbs.name(node))
-        self.messages = Messages(messages, self.sounds, self.words) if messages is not None and settings.has_roles() else None
+        self.messages = Messages(messages, self.sounds, MessageSchedules(self), self.words) if messages is not None and settings.has_roles() else None
         self.dvswitch = DVSwitch(settings.dvswitch_file, demo=settings.demo)
         self._demo_access: dict[tuple[str, str], dict[str, str]] = {}
         # Fork feature (operators' allow list): held from checking a node's lists until they are changed.
@@ -1547,7 +1552,7 @@ class Engine:
                 log.exception("schedule: job %s failed", job.id)
                 await self._flag_job(job, "failed: unexpected error, see the service's log")  # Fork feature (failure flags)
             finally:
-                if job.date:
+                if job.date and moment.strftime("%H:%M") == job.times[-1]:  # Fork feature (scheduled messages): the last of its times
                     try:
                         self.schedule.set_enabled(job.id, False)
                     except Exception:
@@ -1594,6 +1599,8 @@ class Engine:
             result = await self._run_job(job, by)
         except WouldHear as exc:  # Fork feature (outside links): nothing has to be put right, so it isn't flagged.
             result, expected = f"skipped: {exc}", True
+        except ChangedByHand as exc:  # Fork feature (scheduled messages): the same.
+            result, expected = str(exc), True
         except asyncio.CancelledError as exc:
             # Fork feature (scheduled verbs): a play may have waited for minutes, so say it never played.
             if not self.settings.has_roles():
@@ -1620,13 +1627,15 @@ class Engine:
 
     async def _flag_job(self, job: Job, result: str) -> None:
         """Fork feature (failure flags): flag the node of a job that failed or was skipped."""
+        # Fork feature (scheduled messages): operators keep these, so they get their flags.
+        kind = MESSAGE if is_message_schedule(self.settings, job) else ACTION
         what = " ".join(filter(None, [ACTIONS.get(job.action, job.action), job.target or job.sound or job.template]))
-        await self.flag_failure(job.node, f"{what}: {result}")
+        await self.flag_failure(job.node, f"{what}: {result}", kind=kind)
 
     async def flag_failure(self, node: str, reason: str, when: float | None = None, kind: str = ACTION) -> None:
         """Fork feature (failure flags): something scheduled on ``node`` failed or was skipped, with the reason to show.
 
-        ``kind`` is what: an action of the Schedule dialog, or a scheduled link. Any scheduler may call it. Only sites with node roles have a card or tile to flag.
+        ``kind`` is what: an action of the Schedule dialog, a scheduled message or a scheduled link. Any scheduler may call it. Only sites with node roles have a card or tile to flag.
         """
         if self.schedule is None or not self.settings.has_roles():
             return
@@ -1650,6 +1659,8 @@ class Engine:
         if barred := self.owner_barred(job.owner, [job.node]):
             return f"skipped: {barred}"
         owner = self.auth.get_user(job.owner)
+        if is_message_schedule(self.settings, job):  # Fork feature (scheduled messages): the rule they are added by.
+            return "" if may_schedule(self.settings, owner, job.node) else f"skipped: {job.owner} may not control {job.node}"
         # Fork feature (Advanced drawer): rechecked when it runs, for jobs saved before roles were set. Not
         # refuses_schedule: an operator's other actions keep running.
         if refuses_advanced(self.settings, owner, job.action):
@@ -1667,10 +1678,17 @@ class Engine:
         if any(getattr(now, key) != getattr(job, key) for key in ("node", "action", "sound", "scope", "owner")):
             return "skipped: it was edited while it waited to play"
         # A one-time job due meanwhile (Run now pressed just before) turned itself off: nobody paused it.
-        over = now.date and next_run(now.days, now.date, now.at, time.time()) is None
+        over = now.date and now.next_run(time.time()) is None
         if before is not None and before.enabled and not now.enabled and not over:
             return "skipped: it was paused while it waited to play"
-        return self._barred(now)
+        return ""
+
+    def _barred_waiting(self, job: Job, before: Job | None) -> str:
+        """Fork feature (scheduled messages): why the job's owner may not play it any more; raises ChangedByHand when
+        ``_changed_waiting`` has a reason."""
+        if changed := self._changed_waiting(job, before):
+            raise ChangedByHand(changed)
+        return self._barred(self.schedule.get(job.id))
 
     async def _run_job(self, job: Job, by: str = "") -> str:
         if barred := self._barred(job):
@@ -1687,7 +1705,7 @@ class Engine:
                     # again then, as the message may have been edited meanwhile.
                     await self.saved_sound(job.sound, job.node)
                     await self.wait_until_clear(job.node)
-                    if changed := self._changed_waiting(job, before):
+                    if changed := self._barred_waiting(job, before):
                         return changed
                 path, _ = await self.saved_sound(job.sound, job.node)  # Fork feature (message wording)
                 await self.play_sound(job.node, path, job.scope, job.owner)
@@ -1702,6 +1720,8 @@ class Engine:
             if job.action != "command" and self.settings.has_roles():  # Fork feature (scheduled verbs): read back.
                 return await schedule_verbs.run_link(self.verbs, job, built)
             output = await self.run_command(built, job.node)
+        except StayedBusy as exc:  # Fork feature (scheduled messages): one that isn't to play any more didn't fail.
+            return self._barred_waiting(job, before) or f"failed: {exc}"
         except (AmiError, ValueError) as exc:
             return f"failed: {exc}"
         first = output.strip().splitlines()[0] if output.strip() else "OK"

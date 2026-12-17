@@ -1,8 +1,8 @@
 # Announce
 
-Operators open **Announce** in the control bar to type text and play it with Piper text-to-speech, or to play a saved sound, on this node's radio only or on this node and every connected link. When the account can control more than one node, a **Node** menu picks which local node to announce on (it starts on the control bar's local node). A saved sound can also be played by a [scheduled action](schedule.md), which on a site with node roles waits for a quiet moment too.
+Operators open **Announce** in the control bar to type text and play it with Piper text-to-speech, or to play a saved sound, on this node's radio only or on this node and every connected link. When the account can control more than one node, a **Node** menu picks which local node to announce on (it starts on the control bar's local node). A saved sound can also be played by a [scheduled action](schedule.md); on a site with node roles operators [schedule messages](#scheduling-a-message) right here, and those wait for a quiet moment too.
 
-On a site with [node roles](fork-features.md#advanced-controls-announce-and-schedule-on-hub-menus), Announce is in each hub card's **More** menu and plays on that hub and every node linked to it. A hub often has no radio of its own, so "This node's radio only" isn't offered there, nor for a hub's **Play sound** in the [schedule](schedule.md); a repeater's starts on its own radio and offers its links too. There operators also write, upload, edit and delete the [saved messages](#saved-messages). When the root helper isn't usable (`[admin] enabled = no` without [`[sounds] uploads = yes`](#uploads-with-the-admin-page-off), or no sudoers rule), the dialog says why saving and uploading are unavailable instead of showing their controls; typed speech and saved messages still play.
+On a site with [node roles](fork-features.md#advanced-controls-announce-and-schedule-on-hub-menus), Announce is in each hub card's **More** menu and plays on that hub and every node linked to it. A hub often has no radio of its own, so "This node's radio only" isn't offered there, nor for a hub's **Play sound** in the [schedule](schedule.md); a repeater's starts on its own radio and offers its links too. There operators also write, upload, edit, delete and [schedule](#scheduling-a-message) the [saved messages](#saved-messages). When the root helper isn't usable (`[admin] enabled = no` without [`[sounds] uploads = yes`](#uploads-with-the-admin-page-off), or no sudoers rule), the dialog says why saving and uploading are unavailable instead of showing their controls; typed speech and saved messages still play.
 
 **When** picks how it plays:
 
@@ -27,11 +27,12 @@ An outside node linked while a sound is already playing, or whose link comes up 
 On a site with [node roles](fork-features.md#node-roles-labels-and-hub-membership), Announce lists **Saved messages**, each with its title, wording and length:
 
 - **Save as message** keeps the typed text under a title, with its voice and its audio. The audio is made once, when you save. **Play** uses it and makes nothing new.
-- **Edit** changes the title, the wording or the voice. New wording or a new voice makes the audio again. If that fails, the old wording and audio both stay. Anything set to play the message, such as a [scheduled action](schedule.md), plays the new wording from then on.
+- **Edit** changes the title, the wording or the voice. New wording or a new voice makes the audio again. If that fails, the old wording and audio both stay. Anything set to play the message plays the new wording from then on, and the editor lists where it is [scheduled](#scheduling-a-message).
+- **Delete** removes the message and everything scheduled of it, on every node. If it is scheduled, it asks first and names each schedule.
 - **Uploads** get a title too. They have no wording, and neither do sounds saved before messages were kept; the list says so. Typing wording for one in **Edit** replaces its audio with speech.
 - **The wording in the list** is what the message says on the node Announce is open on, with [that node's club name and callsign](#opener-closer-and-callsign) filled in.
-- **Saving or uploading under a title that is already there** asks whether to replace that message.
-- **Who may:** operators and admins, for any message and not only their own. An account limited to certain nodes can play only on those, but messages are shared by the whole site: when it edits, replaces or deletes one, that also reaches the scheduled actions and scheduled link alerts that play it on other nodes.
+- **Saving or uploading under a title that is already there** asks whether to replace that message, and names where it is scheduled.
+- **Who may:** operators and admins, for any message and not only their own. An account limited to certain nodes can play only on those, but messages are shared by the whole site: when it edits, replaces or deletes one, that also reaches the schedules and scheduled link alerts that play it on other nodes. The question before a delete names those schedules too.
 - **If the audio and the wording don't belong together,** the list says so: the audio is missing after a [settings backup](backup.md) was restored on another machine, which brings back the wording but no audio, or someone changed the file by hand. **Edit**, then **Save**, makes it again.
 
 The audio is a file in the sounds folder, named after the title the message was first saved with ("Club meeting" is `announcements/club-meeting`). The name stays when the title changes, and the [schedule](schedule.md) lists the message by it. The `/usr/local/share/asterisk/sounds` folder's own sounds are listed after the messages and can only be played.
@@ -57,11 +58,31 @@ callsign = N0HUB
 Restart the dashboard to load them. With no template, the box starts empty.
 
 - **The preview** under the box shows the exact words for the node Announce is on: "On Hub it says: QST from the Hub Demo Radio Club. … This is N0HUB." It follows the **Node** menu, and the editor has one too.
-- **A node with no club name or callsign set** can't say a message that needs it. The page names the missing setting, and the server refuses to play, speak or save it there. A [scheduled](schedule.md) one fails with that reason and a **⚠**, and so does the alert of a [scheduled link](scheduled-links.md#what-it-says-on-the-air).
+- **A node with no club name or callsign set** can't say a message that needs it. The page names the missing setting, and the server refuses to play, speak or save it there. It can't be [scheduled](#scheduling-a-message) there either, and one that was scheduled before the setting went fails with that reason and a **⚠**, and so does the alert of a [scheduled link](scheduled-links.md#what-it-says-on-the-air).
 - **The length limit** (`max_chars`) counts the finished words, so a message can fit on one hub and be too long on another.
 - **No callsign in it?** The page says so, and you can still save and play it. It looks for a callsign in capitals, or any node's `callsign`.
 - **The voice spells** QST and callsigns letter by letter, in typed speech and saved messages. The page, the list and the action log show them as written. Besides every node's `callsign`, it knows the usual forms of a callsign in capitals, such as N0HUB or KA0XYZ; "room 2B", "MP3" and dates are read as usual. A message saved before this was added is spelled once its wording or voice is changed.
 - **The audio** of such a message is made once for each different finished wording, the first time it plays on a hub, and used again after that, also after a restart. New wording or a changed setting makes new audio, and audio no message uses any more is removed. It is kept in `message-audio/` in the data folder and needs no root helper. The message's file in the sounds folder says what it says on the node it was saved on, for anything outside the dashboard that plays it by name.
+
+## Scheduling a message
+
+On a site with [node roles](fork-features.md#node-roles-labels-and-hub-membership), operators and admins press **Schedule…** on a saved message to set when it plays:
+
+- **Play on:** the hub Announce was opened on, or another one your account may control. It plays on the hub and every connected link. Repeaters aren't offered yet.
+- **On Hub it says:** the [finished wording](#opener-closer-and-callsign) for the hub you pick. If that hub has no club name or callsign set and the message needs one, the form says so and it can't be scheduled there.
+- **Days:** once on a date, or every week on the days you pick, with a last date if it should end by itself. It still plays on the last date.
+- **Times, 24-hour:** one or more a day, picked from menus that don't change with your browser's language, so 7 in the evening is always 19:00. They are on the clock of the machine the dashboard runs on, whose time zone the form names.
+- **It will play** lists the next dates and times as you pick, worked out by the server with the rule the schedule itself runs by, so a wrong day or hour is easy to see before you save. When the clocks go forward, a time in the skipped hour is shown, and plays, as they jump; when they go back, a time in the repeated hour plays once.
+
+When its time comes it waits until nobody is talking, for up to 5 minutes. It is skipped while [an outside node would hear it](#when-an-outside-node-would-hear-it): nobody is there to ask. A skipped one isn't played later. Two times so close together that the first is still waiting play as one.
+
+**Coming up**, below the messages, lists what is scheduled on that hub, the next first, with the words it says there, its next time and how the last one went. Any operator who may control the hub can **Pause**, **Resume** or **Remove** any of them, whoever added it. To change the days or times, remove it and schedule the message again. A one-time message that has played, or one past its last date, stays at the end of the list as done until someone removes it.
+
+A scheduled message plays with the permissions of the person who added it. If their account is removed, or may no longer control the hub, it is skipped, and the list says so.
+
+If one fails, the hub's card shows a **⚠** to operators and admins who may control that hub. Click it to open Announce at Coming up, which clears it for you. One that someone pauses or removes while it waits for a quiet moment doesn't play, and raises none; the [action log](action-log.md) says so.
+
+Admins see the same schedules in [Schedule (advanced)](schedule.md), beside every other scheduled action. A saved message an admin set to play on a hub there is listed in Coming up too.
 
 ## Saving and uploading sounds
 
