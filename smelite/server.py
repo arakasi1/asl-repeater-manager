@@ -56,6 +56,7 @@ from .isp_names import short_name as isp_short_name  # Fork feature (ISP short n
 from .limit_key import limit_key  # Fork fix (per-network limits)
 from .messages import refuses_messages  # Fork feature (saved messages)
 from .sounds import MAX_UPLOAD_BYTES, SCOPES
+from .wording import refuse_braces  # Fork feature (messages with blanks)
 
 log = logging.getLogger("smelite")
 
@@ -410,6 +411,7 @@ ASSETS = (
     "js/access-hubs.js", "css/access-hubs.css",  # Fork feature (Who can connect on several hubs)
     "js/messages.js", "css/messages.css",  # Fork feature (saved messages)
     "js/message-words.js",  # Fork feature (message wording)
+    "js/message-blanks.js",  # Fork feature (messages with blanks)
     "js/message-schedule.js", "css/message-schedule.css",  # Fork feature (scheduled messages)
     "js/link-ends.js",  # Fork feature (scheduled link countdown, arakasi1/sm-elite#172)
     "css/app.css", "css/network.css", "css/verbs.css", "css/advanced.css", "css/stats.css", "css/popups.css", "css/drawer.css",
@@ -1513,7 +1515,8 @@ async def sounds_speak(request: web.Request) -> web.Response:
     polite = _polite(body)
     said = ""
     if engine.settings.has_roles():  # Fork feature (message wording): this node's club name and callsign filled in.
-        text = engine.words.finish(text, local, engine.sounds.max_chars)
+        refuse_braces(text)
+        text = engine.words.finish(text, local, engine.sounds.max_chars, body.get("words"))
         said = engine.words.said(text)
     confirmed = _confirmed(body)  # Fork feature (outside links): asked before the speech is made, which takes a while.
     await engine.refuse_outside(local, scope, confirmed)
@@ -1551,9 +1554,12 @@ async def sounds_play(request: web.Request) -> web.Response:
     polite = _polite(body)
     confirmed = _confirmed(body)
     # Fork feature (message wording): the sound as this node plays it. Outside links are asked about before speech is made.
-    path, _ = await engine.saved_sound(name, local, before=lambda: engine.refuse_outside(local, scope, confirmed))
+    words, told = body.get("words"), name
+    if engine.messages is not None and engine.messages.asks(name):  # Fork feature (messages with blanks): logged as it was said.
+        told = f"{name} · {engine.messages.on(local, name, words).text}"
+    path, _ = await engine.saved_sound(name, local, before=lambda: engine.refuse_outside(local, scope, confirmed), words=words, once=True)
     played = await engine.play_sound(local, path, scope, user.name, polite=polite, label=name, confirmed=confirmed)
-    _log(request, "play sound", node=local, target=SCOPE_LABELS.get(scope, scope), detail=_waiting_note(name, played))
+    _log(request, "play sound", node=local, target=SCOPE_LABELS.get(scope, scope), detail=_waiting_note(told, played))
     return web.json_response({"ok": True, "waiting": not played})
 
 
@@ -1990,7 +1996,7 @@ async def schedule_get(request: web.Request) -> web.Response:
             if key not in VERB_ACTIONS or engine.settings.has_roles()
         ],
         "commands": [{"label": item.label, "command": item.command} for item in engine.settings.commands],
-        "sounds": [entry["name"] for entry in engine.sounds.library()],
+        "sounds": _schedulable_sounds(engine),  # Fork feature (messages with blanks)
         "timezone": now.tzname() or "",
         "now": now.strftime("%H:%M"),
         "weekday": now.weekday(),
@@ -2025,6 +2031,14 @@ async def schedule_seen(request: web.Request) -> web.Response:
     return web.json_response({"ok": True})
 
 
+def _schedulable_sounds(engine: Engine) -> list[str]:
+    """What a Play sound action can be set to. Fork feature (messages with blanks): the form can't ask for what to fill in,
+    and a message that has lost its file can still be spoken."""
+    if engine.messages is None:
+        return [entry["name"] for entry in engine.sounds.library()]
+    return engine.messages.offered()
+
+
 async def _job_from_body(request: web.Request) -> Job:
     """A validated job from the request, owned by the user saving it."""
     _refuse_schedule(request)  # Fork feature (scheduled links)
@@ -2051,12 +2065,11 @@ async def _job_from_body(request: web.Request) -> Job:
         job,
         nodes=engine.settings.monitored_ids(),
         commands={item.command for item in engine.settings.commands},
-        sounds={entry["name"] for entry in engine.sounds.library()},
+        sounds=set(_schedulable_sounds(engine)),  # Fork feature (messages with blanks)
         verbs=engine.settings.has_roles(),
     )
     _refuse_job(request, user, job)  # Fork feature (scheduled verbs).
-    if job.action == "play" and engine.messages is not None:
-        engine.messages.on(job.node, job.sound)  # Fork feature (message wording): raises when it can't be said there
+    engine.check_message(job)  # Fork feature (message wording)
     return job
 
 
@@ -2083,8 +2096,8 @@ async def schedule_add(request: web.Request) -> web.Response:
 async def schedule_edit(request: web.Request) -> web.Response:
     engine: Engine = request.app["engine"]
     old = _schedule_job(request)
-    if not old.plain:  # Fork feature (scheduled messages): the form would lose its other times and its last date.
-        raise ValueError("this form can't hold when it plays: remove it, and schedule the message again in Announce")
+    if not old.plain:  # Fork feature (scheduled messages): the form would lose its other times, its last date or what was filled in.
+        raise ValueError("this form can't hold all that is set for it: remove it, and schedule the message again in Announce")
     job = await _job_from_body(request)
     job.id = old.id
     engine.schedule.update(job)
@@ -2116,6 +2129,7 @@ async def schedule_update(request: web.Request) -> web.Response:
     enabled = bool(body.get("enabled"))
     if enabled:  # Fork feature (scheduled verbs): nor a Link to or Remove they couldn't save; pausing one sends nothing.
         _refuse_job(request, request["user"], job)
+        engine.check_message(job)  # Fork feature (messages with blanks)
     engine.schedule.set_enabled(job.id, enabled)
     # Fork feature (action log): the same name a refusal is logged by.
     # Fork feature (scheduled messages): in words, when its days and one time can't say it all.

@@ -1005,7 +1005,7 @@ Announce could save typed text, but kept only the audio: nobody could read what 
 - **Scheduled sounds** keep working when their message is edited, a new title included, and play the new wording. The schedule knows a message by its file name, which never changes.
 - **Who may:** operators and admins write, upload, edit and delete any message, checked by the server. Viewers and people who aren't logged in can't, and are sent no messages, whatever `public` is. An account's node limit covers playing. Messages are shared by the whole site, so a change by an operator limited to certain nodes also reaches schedules and scheduled link alerts that play the message on other nodes. Operators [schedule them](#scheduled-messages-in-announce) too.
 - **Action log:** `save sound`, `edit sound` (with what changed), `upload sound` and `delete sound`, with who did it.
-- **Settings backup:** titles and wording are in `messages.db`, in the part with users and scheduled actions. The audio isn't in the backup; after restoring on another machine the list says which messages need it made again.
+- **Settings backup:** titles and wording are in `messages.db`, in the part with users and scheduled actions. The audio isn't in the backup; after restoring on another machine the list says which messages have none. A typed one is spoken from its wording when it plays, on its schedule too, and one whose file isn't the audio of its wording never plays the old audio. A recording has to be uploaded again.
 - **The API:** `GET /api/sounds` adds `messages`, `POST /api/sounds/save` and `/api/sounds/upload` take a `title`, and `POST /api/sounds/edit` changes a message (404 on a site with no roles).
 - **Turn it on:** give nodes a `role` in `nodes.ini`. A site with no roles keeps its Announce dialog, where only admins save and upload.
 - **Settings:** none of its own. `[admin] enabled` or [`[sounds] uploads = yes`](announce.md#uploads-with-the-admin-page-off) is needed to change messages, on the page and on the server alike.
@@ -1057,3 +1057,19 @@ A club's meetings are on the 3rd Wednesday or the 2nd Saturday, which a weekly s
 - **Turn it on:** it comes with [scheduled messages](#scheduled-messages-in-announce), and the same people may use it. There is no setting. A site with no roles sees no change, and people who aren't logged in are sent none of it.
 
 See [Scheduling a message](announce.md#every-month).
+
+## Messages with blanks to fill in
+
+Some announcements are the same each time but for a word or two, and had to be typed again or saved once for every event. A saved message can now have blanks, such as "{event} is tonight at {time}".
+
+- **Play…, Schedule… and Speak** ask for each [blank](announce.md#blanks-to-fill-in) once and show the finished words first. `{club}` and `{callsign}` still come from the node. The saved message keeps its blanks.
+- **Each schedule keeps its own words,** so one message can be scheduled for two events. Coming up and Schedule (advanced) show them.
+- **Never with a blank left empty:** one rule on the server fills in every blank, for Play, Speak, adding, previewing, resuming and Run now, and when a scheduled one comes due. What is filled in is only words: it can't hold a brace, and so no blank of its own. QST and callsigns in it are spelled out like the rest.
+- **Not offered where nobody can be asked:** in Schedule (advanced) and the alerts of scheduled links.
+- **Editing** a scheduled message puts the words each schedule has into the new wording, and the editor shows the result. An edit that adds a blank is refused while something scheduled has no word for it.
+- **Saving** refuses a brace that isn't part of a blank, and wording that could never fit the length limit.
+- **The audio** is made once the blanks are filled in, so such a message has no file in the sounds folder, no length in the list, and loses nothing when a settings backup is restored without audio.
+- **Stored** with the schedule in `schedule.db`, in a new column that is empty for every other action. An older version of the dashboard reading the files lists such a message as missing its audio and doesn't play it.
+- **The API:** `POST /api/sounds/play`, `/api/sounds/speak`, `/api/message-schedules` and its `/preview` take `words`, an object with each blank's name in lower case and what goes in it. An action with filled-in words has `words` in `/api/schedule`, and so does each entry of `scheduled`.
+- **Who sees it:** operators and admins, as with saved messages. Viewers and people who aren't logged in are sent none of it, whatever `public` is.
+- **Turn it on:** give nodes a `role` in `nodes.ini`. There is no setting. A site with no roles sees no change: braces are spoken as typed.

@@ -144,24 +144,27 @@ class OwnAsterisk:
 
     ``here(node)`` tells which those are, and ``play(node, path, scope, actor)`` has Asterisk play a file.
     ``saved(sound, node)`` gives the file for a saved sound, and its length when that isn't the library's
-    (``Engine.saved_sound``).
+    (``Engine.saved_sound``). ``unfiled()`` has the messages that play without a file, with about how long each takes. One
+    with blanks to fill in has no length, since an alert can't ask: that keeps it from being picked, and one set before its
+    message got a blank says why it doesn't play.
     """
 
     def __init__(self, sounds: Sounds, *, here: Callable[[str], Awaitable[bool]],
                  play: Callable[[str, str, str, str], Awaitable[object]], name: Callable[[str], str],
-                 saved: Callable[[str, str], Awaitable[tuple[str, float | None]]]):
+                 saved: Callable[[str, str], Awaitable[tuple[str, float | None]]], unfiled: Callable[[], Mapping[str, float | None]] = dict):
         self.sounds = sounds
         self.here = here
         self.play = play
         self.name = name
         self.saved = saved
+        self.unfiled = unfiled
         self._turn = asyncio.Lock()
 
     async def offer(self, node: str) -> Offer:
         if not await self.here(node):
             return Offer(f"{self.name(node)} isn't on the dashboard's own Asterisk, so nothing can be played there")
         return Offer("", "" if self.sounds.tts_ready() else "speech isn't installed on the dashboard's machine",
-                     {entry["name"]: self._seconds(entry) for entry in self.sounds.library()})
+                     {entry["name"]: self._seconds(entry) for entry in self.sounds.library()} | self.unfiled())
 
     def _seconds(self, entry: Mapping) -> float | None:
         """A sound's length; the library doesn't know a .wav file's."""

@@ -81,8 +81,11 @@ async def message_schedule_preview(request: web.Request) -> web.Response:
 async def message_schedule_add(request: web.Request) -> web.Response:
     engine: Engine = request.app["engine"]
     job = engine.schedule.add(await _job_from_body(request))
-    _log(request, "schedule message", node=job.node, target=job.sound, detail=job.when())
-    return web.json_response({"schedule": engine.messages.schedules.shown(job)})
+    engine.messages.tidy()  # what only schedules that are over say
+    shown = engine.messages.schedules.shown(job)
+    _log(request, "schedule message", node=job.node, target=job.sound,
+         detail=f"{job.when()} · {shown['text']}" if job.words else job.when())
+    return web.json_response({"schedule": shown})
 
 
 def _message_job(request: web.Request) -> Job:
@@ -108,6 +111,8 @@ async def message_schedule_update(request: web.Request) -> web.Response:
     enabled = bool(body.get("enabled"))
     if enabled and engine.messages.schedules.over(job):
         raise ValueError("it has no times left: remove it and schedule the message again")
+    if enabled:
+        engine.check_message(job)
     engine.schedule.set_enabled(job.id, enabled)
     _log(request, _pause_label(body), node=job.node, target=job.sound, detail=job.when())
     return web.json_response({"schedule": engine.messages.schedules.shown(engine.schedule.get(job.id))})

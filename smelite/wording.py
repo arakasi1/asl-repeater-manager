@@ -1,9 +1,11 @@
 """What a message says on one node (fork feature, arakasi1/sm-elite#194).
 
-A message can have the **blanks** ``{club}`` and ``{callsign}``, filled in from
-the settings of the node it plays on. ``NodeWords.finish`` is the one place that
-does it: it gives the **finished wording**, the words a node is heard saying, or
-raises SoundError when one of its settings is missing or the result is too
+A message can have **blanks**, each a name in braces. ``{club}`` and
+``{callsign}`` are filled in from the settings of the node it plays on. Any
+other, such as ``{event}``, is filled in by whoever plays or schedules it
+(arakasi1/sm-elite#197). ``NodeWords.finish`` is the one place that does it: it
+gives the **finished wording**, the words a node is heard saying, or raises
+SoundError when a setting is missing, a blank is left empty or the result is too
 long. Nothing is rendered or played from wording that hasn't been through it.
 
 The finished wording is what the page shows and the log keeps. The voice gets
@@ -21,6 +23,7 @@ import configparser
 import logging
 import re
 import unicodedata
+from collections import Counter
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -31,7 +34,8 @@ from .sounds import SoundError, clean_text
 log = logging.getLogger("smelite")
 
 # The page uses both patterns too (js/message-words.js), so they keep to what JavaScript reads the same way.
-BLANK = r"\{\s*(club|callsign)\s*\}"
+# With one space at most between words, as clean_text leaves them.
+BLANK = r"\{ ?([^{}\s](?:[^{}]{0,28}[^{}\s])?) ?\}"
 # A callsign in free text, in capitals. A pattern can't know them all, so it keeps to forms that ordinary words, sizes,
 # rooms and times don't take: a one-letter prefix only where one is given out whole, and a single letter after the digit
 # only for US calls. Whatever is set as a node's ``callsign`` counts as one too, in any form.
@@ -39,10 +43,11 @@ CALLSIGN = (
     r"\b(?:[BFGIKMNRW][0-9Ø][A-Z]{2,3}|[KNW][0-9Ø][A-Z]|(?:A[A-L]|[KNW][A-Z])[0-9Ø][A-Z]"
     r"|[A-Z]{2}[0-9Ø][A-Z]{2,3}|[0-9][A-Z][0-9Ø][A-Z]{2,3})(?:/[A-Z0-9]{1,2})?\b"
 )
-_BLANK = re.compile(BLANK, re.IGNORECASE)
+_BLANK = re.compile(BLANK)
 _SET_CALLSIGN = re.compile(r"(?=.*[0-9Ø])(?=.*[A-Z])[A-Z0-9Ø]{3,10}(?:[/-][A-Z0-9]{1,4})?")
 _SAID = {"Ø": "0", "/": "slash", "-": "dash"}
 NAMES = {"club": "club name", "callsign": "callsign"}
+BRACES = "write a blank as {event}: one name of up to 30 characters between { and }, and no other { or }"
 
 
 @dataclass(frozen=True)
@@ -83,9 +88,40 @@ def _callsign(entry: configparser.SectionProxy) -> str:
     return callsign
 
 
+def _blanks(text: str) -> list[str]:
+    return [name.lower() for name in _BLANK.findall(_one_line(text))]
+
+
 def has_blanks(text: str) -> bool:
-    """Whether what ``text`` says depends on the node it plays on."""
-    return _BLANK.search(text) is not None
+    """Whether what ``text`` says depends on the node it plays on, or on what someone fills in."""
+    return bool(_blanks(text))
+
+
+def to_fill(text: str) -> list[str]:
+    """The blanks in ``text`` that someone has to fill in, each once, in order. {Event} and {event} are one."""
+    return [name for name in dict.fromkeys(_blanks(text)) if name not in NAMES]
+
+
+def fill(text: str, words: object) -> dict[str, str]:
+    """What ``words`` puts in each blank of ``text``, and nothing else it may hold.
+
+    Raises SoundError when one is left empty, or has a brace in it, which could pass for another blank.
+    """
+    given = {str(name).lower(): value for name, value in words.items()} if isinstance(words, Mapping) else {}
+    filled = {name: _one_line(value) if isinstance(value := given.get(name), str) else "" for name in to_fill(text)}
+    if empty := [name for name, value in filled.items() if not value]:
+        raise SoundError(f"fill in {' and '.join(empty)} first")
+    for name, value in filled.items():
+        if "{" in value or "}" in value:
+            raise SoundError(f"what you fill in for {name} can't have {{ or }} in it")
+    return filled
+
+
+def refuse_braces(text: str) -> None:
+    """Raise SoundError when ``text`` has a brace that isn't part of a blank. Not asked when a message plays: one saved
+    before blanks could be written goes on as it was."""
+    if re.search("[{}]", _BLANK.sub("", _one_line(text))):
+        raise SoundError(BRACES)
 
 
 class NodeWords:
@@ -97,22 +133,45 @@ class NodeWords:
         known = sorted({re.escape(node.callsign) for node in nodes.values() if node.callsign}, key=len, reverse=True)
         self._letters = re.compile("|".join([CALLSIGN, rf"(?i:\b(?:{'|'.join(['QST', *known])})\b)"]))
 
-    def finish(self, text: str, node: str, limit: int) -> str:
-        """The words ``text`` comes to on ``node``, at most ``limit`` characters of them."""
-        if not has_blanks(text):
-            return clean_text(text, limit)
-        if not node:
+    def finish(self, text: str, node: str, limit: int, words: object = None) -> str:
+        """The words ``text`` comes to on ``node``, at most ``limit`` characters of them.
+
+        ``words`` has what someone filled in, by the blank's name.
+        """
+        return self._filled_in(text, node, limit, words) if has_blanks(text) else clean_text(text, limit)
+
+    def refuse_hopeless(self, text: str, node: str, limit: int) -> None:
+        """Raise SoundError when ``text`` can't be said on ``node`` whatever is filled in."""
+        self._filled_in(text, node, limit, dict.fromkeys(to_fill(text), "x"), least=True)
+
+    def _filled_in(self, text: str, node: str, limit: int, words: object, least: bool = False) -> str:
+        """``finish`` for a text with blanks. With ``least``, ``words`` are the shortest there can be.
+
+        The length is worked out before anything is put in: a short request can ask for gigabytes. It is that of the
+        result, since neither the text nor a value has spaces to lose.
+        """
+        text = clean_text(text, len(text))
+        uses = Counter(_blanks(text))
+        outside = len(_BLANK.sub("", text))
+        # Nothing filled in is empty. This also bounds wording as it is stored, and how many names a message below can hold.
+        self._refuse_long(outside + uses.total(), node, limit, least=True)
+        asked = NAMES.keys() & uses.keys()
+        if asked and not node:
             raise SoundError("pick the node whose club name and callsign to fill in")
         here = self.nodes.get(node, OnAir())
-        asked = {blank.lower() for blank in _BLANK.findall(text)}
         if missing := [key for key in NAMES if key in asked and not getattr(here, key)]:
             raise SoundError(f"{self.name(node)} has no {' or '.join(NAMES[key] for key in missing)} set, so it can't say this: "
                              f"set {' and '.join(missing)} for {node} in nodes.ini")
-        finished = _BLANK.sub(lambda blank: getattr(here, blank[1].lower()), text)
-        finished = clean_text(finished, len(finished))
-        if len(finished) > limit:
-            raise SoundError(f"on {self.name(node)} this comes to {len(finished)} characters, and {limit} is the most")
-        return finished
+        values = {**fill(text, words), **{key: getattr(here, key) for key in asked}}
+        self._refuse_long(outside + sum(len(values[name]) * count for name, count in uses.items()), node, limit, least)
+        # In one pass, so nothing that was filled in is taken for a blank.
+        return _BLANK.sub(lambda blank: values[blank[1].lower()], text)
+
+    def _refuse_long(self, length: int, node: str, limit: int, least: bool) -> None:
+        if length > limit:
+            where = f"on {self.name(node)} " if node else ""
+            comes = f"at least {length} characters once it is filled in" if least else f"{length} characters"
+            raise SoundError(f"{where}this comes to {comes}, and {limit} is the most")
 
     def said(self, finished: str) -> str:
         """``finished`` as the voice is to have it: QST and callsigns letter by letter.
@@ -129,5 +188,5 @@ class NodeWords:
     def page(self, nodes: Iterable[str]) -> dict[str, Any]:
         """What the page needs to show the finished wording on each of ``nodes``."""
         here = {node: self.nodes.get(node, OnAir()) for node in nodes}
-        return {"blank": BLANK, "callsign": CALLSIGN,
+        return {"blank": BLANK, "braces": BRACES, "callsign": CALLSIGN,
                 "nodes": {node: {"club": own.club, "callsign": own.callsign, "template": own.template} for node, own in here.items()}}

@@ -2296,12 +2296,15 @@ async function speakText() {
     soundsStatus("Type something to say.", true);
     return;
   }
+  // Fork feature (messages with blanks): js/message-blanks.js
+  const words = sounds_state.info.messages ? await askForBlanks("Play this announcement", text) : undefined;
+  if (words === null) return;
   if (!confirmScope("this announcement")) return;
   soundsStatus("Preparing speech…");
   $("tts-speak").disabled = true;
   try {
     const result = await askToPlay("/api/sounds/speak", { // Fork feature (outside links): js/advanced.js
-      node: sounds_state.node, text, voice: $("tts-voice").value, scope: soundScope(), mode: soundMode(),
+      node: sounds_state.node, text, words, voice: $("tts-voice").value, scope: soundScope(), mode: soundMode(),
     });
     if (!result) return;
     soundsStatus(playingNote(`the announcement (${result.seconds}s)`, result));
@@ -2312,11 +2315,11 @@ async function speakText() {
   }
 }
 
-async function playSound(name, title = name) { // Fork feature (saved messages): a message goes by its title
+async function playSound(name, title = name, words = undefined) { // Fork feature (saved messages): a message goes by its title, with what was filled in
   if (!confirmScope(title)) return;
   try {
     const result = await askToPlay("/api/sounds/play", { // Fork feature (outside links): js/advanced.js
-      node: sounds_state.node, name, scope: soundScope(), mode: soundMode(),
+      node: sounds_state.node, name, words, scope: soundScope(), mode: soundMode(),
     });
     if (!result) return;
     soundsStatus(playingNote(title, result));
@@ -2455,7 +2458,8 @@ function scheduleWhen(job) {
 function scheduleWhat(job) {
   if (scheduledVerb(job)) return scheduledVerb(job); // Fork feature (scheduled verbs): js/schedule-verbs.js
   if (job.action === "play") {
-    return `Play ${job.sound} on ${job.scope === "links" ? "the node and its links" : "this node"}`;
+    // Fork feature (messages with blanks): filledNote, js/message-blanks.js.
+    return `Play ${job.sound}${filledNote(job.words)} on ${job.scope === "links" ? "the node and its links" : "this node"}`;
   }
   if (job.action === "command") {
     const known = (schedule_state.info?.commands || []).find((item) => item.command === job.template);
@@ -2505,10 +2509,10 @@ function renderScheduleList() {
   list.replaceChildren(table);
 }
 
-// Fork feature (scheduled messages): the form has one time and no last date, so the server takes no edit of one with more.
+// Fork feature (scheduled messages): the form has one time, no last date and no blanks, so the server takes no edit of one with more.
 function editJobButton(job) {
   const button = smallButton("Edit", () => editJob(job), Boolean(job.when));
-  if (job.when) button.title = "This form can't hold when it plays. Remove it, and schedule the message again in Announce.";
+  if (job.when) button.title = "This form can't hold all that is set for it. Remove it, and schedule the message again in Announce.";
   return button;
 }
 

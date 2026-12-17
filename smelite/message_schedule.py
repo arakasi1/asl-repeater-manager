@@ -11,6 +11,11 @@ Operators keep these, whoever added them, and no other scheduled action.
 change (message_schedule_api.py), and ``Engine._barred`` asks it about the owner
 when one comes due.
 
+A message with blanks to fill in (arakasi1/sm-elite#197) is scheduled with the
+words for them, kept in ``Job.words``. They go into whatever wording the message
+has when it plays. So an edit may not add a blank that one of its schedules has
+no word for (``refuse_unfilled``).
+
 A schedule knows its message by name, and the next message may get the name of
 one that is gone. So deleting a message removes its schedules (``Messages.delete``
 does both), and a name something is still scheduled under is given to no other.
@@ -22,10 +27,11 @@ from collections.abc import Collection
 from datetime import date
 from typing import TYPE_CHECKING, Any
 
-from .messages import PREFIX
+from .messages import MISSING, PREFIX
 from .monthly import from_request as monthly_from
 from .schedule import DATE_RE, TIME_RE, Job, run_label, validate
 from .sounds import SoundError
+from .wording import to_fill
 
 if TYPE_CHECKING:
     from .auth import User
@@ -67,7 +73,8 @@ def job_from(engine: Engine, user: User, node: str, body: dict[str, Any]) -> Job
     """The job a request describes, owned by ``user``; ValueError with what to show when it can't be, or would never play."""
     if node not in nodes(engine.settings):
         raise ValueError("messages can only be scheduled on a hub")
-    saved = {entry["name"] for entry in engine.sounds.library() if entry["saved"]}
+    # One with wording can be spoken from it, so it needs no file.
+    saved = {entry["name"] for entry in engine.messages.listing() if entry["saved"] and (entry["text"] or entry["audio"] != MISSING)}
     if (name := str(body.get("name") or "")) not in saved:
         raise ValueError("pick a saved message")
     times, days = body.get("times"), body.get("days")
@@ -82,7 +89,8 @@ def job_from(engine: Engine, user: User, node: str, body: dict[str, Any]) -> Job
     validate(job, nodes=[node], commands=set(), sounds=saved, today=today)
     if not job.date:
         job.until = _last_date(str(body.get("until") or ""), today)
-    engine.messages.on(node, name)  # SoundError, a ValueError, when it can't be said there
+    job.words = engine.messages.fill(name, body.get("words"))
+    engine.check_message(job)
     if job.next_run(engine.clock()) is None:
         raise ValueError("none of those times is still to come")
     return job
@@ -128,7 +136,8 @@ class MessageSchedules:
         for job in self._jobs():
             if not self.over(job):
                 found.setdefault(job.sound, []).append({
-                    "id": job.id, "node": job.node, "where": self._engine.verbs.name(job.node), "when": job.when(), "enabled": job.enabled})
+                    "id": job.id, "node": job.node, "where": self._engine.verbs.name(job.node), "when": job.when(), "enabled": job.enabled,
+                    "words": job.words})
         return found
 
     def on(self, node: str) -> list[dict[str, Any]]:
@@ -145,7 +154,7 @@ class MessageSchedules:
         row = job.as_dict(self._engine.clock())
         text, problem = message["text"] if message else "", ""
         try:
-            speech = self._engine.messages.on(job.node, job.sound)
+            speech = self._engine.messages.on(job.node, job.sound, job.words)
             text = speech.text if speech is not None else text
         except SoundError as exc:  # its wording or the node's settings have changed since
             problem = str(exc)
@@ -163,15 +172,28 @@ class MessageSchedules:
         """Raise AskToDelete unless every schedule of the message that isn't over is ``confirmed``; with ``ask``, always."""
         ahead = self.ahead().get(name, [])
         if ask or {str(item["id"]) for item in ahead} - set(confirmed):
-            raise AskToDelete(title, [(str(item["id"]), self.words(item)) for item in ahead])
+            raise AskToDelete(title, [(str(item["id"]), self.line(item)) for item in ahead])
+
+    def filled_in(self, name: str) -> list[tuple[str, dict[str, str]]]:
+        """Where a message is still to play, and the words each schedule has for its blanks."""
+        return [(item["node"], item["words"]) for item in self.ahead().get(name, [])]
+
+    def refuse_unfilled(self, name: str, before: str, after: str) -> None:
+        """Raise SoundError when wording ``after`` has a blank that ``before`` had not and that a schedule has no word for."""
+        added = [blank for blank in to_fill(after) if blank not in to_fill(before)]
+        for item in self.ahead().get(name, []):
+            if empty := [f"{{{blank}}}" for blank in added if blank not in item["words"]]:
+                raise SoundError(f"it is scheduled with nothing filled in for {' and '.join(empty)} ({self.line(item)}): "
+                                 f"remove that from the schedule first, or leave {' and '.join(empty)} out")
 
     @staticmethod
-    def words(item: dict[str, Any]) -> str:
+    def line(item: dict[str, Any]) -> str:
+        """Where and when one of ``ahead`` plays, in words."""
         return f"{item['where']}: {item['when']}{'' if item['enabled'] else ' (paused)'}"
 
     def remove(self, name: str) -> list[str]:
         """Remove all that is scheduled of a message, and say what that was, leaving out what was over."""
-        told = [self.words(item) for item in self.ahead().get(name, [])]
+        told = [self.line(item) for item in self.ahead().get(name, [])]
         for job in self._jobs():
             if job.sound == name:
                 self._engine.schedule.delete(job.id)

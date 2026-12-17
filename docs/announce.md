@@ -27,13 +27,13 @@ An outside node linked while a sound is already playing, or whose link comes up 
 On a site with [node roles](fork-features.md#node-roles-labels-and-hub-membership), Announce lists **Saved messages**, each with its title, wording and length:
 
 - **Save as message** keeps the typed text under a title, with its voice and its audio. The audio is made once, when you save. **Play** uses it and makes nothing new.
-- **Edit** changes the title, the wording or the voice. New wording or a new voice makes the audio again. If that fails, the old wording and audio both stay. Anything set to play the message plays the new wording from then on, and the editor lists where it is [scheduled](#scheduling-a-message).
+- **Edit** changes the title, the wording or the voice. New wording or a new voice makes the audio again. If that fails, the old wording and audio both stay. Anything set to play the message plays the new wording from then on, and the editor lists where it is [scheduled](#scheduling-a-message). It says so when a hub there can't say the new wording, naming the missing setting, for the hubs your account may control.
 - **Delete** removes the message and everything scheduled of it, on every node. If it is scheduled, it asks first and names each schedule.
 - **Uploads** get a title too. They have no wording, and neither do sounds saved before messages were kept; the list says so. Typing wording for one in **Edit** replaces its audio with speech.
 - **The wording in the list** is what the message says on the node Announce is open on, with [that node's club name and callsign](#opener-closer-and-callsign) filled in.
 - **Saving or uploading under a title that is already there** asks whether to replace that message, and names where it is scheduled.
 - **Who may:** operators and admins, for any message and not only their own. An account limited to certain nodes can play only on those, but messages are shared by the whole site: when it edits, replaces or deletes one, that also reaches the schedules and scheduled link alerts that play it on other nodes. The question before a delete names those schedules too.
-- **If the audio and the wording don't belong together,** the list says so: the audio is missing after a [settings backup](backup.md) was restored on another machine, which brings back the wording but no audio, or someone changed the file by hand. **Edit**, then **Save**, makes it again.
+- **If the audio and the wording don't belong together,** the list says so: the audio is missing after a [settings backup](backup.md) was restored on another machine, which brings back the wording but no audio, or someone changed the file by hand. The message still plays: it is spoken from its wording, in its voice, with **Play**, on its schedule and in the alert of a [scheduled link](scheduled-links.md#what-it-says-on-the-air) alike, and never from the old audio. The first play after that takes a moment longer. **Edit**, then **Save**, makes the file again. Without text-to-speech, or with the message's voice gone, it is refused with that reason. A recording has no wording, so one whose file is missing can't play until it is uploaded again.
 
 The audio is a file in the sounds folder, named after the title the message was first saved with ("Club meeting" is `announcements/club-meeting`). The name stays when the title changes, and the [schedule](schedule.md) lists the message by it. The `/usr/local/share/asterisk/sounds` folder's own sounds are listed after the messages and can only be played.
 
@@ -62,12 +62,29 @@ Restart the dashboard to load them. With no template, the box starts empty.
 - **The length limit** (`max_chars`) counts the finished words, so a message can fit on one hub and be too long on another.
 - **No callsign in it?** The page says so, and you can still save and play it. It looks for a callsign in capitals, or any node's `callsign`.
 - **The voice spells** QST and callsigns letter by letter, in typed speech and saved messages. The page, the list and the action log show them as written. Besides every node's `callsign`, it knows the usual forms of a callsign in capitals, such as N0HUB or KA0XYZ; "room 2B", "MP3" and dates are read as usual. A message saved before this was added is spelled once its wording or voice is changed.
-- **The audio** of such a message is made once for each different finished wording, the first time it plays on a hub, and used again after that, also after a restart. New wording or a changed setting makes new audio, and audio no message uses any more is removed. It is kept in `message-audio/` in the data folder and needs no root helper. The message's file in the sounds folder says what it says on the node it was saved on, for anything outside the dashboard that plays it by name.
+- **The audio** of such a message is made once for each different finished wording, the first time it plays on a hub, and used again after that, also after a restart. New wording or a changed setting makes new audio, and audio no message uses any more is removed. It is kept in `message-audio/` in the data folder and needs no root helper. The message's file in the sounds folder says what it says on the node it was saved on, for anything outside the dashboard that plays it by name. The message plays without it too.
+
+## Blanks to fill in
+
+On a site with node roles, a message can have blanks for what changes each time, such as "{event} is tonight at {time}. This is {callsign}." Write a name of up to 30 characters between `{` and `}`. Every blank but `{club}` and `{callsign}`, which [come from the node](#opener-closer-and-callsign), is filled in by whoever plays or schedules the message. The saved message keeps its blanks for the next time.
+
+- **The list** names a message's blanks and shows no length for it, since there is no audio until they are filled in.
+- **Play…** asks for each blank once, even if it stands in the text twice, and shows the finished words as you type. **Speak** asks the same way when the typed text has blanks.
+- **Schedule…** asks too, and the schedule keeps what you filled in. Two schedules of one message can say different things. Coming up shows the finished words of each.
+- **Nothing plays with a blank left empty.** The server refuses to play, speak, schedule or resume it, and names the blank. What you fill in can't have `{` or `}` in it.
+- **The length limit** counts the finished words. Saving refuses only a text that would be too long whatever is filled in.
+- **A brace that isn't part of a blank,** such as `{event` or `{}`, can't be saved or spoken; the page says how to write one.
+- **Editing a message that is scheduled:** each schedule keeps its words, and they go into the new wording. The editor shows what each one will say. A new blank is refused while something scheduled has nothing filled in for it: remove that from the schedule first, save, and schedule it again.
+- **Where nobody can be asked,** it isn't offered: in [Schedule (advanced)](schedule.md) and in the alerts of [scheduled links](scheduled-links.md#what-it-says-on-the-air). An alert set to a message that gets a blank later doesn't play, and raises a **⚠** that names the blank.
+- **A message saved before blanks were added** with a name in braces has a blank now. If it is scheduled, it fails with that reason and a **⚠** until you remove it and schedule it again. One with a stray brace plays as before until its wording is changed.
+
+The speech for a schedule is made the first time it plays, and kept until nothing scheduled says it any more. The speech for a single play isn't kept. Such a message has no file in the sounds folder.
 
 ## Scheduling a message
 
 On a site with [node roles](fork-features.md#node-roles-labels-and-hub-membership), operators and admins press **Schedule…** on a saved message to set when it plays:
 
+- **Fill in:** one field for each of the message's [blanks](#blanks-to-fill-in), when it has any.
 - **Play on:** the hub Announce was opened on, or another one your account may control. It plays on the hub and every connected link. Repeaters aren't offered yet.
 - **On Hub it says:** the [finished wording](#opener-closer-and-callsign) for the hub you pick. If that hub has no club name or callsign set and the message needs one, the form says so and it can't be scheduled there.
 - **Days:** once on a date, every week on the days you pick, or [every month](#every-month). All but once can have a last date, if it should end by itself. It still plays on the last date.
@@ -89,7 +106,7 @@ Two examples:
 
 ### Coming up
 
-**Coming up**, below the messages, lists what is scheduled on that hub, the next first, with the words it says there, its next time and how the last one went. Any operator who may control the hub can **Pause**, **Resume** or **Remove** any of them, whoever added it. To change the days or times, remove it and schedule the message again. A one-time message that has played, or one past its last date, stays at the end of the list as done until someone removes it.
+**Coming up**, below the messages, lists what is scheduled on that hub, the next first, with the words it says there, its next time and how the last one went. Any operator who may control the hub can **Pause**, **Resume** or **Remove** any of them, whoever added it. To change the days, the times or what was filled in, remove it and schedule the message again. A paused one can be resumed only if its message can be said there. A one-time message that has played, or one past its last date, stays at the end of the list as done until someone removes it.
 
 A scheduled message plays with the permissions of the person who added it. If their account is removed, or may no longer control the hub, it is skipped, and the list says so.
 

@@ -5,7 +5,7 @@
 //
 // Loaded before app.js, whose saveSound, uploadSound and renderSoundList come
 // here when the server sends messages; uses its api, sounds_state,
-// soundsStatus, playSound, ... only when called.
+// soundsStatus, ... only when called.
 
 // Announce's fields, worded for messages. The stock page keeps index.html's.
 function fitMessages() {
@@ -31,25 +31,28 @@ function renderMessages(list) {
   else list.replaceChildren(messageText("p", "muted small", "Nothing is saved yet."));
 }
 
-const MESSAGE_AUDIO = {
-  missing: "Its audio is missing, so it can't be played. ",
-  changed: "Its audio isn't the one made from this wording. ",
-};
+// Why a message doesn't play from its file, and what happens instead: one with wording can be spoken from it.
+function messageAudio(item) {
+  const { tts, can_save: saves } = sounds_state.info;
+  const gone = item.audio === "missing" ? "Its audio is missing" : "Its audio isn't the one made from this wording";
+  if (!item.text) return `${gone}, so it can't be played. Upload it again with the same title.`;
+  if (!tts) return `${gone}, and text-to-speech isn't available to speak it.`;
+  return `${gone}, so it is spoken from this wording when it plays.${saves ? " Press Edit, then Save, to make it again." : ""}`;
+}
 
 function messageRow(item) {
   const row = messageText("div", "message", "");
-  const { words, blanks, problem } = wordsHere(item.text); // as Announce's node says it: js/message-words.js
+  const { words, blanks, asks, problem } = wordsHere(item.text); // as Announce's node says it: js/message-words.js
   const about = messageText("div", "message-about", "");
   about.append(messageText("strong", "message-title", item.title), " ",
     messageText("span", "muted small", item.seconds == null ? "" : `${item.seconds}s`));
   if (item.text) about.append(messageText("p", "message-wording", words));
   else if (item.saved) about.append(messageText("p", "muted small", "No wording: a recording, or saved before wording was kept."));
-  if (item.audio !== "ok") {
-    about.append(messageText("p", "message-audio small", MESSAGE_AUDIO[item.audio]
-      + (item.text ? "Press Edit, then Save, to make it again." : "Upload it again with the same title.")));
-  }
-  // Wording with no blanks in it plays from its own file, however long.
-  const stopped = blanks && problem;
+  if (asks.length) about.append(messageText("p", "message-asks small", `Blanks to fill in: ${asks.join(", ")}`));
+  if (item.audio !== "ok") about.append(messageText("p", "message-audio small", messageAudio(item)));
+  const silent = item.audio === "missing" && !item.text;
+  // Wording with no blanks in it plays from its own file, however long, while that is there.
+  const stopped = (blanks || item.audio !== "ok") && problem;
   if (stopped) about.append(messageText("p", "message-audio small", stopped));
   const buttons = messageText("div", "message-buttons", "");
   const button = (label, onClick, disabled) => {
@@ -58,8 +61,8 @@ function messageRow(item) {
     made.dataset.does = `${label} ${item.name}`;
     buttons.append(made);
   };
-  button("Play", () => playSound(item.name, item.title), item.audio === "missing" || Boolean(stopped));
-  if (item.saved && scheduleHubs().length) button("Schedule…", () => scheduleMessage(item), item.audio === "missing"); // js/message-schedule.js
+  button(asks.length ? "Play…" : "Play", () => playMessage(item), silent || Boolean(stopped));
+  if (item.saved && scheduleHubs().length) button("Schedule…", () => scheduleMessage(item), silent); // js/message-schedule.js
   if (item.saved && sounds_state.info.can_save) {
     button("Edit", () => editMessage(item));
     button("Delete", () => deleteMessage(item));
@@ -167,6 +170,7 @@ function messageDialog() {
       <label>Title <input name="title" maxlength="60" required></label>
       <label>Wording <textarea name="text" rows="5"></textarea></label>
       <p class="message-count hint"></p>
+      <p class="message-blanks hint"></p>
       <div class="message-preview small"></div>
       <label>Voice <select name="voice"></select></label>
       <p class="message-note hint"></p>
@@ -175,6 +179,7 @@ function messageDialog() {
       <div class="dialog-actions"><button type="submit">Save</button></div>
     </form>`;
   const form = dialog.querySelector("form");
+  form.querySelector(".message-blanks").textContent = BLANKS_HINT; // js/message-blanks.js
   form.elements.text.addEventListener("input", () => countMessage(form));
   form.addEventListener("submit", (event) => {
     event.preventDefault();
@@ -192,6 +197,8 @@ function voiceLabel(name) {
 
 function countMessage(form) {
   previewWords(form.elements.text.value, form.querySelector(".message-preview"), form.querySelector(".message-count"));
+  const where = scheduledWhere(form.dataset.name, form.elements.text.value); // js/message-schedule.js
+  form.querySelector(".message-where").replaceChildren(...[where].filter(Boolean));
 }
 
 function editMessage(item) {
@@ -214,7 +221,6 @@ function editMessage(item) {
     : item.text
       ? "New wording or a new voice makes the audio again. Whatever is set to play this message plays the new one."
       : "This one has no wording. Type some to replace its audio with speech, or leave it empty to keep the audio.";
-  form.querySelector(".message-where").replaceChildren(...[scheduledWhere(item.name)].filter(Boolean)); // js/message-schedule.js
   form.querySelector(".form-error").textContent = "";
   countMessage(form);
   dialog.showModal();

@@ -59,14 +59,18 @@ _Avoid_: long QSO (a long one is just a QSO; a planned one is a Net)
 : A key-up with no other key-up on the same hub within `qso_quiet_seconds` before or after it; kerchunks don't answer it. Judged across the whole hub, so a reply on another repeater in that hub answers it; a repeater in no hub is judged on its own. Whatever its length. The page says "unanswered".
 
 **Message**
-: Something ready to be said in Announce: a sound with a title, and for a typed one the wording and voice its audio was made from. A recording is a message without wording. It keeps its name in the sounds library through every edit, so whatever is set to play it goes on working. Only on sites with node roles.
+: Something ready to be said in Announce: a sound with a title, and for a typed one the wording and voice its audio was made from. A recording is a message without wording, and one with blanks has no audio until they are filled in. It keeps its name in the sounds library through every edit, so whatever is set to play it goes on working. Only on sites with node roles.
 _Avoid_: announcement (what is heard when one plays; `announcements/` is the folder)
 
 **Message template**
 : The text a new message starts with in Announce, usually an opener and a closer. It is a setting, for the site or for one node. Once in the text box it is ordinary text, and a saved message has no tie to it.
 
+**Blank**
+: A name in braces in a message's wording, such as `{event}`. `{club}` and `{callsign}` are filled in from the settings of the node it plays on, and every other by whoever plays or schedules the message. The message keeps its blanks, and a scheduled one keeps what was filled in for it. Nothing plays with a blank left empty.
+_Avoid_: placeholder, variable, template (a Message template is what a new message starts with)
+
 **Finished wording**
-: What a message says on one node: its wording with `{club}` and `{callsign}` filled in from that node's settings. It is what the preview shows, the length limit counts and the voice speaks. Only the voice gets QST and callsigns letter by letter.
+: What a message says on one node: its wording with every blank filled in. It is what the preview shows, the length limit counts and the voice speaks. Only the voice gets QST and callsigns letter by letter.
 
 **Scheduled message**
 : A message set to play on a hub, and on to its links, at one or more times: once on a date, every week on chosen days, or every month on a weekday such as the 3rd Wednesday or on a date, perhaps some days before it and perhaps until a last date. It belongs to its message: it plays whatever wording the message has by then, and goes when the message is deleted. Any operator who may control the hub keeps it, whoever added it. It is also one of the actions in Schedule (advanced), where admins keep every kind.

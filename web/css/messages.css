@@ -12,3 +12,8 @@
 .message-preview { border-left: 3px solid var(--line); padding-left: 0.6rem; margin: 0.4rem 0; }
 .message-preview p { margin: 0.2rem 0; overflow-wrap: anywhere; }
 .message-preview .message-audio { margin-left: calc(-0.6rem - 3px); padding-left: 0.6rem; }
+/* Fork feature (messages with blanks, js/message-blanks.js) */
+.message-asks { color: var(--accent); overflow-wrap: anywhere; }
+#message-blanks-dialog { width: min(30rem, 94vw); }
+#message-blanks-dialog :is(h2, label) { overflow-wrap: anywhere; }
+.plan-blanks[hidden] { display: none; }

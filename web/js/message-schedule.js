@@ -113,13 +113,23 @@ function scheduledNote(name) {
   return items.length ? `\n\nIt is scheduled, and plays the new one from then on:\n${items.map((item) => `- ${scheduledLine(item)}`).join("\n")}` : "";
 }
 
-// Where a message is scheduled, for its editor: null when it isn't.
-function scheduledWhere(name) {
+// Where a message is scheduled, and what each schedule says, or why it can't, with ``text`` as its wording, for its editor: null when it isn't.
+function scheduledWhere(name, text) {
   const items = sounds_state.info.scheduled?.[name];
   if (!items) return null;
   const about = messageText("div", "message-scheduled", "");
   const list = messageText("ul", "", "");
-  list.append(...items.map((item) => messageText("li", "", `${item.where}: ${item.when}${item.enabled ? "" : " (paused)"}`)));
+  list.append(...items.map((item) => {
+    const line = messageText("li", "", scheduledLine(item));
+    const { words, asks, unfilled, problem } = wordsHere(text, item.node, item.words);
+    const blanks = unfilled.map((blank) => `{${blank}}`).join(" and ");
+    // Only for the nodes this person may control does the page know the club name and callsign.
+    const stopped = blanks ? `Nothing is filled in there for ${blanks}. Remove it from the schedule first, or leave ${blanks} out.`
+      : sounds_state.info.wording.nodes[item.node] ? problem : "";
+    if (!stopped && !asks.length && !Object.keys(item.words).length) return line; // the preview above is enough
+    line.append(messageText("div", stopped ? "message-audio" : "", stopped || `It will say: ${words}`));
+    return line;
+  }));
   about.append("It is scheduled, and plays what you save here from then on:", list);
   return about;
 }
@@ -145,6 +155,10 @@ function scheduleMessageDialog() {
       <label>Play on <select name="node"></select></label>
       <p class="hint">It plays on the hub and every connected link, once nobody is talking, and gives up after 5 minutes.
         It is skipped while an outside node that one of your nodes dialed would hear it.</p>
+      <fieldset class="scope plan-blanks">
+        <legend>Fill in</legend>
+        <div></div>
+      </fieldset>
       <fieldset class="scope">
         <legend>Days</legend>
         <label class="check"><input type="radio" name="repeat" value="once" checked> Once on <input name="date" type="date" aria-label="Date"></label>
@@ -240,6 +254,7 @@ function messageScheduleBody(form) {
   const weekly = form.elements.repeat.value === "weekly";
   return {
     name: form.dataset.name,
+    words: filledBlanks(form), // js/message-blanks.js
     node: form.elements.node.value,
     times: planTimes(form).filter((parts) => parts.every(Boolean)).map((parts) => parts.join(":")),
     days: weekly ? [...form.querySelectorAll("input[name=day]:checked")].map((box) => Number(box.value)) : [],
@@ -251,13 +266,14 @@ function messageScheduleBody(form) {
 
 // What its message says on the hub picked: js/message-words.js.
 function planWords(form) {
-  return wordsHere(form.dataset.text, form.elements.node.value);
+  return wordsHere(form.dataset.text, form.elements.node.value, filledBlanks(form));
 }
 
 // What stops it from playing there, or is still to be picked before there is anything to show or save; "" when nothing is.
 function planMissing(form, body) {
-  const { blanks, problem } = planWords(form);
+  const { blanks, unfilled, problem } = planWords(form);
   if (blanks && problem) return problem;
+  if (unfilled.length) return blanksLeft(unfilled);
   if (form.elements.repeat.value === "once" && !body.date) return "Pick a date.";
   if (form.elements.repeat.value === "weekly" && !body.days.length) return "Pick at least one day.";
   if (body.monthly?.weeks && !body.monthly.weeks.length) return "Pick 1st, 2nd, 3rd, 4th or last.";
@@ -324,6 +340,9 @@ async function scheduleMessage(item) {
   form.reset();
   form.dataset.name = item.name;
   form.dataset.text = item.text;
+  const { asks } = wordsHere(item.text);
+  blankFields(form.querySelector(".plan-blanks div"), asks);
+  form.querySelector(".plan-blanks").hidden = !asks.length;
   dialog.querySelector("h2").textContent = `Schedule "${item.title}"`;
   dialog.querySelector(".plan-clock").textContent = `Times are on the dashboard's clock${info.timezone ? ` (${info.timezone})` : ""}. `
     + `It is ${DAY_LABELS[info.weekday]} ${info.now} there now.`;

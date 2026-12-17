@@ -552,11 +552,10 @@ class Engine:
             demo=settings.demo,
             check_folder=lambda: self.admin.require_folder("sounds", settings.sounds_dir, "[sounds] directory"),
         )
-        # Fork feature (saved messages): only with node roles; the store is open on every site, for the settings backup.
+        # Fork feature (saved messages): the store is open on every site, for the settings backup.
         self.message_store = messages
         # Fork feature (message wording): what {club} and {callsign} are on each node.
         self.words = NodeWords(settings.on_air, lambda node: self.verbs.name(node))
-        self.messages = Messages(messages, self.sounds, MessageSchedules(self), self.words) if messages is not None and settings.has_roles() else None
         self.dvswitch = DVSwitch(settings.dvswitch_file, demo=settings.demo)
         self._demo_access: dict[tuple[str, str], dict[str, str]] = {}
         # Fork feature (operators' allow list): held from checking a node's lists until they are changed.
@@ -570,6 +569,8 @@ class Engine:
             read=lambda node: self._poll_node(node),
             display=display_labels(settings),  # Fork feature (shared labels)
         )
+        # Fork feature (saved messages): only with node roles, and after the verbs, whose names for the nodes are in what can't be said.
+        self.messages = Messages(messages, self.sounds, MessageSchedules(self), self.words) if messages is not None and settings.has_roles() else None
         self.hub = Hub()
         self.hub.clock = lambda: self.clock()  # Fork feature (scheduled link countdown)
         # Fork feature (scheduled links): it has a loop of its own, and each tick is a task of its own.
@@ -578,7 +579,8 @@ class Engine:
         self.ear = Ear(self._transmissions, self._live_rows, keep=pause + 60)
         # Fork feature (scheduled link alerts).
         self.link_alerts = AlertPlayer(
-            [OwnAsterisk(self.sounds, here=self.on_own_asterisk, play=self._play, name=self.verbs.name, saved=self.saved_sound),
+            [OwnAsterisk(self.sounds, here=self.on_own_asterisk, play=self._play, name=self.verbs.name, saved=self.saved_sound,
+                         unfiled=lambda: self.messages.unfiled() if self.messages is not None else {}),
              GateSpeaker(self._ask_gate, login=self._gate_login, repeaters=self.verbs.repeaters, name=self.verbs.name)],
             self.verbs, clock=lambda: self.clock(), clear=self.wait_until_clear)
         self.link_runner = None if scheduled_links is None else ScheduledLinkRunner(
@@ -1675,7 +1677,7 @@ class Engine:
         now = self.schedule.get(job.id)
         if now is None:
             return "skipped: it was removed while it waited to play"
-        if any(getattr(now, key) != getattr(job, key) for key in ("node", "action", "sound", "scope", "owner")):
+        if any(getattr(now, key) != getattr(job, key) for key in ("node", "action", "sound", "scope", "owner", "words")):
             return "skipped: it was edited while it waited to play"
         # A one-time job due meanwhile (Run now pressed just before) turned itself off: nobody paused it.
         over = now.date and now.next_run(time.time()) is None
@@ -1703,11 +1705,11 @@ class Engine:
                     before = self.schedule.get(job.id)
                     # Fork feature (message wording): spoken now, so it is ready once the node is clear, and asked for
                     # again then, as the message may have been edited meanwhile.
-                    await self.saved_sound(job.sound, job.node)
+                    await self.saved_sound(job.sound, job.node, words=job.words)
                     await self.wait_until_clear(job.node)
                     if changed := self._barred_waiting(job, before):
                         return changed
-                path, _ = await self.saved_sound(job.sound, job.node)  # Fork feature (message wording)
+                path, _ = await self.saved_sound(job.sound, job.node, words=job.words)  # Fork feature (message wording)
                 await self.play_sound(job.node, path, job.scope, job.owner)
                 return f"played {job.sound}"
             if job.action == "command":
@@ -1826,21 +1828,29 @@ class Engine:
             await refuse_outside(self.verbs, local, confirmed)
 
     async def saved_sound(
-        self, name: str, node: str, before: Callable[[], Awaitable[None]] | None = None,
+        self, name: str, node: str, before: Callable[[], Awaitable[None]] | None = None, words: object = None, once: bool = False,
     ) -> tuple[str, float | None]:
         """Fork feature (message wording): what Asterisk plays on ``node`` for the saved sound ``name``: its path, and its
         length when that isn't the one in the library. Every play of a saved sound gets it here.
 
-        A message that says the node's club name or callsign is spoken for that node, once; SoundError says why it can't
-        be. ``before`` is awaited ahead of making that speech, which takes a while.
+        A message that says the node's club name or callsign is spoken for that node, once, and so is one whose file isn't
+        the audio of its wording; SoundError says why it can't be. ``before`` is awaited ahead of making that speech, which takes a while.
+
+        ``words`` are what someone filled in for the message's blanks, and SoundError names one left empty. With ``once``
+        they are for this play alone, so speech made of them isn't kept.
         """
-        path = self.sounds.resolve(name)
-        speech = self.messages.on(node, name) if self.messages is not None else None
+        speech = self.messages.on(node, name, words) if self.messages is not None else None
         if speech is None:
-            return path, None
+            return self.sounds.resolve(name), None
         if before is not None and not self.messages.speeches.kept(speech):
             await before()
-        return await self.messages.speeches.play_file(speech)
+        return await self.messages.speeches.play_file(speech, keep=not (once and self.messages.asks(name)))
+
+    def check_message(self, job: Job) -> None:
+        """Fork feature (message wording): raise SoundError when the message ``job`` plays can't be said on its node: a
+        setting is missing there, a blank isn't filled in, or speech that has to be made can't be. Asked whenever one is added or resumed."""
+        if job.action == "play" and self.messages is not None:
+            self.messages.on(job.node, job.sound, job.words)
 
     async def play_sound(
         self, local: str, path: str, scope: str, actor: str, polite: bool = False, label: str = "",

@@ -8,6 +8,7 @@ restricting the owner stops their jobs.
 
 from __future__ import annotations
 
+import json  # Fork feature (messages with blanks)
 import re
 import sqlite3
 import time
@@ -69,6 +70,8 @@ class Job:
     more_times: list[str] = field(default_factory=list)
     until: str = ""
     monthly: Monthly | None = None  # Fork feature (monthly messages): in place of days and date
+    # Fork feature (messages with blanks): what was filled in for the message it plays, by the blank's name.
+    words: dict[str, str] = field(default_factory=dict)
 
     def as_dict(self, now: float | None = None, zone: tzinfo | None = None) -> dict[str, Any]:
         # Fork feature (next run).
@@ -98,6 +101,7 @@ class Job:
             "next_run_label": "" if upcoming is None else run_label(upcoming, zone),
             # Fork feature (scheduled messages): when it runs, where the fields above can't say it all.
             **({} if self.plain else {"when": self.when()}),
+            **({"words": self.words} if self.words else {}),  # Fork feature (messages with blanks)
         }
 
     def runs_at(self, moment: datetime) -> bool:
@@ -113,8 +117,9 @@ class Job:
 
     @property
     def plain(self) -> bool:
-        """Whether ``at``, ``days`` and ``date`` say all there is, which is all the Schedule dialog's form can edit."""
-        return not self.more_times and not self.until and not self.monthly
+        """Whether ``at``, ``days`` and ``date`` say all there is, which is all the Schedule dialog's form can edit. Nor has it
+        a field for the words of a message with blanks."""
+        return not self.more_times and not self.until and not self.monthly and not self.words
 
     def runs_on(self, day: date) -> bool:
         if self.date:
@@ -345,7 +350,7 @@ class ScheduleStore(SQLiteStore):
         )
         columns = {row["name"] for row in self._db.execute("PRAGMA table_info(jobs)")}
         # Fork feature (scheduled messages): '' is what a job from before has, so it runs as it did.
-        for added in ("date", "more_times", "until", "monthly"):
+        for added in ("date", "more_times", "until", "monthly", "words"):
             if added not in columns:
                 self._db.execute(f"ALTER TABLE jobs ADD COLUMN {added} TEXT NOT NULL DEFAULT ''")
         self._db.commit()
@@ -378,6 +383,7 @@ class ScheduleStore(SQLiteStore):
             more_times=[at for at in row["more_times"].split(",") if at],
             until=row["until"],
             monthly=load_monthly(row["monthly"]),
+            words=json.loads(row["words"] or "{}"),
         )
 
     def jobs(self) -> list[Job]:
@@ -396,8 +402,8 @@ class ScheduleStore(SQLiteStore):
         cur = self._db.execute(
             """
             INSERT INTO jobs (id, node, action, at, days, owner, target, permanent, sound, scope, template, note, date,
-                              more_times, until, monthly, enabled, created)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                              more_times, until, monthly, words, enabled, created)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (self._last_id + 1, *self._fields(job), int(job.enabled), job.created),
         )
@@ -412,6 +418,7 @@ class ScheduleStore(SQLiteStore):
             job.node, job.action, job.at, ",".join(map(str, job.days)), job.owner, job.target,
             int(job.permanent), job.sound, job.scope, job.template, job.note, job.date,
             ",".join(job.more_times), job.until, job.monthly.stored() if job.monthly else "",
+            json.dumps(job.words) if job.words else "",
         )
 
     def update(self, job: Job) -> Job:
@@ -420,7 +427,7 @@ class ScheduleStore(SQLiteStore):
         self._db.execute(
             """
             UPDATE jobs SET node = ?, action = ?, at = ?, days = ?, owner = ?, target = ?, permanent = ?, sound = ?,
-                            scope = ?, template = ?, note = ?, date = ?, more_times = ?, until = ?, monthly = ?,
+                            scope = ?, template = ?, note = ?, date = ?, more_times = ?, until = ?, monthly = ?, words = ?,
                             enabled = 1
             WHERE id = ?
             """,

@@ -657,6 +657,8 @@ class SavedMessageTests(HistoryApp, AioHTTPTestCase):
         app.router.add_post("/api/sounds/save", server.sounds_save)
         app.router.add_post("/api/sounds/upload", server.sounds_upload)
         app.router.add_post("/api/sounds/delete", server.sounds_delete)
+        app.router.add_post("/api/sounds/play", server.sounds_play)
+        app.router.add_post("/api/sounds/speak", server.sounds_speak)
         messages_api.add_routes(app)
         message_schedule_api.add_routes(app)  # arakasi1/sm-elite#195
         self.engine.schedule = ScheduleStore(Path(self.tmp.name) / "schedule.db")
@@ -712,6 +714,32 @@ class SavedMessageTests(HistoryApp, AioHTTPTestCase):
                     flags.append({node: flag["reason"] for node, flag in message["data"].items()})
             self.assertEqual(flags, got, (public, role))
             await socket.close()
+
+    async def test_only_operators_and_admins_get_a_message_with_blanks_and_what_was_filled_in(self):
+        # arakasi1/sm-elite#197
+        name, words, hidden = "announcements/event", {"event": "Club meeting"}, ("{event}", "Club meeting", "announcements/event")
+        self.messages.put(Message(name, "Event", "{event} is tonight.", "en_US-amy-low"))
+        job = self.engine.schedule.add(Job(node="1993", action="play", at="19:00", days=[2], owner="op", sound=name, words=words))
+        await self.engine.flag_failure("1993", "Play sound announcements/event: failed", kind=MESSAGE)
+        status, told = await self.call("GET", "/api/sounds", None, "limited", self.log_in("operator"))
+        self.assertEqual((status, all(value in told for value in hidden)), (200, True), told)
+        calls = (("GET", "/api/bootstrap", None), ("GET", "/api/sounds", None), ("GET", "/api/message-schedules?node=1993", None),
+                 ("POST", "/api/sounds/play", {"node": "1993", "name": name, "words": words}),
+                 ("POST", "/api/sounds/speak", {"node": "1993", "text": "{event}", "words": words}),
+                 ("POST", f"/api/message-schedules/{job.id}", {"enabled": True}))
+        for public, token in (("read", None), ("limited", None), ("none", None), ("limited", self.log_in("viewer"))):
+            answers = []
+            for method, path, body in calls:
+                status, answer = await self.call(method, path, body, public, token)
+                self.assertIn(status, (200,) if path == "/api/bootstrap" else (401, 403), (public, path))
+                answers.append(answer)
+            if public != "none":
+                socket, replay = await self.open(public, token)
+                await socket.close()
+                answers.append(json.dumps(replay))
+            for value in hidden:
+                for answer in answers:
+                    self.assertNotIn(value, answer, public)
 
     async def test_only_operators_and_admins_get_the_nodes_club_names_callsigns_and_templates(self):
         # arakasi1/sm-elite#194. They aren't in NodeInfo, all of which the startup data sends to everyone.

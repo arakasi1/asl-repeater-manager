@@ -91,7 +91,7 @@ def from_page(raw: Any, node: str, verbs: Verbs, *, max_chars: int, sounds: Mapp
             seconds = sounds[sound]
             if seconds is None or seconds > MAX_SECONDS:
                 raise ValueError(f"{TITLES[which]}: " + (
-                    "that sound's length can't be read" if seconds is None
+                    "that sound has blanks to fill in, or its length can't be read" if seconds is None
                     else f"keep it to {MAX_SECONDS:g} seconds; {sound} takes {seconds:g}"))
             alerts[which] = Say(SOUND, sound=sound)
         elif play in (STANDARD, OFF):

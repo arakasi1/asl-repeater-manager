@@ -1,12 +1,13 @@
 """Speech made for the node a message plays on (fork feature, arakasi1/sm-elite#194).
 
 A message that says ``{club}`` or ``{callsign}`` sounds different on each node,
-so its one file in ``announcements/`` isn't enough. The speech for each finished
-wording is kept in a folder of the dashboard's own in the data folder, named
-after the voice and the very words given to it. So one wording is made once and
-used wherever and whenever it comes up, and a changed message or setting can't
-be played from old speech: it has another name. ``tidy`` removes what nothing
-says any more.
+so its one file in ``announcements/`` isn't enough, and one with blanks to fill
+in has no file. Nor has any message after a settings restore on another machine.
+The speech for each finished wording is kept in a folder of the dashboard's own
+in the data folder, named after the voice and the very words given to it. So one
+wording is made once and used wherever and whenever it comes up, and a changed
+message or setting can't be played from old speech: it has another name.
+``tidy`` removes what nothing says any more.
 
 Nothing here needs the root helper, so a message plays with saving turned off
 too. Asterisk can't read the data folder: ``play_file`` gives it a copy next to
@@ -55,6 +56,15 @@ class MessageAudio:
         """Whether ``speech`` can play without being made first. The demo makes none."""
         return self.sounds.demo or (self.folder / speech.file).is_file()
 
+    def refuse_unmakeable(self, speech: Speech) -> None:
+        """Raise SoundError when ``speech`` isn't kept and can't be made here."""
+        if self.kept(speech):
+            return
+        if not self.sounds.tts_ready():
+            raise SoundError("text-to-speech isn't installed, so it can't be spoken")
+        if speech.voice not in self.sounds.voices():
+            raise SoundError(f"its voice {speech.voice} isn't installed, so it can't be spoken")
+
     def keep(self, speech: Speech, audio: bytes) -> None:
         """Keep speech for the next time. Without room for it, it is made again then."""
         target = self.folder / speech.file
@@ -66,8 +76,11 @@ class MessageAudio:
         except OSError as exc:
             log.warning("sound: could not keep speech in %s: %s", self.folder, exc.strerror)
 
-    async def play_file(self, speech: Speech) -> tuple[str, float]:
-        """A file for Asterisk to play (its path without extension) and its length, made first unless it is kept."""
+    async def play_file(self, speech: Speech, keep: bool = True) -> tuple[str, float]:
+        """A file for Asterisk to play (its path without extension) and its length, made first unless it is kept.
+
+        With ``keep`` off, what is made now isn't kept: words someone filled in for one play rarely come up again.
+        """
         if self.sounds.demo:
             return await self.sounds.speak(speech.text, speech.voice)
         async with self._making:
@@ -75,20 +88,19 @@ class MessageAudio:
                 audio = (self.folder / speech.file).read_bytes()
             except OSError:
                 audio = await self._make(speech)
+                if keep:
+                    self.keep(speech, audio)
         seconds = round(len(audio) / 8000, 1)
         return self._lend(audio, seconds), seconds
 
     async def _make(self, speech: Speech) -> bytes:
-        if speech.voice not in self.sounds.voices():
-            raise SoundError(f"its voice {speech.voice} isn't installed, so it can't be spoken")
+        self.refuse_unmakeable(speech)
         base, _ = await self.sounds.speak(speech.text, speech.voice, speech.said, wait=True)
         made = Path(base + ".ul")
         try:
-            audio = made.read_bytes()
+            return made.read_bytes()
         finally:
             made.unlink(missing_ok=True)
-        self.keep(speech, audio)
-        return audio
 
     @staticmethod
     def _lend(audio: bytes, seconds: float) -> str:

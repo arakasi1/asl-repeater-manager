@@ -2,7 +2,8 @@
 // club and callsign of the node it plays on, as {club} and {callsign}. The
 // server fills them in (smelite/wording.py); this shows the finished words first,
 // for the node picked in Announce, and puts the node's template in the box of a
-// new message.
+// new message. Other blanks are filled in by whoever plays or schedules it:
+// js/message-blanks.js.
 //
 // Loaded before app.js; uses messageText, nodeName, sounds_state
 // and updateTtsCount only when called, on sites whose server sends messages.
@@ -12,42 +13,64 @@ const MESSAGE_SETTINGS = { club: "club name", callsign: "callsign" };
 let message_start = "";
 let message_spot = false;
 
-// What ``text`` comes to on Announce's node, or another one: its words, whether any were filled in, what stops it there, and whether
-// a callsign is in it.
-function wordsHere(text, node = sounds_state.node) {
+// What ``text`` comes to on Announce's node, or another one, with ``filled`` in its blanks:
+// - words, and their length, where a blank still empty counts as one character
+// - blanks: whether it has any, the node's own included; asks: those someone fills in; unfilled: those still empty
+// - problem: what else stops it there; stray: whether it has a brace that is no part of a blank, so it can't be saved
+// - callsign: whether there is one in it
+function wordsHere(text, node = sounds_state.node, filled = {}) {
   const { wording, max_chars: most } = sounds_state.info;
   const own = wording.nodes[node] || {};
-  const missing = new Set();
+  const oneLine = (typed) => typed.replace(/\s+/g, " ").trim();
+  const given = new Map(Object.entries(filled).map(([name, value]) => [name, oneLine(value)]));
+  const [missing, asks, unfilled] = [new Set(), new Set(), new Set()];
   let blanks = false;
-  const words = text.replace(new RegExp(wording.blank, "gi"), (blank, name) => {
+  let spare = 0;
+  const blank = new RegExp(wording.blank, "gu");
+  const typed = oneLine(text);
+  const words = oneLine(typed.replace(blank, (written, name) => {
     const key = name.toLowerCase();
     blanks = true;
-    if (!own[key]) missing.add(key);
-    return own[key] || blank;
-  }).replace(/\s+/g, " ").trim();
-  const length = [...words].length;
+    if (MESSAGE_SETTINGS[key]) {
+      if (!own[key]) missing.add(key);
+      return own[key] || written;
+    }
+    asks.add(key);
+    if (given.get(key)) return given.get(key);
+    unfilled.add(key);
+    spare += [...written].length - 1;
+    return written;
+  }));
+  const length = [...words].length - spare;
   const unset = Object.keys(MESSAGE_SETTINGS).filter((key) => missing.has(key));
+  const braced = [...asks].filter((key) => /[{}]/.test(given.get(key) || ""));
   let problem = "";
   if (unset.length) {
     problem = `${nodeName(node)} has no ${unset.map((key) => MESSAGE_SETTINGS[key]).join(" or ")} set, so it can't say this. `
       + `An admin sets ${unset.join(" and ")} for ${node} in nodes.ini.`;
+  } else if (braced.length) {
+    problem = `What you fill in for ${braced.join(" and ")} can't have { or } in it.`;
   } else if (length > most) {
-    problem = `This is ${length - most} characters too long.`;
+    problem = `This is ${unfilled.size ? "at least " : ""}${length - most} characters too long.`;
   }
   const known = Object.values(wording.nodes).map((node) => node.callsign).filter(Boolean);
   const callsign = new RegExp(wording.callsign).test(words) || known.some((call) => words.toUpperCase().includes(call));
-  return { words, length, blanks, problem, callsign };
+  const stray = /[{}]/.test(typed.replace(blank, ""));
+  return { words, length, blanks, asks: [...asks], unfilled: [...unfilled], problem, stray, callsign };
 }
 
 // Under a text box: the exact words, then what stops them or a reminder. ``count`` is the box's character count.
 function previewWords(text, preview, count) {
-  const { words, length, problem, callsign } = wordsHere(text);
-  count.textContent = `${length} / ${sounds_state.info.max_chars} characters`;
+  const { words, length, asks, problem, stray, callsign } = wordsHere(text);
+  count.textContent = `${length} / ${sounds_state.info.max_chars} characters${asks.length ? ", and what is filled in" : ""}`;
   preview.hidden = !words;
   const said = messageText("p", "message-said", "");
   said.append(messageText("span", "muted", `On ${nodeName(sounds_state.node)} it says: `), words);
   const notes = [];
-  if (problem) notes.push(messageText("p", "message-audio", problem));
+  if (asks.length) notes.push(messageText("p", "muted", `It asks for ${asks.join(" and ")} each time it is played or scheduled.`));
+  const braces = stray && sounds_state.info.wording.braces;
+  if (braces) notes.push(messageText("p", "message-audio", `${braces[0].toUpperCase()}${braces.slice(1)}.`));
+  else if (problem) notes.push(messageText("p", "message-audio", problem));
   else if (!callsign) notes.push(messageText("p", "muted", "There is no callsign in it. You can still play or save it."));
   preview.replaceChildren(said, ...notes);
 }
@@ -64,7 +87,7 @@ function showTypedWords() {
   let preview = $("tts-preview");
   if (!preview) {
     preview = Object.assign(wordsPreview(), { id: "tts-preview" });
-    $("tts-count").after(preview);
+    $("tts-count").after(preview, messageText("p", "hint", BLANKS_HINT)); // js/message-blanks.js
     box.addEventListener("focus", pickMessageSpot);
   }
   box.removeAttribute("maxlength"); // the limit is on the finished words

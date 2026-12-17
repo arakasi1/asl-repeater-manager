@@ -14,13 +14,19 @@ link's alert) goes on working, with the new wording, once it is edited.
 The audio is written first and the wording after it. Rendering touches no saved
 file and the root helper swaps a file in one step, so a failure in either leaves
 both as they were. Anything else that parts the two (a settings restore, which
-brings no audio back, or a file changed by hand) shows in the digest, and the
-list says so.
+brings no audio back, or a file changed by hand) shows in the digest. The list
+says so, and the message is spoken from its wording when it plays, like the ones
+below, until its audio is made again. A recording without its file can't play.
 
 What a message says can depend on the node it plays on (``wording.py``). One
 that does is spoken for that node when it plays (``on``), and the file under
 its name holds what it says on the node it was saved on. So nothing may play a
 message straight from its file: ``Engine.saved_sound`` is the way.
+
+A message with blanks that someone fills in, such as ``{event}``
+(arakasi1/sm-elite#197), has nothing to say until then, so it has no file at
+all, and is listed without a length. The words come with each play, and each
+schedule keeps its own.
 
 What is scheduled of a message goes with it (message_schedule.py).
 
@@ -32,6 +38,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import logging
 import re
 import sqlite3
 import time
@@ -44,16 +51,19 @@ from .message_audio import MessageAudio, Speech
 from .scheduled_links import clean_name
 from .sounds import ANNOUNCE_DIR, ANNOUNCE_NAME, SOUND_EXTS, SoundError, Sounds, clean_text
 from .store import SQLiteStore
-from .wording import NodeWords, has_blanks
+from .wording import NodeWords, fill, has_blanks, refuse_braces, to_fill
 
 if TYPE_CHECKING:
     from .auth import User
     from .message_schedule import MessageSchedules
     from .monitor import Engine
 
+log = logging.getLogger("smelite")
+
 MAX_TITLE = 60
 MAX_NAME = 40  # what ANNOUNCE_NAME and the root helper allow
 PREFIX = ANNOUNCE_DIR + "/"
+CHARS_A_SECOND = 14  # about how fast the voices speak
 # Whether a message's audio is the one made from its wording.
 OK, MISSING, CHANGED = "ok", "missing", "changed"
 
@@ -171,29 +181,67 @@ class Messages:
         # One change at a time, from rendering to storing, so wording and audio always belong together.
         self._lock = asyncio.Lock()
         self._digests: dict[str, tuple[tuple[int, int], str]] = {}
-        self._tidy()  # a node's settings may have changed since the last start
+        self.tidy()  # a node's settings may have changed since the last start
 
     # ---- on a node ----
 
-    def on(self, node: str, name: str) -> Speech | None:
-        """What the message ``name`` says on ``node`` when that depends on the node, else None: its file is what plays.
+    def on(self, node: str, name: str, words: object = None) -> Speech | None:
+        """What the message ``name`` says on ``node`` when that depends on the node or on the ``words`` someone filled in,
+        or when its file isn't the audio of its wording, else None: its file is what plays.
 
-        Raises SoundError when it can't be said there.
+        Raises SoundError when it can't be said there: a blank is left empty, say, or its voice is gone.
         """
         message = self.store.get(name)
-        return self._speech(message, node) if message is not None and has_blanks(message.text) else None
+        if message is None or not (has_blanks(message.text) or self._lost(message, self._files())):
+            return None
+        speech = self._speech(message, node, words)
+        self.speeches.refuse_unmakeable(speech)
+        return speech
 
-    def _speech(self, message: Message, node: str) -> Speech:
-        finished = self.words.finish(message.text, node, self.sounds.max_chars)
+    def asks(self, name: str) -> list[str]:
+        """The blanks someone has to fill in before the message ``name`` can play."""
+        message = self.store.get(name)
+        return to_fill(message.text) if message is not None else []
+
+    def unfiled(self) -> dict[str, float | None]:
+        """The messages that don't play from a file of their own on any node, and how long each takes in seconds: about, as
+        the speech may still have to be made, and None for one that someone has to fill in first."""
+        files, found = self._files(), {}
+        for message in self.store.messages():
+            if to_fill(message.text):
+                found[message.name] = None
+            elif self._lost(message, files):
+                found[message.name] = round(len(message.text) / CHARS_A_SECOND, 1)
+        return found
+
+    def offered(self) -> list[str]:
+        """The sounds that can be set to play where nobody is asked to fill in blanks."""
+        unfiled = self.unfiled()
+        return [name for name in dict.fromkeys([entry["name"] for entry in self.sounds.library()] + list(unfiled))
+                if unfiled.get(name, 0.0) is not None]
+
+    def fill(self, name: str, words: object) -> dict[str, str]:
+        """What ``words`` puts in the message's blanks, for a schedule to keep. Raises SoundError when one is left empty."""
+        message = self.store.get(name)
+        return fill(message.text, words) if message is not None else {}
+
+    def _speech(self, message: Message, node: str, words: object = None) -> Speech:
+        finished = self.words.finish(message.text, node, self.sounds.max_chars, words)
         return Speech(finished, self.words.said(finished), message.voice)
 
-    def _tidy(self) -> None:
-        """Remove the speech that no message says on any node any more."""
-        wanted = []
+    def tidy(self) -> None:
+        """Remove the speech that no message says any more, on any node or on the schedule."""
+        wanted, files = [], self._files()
         for message in self.store.messages():
-            for node in self.words.nodes if has_blanks(message.text) else ():
+            if to_fill(message.text):
+                said = self.schedules.filled_in(message.name)
+            elif has_blanks(message.text):
+                said = [(node, None) for node in self.words.nodes]
+            else:  # the same on every node
+                said = [("", None)] if self._lost(message, files) else []
+            for node, words in said:
                 try:
-                    wanted.append(self._speech(message, node))
+                    wanted.append(self._speech(message, node, words))
                 except SoundError:
                     continue  # it can't play there
         self.speeches.tidy(wanted)
@@ -210,9 +258,18 @@ class Messages:
 
     def _view(self, entry: dict[str, Any], row: Message | None, audio: str = OK) -> dict[str, Any]:
         row = row or Message(entry["name"], entry["name"].removeprefix(PREFIX))
-        if audio == OK and row.digest and self._digest(row.name) != row.digest:
-            audio = CHANGED
+        if to_fill(row.text):  # it has no file, and one from before it had blanks never plays
+            entry, audio = {**entry, "seconds": None}, OK
+        elif audio == OK and self._changed(row):
+            entry, audio = {**entry, "seconds": None}, CHANGED  # nor does that file
         return {**entry, "title": row.title, "text": row.text, "voice": row.voice, "audio": audio}
+
+    def _lost(self, message: Message, files: Collection[str]) -> bool:
+        """Whether a typed message has no file among ``files``, or one that isn't the audio of its wording."""
+        return bool(message.text) and (message.name not in files or self._changed(message))
+
+    def _changed(self, message: Message) -> bool:
+        return bool(message.digest) and self._digest(message.name) != message.digest
 
     def _entry(self, name: str) -> dict[str, Any] | None:
         return next((item for item in self.listing() if item["saved"] and item["name"] == name), None)
@@ -237,7 +294,7 @@ class Messages:
         ``node`` is the one to render it for, when its wording depends on that. The same goes for ``edit``.
         """
         async with self._lock:
-            return self._stored(await self._render(self._place(title, name), text, voice, node))
+            return await self._stored(await self._render(self._place(title, name), text, voice, node))
 
     async def upload(self, title: str, filename: str, data: bytes, name: str = "") -> dict[str, Any]:
         """Keep an uploaded recording as a new message, or in place of the one called ``name``."""
@@ -245,7 +302,7 @@ class Messages:
             message = self._place(title, name)
             self._refuse_other_format(message)
             await self.sounds.upload(message.short, filename, data)
-            return self._stored(replace(message, text="", voice="", digest=""))
+            return await self._stored(replace(message, text="", voice="", digest=""))
 
     async def edit(self, name: str, title: str, text: str, voice: str, node: str = "") -> tuple[Message, Message]:
         """Change a message and return it as it was and as it is. Only new wording or a new voice is rendered.
@@ -267,7 +324,7 @@ class Messages:
                 # Audio that is gone or isn't this wording's is made again too, where speech is installed.
                 if not same or (entry["audio"] != OK and self.sounds.tts_ready()):
                     after = await self._render(after, text, voice, node)
-            return before, self._put(after)
+            return before, await self._put(after)
 
     async def delete(self, name: str, confirmed: Collection[str] = (), ask: bool = False) -> list[str]:
         """Delete a message and all that is scheduled of it, on every node, and say what was. Raises AskToDelete, and
@@ -277,12 +334,12 @@ class Messages:
             entry = self._entry(name)
             self.schedules.ask_first(name, entry["title"] if entry else name.removeprefix(PREFIX), confirmed, ask)
             # A message without audio has no file for the root helper to delete.
-            if entry is None or entry["audio"] != MISSING:
+            if entry is None or self._has_file(name):
                 await self.sounds.delete(name)
             self.store.delete(name)
             # With no wait since the sound went, so no new message can take the name first.
             unscheduled = self.schedules.remove(name)
-            self._tidy()
+            self.tidy()
             return unscheduled
 
     def _place(self, title: str, name: str) -> Message:
@@ -313,6 +370,9 @@ class Messages:
         """Make the audio for ``text`` and keep it under the message's name. A failure leaves the old audio there."""
         # Cleaned without the limit, which is on the finished wording.
         message = replace(message, text=clean_text(text, len(text)), voice=voice)
+        refuse_braces(message.text)
+        if to_fill(message.text):
+            return self._unsaid(message, node)
         speech = self._speech(message, node)
         self._refuse_other_format(message)
         await self.sounds.save(message.short, speech.text, voice, speech.said)
@@ -323,6 +383,22 @@ class Messages:
                 pass  # it is made again when it plays
         return replace(message, digest=self._digest(message.name))
 
+    def _unsaid(self, message: Message, node: str) -> Message:
+        """A message someone fills in later: checked as far as it can be, with nothing to render yet."""
+        if message.voice not in self.sounds.voices():
+            raise SoundError("pick one of the installed voices")
+        self.words.refuse_hopeless(message.text, node, self.sounds.max_chars)
+        self._refuse_other_format(message)
+        before = self.store.get(message.name)
+        self.schedules.refuse_unfilled(message.name, before.text if before else "", message.text)
+        return replace(message, digest="")
+
+    def _files(self) -> set[str]:
+        return {entry["name"] for entry in self.sounds.library()}
+
+    def _has_file(self, name: str) -> bool:
+        return name in self._files()
+
     def _refuse_other_format(self, message: Message) -> None:
         """The dashboard writes .ulaw files. Beside a copy in another format, Asterisk might go on playing that one."""
         others = [path.suffix for path in (self.sounds.dir / ANNOUNCE_DIR).glob(f"{message.short}.*")
@@ -330,10 +406,15 @@ class Messages:
         if others:
             raise SoundError(f"this sound is a {others[0]} file, which can't be replaced; delete it, or save a new message")
 
-    def _put(self, message: Message) -> Message:
+    async def _put(self, message: Message) -> Message:
         stored = self.store.put(message)
-        self._tidy()
+        self.tidy()
+        if to_fill(stored.text) and self._has_file(stored.name):
+            try:
+                await self.sounds.delete(stored.name)
+            except (OSError, ValueError) as exc:  # left over, it is never played
+                log.warning("sound: could not remove the audio %s had before its blanks: %s", stored.name, exc)
         return stored
 
-    def _stored(self, message: Message) -> dict[str, Any]:
-        return self._entry(self._put(message).name)
+    async def _stored(self, message: Message) -> dict[str, Any]:
+        return self._entry((await self._put(message)).name)

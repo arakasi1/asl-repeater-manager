@@ -9,7 +9,7 @@ On a site with [node roles](fork-features.md#advanced-controls-announce-and-sche
 - Each action runs with the permissions of the user who added or last edited it, at the moment it runs. Removing that user, or limiting them to other nodes, stops their scheduled actions; the last run column then says why it was skipped.
 - Operators see and manage the scheduled actions on the nodes they may control; admins see all of them. On a site with node roles only admins do.
 - Edit loads an action back into the form; saving it turns the action on again and keeps its last run.
-- [Messages scheduled in Announce](announce.md#scheduling-a-message) are in the list too, with all their times, their last date and their monthly repeat. The form has room for one time, no last date and nothing monthly, so one with any of those can't be edited here: Pause, Run now and Remove work, and to change it, remove it and schedule the message again in Announce.
+- [Messages scheduled in Announce](announce.md#scheduling-a-message) are in the list too, with all their times, their last date and their monthly repeat. One whose message has [blanks](announce.md#blanks-to-fill-in) shows what was filled in. The form has room for one time, no last date, nothing monthly and no blanks, so one with any of those can't be edited here, and a message with blanks isn't among the sounds to pick: Pause, Run now and Remove work, and to change it, remove it and schedule the message again in Announce.
 - Pause keeps an action without running it, and Run now runs it once straight away.
 - A one-time action pauses itself after it runs. Edit it to give it a new date.
 - An action whose time passes while SM-Elite is stopped is skipped; it runs again at its next time.

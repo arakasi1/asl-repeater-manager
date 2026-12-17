@@ -76,8 +76,8 @@ class FinishedWordingTests(unittest.TestCase):
             self.words.finish("From the {club}", "1994", 18)
         self.assertEqual(str(raised.exception), "on 1994 this comes to 19 characters, and 18 is the most")
 
-    def test_other_braces_are_left_as_typed(self):
-        self.assertEqual(self.words.finish("{event} at 8", "1996", 300), "{event} at 8")
+    def test_braces_that_are_no_blank_are_left_as_typed(self):
+        self.assertEqual(self.words.finish("{event at 8 {}", "1996", 300), "{event at 8 {}")
 
 
 class SpokenTests(unittest.TestCase):
@@ -217,6 +217,72 @@ class PlayedPerNodeTests(NodeWordingCase):
         self.assertEqual((self.audio(), self.kept()), (f"{AMY}\nQ, S, T, this is N, 0, X, Y, Z.", 0))
 
 
+class LostAudioTests(NodeWordingCase):
+    """A typed message whose file isn't the audio made from its wording is spoken from the wording (review of #192 and #194)."""
+
+    PLAIN = "QST, the net is at eight."
+    SAID = "Q, S, T, the net is at eight."
+
+    async def lose(self, name=NET):
+        """As after a settings restore on another machine, which brings the wording and no audio."""
+        (self.library / f"{name}.ulaw").unlink()
+
+    async def test_one_whose_file_is_missing_is_spoken_once_and_played_wherever_it_is_wanted(self):
+        await self.save(text=self.PLAIN)
+        await self.lose()
+        self.assertEqual((await self.listed())["audio"], "missing")
+        for where in (HUB, EVENT_2):
+            self.assertEqual((await self.play(where))[0], 200)
+        await self.save(title="Another", text="Something else.")  # which removes the speech nothing says any more
+        self.engine.wait_until_clear = mock.AsyncMock()
+        self.assertEqual(await self.engine.run_scheduled(self.job(EVENT_1)), f"played {NET}")
+        self.assertEqual(self.spoken(), [(HUB, self.SAID), (EVENT_2, self.SAID), (EVENT_1, self.SAID)])
+        self.assertEqual((self.rendered(), self.kept()), (3, 1))  # the two messages, and this one's speech
+
+    async def test_audio_that_is_not_the_wordings_is_never_played(self):
+        await self.save(text=self.PLAIN)
+        (self.library / f"{NET}.ulaw").write_text("an older\nwording")
+        listed = await self.listed()
+        self.assertEqual((listed["audio"], listed["seconds"]), ("changed", None))  # that file's length isn't the message's
+        self.assertEqual((await self.play(HUB))[0], 200)
+        self.assertEqual(self.spoken(), [(HUB, self.SAID)])
+
+    async def test_once_its_audio_is_made_again_it_plays_from_its_file(self):
+        await self.save(text=self.PLAIN)
+        await self.lose()
+        await self.play(HUB)
+        await self.call("op", "edit", {"name": NET, "title": "Net", "text": self.PLAIN, "voice": AMY, "node": HUB})
+        await self.play(HUB)
+        self.assertEqual((self.sent[-1], self.kept()), (f"rpt playback {HUB} {self.library}/{NET}", 0))
+
+    async def test_one_that_names_the_club_and_callsign_needs_no_file_either(self):
+        await self.save()
+        await self.lose()
+        for where in (HUB, EVENT_1):
+            self.assertEqual((await self.play(where))[0], 200)
+        self.assertEqual(self.spoken(), [(HUB, ON_HUB), (EVENT_1, ON_EVENT_1)])
+
+    async def test_one_that_cannot_be_spoken_is_refused_with_the_reason(self):
+        await self.save(text=self.PLAIN, voice=RYAN)
+        await self.lose()
+        self.engine.sounds.max_chars = 10
+        self.assertEqual(await self.play(HUB), (400, {"error": "keep it under 10 characters"}))
+        self.engine.sounds.max_chars = 300
+        (self.root / "voices" / f"{RYAN}.onnx").unlink()
+        self.assertEqual(await self.play(HUB), (400, {"error": f"its voice {RYAN} isn't installed, so it can't be spoken"}))
+        self.engine.sounds.piper = "/nowhere/piper"
+        why = "text-to-speech isn't installed, so it can't be spoken"
+        self.assertEqual(await self.play(HUB), (400, {"error": why}))
+        self.assertEqual(await self.engine.run_scheduled(self.job(HUB)), f"failed: {why}")
+        self.assertEqual(self.sent, [])
+
+    async def test_a_recording_without_its_file_still_cannot_play(self):
+        await self.upload("op", title="Club song")
+        song = "announcements/club-song"
+        await self.lose(song)
+        self.assertEqual(await self.play(HUB, name=song), (400, {"error": "that sound is not in the library"}))
+
+
 class MissingSettingTests(NodeWordingCase):
     async def test_nothing_is_saved_or_played_with_a_blank_in_it(self):
         for where, told in ((EVENT_2, NO_CALLSIGN), ("", "pick the node whose club name and callsign to fill in")):
@@ -304,6 +370,15 @@ class LinkAlertTests(NodeWordingCase):
         with self.assertRaises(Broken) as raised:
             await self.engine.link_alerts.prepare(self.alert(EVENT_2))
         self.assertEqual(str(raised.exception), NO_CALLSIGN)
+
+    async def test_a_message_without_its_audio_is_spoken_and_can_be_picked(self):
+        await self.save(text="The net is at eight.")
+        (self.library / f"{NET}.ulaw").unlink()
+        offer = await self.engine.link_alerts.offer(EVENT_2)
+        self.assertEqual(offer.sounds[NET], 1.4)  # about, until it is made
+        clip = await self.engine.link_alerts.prepare(self.alert(EVENT_2))
+        await clip.play()
+        self.assertEqual(self.spoken(), [(EVENT_2, "The net is at eight.")])
 
     async def test_other_sounds_play_from_their_files_as_before(self):
         await self.save(text="The net is at eight.", node="")

@@ -7,6 +7,7 @@ import sqlite3
 import tempfile
 import time
 import unittest
+from dataclasses import replace
 from datetime import datetime, timedelta
 from pathlib import Path
 from unittest import mock
@@ -459,9 +460,25 @@ class ScheduleMessageTests(MessageScheduleCase):
         self.assertEqual((status, reply["error"]), (400, "pick at most 48 times a day"))
         self.assertEqual((await self.ask("POST", "/api/message-schedules/preview", body=self.body(times=times)))[0], 200)
 
-    async def test_a_message_without_its_audio_is_not_scheduled(self):
+    async def test_a_message_without_its_audio_is_scheduled_when_it_can_be_spoken(self):
         (self.library / f"{NET}.ulaw").unlink()
-        status, reply = await self.ask("POST", "/api/message-schedules", body=self.body())
+        await self.schedule()
+        await self.run_at("2026-12-16", "19:00")
+        self.assertEqual((await self.coming())[0]["last_result"], f"played {NET}")
+        advanced = {"node": HUB, "action": "play", "sound": NET, "scope": "links", "at": "20:00", "days": [1]}
+        self.assertIn(NET, (await self.ask("GET", "/api/schedule", "ada"))[1]["sounds"])
+        self.assertEqual((await self.ask("POST", "/api/schedule", "ada", advanced))[0], 200)
+        self.engine.sounds.piper = "/nowhere/piper"
+        self.engine.messages.store.put(replace(self.store.get(NET), text="Never spoken yet."))
+        for user, path, body in (("op", "/api/message-schedules", self.body()), ("ada", "/api/schedule", advanced)):
+            status, reply = await self.ask("POST", path, user, body)
+            self.assertEqual((status, reply["error"]), (400, "text-to-speech isn't installed, so it can't be spoken"))
+
+    async def test_a_recording_without_its_audio_is_not_scheduled(self):
+        await self.upload("op", title="Club song")
+        song = "announcements/club-song"
+        (self.library / f"{song}.ulaw").unlink()
+        status, reply = await self.ask("POST", "/api/message-schedules", body=self.body(name=song))
         self.assertEqual((status, reply["error"]), (400, "pick a saved message"))
 
     async def test_an_edited_message_plays_the_new_wording_and_the_list_says_where_it_is_scheduled(self):
