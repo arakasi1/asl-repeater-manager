@@ -1,3 +1,36 @@
+sm-elite (0.2.24+fork35) unstable; urgency=medium
+
+  * On sites with node roles, Announce keeps saved messages with their title and
+    wording. Operators can write, upload, edit and delete any of them, where
+    only admins could. New wording makes the audio again. Uploads, and sounds saved
+    before this, are in the same list and have no wording until you type some.
+    This still needs [admin] enabled = yes or [sounds] uploads = yes.
+  * Each message has Schedule…: once, every week or every month (such as the 3rd
+    Wednesday, or the 15th), at one or more 24-hour times, with an optional last
+    date. Monthly ones can play some days before. The form lists the next times.
+    Coming up shows what is scheduled on that hub, to pause, resume or remove.
+    The whole schedule stays with admins, as Schedule (advanced)….
+  * A new message can start with an opener and closer: set message_template in
+    [sounds], or per node in nodes.ini. {club} and {callsign} in a message are
+    filled in from the new club and callsign settings of the node it plays on. A
+    preview shows the exact words. QST and callsigns are spelled out.
+  * A message can have other blanks, such as "{event} is tonight at {time}".
+    Playing or scheduling it asks for each one. A message saved earlier with a
+    name in braces now has a blank too.
+  * A sound on a hub stays out of an outside node that one of your nodes dialed.
+    A scheduled one is skipped, with the link in the action log and no warning
+    flag; Play and Speak ask first. This also goes for sounds already scheduled.
+  * A scheduled sound that someone pauses, removes or edits while it waits for a
+    quiet moment no longer raises a warning flag.
+  * With callsign names on, a restart no longer loses names in Last heard, and
+    the owner of an outside node that isn't a Linked one shows as text, not only
+    on hover.
+  * On sites with node roles, the foot of the page shows only Key and its ?
+    button, and Last heard has no line under its heading.
+  * Sites without node roles change only in the two callsign name items.
+
+ -- Cody Anderson <cody@arakasi.net>  Thu, 17 Dec 2026 03:05:30 -0700
+
 sm-elite (0.2.24+fork34) unstable; urgency=medium
 
   * With the network map on, each hub card has two tabs, List and Map. Map is
