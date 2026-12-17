@@ -1,3 +1,21 @@
+sm-elite (0.2.24+fork36) unstable; urgency=medium
+
+  * On sites with node roles, the standard messages of a scheduled link's alerts
+    end with "This is <callsign>." where the node they play on has a callsign set
+    in nodes.ini. This changes what existing links say on the air. A repeater's
+    callsign goes in its own section.
+  * Your own words for an alert can have blanks: {club} and {callsign} of that
+    node, and the link's {name}, {start}, {node} and {target}. They follow
+    later changes to the link. The dialog shows the finished words first.
+  * QST and callsigns in alerts are spelled out, on the dashboard's own Asterisk
+    and through an AMI gate, whose length limit counts them that way.
+  * Own words saved earlier with braces in them have blanks now. One that can't
+    be filled in isn't played and raises a warning flag until you correct it. The
+    link runs all the same.
+  * Sites without node roles see no change.
+
+ -- Cody Anderson <cody@arakasi.net>  Thu, 17 Dec 2026 09:39:36 -0700
+
 sm-elite (0.2.24+fork35) unstable; urgency=medium
 
   * On sites with node roles, Announce keeps saved messages with their title and
