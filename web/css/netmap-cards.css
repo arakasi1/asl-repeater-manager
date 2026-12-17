@@ -1,0 +1,39 @@
+/* Fork feature (full repeater cards on the map, arakasi1/sm-elite#209): the layer of HTML cards over a hub's map
+   (js/netmap-cards.js), and the page's columns on a site where the maps are the main view (body.map-main).
+   The stage lets what hangs from a card (its ⋯ and health menus, a verb's question) out past its edges; nothing else on
+   it is wider than it, and the SVG keeps its own drawing in. The card with something open lies over the others. */
+.netmap-stage.has-cards { overflow: visible; }
+.netmap-cards { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+.netmap-cards > .tile.rcard {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: auto;
+  cursor: pointer;
+  transition: transform var(--slide);
+}
+.netmap-cards > .tile.rcard:is(:focus-within, :has(details[open], .verb-ask)) { z-index: 2; }
+.netmap-cards > .tile.rcard:hover:not(.talking, .hears) { border-color: var(--accent); }
+.netmap-cards > .tile.rcard:focus-visible { outline: 2px dashed var(--accent); outline-offset: 3px; }
+.netmap-cards > .tile.rcard.connecting { border-style: dashed; }
+.netmap-stage.still .netmap-cards > .tile.rcard { transition: none; }
+/* The samples measured for the layout: laid out as the cards are, never seen, and taking no room. */
+.netmap-samples { position: absolute; top: 0; left: 0; width: 0; height: 0; overflow: hidden; visibility: hidden; }
+.netmap-samples > .tile.rcard { position: absolute; top: 0; left: 0; }
+/* The SVG card under an HTML one keeps its line, glow and ring; its plate would only show round the card's corners. */
+.netmap-node.under-card > .plate { visibility: hidden; }
+
+@media (prefers-reduced-motion: reduce) {
+  .netmap-cards > .tile.rcard { transition: none; }
+}
+
+/* The page's columns. Last heard narrows first, as the maps keep the room their cards, the hub's box (arakasi1/sm-elite#211)
+   and the boxes of linked nodes need, then goes below them (PAGE_COLUMNS_AT in js/netmap-cards.js) before a map has to
+   take its stacked form. The left column's least: a stage of 28 + 290 + 30 + 212 + 30 + 190 px, in a hub card. */
+@media (min-width: 1181px) {
+  body.map-main .layout { grid-template-columns: minmax(812px, 1fr) minmax(300px, 30vw); }
+}
+@media (max-width: 1180px) {
+  body.map-main .layout { grid-template-columns: minmax(0, 1fr); }
+  body.map-main .layout .card { overflow-x: auto; }
+}

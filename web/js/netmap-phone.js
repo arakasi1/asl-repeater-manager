@@ -65,7 +65,9 @@ function netmapPhoneLayout(net, joins, data, stage, size) {
     ...band, repeaters: band.repeaters.map((item) => ({ ...item, own: item.stations.filter(({ node }) => !hidden.has(netmapStation(node))) })),
   }));
   const needs = net.repeaters.map((node) => size.phone.needs(node));
-  const grid = netmapPhoneGrid(bands, { beside: Math.max(0, ...needs.map((need) => need.beside)), above: Math.max(0, ...needs.map((need) => need.above)) }, space.room);
+  // Fork feature (full repeater cards on the map, arakasi1/sm-elite#209): an HTML card has a row of its own.
+  const grid = size.cardHeight ? { ...netmapPhoneFit(bands.filter((band) => band.hub), 0, space.room, 1), above: false }
+    : netmapPhoneGrid(bands, { beside: Math.max(0, ...needs.map((need) => need.beside)), above: Math.max(0, ...needs.map((need) => need.above)) }, space.room);
   let y = pad;
   bands.forEach((band, index) => {
     const top = y;
@@ -134,6 +136,10 @@ function netmapPhoneCards(out, band, top, { count, width, gap, above }, { x, hid
         phone: true, above, band: band.id, link: item.link, also: item.also, hidden: netmapShut(item.stations, hidden), line: null,
         x: left + index * (width + gap), y, width, height: 0,
       };
+      if (size.cardHeight) { // Fork feature (full repeater cards on the map): measured, its line from its foot
+        card.height = Math.ceil(size.cardHeight(item.node, card));
+        return { item, card };
+      }
       const lines = size.phone.lines(item.node, card);
       card.height = netmapPhoneHeight(lines.name, lines.notes, above, item.node.online);
       return { item, card };

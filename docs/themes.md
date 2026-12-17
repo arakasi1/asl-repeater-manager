@@ -79,7 +79,7 @@ The stylesheet and fonts come from the dashboard's own address, with its usual s
 
 | Variable | What it colors | When it isn't set |
 | --- | --- | --- |
-| `--talk-fill` | The fill: a talker on the map, the pale line under the moving dashes, and Last heard's **Now** row | **Transmitting** (the **Now** row keeps its faint tint of it) |
+| `--talk-fill` | The fill: a talker on the map, the top of a talking repeater's [full card](fork-features.md#network-map-full-repeater-cards), the pale line under the moving dashes, and Last heard's **Now** row | **Transmitting** (the **Now** row keeps its faint tint of it) |
 | `--talk-ink` | The words, icons and tag outlines on that fill | On the map the panels' color, in the **Now** row **Transmitting** (its tags keep their own colors) |
 | `--talk-edge` | The outlines and lines: round a talker and what gets the audio, the audio's dashes, and the line under the **Now** row | **Transmitting** (the line under the **Now** row stays the color of **Borders**) |
 

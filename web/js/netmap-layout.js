@@ -51,6 +51,10 @@ const NETMAP_JOIN = { reach: 16, lane: 9, end: 8, clear: 6 };
 // beside it or below (js/netmap-far.js, arakasi1/sm-elite#189), never past `stage.width`; `stage` the width to fill; `center` the node the page was asked for, or "". `size` measures without drawing:
 // card(node), rail(node) and pill(node, link, compact) give the width each needs, title(kind, count) the width
 // of a box's name, timed(node, width, under) what a talker's pill needs with its timer; far(node, link) and branch(node, on, count) do the same for a branch. docs/fork-features.md says what each case does.
+// Fork feature (full repeater cards on the map, arakasi1/sm-elite#209): where the cards are HTML (js/netmap-cards.js), size
+// also has cardBounds, the least and most a card's column may be, and cardHeight(node, card), the height of a card placed
+// at card.width in its form (card.phone), with its links (also) and hidden boxes (hidden). Its line meets it halfway down.
+// Without them a card is the SVG one: NETMAP_CARD tall, its line level with its first two lines.
 // stage.hidden is the set of kinds the page's filters hide ("nodes", "apps"): their boxes aren't drawn, and the rail or
 // card they belong to carries a count in their place (arakasi1/sm-elite#164).
 // stage.hub is the hub to draw for, or "" for the whole map (arakasi1/sm-elite#182): its band comes first, then those of
@@ -64,7 +68,7 @@ function netmapLayout(data, stage, center, size) {
   const rails = net.hubs.map((hub) => size.rail(hub));
   const cards = net.repeaters.map((node) => size.card(node));
   // Every hub and repeater counts, shown or not, so the columns stay put when a hub gets its first link or a repeater moves.
-  const card = cards.length ? netmapClamp(Math.max(...cards), NETMAP_CARD) : 0;
+  const card = cards.length ? netmapClamp(Math.max(...cards), size.cardBounds || NETMAP_CARD) : 0;
   const rail = rails.length ? netmapClamp(Math.max(...rails), NETMAP_RAIL) : 0;
   const { left, reach } = netmapJoinRoom(joins);
   const cardX = NETMAP_PAD + left;
@@ -285,8 +289,8 @@ function netmapHubBand(out, band, top, columns, size, hidden) {
   let left = top;
   let last = top; // the last card's line
   for (const item of band.repeaters) {
-    const card = netmapPlaceCard(out, item, id, left, columns, hidden);
-    const mid = left + NETMAP_CARD.height / 2;
+    const card = netmapPlaceCard(out, item, id, left, columns, hidden, size);
+    const mid = netmapCardLine(card);
     card.line = [[card.x + card.width, mid], [edge.left, mid]];
     last = mid;
     left += card.height + NETMAP_STACK;
@@ -327,9 +331,9 @@ function netmapRailCount(hub) {
 function netmapLooseBand(out, band, top, columns, size, hidden) {
   let y = top + NETMAP_HEADING;
   for (const item of band.repeaters) {
-    const card = netmapPlaceCard(out, item, "", y, columns, hidden);
-    const mid = y + NETMAP_CARD.height / 2;
-    let right = y + (NETMAP_CARD.height - NETMAP_BOX.title) / 2; // the first box's line leaves the card level
+    const card = netmapPlaceCard(out, item, "", y, columns, hidden, size);
+    const mid = netmapCardLine(card);
+    let right = mid - NETMAP_BOX.title / 2; // the first box's line leaves the card level
     // Each other line has a place of its own further down the card's side, its talkers' before the next box's, and the
     // lower it meets the card the nearer to it it turns, so none crosses another.
     const meet = (exit, place) => {
@@ -348,15 +352,24 @@ function netmapLooseBand(out, band, top, columns, size, hidden) {
   return y - NETMAP_STACK - top;
 }
 
-function netmapPlaceCard(out, item, band, y, columns, hidden) {
+function netmapPlaceCard(out, item, band, y, columns, hidden, size) {
   const shut = netmapShut(item.stations, hidden);
   const noted = item.also.length > 0 || !item.node.online || shut.length > 0;
   const card = {
     x: columns.cardX, y, width: columns.card, height: NETMAP_CARD.height + (noted ? NETMAP_CARD.note : 0),
     band, link: item.link, also: item.also, hidden: shut, line: null,
   };
+  if (size.cardHeight) { // Fork feature (full repeater cards on the map)
+    card.height = Math.ceil(size.cardHeight(item.node, card));
+    card.middle = card.height / 2;
+  }
   out.cards.set(item.node.id, card);
   return card;
+}
+
+// The height at which a card's line leaves it (Fork feature (full repeater cards on the map)).
+function netmapCardLine(card) {
+  return card.y + (card.middle ?? NETMAP_CARD.height / 2);
 }
 
 // A repeater in a hub can have links of its own too. They aren't the hub's, so they don't go in its boxes: they hang in

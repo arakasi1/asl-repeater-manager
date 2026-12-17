@@ -31,7 +31,8 @@ const netmapDetails = {
 function netmapDetailsWatch(map) {
   const { stage } = map;
   const details = netmapDetails;
-  const nodeAt = (event) => event.target.closest?.(".netmap-node") || null;
+  // Fork feature (full repeater cards on the map): a card's own controls aren't the node (js/netmap-cards.js).
+  const nodeAt = (event) => (netmapControl(event.target) ? null : event.target.closest?.(".netmap-node") || null);
   stage.addEventListener("pointerover", (event) => {
     if (event.pointerType !== "touch") netmapDetailsHover(map, nodeAt(event));
   });
@@ -66,7 +67,7 @@ function netmapDetailsHover(map, element) {
 
 function netmapDetailsShow(map, element, kept = false) {
   const details = netmapDetails;
-  const key = [...map.items].find(([, item]) => item === element)?.[0];
+  const key = netmapKeyOf(map, element); // js/netmap-cards.js: a card's or an item's
   if (!key || !netmapDetailsLink(map, key)) return;
   clearTimeout(details.timer);
   if (details.element !== element) netmapDetailsClose();
@@ -131,7 +132,7 @@ function netmapDetailsCancel() {
 function netmapDetailsDrawn(map) {
   const { map: mine, key, element } = netmapDetails;
   if (mine !== map) return;
-  if (map.shown() && map.items.get(key) === element && netmapDetailsLink(map, key)) netmapDetailsPaint();
+  if (map.shown() && netmapTarget(map, key) === element && netmapDetailsLink(map, key)) netmapDetailsPaint();
   else netmapDetailsClose();
 }
 
@@ -277,7 +278,7 @@ function netmapDetailsPlace() {
   const { box, map, element } = netmapDetails;
   if (!element) return;
   const { gap, edge, tall } = NETMAP_DETAILS;
-  const at = element.querySelector(":scope > .plate").getBoundingClientRect();
+  const at = netmapFrame(element).getBoundingClientRect(); // js/netmap-cards.js
   const stage = map.stage.getBoundingClientRect();
   const { clientWidth: across, clientHeight: down } = document.documentElement;
   const crowd = element.closest(".netmap-crowd")?.getBoundingClientRect(); // js/netmap-crowd.js

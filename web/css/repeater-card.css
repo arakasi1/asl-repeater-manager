@@ -1,0 +1,113 @@
+/* Fork feature (full repeater cards on the map, arakasi1/sm-elite#209): a repeater's card wherever the map main view
+   shows it (js/repeater-card.js): on the map, and later on the List tab and in the standalone section. It is a tile
+   (css/network.css) with the tower, the number beside the lamps, a meter row with the talker's timer, the day's counts
+   across and a note line. Its height never changes with a key-up: every row is always there, nothing in it wraps, and
+   talking changes colors only. The map sets its width and height from a measured sample of it (js/netmap-cards.js).
+   Inside a hub card it inherits .panel header and .hub-card header, so the rules here say everything about its own. */
+.tile.rcard {
+  position: relative;
+  box-sizing: border-box;
+  gap: 0.35rem;
+  padding: 0.5rem 0.7rem 0.55rem;
+  border: 1.25px solid color-mix(in srgb, var(--text) 45%, transparent);
+}
+.tile.rcard > header {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.5rem;
+  row-gap: 0;
+  /* Room for the talking fill to reach the card's edges. */
+  margin: -0.5rem -0.7rem 0;
+  padding: 0.5rem 0.7rem 0.3rem;
+  border-radius: 7px 7px 0 0;
+}
+.tile.rcard > header > .tile-title { display: block; flex: 1; min-width: 0; }
+.tile.rcard .tile-name, .tile.rcard .tile-frequency, .rcard-note {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.tile.rcard .tile-name { font-size: 0.95rem; line-height: 1.25; overflow-wrap: normal; }
+.tile.rcard .tile-name .op-tag { vertical-align: 0.08em; }
+.tile.rcard .tile-frequency { line-height: 1.25; }
+.rcard-tower { flex: none; width: 1.9rem; height: 1.9rem; overflow: visible; }
+.tile.rcard > header .menu.tile-menu > summary { margin: 0; }
+
+/* Offline, an outside link's ISP, links the map has no line for, and the counts of hidden boxes: one line. */
+.rcard-note { margin: 0; font-size: 0.78rem; line-height: 1.3; color: var(--muted); }
+.rcard-note.warn { color: var(--warn); font-weight: 600; }
+.rcard-note .keyed { color: var(--keyed); font-weight: 600; }
+
+.tile.rcard .lamps { flex-wrap: nowrap; align-items: center; min-width: 0; }
+.tile.rcard .lamp { white-space: nowrap; }
+.tile.rcard .lamps .tile-number { margin-left: auto; min-width: 0; min-height: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A repeater this page doesn't follow: its lamps say nothing. */
+.tile.rcard.unwatched .lamp { opacity: 0.45; }
+
+/* The meter's row is always there. At rest the meter is a thin line, and the timer is beside it while the repeater's
+   own receiver is keyed. */
+.rcard-meter { display: flex; align-items: center; gap: 0.5rem; height: 1.2rem; }
+.rcard-meter .rx-meter { flex: 1; min-width: 0; }
+.rcard-meter .rx-meter.rest .rx-track { height: 1px; background: var(--line); }
+.rcard-meter .rx-meter.rest :is(.rx-fill, .rx-peak) { visibility: hidden; }
+.rcard-meter .rx-meter.rest :is(.rx-read, .rx-clip) { display: none; }
+.rcard-timer { flex: none; font: 700 0.85rem var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--keyed); }
+.rcard-timer[hidden] { display: none; }
+.rcard-timer.warn { color: var(--warn); }
+.rcard-timer.over { color: var(--danger); }
+
+/* The day's counts across, each figure over its name. Before today's figures come they keep their room. */
+.tile.rcard .tile-counts { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 0.6rem; margin: 0; }
+.tile.rcard .tile-counts[hidden] { display: flex; visibility: hidden; }
+.tile.rcard .tile-counts > div { display: flex; flex-direction: column-reverse; }
+.tile.rcard .tile-counts > div:has(> [hidden]) { display: none; }
+.tile.rcard .tile-counts dt { font-size: 0.72rem; white-space: nowrap; }
+.tile.rcard .tile-counts dd { text-align: left; font-weight: 600; }
+
+/* On the map a verb's question hangs under the card, over what is below it, so the card keeps its size. */
+.tile.rcard[data-where="map"] > .tile-actions {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 1;
+  padding: 0.45rem 0.6rem;
+  background: var(--bg-raise);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.2);
+}
+.tile.rcard > .tile-actions:empty { display: none; }
+
+/* Gets the audio: the outline in the talking edge color, heavier than at rest without changing the card's size. */
+.tile.rcard.hears { border-color: var(--talk-edge, var(--keyed)); box-shadow: 0 0 0 1px var(--talk-edge, var(--keyed)); }
+
+/* Talking: option B of the mock-up, the "amber top". The top, with the tower, name, tag, frequency and tone, is the
+   talking fill in its ink; the rest keeps the card's own ground, with the edge color all round. A site's talking colors
+   (docs/themes.md) go here too; unset, the fill and edge are the Transmitting color and the ink the panel's. */
+.tile.rcard.talking {
+  border-color: var(--talk-edge, var(--keyed));
+  box-shadow: 0 0 0 1px var(--talk-edge, var(--keyed));
+}
+.tile.rcard.talking > header {
+  background: var(--talk-fill, var(--keyed));
+  color: var(--talk-ink, var(--bg-raise));
+}
+.tile.rcard.talking > header :is(.tile-name, .tile-frequency, strong) { color: inherit; }
+.tile.rcard.talking > header .op-tag:not(.tinted) { color: inherit; border-color: currentColor; }
+.tile.rcard.talking .rcard-tower :is(.netmap-tower, .arc) { stroke: var(--talk-ink, var(--bg-raise)); }
+.tile.rcard.talking .rcard-tower .tip { fill: var(--talk-ink, var(--bg-raise)); }
+.tile.rcard.talking .rcard-tower .hill { fill: color-mix(in srgb, var(--talk-ink, var(--bg-raise)) 45%, var(--talk-fill, var(--keyed))); }
+/* The controls on the fill each have a ground of the panel's color, where their own colors read. */
+.tile.rcard.talking > header :is(.schedule-flag, .tile-menu > summary) {
+  background: var(--bg-raise);
+  border-radius: 6px;
+}
+.tile.rcard.talking > header .schedule-flag { padding-inline: 0.15rem; }
+.tile.rcard.talking > header .health-dot::after { box-shadow: 0 0 0 2px var(--bg-raise); }
+
+@media (prefers-reduced-motion: reduce) {
+  .tile.rcard .netmap-tower .arc { animation: none; }
+}

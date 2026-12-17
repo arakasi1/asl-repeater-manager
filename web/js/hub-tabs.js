@@ -73,7 +73,10 @@ function buildHubTabs(card) {
   const table = card.querySelector(".hub-conns");
   table.before(tabs.bar, tabs.panels.list, tabs.panels.map);
   tabs.panels.list.append(table);
-  tabs.map = netmapCreate({ panel: card, hub, shown: () => tabs.linked && tabs.tab === "map", here: () => tabs.linked, around: netmapAround });
+  tabs.map = netmapCreate({
+    panel: card, hub, shown: () => tabs.linked && tabs.tab === "map", here: () => tabs.linked, around: netmapAround,
+    cards: true, // Fork feature (full repeater cards on the map, arakasi1/sm-elite#209): js/netmap-cards.js
+  });
   tabs.panels.map.append(tabs.map.stage, netmapEl("p", "netmap-asof muted"));
   hubTabs.set(hub, tabs);
   return tabs;

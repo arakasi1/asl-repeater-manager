@@ -1476,7 +1476,7 @@ function heardRows() {
 }
 
 function heardFits() {
-  return heardRows() === "fit" && drawerLayout() && matchMedia("(min-width: 981px)").matches;
+  return heardRows() === "fit" && drawerLayout() && pageColumns(); // Fork feature (full repeater cards on the map): js/netmap-cards.js
 }
 
 function heardLimit() {

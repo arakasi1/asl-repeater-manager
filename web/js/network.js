@@ -88,39 +88,7 @@ function networkTile(id) {
 function tileFor(id) {
   let tile = networkTile(id);
   if (tile) return tile;
-  tile = document.createElement("article");
-  tile.className = "tile";
-  tile.dataset.repeater = id;
-  tile.innerHTML = `
-    <header><div class="tile-title"><h3 class="tile-name"></h3><p class="tile-number"></p></div></header>
-    <p class="tile-hubs"></p>
-    <p class="lamps">
-      <span class="lamp lamp-rx" title="Someone is keyed on its input">RX</span>
-      <span class="lamp lamp-tx"><span>TX</span> <span class="reason"></span></span>
-    </p>
-    <div class="rx-meter" role="meter" aria-label="Receive level above the carrier" aria-valuemin="${RX_SCALE_LOW}" aria-valuemax="0" hidden>
-      <span class="rx-track"><span class="rx-fill"></span><span class="rx-peak"></span></span>
-      <span class="rx-read"></span><span class="rx-clip" hidden>CLIP</span>
-    </div>
-    <dl class="tile-counts" title="Today, since midnight" hidden>
-      <dt title="Key-ups on its own receiver today, kerchunks not among them">Key-ups</dt><dd data-figure="keyups"></dd>
-      <dt title="Very short key-ups on its own receiver today">Kerchunks</dt><dd data-figure="kerchunks"></dd>
-      <dt data-label="unanswered" hidden>Unanswered</dt><dd data-figure="unanswered" hidden></dd>
-      <dt title="How long its own receiver was keyed by RF today (its own receiver only)">RX time</dt><dd data-figure="rx-time"></dd>
-      <dt title="How long its transmitter was keyed today for any reason: repeating, network audio, IDs. From app_rpt's own count, updated about once a minute">TX time</dt><dd data-figure="tx-time"></dd>
-    </dl>
-    <div class="tile-actions"></div>`;
-  // The name and the number on lines of their own, so a long name never wraps away from its number.
-  const name = nameParts(id, "", labelBesideFrequency(id, nodeTag(id), id));
-  const badge = siteTag(id);
-  tile.querySelector(".tile-name").replaceChildren(...(name.length ? name : [id]), ...(badge ? [" ", badge] : []));
-  tile.querySelector(".tile-number").textContent = name.length ? id : "";
-  tileRadioLine(tile, id);
-  tile.querySelector("header").append(scheduleFlag(id), healthDot(id)); // scheduleFlag: js/schedule-flags.js
-  fillTileVerbs(tile, id); // Fork feature (manager verbs): js/verbs.js
-  scheduledLinksMenu(tile, id, "tile"); // Fork feature (scheduled links): js/scheduled-links.js
-  netmapMenu(tile, id, "tile"); // Fork feature (network map): js/netmap.js
-  tileStatsMenu(tile, id); // Fork feature (ISP in parentheses): AllStarLink's pages, off its hub rows
+  tile = repeaterCard(id, { where: "strip" }); // Fork feature (full repeater cards on the map): js/repeater-card.js
   insertInOrder($("strip"), tile, id, "repeater");
   paintTileCounts(tile);
   return tile;
@@ -174,26 +142,12 @@ function toneText(tone) {
   return tone.startsWith("D") ? `DCS\u00a0${tone.slice(1)}` : `PL\u00a0${tone}`;
 }
 
+// Fork feature (full repeater cards on the map, arakasi1/sm-elite#209): the strip's tile and every other card of the
+// repeater are painted alike (js/repeater-card.js).
 function renderTile(snap) {
-  const tile = tileFor(snap.node);
-  tile.classList.toggle("offline", !snap.online);
-  const hubs = tile.querySelector(".tile-hubs");
-  const text = hubsText(snap.node, scheduledIntoHub); // Fork feature (scheduled links, arakasi1/sm-elite#178): js/scheduled-links.js
-  hubs.textContent = text || "Hub unknown";
-  hubs.classList.toggle("none", text === HUB_NONE);
-  if (!snap.online) hubs.textContent += ` · ${snap.error || "offline"}`;
-  hubs.append(...tileIspParts(snap)); // Fork feature (link ISPs): js/isp.js
-  paintTileCounts(tile); // Fork feature (unanswered key-ups): whether the tile has them follows its hub
-  const rx = tile.querySelector(".lamp.lamp-rx");
-  rx.classList.toggle("on", Boolean(snap.online && snap.rx_keyed));
-  if (!rx.classList.contains("on")) clearRxLevel(tile, snap.node);
-  const mode = snap.online ? (snap.tx || "idle") : "idle";
-  const tx = tile.querySelector(".lamp.lamp-tx");
-  tx.className = `lamp lamp-tx tx-${mode}`;
-  tx.classList.toggle("on", mode !== "idle");
-  tx.title = TX_REASON_TITLE[mode] || "Not transmitting";
-  tx.querySelector(".reason").textContent = TX_REASON[mode] || "";
-  paintMapItem(tile); // Fork feature (network map): js/hub-tabs.js
+  tileFor(snap.node);
+  for (const card of repeaterCards(snap.node)) paintRepeaterCard(card, snap);
+  if (!(snap.online && snap.rx_keyed)) clearRxLevel(snap.node);
 }
 
 // ---- RX level meter (arakasi1/sm-elite#36) ----
@@ -221,12 +175,13 @@ function dbText(db, digits = 0) {
   return db.toFixed(digits).replace(/^-/, "\u2212");
 }
 
-// The websocket's rx_level message: a reading while RX is keyed, or null when it ends.
+// The websocket's rx_level message: a reading while RX is keyed, or null when it ends. The hold is the repeater's, so
+// it is worked out once and then shown on each of its cards.
 function onRxLevel(id, level) {
-  const tile = networkTile(id);
-  if (!tile) return;
+  const cards = repeaterCards(id).filter((card) => !card.classList.contains("unwatched"));
+  if (!cards.length) return;
   if (!level) {
-    clearRxLevel(tile, id);
+    clearRxLevel(id);
     return;
   }
   const now = performance.now();
@@ -237,13 +192,17 @@ function onRxLevel(id, level) {
   }
   if (level.clips > 0) held.clipAt = now;
   rxHeld.set(id, held);
+  for (const card of cards) paintRxLevel(card.querySelector(".rx-meter"), level, held, now);
+}
+
+function paintRxLevel(meter, level, held, now) {
   const clipping = now - held.clipAt < RX_CLIP_HOLD_MS;
   const floor = Number.isFinite(level.floor) ? level.floor : RX_SCALE_LOW;
   const bottom = Math.max(RX_SCALE_LOW, Math.min(RX_SCALE_HIGH, floor));
   const loudest = Math.max(bottom, level.max);
   const above = Math.round(loudest - bottom);
-  const meter = tile.querySelector(".rx-meter");
   meter.hidden = false;
+  meter.classList.remove("rest"); // Fork feature (full repeater cards on the map): js/repeater-card.js
   meter.classList.toggle("hot", level.avg > RX_AVG_TARGET || held.peak > RX_PEAK_TARGET);
   meter.classList.toggle("clipping", clipping);
   meter.style.setProperty("--rx-target", `${rxPercent(RX_PEAK_TARGET, bottom)}%`);
@@ -260,10 +219,9 @@ function onRxLevel(id, level) {
   meter.querySelector(".rx-clip").hidden = !clipping;
 }
 
-function clearRxLevel(tile, id) {
+function clearRxLevel(id) {
   rxHeld.delete(String(id));
-  const meter = tile.querySelector(".rx-meter");
-  if (meter) meter.hidden = true;
+  for (const card of repeaterCards(id)) restRxMeter(card); // js/repeater-card.js
 }
 
 // ---- Health dot (arakasi1/sm-elite#49) ----
@@ -795,7 +753,7 @@ function hubRowTimes(hub, conn) {
 // The websocket's today message: {day, qso_quiet_seconds, nodes: {id: {keyups, kerchunks, talk_seconds, ...}}}.
 function onToday(today) {
   networkLive.today = today;
-  for (const tile of $("strip").querySelectorAll(".tile")) paintTileCounts(tile);
+  for (const tile of document.querySelectorAll("#strip .tile, .rcard[data-card]")) paintTileCounts(tile); // js/repeater-card.js
   for (const card of $("hub-cards").querySelectorAll(".hub-card")) paintHubCounts(card);
 }
 
@@ -805,7 +763,7 @@ function todayFor(id) {
 
 // One figure per line: RX time is its receiver's talk time, TX time its transmitter's air time (tx_seconds).
 function paintTileCounts(tile) {
-  const counts = todayFor(tile.dataset.repeater);
+  const counts = todayFor(repeaterCardId(tile)); // js/repeater-card.js
   const figures = tile.querySelector(".tile-counts");
   figures.hidden = !counts;
   if (!counts) return;
@@ -814,7 +772,8 @@ function paintTileCounts(tile) {
   show("kerchunks", String(Number(counts.kerchunks) || 0));
   show("rx-time", talkClock(counts.talk_seconds));
   show("tx-time", talkClock(counts.tx_seconds));
-  paintTileUnanswered(figures, tile.dataset.repeater, counts);
+  paintTileUnanswered(figures, repeaterCardId(tile), counts);
+  netmapCardCheck(tile); // Fork feature (full repeater cards on the map): Unanswered makes a card on the map taller
 }
 
 // Fork feature (unanswered key-ups): a repeater has a figure of its own while it's in no hub; in one, the hub card has

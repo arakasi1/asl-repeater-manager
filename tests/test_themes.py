@@ -315,6 +315,32 @@ class TalkingColorTests(unittest.TestCase):
                 self.assertEqual(_drawn("network.css", self.LIVE_ROW, "background", c, c["bg-raise"], talk), talk["talk-fill"])
                 self.assertEqual(_drawn("network.css", self.LIVE_ROW, "color", c, c["bg-raise"], talk), talk["talk-ink"])
 
+    # Fork feature (full repeater cards on the map, arakasi1/sm-elite#209): the talking card's top ("amber top") is the
+    # fill in its ink, with the edge all round; the ⚠, the health dot and ⋯ sit on the fill, each on a ground of its own.
+    CARD = ".tile.rcard.talking"
+    CARD_TOP = ".tile.rcard.talking > header"
+    CARD_GROUND = ".tile.rcard.talking > header :is(.schedule-flag, .tile-menu > summary)"
+
+    def test_the_talking_card_has_the_fill_on_top_and_reads(self):
+        for theme_id in themes.BUILT_IN:
+            c = _built_in_colors(theme_id)
+            with self.subTest(theme=theme_id):
+                self.assertEqual(_drawn("repeater-card.css", self.CARD_TOP, "background", c, c["bg-raise"]), c["keyed"])
+                self.assertEqual(_drawn("repeater-card.css", self.CARD_TOP, "color", c, c["bg-raise"]), c["bg-raise"])
+                self.assertEqual(_drawn("repeater-card.css", self.CARD, "border-color", c, c["bg"]), c["keyed"])
+                ground = _drawn("repeater-card.css", self.CARD_GROUND, "background", c, c["keyed"])
+                self.assertEqual(ground, c["bg-raise"])
+                # The ⚠ is a symbol: 3:1 on its ground, as the warning color always is on a panel.
+                self.assertGreaterEqual(_contrast(c["warn"], ground), 3, "the ⚠ on its ground")
+                self.assertGreaterEqual(_contrast(ground, c["keyed"]), 3, "the ground on the fill")
+
+    def test_a_site_sets_the_talking_cards_colors(self):
+        talk = {"talk-fill": "#ffc043", "talk-ink": "#241a05", "talk-edge": "#9a5f00"}
+        c = _built_in_colors("light")
+        self.assertEqual(_drawn("repeater-card.css", self.CARD_TOP, "background", c, c["bg-raise"], talk), talk["talk-fill"])
+        self.assertEqual(_drawn("repeater-card.css", self.CARD_TOP, "color", c, c["bg-raise"], talk), talk["talk-ink"])
+        self.assertEqual(_drawn("repeater-card.css", self.CARD, "border-color", c, c["bg"], talk), talk["talk-edge"])
+
     def test_every_use_says_what_it_is_when_unset(self):
         # No stylesheet of ours declares them, so one without a fallback would draw nothing on most sites.
         for path in sorted(CSS_DIR.glob("*.css")):

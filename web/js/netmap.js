@@ -51,7 +51,8 @@
 // the network only, that hub first (js/netmap-layout.js), or "" for all of it. shown(): whether the map has its place on
 // the page now, on the screen or scrolled off it; one that hasn't isn't drawn. here(): whether it is there to come back
 // to while it doesn't show, as behind a card's List tab; optional, and yes when left out. around(map, { data, layout,
-// talkers, count }): called after each draw, for what the page shows around the map; optional. Every new message and
+// talkers, count }): called after each draw, for what the page shows around the map; optional. cards: our repeaters are
+// their full HTML cards (js/netmap-cards.js, arakasi1/sm-elite#209), with their buttons unless controls is false. Every new message and
 // filter click draws all the maps on the screen; one off it catches up when it comes back. A function that draws an item
 // has its map in `live.map`.
 //
@@ -78,6 +79,7 @@ const netmapState = {
 
 function wireNetmap() {
   if (!state.boot?.network_map) return;
+  netmapCardsWire(); // Fork feature (full repeater cards on the map): js/netmap-cards.js
   netmapState.hidden = netmapOnlyHidden() || netmapStoredHidden();
   if (hubTabsOn()) return; // each hub card brings its own map
   const section = netmapSection();
@@ -216,10 +218,10 @@ function netmapBelowCards() {
 // its markers' ids start with: an id is the whole page's, and a url() takes the first of two alike.
 // inView: its parts that are on the screen, which `screen` keeps (js/netmap-watch.js). crowds: the elements of the boxes that
 // scroll, by the box's key. talking: the key-ups those have gone to their talker for (js/netmap-crowd.js).
-function netmapCreate({ panel, hub = "", shown, here = () => true, around = null }) {
+function netmapCreate({ panel, hub = "", shown, here = () => true, around = null, cards = false, controls = true }) {
   netmapState.made += 1;
   const map = {
-    panel, hub, shown, here, around, stage: netmapEl("div", "netmap-stage"), inView: new Set(), mark: `netmap-${netmapState.made}-arrow`,
+    panel, hub, shown, here, around, controls, stage: netmapEl("div", "netmap-stage"), inView: new Set(), mark: `netmap-${netmapState.made}-arrow`,
     root: "", selected: "", reveal: "", drawn: null, width: 0, phone: false, items: new Map(), bands: new Map(), holder: new Map(), opening: null,
     crowds: new Map(), talking: new Set(),
   };
@@ -236,6 +238,7 @@ function netmapCreate({ panel, hub = "", shown, here = () => true, around = null
   }
   svg.append(defs, netmapProbe(), netmapSvg("g", { class: "netmap-bands" }));
   map.stage.append(svg, netmapEl("p", "netmap-empty muted"));
+  if (cards) netmapOverlay(map); // Fork feature (full repeater cards on the map): js/netmap-cards.js
   // Only for a new width: the drawing sets the stage's height itself.
   map.observer = new ResizeObserver(() => {
     if (map.stage.clientWidth !== map.width) netmapDraw(map, true);
@@ -253,6 +256,7 @@ function netmapRemove(map) {
   map.screen.disconnect();
   map.stage.remove();
   map.items.clear(); // a scroll that follows one of them stops
+  map.overlay?.items.clear();
   netmapDetailsDrawn(map);
   netmapSync();
 }
@@ -333,14 +337,15 @@ function netmapStill() {
 
 // Bring a node's card, rail or (first) pill into view, focus it and flash its ring. A node the panel's top already
 // shows on the screen keeps the panel where it is, with its heading.
-function netmapReveal({ panel, stage, holder }, id) {
+function netmapReveal(map, id) {
+  const { panel, stage, holder } = map;
   // A station whose pill is hidden by a chip is reached at the rail or card that holds its count.
   const named = (name) => stage.querySelector(`.netmap-node[data-id="${CSS.escape(name)}"]`);
   const element = named(id) || named(holder.get(id) || "");
   if (!element) return;
   element.focus({ preventScroll: true });
   netmapCrowdShow(element); // js/netmap-crowd.js
-  const box = element.querySelector(".plate").getBoundingClientRect();
+  const box = netmapFrame(element).getBoundingClientRect(); // js/netmap-cards.js: a card is its own frame
   const behavior = netmapStill() ? "auto" : "smooth";
   if (box.bottom - panel.getBoundingClientRect().top > innerHeight) {
     element.scrollIntoView({ block: box.height > innerHeight ? "start" : "center", inline: "nearest", behavior });
@@ -348,7 +353,7 @@ function netmapReveal({ panel, stage, holder }, id) {
     panel.scrollIntoView({ block: "start", behavior });
   }
   if (!netmapStill()) {
-    element.querySelector(".ring").animate([{ strokeWidth: "7px" }, { strokeWidth: "2px" }], { duration: 1200, easing: "ease-out" });
+    netmapRing(map, element)?.animate([{ strokeWidth: "7px" }, { strokeWidth: "2px" }], { duration: 1200, easing: "ease-out" });
   }
 }
 
@@ -390,7 +395,7 @@ function netmapDraw(map, still = false) {
     return;
   }
   const { stage } = map;
-  const svg = stage.querySelector("svg");
+  const svg = stage.querySelector(":scope > svg"); // Fork feature (full repeater cards on the map): not a card's tower
   const width = stage.clientWidth;
   const empty = stage.querySelector(".netmap-empty");
   if (!netmapState.data?.nodes?.length || !width) {
@@ -433,6 +438,7 @@ function netmapDraw(map, still = false) {
     carrying: new Set(audio.flat()), audio: new Set(audio.map(([from, to]) => `${from}>${to}`)), hearing: new Set(audio.map(([, to]) => to)),
   };
   netmapDrawBands(svg.querySelector(".netmap-bands"), data, layout, live);
+  netmapPlaceOverlay(map, layout, live); // Fork feature (full repeater cards on the map): js/netmap-cards.js
   netmapCrowdFollow(map, layout, data, placed); // js/netmap-crowd.js
   map.around?.(map, { data, layout, talkers, count });
   map.drawn = { data, layout };
@@ -576,11 +582,13 @@ function netmapItem(map, key) {
     element.append(wire);
   } else {
     const id = kind === "pill" ? name.slice(name.indexOf("|") + 1) : name;
-    element.setAttribute("tabindex", "0");
-    element.setAttribute("role", "button");
     element.dataset.id = id;
     element.append(...(kind === "pill" ? [] : [wire]), netmapSvg("rect", { class: "halo" }), netmapSvg("rect", { class: "ring" }),
       netmapSvg("rect", { class: "plate" }), netmapSvg("g", { class: "body" }));
+    // Fork feature (full repeater cards on the map): a repeater's HTML card over it takes the focus and the clicks.
+    if (map.overlay && kind === "node" && networkRole(id) === "repeater") return netmapUnderCard(map, key, element);
+    element.setAttribute("tabindex", "0");
+    element.setAttribute("role", "button");
     netmapPress(element, () => netmapDetailsKeep(map, element)); // js/netmap-details.js
   }
   map.items.set(key, element);
@@ -738,6 +746,12 @@ function netmapCardFace(node) {
 }
 
 function netmapDrawCard(element, node, at, live) {
+  if (live.map.overlay) { // Fork feature (full repeater cards on the map): the card is HTML, over its line, glow and ring
+    netmapPlate(element, at, 8);
+    netmapDrawCardLine(element, node, at, live);
+    element.classList.add("under-card");
+    return;
+  }
   if (at.phone) {
     netmapDrawPhoneCard(element, node, at, live);
     return;
@@ -1033,6 +1047,11 @@ function netmapProbe() {
 // What the layout measures with: the width each card, rail, pill and box name needs, in the fonts as they are now (a
 // theme can bring its own).
 function netmapSize(map) {
+  if (map.overlay) return { ...netmapSizes(map), ...netmapCardSizes(map) }; // Fork feature (full repeater cards on the map)
+  return netmapSizes(map);
+}
+
+function netmapSizes(map) {
   const probe = map.stage.querySelector(".netmap-probe");
   netmapState.measure ||= { context: document.createElement("canvas").getContext("2d"), fonts: {} };
   NETMAP_FONTS.forEach((role, index) => {
