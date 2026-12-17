@@ -8,6 +8,12 @@ Terms for the fork's network view (issue #25). The DARC network is the first it 
 **Repeater**
 : A node with a radio that joins hubs and isn't connected to directly by outsiders: Webb Hill, Utah Hill, Toquerville, and ZDL's 57278. Set with `role = repeater`. Which hub it's in is never configured; it's read from its live links.
 
+**Standalone repeater**
+: A repeater that is in none of our hubs right now. It may still be linked to an outside node. Read from its live links, like the hub a repeater is in.
+
+**Joined hubs**
+: Two or more of our hubs linked to each other, directly or through another of them, so that they carry the same audio. Each is still a hub of its own, with its own repeaters, links and counts.
+
 **Operator** (of a repeater or hub)
 : The group that owns a third-party node, such as ZDL. Set with `operator =` on a hub or repeater; shown as a tag. Not to be confused with SM-Elite's *operator* login role.
 
