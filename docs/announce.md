@@ -2,7 +2,7 @@
 
 Operators open **Announce** in the control bar to type text and play it with Piper text-to-speech, or to play a saved sound, on this node's radio only or on this node and every connected link. When the account can control more than one node, a **Node** menu picks which local node to announce on (it starts on the control bar's local node). A saved sound can also be played by a [scheduled action](schedule.md), which on a site with node roles waits for a quiet moment too.
 
-On a site with [node roles](fork-features.md#advanced-controls-announce-and-schedule-on-hub-menus), Announce is in each hub card's **More** menu and plays on that hub. There, when the root helper isn't usable (`[admin] enabled = no`, or no sudoers rule), admins see why saving and uploading are unavailable instead of the Save and Upload controls; typed speech and saved sounds still play.
+On a site with [node roles](fork-features.md#advanced-controls-announce-and-schedule-on-hub-menus), Announce is in each hub card's **More** menu and plays on that hub. There, when the root helper isn't usable (`[admin] enabled = no` without [`[sounds] uploads = yes`](#uploads-with-the-admin-page-off), or no sudoers rule), admins see why saving and uploading are unavailable instead of the Save and Upload controls; typed speech and saved sounds still play.
 
 **When** picks how it plays:
 
@@ -16,6 +16,16 @@ On a site with [node roles](fork-features.md#advanced-controls-announce-and-sche
 Admins can save typed text as an announcement, or upload their own recording: pick an MP3 or WAV file (up to 20 MB and 10 minutes), give it a name of lowercase letters, numbers, `-`, and `_`, and press **Upload**. Both kinds land in `/usr/local/share/asterisk/sounds/announcements/` as 8 kHz mu-law, show up in the list of saved sounds, and can be deleted there. Uploading a name that already exists replaces it after asking.
 
 Uploads are converted by `sox` as the dashboard's own account, with limits on CPU time, memory, and output size, so a broken or hostile file cannot reach anything beyond that conversion. Only the converted audio goes through the [root helper](admin.md#root-access) into the sounds folder. Each upload is recorded in the action log with the original file name.
+
+### Uploads with the Admin page off
+
+On a site with node roles, `uploads = yes` in the `[sounds]` section of `smelite.ini` offers admins saving, uploading and deleting announcements while `[admin] enabled = no` keeps the Admin page off. It is off by default. The root helper still writes the files, so it needs a sudo rule. If you removed the packaged `/etc/sudoers.d/sm-elite`, this narrower one, in a file of its own such as `/etc/sudoers.d/sm-elite-sounds` (mode 0440), allows only the sound actions, not config edits, reboot or power off:
+
+```
+smelite ALL=(root) NOPASSWD: /usr/lib/sm-elite/smelite-admin check, /usr/lib/sm-elite/smelite-admin sound-save *, /usr/lib/sm-elite/smelite-admin sound-delete *
+```
+
+Check it with `visudo -c`, then restart SM-Elite to load the setting.
 
 ## Requirements
 

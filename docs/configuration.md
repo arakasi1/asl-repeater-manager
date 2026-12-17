@@ -15,7 +15,7 @@
 | `[scheduled_links]` | `end_pause_minutes` (default 2), `end_local_minutes` (default 10) and `end_limit_minutes` (default 60): how the end of a [scheduled link](scheduled-links.md#the-end-waits-for-a-pause) waits for a pause in the traffic. `alert_lead_minutes` (default 2): how long before a start its [spoken warning](scheduled-links.md#what-it-says-on-the-air) plays. Only for sites with node roles |
 | `[sessions]` | `enabled` (default `no`) and `keep_days` (default 90) for [connection history](connection-history.md), which stores the IP address of every link; `isp_database` (default `dbip-asn-lite.mmdb` in the data folder) for [each session's ISP](connection-history.md#isp); `isp_names` (default none), one indented `Full name = Short name` line each, for your own [ISP short names](connection-history.md#short-names) |
 | `[admin]` | `enabled`, `config_dir` (`/etc/asterisk`), `log_file`, `helper` |
-| `[sounds]` | `directory`, `voices` (Piper `.onnx` models), `piper`, `sox`, `max_chars` (see [Announce](announce.md)) |
+| `[sounds]` | `directory`, `voices` (Piper `.onnx` models), `piper`, `sox`, `max_chars`, `uploads` (`yes` offers saving and uploading sounds with the Admin page off, on a site with roles; see [Announce](announce.md)) |
 | `[system]` | `services` to show on the System page |
 | `[dvswitch]` | `file` with the DVSwitch bridges and talkgroups (default `dvswitch.ini`, see [DVSwitch](dvswitch.md)) |
 

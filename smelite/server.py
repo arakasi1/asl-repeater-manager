@@ -1449,7 +1449,8 @@ async def sounds_get(request: web.Request) -> web.Response:
     if engine.settings.has_roles() and user.allows("admin"):
         # Fork feature (Advanced drawer): a hub may run without the root helper
         # ([admin] enabled = no), so the hub menu's Announce offers only what plays.
-        helper = engine.admin.enabled and await engine.admin.check()
+        # [sounds] uploads = yes offers saving and uploading with the Admin page off.
+        helper = (engine.admin.enabled or engine.settings.sounds_uploads) and await engine.admin.check()
         reply.update(helper=helper, can_save=helper, can_upload=helper and reply["can_upload"])
     return web.json_response(reply)
 

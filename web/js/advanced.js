@@ -104,7 +104,7 @@ function helperNote(show) {
     note.id = "sounds-helper-note";
     note.className = "hint";
     note.textContent = "Saving and uploading announcements need SM-Elite's root helper, which is off on this server "
-      + "([admin] enabled = no, or its sudoers rule is missing). Typed speech and the sounds listed here still play.";
+      + "([admin] enabled and [sounds] uploads are both no, or its sudoers rule is missing). Typed speech and the sounds listed here still play.";
     $("sound-upload").before(note);
   }
   note.hidden = !show;

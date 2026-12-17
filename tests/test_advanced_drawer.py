@@ -192,6 +192,18 @@ class HubNetworkSoundsTests(CommandCase):
         info = await self.sounds("ada")
         self.assertEqual((info["helper"], info["can_save"], info["can_upload"]), (True, True, True))
 
+    async def test_sound_uploads_work_with_the_admin_page_off(self):
+        self.helper(False)
+        self.engine.settings.sounds_uploads = True
+        info = await self.sounds("ada")
+        self.assertEqual((info["helper"], info["can_save"], info["can_upload"]), (True, True, True))
+
+    async def test_sound_uploads_still_need_the_helper_to_answer(self):
+        self.helper(False, answers=False)
+        self.engine.settings.sounds_uploads = True
+        info = await self.sounds("ada")
+        self.assertEqual((info["helper"], info["can_save"], info["can_upload"]), (False, False, False))
+
     async def test_operators_never_save_so_the_helper_is_not_asked(self):
         self.helper(True)
         info = await self.sounds("op")
