@@ -27,6 +27,7 @@
   <link rel="stylesheet" href="css/access-hubs.css"> <!-- Fork feature (Who can connect on several hubs) -->
   <link rel="stylesheet" href="css/messages.css"> <!-- Fork feature (saved messages) -->
   <link rel="stylesheet" href="css/message-schedule.css"> <!-- Fork feature (scheduled messages) -->
+  <link rel="stylesheet" href="css/heard-panel.css"> <!-- Fork feature (Last heard scrolls back, arakasi1/sm-elite#205) -->
   <script src="js/theme.js"></script>
   <script src="js/netmap-only.js"></script> <!-- Fork feature (map-only page) -->
 </head>
@@ -416,7 +417,7 @@
     <div id="display-groups" class="display-groups"></div>
     <label class="inline">Last heard rows
       <select id="display-heard-rows">
-        <option value="fit">Fit the column</option> <!-- Fork feature (heard fit) -->
+        <option value="fit">Scrolling list</option> <!-- Fork feature (heard fit; scrolls back, arakasi1/sm-elite#205) -->
         <option value="5">5</option>
         <option value="10">10</option>
         <option value="25">25</option>
@@ -604,6 +605,7 @@
   <script src="js/statspage.js"></script>
   <script src="js/drawer.js"></script>
   <script src="js/talk-time.js"></script> <!-- Fork feature (one talk timer, arakasi1/sm-elite#204) -->
+  <script src="js/heard-panel.js"></script> <!-- Fork feature (Last heard scrolls back, arakasi1/sm-elite#205) -->
   <script src="js/shown-report.js"></script> <!-- Fork feature (network map) -->
   <script src="js/netmap-layout.js"></script> <!-- Fork feature (network map) -->
   <script src="js/netmap-phone.js"></script> <!-- Fork feature (network map on a phone) -->

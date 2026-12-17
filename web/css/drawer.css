@@ -30,11 +30,21 @@ dialog.drawer[open] { animation: drawer-in 220ms cubic-bezier(0.16, 1, 0.3, 1); 
 @media (min-width: 981px) {
   body.drawer-layout .side > #heard { flex: 1 0 auto; }
   /* Fork feature (heard fit): the column takes its height from the page beside it, not from
-     Last heard's rows; js/app.js drops the rows that don't fit. */
+     Last heard's rows. */
   body.drawer-layout.heard-fit .side { contain: size; min-height: 24rem; }
-  /* Fork fix (Last heard's Length, arakasi1/sm-elite#121): rows past the bottom are dropped, but a table wider than
-     the column scrolls sideways rather than being cut off. */
-  body.drawer-layout.heard-fit .side > #heard { flex: 1 1 0; min-height: 0; overflow-x: auto; overflow-y: hidden; }
+  /* Fork feature (Last heard scrolls back, arakasi1/sm-elite#205): its list scrolls inside the panel, both ways
+     (css/heard-panel.css), and the panel is no taller than the window, so it stays in view down a long page; with
+     Voters under it, it would slide over them, so then it scrolls with the page. At the foot of the page it is no
+     taller than the room the column leaves (--heard-room, js/heard-panel.js), so its heading stays on the screen. */
+  body.drawer-layout.heard-fit .side > #heard {
+    flex: 1 1 0;
+    min-height: 0;
+    max-height: min(calc(100dvh - 1.5rem), var(--heard-room, 100dvh));
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  body.drawer-layout.heard-fit:is(.hide-voters, :not(:has(#voters:not([hidden])))) .side > #heard { position: sticky; top: 0.75rem; }
   /* Fork feature (heard fit to the window, arakasi1/sm-elite#105): beside a short page the columns still run down
      to the key at the window's bottom, so Last heard isn't cut short; a taller page beside it sets the height. */
   body.drawer-layout.heard-fit:not(.heard-off, .hide-heard) { display: flex; flex-direction: column; }

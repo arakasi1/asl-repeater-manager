@@ -385,12 +385,10 @@ tr.keyed td .call-name { color: inherit; }
 }
 
 /* Fork fix (Last heard's Length, arakasi1/sm-elite#121): beside the hub cards Last heard's four columns are wider than
-   its panel, so an older row's date goes on a line above its time, a kerchunk tag above its length, and Via wraps;
-   the table's outer cells lose their outer padding, which the panel's own padding already gives. A table still too
-   wide scrolls sideways inside the panel (css/drawer.css). */
+   its panel, so Via wraps and the table's outer cells lose their outer padding, which the panel's own padding already
+   gives. A table still too wide scrolls sideways inside the panel (css/heard-panel.css). Fork feature (Last heard
+   scrolls back, arakasi1/sm-elite#205): the date is in a heading over its rows, and a kerchunk tag sits beside its length. */
 @media (min-width: 981px) {
-  #heard table.heard:has(.who-cols) .when-date { display: block; }
-  #heard table.heard:has(.who-cols) .kerchunk-tag { display: block; width: fit-content; margin-left: auto; }
   #heard table.heard:has(.who-cols) td.hub { white-space: normal; }
   #heard table.heard:has(.who-cols) :is(th, td):first-child { padding-left: 0; }
   #heard table.heard:has(.who-cols) :is(th, td):last-child { padding-right: 0; }

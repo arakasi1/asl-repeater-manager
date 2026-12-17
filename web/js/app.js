@@ -1177,7 +1177,7 @@ function stampLive(entries) {
   return (entries || []).map((entry) => ({ ...entry, receivedAt: now }));
 }
 
-async function loadHeard() {
+async function loadHeard(older = false) { // older: Fork feature (Last heard scrolls back), a load of older rows
   if (!state.selected.length) return;
   if (loginRequired()) { // Fork fix (public none): Last heard stays off, as when the request is refused
     state.heardEnabled = false;
@@ -1190,19 +1190,25 @@ async function loadHeard() {
   state.heardBuffer = buffered;
   try {
     const kerchunks = display.hideKerchunks ? "&kerchunks=no" : ""; // Fork feature (last heard by origin)
-    const data = await api(`/api/heard?nodes=${encodeURIComponent(state.selected.join(","))}&limit=50${kerchunks}`);
+    const limit = heardAsk(); // Fork feature (Last heard scrolls back, arakasi1/sm-elite#205): js/heard-panel.js
+    const data = await api(`/api/heard?nodes=${encodeURIComponent(state.selected.join(","))}&limit=${limit}${kerchunks}`);
     if (state.heardBuffer !== buffered) return;
     state.heardEnabled = Boolean(data.enabled);
     state.heard = data.items || [];
+    heardAnswered(limit, state.heard.length, older); // Fork feature (Last heard scrolls back)
     state.heardLive = stampLive(data.live); // Fork feature (last heard by origin)
-    for (const entry of state.heardLive) alerts.seen.add(`${entry.node}:${entry.source}:${entry.started}`);
+    // Fork feature (Last heard scrolls back): a load of older rows leaves the live ones to the socket's alerts, so a
+    // key-up that started meanwhile still alerts.
+    if (!older) for (const entry of state.heardLive) alerts.seen.add(`${entry.node}:${entry.source}:${entry.started}`);
     state.heardBuffer = null;
     for (const message of buffered) onHeard(message);
   } catch {
     // A superseded request must not clear a newer load or drop its buffer.
     if (state.heardBuffer !== buffered) return;
     state.heardBuffer = null;
-    state.heardEnabled = false;
+    // Fork feature (Last heard scrolls back): older rows that don't load leave the rows shown, which say so.
+    if (!older) state.heardEnabled = false;
+    heardAnswered(0, null, older);
     for (const message of buffered) onHeard(message);
   }
   renderHeard();
@@ -1361,7 +1367,8 @@ function onHeard(message) {
   // Fork fix (missed relays, arakasi1/sm-elite#137): a row sent again, heard on more nodes, replaces the one shown.
   const fresh = new Map((message.done || []).map((entry) => [entry.id, entry]));
   const kept = state.heard.filter((entry) => !fresh.has(entry.id));
-  state.heard = [...fresh.values(), ...kept].sort((a, b) => b.started - a.started).slice(0, 100);
+  // Fork feature (Last heard scrolls back, arakasi1/sm-elite#205): with roles, rows loaded and being read are kept.
+  state.heard = heardTrim([...fresh.values(), ...kept].sort((a, b) => b.started - a.started));
   state.heardLive = stampLive(message.live); // Fork feature (last heard by origin)
   state.heardEnabled = true;
   renderHeard();
@@ -1377,13 +1384,17 @@ function renderHeard() {
   host.hidden = !state.heardEnabled;
   document.body.classList.toggle("heard-off", !state.heardEnabled); // Fork feature (Find & favorites drawer): css/drawer.css
   if (!state.heardEnabled) return;
-  host.replaceChildren();
-  const title = document.createElement("h2");
-  title.textContent = "Last heard";
-  const note = document.createElement("p");
-  note.className = "muted small";
-  note.textContent = "Talkers behind a hub are listed as the link their audio came in on.";
-  host.append(title, ...(state.boot?.network ? [] : [note])); // Fork feature (grouped key, arakasi1/sm-elite#200): no note with node roles
+  // Fork feature (Last heard scrolls back, arakasi1/sm-elite#205): with node roles the panel keeps its frame and the
+  // rows that haven't changed (js/heard-panel.js).
+  const network = Boolean(state.boot?.network);
+  if (!network) { // Fork feature (grouped key, arakasi1/sm-elite#200): no note with node roles
+    const title = document.createElement("h2");
+    title.textContent = "Last heard";
+    const note = document.createElement("p");
+    note.className = "muted small";
+    note.textContent = "Talkers behind a hub are listed as the link their audio came in on.";
+    host.replaceChildren(title, note);
+  }
 
   const many = state.selected.length > 1;
   // Fork feature (last heard by origin): one list for the page; kerchunks can be hidden.
@@ -1395,7 +1406,8 @@ function renderHeard() {
     const empty = document.createElement("p");
     empty.className = "muted";
     empty.textContent = "Nobody has keyed up since the log started.";
-    host.append(empty);
+    if (network) heardShow(host, empty, 0);
+    else host.append(empty);
     return;
   }
 
@@ -1403,7 +1415,6 @@ function renderHeard() {
   table.className = "heard";
   const head = document.createElement("tr");
   // Fork feature (last heard by origin): with node roles, From and Via columns replace On, Node and Who.
-  const network = Boolean(state.boot?.network);
   const labels = network ? ["When", "From", "Via", "Length"] : ["When", ...(many ? ["On"] : []), "Node", "Who", "Length"];
   for (const label of labels) {
     const cell = document.createElement("th");
@@ -1425,6 +1436,7 @@ function renderHeard() {
     row.append(when);
     if (network) {
       row.append(...heardOriginCells(entry), heardLength(entry));
+      heardKeyed(row, entry); // Fork feature (Last heard scrolls back)
       body.append(row);
       continue;
     }
@@ -1450,16 +1462,15 @@ function renderHeard() {
     body.append(row);
   }
   table.append(thead, body);
-  host.append(table);
-  if (network) alignWho(table); // Fork feature (name columns): js/network.js
-  if (heardFits()) fitHeard(host, body); // Fork feature (heard fit)
+  if (network) heardShow(host, table, live.length + done.length); // Fork feature (Last heard scrolls back): names in columns too
+  else host.append(table);
   if (talkTimed()) talkTick(); // Fork feature (one talk timer): js/talk-time.js; the map's timers with the row
 }
 
-// Fork feature (heard fit): "fit" lists as many whole rows as the Last heard column has room for.
-// It is the default on a site with node roles, where Last heard has the right column to itself
-// (js/drawer.js); stock sites keep 5. The column takes its height from the hub cards beside it
-// (css/drawer.css), so up to 50 rows are drawn and the ones that don't fit are dropped.
+// Fork feature (heard fit): "fit" is the default on a site with node roles, where Last heard has the right column to
+// itself (js/drawer.js); stock sites keep 5. The column takes its height from the page beside it (css/drawer.css).
+// Fork feature (Last heard scrolls back, arakasi1/sm-elite#205): there "fit" is a list that scrolls inside the column
+// (js/heard-panel.js); below the maps, rows up to Show more.
 function heardRows() {
   return display.heardRows ?? (state.boot?.network ? "fit" : 5);
 }
@@ -1470,30 +1481,10 @@ function heardFits() {
 
 function heardLimit() {
   if (heardRows() !== "fit") return heardRows();
-  return heardFits() ? 50 : 10; // a phone's single column has no height to fill
+  return heardFits() ? Infinity : heardShown(); // below the maps or hub cards the page's one column has no height to fill
 }
 
-function fitHeard(host, body) {
-  document.body.classList.add("heard-fit");
-  // Fork fix (Last heard's Length): the client box's bottom, above a sideways scrollbar.
-  const limit = host.getBoundingClientRect().top + host.clientTop + host.clientHeight - parseFloat(getComputedStyle(host).paddingBottom);
-  const rows = [...body.rows];
-  let keep = rows.length;
-  while (keep > 1 && rows[keep - 1].getBoundingClientRect().bottom > limit) keep -= 1;
-  for (const row of rows.slice(keep)) row.remove();
-  // Fork feature (heard fit to the window): the dropped rows' older dates widened the columns the rows were
-  // measured in, so rows that fit the narrower table go back, one at a time.
-  while (keep < rows.length) {
-    body.append(rows[keep]);
-    if (rows[keep].getBoundingClientRect().bottom > limit) {
-      rows[keep].remove();
-      break;
-    }
-    keep += 1;
-  }
-}
-
-// The column's height changes as hub cards gain or lose rows and as the window resizes.
+// The column's height changes as the page beside it does and as the window resizes.
 // Drawing the list again doesn't change it, so this can't loop.
 function watchHeardFit() {
   let height = 0;
@@ -1505,6 +1496,12 @@ function watchHeardFit() {
     queued = true;
     requestAnimationFrame(() => {
       queued = false;
+      // Fork feature (Last heard scrolls back): a list that scrolls, and still does, keeps its rows at any height
+      // (js/heard-panel.js); only a taller one may want older rows.
+      if (heardFits() && document.body.classList.contains("heard-fit")) {
+        heardNear();
+        return;
+      }
       document.body.classList.toggle("heard-fit", heardFits());
       renderHeard();
     });

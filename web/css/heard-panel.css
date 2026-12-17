@@ -1,0 +1,52 @@
+/* Fork feature (Last heard scrolls back, arakasi1/sm-elite#205): Last heard on a site with node roles (js/heard-panel.js).
+   The panel's height is set in css/drawer.css. */
+
+#heard .heard-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+
+/* A day's heading over its rows; across the row's two lines on a phone. */
+#heard table.heard tr.heard-day td {
+  grid-column: 1 / -1;
+  padding-top: 0.6rem;
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-align: left;
+}
+
+/* Via goes while every row says the same; on a phone Length then takes its place on the row's first line. */
+#heard table.heard.no-via tr > :nth-child(3) { display: none; }
+@media (max-width: 640px) {
+  #heard table.heard.no-via:has(.who-cols) { grid-template-columns: max-content minmax(0, 1fr); }
+}
+
+#heard .heard-end { margin: 0.6rem 0 0; }
+#heard button.heard-more { margin-top: 0.6rem; }
+
+/* Beside the maps the list scrolls inside the panel, with the column headings and anyone talking held at its top.
+   A collapsed border scrolls away from a held cell, so the line under it is drawn inside it. */
+body.heard-fit #heard .heard-scroll { flex: 1 1 0; min-height: 0; overflow: auto; overflow-anchor: none; overscroll-behavior: contain; }
+body.heard-fit #heard thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--bg-raise);
+  box-shadow: inset 0 -1px var(--line);
+}
+/* The talking fill is a tint when the site sets none, so it is laid on the panel's own color to hide the rows below. */
+body.heard-fit #heard tbody.heard-live td {
+  position: sticky;
+  top: var(--heard-top, 0px);
+  z-index: 1;
+  background-color: var(--bg-raise);
+  background-image: linear-gradient(var(--talk-fill, color-mix(in srgb, var(--keyed) 16%, transparent)) 0 0);
+  box-shadow: inset 0 -1px var(--talk-edge, var(--line));
+}
+
+/* In a narrow column the kerchunk tag beside the length would make the table wider than the panel, so it shortens to
+   "k" (its tooltip, and what a screen reader hears, still say kerchunk). */
+body.heard-fit #heard .heard-scroll { container-type: inline-size; }
+@container (max-width: 24rem) {
+  #heard table.heard .kerchunk-tag { display: inline-block; font-size: 0; padding: 0 0.3rem; }
+  #heard table.heard .kerchunk-tag::after { content: "k" / ""; font-size: 0.7rem; }
+}
