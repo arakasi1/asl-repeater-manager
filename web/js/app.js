@@ -3612,6 +3612,7 @@ async function boot() {
   wireKey(); // Fork feature (grouped key): js/key.js
   wireLoginExpiry(); // Fork fix (login expiry): js/expiry.js
   if (drawerLayout()) watchHeardFit(); // Fork feature (heard fit)
+  if (drawerLayout()) wireHeardHide(); // Fork feature (Hide Last heard, arakasi1/sm-elite#206): js/heard-panel.js
   if (state.boot.needs_setup && !netmapOnly) $("setup-dialog").showModal(); // Fork feature (map-only page): no dialog there
   // A logged-out page on a login-only site would only be refused; login reloads the page.
   if (state.boot.public !== "none" || state.boot.user) connectSocket();

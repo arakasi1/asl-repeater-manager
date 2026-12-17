@@ -378,6 +378,16 @@ Last heard showed only what fit its column, so there was no way to see who was o
 - **What it reads:** the same `/api/heard` request with a larger `limit`, so nobody can read more than before: the server caps `limit` at 500 for everyone, logged in or not, and under `public = none` someone who isn't logged in still gets nothing.
 - **Turn it on:** give nodes a `role` in `nodes.ini`; there's no setting. A site with no roles keeps its Last heard as it was: 5 rows by default, dates in **When**, and no scrolling.
 
+## Hide Last heard
+
+Last heard took a third of a wide page, also for someone who only wanted the hub cards or maps.
+
+- **What changes:** beside the hub cards or maps (wider than 980 px, or than 1,180 px where the maps show [full repeater cards](#network-map-full-repeater-cards)), Last heard's heading has a **Hide** button. It folds the panel to a narrow **Last heard** tab on the right edge, and the hub cards or maps take its column; a map lays itself out again for the new width. The tab stays in view down a long page, and a click on it brings Last heard back. While someone is talking the tab carries a dot in the talking color (`--talk-fill`, the Transmitting color when the site sets none).
+- **Remembered:** each browser keeps its choice across reloads. It starts open.
+- **Keyboard and screen readers:** both are plain buttons. **Hide** moves focus to the tab and the tab moves it back to **Hide**. A screen reader hears the tab as "Show Last heard", and "Show Last heard, someone is talking" while someone is.
+- **Not changed:** where Last heard is below the hub cards or maps (980 px and narrower, 1,180 px with full repeater cards, a phone included) there is no **Hide** and no tab, and a browser's choice to hide it does nothing there. **Display**'s own Last heard checkbox still hides it completely, with no tab. The map-only page (**Pop out**) has neither. With Voters showing, the column stays for them and the tab lies across its top. The [Find & favorites drawer](#find--favorites-drawer) slides over the tab as it does over the column.
+- **Turn it on:** give nodes a `role` in `nodes.ini`; there's no setting. A site with no roles has no **Hide**.
+
 ## Repeater frequency and tone
 
 A site could only show a repeater's frequency by putting it in the label, and two repeaters on one hill with the same label couldn't be told apart. Nothing on the page showed a repeater's PL tone.

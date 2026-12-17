@@ -285,6 +285,8 @@ class TalkingColorTests(unittest.TestCase):
     )
     FILLS = (".netmap-node.talker .plate", ".netmap-swatch .key-talker")
     INK = ".netmap-svg .netmap-node.talker .body > text:not(.apart)"
+    # Last heard's tab on the right edge, while it is hidden (arakasi1/sm-elite#206): its mark while someone talks.
+    TAB_MARK = ".heard-tab.talking .heard-tab-mark"
 
     def test_unset_it_is_the_transmitting_color_and_reads(self):
         for theme_id in themes.BUILT_IN:
@@ -297,6 +299,8 @@ class TalkingColorTests(unittest.TestCase):
                 self.assertEqual(_drawn("netmap.css", self.INK, "fill", c, c["bg"]), c["bg-raise"])
                 self.assertEqual(_drawn("network.css", self.LIVE_ROW, "background", c, c["bg-raise"]), _tint(c["keyed"], 16, c["bg-raise"]))
                 self.assertEqual(_drawn("network.css", self.LIVE_ROW, "color", c, c["bg-raise"]), c["keyed"])
+                self.assertEqual(_drawn("heard-panel.css", self.TAB_MARK, "background", c, c["bg-raise"]), c["keyed"])
+                self.assertEqual(_drawn("heard-panel.css", self.TAB_MARK, "border-color", c, c["bg-raise"]), c["keyed"])
                 self.assertGreaterEqual(_contrast(c["bg-raise"], c["keyed"]), 4.5, "ink on the fill")
                 # A pill's box has a ground of its own, 45% of the panel's color over the map's.
                 for ground in (c["bg"], _tint(c["bg-raise"], 45, c["bg"])):
@@ -314,6 +318,8 @@ class TalkingColorTests(unittest.TestCase):
                 self.assertEqual(_drawn("netmap.css", self.INK, "fill", c, c["bg"], talk), talk["talk-ink"])
                 self.assertEqual(_drawn("network.css", self.LIVE_ROW, "background", c, c["bg-raise"], talk), talk["talk-fill"])
                 self.assertEqual(_drawn("network.css", self.LIVE_ROW, "color", c, c["bg-raise"], talk), talk["talk-ink"])
+                self.assertEqual(_drawn("heard-panel.css", self.TAB_MARK, "background", c, c["bg-raise"], talk), talk["talk-fill"])
+                self.assertEqual(_drawn("heard-panel.css", self.TAB_MARK, "border-color", c, c["bg-raise"], talk), talk["talk-edge"])
 
     # Fork feature (full repeater cards on the map, arakasi1/sm-elite#209): the talking card's top ("amber top") is the
     # fill in its ink, with the edge all round; the ⚠, the health dot and ⋯ sit on the fill, each on a ground of its own.

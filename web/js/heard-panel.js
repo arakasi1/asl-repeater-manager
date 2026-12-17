@@ -6,6 +6,10 @@
 // Older rows come from the same /api/heard request with a larger limit, so nobody can read more than before: the
 // server caps the limit at 500 for everyone (Engine.heard), and a site with many nodes may return fewer.
 //
+// Fork feature (Hide Last heard, arakasi1/sm-elite#206): beside the maps, Hide folds the panel to a tab on the right
+// edge and the left side takes its column. The browser remembers it. Below the maps, or with Display's own Hide, there
+// is neither, and a stored choice does nothing there (body.heard-beside, css/heard-panel.css).
+//
 // Loaded before app.js; uses its state, loadHeard and renderHeard, and network.js's alignWho, only when called.
 
 const HEARD_FIRST = 50; // rows a page asks for first, as before
@@ -20,6 +24,8 @@ const HEARD_MORE = 25;
 // come, so the next waits to be asked for; before: the limit before that load.
 const heardPage = { limit: HEARD_FIRST, more: false, loading: false, failed: false, before: HEARD_FIRST, shown: HEARD_SHOWN, total: 0 };
 let heardParts = null;
+const HEARD_SHUT_KEY = "smelite-heard-shut"; // "yes" while this browser keeps Last heard folded to its tab
+let heardTab = null;
 // Each row's markup as it was built, so a redraw keeps the elements that haven't changed (and their focus).
 const heardBuilt = new WeakMap();
 
@@ -71,7 +77,13 @@ function heardFrame(host) {
   top.className = "heard-head";
   const title = document.createElement("h2");
   title.textContent = "Last heard";
-  top.append(title);
+  const hide = document.createElement("button");
+  hide.type = "button";
+  hide.className = "ghost heard-hide";
+  hide.textContent = "Hide";
+  hide.setAttribute("aria-label", "Hide Last heard");
+  hide.addEventListener("click", () => heardFold(true));
+  top.append(title, hide);
   const box = document.createElement("div");
   box.className = "heard-scroll";
   const table = document.createElement("table");
@@ -108,7 +120,7 @@ function heardFrame(host) {
   });
   box.addEventListener("scroll", heardNear, { passive: true });
   host.replaceChildren(top, box, more);
-  heardParts = { top, box, table, head, live, body, empty, end, more };
+  heardParts = { top, hide, box, table, head, live, body, empty, end, more };
   return heardParts;
 }
 
@@ -139,6 +151,7 @@ function heardShow(host, content, total) {
     heardStick(parts);
     heardRestore(parts, mark);
   }
+  heardTalking(listed && parts.live.rows.length > 0);
   heardFoot();
   heardNear();
   heardRoom();
@@ -278,4 +291,46 @@ function heardMore(again = false) {
   heardPage.loading = true;
   heardFoot();
   loadHeard(true);
+}
+
+// The tab Last heard folds to, after its panel in the side column. Only on a site with node roles, and not on the
+// map-only page, which has no side column (js/netmap-only.js).
+function wireHeardHide() {
+  if (netmapOnly) return;
+  heardTab = document.createElement("button");
+  heardTab.type = "button";
+  heardTab.className = "heard-tab";
+  const mark = document.createElement("span");
+  mark.className = "heard-tab-mark";
+  heardTab.append(mark, "Last heard");
+  heardTab.addEventListener("click", () => heardFold(false));
+  $("heard").after(heardTab);
+  heardTalking(false);
+  document.body.classList.toggle("heard-shut", localStorage.getItem(HEARD_SHUT_KEY) === "yes");
+  const beside = () => document.body.classList.toggle("heard-beside", pageColumns()); // js/netmap-cards.js
+  beside();
+  addEventListener("resize", beside);
+}
+
+// Fold or open it, and put focus on what undoes that. The map lays itself out again for the new width (its stage's
+// ResizeObserver, js/netmap.js).
+function heardFold(shut) {
+  if (shut) localStorage.setItem(HEARD_SHUT_KEY, "yes");
+  else localStorage.removeItem(HEARD_SHUT_KEY);
+  document.body.classList.toggle("heard-shut", shut);
+  if (shut) {
+    heardTab.focus();
+    return;
+  }
+  renderHeard(); // the rows held at the top were measured while folded
+  heardParts?.hide.focus();
+}
+
+// The tab's mark while someone is talking, which a screen reader hears in its name.
+function heardTalking(talking) {
+  if (!heardTab) return;
+  heardTab.classList.toggle("talking", talking);
+  const name = talking ? "Show Last heard, someone is talking" : "Show Last heard";
+  heardTab.setAttribute("aria-label", name);
+  heardTab.title = name;
 }

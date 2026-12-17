@@ -50,3 +50,34 @@ body.heard-fit #heard .heard-scroll { container-type: inline-size; }
   #heard table.heard .kerchunk-tag { display: inline-block; font-size: 0; padding: 0 0.3rem; }
   #heard table.heard .kerchunk-tag::after { content: "k" / ""; font-size: 0.7rem; }
 }
+
+/* Fork feature (Hide Last heard, arakasi1/sm-elite#206): Hide and its tab exist only where Last heard is beside the
+   maps (body.heard-beside, js/heard-panel.js). Below them, with Display's own Hide or with the log off there is
+   neither, and a stored fold does nothing. */
+#heard .heard-hide, .heard-tab { display: none; }
+#heard .heard-hide { padding: 0.2rem 0.6rem; font-size: 0.8rem; }
+.heard-tab {
+  position: sticky;
+  top: 0.75rem;
+  writing-mode: vertical-rl;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 44px;
+  padding: 0.8rem 0.5rem;
+  background: var(--bg-raise);
+  color: var(--text);
+  border: 1px solid var(--line);
+  font-weight: 600;
+}
+.heard-tab-mark { width: 0.65rem; height: 0.65rem; border-radius: 50%; border: 1px solid transparent; visibility: hidden; }
+.heard-tab.talking .heard-tab-mark { visibility: visible; background: var(--talk-fill, var(--keyed)); border-color: var(--talk-edge, var(--keyed)); }
+body.heard-beside #heard .heard-hide { display: inline-block; }
+body.heard-beside.heard-shut:not(.heard-off, .hide-heard) .side > #heard { display: none; }
+body.heard-beside.heard-shut:not(.heard-off, .hide-heard) .side > .heard-tab { display: flex; }
+/* With nothing else in the column it narrows to the tab, and the left side takes the rest. */
+body.heard-beside.heard-shut:not(.heard-off, .hide-heard) .layout:not(:has(#voters:not([hidden]))),
+body.heard-beside.heard-shut.hide-voters:not(.heard-off, .hide-heard) .layout { grid-template-columns: minmax(0, 1fr) auto; }
+body.heard-beside.heard-shut:not(.heard-off, .hide-heard) .layout:not(:has(#voters:not([hidden]))) .side,
+body.heard-beside.heard-shut.hide-voters:not(.heard-off, .hide-heard) .layout .side { contain: none; min-height: 0; }
+/* Voters keep the column, so the tab lies across its top. */
+body.heard-beside.heard-shut:not(.hide-voters) .side:has(#voters:not([hidden])) > .heard-tab { writing-mode: horizontal-tb; position: static; }
