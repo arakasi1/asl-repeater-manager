@@ -172,7 +172,7 @@ function keyActivitySample(id) {
     strong.textContent = repeater;
     who = [strong, " ", tag("RF in", "rf-tag")];
   }
-  const row = keyRow("keyed", "Now", who, "0:07");
+  const row = keyRow("keyed talking", "Now", who, "0:07");
   const air = document.createElement("p");
   air.className = "on-air live";
   air.append("On the air: ", repeater, " ", tag("RF in", "rf-tag"));

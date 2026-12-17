@@ -231,6 +231,20 @@ a.menu-item { display: flex; align-items: center; text-decoration: none; }
   background: color-mix(in srgb, var(--tag) 10%, transparent);
 }
 :is(tr.keyed td, .on-air.live) :is(.app-tag, .rf-tag, .class-tag) { color: var(--tag); background: transparent; }
+/* Fork feature (a talking color of its own, arakasi1/sm-elite#208): Last heard's Now row and the key's sample of it take
+   the site's talking color, if its stylesheet sets one (docs/themes.md). Unset, it is the row in css/app.css. The fill is
+   solid, so all on it but a tag with a fill of its own is in the ink: a tag's own color may not read there. */
+tr.keyed.talking td {
+  background: var(--talk-fill, color-mix(in srgb, var(--keyed) 16%, transparent));
+  color: var(--talk-ink, var(--keyed));
+}
+#heard tr.talking td { border-bottom-color: var(--talk-edge, var(--line)); }
+tr.keyed.talking td :is(.app-tag, .rf-tag, .class-tag) {
+  color: var(--talk-ink, var(--tag));
+  border-color: var(--talk-ink, color-mix(in srgb, var(--tag) 50%, transparent));
+}
+tr.keyed.talking td :is(.kerchunk-tag, .op-tag:not(.tinted)) { border-color: var(--talk-ink, var(--line)); }
+tr.keyed.talking td :focus-visible { outline-color: var(--talk-ink, var(--accent)); }
 /* A site tag with a color (site_tag_colors) is filled with it, in the ink that reads on it (js/network.js). */
 .op-tag.tinted { background: var(--tag-fill); border-color: var(--tag-fill); color: var(--tag-ink); }
 /* Favorite rows (Favorites list nodes) in the Favorite activity color: a faint tint and the name; talking wins. */
@@ -403,6 +417,7 @@ tr.keyed td .call-name { color: inherit; }
   #heard table.heard:has(.who-cols) { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content; }
   #heard table.heard:has(.who-cols) :is(thead, tbody) { display: contents; }
   #heard table.heard:has(.who-cols) tr { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; border-bottom: 1px solid var(--line); }
+  #heard table.heard:has(.who-cols) tr.talking { border-bottom-color: var(--talk-edge, var(--line)); }
   #heard table.heard:has(.who-cols) :is(th, td) { border-bottom: 0; }
   #heard table.heard:has(.who-cols) td:nth-child(2) { grid-column: 1 / -1; grid-row: 2; padding-top: 0; }
   #heard table.heard:has(.who-cols) th:nth-child(2) { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

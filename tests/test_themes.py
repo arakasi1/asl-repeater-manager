@@ -257,6 +257,72 @@ class BuiltInThemeTests(unittest.TestCase):
                     self.assertGreaterEqual(_contrast(filled[key], ground), 4.5, f"{base}: {key}")
 
 
+CSS_DIR = THEME_JS.parent.parent / "css"
+_PLAIN_VAR = re.compile(r"var\(--([a-z-]+)\)")
+_TALK_VAR = re.compile(r"var\(--(talk-[a-z]+), ((?:[^()]|\((?:[^()]|\([^()]*\))*\))*)\)")
+_MIX = re.compile(r"color-mix\(in srgb, (#[0-9a-f]{6}) (\d+)%, (#[0-9a-f]{6}|transparent)\)")
+
+
+def _drawn(css: str, selector: str, prop: str, colors: dict[str, str], ground: str, talk: dict[str, str] | None = None) -> str:
+    """The color a rule gives `prop` over `ground`, with the theme's colors and what a site set for talking."""
+    source = re.sub(r"/\*.*?\*/", "", (CSS_DIR / css).read_text(encoding="utf-8"), flags=re.S)
+    rule = re.search(rf"(?:^|[,}}])\s*{re.escape(selector)}\s*(?:,[^{{}}]*)?\{{([^}}]*)\}}", source, re.M).group(1)
+    value = re.search(rf"(?:^|[;\s]){prop}: ([^;]+);", rule).group(1)
+    value = _TALK_VAR.sub(lambda use: (talk or {}).get(use.group(1), use.group(2)), value)
+    value = _PLAIN_VAR.sub(lambda use: colors[use.group(1)], value)
+    return _MIX.sub(lambda mix: _tint(mix.group(1), int(mix.group(2)), ground if mix.group(3) == "transparent" else mix.group(3)), value)
+
+
+class TalkingColorTests(unittest.TestCase):
+    """Fork feature (a talking color of its own, arakasi1/sm-elite#208): --talk-fill, --talk-ink and --talk-edge, which a
+    site stylesheet may set. Read from the rules themselves, so a rule that stops using them fails here."""
+
+    LIVE_ROW = "tr.keyed.talking td"
+    # What draws in the edge color on the map: a talker's rim, what gets the audio, and the audio's dashes.
+    EDGES = (
+        ".netmap-node.talker .plate", ":is(.netmap-card, .netmap-box).hears > .plate", ".netmap-rail.hears > .plate",
+        ".wire .flow:is(.in, .out, .both)", ".netmap-swatch .key-talker", ".netmap-swatch .key-audio", ".netmap-swatch .key-hears",
+    )
+    FILLS = (".netmap-node.talker .plate", ".netmap-swatch .key-talker")
+    INK = ".netmap-svg .netmap-node.talker .body > text:not(.apart)"
+
+    def test_unset_it_is_the_transmitting_color_and_reads(self):
+        for theme_id in themes.BUILT_IN:
+            c = _built_in_colors(theme_id)
+            with self.subTest(theme=theme_id):
+                for rule in self.FILLS:
+                    self.assertEqual(_drawn("netmap.css", rule, "fill", c, c["bg"]), c["keyed"], rule)
+                for rule in self.EDGES:
+                    self.assertEqual(_drawn("netmap.css", rule, "stroke", c, c["bg"]), c["keyed"], rule)
+                self.assertEqual(_drawn("netmap.css", self.INK, "fill", c, c["bg"]), c["bg-raise"])
+                self.assertEqual(_drawn("network.css", self.LIVE_ROW, "background", c, c["bg-raise"]), _tint(c["keyed"], 16, c["bg-raise"]))
+                self.assertEqual(_drawn("network.css", self.LIVE_ROW, "color", c, c["bg-raise"]), c["keyed"])
+                self.assertGreaterEqual(_contrast(c["bg-raise"], c["keyed"]), 4.5, "ink on the fill")
+                # A pill's box has a ground of its own, 45% of the panel's color over the map's.
+                for ground in (c["bg"], _tint(c["bg-raise"], 45, c["bg"])):
+                    self.assertGreaterEqual(_contrast(c["keyed"], ground), 3, "edges and lines")
+
+    def test_a_site_sets_it_apart_from_the_transmitting_color(self):
+        talk = {"talk-fill": "#ffc043", "talk-ink": "#241a05", "talk-edge": "#9a5f00"}
+        for theme_id in themes.BUILT_IN:
+            c = _built_in_colors(theme_id)
+            with self.subTest(theme=theme_id):
+                for rule in self.FILLS:
+                    self.assertEqual(_drawn("netmap.css", rule, "fill", c, c["bg"], talk), talk["talk-fill"], rule)
+                for rule in self.EDGES:
+                    self.assertEqual(_drawn("netmap.css", rule, "stroke", c, c["bg"], talk), talk["talk-edge"], rule)
+                self.assertEqual(_drawn("netmap.css", self.INK, "fill", c, c["bg"], talk), talk["talk-ink"])
+                self.assertEqual(_drawn("network.css", self.LIVE_ROW, "background", c, c["bg-raise"], talk), talk["talk-fill"])
+                self.assertEqual(_drawn("network.css", self.LIVE_ROW, "color", c, c["bg-raise"], talk), talk["talk-ink"])
+
+    def test_every_use_says_what_it_is_when_unset(self):
+        # No stylesheet of ours declares them, so one without a fallback would draw nothing on most sites.
+        for path in sorted(CSS_DIR.glob("*.css")):
+            source = path.read_text(encoding="utf-8")
+            self.assertEqual(len(re.findall(r"var\(--talk-", source)), len(_TALK_VAR.findall(source)), path.name)
+            self.assertIsNone(re.search(r"--talk-[a-z]+:", source), path.name)
+
+
 @web.middleware
 async def token_user(request, handler):
     token = request.headers.get("X-Token")

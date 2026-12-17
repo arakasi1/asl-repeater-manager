@@ -72,3 +72,23 @@ The page marks the theme in use with its name, so the stylesheet can dress one t
 ```
 
 The stylesheet and fonts come from the dashboard's own address, with its usual security headers. The page's content security policy blocks anything from another site, so `@import` of remote CSS, web fonts from a font service, and remote images in the stylesheet do not load: copy what you need into `/etc/sm-elite/`. A theme's font that the stylesheet doesn't supply falls back to the stock font, or to the same font if the browser's computer happens to have it installed.
+
+### A talking color
+
+**Transmitting** is a text color too, so on a light theme it has to be dark, and a talker on the [network map](fork-features.md#network-map) is filled with that dark color. The stylesheet can give "someone is talking" a brighter color of its own, with three variables:
+
+| Variable | What it colors | When it isn't set |
+| --- | --- | --- |
+| `--talk-fill` | The fill: a talker on the map, the pale line under the moving dashes, and Last heard's **Now** row | **Transmitting** (the **Now** row keeps its faint tint of it) |
+| `--talk-ink` | The words, icons and tag outlines on that fill | On the map the panels' color, in the **Now** row **Transmitting** (its tags keep their own colors) |
+| `--talk-edge` | The outlines and lines: round a talker and what gets the audio, the audio's dashes, and the line under the **Now** row | **Transmitting** (the line under the **Now** row stays the color of **Borders**) |
+
+```css
+:root[data-theme-label="light"] {
+  --talk-fill: #ffc043;
+  --talk-ink: #241a05;
+  --talk-edge: #9a5f00;
+}
+```
+
+Set all three together, on `:root`, for one theme or for all of them. The map's key and the **?** explainer follow. What you set isn't checked: for text that reads, give the ink at least 4.5:1 contrast on the fill, and the edge at least 3:1 on the page background and on panels, since it has to show where there is no fill. A bright fill can't be its own edge on a light theme, but it can on a dark one. Words beside the map and the rows in a hub's list stay in **Transmitting**. The **Now** row takes the color only on a site with [node roles](configuration.md#node-roles-labels-and-operators).

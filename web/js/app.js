@@ -1416,7 +1416,7 @@ function renderHeard() {
   const favorites = favoriteNodes(); // Fork feature (favorite rows): once for the table
   for (const entry of [...live, ...done].slice(0, heardLimit())) { // Fork feature (heard fit)
     const row = document.createElement("tr");
-    if (entry.live) row.className = "keyed";
+    if (entry.live) row.className = network ? "keyed talking" : "keyed"; // talking: Fork feature (talking color), css/network.css
     // Fork feature (favorite rows): js/network.js
     if (network && favorites.has(String(entry.kind === "local" ? entry.node : entry.source))) row.classList.add("favorite");
     const when = document.createElement("td");
