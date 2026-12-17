@@ -1,3 +1,17 @@
+sm-elite (0.2.24+fork37) unstable; urgency=medium
+
+  * On sites with node roles, "My own words" for a scheduled link's alert starts
+    as plain text instead of blanks in braces. It follows the form until you
+    change it, and then stays as typed. The blanks still work if you write them.
+  * A new message in Announce starts with the club name and callsign of the node
+    it is on already filled in, and follows the Node menu until you type. Write
+    {club} and {callsign} for one message that plays on different clubs' hubs.
+  * Announce warns when a message has another hub's callsign and not the hub's
+    own. It can still be played. Saved messages and alerts don't change.
+  * Sites without node roles see no change.
+
+ -- Cody Anderson <cody@arakasi.net>  Thu, 17 Dec 2026 10:01:04 -0700
+
 sm-elite (0.2.24+fork36) unstable; urgency=medium
 
   * On sites with node roles, the standard messages of a scheduled link's alerts
