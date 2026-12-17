@@ -620,6 +620,7 @@ function cardFor(id) {
 
 function renderSnapshot(snap) {
   if (!state.selected.includes(snap.node)) return;
+  netmapDetailsSoon(); // Fork feature (network map details): js/netmap-details.js
   // Fork feature (repeater strip): hubs and repeaters sitting plainly in a hub render in network.js.
   if (renderNetworkSnapshot(snap)) {
     paintFavoriteLinks();

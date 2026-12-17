@@ -74,10 +74,7 @@ function buildHubTabs(card) {
   table.before(tabs.bar, tabs.panels.list, tabs.panels.map);
   tabs.panels.list.append(table);
   tabs.map = netmapCreate({ panel: card, hub, shown: () => tabs.linked && tabs.tab === "map", around: hubMapAround });
-  tabs.map.selected = hub;
-  const info = netmapEl("section", "netmap-info");
-  info.setAttribute("aria-label", "Selected node");
-  tabs.panels.map.append(tabs.map.stage, netmapEl("p", "netmap-asof muted"), info);
+  tabs.panels.map.append(tabs.map.stage, netmapEl("p", "netmap-asof muted"));
   hubTabs.set(hub, tabs);
   return tabs;
 }
@@ -141,12 +138,11 @@ function hubKeyMenu() {
   return menu;
 }
 
-// What a card shows around its map, after each draw: the age of AllStarLink's stats, and the details. Who is talking is
-// in the card's own line.
-function hubMapAround(map, { data, layout, talkers }) {
+// What a card shows around its map, after each draw: the age of AllStarLink's stats. Who is talking is in the card's
+// own line.
+function hubMapAround(map, { data, layout }) {
   map.panel.classList.toggle("netmap-phone", map.phone);
   netmapFarLine(map, data, layout);
-  netmapInfo(map, { ...data, nodes: netmapState.data.nodes, links: netmapState.data.links }, talkers);
 }
 
 // A card about to leave the page: its map goes too, or the server would go on being told that it is open.

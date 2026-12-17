@@ -1,5 +1,5 @@
 // Fork feature (network map, arakasi1/sm-elite#99): where everything on the
-// network map goes. js/netmap.js keeps the map's data, selection and details
+// network map goes. js/netmap.js keeps the map's data and selection
 // and draws what netmapLayout returns, without knowing how it was worked out;
 // every other function here is the layout's own (arakasi1/sm-elite#169).
 //

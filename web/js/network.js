@@ -718,6 +718,29 @@ function renderHubRow(card, hub, conn, favorites = favoriteNodes()) {
     }
   }
   const who = row.querySelector(".who");
+  const { columns, end } = hubRowWho(hub, conn);
+  if (end) columns.append(end);
+  who.replaceChildren(columns);
+  ownerTitle(who, id);
+  const { connected, talked, note } = hubRowTimes(hub, conn);
+  row.querySelector(".for").textContent = connected;
+  const cell = row.querySelector(".talked");
+  cell.textContent = talked;
+  if (note) cell.title = note;
+  else cell.removeAttribute("title");
+  row.classList.toggle("keyed", Boolean(conn.ptt));
+  row.classList.toggle("favorite", favorites.has(id)); // Fork feature (favorite rows)
+  row.classList.toggle("connecting", String(conn.state || "").toUpperCase() === "CONNECTING");
+  row.classList.toggle("selected", id === state.target);
+}
+
+// Fork feature (network map details, arakasi1/sm-elite#188): what a hub's row says about one of its links, for the row
+// and for the details of the same link on the network map (js/netmap-details.js), so the two can't differ: who it is,
+// in the three parts of a name column, and the line below it for a link a scheduled link made, or null. `pick` makes
+// the name the row's button.
+function hubRowWho(hub, conn, pick = pickTarget) {
+  const id = String(conn.node);
+  const kind = networkRole(id) || "outside";
   // Fork feature (tags first, arakasi1/sm-elite#109, #112): who it is, the number and name, the rest, then app.
   // Fork feature (name columns, arakasi1/sm-elite#114): in three parts, the number apart from the name.
   let number = id;
@@ -740,8 +763,8 @@ function renderHubRow(card, hub, conn, favorites = favoriteNodes()) {
   // Our own repeaters' rows have none; their tiles' menus do.
   const links = ownRepeater(id) ? [] : statsLinks(id); // Fork feature (stats links)
   // Fork fix (keyboard targets): the name is the button, or the number when nothing follows it.
-  const numbered = !number ? [] : named.length ? [number] : pickTarget(number);
-  const shown = named.length ? [...(number ? [whoDot()] : []), ...pickTarget(...named)] : [];
+  const numbered = !number ? [] : named.length ? [number] : pick(number);
+  const shown = named.length ? [...(number ? [whoDot()] : []), ...pick(...named)] : [];
   const unusual = [conn.state, conn.mode]
     .filter((value) => value && value !== USUAL_STATE && value !== USUAL_MODE)
     .map((value) => value.toLowerCase());
@@ -753,23 +776,18 @@ function renderHubRow(card, hub, conn, favorites = favoriteNodes()) {
   // Fork feature (scheduled link countdown, arakasi1/sm-elite#172, #178): when it ends (js/link-ends.js); a row between two
   // of our own nodes has the name there too (js/scheduled-links.js).
   const end = kind === "outside" ? scheduled && scheduledLinkEnd(hub, id) : scheduledLinkLine(hub, conn);
-  if (end) columns.append(end);
-  who.replaceChildren(columns);
-  ownerTitle(who, id);
-  row.querySelector(".for").textContent = connectedFor(conn.elapsed);
+  return { columns, end };
+}
+
+// The same for a link's times: how long it has been up, when its node last talked, and a note on that or "".
+function hubRowTimes(hub, conn) {
   // Fork feature (not since joining): when a quiet link's node last talked on this hub, from Last heard.
-  const before = conn.ptt ? null : networkLive.view?.last_keyup?.[hub]?.[id];
-  const talked = row.querySelector(".talked");
-  talked.textContent = conn.ptt ? "Talking" : lastTalked(conn.since_unkey, before);
-  if (talked.textContent === SINCE_CONNECTING) {
-    talked.title = `Last talked here ${agoLabel(before)}, before this link joined`;
-  } else {
-    talked.removeAttribute("title");
-  }
-  row.classList.toggle("keyed", Boolean(conn.ptt));
-  row.classList.toggle("favorite", favorites.has(id)); // Fork feature (favorite rows)
-  row.classList.toggle("connecting", String(conn.state || "").toUpperCase() === "CONNECTING");
-  row.classList.toggle("selected", id === state.target);
+  const before = conn.ptt ? null : networkLive.view?.last_keyup?.[hub]?.[String(conn.node)];
+  const talked = conn.ptt ? "Talking" : lastTalked(conn.since_unkey, before);
+  return {
+    connected: connectedFor(conn.elapsed), talked,
+    note: talked === SINCE_CONNECTING ? `Last talked here ${agoLabel(before)}, before this link joined` : "",
+  };
 }
 
 // ---- Today's counters (fork feature: daily totals) ----

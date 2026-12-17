@@ -49,14 +49,6 @@ function netmapBranches(data) {
   return branches;
 }
 
-// The live node a far node's branch goes back to: another far node's branch can be between them.
-function netmapFarRoot(data, id) {
-  const via = new Map(data.nodes.filter((node) => node.far).map((node) => [node.id, node.via]));
-  let root = id;
-  for (let left = via.size; left && via.has(root); left -= 1) root = via.get(root);
-  return root;
-}
-
 function netmapMoreRoom(node) {
   return state.boot?.network_map === "asl" && netmapKind(node) === "outside" ? NETMAP_MORE.room : 0;
 }
@@ -194,9 +186,9 @@ function netmapFarItem(map, kind, key) {
     element.append(netmapSvg("rect", { class: "hit" }), netmapSvg("rect", { class: "plate" }), netmapSvg("g", { class: "body" }), netmapSvg("title"));
   } else {
     element.dataset.id = id;
-    element.append(netmapSvg("rect", { class: "ring" }), netmapSvg("rect", { class: "plate" }), netmapSvg("g", { class: "body" }), netmapSvg("title"));
+    element.append(netmapSvg("rect", { class: "ring" }), netmapSvg("rect", { class: "plate" }), netmapSvg("g", { class: "body" }));
   }
-  netmapPress(element, kind === "more" ? () => netmapMore(map, id, key) : () => netmapSelect(map, id));
+  netmapPress(element, kind === "more" ? () => netmapMore(map, id, key) : () => netmapDetailsKeep(map, element));
   return element;
 }
 
@@ -278,8 +270,8 @@ function netmapDrawFar(map, element, at) {
 
 // ---- Opening and closing ----
 
-// A click on a "+N", `key` its pill: ask the server to open or close the branch, and show the node. On a full map
-// there is nothing to open, and the details link to AllStarLink's chart instead.
+// A click on a "+N", `key` its pill: ask the server to open or close the branch. On a full map there is nothing to
+// open: the node's details open instead, with a link to AllStarLink's chart.
 function netmapMore(map, id, key = "") {
   const data = netmapState.data;
   const open = !data.nodes.some((node) => node.via === id);
@@ -291,8 +283,10 @@ function netmapMore(map, id, key = "") {
       // Says which it wants, so two pages that click at once don't undo each other.
       if (state.socket?.readyState === WebSocket.OPEN) state.socket.send(JSON.stringify({ action: "netmap-more", node: id, open }));
     }, netmapState.clicked - now);
+    return;
   }
-  netmapSelect(map, id);
+  const element = map.items.get(`pill ${key}`) || map.items.get(`far ${key}`);
+  if (element) netmapDetailsKeep(map, element);
 }
 
 // Scroll the stage sideways to the branch just opened on this map, as little as it takes and, where both fit, keeping
@@ -351,12 +345,10 @@ function netmapFarFacts(node) {
   return [node.far && node.keyed ? `Keyed as of ${when} (AllStarLink, delayed)` : `AllStarLink stats as of ${when}`];
 }
 
-// The details' way to open or close a node's branch, or past a full map. A branch opens for every page, so there is no
-// button to open one this page wouldn't draw: that of a node in a box a filter hides, or in a branch from there.
-// map.holder has the rail or card that counts it instead.
+// The details' way to open or close a node's branch, or past a full map.
 function netmapFarActions(map, node, data) {
   const button = (text) => {
-    const element = netmapEl("button", "ghost netmap-center-btn", text);
+    const element = netmapEl("button", "ghost tiny", text);
     element.type = "button";
     element.addEventListener("click", () => netmapMore(map, node.id));
     return element;
@@ -365,7 +357,7 @@ function netmapFarActions(map, node, data) {
   if (data.branches.has(node.id)) actions.push(button("Close its branch"));
   if (node.more && data.capped) {
     actions.push(netmapEl("span", "muted", `${netmapMoreLinks(node.more)}; the map is full:`), netmapChartLink(node.id, "AllStarLink's chart"));
-  } else if (node.more && !actions.length && !map.holder.get(node.id)) actions.push(button(`Show ${netmapMoreLinks(node.more)}`));
+  } else if (node.more && !actions.length) actions.push(button(`Show ${netmapMoreLinks(node.more)}`));
   return actions;
 }
 

@@ -20,7 +20,6 @@
 .hub-map-key .menu-panel { width: max-content; max-width: min(20rem, calc(100vw - 16px)); padding: 0.6rem 0.75rem; }
 .hub-map-key .netmap-key { flex-direction: column; gap: 0.35rem; }
 .hub-panel-map .netmap-asof { margin: 0.35rem 0 0; font-size: 0.85rem; }
-.hub-panel-map .netmap-info { margin-top: 0.5rem; }
 
 @media (pointer: coarse) { .hub-map-key > summary { display: inline-flex; align-items: center; min-height: 2.25rem; } }
 

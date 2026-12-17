@@ -202,7 +202,7 @@ a.menu-item { display: flex; align-items: center; text-decoration: none; }
 .hub-conns th.row-actions, .hub-conns td.row-actions { width: 1%; padding: 0; white-space: nowrap; }
 /* Fork feature (app and RF in tags): the same small tag in Last heard, the on-air line and the key (js/key.js). */
 .hub-conns :is(.app-tag, .rf-tag, .conn-note), table.heard :is(.app-tag, .rf-tag), .on-air :is(.app-tag, .rf-tag),
-.key-tags :is(.app-tag, .rf-tag) {
+.key-tags :is(.app-tag, .rf-tag), .netmap-details :is(.app-tag, .conn-note) {
   white-space: nowrap;
   padding: 0 0.35rem;
   border: 1px solid var(--line);
@@ -211,7 +211,7 @@ a.menu-item { display: flex; align-items: center; text-decoration: none; }
   font-weight: 700;
   color: var(--muted);
 }
-.hub-conns .conn-note { border-color: var(--keyed); color: var(--keyed); }
+:is(.hub-conns, .netmap-details) .conn-note { border-color: var(--keyed); color: var(--keyed); }
 /* Fork feature (link classes): a link's class. */
 .class-tag { padding: 0 0.35rem; border: 1px solid var(--line); border-radius: 4px; font-size: 0.8em; color: var(--muted); vertical-align: 0.1em; white-space: nowrap; }
 /* Fork feature (link class colors, arakasi1/sm-elite#101): tags in the key's colors. RF in is Local and app is Network,
@@ -225,7 +225,7 @@ a.menu-item { display: flex; align-items: center; text-decoration: none; }
 .class-tag.class-linked { --tag: var(--class-linked); }
 .class-tag.class-visitor { --tag: var(--class-visitor); }
 .hub-conns :is(.app-tag, .rf-tag), table.heard :is(.app-tag, .rf-tag), .on-air :is(.app-tag, .rf-tag), .class-tag,
-.key-tags :is(.app-tag, .rf-tag) {
+.key-tags :is(.app-tag, .rf-tag), .netmap-details .app-tag {
   color: var(--tag);
   border-color: color-mix(in srgb, var(--tag) 50%, transparent);
   background: color-mix(in srgb, var(--tag) 10%, transparent);

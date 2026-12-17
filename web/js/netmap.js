@@ -48,10 +48,13 @@
 // talkers, count }): called after each draw, for what the page shows around the map; optional. Every new message and
 // filter click draws all the maps that show. A function that draws an item has its map in `live.map`.
 //
+// Hovering a node shows its details beside it, and a click keeps them open: js/netmap-details.js
+// (arakasi1/sm-elite#188).
+//
 // Loaded after netmap-layout.js, netmap-phone.js and netmap-timer.js and before netmap-far.js and app.js; uses app.js's globals
-// (state, $, networkNode, nodeLabel, nodeName, nodeTag, endsInNumber, labeled,
-// allNodeIds) and network.js's (outsideName, statsLinks, classTag, tag, tintSiteTag,
-// toneText, networkRole), hub-tabs.js's, and verbs.js's menuItem and actionsMenu, only when
+// (state, $, networkNode, nodeLabel, nodeName, nodeTag, endsInNumber,
+// allNodeIds) and network.js's (outsideName, tintSiteTag, networkRole),
+// netmap-details.js's, hub-tabs.js's, and verbs.js's menuItem and actionsMenu, only when
 // called. app.js calls wireNetmap, onNetmap and netmapResume, and inserts
 // node cards before netmapBelowCards(); network.js calls netmapMenu once per
 // tile and hub card. js/shown-report.js tells the server whether the map is open.
@@ -162,9 +165,7 @@ function netmapSection() {
   });
   scope.append(netmapEl("span", "netmap-shown"), whole, netmapEl("span", "netmap-asof"));
   head.append(air, scope);
-  const info = netmapEl("section", "netmap-info");
-  info.setAttribute("aria-label", "Selected node");
-  section.append(summary, head, netmapFilters(), map.stage, info, netmapKey());
+  section.append(summary, head, netmapFilters(), map.stage, netmapKey());
   if (netmapAfterHubs()) $("network").after(section);
   else $("nodes").append(section);
   netmapState.section = section;
@@ -202,14 +203,14 @@ function netmapBelowCards() {
 
 // A map, which the file's head describes. root: the node the page was asked to go to, which keeps an idle hub on the map.
 // reveal: one still to be scrolled to, when it is drawn. items: the drawn cards, rails, boxes and pills, by kind and key.
-// width: the stage's, at the last draw. phone: whether that was the phone's form. holder: a hidden station's id to the id
+// drawn: the data and the layout of the last draw. width: the stage's, at that draw. phone: whether that was the phone's form. holder: a hidden station's id to the id
 // of the rail or card that holds its count. opening: the "+N" clicked on this map, until its branch is drawn. mark: what
 // its markers' ids start with: an id is the whole page's, and a url() takes the first of two alike.
 function netmapCreate({ panel, hub = "", shown, around = null }) {
   netmapState.made += 1;
   const map = {
     panel, hub, shown, around, stage: netmapEl("div", "netmap-stage"), mark: `netmap-${netmapState.made}-arrow`,
-    root: "", selected: "", reveal: "", width: 0, phone: false, items: new Map(), bands: new Map(), holder: new Map(), opening: null,
+    root: "", selected: "", reveal: "", drawn: null, width: 0, phone: false, items: new Map(), bands: new Map(), holder: new Map(), opening: null,
   };
   const svg = netmapSvg("svg", { class: "netmap-svg", role: "group" });
   const defs = netmapSvg("defs");
@@ -228,6 +229,7 @@ function netmapCreate({ panel, hub = "", shown, around = null }) {
     if (map.stage.clientWidth !== map.width) netmapDraw(map, true);
   });
   map.observer.observe(map.stage);
+  netmapDetailsWatch(map); // js/netmap-details.js
   netmapState.maps.add(map);
   return map;
 }
@@ -237,6 +239,7 @@ function netmapRemove(map) {
   map.observer.disconnect();
   map.stage.remove();
   map.items.clear(); // a scroll that follows one of them stops
+  netmapDetailsDrawn(map);
   netmapSync();
 }
 
@@ -370,7 +373,10 @@ function netmapCall(node) {
 
 // `still` places everything without sliding: a new width, or a map that just came to show.
 function netmapDraw(map, still = false) {
-  if (!map.shown()) return;
+  if (!map.shown()) {
+    netmapDetailsDrawn(map);
+    return;
+  }
   const { stage } = map;
   const svg = stage.querySelector("svg");
   const width = stage.clientWidth;
@@ -402,10 +408,7 @@ function netmapDraw(map, still = false) {
   const drawn = new Set([
     ...layout.cards.keys(), ...layout.rails.keys(), ...[...layout.pills.values()].map((pill) => pill.id), ...map.holder.keys(),
   ]);
-  const root = netmapFarRoot(netmapState.data, map.selected);
-  const isFar = data.known.get(map.selected)?.far && drawn.has(root); // its hub can have left this hub's map
-  if (isFar) map.holder.set(map.selected, map.holder.get(root) || "");
-  if (!isFar && !drawn.has(map.selected)) map.selected = netmapBusiest(data, layout);
+  if (!drawn.has(map.selected) && !data.known.get(map.selected)?.far) map.selected = "";
   const links = data.links.filter((link) => drawn.has(link.a) && drawn.has(link.b)); // one hub's map hasn't all of them
   const count = `${netmapPlural(drawn.size, "node")}, ${netmapPlural(links.length, "link")}`;
   svg.setAttribute("aria-label", `Network map${map.hub ? ` of ${nodeName(map.hub)}` : ""}: ${count}`);
@@ -417,6 +420,8 @@ function netmapDraw(map, still = false) {
   };
   netmapDrawBands(svg.querySelector(".netmap-bands"), data, layout, live);
   map.around?.(map, { data, layout, talkers, count });
+  map.drawn = { data, layout };
+  netmapDetailsDrawn(map);
   netmapFollowBranch(map, layout);
   if (map.reveal) netmapReveal(map, map.reveal);
   map.reveal = "";
@@ -436,7 +441,7 @@ function netmapNear(data) {
   };
 }
 
-// What the details show until something is picked: the rail with the most links, or the first card.
+// The rail with the most links, or the first card: what the link to AllStarLink's chart is for (js/netmap-far.js).
 function netmapBusiest(data, layout) {
   const links = (id) => data.links.filter((link) => link.a === id || link.b === id).length;
   const [first, ...rest] = layout.rails.size ? layout.rails.keys() : layout.cards.keys();
@@ -540,8 +545,8 @@ function netmapItem(map, key) {
     element.setAttribute("role", "button");
     element.dataset.id = id;
     element.append(wire, netmapSvg("rect", { class: "halo" }), netmapSvg("rect", { class: "ring" }), netmapSvg("rect", { class: "plate" }),
-      netmapSvg("g", { class: "body" }), netmapSvg("title"));
-    netmapPress(element, () => netmapSelect(map, id));
+      netmapSvg("g", { class: "body" }));
+    netmapPress(element, () => netmapDetailsKeep(map, element)); // js/netmap-details.js
   }
   map.items.set(key, element);
   return element;
@@ -579,7 +584,7 @@ function netmapOrder(host, elements) {
     const seen = element.isConnected ? parts.map((part) => [part, getComputedStyle(part).transform]).filter(([, was]) => was !== "none") : [];
     const focused = element.contains(document.activeElement) ? document.activeElement : null;
     host.insertBefore(element, next);
-    focused?.focus({ preventScroll: true });
+    if (focused) netmapDetailsFocus(focused); // js/netmap-details.js: details closed with Escape stay closed
     if (!seen.length) continue;
     for (const [part, was] of seen) {
       part.style.transition = "none";
@@ -592,11 +597,6 @@ function netmapOrder(host, elements) {
 
 function netmapMove(element, { x, y }) {
   element.style.transform = `translate(${x}px, ${y}px)`; // a style, not the attribute: css/netmap.css slides it
-}
-
-function netmapSelect(map, id) {
-  map.selected = id;
-  netmapDraw(map);
 }
 
 function netmapAttrs(element, attrs) {
@@ -659,11 +659,11 @@ function netmapDescribe(element, node, shape, names, facts, { map, talkers, carr
   netmapSay(element, label);
 }
 
-// An item's spoken name, and its tooltip.
+// An item's spoken name, and the tooltip of one without details of its own (a "+N").
 function netmapSay(element, label) {
   element.setAttribute("aria-label", label);
   const title = element.querySelector(":scope > title");
-  if (title.textContent !== label) title.textContent = label;
+  if (title && title.textContent !== label) title.textContent = label;
 }
 
 // What's written on an item, rebuilt only when it changes: `parts` are elements, `sign` what they show.
@@ -1017,7 +1017,7 @@ function netmapWidth(role, text) {
   return context.measureText(text).width;
 }
 
-// As much of a text as fits, cut with an ellipsis; its whole text is in the item's name and the details panel.
+// As much of a text as fits, cut with an ellipsis; its whole text is in the item's name and its details.
 function netmapFit(role, text, room) {
   if (netmapWidth(role, text) <= room) return text;
   let cut = text.length - 1;
@@ -1032,7 +1032,6 @@ function netmapAround(map, { data, layout, talkers, count }) {
   map.panel.classList.toggle("netmap-phone", map.phone);
   netmapHead(map, data, talkers, count);
   netmapFarLine(map, data, layout);
-  netmapInfo(map, { ...data, nodes: netmapState.data.nodes, links: netmapState.data.links }, talkers);
 }
 
 function netmapRole(node) {
@@ -1061,60 +1060,4 @@ function netmapHead({ panel, root }, data, talkers, count) {
   const idle = networkRole(root) === "hub" && !data.links.some((link) => link.a === root || link.b === root);
   panel.querySelector(".netmap-shown").textContent = idle ? `${nodeLabel(root) || root} has no links.` : count;
   panel.querySelector(".netmap-whole").hidden = !idle;
-}
-
-// What's known about the selected node, with its stats links and a button that goes to it on the map.
-function netmapInfo(map, data, talkers) {
-  const box = map.panel.querySelector(".netmap-info");
-  const id = map.selected;
-  const node = data.nodes.find((item) => item.id === id);
-  if (!node) {
-    box.replaceChildren();
-    return;
-  }
-  const head = netmapEl("p", "netmap-info-name");
-  if (node.ours && nodeLabel(id)) head.append(...labeled(id, id));
-  else {
-    head.append(netmapEl("strong", "", id));
-    // Ours with no label shows its description in full on the next line instead.
-    if (!node.ours && !node.app && netmapCall(node)) head.append(" ", netmapEl("span", "sub", netmapCall(node)));
-  }
-  head.append(" ", tag(netmapRole(node), "netmap-role"));
-  const links = data.links.filter((link) => link.a === id || link.b === id);
-  // An outside node's class is on its link to ours, as the hub table shows it.
-  const badge = !node.ours ? classTag(links.find((link) => link.class)?.class) : null;
-  if (badge) head.append(" ", badge);
-  const facts = [];
-  if (talkers.has(id)) facts.push(talkers.get(id) === "rf" ? "Talking on its own receiver" : "Talking");
-  else if (node.ours && !node.online) facts.push("Offline");
-  const frequency = node.ours ? networkNode(id)?.frequency : "";
-  if (frequency) facts.push(frequency);
-  const tone = netmapTone(node);
-  if (tone) facts.push(toneText(tone)); // js/network.js: "PL 100.0" or "DCS 023"
-  facts.push(...netmapFarFacts(node));
-  const detail = netmapEl("p", "netmap-info-detail muted");
-  const desc = node.ours && nodeLabel(id) ? node.desc : node.app ? "" : node.desc;
-  detail.textContent = [...facts, desc].filter(Boolean).join(" · ");
-  const linkedTo = netmapEl("p", "netmap-info-links muted");
-  const ends = (list) => list.map((link) => (link.a === id ? link.b : link.a));
-  // What the stats add to a node linked to us is said apart from its live links.
-  const others = ends(links.filter((link) => node.far || !link.far));
-  const listed = node.far ? [] : ends(links.filter((link) => link.far));
-  linkedTo.textContent = others.length
-    ? `Linked to ${others.map((other) => nodeLabel(other) || other).join(", ")}`
-    : "No links";
-  if (listed.length) linkedTo.append(`. AllStarLink's stats add ${listed.join(", ")}`);
-  linkedTo.append(...statsLinks(id));
-  box.replaceChildren(head, detail, linkedTo);
-  const actions = netmapEl("p", "netmap-info-actions");
-  const center = netmapEl("button", "ghost netmap-center-btn", "Center here");
-  center.type = "button";
-  center.addEventListener("click", () => netmapCenter(map, id));
-  actions.append(center, ...netmapFarActions(map, node, data));
-  box.append(actions);
-}
-
-// A node's tone: its own tone setting (arakasi1/sm-elite#95), or a tone on the map's node (#98), when there is one.
-function netmapTone(node) {
-  return (node.ours && networkNode(node.id)?.tone) || node.tone || "";
 }

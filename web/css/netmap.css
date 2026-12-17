@@ -162,14 +162,6 @@
 .netmap-svg .leads, .netmap-swatch .leads { fill: none; stroke: var(--text); stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 .netmap-svg .netmap-node.talker .leads { stroke: var(--keyed); }
 
-/* The selected node, under the map; a fixed height so the key doesn't jump as the selection changes. */
-.netmap-info { min-height: 6.4rem; font-size: 0.9rem; }
-.netmap-info p { margin: 0.1rem 0; }
-.netmap-info .sub { color: var(--muted); font-family: var(--mono); }
-.netmap-role { font-size: 0.75rem; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 0.3rem; }
-.netmap-center-btn { padding: 0.25rem 0.7rem; font-size: 0.85rem; }
-.netmap-info .netmap-info-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.5rem; margin-top: 0.3rem; }
-
 .netmap-key { display: flex; flex-wrap: wrap; gap: 0.2rem 0.9rem; margin: 0; font-size: 0.78rem; }
 .netmap-key-item { display: inline-flex; align-items: center; gap: 0.3rem; }
 .netmap-swatch { width: 28px; height: 14px; overflow: visible; }
@@ -210,7 +202,7 @@
 .netmap-more:focus-visible .plate { stroke: var(--accent); stroke-width: 2; stroke-dasharray: 4 3; }
 
 /* The phone's form (arakasi1/sm-elite#167, js/netmap-phone.js), by the stage's width and not the window's. */
-@media (pointer: coarse) { .netmap-phone :is(.netmap-whole, .netmap-center-btn, .netmap-chip, .netmap-popout) { min-height: 44px; } }
+@media (pointer: coarse) { .netmap-phone :is(.netmap-whole, .netmap-chip, .netmap-popout) { min-height: 44px; } }
 
 /* A phone: the column's full width and touch-sized controls. */
 @media (max-width: 640px) {
@@ -220,7 +212,7 @@
   .netmap-head { flex-direction: column; align-items: flex-start; gap: 0.2rem; }
   /* The stage runs to the section's edges, for every pixel of width a phone has. */
   .netmap-stage { margin-inline: -0.6rem; border-inline: 0; border-radius: 0; }
-  .netmap-whole, .netmap-center-btn, .netmap-chip, .netmap-popout { min-height: 44px; }
+  .netmap-whole, .netmap-chip, .netmap-popout { min-height: 44px; }
 }
 
 /* Reduced motion: a repeater is in its new band at once, the path is a solid amber line and the talker's glow a steady

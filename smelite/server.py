@@ -397,6 +397,7 @@ ASSETS = (
     "css/app.css", "css/network.css", "css/verbs.css", "css/advanced.css", "css/stats.css", "css/popups.css", "css/drawer.css",
     "css/netmap.css",  # Fork feature (network map)
     "js/hub-tabs.js", "css/hub-tabs.css",  # Fork feature (network map on the hub cards)
+    "js/netmap-details.js", "css/netmap-details.css",  # Fork feature (network map details)
     "js/netmap-only.js", "css/netmap-only.css",  # Fork feature (map-only page)
 )
 

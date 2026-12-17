@@ -1,0 +1,63 @@
+/* Fork feature (network map, arakasi1/sm-elite#188): a node's details beside it on the map (js/netmap-details.js). Shown
+   by hovering they let the mouse through, to the nodes they cover; a click keeps them open, with links and buttons. */
+.netmap-details {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 30; /* under the menus and the toasts */
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(22rem, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
+  max-height: calc(100dvh - 16px);
+  overflow: hidden auto;
+  padding: 0.5rem 0.7rem;
+  color: var(--text);
+  background: var(--bg-raise);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+.netmap-details[hidden] { display: none; }
+.netmap-details.away { visibility: hidden; }
+.netmap-details:not(.kept) { pointer-events: none; }
+.netmap-details:not(.kept) :is(.stats-links, .netmap-details-actions, .row-actions, .netmap-details-x) { display: none; }
+.netmap-details > :empty { display: none; }
+.netmap-details > * + * { margin-top: 0.25rem; }
+.netmap-details.kept .netmap-details-who { padding-right: 2rem; } /* clear of the corner's ✕ */
+.netmap-details dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.05rem 0.7rem; margin-bottom: 0; font-variant-numeric: tabular-nums; }
+.netmap-details dt { color: var(--muted); }
+.netmap-details dd { margin: 0; }
+.netmap-details dd.talking { color: var(--keyed); font-weight: 600; }
+/* A busy hub is linked to dozens: hovering shows the first of them. */
+.netmap-details:not(.kept) .netmap-details-links { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+.netmap-details:not(.kept) .netmap-details-links:empty { display: none; }
+.netmap-details-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.5rem; }
+.netmap-details button.tiny { margin-left: 0; font-size: 0.8rem; padding: 0.2rem 0.6rem; }
+.netmap-details-x {
+  position: absolute;
+  top: 0.2rem;
+  right: 0.2rem;
+  width: 1.9rem;
+  height: 1.9rem;
+  margin: 0;
+  padding: 0;
+  line-height: 1;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 8px;
+}
+.netmap-details-x:hover, .netmap-details-x:focus-visible { color: var(--text); border-color: var(--line); }
+/* A finger's targets. */
+@media (pointer: coarse), (max-width: 640px) {
+  .netmap-details button.tiny { min-height: 44px; min-width: 44px; }
+  .netmap-details-x { width: 44px; height: 44px; }
+  .netmap-details.kept .netmap-details-who { padding-right: 2.6rem; }
+}
+
+/* The map-only page (css/netmap-only.css) has no toasts, but says there how a ✕ went, with its Undo. */
+html.netmap-only #toasts:has(.verb-toast, .verb-slot) { display: flex; }
+html.netmap-only #toasts > :not(.verb-toast, .verb-slot) { display: none; }
