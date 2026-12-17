@@ -272,7 +272,7 @@ function netmapDetailsFill(part, ...content) {
 // ---- Where it goes ----
 
 // Under the node, or above it, or beside it, wherever the whole box fits in the window; a tall hub has it beside it
-// first. Out of sight while the node is scrolled out of sight, unless the keyboard is in it.
+// first. Out of sight while the node is scrolled out of sight, in its box too, unless the keyboard is in it.
 function netmapDetailsPlace() {
   const { box, map, element } = netmapDetails;
   if (!element) return;
@@ -280,7 +280,9 @@ function netmapDetailsPlace() {
   const at = element.querySelector(":scope > .plate").getBoundingClientRect();
   const stage = map.stage.getBoundingClientRect();
   const { clientWidth: across, clientHeight: down } = document.documentElement;
-  const away = at.bottom < 0 || at.top > down || at.right < stage.left || at.left > stage.right;
+  const crowd = element.closest(".netmap-crowd")?.getBoundingClientRect(); // js/netmap-crowd.js
+  const away = at.bottom < 0 || at.top > down || at.right < stage.left || at.left > stage.right
+    || Boolean(crowd && (at.bottom <= crowd.top || at.top >= crowd.bottom));
   box.classList.toggle("away", away && !box.contains(document.activeElement));
   const { offsetWidth: width, offsetHeight: height } = box;
   const most = { x: Math.max(edge, across - width - edge), y: Math.max(edge, down - height - edge) };

@@ -14,8 +14,8 @@
 // - an open branch is under the box its node is in, with a line down that box's left padding.
 // Each is the `line` of the card, box, branch or join it belongs to, as in the wide form.
 //
-// Loaded after netmap-layout.js and before netmap-traffic.js, netmap-timer.js and netmap.js, and uses their functions and
-// netmap-far.js's only when called.
+// Loaded after netmap-layout.js and before netmap-traffic.js, netmap-crowd.js, netmap-timer.js and netmap.js, and uses their
+// functions and netmap-far.js's only when called.
 // netmapLayout hands over to netmapPhoneLayout; what it returns is marked `phone`, and so is each card, bar and box in
 // it, which netmap.js then draws with the functions here. The layout half touches neither the page nor netmapState.
 
@@ -57,7 +57,7 @@ function netmapPhoneLayout(net, joins, data, stage, size) {
   const { least, pad, edge, wire } = NETMAP_PHONE;
   const hidden = stage.hidden || new Set();
   const width = Math.max(stage.width, least);
-  const out = { phone: true, width, height: 0, bands: [], cards: new Map(), rails: new Map(), boxes: new Map(), pills: new Map(), branches: new Map(), far: new Map() };
+  const out = { phone: true, ...netmapBlank(stage, width) };
   // By the site's hubs and not by the joins there are now, so nothing moves sideways when two hubs join.
   const x = (net.hubs.length > 1 ? edge : pad) + NETMAP_PHONE_JOIN.lane * Math.max(0, ...joins.map((join) => join.lane));
   const space = { x, room: width - x - pad, hidden, size, data };
@@ -264,7 +264,7 @@ function netmapPhoneBranches(out, box, { band, on, x, y, room }, { size, data })
     const branch = netmapPlaceBranch(out, { key, of: at.id, on, band, x: x + indent, y: y + gap, room: room - indent }, data, size);
     const lane = x + (inner * (open.length - index)) / (open.length + 1);
     const level = branch.y + NETMAP_BRANCH.title / 2;
-    const exit = netmapPhoneExit(at, x + inner, open.map(([, other]) => other));
+    const exit = netmapCrowdPhoneExit(box, netmapPhoneExit(at, x + inner, open.map(([, other]) => other)), lane);
     branch.line = [...exit, [lane, exit.at(-1)[1]], [lane, level], [branch.x, level]];
     y = netmapPhoneBranches(out, branch, { band, on: "", x: branch.x, y: branch.y + branch.height, room: room - indent }, { size, data });
   });

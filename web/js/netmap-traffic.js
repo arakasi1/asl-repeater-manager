@@ -6,11 +6,12 @@
 // All of it comes from the message's `talkers` and `audio`; the page works out nothing about who hears whom.
 //
 // A card has a line of its own already. A talker in a box gets one here, from its pill to the hub or repeater that hears
-// it, beside the box's line, which is for the audio going out to the box. It is the pill's `line`, like any other
-// item's, and netmapTalkerLines is the only place that works one out. A box a filter hides has no pills: the count on its
+// it, beside the box's line, which is for the audio going out to the box. It is the pill's `line` in the layout, and
+// netmapTalkerLines is the only place that works one out; on the map it is an item of its own, under the pills, since
+// nothing that cuts off a pill may cut off its line (js/netmap-crowd.js). A box a filter hides has no pills: the count on its
 // rail or card names the talker, and the path starts there.
 //
-// Loaded after netmap-phone.js and before netmap-timer.js and netmap.js, whose functions it uses only when called. The
+// Loaded after netmap-phone.js and before netmap-crowd.js, netmap-timer.js and netmap.js, whose functions it uses only when called. The
 // layout half touches neither the page nor netmapState.
 
 const NETMAP_TALKER = {
@@ -29,7 +30,7 @@ function netmapTalkerLines(out, box, way) {
   const pills = box.pills.map((key) => out.pills.get(key));
   const taken = new Set();
   pills.filter((pill) => pill.sends).forEach((pill, index) => {
-    pill.line = way((side) => netmapTalkerExit(pill, pills, side, box.gap, taken), pill, index);
+    pill.line = way((side) => netmapCrowdTalker(pill, box, side, netmapTalkerExit(pill, pills, side, box.gap, taken)), pill, index);
   });
 }
 
@@ -53,23 +54,35 @@ function netmapTurn(exit, x, end) {
 
 // ---- Drawing ----
 
-const netmapTethers = new WeakMap(); // a talker's pill to the frame its line is drawn again in
+const netmapTethers = new WeakMap(); // a talker's line to the frame it is drawn again in
 
-// A pill's line, if it has one. A talker's pill slides to the front of its box, and its line belongs to both ends: until
-// the pill is in its place, the line is drawn again each frame, from where the pill is now to the same spot at the hub.
-function netmapDrawTalkerLine(element, at, layout, live) {
+// The line of the pill `key`, an item in its box's place, so it goes with it when the whole band slides. A talker's pill
+// slides to the front of its box, and its line belongs to both ends: until the pill is in its place, the line is drawn
+// again each frame, from where the pill is now to the same spot at the hub.
+function netmapDrawTalkerLine(map, element, key, layout) {
   cancelAnimationFrame(netmapTethers.get(element));
-  element.querySelector(":scope > .wire").classList.toggle("none", !at.line);
-  if (!at.line) return;
-  const box = live.map.items.get(`box ${at.box}`);
+  const at = layout.pills.get(key);
+  const box = layout.boxes.get(at.box);
   const draw = () => {
-    // Against its box: when the whole band slides, the line goes with it.
-    const [pill, frame] = [netmapOffset(element, at), netmapOffset(box, layout.boxes.get(at.box))];
-    const moved = [pill[0] - frame[0], pill[1] - frame[1]];
-    netmapWire(live.map, element, at, at.line, { flow: "in", moved });
-    if (moved.some((by) => Math.abs(by) > 0.5)) netmapTethers.set(element, requestAnimationFrame(draw));
+    const [dx, dy] = netmapStray(map, element, key, at, box);
+    let start = at.line[0][1] + dy;
+    if (box.scroll) { // no further than the box shows its pill
+      const { top, bottom } = netmapCrowdSight(box);
+      start = Math.min(Math.max(start, top - box.gap / 2), bottom + box.gap / 2);
+    }
+    netmapWire(map, element, box, at.line, { flow: "in", moved: at.away ? [0, 0] : [dx, start - at.line[0][1]] });
+    if (Math.max(Math.abs(dx), Math.abs(dy)) > 0.5) netmapTethers.set(element, requestAnimationFrame(() => element.isConnected && draw()));
   };
   draw();
+}
+
+// How far a pill still is from its place in its box.
+function netmapStray(map, line, key, at, box) {
+  const pill = netmapItem(map, `pill ${key}`); // made here if the line is drawn first
+  if (Boolean(pill.closest(".netmap-crowd")) !== Boolean(box.scroll)) return [0, 0]; // about to go to its place at once
+  if (box.scroll) return netmapOffset(pill, netmapCrowdSpot(box, at));
+  const [own, frame] = [netmapOffset(pill, at), netmapOffset(line, box)];
+  return [own[0] - frame[0], own[1] - frame[1]];
 }
 
 // How far an item still is from its place, while it slides there.

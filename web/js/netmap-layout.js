@@ -18,7 +18,7 @@
 // so a station linked to two of our hubs has a pill on each.
 //
 // Loaded before netmap.js; uses its netmapKind and netmapCall, netmap-phone.js's
-// netmapPhoneBelow and netmapPhoneLayout, netmap-traffic.js's netmapTalkerLines and netmapTurn, netmap-timer.js's NETMAP_TX and netmap-far.js's netmapPlaceBranches, only when called. It touches
+// netmapPhoneBelow and netmapPhoneLayout, netmap-traffic.js's netmapTalkerLines and netmapTurn, netmap-crowd.js's netmapCrowd, netmap-timer.js's NETMAP_TX and netmap-far.js's netmapPlaceBranches, only when called. It touches
 // neither the page nor netmapState, so the same arguments always give the same
 // layout.
 
@@ -55,6 +55,8 @@ const NETMAP_JOIN = { reach: 16, lane: 9, end: 8, clear: 6 };
 // card they belong to carries a count in their place (arakasi1/sm-elite#164).
 // stage.hub is the hub to draw for, or "" for the whole map (arakasi1/sm-elite#182): its band comes first, then those of
 // the hubs joined to it, directly or through another, and nothing else. Both forms get it through netmapGroups.
+// stage.scrolled is how far each crowded box is scrolled, by its key, or null where every box shows all its pills
+// (js/netmap-crowd.js, arakasi1/sm-elite#190).
 function netmapLayout(data, stage, center, size) {
   const hidden = stage.hidden || new Set();
   const net = netmapGroups(data, center, stage.hub);
@@ -73,7 +75,7 @@ function netmapLayout(data, stage, center, size) {
   // side by side take their room from the boxes; only with more than those can spare does a map change sooner.
   if (stage.width < netmapPhoneBelow(card, rail) || room < NETMAP_BOX.least) return netmapPhoneLayout(net, joins, data, stage, size);
   const columns = { card, rail, cardX, railX, boxX, room };
-  const out = { width: stage.width, height: 0, bands: [], cards: new Map(), rails: new Map(), boxes: new Map(), pills: new Map(), branches: new Map(), far: new Map() };
+  const out = netmapBlank(stage, stage.width);
   let y = NETMAP_PAD;
   for (const band of net.bands) {
     const live = band.hub ? netmapHubBand(out, band, y, columns, size, hidden) : netmapLooseBand(out, band, y, columns, size, hidden);
@@ -84,6 +86,14 @@ function netmapLayout(data, stage, center, size) {
   netmapPlaceJoins(out, joins, columns);
   out.height = out.bands.length ? y - NETMAP_BAND_GAP + NETMAP_PAD : 0;
   return out;
+}
+
+// A layout with nothing in it yet, for both forms to fill.
+function netmapBlank({ scrolled }, width) {
+  return {
+    scrolled, width, height: 0, bands: [],
+    cards: new Map(), rails: new Map(), boxes: new Map(), pills: new Map(), branches: new Map(), far: new Map(),
+  };
 }
 
 function netmapClamp(value, { min, max }) {
@@ -396,10 +406,12 @@ function netmapShut(stations, hidden) {
 // A box and its pills, wrapped into as many columns as fit in `room`. A column is as wide as the widest usual pill; one
 // much wider (a long app user name) takes two or more, so it doesn't cost every other pill its place. A busy box's pills
 // are compact, and once they wrap its columns share all of `room`, as they always do with `fill`. `shape` is the pills'.
-function netmapPlaceBox(out, { owner, band, kind, list, x, y, room, shape = NETMAP_PILL, fill = false }, size) {
+// One with too many rows is placed again with room for its scroll `bar`, and cut (js/netmap-crowd.js).
+function netmapPlaceBox(out, spec, size) {
+  const { owner, band, kind, list, x, y, room, shape = NETMAP_PILL, fill = false, bar = 0 } = spec;
   const { pad, title } = NETMAP_BOX;
   const { gap, height, under = false } = shape;
-  const inner = room - 2 * pad;
+  const inner = room - 2 * pad - bar;
   const sorted = [...list].sort(netmapPillOrder);
   const compact = list.length > NETMAP_COMPACT;
   const measure = (node, link) => Math.min(Math.ceil(size.pill(node, link, compact)), NETMAP_PILL.max, inner);
@@ -433,10 +445,13 @@ function netmapPlaceBox(out, { owner, band, kind, list, x, y, room, shape = NETM
   });
   const box = {
     x, y, owner, band, kind, pills, gap, line: null,
-    width: Math.max(used, Math.min(Math.ceil(size.title(kind, list.length)), inner)) + 2 * pad,
+    width: Math.max(used, Math.min(Math.ceil(size.title(kind, list.length)), inner)) + 2 * pad + bar,
     height: title + (row + 1) * (height + gap) - gap + pad,
     most: netmapBoxMost(silent, timed, { column, fit, gap, inner }) + 2 * pad,
   };
+  const crowded = out.scrolled && kind !== "own" && row >= NETMAP_CROWD.rows;
+  if (crowded && !bar) return netmapPlaceBox(out, { ...spec, bar: NETMAP_CROWD.bar }, size);
+  if (crowded) netmapCrowd(box, shape, out.scrolled.get(key) || 0);
   out.boxes.set(key, box);
   return box;
 }

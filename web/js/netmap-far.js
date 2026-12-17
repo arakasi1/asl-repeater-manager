@@ -97,10 +97,10 @@ function netmapPlaceBranches(out, band, top, { railX, boxX, room }, data, size) 
   const lines = [];
   let { bottom } = first;
   while (waiting.length) {
-    const { key, pill, on, from, line, level } = waiting.pop();
+    const { key, pill, on, from, line } = waiting.pop();
     const box = netmapPlaceBranch(out, { key, of: pill.id, on, band, x: boxX, y: bottom + NETMAP_STACK, room }, data, size);
     const down = on ? 0 : Math.max(...rows.slice(from).map((row) => row.edge + clear), ...rows.slice(from + 1).map((row) => row.down + lane));
-    if (!on) lines.push({ box, line, level, down });
+    if (!on) lines.push({ box, line, down });
     const row = netmapBranchesBeside(out, { ...at, top: box.y }, box.nodes.map((node) => [node, out.far.get(node)]),
       { edge: box.x + box.width, bottom: box.y + box.height }, data, size);
     waiting.push(...row.below.map((item) => ({ ...item, from: rows.length })));
@@ -130,8 +130,9 @@ function netmapBranchesBeside(out, { band, top, limit }, from, { edge, bottom },
     let y = top;
     open.forEach((item, index) => {
       const { key, pill, on, line, level } = item;
+      const from = line.at(-1)[1]; // its level, or higher where its box is scrolled (js/netmap-crowd.js)
       const turn = x - NETMAP_WIRE / 2 - NETMAP_BRANCH.lane * index; // the upper a line starts, the further right it turns down
-      const down = (to) => [...line, ...(to === level ? [] : [[turn, level], [turn, to]])];
+      const down = (to) => [...line, ...(to === from ? [] : [[turn, from], [turn, to]])];
       if (beside.has(item)) {
         const box = netmapPlaceBranch(out, { key, of: pill.id, on, band, x, y: Math.max(y, level - NETMAP_BRANCH.title / 2) }, data, size);
         const wire = box.y + NETMAP_BRANCH.title / 2;
@@ -153,25 +154,27 @@ function netmapBranchesBeside(out, { band, top, limit }, from, { edge, bottom },
 // The open ones of these pills or far nodes, each with the start of its line, from the highest down; those of repeaters'
 // own links last, with `on` the repeater.
 function netmapOpenBranches(out, spots, data) {
-  return spots.filter(([, pill]) => data.branches.has(pill.id)).map(([key, pill], index, open) => {
+  const found = spots.filter(([, pill]) => data.branches.has(pill.id)).map(([key, pill], index, open) => {
     const box = out.boxes.get(pill.box);
     const line = netmapBranchExit(pill, spots, open);
-    return { key, pill, line, level: line.at(-1)[1], on: box?.kind === "own" ? box.owner : "" };
-  }).sort((a, b) => Boolean(a.on) - Boolean(b.on) || a.level - b.level);
+    return { key, pill, box, line, level: line.at(-1)[1], on: box?.kind === "own" ? box.owner : "" };
+  });
+  netmapCrowdBranches(found); // js/netmap-crowd.js
+  return found.sort((a, b) => Boolean(a.on) - Boolean(b.on) || a.level - b.level);
 }
 
-// The lines to the rows below: each has come out at `level` and goes `down` to its box. Past `limit` there is only the
+// The lines to the rows below: each has come out of its box and goes `down` to its branch. Past `limit` there is only the
 // map's padding, for all of them.
 function netmapBranchesDown(lines, limit) {
   const { clear, title } = NETMAP_BRANCH;
   const past = Math.max(0, ...lines.map(({ down }) => down - limit));
   const squeeze = Math.min(1, (NETMAP_PAD - 3) / past);
-  for (const { box, line, level, down } of lines) {
+  for (const { box, line, down } of lines) {
     const x = down > limit ? limit + (down - limit) * squeeze : down;
     const right = box.x + box.width;
     // Straight into its top where the box reaches that far, and else back to its right edge, level with its name.
     const end = x <= right - clear ? [[x, box.y]] : [[x, box.y + title / 2], [right, box.y + title / 2]];
-    box.line = [...line, [x, level], ...end];
+    box.line = [...line, [x, line.at(-1)[1]], ...end];
   }
 }
 
@@ -233,7 +236,7 @@ function netmapPlaceBranch(out, { key, of, on, band, x, y, room }, data, size) {
 // ---- Drawing ----
 
 // What follows a pill or far node: its "+N".
-function netmapAddMore(map, add, band, key, at, node, data, phone) {
+function netmapAddMore(add, band, key, at, node, data, phone) {
   const open = data.branches.has(node.id);
   if (!open && !node.more) return;
   const spot = { x: at.x + at.width - NETMAP_MORE.width - NETMAP_MORE.inset, y: at.y + NETMAP_MORE.inset, height: at.height - 2 * NETMAP_MORE.inset, phone };
@@ -250,7 +253,7 @@ function netmapAddBranches(map, add, layout, keys, data) {
     for (const name of at.nodes) {
       const spot = layout.far.get(name);
       add(at.band, `far ${name}`, spot, (element) => netmapDrawFar(map, element, spot));
-      netmapAddMore(map, add, at.band, name, spot, spot.node, data, layout.phone);
+      netmapAddMore(add, at.band, name, spot, spot.node, data, layout.phone);
     }
     netmapAddBranches(map, add, layout, at.nodes, data);
   }

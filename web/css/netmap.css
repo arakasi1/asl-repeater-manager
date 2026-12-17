@@ -54,10 +54,10 @@
 .netmap-empty[hidden] { display: none; }
 
 /* Everything slides to its new place together, so a band's lines stay on its rail. */
-.netmap-svg { --slide: 0.45s cubic-bezier(0.3, 0, 0.2, 1); }
-.netmap-band > * { transition: transform var(--slide); }
+.netmap-stage { --slide: 0.45s cubic-bezier(0.3, 0, 0.2, 1); }
+.netmap-crowd, .netmap-band > * { transition: transform var(--slide); }
 .netmap-node > rect, .netmap-box > rect { transition: height var(--slide); }
-.netmap-svg.still :is(.netmap-band > *, rect) { transition: none; }
+.netmap-stage.still :is(.netmap-crowd, .netmap-band > *, rect) { transition: none; }
 
 /* Lines: quiet, but at least 3:1 on the map's background in every built-in theme (--muted is 5.3:1 or better; --idle isn't
    always 3:1), with a joint where one plugs into a rail; dotted while the link is still connecting. A listen-only link's
@@ -94,6 +94,20 @@
 
 /* A box: a quiet frame. */
 .netmap-box > .plate { fill: color-mix(in srgb, var(--bg-raise) 45%, var(--bg)); stroke: var(--line); stroke-width: 1; }
+
+/* A crowded box's pills, in an element that scrolls over its frame (js/netmap-crowd.js, arakasi1/sm-elite#190). At either
+   end the wheel or the finger goes on to scroll the page. */
+.netmap-crowd {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: hidden auto;
+  overflow-anchor: none; /* it holds still while the pills in it change places */
+  scroll-padding: 5px 0 9px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--muted) transparent;
+  border-radius: 0 0 7px 7px;
+}
 
 /* Cards, rails and pills: one plate each, with the selection ring and the talker's glow round it. */
 .netmap-node { cursor: pointer; outline: none; }
@@ -242,7 +256,7 @@
 /* Reduced motion: a repeater is in its new band at once, the path is a solid amber line and the talker's glow a steady
    ring; nothing moves but the numbers of its timer. */
 @media (prefers-reduced-motion: reduce) {
-  .netmap-summary::before, .netmap-band > *, .netmap-node > rect, .netmap-box > rect { transition: none; }
+  .netmap-summary::before, .netmap-crowd, .netmap-band > *, .netmap-node > rect, .netmap-box > rect { transition: none; }
   .wire .flow:is(.in, .out) { animation: none; stroke-dasharray: none; }
   .netmap-node.talker .halo { animation: none; opacity: 0.55; }
   .netmap-node.own-rf .netmap-tower .arc { animation: none; }

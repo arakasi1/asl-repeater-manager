@@ -37,6 +37,9 @@
 // and the lower of two joined rails carries their bracket. On a phone the same elements and lines run from top to
 // bottom, and what differs in drawing them is in js/netmap-phone.js (arakasi1/sm-elite#186).
 //
+// A box with too many rows of pills scrolls inside itself, except on the map-only page: js/netmap-crowd.js
+// (arakasi1/sm-elite#190).
+//
 // The page can hold several maps (arakasi1/sm-elite#182): one on each hub card, or the section's. They share the last message,
 // the filters and, in the message, the open branches. Each map keeps its own drawing, width, form, selected node and
 // pending scrolls, in the object netmapCreate returns:
@@ -55,7 +58,7 @@
 // Hovering a node shows its details beside it, and a click keeps them open: js/netmap-details.js
 // (arakasi1/sm-elite#188).
 //
-// Loaded after netmap-layout.js, netmap-phone.js, netmap-traffic.js and netmap-timer.js and before netmap-far.js and app.js; uses app.js's globals
+// Loaded after netmap-layout.js, netmap-phone.js, netmap-traffic.js, netmap-crowd.js and netmap-timer.js and before netmap-far.js and app.js; uses app.js's globals
 // (state, $, networkNode, nodeLabel, nodeName, nodeTag, endsInNumber,
 // allNodeIds) and network.js's (outsideName, tintSiteTag, networkRole),
 // netmap-details.js's, hub-tabs.js's, and verbs.js's menuItem and actionsMenu, only when
@@ -211,12 +214,14 @@ function netmapBelowCards() {
 // drawn: the data and the layout of the last draw. width: the stage's, at that draw. phone: whether that was the phone's form. holder: a hidden station's id to the id
 // of the rail or card that holds its count. opening: the "+N" clicked on this map, until its branch is drawn. mark: what
 // its markers' ids start with: an id is the whole page's, and a url() takes the first of two alike.
-// inView: its parts that are on the screen, which `screen` keeps (js/netmap-watch.js).
+// inView: its parts that are on the screen, which `screen` keeps (js/netmap-watch.js). crowds: the elements of the boxes that
+// scroll, by the box's key. talking: the key-ups those have gone to their talker for (js/netmap-crowd.js).
 function netmapCreate({ panel, hub = "", shown, here = () => true, around = null }) {
   netmapState.made += 1;
   const map = {
     panel, hub, shown, here, around, stage: netmapEl("div", "netmap-stage"), inView: new Set(), mark: `netmap-${netmapState.made}-arrow`,
     root: "", selected: "", reveal: "", drawn: null, width: 0, phone: false, items: new Map(), bands: new Map(), holder: new Map(), opening: null,
+    crowds: new Map(), talking: new Set(),
   };
   const svg = netmapSvg("svg", { class: "netmap-svg", role: "group" });
   const defs = netmapSvg("defs");
@@ -334,6 +339,7 @@ function netmapReveal({ panel, stage, holder }, id) {
   const element = named(id) || named(holder.get(id) || "");
   if (!element) return;
   element.focus({ preventScroll: true });
+  netmapCrowdShow(element); // js/netmap-crowd.js
   const box = element.querySelector(".plate").getBoundingClientRect();
   const behavior = netmapStill() ? "auto" : "smooth";
   if (box.bottom - panel.getBoundingClientRect().top > innerHeight) {
@@ -372,6 +378,11 @@ function netmapCall(node) {
 
 // ---- Drawing ----
 
+// Where everything on the map goes, for a stage this wide.
+function netmapPlan(map, data, width) {
+  return netmapLayout(data, { width, hidden: netmapHidden(), hub: map.hub, scrolled: netmapScrolled(map) }, map.root, netmapSize(map));
+}
+
 // `still` places everything without sliding: a new width, or a map that just came to show.
 function netmapDraw(map, still = false) {
   if (!map.shown()) {
@@ -388,10 +399,11 @@ function netmapDraw(map, still = false) {
     return;
   }
   const data = netmapNear(netmapState.data);
-  const layout = netmapLayout(data, { width, hidden: netmapHidden(), hub: map.hub }, map.root, netmapSize(map));
+  const layout = netmapPlan(map, data, width);
   const phone = Boolean(layout.phone);
   // A message can be drawn before the ResizeObserver tells of a new width: that places everything too, as any change of form does.
-  svg.classList.toggle("still", still || width !== map.width || phone !== map.phone);
+  const placed = still || width !== map.width || phone !== map.phone;
+  stage.classList.toggle("still", placed);
   // The forms differ in height, which a body's sign leaves out: its words have to be placed again.
   if (phone !== map.phone) map.items.forEach((element) => delete element.dataset.body);
   map.width = width;
@@ -421,6 +433,7 @@ function netmapDraw(map, still = false) {
     carrying: new Set(audio.flat()), audio: new Set(audio.map(([from, to]) => `${from}>${to}`)), hearing: new Set(audio.map(([, to]) => to)),
   };
   netmapDrawBands(svg.querySelector(".netmap-bands"), data, layout, live);
+  netmapCrowdFollow(map, layout, data, placed); // js/netmap-crowd.js
   map.around?.(map, { data, layout, talkers, count });
   map.drawn = { data, layout };
   netmapDetailsDrawn(map);
@@ -452,12 +465,14 @@ function netmapBusiest(data, layout) {
   return rest.reduce((best, id) => (links(id) > links(best) ? id : best), first) || "";
 }
 
-// Draw each band's cards, rail, boxes and pills in reading order, which is the Tab order too, and drop what's gone.
+// Draw each band's cards, rail, boxes and pills in reading order, which is the Tab order too, and drop what's gone. The
+// pills of a box that scrolls are in its own element, after the rest of the map.
 function netmapDrawBands(host, data, layout, live) {
   const { map } = live;
   const nodes = new Map(data.nodes.map((node) => [node.id, node]));
   const keep = new Set();
   const groups = new Map();
+  const crowds = new Map(); // the items in each box that scrolls
   for (const band of layout.bands) groups.set(band.id, { band, items: [] });
   const add = (bandId, key, at, draw) => {
     keep.add(key);
@@ -467,12 +482,18 @@ function netmapDrawBands(host, data, layout, live) {
     const at = layout.boxes.get(key);
     add(at.band, `box ${key}`, at, (element) => netmapDrawBox(element, at, layout, live));
     for (const pill of at.pills) {
+      if (layout.pills.get(pill).line) add(at.band, `line ${pill}`, at, (element) => netmapDrawTalkerLine(map, element, pill, layout));
+    }
+    const inside = [];
+    if (at.scroll) crowds.set(key, inside);
+    const put = !at.scroll ? add : (_band, item, spot, draw) => {
+      keep.add(item);
+      inside.push({ key: item, at: netmapCrowdSpot(at, spot), draw });
+    };
+    for (const pill of at.pills) {
       const spot = layout.pills.get(pill);
-      add(at.band, `pill ${pill}`, spot, (element) => {
-        netmapDrawPill(element, nodes.get(spot.id), spot, live);
-        netmapDrawTalkerLine(element, spot, layout, live);
-      });
-      netmapAddMore(map, add, at.band, pill, spot, nodes.get(spot.id), data, layout.phone);
+      put(at.band, `pill ${pill}`, spot, (element) => netmapDrawPill(element, nodes.get(spot.id), spot, live));
+      netmapAddMore(put, at.band, pill, spot, nodes.get(spot.id), data, layout.phone);
     }
     netmapAddBranches(map, add, layout, at.pills, data);
   };
@@ -504,19 +525,24 @@ function netmapDrawBands(host, data, layout, live) {
     }
   }
   netmapOrder(host, bands);
-  for (const [id, { items }] of groups) {
-    const group = map.bands.get(id);
+  netmapPlaceCrowds(map, layout); // js/netmap-crowd.js
+  const fill = (group, items) => {
     const title = group.querySelector(".netmap-band-title");
     const place = ({ key, at, draw }) => {
       netmapMove(netmapItem(map, key), at);
       draw(netmapItem(map, key));
     };
-    const fresh = new Set(items.filter(({ key }) => !netmapItem(map, key).isConnected));
+    // A pill whose box begins or stops to scroll goes from one drawing to the other, where places count from elsewhere.
+    const here = (element) => element.isConnected && element.ownerSVGElement === group.ownerSVGElement;
+    const fresh = new Set(items.filter(({ key }) => !here(netmapItem(map, key))));
     fresh.forEach(place); // before they're on the page, or they would slide in from its corner
     netmapOrder(group, [...(title ? [title] : []), ...items.map(({ key }) => netmapItem(map, key))]);
     items.filter((item) => !fresh.has(item)).forEach(place);
-  }
+  };
+  for (const [id, { items }] of groups) fill(map.bands.get(id), items);
+  for (const [key, items] of crowds) fill(map.crowds.get(key).querySelector(".netmap-band"), items);
   netmapPrune(map.bands, new Set(groups.keys()));
+  netmapPrune(map.crowds, new Set(crowds.keys()));
 }
 
 function netmapPrune(store, keep) {
@@ -528,8 +554,8 @@ function netmapPrune(store, keep) {
   }
 }
 
-// The kept element of a card or rail ("node 1990"), a box ("box 1993:nodes") or a pill ("pill 1993|1981"), made the
-// first time. css/netmap.css styles the parts; netmapPlate sizes the three rects.
+// The kept element of a card or rail ("node 1990"), a box ("box 1993:nodes"), a pill ("pill 1993|1981") or its line while
+// it talks ("line 1993|1981"), made the first time. css/netmap.css styles the parts; netmapPlate sizes the three rects.
 function netmapItem(map, key) {
   const known = map.items.get(key);
   if (known) return known;
@@ -546,13 +572,15 @@ function netmapItem(map, key) {
     element.setAttribute("class", "netmap-box");
     element.dataset.box = name;
     element.append(wire, netmapSvg("rect", { class: "plate", rx: 8 }), netmapSvg("g", { class: "body" }));
+  } else if (kind === "line") {
+    element.append(wire);
   } else {
     const id = kind === "pill" ? name.slice(name.indexOf("|") + 1) : name;
     element.setAttribute("tabindex", "0");
     element.setAttribute("role", "button");
     element.dataset.id = id;
-    element.append(wire, netmapSvg("rect", { class: "halo" }), netmapSvg("rect", { class: "ring" }), netmapSvg("rect", { class: "plate" }),
-      netmapSvg("g", { class: "body" }));
+    element.append(...(kind === "pill" ? [] : [wire]), netmapSvg("rect", { class: "halo" }), netmapSvg("rect", { class: "ring" }),
+      netmapSvg("rect", { class: "plate" }), netmapSvg("g", { class: "body" }));
     netmapPress(element, () => netmapDetailsKeep(map, element)); // js/netmap-details.js
   }
   map.items.set(key, element);
@@ -588,7 +616,7 @@ function netmapOrder(host, elements) {
     }
     // A band has no place of its own: what's in it does, and slides when a join moves the band.
     const parts = element.matches(".netmap-band") ? [...element.children] : [element];
-    const seen = element.isConnected ? parts.map((part) => [part, getComputedStyle(part).transform]).filter(([, was]) => was !== "none") : [];
+    const seen = element.isConnected && element.ownerSVGElement === host.ownerSVGElement ? parts.map((part) => [part, getComputedStyle(part).transform]).filter(([, was]) => was !== "none") : [];
     const focused = element.contains(document.activeElement) ? document.activeElement : null;
     host.insertBefore(element, next);
     if (focused) netmapDetailsFocus(focused); // js/netmap-details.js: details closed with Escape stay closed
@@ -632,14 +660,14 @@ function netmapShort(points, by) {
   return [...points.slice(0, -1), [x + Math.sign(px - x) * by, y + Math.sign(py - y) * by]];
 }
 
-// A line from a card, a box or a talker's pill to what it is linked to. `line` runs from the item to the hub, in the map's
-// coordinates; `flow` is which way the audio goes along it: "in" to the hub, "out" from it, or "". `moved` is how far the
-// item is from its place, for a line whose other points stay in theirs (js/netmap-traffic.js).
+// A line from a card, a box or a talker's pill to what it is linked to, drawn in `element`, whose place is `at`. `line` runs
+// from the item to the hub, in the map's coordinates; `flow` is which way the audio goes along it: "in" to the hub, "out"
+// from it, or "". `moved` is how far its first point is from its place, the others being in theirs (js/netmap-traffic.js).
 function netmapWire(map, element, at, line, { link = null, flow = "", moved: [dx, dy] = [0, 0] } = {}) {
   const wire = element.querySelector(":scope > .wire");
   const joint = wire.children[2];
   // The joint sits against the rail's edge, not under it, and an arrowhead's tip stops short of the joint.
-  const points = netmapShort(line.map(([x, y], index) => [x - at.x - (index ? dx : 0), y - at.y - (index ? dy : 0)]), 5);
+  const points = netmapShort(line.map(([x, y], index) => [x - at.x + (index ? 0 : dx), y - at.y + (index ? 0 : dy)]), 5);
   const hub = points.at(-1);
   const listener = link?.mode === "monitor" && link.listener ? (link.listener === element.dataset.id ? "item" : "hub") : "";
   const way = flow === "in" || (!flow && listener === "hub") ? netmapShort(points, 4) : [...points].reverse();
