@@ -14,7 +14,7 @@
 // The live part never moves sideways for a branch; a band only gets taller when
 // its branches are taller than it. A branch past the stage's edge is scrolled to,
 // on the page that opened it. On a phone it goes under the box of its pill instead,
-// set in, with no line (js/netmap-phone.js, arakasi1/sm-elite#167).
+// set in, with a line down to it (js/netmap-phone.js, arakasi1/sm-elite#186).
 //
 // Far nodes are never live. One whose stats say it is keyed gets a dotted ring: it
 // is no talker, has no glow and no audio runs to it.
@@ -157,8 +157,9 @@ function netmapAddMore(map, add, band, key, at, node, data, phone) {
 }
 
 // The open branches of these pills or far nodes, each followed by the ones opened inside it.
+// On a phone the last one's is the nearest.
 function netmapAddBranches(map, add, layout, keys, data) {
-  for (const key of keys) {
+  for (const key of layout.phone ? [...keys].reverse() : keys) {
     const at = layout.branches.get(key);
     if (!at) continue;
     add(at.band, `branch ${key}`, at, (element) => netmapDrawBranch(element, at));

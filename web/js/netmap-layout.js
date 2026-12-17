@@ -10,7 +10,7 @@
 // of its own card or box, so a line belongs to that card or box and moves with
 // it. A hub joined to another of our hubs sits below it, with a bracket between
 // their rails (arakasi1/sm-elite#161). Our repeaters that are in no hub come
-// last, in a group without a rail. A stage too narrow for the columns gets them stacked instead, with no lines:
+// last, in a group without a rail. A stage too narrow for the columns gets a form that reads down instead:
 // js/netmap-phone.js (arakasi1/sm-elite#167).
 //
 // A card or a rail is one of our nodes and is drawn once. A pill is one link,
@@ -216,8 +216,9 @@ function netmapFoot(count) {
 }
 
 // Each bracket's line, from its lower rail's head to its upper rail's foot, kept with the lower rail so it slides along.
-function netmapPlaceJoins(out, joins, columns) {
-  const { reach, lane, end, clear } = NETMAP_JOIN;
+// `spacing` is the phone's where it isn't NETMAP_JOIN (js/netmap-phone.js).
+function netmapPlaceJoins(out, joins, columns, spacing = NETMAP_JOIN) {
+  const { reach, lane, end, clear } = spacing;
   const rail = (index) => out.rails.get(out.bands[index].id);
   const heads = new Map();
   const feet = new Map();

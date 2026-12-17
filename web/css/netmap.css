@@ -39,7 +39,7 @@
 @media (pointer: coarse) { .netmap-chip { min-height: 2.25rem; } }
 
 /* As tall as the bands in it. What is too wide for it (an open branch) scrolls sideways in here, never the page; a stage
-   too narrow for the columns has them stacked (arakasi1/sm-elite#167). */
+   too narrow for the columns has a form that reads down (arakasi1/sm-elite#167). */
 .netmap-stage {
   position: relative;
   min-height: 6rem;
@@ -209,11 +209,7 @@
 .netmap-svg .netmap-more:is(:hover, .open) text { fill: var(--text); }
 .netmap-more:focus-visible .plate { stroke: var(--accent); stroke-width: 2; stroke-dasharray: 4 3; }
 
-/* The phone's form (arakasi1/sm-elite#167, js/netmap-phone.js), by the stage's width and not the window's. There are no
-   lines, so a loudspeaker marks what the audio reaches, in the text's color: the Transmitting color is the talker's. */
-.netmap-reached .cone { fill: var(--text); stroke: none; }
-.netmap-reached .wave { fill: none; stroke: var(--text); stroke-width: 1.5; stroke-linecap: round; }
-.netmap-phone .netmap-key-lines, .netmap-section:not(.netmap-phone) .netmap-key-phone { display: none; }
+/* The phone's form (arakasi1/sm-elite#167, js/netmap-phone.js), by the stage's width and not the window's. */
 @media (pointer: coarse) { .netmap-phone :is(.netmap-whole, .netmap-center-btn, .netmap-chip, .netmap-popout) { min-height: 44px; } }
 
 /* A phone: the column's full width and touch-sized controls. */

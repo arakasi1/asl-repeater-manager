@@ -32,8 +32,8 @@
 // are kept per card, rail, box and pill and moved in place, so a repeater that
 // changes hub slides there and a running animation isn't restarted. A card and a
 // box each carry their own line to the rail, so it can't come apart from them,
-// and the lower of two joined rails carries their bracket. On a phone the same elements are stacked with no lines, and
-// what differs in drawing them is in js/netmap-phone.js (arakasi1/sm-elite#167).
+// and the lower of two joined rails carries their bracket. On a phone the same elements and lines run from top to
+// bottom, and what differs in drawing them is in js/netmap-phone.js (arakasi1/sm-elite#186).
 //
 // The page can hold several maps (arakasi1/sm-elite#182): one on each hub card, or the section's. They share the last message,
 // the filters and, in the message, the open branches. Each map keeps its own drawing, width, form, selected node and
@@ -260,8 +260,7 @@ function netmapKey() {
     return span;
   };
   item("Talking, and for how long", netmapSvg("rect", { x: 3, y: 1, width: 22, height: 12, rx: 3, class: "key-talker" }));
-  item("Audio", netmapSvg("path", { d: "M2 7H26", class: "key-audio" })).classList.add("netmap-key-lines");
-  item("Gets the audio", netmapReached(7, 7)).classList.add("netmap-key-phone");
+  item("Audio", netmapSvg("path", { d: "M2 7H26", class: "key-audio" }));
   item("Listens only", netmapListens(5, 7, false));
   if (allNodeIds().some(networkRole)) item("Dialed out", netmapLeads(6, 7)); // only a site with roles has link classes
   item("Connecting", netmapSvg("rect", { x: 3, y: 1, width: 22, height: 12, rx: 3, class: "key-connecting" }));
@@ -466,15 +465,14 @@ function netmapDrawBands(host, data, layout, live) {
     netmapAddBranches(map, add, layout, at.pills, data);
   };
   const boxes = (owner) => [...layout.boxes].filter(([, at]) => at.owner === owner).map(([key]) => key);
-  // The phone's form reads down: the bar, its cards, then all the boxes as they were placed.
-  const columns = [[layout.cards, netmapDrawCard], [layout.rails, netmapDrawRail]];
-  for (const [items, draw] of layout.phone ? columns.reverse() : columns) {
+  for (const [items, draw] of [[layout.cards, netmapDrawCard], [layout.rails, netmapDrawRail]]) {
     for (const [id, at] of items) {
+      const first = layout.phone && items === layout.cards; // on a phone a repeater's own links are above its card
+      if (first) boxes(id).forEach(box);
       add(at.band, `node ${id}`, at, (element) => draw(element, nodes.get(id), at, live));
-      if (!layout.phone) boxes(id).forEach(box);
+      if (!first) boxes(id).forEach(box);
     }
   }
-  if (layout.phone) [...layout.boxes.keys()].forEach(box);
   netmapPrune(map.items, keep);
   const bands = [];
   for (const [id, { band, items }] of groups) {
@@ -713,6 +711,11 @@ function netmapDrawCard(element, node, at, live) {
     ...(node.tx ? [netmapTxMark(node.tx, sub ? at.width - NETMAP_FACE.end - netmapTxWidth() : NETMAP_FACE.card, 33)] : []),
     ...(note.parts.length ? [netmapNoteText(note, at.width - 2 * NETMAP_FACE.end)] : []),
   ]);
+  netmapDrawCardLine(element, node, at, live);
+}
+
+// What a card has in both forms: its spoken name, and its line to its hub.
+function netmapDrawCardLine(element, node, at, live) {
   netmapDescribeCard(element, node, at, live);
   element.querySelector(":scope > .wire").classList.toggle("none", !at.line);
   if (at.line) netmapWire(live.map, element, at, at.line, { link: at.link, flow: netmapFlow(live.audio, at.band, [node.id]) });
@@ -954,20 +957,17 @@ function netmapMode(link, id) {
 const NETMAP_BOX_NAMES = { nodes: "Linked nodes", apps: "App users", own: "Its own links" };
 
 function netmapDrawBox(element, at, layout, live) {
-  if (at.phone) {
-    netmapDrawPhoneBox(element, at, layout, live);
-    return;
-  }
   const count = at.pills.length;
+  const room = at.width - 20 - NETMAP_FACE.part - netmapWidth("count", String(count));
+  const title = at.phone ? netmapPhoneBoxTitle(at, room) : NETMAP_BOX_NAMES[at.kind];
   netmapAttrs(element.querySelector(":scope > .plate"), { x: 0, y: 0, width: at.width, height: at.height });
-  netmapBody(element, `${at.kind} ${count}`, () => [
-    netmapText("title", NETMAP_BOX_NAMES[at.kind], 10, 17),
-    netmapText("count", count, 10 + netmapWidth("title", NETMAP_BOX_NAMES[at.kind]) + NETMAP_FACE.part, 17),
+  netmapBody(element, `${title} ${count}`, () => [
+    netmapText("title", title, 10, 17),
+    netmapText("count", count, 10 + netmapWidth("title", title) + NETMAP_FACE.part, 17),
   ]);
   const pills = at.pills.map((pill) => layout.pills.get(pill));
   // Every link in it still connecting: so is the line.
   const link = pills.every((pill) => pill.link.mode === "connecting") ? { mode: "connecting" } : null;
-  element.querySelector(":scope > .wire").classList.remove("none"); // the phone's form draws none
   netmapWire(live.map, element, at, at.line, { link, flow: netmapFlow(live.audio, at.owner, pills.map((pill) => pill.id)) });
 }
 
@@ -1003,7 +1003,7 @@ function netmapSize(map) {
       return NETMAP_FACE.rail + Math.max(netmapWidth("name", name), second) + NETMAP_FACE.end;
     },
     pill: netmapPillWidth,
-    phone: netmapPhoneNeeds,
+    phone: netmapPhoneSize,
     timed: netmapTxPillWidth,
     title: (kind, count) => netmapWidth("title", NETMAP_BOX_NAMES[kind]) + NETMAP_FACE.part + netmapWidth("count", String(count)),
     far: netmapFarWidth,

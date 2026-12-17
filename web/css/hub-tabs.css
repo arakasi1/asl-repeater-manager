@@ -19,7 +19,6 @@
 .hub-map-key > summary { padding: 0.2rem 0.6rem; font-size: 0.8rem; }
 .hub-map-key .menu-panel { width: max-content; max-width: min(20rem, calc(100vw - 16px)); padding: 0.6rem 0.75rem; }
 .hub-map-key .netmap-key { flex-direction: column; gap: 0.35rem; }
-.hub-card:not(.netmap-phone) .netmap-key-phone { display: none; }
 .hub-panel-map .netmap-asof { margin: 0.35rem 0 0; font-size: 0.85rem; }
 .hub-panel-map .netmap-info { margin-top: 0.5rem; }
 
