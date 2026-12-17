@@ -48,7 +48,8 @@ function renderNetworkSnapshot(snap) {
     return true;
   }
   renderTile(snap);
-  if (networkLive.view?.cards?.includes(String(snap.node))) return false;
+  // Fork feature (the strip goes, arakasi1/sm-elite#210): a standalone repeater's card says what a full one would.
+  if (networkLive.view?.cards?.includes(String(snap.node)) && !standaloneShows(snap.node)) return false;
   document.querySelector(`.card[data-node="${nodeAttr(snap.node)}"]`)?.remove();
   return true;
 }
@@ -71,7 +72,8 @@ function pruneNetwork() {
     dropHubTabs(item); // Fork feature (network map): js/hub-tabs.js
     item.remove();
   }
-  $("network").hidden = !$("network").querySelector("[data-repeater], [data-hub]");
+  paintStandalone(); // Fork feature (the strip goes, arakasi1/sm-elite#210): js/repeater-sections.js
+  $("network").hidden = !$("network").querySelector("[data-repeater], [data-hub], #standalone .rcard");
 }
 
 function insertInOrder(host, element, id, key) {
@@ -145,7 +147,8 @@ function toneText(tone) {
 // Fork feature (full repeater cards on the map, arakasi1/sm-elite#209): the strip's tile and every other card of the
 // repeater are painted alike (js/repeater-card.js).
 function renderTile(snap) {
-  tileFor(snap.node);
+  if (hubTabsOn()) paintStandalone(); // Fork feature (the strip goes, arakasi1/sm-elite#210): js/repeater-sections.js
+  else tileFor(snap.node);
   for (const card of repeaterCards(snap.node)) paintRepeaterCard(card, snap);
   if (!(snap.online && snap.rx_keyed)) clearRxLevel(snap.node);
 }
@@ -360,6 +363,7 @@ function renderHubCard(snap) {
   }
   alignWho(card.querySelector(".hub-conns")); // Fork feature (name columns)
   renderHubTabs(card); // Fork feature (network map): js/hub-tabs.js
+  placeHubRepeaters(card); // Fork feature (the strip goes, arakasi1/sm-elite#210): js/repeater-sections.js
 }
 
 function renderOnAir(line, origins) {

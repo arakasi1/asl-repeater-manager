@@ -397,6 +397,7 @@ ASSETS = (
     "js/talk-time.js",  # Fork feature (one talk timer, arakasi1/sm-elite#204)
     "js/heard-panel.js", "css/heard-panel.css",  # Fork feature (Last heard scrolls back, arakasi1/sm-elite#205)
     "js/repeater-card.js", "css/repeater-card.css", "js/netmap-cards.js", "css/netmap-cards.css",  # Fork feature (full repeater cards on the map, arakasi1/sm-elite#209)
+    "js/repeater-sections.js", "css/repeater-sections.css",  # Fork feature (the repeater strip goes, arakasi1/sm-elite#210)
     "js/netmap-watch.js",  # Fork feature (network map)
     "js/key.js", "css/key.css",  # Fork feature (grouped key)
     "js/site-themes.js",  # Fork feature (site themes)

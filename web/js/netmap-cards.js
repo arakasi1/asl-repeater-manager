@@ -267,6 +267,7 @@ function netmapCardNote(card) {
   if (!note) return;
   const id = repeaterCardId(card);
   const { parts, isp, warn } = netmapCardNoteParts(id, card.netmapAt, card.netmapLive);
+  if (card.dataset.where === "alone") parts.unshift(...[standaloneNote(id)].filter(Boolean)); // js/repeater-sections.js
   note.replaceChildren(...parts.flatMap((part, index) => (index ? [" · ", part] : [part])), ...isp.flatMap((part) => [" ", part]));
   note.hidden = !note.childNodes.length;
   note.classList.toggle("warn", warn);

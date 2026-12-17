@@ -1,0 +1,119 @@
+// Fork feature (the repeater strip goes, arakasi1/sm-elite#210): on a site whose maps are the main view (hubs and the
+// map on, hubTabsOn), every repeater in a hub is a card on that hub's map, so the strip above the maps goes. A repeater's
+// card shows in two more places, built and painted as on the map (js/repeater-card.js):
+//
+//   - the List tab: the cards of the hub's repeaters in a row above its table (where "list").
+//   - the standalone section, below the maps: a repeater this page follows that is on none of the page's maps (where
+//     "alone"). It is in no hub, or no hub it is in has it on this page: the node choice leaves the hub out, or the
+//     hub can't be read. Its note line names its hubs ("In Hub") or its links ("On 1986 N0SWN", "linked to Mesa
+//     Peak"). The section shows only while it has a card.
+//
+// A full card for a repeater that is out of the ordinary in a hub on the page stays as before (network_view "cards"),
+// after the section; a repeater in the section has none (standaloneShows).
+// A site with the map off keeps the strip, and this file does nothing there.
+//
+// Their timer counts from Last heard's live row, so it runs with no map on the screen. It only counts up: the node's
+// time-out comes only with the map's message, which isn't sent while no map is on the screen, so these cards never warn.
+//
+// Cards here are reconciled by repeater, never rebuilt: an open menu or a question in one survives every snapshot.
+//
+// Loaded after the netmap files and hub-tabs.js, before app.js; uses their functions, network.js's and repeater-card.js's
+// only when called. network.js calls placeHubRepeaters for each draw of a hub card and paintStandalone for each
+// repeater's snapshot and node choice; netmap-cards.js asks standaloneNote for an "alone" card's note. css/repeater-sections.css.
+
+// After each draw of a hub card: the cards of its repeaters on its List tab, those its table lists, and the standalone
+// section, which its snapshot can change.
+function placeHubRepeaters(card) {
+  paintStandalone();
+  const tabs = hubTabsOn() ? hubTabs.get(card.dataset.hub) : null; // js/hub-tabs.js
+  if (!tabs) return;
+  let row = tabs.panels.list.querySelector(":scope > .rcard-row");
+  if (!row) {
+    row = netmapEl("div", "rcard-row");
+    tabs.panels.list.prepend(row);
+  }
+  const snap = state.nodes.get(card.dataset.hub);
+  const ids = (snap?.online ? snap.conns || [] : []).map((conn) => String(conn.node)).filter((id) => networkRole(id) === "repeater");
+  placeRepeaterCards(row, ids, "list", card.dataset.hub);
+}
+
+// The standalone section: every repeater this page follows that no hub card on the page has.
+function paintStandalone() {
+  if (!hubTabsOn()) return;
+  const ids = state.selected.filter((id) => networkRole(id) === "repeater" && repeaterWatched(id) && repeaterStandalone(id));
+  const section = $("standalone") || standaloneSection();
+  placeRepeaterCards(section.querySelector(".rcard-row"), ids, "alone");
+  section.hidden = !ids.length;
+}
+
+// Whether a repeater this page follows has its card in the standalone section, which then stands for its full card:
+// that is only for a repeater in a hub on the page that is out of the ordinary there (in two hubs, an outside link).
+function standaloneShows(id) {
+  return hubTabsOn() && repeaterStandalone(String(id));
+}
+
+// Its hubs are known, and none of them has it on this page (none, for a repeater in no hub).
+function repeaterStandalone(id) {
+  const hubs = state.network?.repeaters?.[id]?.hubs;
+  return Array.isArray(hubs) && !hubs.some((hub) => hubHasRepeater(String(hub), id));
+}
+
+// A hub the node choice keeps whose card lists the repeater, as its table and map do. Until the hub's first snapshot
+// it is taken to, so that nothing passes through the section as the page loads.
+function hubHasRepeater(hub, id) {
+  if (!state.selected.includes(hub)) return false;
+  const snap = state.nodes.get(hub);
+  return !snap || Boolean(snap.online && snap.conns?.some((conn) => String(conn.node) === id));
+}
+
+function standaloneSection() {
+  const section = document.createElement("section");
+  section.id = "standalone";
+  section.className = "panel standalone";
+  section.setAttribute("aria-labelledby", "standalone-title");
+  section.innerHTML = '<h2 id="standalone-title">Standalone repeaters</h2><div class="rcard-row"></div>';
+  section.hidden = true;
+  $("hub-cards").after(section); // never in #hub-cards, whose children are all hub cards
+  return section;
+}
+
+// Make a row hold these repeaters' cards, in config order: those gone leave (a question open in one is answered Cancel),
+// new ones are built, and each is painted.
+function placeRepeaterCards(row, ids, where, hub = "") {
+  const keep = new Set(ids);
+  for (const card of row.querySelectorAll(":scope > .rcard")) {
+    if (!keep.has(card.dataset.card)) netmapOverlayDrop(card); // js/netmap-cards.js
+  }
+  for (const id of ids) {
+    let card = row.querySelector(`:scope > .rcard[data-card="${nodeAttr(id)}"]`);
+    if (!card) {
+      card = repeaterCard(id, { where });
+      insertInOrder(row, card, id, "card");
+    }
+    paintPlacedCard(card, hub);
+  }
+}
+
+// A snapshot of a repeater this page follows; for one it doesn't (on a List tab), what the map last said of it, or
+// that it is linked, which the hub's table says, and whether its hub has it on the air from its own receiver.
+function paintPlacedCard(card, hub) {
+  const id = card.dataset.card;
+  if (repeaterWatched(id)) {
+    paintRepeaterCard(card, state.nodes.get(id));
+    return;
+  }
+  paintRepeaterUnwatched(card, netmapState.data?.nodes?.find((node) => node.id === id) || { id, online: true });
+  const air = networkLive.view?.on_air?.[hub] || [];
+  paintRepeaterTalking(card, air.some((origin) => origin.kind === "rf" && String(origin.node) === id));
+}
+
+// An "alone" card's note: the hubs it is in, which the node choice leaves out, or the links it has; "" for none, since
+// the section's heading already says it is in no hub.
+function standaloneNote(id) {
+  if (state.network?.repeaters?.[id]?.hubs?.length) return hubsText(id, scheduledIntoHub); // js/scheduled-links.js
+  const conns = state.nodes.get(String(id))?.conns || [];
+  const dialed = linkedOnText(id); // "On 1986 N0SWN": the links it dialed, as its tile says
+  const others = conns.filter((conn) => conn.class !== "linked")
+    .map((conn) => nodeLabel(String(conn.node)) || outsideName(String(conn.node), conn.desc).join(" "));
+  return [dialed, others.length ? `linked to ${others.join(", ")}` : ""].filter(Boolean).join(" · ");
+}
