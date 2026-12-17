@@ -1,3 +1,12 @@
+sm-elite (0.2.24+fork33) unstable; urgency=medium
+
+  * On sites with node roles, Announce and a scheduled Play sound on a hub play
+    to the hub and every connected link. "This node's radio only" is no longer
+    offered there, since a hub often has no radio. A sound scheduled on a
+    repeater still starts on its own radio, with its links as the other choice.
+
+ -- Cody Anderson <cody@arakasi.net>  Wed, 16 Dec 2026 17:37:16 -0700
+
 sm-elite (0.2.24+fork32) unstable; urgency=medium
 
   * On sites with node roles, admins can save, upload and delete announcements
