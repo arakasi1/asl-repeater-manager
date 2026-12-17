@@ -19,8 +19,11 @@ naming any link they replace (``_ask_to_link``); the schedule has nobody to ask
 and passes the question by. A link that would close a loop between our hubs is
 refused (``refuse_loop``): the check counts the links that will be left, so one
 that replaces part of the loop is made, though all of them are up for the moment
-before the old one is dropped. Undo makes the same check. Add brings in only our
-repeaters and partner hubs, so it never gives a hub a second dialed-out link.
+before the old one is dropped. Undo makes the same check.
+
+Add is Link to from the other side: one of our repeaters or hubs joins the hub
+it is pressed on. Between two club hubs the one picked dials, by ``Verbs.link``,
+so no Add gives a hub a second dialed-out link.
 
 Each dropped link is kept as it was: its mode, and whether it was permanent
 (``read_permanence``). Undo puts every one back that way. app_rpt 3.10.9 and
@@ -716,7 +719,10 @@ class Verbs:
         return change
 
     async def add(self, hub: Any, node: Any) -> Change:
-        """Bring one of our repeaters or partner hubs into a hub: ``move`` from the hub's side. Any other node is for ``link``."""
+        """Bring one of our repeaters or hubs into a hub: ``move``, or ``link`` for a club hub, from this hub's side.
+
+        With a partner hub and a club hub it is the partner hub that dials, whichever of them it is asked on.
+        """
         hub = self._hub(hub)
         node = _number(node, "the node to add")
         if node == hub:
@@ -725,8 +731,10 @@ class Verbs:
             change = await self.move(node, hub)
         elif hub in self.partner_hubs and node in self.hubs:
             change = await self.move(hub, node)
+        elif node in self.hubs:
+            change = await self.link(node, hub)
         else:
-            raise VerbError(f"{self.name(node)} isn't one of the repeaters or partner hubs. "
+            raise VerbError(f"{self.name(node)} isn't one of our repeaters or hubs. "
                             f"Use Link to… to link {self.name(hub)} to it")
         change.message = f"Added {self.name(change.node)} to {self.name(change.target)}"
         return change

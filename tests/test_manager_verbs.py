@@ -395,12 +395,12 @@ class HubControlTests(VerbCase):
         ])
         self.assertNotIn(OUTSIDE, self.linked(EVENT_2))
 
-    async def test_add_takes_only_our_repeaters_and_partner_hubs_and_points_to_link(self):
-        for hub, target, name in ((EVENT_2, OUTSIDE, OUTSIDE), (EVENT_2, EVENT_1, "Event 1"), (PARTNER_HUB, OUTSIDE, OUTSIDE)):
+    async def test_add_takes_only_our_repeaters_and_hubs_and_points_to_link(self):
+        for hub, target in ((EVENT_2, OUTSIDE), (PARTNER_HUB, OUTSIDE)):
             with self.subTest((hub, target)):
                 status, data = await self.post("add", node=hub, target=target, confirm=True)
                 self.assertEqual(status, 400)
-                self.assertIn(f"{name} isn't one of the repeaters or partner hubs. Use Link to…", data["error"])
+                self.assertIn(f"{target} isn't one of our repeaters or hubs. Use Link to…", data["error"])
                 self.assertEqual(self.entries()[-1], ("ada", "add to hub", hub, target, "refused"))
         self.assertEqual(self.sent, [])
 
@@ -1061,6 +1061,184 @@ class LinkToTests(VerbCase):
         self.assertEqual(status, 400)
         self.assertIn("Valley Hub has changed since (now in Hub)", data["error"])
         self.assertEqual(self.sent, [])
+
+
+class AddAClubHubTests(VerbCase):
+    """Add on a club hub's card with another of our club hubs: the one picked dials this one, by its own Link to's rules."""
+
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        # Event 1 has dialed the net 1983; the part-time links are out of the way, whatever the clock says.
+        self.links.links = [link for link in self.links.links if link.window is None]
+
+    async def test_the_hub_picked_dials_this_one_after_asking(self):
+        status, data = await self.post("add", node=HUB, target=EVENT_1)
+        self.assertEqual((status, data), (200, {"ok": False, "confirm": "Event 1 is linked to 1983. Link it to Hub instead?"}))
+        self.assertEqual((self.sent, self.entries()), ([], []))
+        status, data = await self.post("add", node=HUB, target=EVENT_1, confirm=data["confirm"])
+        self.assertEqual((status, data["ok"], data["message"], data["undo"]), (200, True, "Added Event 1 to Hub", 10.0), data)
+        self.assertEqual(self.sent, [
+            (EVENT_1, f"rpt cmd {EVENT_1} ilink 13 {HUB}"),
+            (EVENT_1, f"rpt cmd {EVENT_1} ilink 11 1983"),
+        ])
+        self.assertEqual(self.linked(EVENT_1), {HUB: "ESTABLISHED"})
+        # The node it dialed from comes first, as for a repeater added to a hub.
+        self.assertEqual(self.entries(), [("ada", "add to hub", EVENT_1, HUB, "done")])
+
+    async def test_a_hub_with_nothing_dialed_out_is_added_only_after_asking(self):
+        # What dialed into it stays, so the question doesn't name it.
+        self.links.links = [demo_network.Link(VISITOR, EVENT_2), demo_network.Link(CANYON, EVENT_2)]
+        status, data = await self.post("add", node=HUB, target=EVENT_2)
+        self.assertEqual((status, data), (200, {"ok": False, "confirm": "Link Event 2 to Hub?"}))
+        self.assertEqual((self.sent, self.entries()), ([], []))
+        status, data = await self.post("add", node=HUB, target=EVENT_2, confirm=data["confirm"])
+        self.assertEqual((status, data["ok"]), (200, True), data)
+        self.assertEqual(self.sent, [(EVENT_2, f"rpt cmd {EVENT_2} ilink 13 {HUB}")])
+        self.assertEqual(set(self.linked(EVENT_2)), {VISITOR, CANYON, HUB})
+
+    async def test_what_the_hub_itself_dialed_stays(self):
+        self.links.links = [demo_network.Link(HUB, OUTSIDE)]
+        await self.post("add", node=HUB, target=EVENT_1, confirm=True)
+        self.assertEqual(set(self.linked(HUB)), {OUTSIDE, EVENT_1})
+
+    async def test_a_loop_is_refused_before_anything_is_sent(self):
+        for joins, loop in (
+            ([(HUB, EVENT_1), (HUB, EVENT_2)], "Event 1 – Event 2 – Hub – Event 1"),
+            ([(HUB, EVENT_1), (EVENT_2, HUB)], "Event 1 – Event 2 – Hub – Event 1"),
+            # Through the partner hub.
+            ([(PARTNER_HUB, EVENT_1), (EVENT_2, PARTNER_HUB)], "Event 1 – Event 2 – Valley Hub – Event 1"),
+        ):
+            with self.subTest(joins):
+                self.links.links = [demo_network.Link(*ends) for ends in joins]
+                status, data = await self.post("add", node=EVENT_2, target=EVENT_1)
+                self.assertEqual((status, data), (400, {"error": f"Linking Event 1 to Event 2 would make a loop: {loop}"}))
+                self.assertEqual(self.entries()[-1], ("ada", "add to hub", EVENT_2, EVENT_1, "refused"))
+        self.assertEqual(self.sent, [])
+
+    async def test_a_hub_link_still_connecting_counts_for_the_loop(self):
+        self.links.links = [demo_network.Link(HUB, EVENT_1),
+                            demo_network.Link(HUB, EVENT_2, made=time.time(), connecting=3600)]
+        status, data = await self.post("add", node=EVENT_2, target=EVENT_1)
+        self.assertEqual(status, 400)
+        self.assertIn("would make a loop: Event 1 – Event 2 – Hub – Event 1", data["error"])
+        self.assertEqual(self.sent, [])
+
+    async def test_one_that_replaces_the_link_closing_the_loop_is_made(self):
+        self.links.links = [demo_network.Link(EVENT_1, HUB), demo_network.Link(EVENT_2, HUB)]
+        status, data = await self.post("add", node=EVENT_2, target=EVENT_1)
+        self.assertEqual(data["confirm"], "Event 1 is linked to Hub. Link it to Event 2 instead?")
+        status, data = await self.post("add", node=EVENT_2, target=EVENT_1, confirm=data["confirm"])
+        self.assertEqual((status, data["ok"]), (200, True), data)
+        self.assertEqual(set(self.linked(EVENT_1)), {EVENT_2})
+
+    async def test_hubs_already_linked_are_refused_whichever_dialed(self):
+        for ends in ((EVENT_1, HUB), (HUB, EVENT_1)):
+            with self.subTest(ends):
+                self.links.links = [demo_network.Link(*ends)]
+                status, data = await self.post("add", node=HUB, target=EVENT_1)
+                self.assertEqual((status, data), (400, {"error": "Event 1 is already linked to Hub"}))
+        self.assertEqual((await self.post("add", node=HUB, target=HUB))[0], 400)
+        self.assertEqual(self.sent, [])
+
+    async def test_a_hub_that_cannot_be_read_is_not_added(self):
+        # What it dialed isn't known, so it would end up with two links.
+        poll = self.engine._poll_node
+
+        async def event_1_down(node_id):
+            if node_id == EVENT_1:
+                return {"node": EVENT_1, "online": False, "conns": [], "error": "Asterisk manager is not answering"}
+            return await poll(node_id)
+
+        self.engine._poll_node = event_1_down
+        status, data = await self.post("add", node=HUB, target=EVENT_1)
+        self.assertEqual(status, 400)
+        self.assertIn("Event 1 isn't answering", data["error"])
+        self.assertEqual(self.sent, [])
+
+    async def test_a_refused_link_keeps_the_old_one(self):
+        self.on_send = lambda command, local: "Error: no such node" if " ilink 13 " in command else None
+        status, data = await self.post("add", node=HUB, target=EVENT_1, confirm=True)
+        self.assertEqual((status, data["ok"], data["undo"]), (200, False, 0))
+        self.assertIn("no such node", data["error"])
+        self.assertEqual(set(self.linked(EVENT_1)), {"1983"})
+        self.assertEqual(self.entries(), [("ada", "add to hub", EVENT_1, HUB, "failed")])
+
+    async def test_undo_puts_back_what_the_added_hub_had_dialed(self):
+        self.links.links = [demo_network.Link(EVENT_1, OUTSIDE, permanent=False), demo_network.Link(EVENT_1, MONITOR, mode="Monitor")]
+        await self.post("add", node=HUB, target=EVENT_1, confirm=True)
+        self.assertEqual(set(self.linked(EVENT_1)), {HUB})
+        self.sent.clear()
+        status, data = await self.post("undo")
+        self.assertEqual((status, data["ok"], data["message"]), (200, True, "Undid: added Event 1 to Hub"), data)
+        self.assertEqual(self.sent, [
+            (EVENT_1, f"rpt cmd {EVENT_1} ilink 3 {OUTSIDE}"),
+            (EVENT_1, f"rpt cmd {EVENT_1} ilink 12 {MONITOR}"),
+            (EVENT_1, f"rpt cmd {EVENT_1} ilink 11 {HUB}"),
+        ])
+        self.assertEqual(set(self.linked(EVENT_1)), {OUTSIDE, MONITOR})
+        self.assertEqual(self.entries()[-1], ("ada", "undo", EVENT_1, HUB, "done"))
+
+    async def test_undo_is_refused_once_the_added_hub_has_dialed_another_node(self):
+        await self.post("add", node=HUB, target=EVENT_1, confirm=True)
+        self.links.links = [demo_network.Link(EVENT_1, STATEWIDE)]
+        self.sent.clear()
+        status, data = await self.post("undo")
+        self.assertEqual(status, 400)
+        self.assertIn(f"Event 1 has changed since (now linked to {STATEWIDE}), so it was not undone", data["error"])
+        self.assertEqual(self.sent, [])
+
+    async def test_undo_that_would_close_a_loop_is_refused(self):
+        self.links.links = [demo_network.Link(EVENT_1, EVENT_2)]
+        await self.post("add", node=HUB, target=EVENT_1, confirm=True)
+        self.links.links = [demo_network.Link(EVENT_1, HUB), demo_network.Link(PARTNER_HUB, EVENT_1), demo_network.Link(PARTNER_HUB, EVENT_2)]
+        self.sent.clear()
+        status, data = await self.post("undo")
+        self.assertEqual(status, 400)
+        self.assertIn("would make a loop: Event 1 – Event 2 – Valley Hub – Event 1", data["error"])
+        self.assertEqual(self.sent, [])
+
+    def sign_in(self, name, *nodes):
+        """An operator who may control only these nodes."""
+        self.engine.auth.create_user(name, "long-password", "operator", list(nodes))
+        self.tokens[name] = self.engine.auth.create_session(self.engine.auth.get_user(name))
+
+    async def test_who_may_add_a_hub_is_who_may_link_it(self):
+        self.sign_in("both", HUB, EVENT_1)
+        for name, joins, hub, added, expected in (
+            ("only the hub picked", [], HUB, EVENT_1, {"op": 403, "vic": 401}),
+            ("only the hub it is added to", [], EVENT_1, EVENT_2, {"op": 403}),
+            ("neither", [], HUB, EVENT_2, {"op": 403, "vra": 403}),
+            ("both, but not the hub it would leave", [(EVENT_1, EVENT_2)], HUB, EVENT_1, {"both": 403}),
+        ):
+            self.links.links = [demo_network.Link(*ends) for ends in joins]
+            for user, status in expected.items():
+                with self.subTest(name, user=user):
+                    self.assertEqual((await self.post("add", user=user, node=hub, target=added, confirm=True))[0], status)
+                    self.assertEqual(self.entries()[-1], (user, "add to hub", hub, added, "refused"))
+                    self.assertEqual((await self.post("link", user=user, node=added, target=hub, confirm=True))[0], status)
+        self.assertEqual(self.sent, [])
+
+    async def test_an_operator_of_both_hubs_may_add_one_and_undo_it(self):
+        self.sign_in("both", HUB, EVENT_1)
+        status, data = await self.post("add", user="both", node=HUB, target=EVENT_1, confirm=True)
+        self.assertEqual((status, data["ok"]), (200, True), data)
+        status, data = await self.post("undo", user="both")
+        self.assertEqual((status, data["ok"]), (200, True), data)
+        self.assertEqual(set(self.linked(EVENT_1)), {"1983"})
+
+    async def test_undo_needs_both_hubs_too(self):
+        self.sign_in("both", HUB, EVENT_1)
+        for left in (HUB, EVENT_1):
+            with self.subTest(left):
+                self.engine.auth.update_user("both", "operator", [HUB, EVENT_1])
+                self.links.links = [demo_network.Link(EVENT_1, OUTSIDE)]
+                await self.post("add", user="both", node=HUB, target=EVENT_1, confirm=True)
+                self.engine.auth.update_user("both", "operator", [left])
+                self.sent.clear()
+                self.assertEqual((await self.post("undo", user="both"))[0], 403)
+                self.assertEqual(self.entries()[-1][1::3], ("undo", "refused"))
+                self.assertEqual(self.sent, [])
+                self.assertEqual(set(self.linked(EVENT_1)), {HUB})
 
 
 class MeanwhileTests(VerbCase):

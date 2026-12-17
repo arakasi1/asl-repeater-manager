@@ -1,6 +1,6 @@
 // Fork feature (manager verbs). With node roles configured, people who may
 // control a node get Link to…, Disconnect and Schedule in a menu on each repeater tile,
-// Add (our repeaters and partner hubs) and Link to… (an outside node or another hub)
+// Add (our repeaters and other hubs) and Link to… (an outside node or another hub)
 // on each hub card, and a ✕ on each hub connection.
 // The server plans every verb, asks a question back for Link to, Add, Remove and
 // Disconnect, and for an Undo that would leave a repeater in no hub (answered
@@ -115,7 +115,7 @@ function fillHubVerbs(card, id) {
   card.querySelector(".on-air").before(ask);
   if (!canCommand(id)) return;
   card.querySelector(".hub-actions").append(
-    verbButton("Add", `Bring a repeater or partner hub into ${nodeLabel(id) || id}`,
+    verbButton("Add", `Bring a repeater or another hub into ${nodeLabel(id) || id}`,
       () => openPicker({ kind: "add", node: id, title: `Add to ${nodeName(id)}…`, host: ask })),
     verbButton("Link to…", `Link ${nodeLabel(id) || id} to an outside node or another hub, replacing every link it dialed`,
       () => openPicker({ kind: "link", node: id, title: `Link ${nodeName(id)} to…`, host: ask })),
@@ -232,7 +232,8 @@ function verbToast(text, { undo = 0, failed = false, lasting = false } = {}) {
   return box;
 }
 
-// ---- The picker: our hubs (or, for Add, our repeaters), favorites, then the node directory ----
+// ---- The picker: our hubs (or, for Add, our repeaters and hubs), favorites, then the node directory.
+// A hub's Link to… has our hubs last, behind a button ----
 
 function verbPicker() {
   let dialog = $("verb-picker");
@@ -275,7 +276,7 @@ function pointToLink(dialog, query) {
   const hub = dialog.job.node;
   const words = document.createElement("p");
   words.className = "hint";
-  words.textContent = "Add brings in only our repeaters and partner hubs. To link this hub to any other node, use Link to…";
+  words.textContent = "Add brings in only our repeaters and hubs. To link this hub to any other node, use Link to…";
   const button = document.createElement("button");
   button.type = "button";
   button.className = "ghost pick";
@@ -300,15 +301,15 @@ function openPicker(job) {
   const linked = linkedTo(job.node);
   const fromHubs = job.kind === "move" && networkNode(job.node)?.control === "hub";
   const hubs = (state.network?.hubs || []).filter((hub) => hub !== job.node);
-  // Add on a partner hub's card also joins it to a club hub; a club hub's lists only the partner hubs.
-  const joinable = (hub) => isPartnerHub(hub) || isPartnerHub(job.node);
+  // Between two club hubs the one picked dials this one, so it's offered only to those who may use its own Link to….
+  const joinable = (hub) => isPartnerHub(hub) || isPartnerHub(job.node) || canCommand(hub);
   const ours = job.kind !== "add"
     ? hubs.filter((hub) => !linked.has(hub))
     : [...Object.keys(state.network?.repeaters || {}), ...hubs.filter(joinable)].filter((id) => !linked.has(id));
-  pickList(dialog.querySelector(".pick-ours"), ours.map((id) => ({ id, parts: labeled(id, `${id} · ${ourDesc(id)}`) })));
+  listOurs(dialog, job, ours.map((id) => ({ id, parts: labeled(id, `${id} · ${ourDesc(id)}`) })));
   const note = dialog.querySelector(".pick-note");
   note.textContent = fromHubs ? "Its links are made from the hubs, so it can only be linked to a hub."
-    : job.kind === "add" && !ours.length ? "Every repeater and partner hub is already linked here." : "";
+    : job.kind === "add" && !ours.length ? "Every repeater and hub you may add is already linked here." : "";
   note.hidden = !note.textContent;
   dialog.querySelector(".pick-more").hidden = fromHubs;
   // Fork feature (per-node favorites, arakasi1/sm-elite#134): [general] entries, plus this node's own section only.
@@ -323,6 +324,28 @@ function openPicker(job) {
   }
   if (!dialog.open) dialog.showModal();
   sendFavoritesShown(); // js/favorites-shown.js: favorites are checked while the picker shows them
+}
+
+// A node should call into a hub rather than be dialed from it, so a hub's Link to… keeps our hubs out of the way,
+// after the favorites and the search (arakasi1/sm-elite#207).
+function listOurs(dialog, job, items) {
+  const host = dialog.querySelector(".pick-ours");
+  const more = dialog.querySelector(".pick-more");
+  if (job.kind !== "link" || !items.length) {
+    more.before(host);
+    pickList(host, items);
+    return;
+  }
+  more.after(host);
+  const show = document.createElement("button");
+  show.type = "button";
+  show.className = "ghost show-hubs";
+  show.textContent = "Show our hubs";
+  show.addEventListener("click", () => {
+    pickList(host, items, "Our hubs");
+    host.querySelector("button").focus();
+  });
+  host.replaceChildren(show);
 }
 
 // Fork feature (favorites on sites with roles, arakasi1/sm-elite#133). Each favorite in the picker carries

@@ -31,3 +31,5 @@ Scheduled links (ADR 0005) needed one rule for "replace and later restore", and 
 - A repeater found in two hubs (for example after a link from the Asterisk console) keeps its full card as a warning.
 
 Note, 2026-12-15: the page now has one **Link to** for a repeater, a partner hub and a club hub, where this says Move and Link to. It asks before it replaces a link, on every node. The rules here are unchanged.
+
+Note, 2026-12-17: **Add** on a club hub can join two club hubs too (#207). The hub picked dials the one whose card it is on, as its own Link to would: it replaces what that hub had dialed out, asks first, refuses a loop, can be undone and needs the same permissions. So each hub still has one dialed-out link, and the third case under Context stays closed. The usual direction is for a hub to call into the one it joins, so **Link to** on a hub now keeps our hubs behind **Show our hubs**. Scheduled links are unchanged.
