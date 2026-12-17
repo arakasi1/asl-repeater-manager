@@ -39,6 +39,7 @@ DATABASES = {
     "smelite.db": "accounts",
     "schedule.db": "accounts",
     "scheduled_links.db": "accounts",  # Fork feature (scheduled links)
+    "messages.db": "accounts",  # Fork feature (saved messages)
     "history.db": "history",
     "actions.db": "history",
     # Fork feature (daily totals).
@@ -111,6 +112,7 @@ class Archive:
     admins: int = 0
     jobs: int = 0
     links: int = 0  # Fork feature (scheduled links)
+    messages: int = 0  # Fork feature (saved messages)
     _tmp: tempfile.TemporaryDirectory | None = field(default=None, repr=False)
 
     def __enter__(self) -> Archive:
@@ -139,6 +141,7 @@ class Archive:
             "admins": self.admins,
             "jobs": self.jobs,
             **({"links": self.links} if self.links else {}),  # Fork feature (scheduled links)
+            **({"messages": self.messages} if self.messages else {}),  # Fork feature (saved messages)
         }
 
 
@@ -218,6 +221,8 @@ def read(blob: bytes, tables: dict[str, tuple[str, ...]]) -> Archive:
                     archive.jobs = db.execute("SELECT COUNT(*) FROM jobs").fetchone()[0]
                 elif name == "scheduled_links.db":  # Fork feature (scheduled links)
                     archive.links = db.execute("SELECT COUNT(*) FROM links").fetchone()[0]
+                elif name == "messages.db":  # Fork feature (saved messages)
+                    archive.messages = db.execute("SELECT COUNT(*) FROM messages").fetchone()[0]
             finally:
                 db.close()
             archive.data[name] = path

@@ -121,16 +121,16 @@ async function askToPlay(path, body) {
   }
 }
 
-// Shown to admins when the root helper can't save files on this server, in
-// place of the Save and Upload controls the server has turned off.
+// Shown when the root helper can't save files on this server, in place of
+// the Save, Edit, Delete and Upload controls the server has turned off.
 function helperNote(show) {
   let note = $("sounds-helper-note");
   if (!note) {
     note = document.createElement("p");
     note.id = "sounds-helper-note";
     note.className = "hint";
-    note.textContent = "Saving and uploading announcements need SM-Elite's root helper, which is off on this server "
-      + "([admin] enabled and [sounds] uploads are both no, or its sudoers rule is missing). Typed speech and the sounds listed here still play.";
+    note.textContent = "Saving, editing and uploading messages need the dashboard's root helper, which is off on this server "
+      + "([admin] enabled and [sounds] uploads are both no, or its sudoers rule is missing). Typed speech and the messages listed here still play.";
     $("sound-upload").before(note);
   }
   note.hidden = !show;

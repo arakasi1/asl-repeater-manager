@@ -11,13 +11,14 @@ from unittest import mock
 from aiohttp import WSServerHandshakeError, web
 from aiohttp.test_utils import AioHTTPTestCase
 
-from smelite import netmap_far, server, site_logo, site_logo_api
+from smelite import messages_api, netmap_far, server, site_logo, site_logo_api
 from smelite.airtime import TxCounters
 from smelite.astdb import NodeDirectory
 from smelite.auth import AuthStore
 from smelite.config import NodeConfig, load_settings
 from smelite.history import HistoryStore, Keyup
 from smelite.limited_view import SOCKETS_PER_ADDRESS
+from smelite.messages import Message, Messages, MessageStore
 from smelite.monitor import Engine
 from smelite.netmap_far import Entry
 from smelite.run_summaries import COUNTED, Keyed, Summary
@@ -636,6 +637,45 @@ class RunSummaryTests(HistoryApp, AioHTTPTestCase):
                         self.assertNotIn(self.NAME, json.dumps(message))
                         self.assertNotIn("runs", message["data"] if isinstance(message.get("data"), dict) else {})
                     await socket.close()
+
+
+class SavedMessageTests(HistoryApp, AioHTTPTestCase):
+    """Saved messages and their wording (arakasi1/sm-elite#192): for operators and admins, under every public value."""
+
+    WORDING = "The net is at eight."
+
+    async def get_application(self):
+        app = await super().get_application()
+        self.messages = MessageStore(Path(self.tmp.name) / "messages.db")
+        self.messages.put(Message("announcements/net", "Net tonight", self.WORDING, "en_US-amy-low"))
+        self.engine.message_store, self.engine.messages = self.messages, Messages(self.messages, self.engine.sounds)
+        self.engine.settings.sounds_uploads = True
+        app.router.add_get("/api/sounds", server.sounds_get)
+        app.router.add_post("/api/sounds/save", server.sounds_save)
+        app.router.add_post("/api/sounds/upload", server.sounds_upload)
+        app.router.add_post("/api/sounds/delete", server.sounds_delete)
+        messages_api.add_routes(app)
+        return app
+
+    async def asyncTearDown(self):
+        await super().asyncTearDown()
+        self.messages.close()
+
+    async def test_only_operators_and_admins_get_them_and_may_change_them(self):
+        for role in ("operator", "admin"):
+            status, body = await self.call("GET", "/api/sounds", None, "limited", self.log_in(role))
+            self.assertEqual((status, self.WORDING in body), (200, True), role)
+        for public, token in (("read", None), ("limited", None), ("none", None), ("limited", self.log_in("viewer"))):
+            with self.subTest(public=public, logged_in=token is not None):
+                for method, path, body in (("GET", "/api/sounds", None), ("GET", "/api/bootstrap", None),
+                                           ("POST", "/api/sounds/edit", {"name": "announcements/net", "title": "x"}),
+                                           ("POST", "/api/sounds/save", {"title": "x", "text": "x"}), ("POST", "/api/sounds/upload", {}),
+                                           ("POST", "/api/sounds/delete", {"name": "announcements/net"})):
+                    status, answer = await self.call(method, path, body, public, token)
+                    self.assertIn(status, (200,) if path == "/api/bootstrap" else (401, 403), path)
+                    for told in (self.WORDING, "Net tonight", "messages"):
+                        self.assertNotIn(told, answer, path)
+        self.assertEqual([message.title for message in self.messages.messages()], ["Net tonight"])
 
 
 class CallsignNameTests(HistoryApp, AioHTTPTestCase):

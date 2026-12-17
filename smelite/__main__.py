@@ -16,6 +16,7 @@ from .astdb import NodeDirectory
 from .auth import AuthStore
 from .config import NodeConfig, load_settings
 from .history import HistoryStore
+from .messages import MessageStore  # Fork feature (saved messages)
 from .monitor import Engine
 from .schedule import ScheduleStore
 from .scheduled_links import ScheduledLinkStore  # Fork feature (scheduled links)
@@ -85,7 +86,8 @@ def main(argv: list[str] | None = None) -> int:
     # Always opened, so settings backups match between sites with it on and off; only recording is switched.
     sessions = SessionStore(settings.data_dir / "sessions.db", settings.sessions_days)
     links = ScheduledLinkStore(settings.data_dir / "scheduled_links.db")  # Fork feature (scheduled links)
-    engine = Engine(settings, auth, directory, history, actions, schedule, totals, sessions, links)
+    messages = MessageStore(settings.data_dir / "messages.db")  # Fork feature (saved messages)
+    engine = Engine(settings, auth, directory, history, actions, schedule, totals, sessions, links, messages)
     app = create_app(engine)
     web.run_app(
         app, host=settings.listen, port=settings.port,

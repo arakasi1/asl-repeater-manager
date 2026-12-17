@@ -80,14 +80,14 @@ Push a tag that matches the changelog upstream version, for example `git tag v0.
 
 ## Layout
 
-- `smelite/` the Python service: AMI, snapshots, stats cache, auth, history, admin, sounds, system info, DVSwitch, schedule, action log, settings backup, themes, connection history (`sessions.py`), the Stats page (`statspage.py`), the activity log import (`archive.py`), scheduled links (`scheduled_links.py`, `scheduled_links_runner.py`, which carries them out, `end_wait.py`, which decides when one may end, `link_alerts.py`, the words of its alerts, `link_alert_player.py`, which plays them, and `gate_speaker.py`, which has an AMI gate play them on a repeater elsewhere, and `link_ends.py`, when one ends as pages show it)
+- `smelite/` the Python service: AMI, snapshots, stats cache, auth, history, admin, sounds, system info, DVSwitch, schedule, action log, settings backup, themes, connection history (`sessions.py`), the Stats page (`statspage.py`), the activity log import (`archive.py`), scheduled links (`scheduled_links.py`, `scheduled_links_runner.py`, which carries them out, `end_wait.py`, which decides when one may end, `link_alerts.py`, the words of its alerts, `link_alert_player.py`, which plays them, and `gate_speaker.py`, which has an AMI gate play them on a repeater elsewhere, and `link_ends.py`, when one ends as pages show it), saved messages (`messages.py`)
 - `web/` the dashboard (plain HTML, CSS, and JavaScript, with no build step)
 - `config/` demo config and examples
 - `debian/` Debian packaging
 - `deploy/` package build script, config generator, Apache snippet, root helper, node status updater
 - `docs/` the documentation pages linked from the README
 - `tools/` development helpers: `demo.sh` for throwaway demos
-- `data/` SQLite users and login sessions, last heard, daily totals, connection history, the action log, scheduled actions, scheduled links, and the node directory cache for the demo
+- `data/` SQLite users and login sessions, last heard, daily totals, connection history, the action log, scheduled actions, scheduled links, saved messages, and the node directory cache for the demo
 - `images/` screenshots for the README
 
 Node snapshots, last heard, and the favorites scan arrive on `/ws`. Commands are `POST /api/command` and stay off the socket.

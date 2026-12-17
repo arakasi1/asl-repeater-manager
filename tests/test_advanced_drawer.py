@@ -187,10 +187,12 @@ class HubNetworkSoundsTests(CommandCase):
         info = await self.sounds("ada")
         self.assertEqual((info["helper"], info["can_save"], info["can_upload"]), (False, False, False))
 
-    async def test_a_working_helper_lets_admins_save_and_upload(self):
+    async def test_a_working_helper_lets_admins_and_operators_save_and_upload(self):
+        # arakasi1/sm-elite#192: operators manage the messages too.
         self.helper(True)
-        info = await self.sounds("ada")
-        self.assertEqual((info["helper"], info["can_save"], info["can_upload"]), (True, True, True))
+        for user in ("ada", "op"):
+            info = await self.sounds(user)
+            self.assertEqual((info["helper"], info["can_save"], info["can_upload"]), (True, True, True), user)
 
     async def test_sound_uploads_work_with_the_admin_page_off(self):
         self.helper(False)
@@ -204,12 +206,10 @@ class HubNetworkSoundsTests(CommandCase):
         info = await self.sounds("ada")
         self.assertEqual((info["helper"], info["can_save"], info["can_upload"]), (False, False, False))
 
-    async def test_operators_never_save_so_the_helper_is_not_asked(self):
-        self.helper(True)
+    async def test_an_operator_is_told_when_the_helper_is_unavailable(self):
+        self.helper(True, answers=False)
         info = await self.sounds("op")
-        self.assertNotIn("helper", info)
-        self.assertEqual((info["can_save"], info["can_upload"]), (False, False))
-        self.assertEqual(self.checks, 0)
+        self.assertEqual((info["helper"], info["can_save"], info["can_upload"]), (False, False, False))
 
 
 class StockSoundsTests(CommandCase):
@@ -221,6 +221,10 @@ class StockSoundsTests(CommandCase):
         info = await response.json()
         self.assertEqual(set(info), {"tts", "voices", "library", "max_chars", "can_save", "can_upload", "max_upload_mb"})
         self.assertEqual((info["can_save"], info["can_upload"]), (True, True))
+        response = await self.client.get("/api/sounds", headers={"Cookie": f"smelite={self.tokens['op']}"})
+        info = await response.json()
+        self.assertNotIn("helper", info)
+        self.assertEqual((info["can_save"], info["can_upload"]), (False, False))
         self.assertEqual(self.checks, 0)
 
 

@@ -1,0 +1,228 @@
+// Fork feature (saved messages, arakasi1/sm-elite#192). On a site with node
+// roles, Announce lists saved messages by title, with their wording and
+// length, and operators write, upload, edit and delete them. The server keeps
+// the wording and renders the audio (smelite/messages.py); Play uses that audio.
+//
+// Loaded before app.js, whose saveSound, uploadSound and renderSoundList come
+// here when the server sends messages; uses its api, sounds_state,
+// soundsStatus, playSound, ... only when called.
+
+// Announce's fields, worded for messages. The stock page keeps index.html's.
+function fitMessages() {
+  for (const field of [$("tts-name"), $("sound-upload").elements.name]) {
+    field.maxLength = 60;
+    field.placeholder = "Title, for example Club meeting";
+    field.setAttribute("aria-label", "Title");
+    field.removeAttribute("pattern");
+  }
+  $("tts-save-btn").textContent = "Save as message";
+  $("sound-list").previousElementSibling.textContent = "Saved messages";
+  $("sound-upload-hint").textContent = `MP3 or WAV, up to ${sounds_state.info.max_upload_mb} MB and 10 minutes.`;
+}
+
+function messageText(tag, className, text) {
+  return Object.assign(document.createElement(tag), { className, textContent: text });
+}
+
+function renderMessages(list) {
+  fitMessages();
+  const items = sounds_state.info.messages;
+  if (items.length) list.replaceChildren(...items.map(messageRow));
+  else list.replaceChildren(messageText("p", "muted small", "Nothing is saved yet."));
+}
+
+const MESSAGE_AUDIO = {
+  missing: "Its audio is missing, so it can't be played. ",
+  changed: "Its audio isn't the one made from this wording. ",
+};
+
+function messageRow(item) {
+  const row = messageText("div", "message", "");
+  const about = messageText("div", "message-about", "");
+  about.append(messageText("strong", "message-title", item.title), " ",
+    messageText("span", "muted small", item.seconds == null ? "" : `${item.seconds}s`));
+  if (item.text) about.append(messageText("p", "message-wording", item.text));
+  else if (item.saved) about.append(messageText("p", "muted small", "No wording: a recording, or saved before wording was kept."));
+  if (item.audio !== "ok") {
+    about.append(messageText("p", "message-audio small", MESSAGE_AUDIO[item.audio]
+      + (item.text ? "Press Edit, then Save, to make it again." : "Upload it again with the same title.")));
+  }
+  const buttons = messageText("div", "message-buttons", "");
+  const button = (label, onClick, disabled) => {
+    const made = smallButton(label, onClick, disabled);
+    made.setAttribute("aria-label", `${label} ${item.title}`);
+    made.dataset.does = `${label} ${item.name}`;
+    buttons.append(made);
+  };
+  button("Play", () => playSound(item.name, item.title), item.audio === "missing");
+  if (item.saved && sounds_state.info.can_save) {
+    button("Edit", () => editMessage(item));
+    button("Delete", () => deleteMessage(item));
+  }
+  row.append(about, buttons);
+  return row;
+}
+
+// The server's answer to every change carries both lists.
+function takeMessages(result) {
+  sounds_state.info.library = result.library;
+  sounds_state.info.messages = result.messages;
+  renderSoundList();
+}
+
+// The saved message a title already stands for: "" for none, null when it is to be left alone.
+function messageToReplace(title) {
+  const same = title.toLowerCase();
+  const found = sounds_state.info.messages.find((item) => item.saved && item.title.toLowerCase() === same);
+  if (!found) return "";
+  return confirm(`Replace the message "${found.title}"?`) ? found.name : null;
+}
+
+async function saveMessage() {
+  const title = $("tts-name").value.trim();
+  const text = $("tts-text").value.trim();
+  if (!title || !text) {
+    soundsStatus("Type the text and a title first.", true);
+    return;
+  }
+  const name = messageToReplace(title);
+  if (name === null) return;
+  soundsStatus("Saving…");
+  $("tts-save-btn").disabled = true;
+  try {
+    const result = await api("/api/sounds/save", { method: "POST", body: { name, title, text, voice: $("tts-voice").value } });
+    takeMessages(result);
+    soundsStatus(`Saved ${result.saved.title}. It can be played from the list.`);
+  } catch (error) {
+    soundsStatus(error.message, true);
+  } finally {
+    $("tts-save-btn").disabled = false;
+  }
+}
+
+async function uploadMessage(form) {
+  const file = form.elements.file.files[0];
+  const title = form.elements.name.value.trim();
+  if (!file || !title) return;
+  const max = sounds_state.info.max_upload_mb;
+  if (file.size > max * 1024 * 1024) {
+    soundsStatus(`That file is over ${max} MB.`, true);
+    return;
+  }
+  const name = messageToReplace(title);
+  if (name === null) return;
+  const data = new FormData();
+  data.append("name", name.replace("announcements/", ""));
+  data.append("title", title);
+  data.append("file", file);
+  const button = form.querySelector("button[type=submit]");
+  button.disabled = true;
+  soundsStatus(`Uploading and converting ${file.name}…`);
+  try {
+    const result = await api("/api/sounds/upload", { method: "POST", body: data });
+    takeMessages(result);
+    form.reset();
+    soundsStatus(`Saved ${result.saved.title} (${result.saved.seconds}s). It can be played from the list.`);
+  } catch (error) {
+    soundsStatus(error.message, true);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function deleteMessage(item) {
+  if (!confirm(`Delete ${item.title}?`)) return;
+  try {
+    takeMessages(await api("/api/sounds/delete", { method: "POST", body: { name: item.name } }));
+    soundsStatus(`Deleted ${item.title}.`);
+  } catch (error) {
+    soundsStatus(error.message, true);
+  }
+}
+
+// ---- The editor ----
+
+function messageDialog() {
+  let dialog = document.getElementById("message-dialog");
+  if (dialog) return dialog;
+  dialog = document.createElement("dialog");
+  dialog.id = "message-dialog";
+  dialog.innerHTML = `
+    <h2>Edit message</h2>
+    <form>
+      <label>Title <input name="title" maxlength="60" required></label>
+      <label>Wording <textarea name="text" rows="5"></textarea></label>
+      <p class="message-count hint"></p>
+      <label>Voice <select name="voice"></select></label>
+      <p class="message-note hint"></p>
+      <p class="form-error" role="alert"></p>
+      <div class="dialog-actions"><button type="submit">Save</button></div>
+    </form>`;
+  const form = dialog.querySelector("form");
+  form.elements.text.addEventListener("input", () => countMessage(form));
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    storeMessage(dialog, form);
+  });
+  document.body.append(dialog);
+  popup(dialog); // js/popups.js
+  return dialog;
+}
+
+// As Announce's own menu names it: "en_US-amy-low" is "amy low".
+function voiceLabel(name) {
+  return name.replace(/^[a-z]{2}_[A-Z]{2}-/, "").replace(/-/g, " ");
+}
+
+function countMessage(form) {
+  form.querySelector(".message-count").textContent = `${form.elements.text.value.length} / ${sounds_state.info.max_chars} characters`;
+}
+
+function editMessage(item) {
+  const dialog = messageDialog();
+  const form = dialog.querySelector("form");
+  const { tts, voices, max_chars: most } = sounds_state.info;
+  form.dataset.name = item.name;
+  form.elements.title.value = item.title;
+  form.elements.text.value = item.text;
+  form.elements.text.maxLength = most;
+  form.elements.text.required = Boolean(item.text);
+  // A voice that was removed stays picked, so a new title alone changes nothing else.
+  const gone = item.voice && !voices.includes(item.voice) ? [item.voice] : [];
+  form.elements.voice.replaceChildren(...voices.map((name) => new Option(voiceLabel(name), name)),
+    ...gone.map((name) => new Option(`${voiceLabel(name)} (not installed)`, name)));
+  form.elements.voice.value = item.voice || $("tts-voice").value || voices[0] || "";
+  form.elements.text.readOnly = !tts;
+  form.elements.voice.disabled = !tts;
+  form.querySelector(".message-note").textContent = !tts
+    ? "Only the title can be changed while text-to-speech isn't available."
+    : item.text
+      ? "New wording or a new voice makes the audio again. Whatever is set to play this message plays the new one."
+      : "This one has no wording. Type some to replace its audio with speech, or leave it empty to keep the audio.";
+  form.querySelector(".form-error").textContent = "";
+  countMessage(form);
+  dialog.showModal();
+}
+
+async function storeMessage(dialog, form) {
+  const failed = form.querySelector(".form-error");
+  const button = form.querySelector("button[type=submit]");
+  failed.textContent = "";
+  button.disabled = true;
+  button.textContent = "Saving…";
+  try {
+    takeMessages(await api("/api/sounds/edit", {
+      method: "POST",
+      body: { name: form.dataset.name, title: form.elements.title.value, text: form.elements.text.value, voice: form.elements.voice.value },
+    }));
+    soundsStatus(`Saved ${form.elements.title.value.trim()}.`);
+    dialog.close();
+    // The list was drawn again, so the button that opened this is gone; its like takes the focus.
+    document.querySelector(`[data-does="Edit ${form.dataset.name}"]`)?.focus();
+  } catch (error) {
+    failed.textContent = error.message;
+  } finally {
+    button.disabled = false;
+    button.textContent = "Save";
+  }
+}

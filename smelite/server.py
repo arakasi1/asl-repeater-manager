@@ -52,6 +52,7 @@ from . import site_themes  # Fork feature (site themes)
 from . import theme_reset  # Fork feature (theme reset)
 from .isp_names import short_name as isp_short_name  # Fork feature (ISP short names)
 from .limit_key import limit_key  # Fork fix (per-network limits)
+from .messages import refuses_messages  # Fork feature (saved messages)
 from .sounds import MAX_UPLOAD_BYTES, SCOPES
 
 log = logging.getLogger("smelite")
@@ -76,6 +77,7 @@ ICONS = {
 
 def create_app(engine: Engine) -> web.Application:
     from . import access_hubs_api  # Fork feature (Who can connect on several hubs): here for the same reason
+    from . import messages_api  # Fork feature (saved messages): here for the same reason
     from . import scheduled_links_api  # Fork feature (scheduled links): here, since it imports this module
     from . import site_logo_api  # Fork feature (site logo): here for the same reason
 
@@ -138,6 +140,7 @@ def create_app(engine: Engine) -> web.Application:
     app.router.add_post("/api/sounds/save", sounds_save)
     app.router.add_post("/api/sounds/upload", sounds_upload)
     app.router.add_post("/api/sounds/delete", sounds_delete)
+    messages_api.add_routes(app)  # Fork feature (saved messages)
     app.router.add_get("/api/dvswitch", dvswitch_get)
     app.router.add_post("/api/dvswitch/mode", dvswitch_mode)
     app.router.add_post("/api/dvswitch/tune", dvswitch_tune)
@@ -398,6 +401,7 @@ ASSETS = (
     "js/link-alerts.js",  # Fork feature (scheduled link alerts)
     "js/scheduled-links.js", "css/scheduled-links.css",  # Fork feature (scheduled links)
     "js/access-hubs.js", "css/access-hubs.css",  # Fork feature (Who can connect on several hubs)
+    "js/messages.js", "css/messages.css",  # Fork feature (saved messages)
     "js/link-ends.js",  # Fork feature (scheduled link countdown, arakasi1/sm-elite#172)
     "css/app.css", "css/network.css", "css/verbs.css", "css/advanced.css", "css/stats.css", "css/popups.css", "css/drawer.css",
     "css/netmap.css",  # Fork feature (network map)
@@ -1443,23 +1447,36 @@ async def sounds_get(request: web.Request) -> web.Response:
     user = _require(request, "operator")
     if user is None:
         raise web.HTTPUnauthorized(text=json.dumps({"error": "operator required"}), content_type="application/json")
+    may_manage = not refuses_messages(engine, user)  # Fork feature (saved messages)
     # Fork feature (Advanced drawer): built up, so a hub can say the root helper is off.
     reply = {
         "tts": engine.sounds.tts_ready(),
         "voices": engine.sounds.voices(),
-        "library": engine.sounds.library(),
+        **_sound_lists(engine),
         "max_chars": engine.sounds.max_chars,
-        "can_save": user.allows("admin"),
-        "can_upload": user.allows("admin") and engine.sounds.upload_ready(),
+        "can_save": may_manage,
+        "can_upload": may_manage and engine.sounds.upload_ready(),
         "max_upload_mb": MAX_UPLOAD_BYTES // (1024 * 1024),
     }
-    if engine.settings.has_roles() and user.allows("admin"):
+    if engine.settings.has_roles():
         # Fork feature (Advanced drawer): a hub may run without the root helper
         # ([admin] enabled = no), so the hub menu's Announce offers only what plays.
         # [sounds] uploads = yes offers saving and uploading with the Admin page off.
-        helper = (engine.admin.enabled or engine.settings.sounds_uploads) and await engine.admin.check()
+        helper = may_manage and await engine.admin.check()
         reply.update(helper=helper, can_save=helper, can_upload=helper and reply["can_upload"])
     return web.json_response(reply)
+
+
+def _message_manager(request: web.Request) -> User:
+    """Fork feature (saved messages): the user, when they may save, upload, edit and delete sounds (``messages.py``)."""
+    if refused := refuses_messages(request.app["engine"], request["user"]):
+        raise web.HTTPForbidden(text=json.dumps({"error": refused}), content_type="application/json")
+    return request["user"]
+
+
+def _sound_lists(engine: Engine) -> dict[str, Any]:
+    """The sounds there are. Fork feature (saved messages): with node roles, also each one's title and wording."""
+    return {"library": engine.sounds.library(), **({"messages": engine.messages.listing()} if engine.messages is not None else {})}
 
 
 async def sounds_speak(request: web.Request) -> web.Response:
@@ -1513,25 +1530,25 @@ async def sounds_play(request: web.Request) -> web.Response:
 
 async def sounds_save(request: web.Request) -> web.Response:
     engine: Engine = request.app["engine"]
-    if _require(request, "admin") is None:
-        raise web.HTTPForbidden(text=json.dumps({"error": "admin required"}), content_type="application/json")
+    _message_manager(request)  # Fork feature (saved messages)
     body = await _json(request)
-    entry = await engine.sounds.save(
-        str(body.get("name") or "").strip(), str(body.get("text") or ""), str(body.get("voice") or ""),
-    )
+    name, text, voice = str(body.get("name") or "").strip(), str(body.get("text") or ""), str(body.get("voice") or "")
+    if engine.messages is not None:  # Fork feature (saved messages)
+        entry = await engine.messages.save(str(body.get("title") or ""), text, voice, name)
+    else:
+        entry = await engine.sounds.save(name, text, voice)
     log.warning("sound: %s saved %s", request["user"].name, entry["name"])
     _log(request, "save sound", target=entry["name"], detail=str(body.get("text") or ""))
-    return web.json_response({"saved": entry, "library": engine.sounds.library()})
+    return web.json_response({"saved": entry, **_sound_lists(engine)})
 
 
 async def sounds_upload(request: web.Request) -> web.Response:
     engine: Engine = request.app["engine"]
-    if _require(request, "admin") is None:
-        raise web.HTTPForbidden(text=json.dumps({"error": "admin required"}), content_type="application/json")
+    _message_manager(request)  # Fork feature (saved messages)
     if not request.content_type.startswith("multipart/"):
         raise ValueError("send the sound as a file upload")
     reader = await request.multipart()
-    name, filename, data = "", "", b""
+    name, title, filename, data = "", "", "", b""
     while (part := await reader.next()) is not None:
         if not isinstance(part, BodyPartReader):
             continue
@@ -1546,23 +1563,27 @@ async def sounds_upload(request: web.Request) -> web.Response:
             filename, data = part.filename or "", b"".join(chunks)
         elif part.name == "name":
             name = b"".join(chunks).decode("utf-8", errors="replace").strip().lower()
-    entry = await engine.sounds.upload(name, filename, data)
+        elif part.name == "title":  # Fork feature (saved messages)
+            title = b"".join(chunks).decode("utf-8", errors="replace")
+    if engine.messages is not None:  # Fork feature (saved messages)
+        entry = await engine.messages.upload(title, filename, data, name)
+    else:
+        entry = await engine.sounds.upload(name, filename, data)
     original = "".join(ch for ch in filename if ch.isprintable())[:100]
     log.warning("sound: %s uploaded %s", request["user"].name, entry["name"])
     _log(request, "upload sound", target=entry["name"], detail=original)
-    return web.json_response({"saved": entry, "library": engine.sounds.library()})
+    return web.json_response({"saved": entry, **_sound_lists(engine)})
 
 
 async def sounds_delete(request: web.Request) -> web.Response:
     engine: Engine = request.app["engine"]
-    if _require(request, "admin") is None:
-        raise web.HTTPForbidden(text=json.dumps({"error": "admin required"}), content_type="application/json")
+    _message_manager(request)  # Fork feature (saved messages)
     body = await _json(request)
     name = str(body.get("name") or "")
-    await engine.sounds.delete(name)
+    await (engine.messages or engine.sounds).delete(name)  # Fork feature (saved messages)
     log.warning("sound: %s deleted %s", request["user"].name, name)
     _log(request, "delete sound", target=name)
-    return web.json_response({"library": engine.sounds.library()})
+    return web.json_response(_sound_lists(engine))
 
 
 async def dvswitch_get(request: web.Request) -> web.Response:
@@ -1802,6 +1823,7 @@ def _stores(engine: Engine) -> dict:
         "smelite.db": engine.auth,
         "schedule.db": engine.schedule,
         "scheduled_links.db": engine.scheduled_links,  # Fork feature (scheduled links)
+        "messages.db": engine.message_store,  # Fork feature (saved messages)
         "history.db": engine.history,
         "actions.db": engine.actions,
         # Fork feature (daily totals): in the history part.
@@ -1890,6 +1912,7 @@ async def settings_restore(request: web.Request) -> web.Response:
         if "accounts" in wanted:
             # Fork feature (scheduled links): named only when there are any, so other sites read as before.
             linked = f" and {archive.links} scheduled links" if archive.links else ""
+            linked += f" and {archive.messages} saved messages" if archive.messages else ""  # Fork feature (saved messages)
             restored.append(f"{archive.users} users and {archive.jobs} scheduled actions{linked}")
             await engine.publish_next_links()  # Fork feature (next scheduled link)
         if "history" in wanted:

@@ -220,6 +220,8 @@ class UploadEndpointTests(AioHTTPTestCase):
                                    piper="/bin/false", sox="/bin/false", tts_max_chars=50)
         self.engine = SimpleNamespace(
             auth=auth,
+            settings=Settings(demo=True),
+            messages=None,
             sounds=Sounds(settings, None, demo=True),
             record=lambda user, action, **fields: self.recorded.append((action, fields.get("target"), fields.get("detail"))),
         )

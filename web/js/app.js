@@ -2268,6 +2268,7 @@ function updateTtsCount() {
 
 function renderSoundList() {
   const list = $("sound-list");
+  if (sounds_state.info?.messages) return renderMessages(list); // Fork feature (saved messages): js/messages.js
   const items = sounds_state.info?.library || [];
   if (!items.length) {
     list.replaceChildren(Object.assign(document.createElement("p"), { className: "muted small", textContent: "No sound files found." }));
@@ -2308,20 +2309,21 @@ async function speakText() {
   }
 }
 
-async function playSound(name) {
-  if (!confirmScope(name)) return;
+async function playSound(name, title = name) { // Fork feature (saved messages): a message goes by its title
+  if (!confirmScope(title)) return;
   try {
     const result = await askToPlay("/api/sounds/play", { // Fork feature (outside links): js/advanced.js
       node: sounds_state.node, name, scope: soundScope(), mode: soundMode(),
     });
     if (!result) return;
-    soundsStatus(playingNote(name, result));
+    soundsStatus(playingNote(title, result));
   } catch (error) {
     soundsStatus(error.message, true);
   }
 }
 
 async function saveSound() {
+  if (sounds_state.info.messages) return saveMessage(); // Fork feature (saved messages): js/messages.js
   const name = $("tts-name").value.trim().toLowerCase();
   const text = $("tts-text").value.trim();
   if (!name || !text) {
@@ -2360,6 +2362,7 @@ function soundNameFrom(filename) {
 async function uploadSound(event) {
   event.preventDefault();
   const form = event.target;
+  if (sounds_state.info.messages) return uploadMessage(form); // Fork feature (saved messages): js/messages.js
   const file = form.elements.file.files[0];
   const name = form.elements.name.value.trim().toLowerCase();
   if (!file || !name) return;
@@ -3394,7 +3397,8 @@ function backupForm(fields) {
 function backupPartDetail(info, id) {
   if (id === "config") return info.config.join(", ");
   if (id === "accounts") return `${info.users} users (${info.admins} admin), ${info.jobs} scheduled actions`
-    + (info.links ? `, ${info.links} scheduled links` : ""); // Fork feature (scheduled links)
+    + (info.links ? `, ${info.links} scheduled links` : "") // Fork feature (scheduled links)
+    + (info.messages ? `, ${info.messages} saved messages` : ""); // Fork feature (saved messages)
   return info.data.filter((name) => name === "history.db" || name === "actions.db").join(", ");
 }
 

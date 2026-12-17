@@ -1,0 +1,271 @@
+"""Saved messages (fork feature, arakasi1/sm-elite#192): what Announce can play, with the wording behind it.
+
+A message is a sound in ``announcements/`` plus what is known about it: its
+title and, for a typed one, its wording, its voice and a digest of the audio
+made from them. Playing uses that audio and renders nothing. A recording, and a
+sound saved before messages were kept, has no wording; one nobody has edited
+since has no row here either, and is listed all the same.
+
+A message's ``name`` is its sound's name in the library (``announcements/net``).
+It is made from the title when the message is saved and never changes after
+that, so whatever plays the sound by name (a scheduled action, a scheduled
+link's alert) goes on working, with the new wording, once it is edited.
+
+The audio is written first and the wording after it. Rendering touches no saved
+file and the root helper swaps a file in one step, so a failure in either leaves
+both as they were. Anything else that parts the two (a settings restore, which
+brings no audio back, or a file changed by hand) shows in the digest, and the
+list says so.
+
+Only sites with node roles have messages. ``refuses_messages`` decides who may
+change them, on every site.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import re
+import sqlite3
+import time
+import unicodedata
+from dataclasses import dataclass, replace
+from typing import TYPE_CHECKING, Any
+
+from .scheduled_links import clean_name
+from .sounds import ANNOUNCE_DIR, ANNOUNCE_NAME, SOUND_EXTS, SoundError, Sounds, clean_text
+from .store import SQLiteStore
+
+if TYPE_CHECKING:
+    from .auth import User
+    from .monitor import Engine
+
+MAX_TITLE = 60
+MAX_NAME = 40  # what ANNOUNCE_NAME and the root helper allow
+PREFIX = ANNOUNCE_DIR + "/"
+# Whether a message's audio is the one made from its wording.
+OK, MISSING, CHANGED = "ok", "missing", "changed"
+
+
+class MessageGone(SoundError):
+    """The message asked for isn't there (any more)."""
+
+
+def refuses_messages(engine: Engine, user: User | None) -> str:
+    """Why ``user`` may not write, upload, edit or delete messages; "" when they may.
+
+    Without node roles only admins may, as ever. With them operators may too, any message and not only their own,
+    as long as the site offers it ([admin] enabled or [sounds] uploads).
+    """
+    if not engine.settings.has_roles():
+        return "" if user is not None and user.allows("admin") else "admin required"
+    if user is None or not user.allows("operator"):
+        return "operator required"
+    if not (engine.admin.enabled or engine.settings.sounds_uploads):
+        return "saving is off on this server: [admin] enabled and [sounds] uploads are both no"
+    return ""
+
+
+@dataclass(frozen=True)
+class Message:
+    """One message as stored. ``text`` is "" for a recording, and then so are ``voice`` and ``digest``."""
+
+    name: str
+    title: str
+    text: str = ""
+    voice: str = ""
+    digest: str = ""
+    id: int | None = None
+
+    @property
+    def short(self) -> str:
+        """The name of its file, as the root helper takes it."""
+        return self.name.removeprefix(PREFIX)
+
+
+class MessageStore(SQLiteStore):
+    """What is known about each saved sound, by its name in the library."""
+
+    tables = ("messages",)
+
+    def _init(self) -> None:
+        # AUTOINCREMENT: the id of a deleted message is never given to another one.
+        self._db.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS messages (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL UNIQUE,
+                title TEXT NOT NULL,
+                text TEXT NOT NULL DEFAULT '',
+                voice TEXT NOT NULL DEFAULT '',
+                digest TEXT NOT NULL DEFAULT '',
+                updated REAL NOT NULL
+            );
+            """
+        )
+
+    @staticmethod
+    def _message(row: sqlite3.Row) -> Message:
+        return Message(**{key: row[key] for key in ("name", "title", "text", "voice", "digest", "id")})
+
+    def messages(self) -> list[Message]:
+        return [self._message(row) for row in self._db.execute("SELECT * FROM messages ORDER BY id")]
+
+    def get(self, name: str) -> Message | None:
+        row = self._db.execute("SELECT * FROM messages WHERE name = ?", (name,)).fetchone()
+        return None if row is None else self._message(row)
+
+    def put(self, message: Message) -> Message:
+        """Store ``message``, in place of the one with its name, whose id it keeps."""
+        with self._db:
+            self._db.execute(
+                "INSERT INTO messages (name, title, text, voice, digest, updated) VALUES (?, ?, ?, ?, ?, ?)"
+                " ON CONFLICT (name) DO UPDATE SET title = excluded.title, text = excluded.text, voice = excluded.voice,"
+                " digest = excluded.digest, updated = excluded.updated",
+                (message.name, message.title, message.text, message.voice, message.digest, time.time()))
+        return self.get(message.name)
+
+    def delete(self, name: str) -> None:
+        with self._db:
+            self._db.execute("DELETE FROM messages WHERE name = ?", (name,))
+
+
+def clean_title(title: str) -> str:
+    title = clean_name(title)
+    if len(title) > MAX_TITLE:
+        raise SoundError(f"keep the title under {MAX_TITLE} characters")
+    return title
+
+
+def short_name(title: str) -> str:
+    """A file name made from a title: "Café: net at 8!" is cafe-net-at-8, and one with no usable letter is message."""
+    plain = unicodedata.normalize("NFKD", title).encode("ascii", "ignore").decode().lower()
+    return re.sub(r"[^a-z0-9]+", "-", plain).strip("-")[:MAX_NAME].rstrip("-") or "message"
+
+
+def _full(name: str) -> str:
+    """A message's name in the library, however the request gave it ("net" or "announcements/net")."""
+    return PREFIX + name.removeprefix(PREFIX)
+
+
+class Messages:
+    """The saved messages over the sounds library. Every change to one, whatever made it, goes through here."""
+
+    def __init__(self, store: MessageStore, sounds: Sounds):
+        self.store = store
+        self.sounds = sounds
+        # One change at a time, from rendering to storing, so wording and audio always belong together.
+        self._lock = asyncio.Lock()
+        self._digests: dict[str, tuple[tuple[int, int], str]] = {}
+
+    def listing(self) -> list[dict[str, Any]]:
+        """All that Announce offers: the messages by title, then the library's other sounds."""
+        rows = {message.name: message for message in self.store.messages()}
+        listed = [self._view(entry, rows.pop(entry["name"], None)) for entry in self.sounds.library()]
+        # A settings restore brings back a message's wording without its audio.
+        listed += [self._view({"name": row.name, "seconds": None, "saved": True}, row, MISSING) for row in rows.values()]
+        return sorted(listed, key=lambda item: (not item["saved"], item["title"].casefold(), item["name"]))
+
+    def _view(self, entry: dict[str, Any], row: Message | None, audio: str = OK) -> dict[str, Any]:
+        row = row or Message(entry["name"], entry["name"].removeprefix(PREFIX))
+        if audio == OK and row.digest and self._digest(row.name) != row.digest:
+            audio = CHANGED
+        return {**entry, "title": row.title, "text": row.text, "voice": row.voice, "audio": audio}
+
+    def _entry(self, name: str) -> dict[str, Any] | None:
+        return next((item for item in self.listing() if item["saved"] and item["name"] == name), None)
+
+    def _digest(self, name: str) -> str:
+        """The digest of a saved sound's audio; "" when there is no such file, as in the demo."""
+        if self.sounds.demo:
+            return ""
+        path = self.sounds.dir / f"{name}.ulaw"
+        try:
+            info = path.stat()
+            stamp = (info.st_mtime_ns, info.st_size)
+            if name not in self._digests or self._digests[name][0] != stamp:
+                self._digests[name] = (stamp, hashlib.sha256(path.read_bytes()).hexdigest())
+        except OSError:
+            return ""
+        return self._digests[name][1]
+
+    async def save(self, title: str, text: str, voice: str, name: str = "") -> dict[str, Any]:
+        """Render ``text`` as a new message, or in place of the one called ``name``, and return its list entry."""
+        async with self._lock:
+            return self._stored(await self._render(self._place(title, name), text, voice))
+
+    async def upload(self, title: str, filename: str, data: bytes, name: str = "") -> dict[str, Any]:
+        """Keep an uploaded recording as a new message, or in place of the one called ``name``."""
+        async with self._lock:
+            message = self._place(title, name)
+            self._refuse_other_format(message)
+            await self.sounds.upload(message.short, filename, data)
+            return self._stored(replace(message, text="", voice="", digest=""))
+
+    async def edit(self, name: str, title: str, text: str, voice: str) -> tuple[Message, Message]:
+        """Change a message and return it as it was and as it is. Only new wording or a new voice is rendered.
+
+        Wording given to a recording replaces it with speech; without any it stays a recording.
+        """
+        name = _full(name)
+        async with self._lock:
+            entry = self._entry(name)
+            if entry is None:
+                raise MessageGone("that message is gone")
+            before = self.store.get(name) or Message(name, entry["title"])
+            after = replace(before, title=clean_title(title))
+            if not after.title:
+                raise SoundError("give it a title")
+            if before.text or text.strip():
+                # Cleaned without the limit: a message saved under a longer one can still get a new title.
+                same = (clean_text(text, len(text)), voice) == (before.text, before.voice)
+                # Audio that is gone or isn't this wording's is made again too, where speech is installed.
+                if not same or (entry["audio"] != OK and self.sounds.tts_ready()):
+                    after = await self._render(after, text, voice)
+            return before, self.store.put(after)
+
+    async def delete(self, name: str) -> None:
+        name = _full(name)
+        async with self._lock:
+            entry = self._entry(name)
+            # A message without audio has no file for the root helper to delete.
+            if entry is None or entry["audio"] != MISSING:
+                await self.sounds.delete(name)
+            self.store.delete(name)
+
+    def _place(self, title: str, name: str) -> Message:
+        """The message ``name``, with ``title`` if there is one, or a new one named after its title."""
+        title, short = clean_title(title), name.removeprefix(PREFIX)
+        if not short:
+            if not title:
+                raise SoundError("give it a title")
+            return Message(PREFIX + self._free_name(short_name(title)), title)
+        if not ANNOUNCE_NAME.fullmatch(short):
+            raise SoundError("use lowercase letters, numbers, - and _ for the name (up to 40)")
+        known = self.store.get(PREFIX + short) or Message(PREFIX + short, short)
+        return replace(known, title=title or known.title)
+
+    def _free_name(self, short: str) -> str:
+        taken = {item["name"].removeprefix(PREFIX) for item in self.listing() if item["saved"]}
+        free, number = short, 1
+        while free in taken:
+            number += 1
+            free = f"{short[:MAX_NAME - len(str(number)) - 1]}-{number}"
+        return free
+
+    async def _render(self, message: Message, text: str, voice: str) -> Message:
+        """Make the audio for ``text`` and keep it under the message's name. A failure leaves the old audio there."""
+        text = clean_text(text, self.sounds.max_chars)
+        self._refuse_other_format(message)
+        await self.sounds.save(message.short, text, voice)
+        return replace(message, text=text, voice=voice, digest=self._digest(message.name))
+
+    def _refuse_other_format(self, message: Message) -> None:
+        """The dashboard writes .ulaw files. Beside a copy in another format, Asterisk might go on playing that one."""
+        others = [path.suffix for path in (self.sounds.dir / ANNOUNCE_DIR).glob(f"{message.short}.*")
+                  if path.suffix.lower() in SOUND_EXTS and path.suffix != ".ulaw"]
+        if others:
+            raise SoundError(f"this sound is a {others[0]} file, which can't be replaced; delete it, or save a new message")
+
+    def _stored(self, message: Message) -> dict[str, Any]:
+        return self._entry(self.store.put(message).name)

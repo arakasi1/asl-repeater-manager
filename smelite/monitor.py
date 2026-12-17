@@ -40,6 +40,7 @@ from .hearers import WouldHear, refuse_outside  # Fork feature (outside links)
 from .link_alert_player import AlertPlayer, OwnAsterisk, on_this_machine
 from .link_ends import link_ends  # Fork feature (scheduled link countdown)
 from .run_summaries import RunSummaries
+from .messages import Messages, MessageStore  # Fork feature (saved messages)
 from .schedule_flags import ACTION, LINK  # Fork feature (failure flags)
 from .scheduled_links import Run, ScheduledLinkStore, next_on_hubs
 from .scheduled_links_runner import ScheduledLinkRunner
@@ -487,6 +488,7 @@ class Engine:
         sessions: SessionStore | None = None,
         # Fork feature (scheduled links): its store.
         scheduled_links: ScheduledLinkStore | None = None,
+        messages: MessageStore | None = None,  # Fork feature (saved messages): their store.
     ):
         self.settings = settings
         # Fork feature (scheduled links): the time scheduled links go by, and the demo network with them, so a test can
@@ -544,6 +546,9 @@ class Engine:
             demo=settings.demo,
             check_folder=lambda: self.admin.require_folder("sounds", settings.sounds_dir, "[sounds] directory"),
         )
+        # Fork feature (saved messages): only with node roles; the store is open on every site, for the settings backup.
+        self.message_store = messages
+        self.messages = Messages(messages, self.sounds) if messages is not None and settings.has_roles() else None
         self.dvswitch = DVSwitch(settings.dvswitch_file, demo=settings.demo)
         self._demo_access: dict[tuple[str, str], dict[str, str]] = {}
         # Fork feature (operators' allow list): held from checking a node's lists until they are changed.
@@ -743,6 +748,8 @@ class Engine:
             self.schedule.close()
         if self.scheduled_links is not None:  # Fork feature (scheduled links)
             self.scheduled_links.close()
+        if self.message_store is not None:  # Fork feature (saved messages)
+            self.message_store.close()
 
     def record(self, user: str, action: str, **fields: str) -> None:
         if self.actions is None:

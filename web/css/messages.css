@@ -1,0 +1,11 @@
+/* Fork feature (saved messages, js/messages.js): the list in Announce, only used when nodes have roles. */
+.message { display: flex; flex-wrap: wrap; gap: 0.3rem 0.8rem; padding: 0.5rem 0; border-top: 1px solid var(--line); }
+.message:first-child { border-top: 0; }
+.message-about { flex: 1 1 14rem; min-width: 0; }
+.message-about p { margin: 0.15rem 0 0; }
+.message-title, .message-wording { overflow-wrap: anywhere; }
+.message-wording { font-size: 0.85rem; }
+.message-audio { border-left: 3px solid var(--warn); padding-left: 0.5rem; }
+.message-buttons { display: flex; flex: none; align-items: flex-start; gap: 0.3rem; }
+#sound-list .message-buttons button + button { margin-left: 0; }
+#message-dialog { width: min(34rem, 94vw); }

@@ -2,7 +2,7 @@
 
 Operators open **Announce** in the control bar to type text and play it with Piper text-to-speech, or to play a saved sound, on this node's radio only or on this node and every connected link. When the account can control more than one node, a **Node** menu picks which local node to announce on (it starts on the control bar's local node). A saved sound can also be played by a [scheduled action](schedule.md), which on a site with node roles waits for a quiet moment too.
 
-On a site with [node roles](fork-features.md#advanced-controls-announce-and-schedule-on-hub-menus), Announce is in each hub card's **More** menu and plays on that hub and every node linked to it. A hub often has no radio of its own, so "This node's radio only" isn't offered there, nor for a hub's **Play sound** in the [schedule](schedule.md); a repeater's starts on its own radio and offers its links too. In Announce, when the root helper isn't usable (`[admin] enabled = no` without [`[sounds] uploads = yes`](#uploads-with-the-admin-page-off), or no sudoers rule), admins see why saving and uploading are unavailable instead of the Save and Upload controls; typed speech and saved sounds still play.
+On a site with [node roles](fork-features.md#advanced-controls-announce-and-schedule-on-hub-menus), Announce is in each hub card's **More** menu and plays on that hub and every node linked to it. A hub often has no radio of its own, so "This node's radio only" isn't offered there, nor for a hub's **Play sound** in the [schedule](schedule.md); a repeater's starts on its own radio and offers its links too. There operators also write, upload, edit and delete the [saved messages](#saved-messages). When the root helper isn't usable (`[admin] enabled = no` without [`[sounds] uploads = yes`](#uploads-with-the-admin-page-off), or no sudoers rule), the dialog says why saving and uploading are unavailable instead of showing their controls; typed speech and saved messages still play.
 
 **When** picks how it plays:
 
@@ -22,7 +22,22 @@ What a hub plays goes to everything linked to it, through your other hubs too. O
 
 An outside node linked while a sound is already playing, or whose link comes up then, hears the rest of it.
 
+## Saved messages
+
+On a site with [node roles](fork-features.md#node-roles-labels-and-hub-membership), Announce lists **Saved messages**, each with its title, wording and length:
+
+- **Save as message** keeps the typed text under a title, with its voice and its audio. The audio is made once, when you save. **Play** uses it and makes nothing new.
+- **Edit** changes the title, the wording or the voice. New wording or a new voice makes the audio again. If that fails, the old wording and audio both stay. Anything set to play the message, such as a [scheduled action](schedule.md), plays the new wording from then on.
+- **Uploads** get a title too. They have no wording, and neither do sounds saved before messages were kept; the list says so. Typing wording for one in **Edit** replaces its audio with speech.
+- **Saving or uploading under a title that is already there** asks whether to replace that message.
+- **Who may:** operators and admins, for any message and not only their own. An account limited to certain nodes can play only on those, but messages are shared by the whole site: when it edits, replaces or deletes one, that also reaches the scheduled actions and scheduled link alerts that play it on other nodes.
+- **If the audio and the wording don't belong together,** the list says so: the audio is missing after a [settings backup](backup.md) was restored on another machine, which brings back the wording but no audio, or someone changed the file by hand. **Edit**, then **Save**, makes it again.
+
+The audio is a file in the sounds folder, named after the title the message was first saved with ("Club meeting" is `announcements/club-meeting`). The name stays when the title changes, and the [schedule](schedule.md) lists the message by it. The `/usr/local/share/asterisk/sounds` folder's own sounds are listed after the messages and can only be played.
+
 ## Saving and uploading sounds
+
+This is for a site without node roles; with them, see [Saved messages](#saved-messages). The file format, the limits and the conversion are the same on both.
 
 Admins can save typed text as an announcement, or upload their own recording: pick an MP3 or WAV file (up to 20 MB and 10 minutes), give it a name of lowercase letters, numbers, `-`, and `_`, and press **Upload**. Both kinds land in `/usr/local/share/asterisk/sounds/announcements/` as 8 kHz mu-law, show up in the list of saved sounds, and can be deleted there. Uploading a name that already exists replaces it after asking.
 
@@ -30,7 +45,7 @@ Uploads are converted by `sox` as the dashboard's own account, with limits on CP
 
 ### Uploads with the Admin page off
 
-On a site with node roles, `uploads = yes` in the `[sounds]` section of `smelite.ini` offers admins saving, uploading and deleting announcements while `[admin] enabled = no` keeps the Admin page off. It is off by default. The root helper still writes the files, so it needs a sudo rule. If you removed the packaged `/etc/sudoers.d/sm-elite`, this narrower one, in a file of its own such as `/etc/sudoers.d/sm-elite-sounds` (mode 0440), allows only the sound actions, not config edits, reboot or power off:
+On a site with node roles, `uploads = yes` in the `[sounds]` section of `smelite.ini` offers saving, uploading, editing and deleting messages while `[admin] enabled = no` keeps the Admin page off. It is off by default, and with both off the server refuses them too. The root helper still writes the files, so it needs a sudo rule. If you removed the packaged `/etc/sudoers.d/sm-elite`, this narrower one, in a file of its own such as `/etc/sudoers.d/sm-elite-sounds` (mode 0440), allows only the sound actions, not config edits, reboot or power off:
 
 ```
 smelite ALL=(root) NOPASSWD: /usr/lib/sm-elite/smelite-admin check, /usr/lib/sm-elite/smelite-admin sound-save *, /usr/lib/sm-elite/smelite-admin sound-delete *
