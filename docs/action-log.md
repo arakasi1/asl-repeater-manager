@@ -10,7 +10,7 @@ Admins find it under **System**, then **Action log**. It lists each control acti
 
 Refusals are recorded only for logged-in users. Requests from visitors who are not logged in are left out, apart from logins and login lockouts, so nobody can fill the log by poking at the API. Logins themselves are limited to 8 failures per address in 5 minutes (an IPv6 address counts with the rest of its /64); attempts past that are turned away. The first one turned away is recorded as `login locked out`, refused, with the address; the rest of that lockout are not recorded. Once an old failure ages out and the address tries again, a new lockout is recorded the same way.
 
-A scheduled action that is skipped (its owner was removed or lost access to the node) is recorded as refused, and one Asterisk rejects as failed. On a hub network so is one whose links, read back afterwards, aren't as it asked; one that was already in place is recorded as done, with nothing sent.
+A scheduled action that is skipped (its owner was removed or lost access to the node) is recorded as refused, and one Asterisk rejects as failed. On a hub network so is one whose links, read back afterward, aren't as it asked; one that was already in place is recorded as done, with nothing sent.
 
 A change made in **Who can connect** on [several hubs at once](fork-features.md#who-can-connect-on-several-hubs-at-once) has one entry per hub, each with that hub's own result. A hub that was skipped (it would be on its own list, or doesn't have the entry whose comment was changed) is recorded as refused, and one that already had the entry as done.
 

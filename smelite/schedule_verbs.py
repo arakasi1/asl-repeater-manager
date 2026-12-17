@@ -7,7 +7,7 @@ the change never becomes anyone's Undo.
 
 Every scheduled link change reads the node's links first: when they are already
 as it would leave them, mode included, it sends nothing. app_rpt would announce
-"already connected" on the air. Afterwards it reads them back until they are as
+"already connected" on the air. Afterward it reads them back until they are as
 asked, so the result says what happened, not only that Asterisk took the command.
 
 A result starts with "skipped" or "failed" when the change wasn't made, as

@@ -44,7 +44,7 @@ from . import limited_view  # Fork feature (public limited)
 from . import netmap  # Fork feature (network map)
 from . import netmap_far  # Fork feature (network map far rings)
 from . import link_isp  # Fork feature (link ISPs)
-from . import tag_colors  # Fork feature (site tag colours)
+from . import tag_colors  # Fork feature (site tag colors)
 from .shared_labels import display_labels  # Fork feature (shared labels)
 from . import site_logo  # Fork feature (site logo)
 from . import site_themes  # Fork feature (site themes)
@@ -534,7 +534,7 @@ async def bootstrap(request: web.Request) -> web.Response:
     today = engine.today_counters(time.time()) if limited_view.may_see_activity(request) else None
     if today is not None:
         reply["today"] = today
-    # Fork feature (site tag colours): the colours of the tags on the page's nodes, on hub networks; absent when none.
+    # Fork feature (site tag colors): the colors of the tags on the page's nodes, on hub networks; absent when none.
     colors = tag_colors.carried(settings.site_tag_colors, nodes) if settings.has_roles() else {}
     if colors:
         reply["site_tag_colors"] = colors

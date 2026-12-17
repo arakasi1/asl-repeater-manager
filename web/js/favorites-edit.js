@@ -101,7 +101,7 @@ function renderFavoritesEdit(host) {
       name.append(only);
     }
     const what = item.node || `the heading ${item.label}`;
-    // js/drawer.js: on a site with roles, another node's own entries are greyed out, with the reason on hover.
+    // js/drawer.js: on a site with roles, another node's own entries are grayed out, with the reason on hover.
     const locked = favoritesEntryLocked(item);
     const cell = document.createElement("td");
     const actions = document.createElement("div");
@@ -140,7 +140,7 @@ function renderFavoritesEdit(host) {
   favoritesEditRefocus();
 }
 
-// `locked`, when set, is why the entry can't be changed here (js/drawer.js): the button is greyed out and says so.
+// `locked`, when set, is why the entry can't be changed here (js/drawer.js): the button is grayed out and says so.
 function favoritesEditButton(text, control, label, disabled, onClick, locked = "") {
   const button = document.createElement("button");
   button.type = "button";

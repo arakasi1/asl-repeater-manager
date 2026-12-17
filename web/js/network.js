@@ -5,7 +5,7 @@
 // out of the ordinary (network_view "cards"). Nodes with no role keep their cards.
 //
 // Loaded before app.js, and uses app.js globals (state, $, nodeAttr, networkNode,
-// nodeLabel, labelled, hubsText, compareNodes, clock, lengthLabel, ...) only when
+// nodeLabel, labeled, hubsText, compareNodes, clock, lengthLabel, ...) only when
 // called. Tiles, hub cards and rows are built once and patched in place; the
 // actions slots are left for a later feature. Repeaters' tiles and cards carry
 // a health dot (healthDot) when the server sends their machine stats. Hub rows
@@ -367,7 +367,7 @@ function hubCardFor(id) {
       <tbody class="ours"></tbody>
       <tbody class="outside"></tbody>
     </table>`;
-  card.querySelector(".hub-name").replaceChildren(...labelled(id, id));
+  card.querySelector(".hub-name").replaceChildren(...labeled(id, id));
   card.querySelector(".hub-name").after(scheduleFlag(id)); // Fork feature (failure flags): js/schedule-flags.js
   fillHubVerbs(card, id); // Fork feature (manager verbs): js/verbs.js
   fillHubMenu(card, id); // Fork feature (Advanced drawer): js/advanced.js
@@ -536,7 +536,7 @@ addEventListener("resize", () => {
   });
 });
 
-// Fork feature (site tag): a labelled node's site or partner tag as the page draws it, or null.
+// Fork feature (site tag): a labeled node's site or partner tag as the page draws it, or null.
 function siteTag(id) {
   const text = nodeLabel(id) && nodeTag(id);
   if (!text) return null;
@@ -927,7 +927,7 @@ function lastTalked(seconds, before) {
   return `${lengthLabel(seconds)} ago`;
 }
 
-// Fork feature (labelled node buttons, arakasi1/sm-elite#116): a repeater's button above the tiles reads like its rows,
+// Fork feature (labeled node buttons, arakasi1/sm-elite#116): a repeater's button above the tiles reads like its rows,
 // its site or partner tag, its label, then its frequency ("[HDC] Ridge Hill 147.300"), so two repeaters that share a
 // label can be told apart. Hubs, menu groups and a site with no roles keep the label alone (null).
 function navButtonParts(id) {

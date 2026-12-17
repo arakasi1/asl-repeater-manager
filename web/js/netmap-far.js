@@ -109,7 +109,7 @@ function netmapPlaceBranches(out, band, top, data, size) {
 }
 
 // Where a branch's line leaves its pill: straight out of the last one in a row; from under the "+N" of any other, into
-// the space between two rows, so it runs past its neighbours and not through them.
+// the space between two rows, so it runs past its neighbors and not through them.
 function netmapBranchExit(pill, pills) {
   const right = pill.x + pill.width;
   const last = !pills.some(([, other]) => other.box === pill.box && other.y === pill.y && other.x > pill.x);
@@ -355,7 +355,7 @@ function netmapFarFacts(node) {
 // netmapState.holder has the rail or card that counts it instead.
 function netmapFarActions(node, data) {
   const button = (text) => {
-    const element = netmapEl("button", "ghost netmap-centre-btn", text);
+    const element = netmapEl("button", "ghost netmap-center-btn", text);
     element.type = "button";
     element.addEventListener("click", () => netmapMore(node.id));
     return element;

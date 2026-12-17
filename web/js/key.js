@@ -103,7 +103,7 @@ function keyLinks() {
     });
     sample.append(" = ", classTag(name));
     const these = standIns.join(", ");
-    // Fork fix (a coloured tag shows once, arakasi1/sm-elite#122): the colour a site gave a stand-in tag is noted here,
+    // Fork fix (a colored tag shows once, arakasi1/sm-elite#122): the color a site gave a stand-in tag is noted here,
     // not in an entry of its own.
     const colored = standIns.filter((text) => state.boot.site_tag_colors?.[text]);
     const tags = colored.join(", ");
@@ -121,7 +121,7 @@ function keyLinks() {
 }
 
 // The tags rows show in place of a class: the site's own tag for Club, each partner's tag for Partner.
-// Only labelled nodes show a tag (siteTag in js/network.js), so only theirs count.
+// Only labeled nodes show a tag (siteTag in js/network.js), so only theirs count.
 function keyStandIns(name) {
   const field = { club: "site_tag", partner: "operator" }[name];
   if (!field) return [];

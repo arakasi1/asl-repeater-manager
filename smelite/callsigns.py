@@ -1,7 +1,7 @@
 """Fork feature (callsign names, arakasi1/sm-elite#97): names and places from callook.info, opt-in.
 
 With ``[database] callsign_lookup = callook`` the server looks up the callsigns
-on the page at callook.info (the FCC's licence data, so US calls only): an app
+on the page at callook.info (the FCC's license data, so US calls only): an app
 user's callsign, and for a node number the callsign in its directory entry. App
 users show their name and place on a second line, node rows their owner's name
 on hover. Off by default, because it fetches from the internet (ADR 0003).

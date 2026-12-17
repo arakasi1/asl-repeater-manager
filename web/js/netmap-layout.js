@@ -41,14 +41,14 @@ const NETMAP_JOIN = { reach: 16, lane: 8, end: 8, clear: 6 };
 
 // The network map's layout: what netmap.js's netmapDraw draws. `data` is the server's netmap message with the far nodes
 // apart from the rest, in `branches` (netmapNear): everything live is placed without them, then the open branches go
-// beside it (js/netmap-far.js, arakasi1/sm-elite#166); `stage` the width to fill; `centre` the node the page was asked for, or "". `size` measures without drawing:
+// beside it (js/netmap-far.js, arakasi1/sm-elite#166); `stage` the width to fill; `center` the node the page was asked for, or "". `size` measures without drawing:
 // card(node), rail(node) and pill(node, link, compact) give the width each needs, title(kind, count) the width
 // of a box's name, timed(node, width, under) what a talker's pill needs with its timer; far(node, link) and branch(node, on, count) do the same for a branch. docs/fork-features.md says what each case does.
 // stage.hidden is the set of kinds the page's filters hide ("nodes", "apps"): their boxes aren't drawn, and the rail or
 // card they belong to carries a count in their place (arakasi1/sm-elite#164).
-function netmapLayout(data, stage, centre, size) {
+function netmapLayout(data, stage, center, size) {
   const hidden = stage.hidden || new Set();
-  const net = netmapGroups(data, centre);
+  const net = netmapGroups(data, center);
   const joins = netmapPlanJoins(net);
   const rails = net.hubs.map((hub) => size.rail(hub));
   const cards = net.repeaters.map((node) => size.card(node));
@@ -82,7 +82,7 @@ function netmapClamp(value, { min, max }) {
 
 // Who goes in which band. The data's nodes are in the page's order (nodes.ini's, on a site with roles), and so are the
 // bands and the cards in each.
-function netmapGroups(data, centre) {
+function netmapGroups(data, center) {
   const nodes = new Map(data.nodes.map((node) => [node.id, node]));
   const ours = data.nodes.filter((node) => node.ours);
   const repeaters = ours.filter((node) => netmapKind(node) === "repeater");
@@ -117,7 +117,7 @@ function netmapGroups(data, centre) {
     const linked = links.get(hub.id).length > 0;
     // An idle hub is hidden unless the page asked for it. A node with no role isn't one people come and go from, so
     // it always shows.
-    if (!linked && netmapKind(hub) === "hub" && hub.id !== centre) continue;
+    if (!linked && netmapKind(hub) === "hub" && hub.id !== center) continue;
     bands.push({
       id: hub.id, hub, linked, feet: 0, stations: stations(hub.id),
       repeaters: repeaters.map((node) => home.get(node.id)).filter((item) => item.hub === hub.id),

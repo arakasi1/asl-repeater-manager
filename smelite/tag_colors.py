@@ -1,9 +1,9 @@
-"""Fork feature (site tag colours, arakasi1/sm-elite#101): a colour for each site tag, from config.
+"""Fork feature (site tag colors, arakasi1/sm-elite#101): a color for each site tag, from config.
 
-``[site] site_tag_colors = TAG:#rrggbb, ...`` colours a site tag on the page:
+``[site] site_tag_colors = TAG:#rrggbb, ...`` colors a site tag on the page:
 the site's own ``site_tag`` or a partner's ``operator`` tag. A tag without a
-colour stays neutral. The page draws the colour as the tag's fill, with ink
-picked for contrast, so any colour stays readable in every theme.
+color stays neutral. The page draws the color as the tag's fill, with ink
+picked for contrast, so any color stays readable in every theme.
 """
 
 from __future__ import annotations
@@ -35,6 +35,6 @@ def parse(value: str) -> dict[str, str]:
 
 
 def carried(colors: dict[str, str], nodes: Iterable[dict[str, Any]]) -> dict[str, str]:
-    """The colours of the tags these startup-data nodes carry (``site_tag`` or ``operator``)."""
+    """The colors of the tags these startup-data nodes carry (``site_tag`` or ``operator``)."""
     tags = {node.get(key) for node in nodes for key in ("site_tag", "operator")}
     return {tag: color for tag, color in colors.items() if tag in tags}

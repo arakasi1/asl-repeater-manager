@@ -76,15 +76,15 @@ only changes what is drawn, on every page alike, and the crawl it leads to
 spends the one shared budget, so a visitor can't cause more requests than anyone
 else (arakasi1/sm-elite#100, arakasi1/sm-elite#166).
 
-Site tag colours (``site_tag_colors`` in the startup data) go with the tags
-they colour, so ``limited`` keeps them all, a partner's included
+Site tag colors (``site_tag_colors`` in the startup data) go with the tags
+they color, so ``limited`` keeps them all, a partner's included
 (arakasi1/sm-elite#101, arakasi1/sm-elite#103).
 
 The site's own custom themes (``site_themes`` in the startup data) are public
 like the site default theme, which every page gets to paint itself before
 anyone logs in: anyone may pick one in their own browser. So they go to
 everyone under every value, cut by ``public_site_themes`` to what a theme is
-(its key, name, colours and font), whatever the stored entries carry
+(its key, name, colors and font), whatever the stored entries carry
 (arakasi1/sm-elite#108).
 
 When an admin last reset everyone's theme (``theme_reset`` in the startup
@@ -363,7 +363,7 @@ def trim_bootstrap(request: web.Request, reply: dict[str, Any]) -> dict[str, Any
 
 
 def public_site_themes(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """The site's themes as the startup data carries them, to everyone: each one's key, name, colours and font."""
+    """The site's themes as the startup data carries them, to everyone: each one's key, name, colors and font."""
     return [
         {"key": item["key"], "label": item["label"], "colors": dict(item["colors"]), **({"font": item["font"]} if item.get("font") else {})}
         for item in entries

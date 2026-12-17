@@ -38,13 +38,13 @@ BOOTSTRAP_KEYS = {
 
 def bootstrap_keys(settings):
     """The startup data's keys: BOOTSTRAP_KEYS, network_map where the network map is on, and site_tag_colors where a
-    hub network colours a tag (the hub demo does both)."""
+    hub network colors a tag (the hub demo does both)."""
     return (BOOTSTRAP_KEYS | ({"network_map"} if settings.network_map != "no" else set())
             | ({"site_tag_colors"} if settings.site_tag_colors and settings.has_roles() else set()))
 
 
 def callook(name, line2, kind="PERSON"):
-    """A callook.info answer for a licence, in the shape it serves (with the street address it also sends)."""
+    """A callook.info answer for a license, in the shape it serves (with the street address it also sends)."""
     return {"status": "VALID", "type": kind, "current": {"callsign": "X", "operClass": "GENERAL"},
             "previous": {}, "trustee": {"callsign": "", "name": ""}, "name": name,
             "address": {"line1": "1 MAIN ST", "line2": line2, "attn": ""},
@@ -208,7 +208,7 @@ class NamesTests(NamesApp, AioHTTPTestCase):
         self.assertEqual(await self.names(socket, 1), {APP: {"name": "Jane Q Doe", "place": "Ridge Town UT"}})
         await socket.close()
 
-    async def test_a_licence_written_last_name_first_reads_first_name_first(self):
+    async def test_a_license_written_last_name_first_reads_first_name_first(self):
         self.links = [GUEST]
         socket = await self.open()
         await self.poll()

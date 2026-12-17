@@ -25,14 +25,14 @@ def display_labels(settings: Settings) -> dict[str, str]:
     """
     if not settings.has_roles():
         return {}
-    labelled = {node: info for node in settings.monitored_ids() if (info := settings.node_info(node)).label}
-    uses = Counter(_key(info.label) for info in labelled.values())
+    labeled = {node: info for node in settings.monitored_ids() if (info := settings.node_info(node)).label}
+    uses = Counter(_key(info.label) for info in labeled.values())
     # Each node's suffixes, best first. Those that still read the same move on to their next one, and the last, the
     # node's number, is its own. A label nobody shares never moves, but a suffixed one may not read like it either.
-    suffixes = {node: _suffixes(node, info, settings.site_tag) for node, info in labelled.items() if uses[_key(info.label)] > 1}
+    suffixes = {node: _suffixes(node, info, settings.site_tag) for node, info in labeled.items() if uses[_key(info.label)] > 1}
     alone = Counter(key for key, count in uses.items() if count == 1)
     while True:
-        shown = {node: labelled[node].label + left[0] for node, left in suffixes.items()}
+        shown = {node: labeled[node].label + left[0] for node, left in suffixes.items()}
         taken = alone + Counter(map(_key, shown.values()))
         clashing = [node for node, text in shown.items() if taken[_key(text)] > 1 and len(suffixes[node]) > 1]
         if not clashing:

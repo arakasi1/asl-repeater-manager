@@ -938,7 +938,7 @@ class Verbs:
                 await take_back()
                 return Outcome(False, change.message, sent,
                                f"The link from {self.name(step.local)} to {self.name(step.remote)} did not come up "
-                               f"within {self.confirm_seconds:.0f} s. It was cancelled and nothing was dropped.",
+                               f"within {self.confirm_seconds:.0f} s. It was canceled and nothing was dropped.",
                                change=change, unheard=up is None or reached is None)
         for at, step in enumerate(change.drops):
             error = (await self._send(step, sent)).error

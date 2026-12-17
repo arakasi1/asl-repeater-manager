@@ -121,7 +121,7 @@ class LimitedAppTests(SiteApp, AioHTTPTestCase):
             "admin_tools", "dvswitch", "user", "nodes", "network", "sessions", "stats_page", "groups",
             "favorites", "commands", "site_theme", "disconnect_first_default",
             "network_map",  # the hub demo turns the map on
-            "site_tag_colors",  # and colours its site tag
+            "site_tag_colors",  # and colors its site tag
         })
         self.assertEqual(reply["needs_setup"], True)
         self.assertEqual(reply["setup_code_file"], str(Path(self.tmp.name) / "setup-code"))
@@ -1338,7 +1338,7 @@ class SiteTagTests(SiteApp, AioHTTPTestCase):
 
 
 class SiteTagColorTests(SiteApp, AioHTTPTestCase):
-    """Site tag colours (arakasi1/sm-elite#101) go with the tags: limited sends the site tag's colour and a partner's
+    """Site tag colors (arakasi1/sm-elite#101) go with the tags: limited sends the site tag's color and a partner's
     to everyone, since it sends both tags (arakasi1/sm-elite#103)."""
 
     def settings(self):
@@ -1347,7 +1347,7 @@ class SiteTagColorTests(SiteApp, AioHTTPTestCase):
         settings.site_tag_colors = {"HDC": "#22aa66", "VRA": "#c0632b"}
         return settings
 
-    async def test_not_logged_in_gets_the_site_tags_and_the_partners_colour_with_limited(self):
+    async def test_not_logged_in_gets_the_site_tags_and_the_partners_color_with_limited(self):
         _, limited = await self.ask("/api/bootstrap", "limited")
         self.assertEqual(limited["site_tag_colors"], {"HDC": "#22aa66", "VRA": "#c0632b"})
         _, read = await self.ask("/api/bootstrap", "read")
@@ -1355,7 +1355,7 @@ class SiteTagColorTests(SiteApp, AioHTTPTestCase):
         _, logged_in = await self.ask("/api/bootstrap", "limited", self.log_in("viewer"))
         self.assertEqual(logged_in["site_tag_colors"], {"HDC": "#22aa66", "VRA": "#c0632b"})
 
-    async def test_a_partners_colour_alone_is_sent_with_limited(self):
+    async def test_a_partners_color_alone_is_sent_with_limited(self):
         self.engine.settings.site_tag_colors = {"VRA": "#c0632b"}
         _, limited = await self.ask("/api/bootstrap", "limited")
         self.assertEqual(limited["site_tag_colors"], {"VRA": "#c0632b"})

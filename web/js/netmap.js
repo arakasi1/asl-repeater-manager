@@ -16,7 +16,7 @@
 // it does only while the section is open and the tab is visible, so a page in
 // the background costs no polls and no far-ring crawl. It carries our nodes,
 // the nodes and app users linked to them, each link's mode, the talkers and the
-// links the audio crosses. The talker alone glows in the Transmitting colour, with
+// links the audio crosses. The talker alone glows in the Transmitting color, with
 // a timer of how long it has talked (js/netmap-timer.js, arakasi1/sm-elite#163), and
 // dashes run along the audio's path from its source outward; a listen-only link
 // gets an arrowhead at the end that listens. With prefers-reduced-motion the path
@@ -36,7 +36,7 @@
 // what differs in drawing them is in js/netmap-phone.js (arakasi1/sm-elite#167).
 //
 // Loaded after netmap-layout.js, netmap-phone.js and netmap-timer.js and before netmap-far.js and app.js; uses app.js's globals
-// (state, $, networkNode, nodeLabel, nodeName, nodeTag, endsInNumber, labelled,
+// (state, $, networkNode, nodeLabel, nodeName, nodeTag, endsInNumber, labeled,
 // allNodeIds) and network.js's (outsideName, statsLinks, classTag, tag, tintSiteTag,
 // toneText, networkRole), and verbs.js's menuItem and actionsMenu, only when
 // called. app.js calls wireNetmap, onNetmap and netmapResume, and inserts
@@ -238,11 +238,11 @@ function openNetmap(id) {
   netmapSync();
   section.querySelector("summary").focus({ preventScroll: true }); // the menu that had focus has closed
   section.scrollIntoView({ block: "start", behavior: netmapStill() ? "auto" : "smooth" });
-  netmapCentre(id);
+  netmapCenter(id);
 }
 
 // Go to a node: select it, bring it into view and mark it, on this draw or, with no map yet, on the first one.
-function netmapCentre(id) {
+function netmapCenter(id) {
   netmapState.root = id;
   netmapState.selected = id;
   netmapState.reveal = id;
@@ -302,7 +302,7 @@ function netmapKind(node) {
   return networkRole(node.id) || "node";
 }
 
-// What a node's pill, or an unlabelled rail, calls it beside its number: its callsign, "" when its description has none.
+// What a node's pill, or an unlabeled rail, calls it beside its number: its callsign, "" when its description has none.
 function netmapCall(node) {
   return node.app ? node.id : outsideName(node.id, node.desc)[1] || "";
 }
@@ -691,7 +691,7 @@ function netmapNote(node, { band, also, hidden }, live) {
   return { parts, said: [said, hiding].filter(Boolean).join(", "), warn };
 }
 
-// The words for a hidden box's count: "6 apps", or the callsign of whoever in it is keyed, in the Transmitting colour.
+// The words for a hidden box's count: "6 apps", or the callsign of whoever in it is keyed, in the Transmitting color.
 function netmapCounts(hidden, { talkers, nodes }) {
   return hidden.map(({ kind, ids }) => {
     const said = netmapPlural(ids.length, kind === "apps" ? "app" : "node");
@@ -700,7 +700,7 @@ function netmapCounts(hidden, { talkers, nodes }) {
   });
 }
 
-// A note's words as one line, cut to `room`. The talkers in hidden boxes come first, in their own colour, sharing the line
+// A note's words as one line, cut to `room`. The talkers in hidden boxes come first, in their own color, sharing the line
 // if they have to: audio never plays to a card that doesn't say who is talking. What follows them is cut, or left out where
 // next to nothing of it would show. Bold words are measured as a box's name, the bold font nearest their size.
 function netmapNoteText(note, room) {
@@ -815,7 +815,7 @@ function netmapJoinSaid(id, { link, to }, name = nodeLabel(to) || to) {
   return link.mode === "connecting" ? `connecting to ${name}` : [`joined to ${name}`, netmapMode(link, id)].filter(Boolean).join(", ");
 }
 
-// A site or partner tag, filled with its colour when it has one (network.js's tintSiteTag), and the width it takes.
+// A site or partner tag, filled with its color when it has one (network.js's tintSiteTag), and the width it takes.
 function netmapTag(text, x, y, room) {
   const badge = netmapSvg("g", { class: "netmap-tag" });
   const shown = netmapFit("tag", text, room - 10);
@@ -1007,7 +1007,7 @@ function netmapInfo(section, data, talkers) {
     return;
   }
   const head = netmapEl("p", "netmap-info-name");
-  if (node.ours && nodeLabel(id)) head.append(...labelled(id, id));
+  if (node.ours && nodeLabel(id)) head.append(...labeled(id, id));
   else {
     head.append(netmapEl("strong", "", id));
     // Ours with no label shows its description in full on the next line instead.
@@ -1041,10 +1041,10 @@ function netmapInfo(section, data, talkers) {
   linkedTo.append(...statsLinks(id));
   box.replaceChildren(head, detail, linkedTo);
   const actions = netmapEl("p", "netmap-info-actions");
-  const centre = netmapEl("button", "ghost netmap-centre-btn", "Centre here");
-  centre.type = "button";
-  centre.addEventListener("click", () => netmapCentre(id));
-  actions.append(centre, ...netmapFarActions(node, data));
+  const center = netmapEl("button", "ghost netmap-center-btn", "Center here");
+  center.type = "button";
+  center.addEventListener("click", () => netmapCenter(id));
+  actions.append(center, ...netmapFarActions(node, data));
   box.append(actions);
 }
 

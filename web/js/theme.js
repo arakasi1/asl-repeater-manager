@@ -59,7 +59,7 @@ const BUILT_IN_THEMES = [
     },
   },
   // GitHub Primer's light theme as published (@primer/primitives 11): its canvas, border, text and accent colors,
-  // success, danger and disabled grey; the other status colors are Primer scale steps dark enough for tinted banners.
+  // success, danger and disabled gray; the other status colors are Primer scale steps dark enough for tinted banners.
   {
     id: "light", label: "Light",
     colors: {

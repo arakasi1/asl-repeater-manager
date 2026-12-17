@@ -35,7 +35,7 @@ On a site with node roles, each action that changes links reads the node's links
 
 - **Already in place, nothing sent:** the links were already as the action would leave them, so no command went out and the node didn't announce "already connected" on the air. For a Connect or a Monitor the link must be up in that mode: a monitor link doesn't count for a Connect. For a Link to it must also be the only link the node dialed out. Whether the link is permanent isn't compared, since connecting again wouldn't change it.
 - **Done:** the command was sent, and the links were read back as asked.
-- **Failed:** the node or its gate refused, or the links weren't as asked within 12 seconds, with what they were instead. A Connect that was too slow isn't cancelled, so the node may still bring it up. A Link to whose new link doesn't come up is cancelled and keeps the old links.
+- **Failed:** the node or its gate refused, or the links weren't as asked within 12 seconds, with what they were instead. A Connect that was too slow isn't canceled, so the node may still bring it up. A Link to whose new link doesn't come up is canceled and keeps the old links.
 
 app_rpt shows a local monitor link as a normal one, so a Local monitor is sent every time, and reading it back only checks that the link is up. A Command isn't read back. When a node's links can't be read, its Connect, Monitor or Disconnect is sent anyway and the result says it wasn't checked.
 

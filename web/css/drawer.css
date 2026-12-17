@@ -52,7 +52,7 @@ body.drawer-layout:is(.heard-off, .hide-heard).hide-voters .layout .side { displ
 }
 
 /* Fork feature (favorites on sites with roles): a linked favorite names our nodes it's linked to, on a line
-   under its number, in the text's own weight so the linked colour stays on the number. */
+   under its number, in the text's own weight so the linked color stays on the number. */
 #favorites td.node .linked-where { display: block; min-width: 6rem; font-size: 0.78rem; font-weight: 400; }
 /* Fork feature (per-node favorites): an entry for one node says so on a muted line of its own, like the one above. */
 #favorites td.node .only-where { display: block; min-width: 6rem; font-size: 0.78rem; font-weight: 400; color: var(--muted); }

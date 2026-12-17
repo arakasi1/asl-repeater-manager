@@ -266,7 +266,7 @@ class HubControlTests(RunnerCase):
             await self.tick(clock)
             self.assertEqual(self.sent, [])
 
-    async def test_a_start_that_never_comes_up_is_cancelled(self):
+    async def test_a_start_that_never_comes_up_is_canceled(self):
         self.schedule(CANYON, EVENT_1)
         self.links.connect_seconds = 1e6
         await self.tick("19:45")

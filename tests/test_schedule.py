@@ -186,7 +186,7 @@ class NextRunTests(unittest.TestCase):
         shown = job(days=[6], at="19:45").as_dict(winter, zone)
         self.assertEqual((shown["next_run"], shown["next_run_label"]),
                          (utc(2026, 12, 21, 2, 45), "Sun Dec 20, 19:45 MST"))
-        # Labelled with the zone in force when it runs, at the time it really runs.
+        # Labeled with the zone in force when it runs, at the time it really runs.
         self.assertEqual(job(days=[6], at="02:30").as_dict(summer, zone)["next_run_label"], "Sun Mar 8, 03:00 MDT")
 
     def test_a_paused_or_finished_job_has_no_next_run(self):

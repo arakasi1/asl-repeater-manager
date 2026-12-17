@@ -77,7 +77,7 @@ function sessionsDialog() {
   tools.append(search, csvButton, refresh);
   const count = Object.assign(document.createElement("p"), { id: "sessions-count", className: "hint" });
   const table = Object.assign(document.createElement("div"), { id: "sessions-table", className: "db-table" });
-  // DB-IP's licence (CC BY 4.0) asks for a link back wherever its data is shown.
+  // DB-IP's license (CC BY 4.0) asks for a link back wherever its data is shown.
   const credit = Object.assign(document.createElement("p"), { id: "sessions-credit", className: "hint", hidden: true });
   const dbip = Object.assign(document.createElement("a"), {
     href: "https://db-ip.com", target: "_blank", rel: "noopener noreferrer", textContent: "IP to ASN data by DB-IP",

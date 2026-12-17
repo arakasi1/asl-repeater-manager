@@ -34,7 +34,7 @@
 .verb-picker .pick-ask:empty { display: none; }
 
 /* Fork feature (favorites on sites with roles): each favorite's activity in the picker, as in the Favorites
-   table, labelled since the picker has no column headings. Empty until its stats arrive. */
+   table, labeled since the picker has no column headings. Empty until its stats arrive. */
 .verb-picker .pick-favorites button.pick { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 0.5rem; }
 /* On a phone the line wraps beside the dot, and the activity goes under it when there's no room left. */
 .verb-picker .pick-line { flex: 1 1 12rem; min-width: 0; }

@@ -6,7 +6,7 @@
 //
 // There are no lines, so what they say is written or marked instead: a hub joined to another says so on its bar, a
 // repeater's card says when it only listens or is still connecting, and a small loudspeaker stands on every bar, card
-// and box the audio reaches. It is in the text's own colour: the Transmitting colour is the talker's.
+// and box the audio reaches. It is in the text's own color: the Transmitting color is the talker's.
 //
 // Loaded after netmap-layout.js and before netmap-timer.js and netmap.js, and uses their functions and netmap-far.js's
 // only when called.
@@ -198,7 +198,7 @@ function netmapJoinLine(id, join, room) {
 }
 
 // The counts of the boxes the chips hide, on one line: "Hidden: 6 nodes, 4 apps". A talker's callsign in place of its
-// box's count is in its own colour, and each has its share of the room, so a long name can't push one off.
+// box's count is in its own color, and each has its share of the room, so a long name can't push one off.
 function netmapHiddenLine(counts, x, y, room) {
   const element = netmapText("note", "", x, y);
   const share = (room - netmapWidth("note", "Hidden: , ")) / counts.length;

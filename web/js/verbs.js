@@ -8,7 +8,7 @@
 // A repeater's Link to is the server's ``move``, a hub's its ``link``.
 //
 // Loaded after network.js and before app.js; uses their globals (state, $,
-// api, canCommand, networkNode, nodeLabel, labelled, nodeName, ...) only when
+// api, canCommand, networkNode, nodeLabel, labeled, nodeName, ...) only when
 // called. network.js calls fillTileVerbs, fillHubVerbs and fillRowVerbs once,
 // as it builds a tile, a hub card or a row.
 
@@ -305,7 +305,7 @@ function openPicker(job) {
   const ours = job.kind !== "add"
     ? hubs.filter((hub) => !linked.has(hub))
     : [...Object.keys(state.network?.repeaters || {}), ...hubs.filter(joinable)].filter((id) => !linked.has(id));
-  pickList(dialog.querySelector(".pick-ours"), ours.map((id) => ({ id, parts: labelled(id, `${id} · ${ourDesc(id)}`) })));
+  pickList(dialog.querySelector(".pick-ours"), ours.map((id) => ({ id, parts: labeled(id, `${id} · ${ourDesc(id)}`) })));
   const note = dialog.querySelector(".pick-note");
   note.textContent = fromHubs ? "Its links are made from the hubs, so it can only be linked to a hub."
     : job.kind === "add" && !ours.length ? "Every repeater and partner hub is already linked here." : "";

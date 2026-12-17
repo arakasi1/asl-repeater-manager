@@ -412,7 +412,7 @@ class SessionTracker:
             session = self.open.get((node, remote))
             adopt = True
             if session is not None:
-                # The link timer only runs backwards when the link was made again; a link up since
+                # The link timer only runs backward when the link was made again; a link up since
                 # after the session was last seen came back while we couldn't see it. Neither
                 # depends on our clock agreeing with the node's over a long session.
                 made_again = session["up_for"] is not None and up_for is not None and up_for < session["up_for"]

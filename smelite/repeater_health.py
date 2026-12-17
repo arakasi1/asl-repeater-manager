@@ -75,7 +75,7 @@ def summary(variables: dict[str, str]) -> dict | None:
     uptime = _UP.sub("", (variables.get("cpu_up") or "").strip().strip('"').strip())[:UPTIME_CHARS]
     if uptime:
         facts["uptime"] = uptime
-    # Uptime alone has no limits to colour a dot by.
+    # Uptime alone has no limits to color a dot by.
     if not facts.keys() & {"temp_c", "load", "disk_pct"}:
         return None
     facts["levels"] = health_levels(facts)

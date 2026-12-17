@@ -101,7 +101,7 @@ async def access_hubs_get(request: web.Request) -> web.Response:
     reads = {hub: asyncio.create_task(_overview(engine, hub)) for hub in _site_hubs(engine) if user.can_command(hub)}
     if reads:
         _done, late = await asyncio.wait(reads.values(), timeout=READ_WAIT)
-        # Left to end by themselves: cancelling one would close the connection that polling shares.
+        # Left to end by themselves: canceling one would close the connection that polling shares.
         for task in late:
             _late.add(task)
             task.add_done_callback(_late.discard)
@@ -139,7 +139,7 @@ def _comment_on(lists: dict, change: Change) -> str | None:
 
 
 async def _write(engine: Engine, hub: str, change: Change) -> None:
-    """Make the change, and raise AmiError unless the hub's list shows it afterwards."""
+    """Make the change, and raise AmiError unless the hub's list shows it afterward."""
     adds = change.action != "remove"
     lost: AmiError | None = None
     try:

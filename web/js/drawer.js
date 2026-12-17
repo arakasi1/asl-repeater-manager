@@ -43,7 +43,7 @@ function drawerTargets() {
 }
 
 // Which of our nodes a favorite is linked to, by label: "in Event 2" for a hub, "on Mesa Peak"
-// for anything else, in nodes.ini order, from the same snapshots as the linked colour.
+// for anything else, in nodes.ini order, from the same snapshots as the linked color.
 function linkedWhere(id) {
   if (!drawerLayout()) return "";
   const places = [];

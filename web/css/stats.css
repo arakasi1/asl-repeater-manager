@@ -79,7 +79,7 @@
   .stats-row.stats-short { grid-template-columns: 4.5rem 1fr auto; }
   .stats-qsos .stats-row.stats-short { grid-template-columns: 9.5rem 1fr auto; }
   .stats-optional { display: none; }
-  /* A run is a block of labelled lines: side by side, its figures would be off the screen. */
+  /* A run is a block of labeled lines: side by side, its figures would be off the screen. */
   .stats-runs thead { display: none; }
   .stats-runs table.heard tr { display: grid; gap: 0.2rem; padding: 0.4rem 0; border-bottom: 1px solid var(--line); }
   .stats-runs table.heard td:nth-child(n) { white-space: normal; min-width: 0; text-align: left; padding: 0; border: 0; }

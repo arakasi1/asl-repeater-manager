@@ -260,7 +260,7 @@ function renderNav() {
     buttons.push({ label: group.name, ids: group.nodes });
   }
   for (const node of state.boot.nodes || []) {
-    // Fork feature (labelled node buttons): a repeater's tag and frequency, from js/network.js.
+    // Fork feature (labeled node buttons): a repeater's tag and frequency, from js/network.js.
     // Fork feature (shared labels): nodeLabel is empty on a site with no roles, whose buttons have labels all the same.
     buttons.push({ label: nodeLabel(node.id) || node.label || node.id, ids: [node.id], parts: navButtonParts(node.id) });
   }
@@ -277,7 +277,7 @@ function renderNav() {
     button.className = on ? "on" : "";
     button.setAttribute("aria-pressed", String(on));
     if (item.parts) {
-      button.classList.add("labelled"); // Fork feature (labelled node buttons)
+      button.classList.add("labeled"); // Fork feature (labeled node buttons)
       button.replaceChildren(...item.parts);
     } else {
       button.textContent = item.label;
@@ -530,7 +530,7 @@ function pickTarget(...content) {
 }
 
 // The label first and strong, then the operator tag, then the rest (number, node database text) quieter.
-function labelled(id, rest = "") {
+function labeled(id, rest = "") {
   const label = nodeLabel(id);
   if (!label) return [rest];
   const parts = [document.createElement("strong")];
@@ -627,7 +627,7 @@ function renderSnapshot(snap) {
     return;
   }
   const card = cardFor(snap.node);
-  card.querySelector(".name").replaceChildren(...labelled(snap.node, `${snap.node} · ${snap.desc || "Node"}`)); // Fork feature (node roles)
+  card.querySelector(".name").replaceChildren(...labeled(snap.node, `${snap.node} · ${snap.desc || "Node"}`)); // Fork feature (node roles)
   renderHubs(card); // Fork feature (repeater strip)
   const meta = [];
   if (!snap.online) meta.push(snap.error || "offline");
@@ -675,7 +675,7 @@ function renderSnapshot(snap) {
     }
     // Fork feature (directory tones): on a site with no roles, a link's tone follows its description (js/network.js).
     const described = state.boot?.network ? conn.desc || "" : [conn.desc, toneText(conn.tone)].filter(Boolean).join(" · ");
-    cells[1].replaceChildren(...labelled(conn.node, described), ...nameLine(conn.node)); // Fork feature (node roles, callsign names)
+    cells[1].replaceChildren(...labeled(conn.node, described), ...nameLine(conn.node)); // Fork feature (node roles, callsign names)
     ownerTitle(cells[1], conn.node); // Fork feature (callsign names): js/callsigns.js
     cells[2].textContent = clock(conn.since_unkey);
     cells[3].textContent = conn.elapsed || "";

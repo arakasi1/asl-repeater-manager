@@ -159,7 +159,7 @@ class RxMeter:
 
     async def _run(self, node: str, login: dict[str, Any] | None, command: str) -> None:
         shown = False
-        cancelled = False
+        canceled = False
         began = self.clock()
         # Readings past SETTLE, with when each was taken, waiting out HOLD.
         waiting: deque[tuple[float, RxLevel]] = deque()
@@ -198,10 +198,10 @@ class RxMeter:
                 await self.sleep(max(0.0, INTERVAL - (self.clock() - started)))
         except asyncio.CancelledError:
             # Only close() cancels, and the pages are going too: no clear to send.
-            cancelled = True
+            canceled = True
             raise
         finally:
-            if shown and not cancelled:
+            if shown and not canceled:
                 await self.publish(node, None)
 
     async def _ask_ami(self, node: str, login: dict[str, Any] | None, command: str) -> str:

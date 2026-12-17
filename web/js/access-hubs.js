@@ -67,8 +67,8 @@ function openAccessHubs() {
   });
 }
 
-// While a change is under way, the buttons that would start another one, or ask about one, are greyed; the question that
-// led to it has closed. The focus of a greyed button goes to the line that says what is going on.
+// While a change is under way, the buttons that would start another one, or ask about one, are grayed; the question that
+// led to it has closed. The focus of a grayed button goes to the line that says what is going on.
 function setAccessBusy(busy) {
   access_hubs.busy = busy;
   for (const button of document.querySelectorAll("#access-form button[type=submit], #access-dialog .access-line-buttons button")) {
@@ -97,7 +97,7 @@ function loadAccessHubs() {
 // ---- Picking hubs ----
 
 // Fills a fieldset with All hubs and a checkbox per hub. The open one starts ticked, and a form's reset returns to that.
-// ``about(hub)`` gives { off, note }: a hub it makes no sense on is greyed, and a note says what is known.
+// ``about(hub)`` gives { off, note }: a hub it makes no sense on is grayed, and a note says what is known.
 function hubPicks(host, hubs, about, changed = () => {}) {
   const check = (text) => {
     const label = document.createElement("label");

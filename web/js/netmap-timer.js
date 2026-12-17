@@ -70,7 +70,7 @@ function netmapTxUnder(node, width) {
   return Math.min(NETMAP_FACE.pill, (width - more - netmapTxWidth()) / (more ? 1 : 2));
 }
 
-// A timer on the map, in a frame of its own on the panel's colour: the warning colours don't read on the talker's fill.
+// A timer on the map, in a frame of its own on the panel's color: the warning colors don't read on the talker's fill.
 function netmapTxMark(tx, x, middle) {
   const mark = netmapSvg("g", { class: "netmap-tx" });
   const width = netmapTxWidth();

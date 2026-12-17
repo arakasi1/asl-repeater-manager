@@ -5,12 +5,12 @@ Each node publishes app_rpt variables for weather, SkywarnPlus-NG alerts, CPU te
 ## What the page shows
 
 - **Weather** is the one line under the card's title.
-- **Alerts** show as a small badge next to the card's title, coloured by the first alert's severity. A node with several alerts shows the first and a count (`Tornado Warning +1`); hover the badge for the full list. The updater publishes an empty alert when SkywarnPlus-NG is turned off (`MASTER_ENABLE` not `yes`) or has no alerts, so a quiet node shows no badge. If the alert service can't be reached, the badge shows that (`API Offline`, `API Timeout`, `API Error`). Older updaters and supermon-ng's own one publish "SkywarnPlus-NG Enabled", "Disabled" or "No Alerts" banners; the page ignores those.
+- **Alerts** show as a small badge next to the card's title, colored by the first alert's severity. A node with several alerts shows the first and a count (`Tornado Warning +1`); hover the badge for the full list. The updater publishes an empty alert when SkywarnPlus-NG is turned off (`MASTER_ENABLE` not `yes`) or has no alerts, so a quiet node shows no badge. If the alert service can't be reached, the badge shows that (`API Offline`, `API Timeout`, `API Error`). Older updaters and supermon-ng's own one publish "SkywarnPlus-NG Enabled", "Disabled" or "No Alerts" banners; the page ignores those.
 - **Machine stats** (CPU temperature, load, disk and uptime) are no longer on the cards. They're in the health pill at the top of the page, which describes the machine SM-Elite runs on, not remote AllStar nodes. Hover the pill for the full figures, or click or tap it to open them.
 
 Settings, then Display, then "Alerts and weather" hides the badge and the weather line.
 
-On a site with [node roles](fork-features.md#node-roles-labels-and-hub-membership), each `role = repeater` node that publishes these figures gets a small health dot on its tile and card, coloured on the same limits as the pill, from the repeater's own figures (load per core from its `cpu_cores` variable, one core when it doesn't publish one). Hover the dot for the figures, or click or tap it. It shows to the same people as the pill. See [Health dot on repeater tiles](fork-features.md#health-dot-on-repeater-tiles).
+On a site with [node roles](fork-features.md#node-roles-labels-and-hub-membership), each `role = repeater` node that publishes these figures gets a small health dot on its tile and card, colored on the same limits as the pill, from the repeater's own figures (load per core from its `cpu_cores` variable, one core when it doesn't publish one). Hover the dot for the figures, or click or tap it. It shows to the same people as the pill. See [Health dot on repeater tiles](fork-features.md#health-dot-on-repeater-tiles).
 
 The pill turns amber, then red, when any figure passes these limits. The open panel marks which figure is high.
 

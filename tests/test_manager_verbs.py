@@ -264,7 +264,7 @@ class HubControlTests(VerbCase):
         self.assertEqual(set(self.linked(CANYON)), {HUB})
         self.assertEqual(self.entries(), [("ada", "link to", CANYON, EVENT_1, "failed")])
 
-    async def test_a_link_that_never_comes_up_is_cancelled_and_nothing_is_dropped(self):
+    async def test_a_link_that_never_comes_up_is_canceled_and_nothing_is_dropped(self):
         self.engine.verbs.confirm_seconds = 0.2
         # Asterisk accepts the connect, but the link never establishes.
         self.on_send = lambda command, local: "OK" if " ilink 13 " in command else None

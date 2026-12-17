@@ -97,7 +97,7 @@ class FavoritesVersionTests(FavoritesApp):
     async def test_add_and_remove_with_the_current_version_work_as_before(self):
         token = self.log_in("operator")
         self.assertFalse(self.engine.settings.has_roles())  # a site with no role keys
-        status, reply = await self.call("POST", {"file": "favorites.ini", "node": "28404", "label": "Neighbour",
+        status, reply = await self.call("POST", {"file": "favorites.ini", "node": "28404", "label": "Neighbor",
                                                  "version": await self.version(token)}, token)
         self.assertEqual((status, reply), (200, {"ok": True}))
         self.assertIn("ilink 3 28404", self.path.read_text(encoding="utf-8"))
@@ -185,7 +185,7 @@ label[] = "Net hub"
 cmd[] = "rpt cmd %node% ilink 3 27339"
 label[] = "Say time"
 cmd[] = 'rpt localplay %node% "time of day"'
-label[] = "Neighbour"
+label[] = "Neighbor"
 cmd[] = "rpt cmd %node% ilink 3 28404 ; it's \\"ours\\""
 
 [1998]
@@ -228,13 +228,13 @@ class FavoritesEditTests(FavoritesApp):
         self.assertFalse(self.engine.settings.has_roles())  # a site with no role keys
         status, reply = await self.edit(token, section="general", at=1, label="Net hub (evenings)")
         self.assertEqual((status, reply), (200, {"ok": True}))
-        self.assertEqual(self.labels(), ["Nets", "Net hub (evenings)", "Say time", "Neighbour"])
+        self.assertEqual(self.labels(), ["Nets", "Net hub (evenings)", "Say time", "Neighbor"])
         self.assertEqual(self.commands(), sorted(COMMANDS))
         # A Heading, a command that isn't a link and a node section's single entry rename the same way.
         for section, at, label in (("general", 0, "Nets and hubs"), ("general", 2, "Time"), ("1998", 0, "Our net")):
             status, _ = await self.edit(token, section=section, at=at, label=label)
             self.assertEqual(status, 200, label)
-        self.assertEqual(self.labels(), ["Nets and hubs", "Net hub (evenings)", "Time", "Neighbour"])
+        self.assertEqual(self.labels(), ["Nets and hubs", "Net hub (evenings)", "Time", "Neighbor"])
         self.assertEqual(self.labels("1998"), ["Our net"])
         self.assertEqual(self.commands(), sorted(COMMANDS))
         self.assertEqual(self.logged(), [
@@ -246,7 +246,7 @@ class FavoritesEditTests(FavoritesApp):
 
     async def test_commands_and_the_node_section_come_back_as_they_were(self):
         token = self.log_in("operator")
-        status, _ = await self.edit(token, section="general", at=3, label="Neighbour")
+        status, _ = await self.edit(token, section="general", at=3, label="Neighbor")
         self.assertEqual(status, 200)
         self.assertEqual(self.commands(), sorted(COMMANDS))
         text = self.path.read_text(encoding="utf-8")
@@ -273,10 +273,10 @@ class FavoritesEditTests(FavoritesApp):
         token = self.log_in("operator")
         status, _ = await self.edit(token, section="general", at=3, move="up")
         self.assertEqual(status, 200)
-        self.assertEqual(self.labels(), ["Nets", "Net hub", "Neighbour", "Say time"])
+        self.assertEqual(self.labels(), ["Nets", "Net hub", "Neighbor", "Say time"])
         status, _ = await self.edit(token, section="general", at=0, move="down")
         self.assertEqual(status, 200)
-        self.assertEqual(self.labels(), ["Net hub", "Nets", "Neighbour", "Say time"])
+        self.assertEqual(self.labels(), ["Net hub", "Nets", "Neighbor", "Say time"])
         self.assertEqual(self.commands(), sorted(COMMANDS))
         self.assertEqual(self.logged(), [
             ("move favorite", "28404", "favorites.ini", "done"),
@@ -298,7 +298,7 @@ class FavoritesEditTests(FavoritesApp):
         status, reply = await self.call("POST", {"file": "favorites.ini", "heading": "Linked systems",
                                                  "version": await self.version(token)}, token)
         self.assertEqual((status, reply), (200, {"ok": True}))
-        self.assertEqual(self.labels(), ["Nets", "Net hub", "Say time", "Neighbour", "Linked systems"])
+        self.assertEqual(self.labels(), ["Nets", "Net hub", "Say time", "Neighbor", "Linked systems"])
         self.assertIn('label[] = "Linked systems"\ncmd[] = ""\n', self.path.read_text(encoding="utf-8"))
         self.assertEqual(self.commands(), sorted(COMMANDS + [("general", "")]))
         _, listed = await self.call("GET", token=token)
@@ -319,7 +319,7 @@ class FavoritesEditTests(FavoritesApp):
         status, _ = await self.call("DELETE", {"file": "favorites.ini", "section": "general", "at": 0,
                                                "version": await self.version(token)}, token)
         self.assertEqual(status, 200)
-        self.assertEqual(self.labels(), ["Net hub", "Say time", "Neighbour"])
+        self.assertEqual(self.labels(), ["Net hub", "Say time", "Neighbor"])
         status, _ = await self.call("DELETE", {"file": "favorites.ini", "section": "1998", "at": 0,
                                                "version": await self.version(token)}, token)
         self.assertEqual(status, 200)
@@ -430,7 +430,7 @@ class FavoritesShowOnTests(FavoritesApp):
     async def test_without_a_section_they_write_to_general(self):
         token = self.log_in("operator")
         for body in ({"node": "28404"}, {"node": "42235", "section": "general"}, {"node": "512511", "section": ""},
-                     {"heading": "Nets"}, {"heading": "Neighbours", "section": None}):
+                     {"heading": "Nets"}, {"heading": "Neighbors", "section": None}):
             status, _ = await self.add(token, **body)
             self.assertEqual(status, 200, body)
         self.assertEqual([section for section, _, _ in placed(self.path)], ["general"] * 6)
@@ -561,7 +561,7 @@ class FavoritesSectionGateTests(FavoritesApp):
 
 class FavoritesLockedTests(FavoritesApp):
     """arakasi1/sm-elite#135: the list tells an operator which entries they may not change, by the server's own rule, so
-    the page greys out a `menu = no` node's entries too (the startup data doesn't list that node)."""
+    the page grays out a `menu = no` node's entries too (the startup data doesn't list that node)."""
 
     CONFIG = HUB_DEMO
 

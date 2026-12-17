@@ -34,7 +34,7 @@ An unknown value falls back to `read`.
 | Favorites files and their activity | ✗ | ✓ | ✗ | ✓ | ✓ | ✓ |
 | Host-health pill (load, temperature, disk, uptime) | ✗ | ✓ | ✗ | ✓ | ✓ | ✓ |
 | [Repeater health dots](fork-features.md#health-dot-on-repeater-tiles) (each repeater's own figures) | ✗ | ✓ | ✗ | ✓ | ✓ | ✓ |
-| Operator tags on a partner's nodes, and their [colours](fork-features.md#colour-with-meaning-on-tags-and-rows) | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Operator tags on a partner's nodes, and their [colors](fork-features.md#color-with-meaning-on-tags-and-rows) | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | [Site tag](fork-features.md#site-tag) on your own nodes | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | [Repeater frequencies and tones](fork-features.md#repeater-frequency-and-tone) | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | [Tones from AllStarLink's directory](configuration.md#tones-from-allstarlinks-directory) (when turned on) | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ |

@@ -101,7 +101,7 @@ class SummaryTests(unittest.TestCase):
         self.assertNotIn("disk_pct", summary({"DISK": "Disk - 9G 1000% used", "cpu_load": "Load Average: 0.1"}))
 
     def test_uptime_alone_gives_no_dot(self):
-        # A dot's colour needs a figure with limits: temperature, load or disk.
+        # A dot's color needs a figure with limits: temperature, load or disk.
         self.assertIsNone(summary({"cpu_up": "Up 3 days, 2 hours"}))
         self.assertIsNone(summary({"cpu_up": "Up 3 days", "cpu_cores": "4"}))
 

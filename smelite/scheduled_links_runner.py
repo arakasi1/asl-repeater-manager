@@ -235,7 +235,7 @@ class ScheduledLinkRunner:
                 work += confirming
                 await asyncio.gather(*confirming)
         finally:
-            for task in [*work, *self._confirming]:  # only cancelled ones are left
+            for task in [*work, *self._confirming]:  # only canceled ones are left
                 task.cancel()
 
     def link_names(self) -> dict[str, dict[str, str]]:
@@ -277,7 +277,7 @@ class ScheduledLinkRunner:
                 self._working.discard(key)  # at once, as whoever waits for this may take the key
 
         def over(_done: asyncio.Task[None]) -> None:
-            if not began:  # cancelled before that
+            if not began:  # canceled before that
                 self._working.discard(key)
 
         self._working.add(key)

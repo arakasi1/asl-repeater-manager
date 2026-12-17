@@ -10,7 +10,7 @@ class LimitKeyTests(unittest.TestCase):
         self.assertEqual(limit_key("2001:db8:1:2:3:4:5:6"), "2001:db8:1:2::/64")
         self.assertEqual(limit_key("2001:db8:1:2::1"), limit_key("2001:db8:1:2:ffff:ffff:ffff:ffff"))
 
-    def test_the_64_boundary_splits_neighbours(self):
+    def test_the_64_boundary_splits_neighbors(self):
         self.assertNotEqual(limit_key("2001:db8:1:2:ffff:ffff:ffff:ffff"), limit_key("2001:db8:1:3::"))
 
     def test_spellings_of_one_address_share_a_key(self):
