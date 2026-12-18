@@ -39,10 +39,10 @@ Today's counters (``today``, in the startup data and on the socket) are the
 tiles' and hub cards' figures, each repeater's TX time among them, so
 ``limited`` keeps them too (arakasi1/sm-elite#68).
 QSO lengths (``qso_longest_seconds`` and ``qso_typical_seconds`` in the daily
-totals, ``today`` and the Stats page, and the Stats page's ``longest_qsos``:
-when each started and how long it ran) are the hub's activity like its QSO
-count, and say nothing of who talked, so they go to everyone too
-(arakasi1/sm-elite#145).
+totals, ``today`` and the Stats page, and the Stats page's ``qso_list`` of every
+QSO in the period for its timeline: when each started and how long it ran) are
+the hub's activity like its QSO count, and say nothing of who talked, so they go
+to everyone too (arakasi1/sm-elite#145, arakasi1/sm-elite#234).
 So are its unanswered key-ups, and those of a repeater in no hub (``unanswered``
 in the same figures, and ``unanswered_uncounted_days`` beside them in the
 totals): counts, saying neither when nor where the calls were made

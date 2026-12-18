@@ -309,21 +309,28 @@ class TotalsStore(SQLiteStore):
         )
         return [(row["day"], row["node"], row["seconds"]) for row in rows]
 
-    def longest_qsos(self, first: str, last: str, hubs: Sequence[str], limit: int) -> dict[str, list[tuple[float, float]]]:
-        """Each hub's ``limit`` longest QSOs from ``first`` to ``last``, as (when its first key-up started, seconds).
+    def qso_list(self, first: str, last: str, hubs: Sequence[str]) -> tuple[dict[str, list[tuple[float, float]]], bool]:
+        """Each hub's QSOs from ``first`` to ``last`` as (when its first key-up started, seconds), by when they started.
 
-        One pass for all the hubs, which stops as ``hub_lengths`` does.
+        Fork feature (stats redesign, arakasi1/sm-elite#234): one pass for all the hubs, which stops as ``hub_lengths``
+        does, and whether that cap left any out (the oldest).
         """
         found: dict[str, list[tuple[float, float]]] = {hub: [] for hub in hubs}
-        marks = ",".join("?" for _ in hubs)
-        for row in self._db.execute(
-            "SELECT node, opened, seconds FROM (SELECT node, hub, opened, seconds FROM qso_lengths WHERE day >= ? AND day <= ?"
-            f" ORDER BY day DESC LIMIT {MOST_LENGTHS}) WHERE node IN ({marks}) AND hub = node ORDER BY seconds DESC, opened DESC",
-            (first, last, *hubs),
-        ):
-            if len(found[row["node"]]) < limit:
+        if not hubs:
+            return found, False
+        # One row past the cap says whether it cut; it is the oldest, so it is the one dropped.
+        rows = self._db.execute(
+            "SELECT node, hub, opened, seconds FROM qso_lengths WHERE day >= ? AND day <= ?"
+            f" ORDER BY day DESC LIMIT {MOST_LENGTHS + 1}", (first, last),
+        ).fetchall()
+        cut = len(rows) > MOST_LENGTHS
+        wanted = set(hubs)
+        for row in rows[:MOST_LENGTHS]:
+            if row["hub"] == row["node"] and row["node"] in wanted:
                 found[row["node"]].append((row["opened"], row["seconds"]))
-        return found
+        for qsos in found.values():
+            qsos.sort()
+        return found, cut
 
     def first_days(self, metrics: Sequence[str]) -> dict[str, str]:
         """Each node's earliest day with a value for any of ``metrics`` (import-archive fills only the days before it)."""

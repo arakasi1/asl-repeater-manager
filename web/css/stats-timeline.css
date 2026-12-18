@@ -1,0 +1,45 @@
+/* Fork feature (stats redesign, arakasi1/sm-elite#234): a hub's activity timeline on the Stats page
+   (js/stats-timeline.js). Theme colors only: QSO blocks are the accent, never the talking colors. */
+.stats-tl { display: grid; grid-template-columns: auto 1fr; gap: 0.5rem; align-items: start; }
+.stats-tl-days { display: flex; flex-direction: column; color: var(--muted); font-size: 0.72rem; text-align: right; }
+.stats-tl-days span { display: flex; align-items: center; justify-content: flex-end; white-space: nowrap; line-height: 1; }
+.stats-tl-days .stats-tl-later { opacity: 0.6; } /* a day still to come */
+.stats-tl-plot { display: block; overflow: visible; }
+
+/* The grid stays behind the data: hairlines and a faint track per day. */
+.stats-tl-row { fill: color-mix(in srgb, var(--line) 28%, transparent); }
+.stats-tl-hatch { stroke: color-mix(in srgb, var(--line) 80%, transparent); stroke-width: 1.5; }
+.stats-tl-hour { stroke: color-mix(in srgb, var(--line) 70%, transparent); stroke-width: 1; }
+.stats-tl-midnight { stroke: var(--line); stroke-width: 1; }
+.stats-tl-week { stroke: var(--line); stroke-width: 1; }
+/* The hours past midnight: the next day's, only there for a QSO that ran on. */
+.stats-tl-spill { fill: color-mix(in srgb, var(--line) 25%, transparent); }
+.stats-tl-label { fill: var(--muted); font-size: 0.7rem; }
+
+/* A QSO. Its stroke keeps a minute-long one in a month visible. */
+.stats-tl-block { fill: var(--accent); stroke: var(--accent); stroke-width: 1; }
+.stats-tl-item { outline: none; cursor: pointer; }
+.stats-tl-item.on, .stats-tl-item:focus-visible { stroke: var(--text); stroke-width: 2; }
+
+/* The one tip, values first. Fixed in the window, inside the dialog. */
+.stats-tip {
+  position: fixed;
+  z-index: 10;
+  max-width: 16rem;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg-raise);
+  color: var(--muted);
+  font-size: 0.8rem;
+  line-height: 1.35;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+  pointer-events: none;
+}
+.stats-tip strong { display: block; color: var(--text); font-size: 0.95rem; }
+
+@media (max-width: 640px) {
+  /* Every 6 hours: the hours between would run into each other. */
+  .stats-tl-minor { display: none; }
+  .stats-tl { gap: 0.35rem; }
+}

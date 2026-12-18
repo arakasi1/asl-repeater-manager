@@ -1,10 +1,11 @@
 """Stats page (fork feature): a day, week, month or year of daily totals beside the period before it.
 
-Built on the daily totals (``totals.DailyTotals.range``), so a year costs a few
-hundred stored rows, never a scan of Last heard. The outside talkers and callers
-come from connection history. Weeks run Monday to Sunday, like the totals. While
-a period is still running it is shown so far, and compared with the same stretch
-of the period before: this week to Thursday against last week to Thursday, 1-10
+Built on the daily totals (``totals.DailyTotals.range``) and the length kept
+for each QSO, so a year costs a few hundred stored rows, never a scan of Last
+heard. The outside talkers and callers come from connection history. Weeks run
+Monday to Sunday, like the totals. While a period is still running it is shown
+so far, and compared with the same stretch of the period before: this week to
+Thursday against last week to Thursday, 1-10
 December against 1-10 November.
 """
 
@@ -34,8 +35,6 @@ BARS = {"day": "day", "week": "day", "month": "day", "year": "month"}
 # Fork feature (link classes): a Linked node (an outside node a hub or repeater dialed) talks from outside too.
 OUTSIDE = (VISITOR, MEMBER, LINKED)
 TALKERS = 10
-# Fork feature (QSO lengths): how many of each hub's longest QSOs are listed.
-LONGEST_QSOS = 10
 
 
 def stats_on(settings: Settings) -> bool:
@@ -101,8 +100,11 @@ async def stats_page(request: web.Request) -> web.Response:
     by = BARS[period]
     current = daily.range(start.isoformat(), shown.isoformat(), by)
     previous = daily.range(before[0].isoformat(), before[1].isoformat(), by)
-    # Fork feature (QSOs): what ends a QSO, for the page to say, and the period's longest; QSOs need hubs.
-    qsos = {"qso_quiet_seconds": daily.qso_quiet, "longest_qsos": _longest_qsos(daily, start, shown)} if daily.hubs else {}
+    # Fork feature (QSOs): what ends a QSO, for the page to say; QSOs need hubs.
+    qsos = {"qso_quiet_seconds": daily.qso_quiet} if daily.hubs else {}
+    # Fork feature (stats redesign, arakasi1/sm-elite#234): every QSO, for the timeline; a year has none.
+    if daily.hubs and period != "year":
+        qsos["qso_list"], qsos["qso_list_cut"] = _qso_list(daily, start, shown)
     # Fork feature (stats redesign, arakasi1/sm-elite#238): the summary line's figures that the totals don't hold.
     callers = outside_callers(engine, start, shown, before, OUTSIDE)
     summary = {"callers": callers} if callers is not None else {}
@@ -137,12 +139,13 @@ def _runs(daily: DailyTotals, before: date, first: date, last: date) -> list[dic
             for summary in listed(daily.store.run_summaries, earliest, since, until)]
 
 
-def _longest_qsos(daily: DailyTotals, first: date, last: date) -> dict[str, list[dict]]:
-    """Each hub's longest QSOs that started in the period, longest first: when (in the site's zone) and how long."""
+def _qso_list(daily: DailyTotals, first: date, last: date) -> tuple[dict[str, list[dict]], bool]:
+    """Each hub's QSOs that started in the period, by when (in the site's zone), and how long; whether the cap cut it."""
+    found, cut = daily.store.qso_list(first.isoformat(), last.isoformat(), daily.hubs)
     return {
         hub: [{"started": _stamp(daily, opened), "seconds": round(seconds, 1)} for opened, seconds in qsos]
-        for hub, qsos in daily.store.longest_qsos(first.isoformat(), last.isoformat(), daily.hubs, LONGEST_QSOS).items()
-    }
+        for hub, qsos in found.items()
+    }, cut
 
 
 def _talkers(engine: Engine, first: date, last: date) -> dict:

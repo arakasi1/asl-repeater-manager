@@ -403,6 +403,7 @@ ASSETS = (
     "js/bridge-card.js", "css/bridge-card.css",  # Fork feature (bridges, arakasi1/sm-elite#223)
     "js/stats-fold.js", "css/stats-fold.css",  # Fork feature (stats fold behind an arrow on phones, arakasi1/sm-elite#215)
     "js/stats-health.js", "css/stats-health.css",  # Fork feature (stats redesign: Repeater health, arakasi1/sm-elite#233)
+    "js/stats-timeline.js", "css/stats-timeline.css",  # Fork feature (stats redesign, arakasi1/sm-elite#234)
     "js/idle-hubs.js", "css/idle-hubs.css",  # Fork feature (hubs with nothing linked share one row, arakasi1/sm-elite#214)
     "js/node-choice.js", "css/node-choice.css",  # Fork feature (node choice in Settings, arakasi1/sm-elite#216)
     "js/hub-panels.js",  # Fork feature (joined hubs share one map, arakasi1/sm-elite#213)

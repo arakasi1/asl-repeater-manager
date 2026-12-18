@@ -984,9 +984,14 @@ class QsoLengthTests(SiteApp, AioHTTPTestCase):
         self.assertEqual(status, 200, reply)
         lengths = {"qsos": 1, "qso_longest_seconds": 2395, "qso_typical_seconds": 2395}
         self.assertEqual({key: reply["current"]["total"][self.HUB][key] for key in lengths}, lengths)
-        # When each started and how long it ran, and nothing about who talked.
-        self.assertEqual([(set(item), item["seconds"]) for item in reply["longest_qsos"][self.HUB]],
-                         [({"started", "seconds"}, 2395)])
+        # Every QSO for the timeline (arakasi1/sm-elite#234): when each started and how long it ran, nothing about who
+        # talked, under read as under limited.
+        with mock.patch("time.time", return_value=now):
+            _, read = await self.ask("/api/stats?period=day", "read")
+        for body in (reply, read):
+            self.assertEqual([(set(item), item["seconds"]) for item in body["qso_list"][self.HUB]],
+                             [({"started", "seconds"}, 2395)])
+            self.assertIs(body["qso_list_cut"], False)
         with mock.patch("time.time", return_value=now):
             _, startup = await self.ask("/api/bootstrap", "limited")
         self.assertEqual({key: startup["today"]["nodes"][self.HUB][key] for key in lengths}, lengths)

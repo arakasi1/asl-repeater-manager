@@ -4,7 +4,8 @@
 // sessions by class, one bar per hub. Compare puts statsPageChange's arrow on each figure.
 //
 // Loaded after statspage.js; uses its helpers (statsPageEl, statsPageGroups, statsPageChange, statsPageCount,
-// statsPageBuckets, statsPageBucketLabel, statsPageClassList, statsPageFold) and app.js's globals only when called.
+// statsPageBuckets, statsPageBucketLabel, statsPageClassList, statsPageFold), js/stats-timeline.js's statsTimelineSvg
+// and app.js's globals only when called.
 
 // The table's rows by kind, from the nodes' roles (statsPageGroups). A site without roles has only nodes, which get a
 // repeater's row.
@@ -120,14 +121,6 @@ function statsHealthRow(id, kind, columns, data) {
 
 // --- key-ups by day ------------------------------------------------------------
 
-const STATS_HEALTH_SVG = "http://www.w3.org/2000/svg";
-
-function statsHealthSvg(tag, attrs = {}) {
-  const node = document.createElementNS(STATS_HEALTH_SVG, tag);
-  for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
-  return node;
-}
-
 // One small column per day (per month for a year) across the whole period, so a week ends in the same place every
 // time; days still to come get nothing. On the node's own scale: it shows a drop-off, the table gives the numbers.
 function statsHealthSpark(id, data) {
@@ -138,13 +131,13 @@ function statsHealthSpark(id, data) {
   const step = 6;
   const height = 20;
   const width = buckets.length * step - 2;
-  const svg = statsHealthSvg("svg", {
+  const svg = statsTimelineSvg("svg", {
     class: "stats-spark", viewBox: `0 0 ${width} ${height}`, preserveAspectRatio: "none", role: "img",
   });
   const filled = buckets.filter((day) => counted.has(day));
   // The baseline runs as far as the period has been counted, so a day with none reads as none, not as not yet.
   if (filled.length) {
-    svg.append(statsHealthSvg("line", {
+    svg.append(statsTimelineSvg("line", {
       class: "stats-spark-base", x1: 0, x2: filled.length * step - 2, y1: height - 0.5, y2: height - 0.5,
     }));
   }
@@ -155,8 +148,8 @@ function statsHealthSpark(id, data) {
     if (!busiest || value > busiest[1]) busiest = [day, value];
     if (!value) return;
     const tall = Math.max(1, (value / top) * (height - 1));
-    const bar = statsHealthSvg("rect", { x: index * step, y: height - tall, width: step - 2, height: tall, rx: 1 });
-    bar.append(statsHealthSvg("title"));
+    const bar = statsTimelineSvg("rect", { x: index * step, y: height - tall, width: step - 2, height: tall, rx: 1 });
+    bar.append(statsTimelineSvg("title"));
     bar.firstChild.textContent = `${statsPageBucketLabel(day, data)}: ${plural(value, "key-up")}`;
     svg.append(bar);
   });

@@ -9,7 +9,7 @@
 // [history] stats_page = yes; the button stays hidden otherwise.
 //
 // Everything comes from GET /api/stats, which never carries an address. Charts
-// are plain HTML bars sized with element.style, so there is nothing to load.
+// are drawn by the page itself, as HTML bars and SVG, so there is nothing to load.
 // Loaded before app.js; uses its globals (state, $, api, nodeName, lengthLabel)
 // only when called. Names start with statsPage: app.js already has paintStats
 // and state.stats for the favorites activity scan.
@@ -459,10 +459,10 @@ function statsPageHubs(data) {
   return section;
 }
 
-// One hub's activity through the period. For now QSOs by day (by month for a year), on the scale of every hub's;
-// nothing for a single day.
+// One hub's activity through the period: its timeline for a day, week or month (js/stats-timeline.js, #234); for a
+// year, for now, QSOs by month on the scale of every hub's.
 function statsPageActivity(id, data) {
-  if (data.period === "day") return null;
+  if (data.period !== "year") return statsTimeline(id, data);
   const top = statsPageTop(statsPageGroups(data).hubs, data, "qsos");
   return statsPageColumns(`QSOs by ${data.by === "month" ? "month" : "day"}`, id, data, "qsos", null, "QSOs", top);
 }
