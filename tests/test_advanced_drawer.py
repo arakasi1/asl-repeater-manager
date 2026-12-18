@@ -3,11 +3,15 @@ and commands.ini commands are admin-only, from the control bar and the scheduler
 Connect and Disconnect are admin-only in the scheduler, and
 Announce knows whether the root helper can save sounds."""
 
+import importlib.machinery
+import importlib.util
+import subprocess
 import tempfile
 import time
 import unittest
 from datetime import datetime
 from pathlib import Path
+from unittest import mock
 
 from aiohttp import web
 from aiohttp.test_utils import AioHTTPTestCase
@@ -15,14 +19,24 @@ from aiohttp.test_utils import AioHTTPTestCase
 from smelite.actions import ActionLog
 from smelite.astdb import NodeDirectory
 from smelite.auth import AuthStore
-from smelite.config import CommandTemplate, NodeConfig, NodeInfo, Settings
+from smelite.config import CommandTemplate, NodeConfig, NodeInfo, Settings, load_settings
+from smelite.dvswitch import DVSwitch
 from smelite.monitor import Engine
 from smelite.schedule import ACTIONS, Job, ScheduleStore
-from smelite.server import (command, guard, schedule_add, schedule_delete, schedule_edit, schedule_get, schedule_run,
-                            schedule_update, sounds_get)
+from smelite.server import (admin_action, admin_info, command, dvswitch_get, dvswitch_restart, guard, schedule_add,
+                            schedule_delete, schedule_edit, schedule_get, schedule_run, schedule_update, sounds_get)
 
 HUB, EVENT_1, CANYON = "1993", "1994", "1992"
+ROOT = Path(__file__).resolve().parent.parent
 TIME = "rpt cmd @ status 12"
+
+
+def load_helper():
+    """The root helper, loaded from its source so its argument parsing can be checked."""
+    loader = importlib.machinery.SourceFileLoader("smelite_admin_helper", str(ROOT / "deploy" / "smelite-admin"))
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+    loader.exec_module(module)
+    return module
 
 
 def node(number, role="", label=""):
@@ -226,6 +240,147 @@ class StockSoundsTests(CommandCase):
         self.assertNotIn("helper", info)
         self.assertEqual((info["can_save"], info["can_upload"]), (False, False))
         self.assertEqual(self.checks, 0)
+
+
+class BridgeRestartCase(CommandCase):
+    """Fork feature (bridges, #226): /api/dvswitch around the same engine, its bridge on the first node."""
+
+    async def get_application(self):
+        app = await super().get_application()
+        layout = Path(self.tmp.name) / "dvswitch.ini"
+        layout.write_text("; no bridges, so the demo puts one on the first node\n")
+        self.engine.dvswitch = DVSwitch(layout, demo=True, demo_node=self.ours[0])
+        app.router.add_get("/api/dvswitch", dvswitch_get)
+        app.router.add_post("/api/dvswitch/restart", dvswitch_restart)
+        app.router.add_get("/api/admin", admin_info)
+        app.router.add_post("/api/admin/action", admin_action)
+        return app
+
+    def rules(self, full, narrow):
+        """The full helper on or off, and the narrow restart rule asked for or not; helper runs are recorded."""
+        self.helper(full)
+        self.engine.settings.dvswitch_restart = narrow
+        self.ran = []
+
+        async def run_helper(args, stdin=None):
+            self.ran.append(args)
+            return "restarted mmdvm_bridge.service analog_bridge.service"
+
+        self.engine.admin.run_helper = run_helper
+
+    async def can_restart(self, user):
+        status, view = await self.call("GET", f"/api/dvswitch?node={self.ours[0]}", user)
+        self.assertEqual(status, 200, view)
+        return view["can_restart"]
+
+    async def restart(self, user):
+        # The demo skips the helper; this asks for what a real node runs.
+        self.engine.settings.demo = False
+        try:
+            return await self.call("POST", "/api/dvswitch/restart", user, {"node": self.ours[0]})
+        finally:
+            self.engine.settings.demo = True
+
+
+class HubNetworkBridgeRestartTests(BridgeRestartCase):
+    async def test_the_narrow_rule_offers_admins_the_restart_with_the_full_helper_off(self):
+        self.rules(full=False, narrow=True)
+        self.assertEqual((await self.can_restart("ada"), await self.can_restart("op")), (True, False))
+
+    async def test_with_only_the_narrow_rule_the_restart_is_the_one_helper_action_run(self):
+        self.rules(full=False, narrow=True)
+        status, data = await self.restart("ada")
+        self.assertEqual((status, data["detail"]), (200, "restarted mmdvm_bridge.service analog_bridge.service"))
+        self.assertEqual((self.ran, self.checks), ([["bridge-restart"]], 0))
+        self.assertEqual(self.entries(), [("ada", "dvswitch restart", HUB, "done")])
+
+    async def test_with_only_the_narrow_rule_no_other_helper_action_is_offered_or_run(self):
+        self.rules(full=False, narrow=True)
+        status, data = await self.restart("op")
+        self.assertEqual((status, data["error"]), (401, "admin required"))
+        status, data = await self.call("GET", "/api/admin", "ada")
+        self.assertEqual(status, 403)
+        self.assertIn("[admin] enabled", data["error"])
+        status, _ = await self.call("POST", "/api/admin/action", "ada", {"action": "reboot", "password": "long-password"})
+        self.assertEqual(status, 403)
+        _, info = await self.call("GET", "/api/sounds", "ada")
+        self.assertEqual((info["helper"], info["can_save"], info["can_upload"]), (False, False, False))
+        self.assertEqual((self.ran, self.checks), ([], 0))
+
+    async def test_with_neither_rule_the_restart_stays_hidden_and_refused(self):
+        self.rules(full=False, narrow=False)
+        self.assertFalse(await self.can_restart("ada"))
+        status, data = await self.restart("ada")
+        self.assertEqual((status, data["error"]), (403, "admin tools are turned off"))
+        self.assertEqual(self.ran, [])
+
+    async def test_the_full_helper_offers_the_restart_as_before(self):
+        self.rules(full=True, narrow=False)
+        self.assertEqual((await self.can_restart("ada"), await self.can_restart("op")), (True, False))
+        status, _ = await self.restart("ada")
+        self.assertEqual((status, self.ran), (200, [["bridge-restart"]]))
+
+
+class StockBridgeRestartTests(BridgeRestartCase):
+    nodes = staticmethod(stock)
+
+    async def test_a_site_without_roles_offers_the_restart_as_before(self):
+        self.rules(full=False, narrow=False)
+        self.assertFalse(await self.can_restart("ada"))
+        self.rules(full=True, narrow=False)
+        self.assertTrue(await self.can_restart("ada"))
+
+    async def test_the_narrow_rule_works_on_a_site_without_roles(self):
+        self.rules(full=False, narrow=True)
+        self.assertTrue(await self.can_restart("ada"))
+        status, _ = await self.restart("ada")
+        self.assertEqual((status, self.ran), (200, [["bridge-restart"]]))
+
+
+class NarrowRestartRuleTests(unittest.TestCase):
+    """Fork feature (bridges, #226): the sudoers rule the package ships for [dvswitch] restart = yes."""
+
+    rule = ROOT / "deploy" / "sudoers-bridge-restart"
+
+    def commands(self):
+        lines = [line for line in self.rule.read_text(encoding="utf-8").splitlines() if line and not line.startswith("#")]
+        self.assertEqual(len(lines), 1, lines)
+        who, _, commands = lines[0].partition(" NOPASSWD: ")
+        return who, [command.strip() for command in commands.split(",")]
+
+    def test_it_allows_the_bridge_restart_and_nothing_else(self):
+        # sudo matches listed arguments exactly, so no other helper action, and no extra argument, gets through.
+        self.assertEqual(self.commands(), ("smelite ALL=(root)", ["/usr/lib/sm-elite/smelite-admin bridge-restart"]))
+
+    def test_the_helper_takes_bridge_restart_with_no_arguments(self):
+        helper = load_helper()
+        with mock.patch.object(helper.os, "geteuid", return_value=0):
+            with mock.patch.object(helper, "bridge_restart") as restart:
+                helper.main(["bridge-restart"])
+            restart.assert_called_once_with()
+            with mock.patch.object(helper, "bridge_restart") as restart, self.assertRaises(SystemExit):
+                helper.main(["bridge-restart", "check"])
+            restart.assert_not_called()
+
+    def test_the_docs_quote_it_and_the_package_ships_it(self):
+        _, commands = self.commands()
+        line = f"smelite ALL=(root) NOPASSWD: {commands[0]}"
+        self.assertIn(line, (ROOT / "docs" / "dvswitch.md").read_text(encoding="utf-8"))
+        self.assertIn("deploy/sudoers-bridge-restart usr/share/sm-elite/examples",
+                      (ROOT / "debian" / "install").read_text(encoding="utf-8").splitlines())
+
+    def test_the_setting_is_off_unless_asked_for(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "smelite.ini"
+            for text, wanted in (("", False), ("[dvswitch]\nfile = dvswitch.ini\n", False),
+                                 ("[dvswitch]\nrestart = yes\n", True), ("[dvswitch]\nrestart = no\n", False)):
+                path.write_text(text, encoding="utf-8")
+                self.assertEqual(load_settings(path).dvswitch_restart, wanted, text)
+
+    @unittest.skipUnless(Path("/usr/sbin/visudo").exists(), "visudo is not installed")
+    def test_visudo_accepts_it(self):
+        result = subprocess.run(["/usr/sbin/visudo", "-c", "-f", str(self.rule)], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
 
 class HubNetworkScheduleTests(CommandCase):

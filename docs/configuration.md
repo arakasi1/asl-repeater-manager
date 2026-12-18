@@ -17,7 +17,7 @@
 | `[admin]` | `enabled`, `config_dir` (`/etc/asterisk`), `log_file`, `helper` |
 | `[sounds]` | `directory`, `voices` (Piper `.onnx` models), `piper`, `sox`, `max_chars`, `uploads` (`yes` offers saving, uploading and editing messages with the Admin page off, on a site with roles; see [Announce](announce.md)), `message_template` (default none: what a new message in Announce starts with, on a site with roles, e.g. `QST from the {club}. … This is {callsign}.`; see [Opener, closer and callsign](announce.md#opener-closer-and-callsign)) |
 | `[system]` | `services` to show on the System page |
-| `[dvswitch]` | `file` with the DVSwitch bridges and talkgroups (default `dvswitch.ini`, see [DVSwitch](dvswitch.md)) |
+| `[dvswitch]` | `file` with the DVSwitch bridges and talkgroups (default `dvswitch.ini`, see [DVSwitch](dvswitch.md)); `restart` (default `no`: `yes` offers admins the bridge restart with the Admin page off, through [a sudo rule that allows only that](dvswitch.md#restarting-the-bridge-with-the-admin-page-off)) |
 
 ## Node roles, labels and operators
 

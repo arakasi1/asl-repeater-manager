@@ -16,4 +16,6 @@ The dashboard runs as an ordinary account. Anything that needs root goes through
 - restarts the DVSwitch bridge services and SM-Elite itself, and starts the node status updater, and no other services
 - schedules reboot and power off five seconds out, so the page can answer first
 
+With the Admin page off, two narrower sudo rules let the dashboard use a part of the helper without the packaged rule: the sound actions, for [uploads with the Admin page off](announce.md#uploads-with-the-admin-page-off), and the DVSwitch bridge restart alone, for [`[dvswitch] restart = yes`](dvswitch.md#restarting-the-bridge-with-the-admin-page-off).
+
 The helper's folders are fixed: `/etc/asterisk`, `/etc/sm-elite`, and `/usr/local/share/asterisk/sounds`. If `[admin] config_dir`, `[sounds] directory`, or SM-Elite's own config folder point anywhere else, the Admin page says so, and saving files, restoring config from a settings backup, and saving or deleting announcements are refused. The packaged unit sets `ProtectHome=yes`, so a sounds library under `/home/...` is not visible for listing or playback—keep `[sounds] directory` outside home. If ASL is installed after SM-Elite first started without `/etc/asterisk`, restart the dashboard (`sudo systemctl restart sm-elite`) so that path is remounted writable.

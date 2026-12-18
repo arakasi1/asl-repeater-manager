@@ -8,4 +8,5 @@ config/commands.ini usr/share/sm-elite/examples
 config/asdb.txt usr/share/sm-elite/examples
 config/favorites.ini usr/share/sm-elite/examples
 config/dvswitch.ini usr/share/sm-elite/examples
+deploy/sudoers-bridge-restart usr/share/sm-elite/examples
 config/nodes.ini usr/share/sm-elite/examples

@@ -1638,7 +1638,7 @@ async def dvswitch_get(request: web.Request) -> web.Response:
     local = request.query.get("node", "").strip()
     user = _access_node(request, local, "operator")
     view = engine.dvswitch.view(local)
-    view["can_restart"] = user.allows("admin") and engine.admin.enabled
+    view["can_restart"] = user.allows("admin") and _may_restart_bridges(engine)
     view["can_tune"] = user.allows(engine.dvswitch.tuning_role(local))  # Fork feature (bridges, #225)
     return web.json_response(view)
 
@@ -1651,6 +1651,14 @@ def _dvswitch_tuner(request: web.Request, local: str):
         raise web.HTTPForbidden(text=json.dumps({"error": "only an admin can change this bridge's mode or talkgroup"}),
                                 content_type="application/json")
     return user
+
+
+def _may_restart_bridges(engine: Engine) -> bool:
+    """Fork feature (bridges, #226): the full root helper, or [dvswitch] restart = yes for the narrow sudoers rule.
+
+    The setting is kept apart from ``admin.enabled``, which would also open the Admin page and every other helper action.
+    """
+    return engine.admin.enabled or engine.settings.dvswitch_restart
 
 
 async def dvswitch_mode(request: web.Request) -> web.Response:
@@ -1683,7 +1691,7 @@ async def dvswitch_restart(request: web.Request) -> web.Response:
     body = await _json(request)
     local = str(body.get("node") or "").strip()
     user = _access_node(request, local, "admin")
-    if not engine.admin.enabled:
+    if not _may_restart_bridges(engine):
         raise web.HTTPForbidden(text=json.dumps({"error": "admin tools are turned off"}), content_type="application/json")
     log.warning("dvswitch: %s restarted the bridge services", user.name)
     if engine.settings.demo:

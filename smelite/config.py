@@ -173,6 +173,7 @@ class Settings:
     # Fork feature (message wording): each node's club name, callsign and message template. Not in NodeInfo, which is public.
     on_air: dict[str, wording.OnAir] = field(default_factory=dict)
     dvswitch_file: Path = Path("config/dvswitch.ini")
+    dvswitch_restart: bool = False  # Fork feature (bridges, #226): the bridge restart with the Admin page off
     nodes: list[NodeConfig] = field(default_factory=list)
     groups: list[GroupConfig] = field(default_factory=list)
     commands: list[CommandTemplate] = field(default_factory=list)
@@ -527,6 +528,8 @@ def load_settings(path: Path) -> Settings:
 
     dvswitch = parser["dvswitch"] if parser.has_section("dvswitch") else {}
     settings.dvswitch_file = resolve(dvswitch.get("file", "dvswitch.ini"))
+    # Fork feature (bridges, #226): asks for the narrow sudoers rule that allows only the bridge restart.
+    settings.dvswitch_restart = dvswitch.get("restart", "no").strip().lower() in {"yes", "true", "1"}
 
     settings.nodes, settings.groups = _load_nodes(settings.nodes_file)
     # Fork feature (message wording)

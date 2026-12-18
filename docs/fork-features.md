@@ -1216,3 +1216,12 @@ Any operator could put a DVSwitch bridge on any talkgroup. A [bridge](../GLOSSAR
 - **With the option:** operators who open DVSwitch see the bridge's mode, talkgroup and whether it is answering, with a line saying only an admin can change them, and no mode tabs, talkgroup list or Tune box. The server refuses their mode and tune requests. Admins can still do everything.
 - **The API:** `GET /api/dvswitch` adds `can_tune`. `POST /api/dvswitch/mode` and `/api/dvswitch/tune` answer 403 to an operator on such a bridge.
 - **Turn it on:** `tuning = admin` in the bridge's `[node N]` section of `dvswitch.ini`. Without it the panel works as before. See [DVSwitch](dvswitch.md#tuning-for-admins-only).
+
+## Bridge restart without the full root helper
+
+A hub can run with the Admin page off and narrow sudo rules in place of the packaged one, and then the DVSwitch panel had no way to restart a stuck bridge without SSH. A separate sudo rule now allows the root helper's bridge restart and nothing else.
+
+- **What changes:** with `[dvswitch] restart = yes`, admins get **Restart bridge services** in the DVSwitch panel even with `[admin] enabled = no`, and the server runs it. Operators never get it.
+- **Nothing else opens:** the Admin page, reboot and power off still need `[admin] enabled = yes`, saving sounds needs that or `[sounds] uploads`, and the rule itself lets the dashboard's account run only `smelite-admin bridge-restart`.
+- **Turn it on:** install the rule the package ships in `/usr/share/sm-elite/examples/sudoers-bridge-restart` as `/etc/sudoers.d/sm-elite-bridge-restart` (mode 0440), set the setting and restart the dashboard. The steps are in [DVSwitch](dvswitch.md#restarting-the-bridge-with-the-admin-page-off).
+- **Settings:** `[dvswitch] restart`, off by default. A site that doesn't set it sees no change: the button shows only with the Admin page on, as before.

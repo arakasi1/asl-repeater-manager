@@ -34,3 +34,24 @@ tuning = admin
 Operators then see the DVSwitch panel with the bridge's mode, talkgroup and whether it is answering, but no mode tabs, talkgroup list or Tune box, and the server refuses their mode and tune requests. Admins can still do everything. This is a deliberate exception to operators getting every day-to-day function: putting the bridge on a talkgroup that is already bridged elsewhere is how a loop gets made. `tuning` is `operator` (the default) or `admin`; any other value is an error in `dvswitch.ini`, so a mistyped value never leaves tuning open. The key itself must be spelled `tuning`, in lower case.
 
 **Coming from supermon-ng:** when `/etc/supermon-ng/user_files/dvswitch_config.yml` exists, installing or upgrading the package writes `dvswitch.ini` from it: credential profiles become `[network]` sections, and every mode's talkgroups carry over. Each node with `rxchannel = USRP/127.0.0.1:<port>:...` in rpt.conf gets a `[node N]` section pointing at `/tmp/ABInfo_<port>.json` and the DVSwitch.ini next to the matching Analog_Bridge.ini (for example `/etc/dvswitch/2/` for a second bridge). This happens once, and only while `dvswitch.ini` has no `[node N]` section; the previous file is kept as `dvswitch.ini.before-import`. Per-node `dvswitch_config_<node>.yml` lists are not imported.
+
+## Restarting the bridge with the Admin page off
+
+**Restart bridge services** goes through the [root helper](admin.md#root-access), so it normally needs `[admin] enabled = yes`. A server that keeps the Admin page off, and perhaps removes the packaged `/etc/sudoers.d/sm-elite`, can still give admins the restart with a narrower sudo rule that allows the bridge restart and nothing else. Off by default. To turn it on:
+
+1. Install the rule the package ships, and check it:
+
+   ```
+   sudo install -m 0440 -o root -g root /usr/share/sm-elite/examples/sudoers-bridge-restart /etc/sudoers.d/sm-elite-bridge-restart
+   sudo visudo -c
+   ```
+
+   It holds one line. sudo matches the listed argument exactly, so no other helper action, and no extra argument, gets through:
+
+   ```
+   smelite ALL=(root) NOPASSWD: /usr/lib/sm-elite/smelite-admin bridge-restart
+   ```
+
+2. Set `restart = yes` in the `[dvswitch]` section of `smelite.ini`, then restart the dashboard (`sudo systemctl restart sm-elite`).
+
+Admins then get the button; operators never do. The setting opens nothing else: the Admin page, reboot and power off still need `[admin] enabled = yes`, and saving sounds needs that or [`[sounds] uploads`](announce.md#uploads-with-the-admin-page-off). With neither the Admin page nor this setting on, the button stays hidden.
