@@ -25,7 +25,7 @@ The pieces, each meant to be reused by later payloads:
 
 ``--rename OLD=NEW`` runs on its own, without logs: it moves a renumbered node's
 history in the stores (``plan_rename``) to its new number. So does ``--recount``
-(``recount.py``): past days' hub figures and QSOs, counted again from Last heard,
+(``recount.py``): past days' hub figures, QSOs and moments, counted again from Last heard,
 and ``--split H=R,FROM..TO`` (``split.py``): a node that served as repeater R and hub H
 at once, its stored days shared out between the two. ``--tx`` (``txtime.py``) reads the
 logs for one job only: each node's transmitter time, for days that have none. ``--window
@@ -994,8 +994,8 @@ def build_parser() -> argparse.ArgumentParser:
                              " when it has some")
     parser.add_argument(
         "--recount", nargs="?", const=("", ""), type=parse_days, metavar="FROM..TO",
-        help="recount past days' QSOs and hub figures from Last heard, every day it holds up to yesterday"
-             " or the days given (on its own, without a folder)",
+        help="recount past days' QSOs, hub figures and timeline marks from Last heard, every day it holds up to"
+             " yesterday or the days given (on its own, without a folder)",
     )
     parser.add_argument(
         "--split", type=parse_split, metavar="H=R,FROM..TO",

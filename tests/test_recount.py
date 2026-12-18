@@ -511,6 +511,174 @@ class UnansweredTests(RecountCase):
         self.assertIsNone(await self.unanswered())
 
 
+class MomentTests(RecountCase):
+    """Timeline marks (arakasi1/sm-elite#236): the recount fills in each recounted day's no-replies and kerchunks."""
+
+    async def reply(self, query):
+        """``GET /api/stats`` from an app built on the data folder."""
+        settings = load_settings(self.config)
+        history = HistoryStore(settings.data_dir / "history.db")
+        store = TotalsStore(settings.data_dir / "totals.db")
+        try:
+            app = web.Application()
+            app["engine"] = Engine(settings, auth=None, directory=None, history=history, totals=store)
+            app.router.add_get("/api/stats", stats_page)
+            async with TestClient(TestServer(app)) as client:
+                response = await client.get(f"/api/stats?{query}")
+                body = await response.json()
+                self.assertEqual(response.status, 200, body)
+                return body
+        finally:
+            history.close()
+            store.close()
+
+    async def marks(self, day=DAY):
+        return [(item["at"], item["node"], item["kind"]) for item in (await self.reply(f"period=day&day={day}"))["moments"][HUB]]
+
+    def stored(self, day=DAY):
+        store = TotalsStore(self.data / "totals.db")
+        try:
+            return store.day_moments(day)
+        finally:
+            store.close()
+
+    def talk(self):
+        """(who, start, seconds) on the hub, in Last heard as polling stores it: a no-reply, a call answered, a kerchunk
+        on the hub, an outside caller nobody answered, and a kerchunk on a repeater no hub heard."""
+        noon = at(f"{DAY}T12:00:00")
+        talk = [(RIDGE, noon, 5), (MESA, noon + 3600, 5), (RIDGE, noon + 3630, 5), (MESA, noon + 7200, 1),
+                (OUTSIDE, noon + 9000, 8)]
+        history = HistoryStore(self.data / "history.db")
+        try:
+            for who, started, seconds in talk:
+                if who != OUTSIDE:
+                    history.add(Keyup(node=who, source=LOCAL, desc=LOCAL_DESC, started=started, ended=started + seconds))
+                history.add(Keyup(node=HUB, source=who, desc="", started=started, ended=started + seconds))
+            alone = noon + 10800
+            history.add(Keyup(node=RIDGE, source=LOCAL, desc=LOCAL_DESC, started=alone, ended=alone + 1))
+        finally:
+            history.close()
+        return talk + [(RIDGE, alone, 1, ())]
+
+    async def test_a_recount_fills_in_the_marks_live_counting_stores(self):
+        live_store = TotalsStore(self.data.parent / "live.db")
+        self.addCleanup(live_store.close)
+        live = DailyTotals(live_store, [HUB, RIDGE, MESA], [HUB], DENVER, 1.5, repeaters=[RIDGE, MESA])
+        for who, started, seconds, *hubs in self.talk():
+            rows = [Keyup(node=HUB, source=who, desc="", started=started, ended=started + seconds).as_dict()]
+            if who != OUTSIDE:
+                rows.insert(0, Keyup(node=who, source=LOCAL, desc=LOCAL_DESC, started=started, ended=started + seconds).as_dict())
+            hubs = hubs[0] if hubs else [HUB]
+            live.count(rows, [{**rows[0], "hubs": list(hubs), "kerchunk": seconds == 1}])
+        code, output = self.recount()
+        self.assertEqual(code, 0, output)
+        self.assertEqual(self.stored(), live_store.day_moments(DAY))
+        self.assertEqual(await self.marks(), [(f"{DAY}T12:00:00-07:00", RIDGE, "no_reply"),
+                                              (f"{DAY}T14:00:00-07:00", MESA, "kerchunk"),
+                                              (f"{DAY}T14:30:00-07:00", OUTSIDE, "no_reply")])
+
+
+    async def test_recounting_twice_leaves_the_same_marks_and_nothing_to_change(self):
+        self.talk()
+        self.assertEqual(self.recount()[0], 0)
+        first = await self.marks()
+        code, output = self.recount()
+        self.assertEqual(code, 0, output)
+        self.assertIn("1 day recounted, 0 days changed.", output)
+        self.assertIn("Nothing changed.", output)
+        self.assertEqual(await self.marks(), first)
+        self.assertEqual(len(first), 3)
+
+    async def test_a_day_whose_figures_match_but_whose_marks_differ_changes(self):
+        self.talk()
+        self.assertEqual(self.recount()[0], 0)
+        first = await self.marks()
+        with contextlib.closing(sqlite3.connect(self.data / "totals.db")) as db:
+            db.execute("DELETE FROM moments WHERE kind = 'kerchunk' AND hub != ''")
+            db.execute("UPDATE moments SET at = at + 60 WHERE node = ?", (OUTSIDE,))
+            db.commit()
+        code, output = self.recount()
+        self.assertEqual(code, 0, output)
+        self.assertIn(f"{DAY} timeline marks: 2 no-replies, 1 kerchunk → 2 no-replies, 2 kerchunks", output)
+        self.assertIn("1 day recounted, 1 day changed.", output)
+        self.assertEqual(await self.marks(), first)
+        with contextlib.closing(sqlite3.connect(self.data / "totals.db")) as db:
+            db.execute("UPDATE moments SET at = at + 60 WHERE node = ?", (OUTSIDE,))
+            db.commit()
+        self.assertIn(f"{DAY} timeline marks: 2 no-replies, 2 kerchunks, at other times or from other nodes",
+                      self.recount()[1])
+        self.assertEqual(await self.marks(), first)
+        self.assertIn("Nothing to change.", self.recount()[1])
+
+    async def test_a_day_counted_before_marks_were_kept_gains_them(self):
+        self.talk()
+        self.assertEqual(self.recount()[0], 0)
+        # As a version that counted the day before moments were kept left it: the same figures, no marks.
+        with contextlib.closing(sqlite3.connect(self.data / "totals.db")) as db:
+            db.execute("DELETE FROM moments")
+            db.execute("DELETE FROM moment_days")
+            db.commit()
+        self.assertEqual(await self.marks(), [])
+        code, output = self.recount()
+        self.assertEqual(code, 0, output)
+        self.assertIn(f"{DAY} timeline marks: none kept → 2 no-replies, 2 kerchunks", output)
+        self.assertEqual(len(await self.marks()), 3)
+        self.assertIn("Nothing to change.", self.recount()[1])
+
+    async def test_a_day_with_none_is_still_counted_with_marks(self):
+        self.heard(qso(at(f"{DAY}T12:00:00"), 40))
+        self.assertEqual(self.recount()[0], 0)
+        # As a version that counted everything but the marks left it: the figures match, and there are none.
+        with contextlib.closing(sqlite3.connect(self.data / "totals.db")) as db:
+            db.execute("DELETE FROM moment_days")
+            db.commit()
+        self.assertIsNone((await self.reply(f"period=day&day={DAY}"))["detail_from"])
+        code, output = self.recount()
+        self.assertEqual(code, 0, output)
+        self.assertIn(f"{DAY} timeline marks: none kept → 0 no-replies, 0 kerchunks", output)
+        self.assertIn("1 day recounted, 1 day changed.", output)
+        body = await self.reply(f"period=day&day={DAY}")
+        self.assertEqual((body["moments"], body["detail_from"]), ({HUB: []}, DAY))
+        self.assertIn("Nothing to change.", self.recount()[1])
+
+    async def test_detail_from_moves_back_to_the_first_day_recounted(self):
+        self.heard(qso(at("2026-12-01T12:00:00"), 40))
+        self.heard(qso(at(f"{DAY}T12:00:00"), 40))
+        # Live counting began later: its first day is where the detail starts.
+        live = DailyTotals(TotalsStore(self.data / "totals.db"), [HUB, RIDGE, MESA], [HUB], DENVER, 1.5,
+                           repeaters=[RIDGE, MESA])
+        started = at("2026-12-05T12:00:00")
+        item = Keyup(node=RIDGE, source=LOCAL, desc=LOCAL_DESC, started=started, ended=started + 5).as_dict()
+        live.count([item], [{**item, "hubs": [HUB], "kerchunk": False}])
+        live.store.close()
+        self.assertEqual((await self.reply("period=month&day=2026-12-05"))["detail_from"], "2026-12-05")
+        self.assertEqual(self.recount(f"{DAY}..{DAY}")[0], 0)
+        self.assertEqual((await self.reply("period=month&day=2026-12-05"))["detail_from"], DAY)
+        self.assertEqual(self.recount("..2026-12-04")[0], 0)
+        self.assertEqual((await self.reply("period=month&day=2026-12-05"))["detail_from"], "2026-12-01")
+
+    async def test_the_dry_run_says_the_marks_will_be_written_and_writes_nothing(self):
+        self.talk()
+        self.counted({(DAY, HUB, "qsos"): 1})
+        before = (self.data / "totals.db").read_bytes()
+        code, output = self.recount("--dry-run")
+        self.assertEqual(code, 0, output)
+        self.assertIn("Recount of QSOs, hub figures and timeline marks from Last heard:", output)
+        self.assertIn("timeline marks: none kept → 2 no-replies, 2 kerchunks", output)
+        self.assertIn("Dry run: nothing written.", output)
+        self.assertEqual((self.data / "totals.db").read_bytes(), before)
+
+    async def test_a_hub_no_longer_on_the_dashboard_keeps_its_marks(self):
+        self.talk()
+        gone = ("2026-12-02", at(f"{DAY}T13:00:00"), "1995", RIDGE, "no_reply")
+        store = TotalsStore(self.data / "totals.db")
+        store.change_moments({gone: 1})
+        store.close()
+        self.assertEqual(self.recount()[0], 0)
+        self.assertIn(gone, self.stored())
+        self.assertIn("Nothing to change.", self.recount()[1])
+
+
 class NoHubsTests(RecountCase):
     nodes = NETWORK_NODES[NETWORK_NODES.index(f"[{RIDGE}]"):]
 

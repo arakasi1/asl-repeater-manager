@@ -1,13 +1,15 @@
-"""import-archive --recount (fork feature): past days' QSOs and hub figures, counted again from Last heard.
+"""import-archive --recount (fork feature): past days' QSOs, hub figures and moments, counted again from Last heard.
 
 Days counted before QSO lengths were kept have none to show, days from before
-unanswered key-ups were counted have no figure for them, days counted while
+unanswered key-ups were counted have no figure for them, days from before
+moments were kept have no marks on the Stats page's timeline, days counted while
 kerchunks still kept a QSO going hold that older count, and days filled by
 import-archive have node figures but no hub figures. ``plan_recount`` counts
 each past day that still has Last heard rows again, the way the service
 recounts today at startup (``DailyTotals.recount``), and replaces only the hub
-and QSO figures, each QSO's length and the unanswered key-ups among them (those
-of repeaters in no hub too). A hub's key-ups and kerchunks are
+and QSO figures, each QSO's length, the unanswered key-ups among them (those
+of repeaters in no hub too) and the moments of those and of kerchunks
+(arakasi1/sm-elite#236), noting the day as counted with them. A hub's key-ups and kerchunks are
 hub figures: every transmission it heard directly. Node figures
 (``NODE_METRICS`` on any other node, and a hub's own talk time; import-archive
 took them from the full activity logs, which may hold more than Last heard),
@@ -30,7 +32,7 @@ from .archive import HISTORY_DB, TOTALS_DB, first_days, plural
 from .config import Settings
 from .history import HistoryStore
 from .network import NetworkTracker
-from .qsos import UNANSWERED, Lengths
+from .qsos import KERCHUNK, NO_REPLY, UNANSWERED, Lengths, Moment
 from .shared_labels import display_labels
 from .totals import (KEPT_ON_REBUILD, NODE_METRICS, DailyTotals, DayCount, TotalsStore, day_bounds, day_of, keeps,
                      rounded)
@@ -44,11 +46,12 @@ Values = dict[tuple[str, str], float]
 
 @dataclass
 class DayChange:
-    """One day's new hub and QSO figures, and the report's line for it."""
+    """One day's new hub and QSO figures and moments, and the report's line for it."""
 
     day: str
     values: Values
     lengths: Lengths
+    moments: frozenset[Moment]
     line: str
 
 
@@ -71,7 +74,7 @@ class RecountPlan:
     cut: list[str] = field(default_factory=list)
 
     def lines(self) -> list[str]:
-        report = ["Recount of QSOs and hub figures from Last heard:"]
+        report = ["Recount of QSOs, hub figures and timeline marks from Last heard:"]
         if not self.hubs and not self.repeaters:
             return report + ["  No hubs (no role = hub in nodes.ini), so there are no QSOs or hub figures to recount:"
                              " nothing changes."]
@@ -96,7 +99,7 @@ class RecountPlan:
         try:
             for change in self.changes:
                 store.replace_day(change.day, change.values, keep=KEPT, lengths=change.lengths, nodes=self.watched,
-                                  hubs=self.hubs, unanswered=True)
+                                  hubs=self.hubs, unanswered=True, moments=change.moments)
         finally:
             store.close()
 
@@ -138,6 +141,8 @@ def plan_recount(settings: Settings, tz: tzinfo | None, first: str, last: str, n
         counted = totals.recount(history, days[0], days[-1])
         # A day from before unanswered key-ups were counted changes even when it turns out to have none.
         known = store.unanswered_days(days[0], days[-1]) if store is not None else set()
+        # Likewise a day from before moments were kept: it gains its timeline marks, even none.
+        with_moments = store.moment_days(days[0], days[-1]) if store is not None else set()
         for day in days:
             if day not in counted:
                 plan.empty.append(day)
@@ -145,10 +150,12 @@ def plan_recount(settings: Settings, tz: tzinfo | None, first: str, last: str, n
             plan.recounted += 1
             after = counted[day]
             before = _stored(store, day) if store is not None else DayCount({}, {})
-            if day not in known or (_figures(before.values, before.lengths, watched, plan.hubs)
-                                    != _figures(after.values, after.lengths, watched, plan.hubs)):
-                line = _line(settings, plan, day, before, after, day in known)
-                plan.changes.append(DayChange(day, after.values, after.lengths, line))
+            moments_kept = day in with_moments
+            moments_change = not moments_kept or _mine(before.moments, watched) != _mine(after.moments, watched)
+            if day not in known or moments_change or (_figures(before.values, before.lengths, watched, plan.hubs)
+                                                       != _figures(after.values, after.lengths, watched, plan.hubs)):
+                line = _line(settings, plan, day, before, after, day in known, moments_kept, moments_change)
+                plan.changes.append(DayChange(day, after.values, after.lengths, after.moments, line))
     finally:
         history.close()
         if store is not None:
@@ -188,7 +195,7 @@ def _stored(store: TotalsStore, day: str) -> DayCount:
     values: Values = {}
     for _day, node, metric, value in store.rows(day, day):
         values[(node, metric)] = value
-    return DayCount(values, store.lengths(day))
+    return DayCount(values, store.lengths(day), store.day_moments(day))
 
 
 def _figures(values: Values, lengths: Lengths, watched: Sequence[str], hubs: Sequence[str]) -> tuple[dict, dict]:
@@ -198,6 +205,20 @@ def _figures(values: Values, lengths: Lengths, watched: Sequence[str], hubs: Seq
              if key[0] in mine and not keeps(*key, KEPT, hubs)}
     return ({key: value for key, value in daily.items() if value},
             {key: round(seconds, 1) for key, seconds in lengths.items() if key[1] in mine and key[3] in mine})
+
+
+def _mine(moments: frozenset[Moment], watched: Sequence[str]) -> frozenset[Moment]:
+    """The moments a recount replaces (``TotalsStore.replace_day`` with ``nodes``): on a watched hub, or a watched
+    repeater's in no hub."""
+    mine = set(watched)
+    return frozenset(moment for moment in moments if moment.hub in mine or (not moment.hub and moment.node in mine))
+
+
+def _moment_counts(moments: frozenset[Moment]) -> str:
+    """``2 no-replies, 1 kerchunk``."""
+    replies = sum(1 for moment in moments if moment.kind == NO_REPLY)
+    kerchunks = sum(1 for moment in moments if moment.kind == KERCHUNK)
+    return f"{replies} {'no-reply' if replies == 1 else 'no-replies'}, {plural(kerchunks, 'kerchunk')}"
 
 
 def _count(values: Values, node: str, metric: str) -> int:
@@ -211,7 +232,10 @@ def _summary(values: Values, hub: str, known: bool) -> str:
     return f"{found}, {_count(values, hub, UNANSWERED)} unanswered" if known else found
 
 
-def _line(settings: Settings, plan: RecountPlan, day: str, before: DayCount, after: DayCount, known: bool) -> str:
+def _line(settings: Settings, plan: RecountPlan, day: str, before: DayCount, after: DayCount, known: bool,
+          moments_kept: bool, moments_change: bool) -> str:
+    """The report's line for a changed day. ``moments_kept``: whether the day was counted with its moments (its
+    timeline marks) before; ``moments_change``: whether they change, always so for a day without them."""
     parts, shared = [], display_labels(settings)
 
     def name(node: str) -> str:
@@ -225,6 +249,14 @@ def _line(settings: Settings, plan: RecountPlan, day: str, before: DayCount, aft
         alone = _count(after.values, repeater, UNANSWERED)
         if alone != _count(before.values, repeater, UNANSWERED):
             parts.append(f"{name(repeater)}: {alone} unanswered in no hub")
+    if moments_change:
+        was, now = (_moment_counts(_mine(count.moments, plan.watched)) for count in (before, after))
+        if not moments_kept:
+            parts.append(f"timeline marks: none kept → {now}")
+        elif was != now:
+            parts.append(f"timeline marks: {was} → {now}")
+        else:
+            parts.append(f"timeline marks: {now}, at other times or from other nodes")
     if not parts:
         parts.append("QSO lengths, outside talkers or repeaters' QSOs change" if known else "0 unanswered key-ups")
     return f"{day} {'; '.join(parts)}"

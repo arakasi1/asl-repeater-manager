@@ -268,6 +268,12 @@ class TotalsStore(SQLiteStore):
         rows = self._db.execute("SELECT day, at, hub, node, kind FROM moments WHERE day = ?", (day,))
         return frozenset(Moment(*row) for row in rows)
 
+    def moment_days(self, first: str, last: str) -> set[str]:
+        """Fork feature (stats redesign, arakasi1/sm-elite#236): the days from ``first`` to ``last`` counted with
+        moments."""
+        rows = self._db.execute("SELECT day FROM moment_days WHERE day >= ? AND day <= ?", (first, last))
+        return {row["day"] for row in rows}
+
     def detail_from(self) -> str | None:
         """The first day counted with moments, or None."""
         return self._db.execute("SELECT MIN(day) FROM moment_days").fetchone()[0]
