@@ -10,11 +10,11 @@
 //                                           that shows it. Never a measuring sample (js/netmap-cards.js).
 //   paintRepeaterCard(card, snap)           patch one card from a snapshot; renderTile calls it for each.
 //   paintRepeaterUnwatched(card, node)      the same without a snapshot: a repeater a map draws that this page isn't
-//                                           following (left out by the node buttons). Lamps and meter go neutral.
+//                                           following (left out in Settings → Nodes). Lamps and meter go neutral.
 //
 // A card is built once and patched in place, never rebuilt: an open menu, a focused button, a question in its slot and
 // a running meter survive every snapshot and map message. The strip's tile keeps today's markup exactly (data-repeater,
-// which pruneNetwork goes by). The other cards carry data-card instead, so that pruning the node buttons' choice doesn't
+// which pruneNetwork goes by). The other cards carry data-card instead, so that pruning to the node choice doesn't
 // take a card a map still draws; they add the tower, the number beside the lamps, a meter row that is always there (a thin
 // line at rest) with the talker's timer, the day's counts across, and a note line in place of "In <hub>".
 //
@@ -83,7 +83,9 @@ function repeaterCard(id, { where = "strip", controls = true } = {}) {
     fillTileVerbs(card, id); // Fork feature (manager verbs): js/verbs.js
     scheduledLinksMenu(card, id, "tile"); // Fork feature (scheduled links): js/scheduled-links.js
     if (strip) netmapMenu(card, id, "tile"); // Fork feature (network map): js/netmap.js; a card on the map is there already
-    tileStatsMenu(card, id); // Fork feature (ISP in parentheses): AllStarLink's pages, off its hub rows
+    // Fork feature (ISP in parentheses): AllStarLink's pages, off its hub rows. Fork feature (fewer menus,
+    // arakasi1/sm-elite#216): a visitor who isn't logged in has them in the map's details instead, and no ⋯ for them.
+    if (strip || loggedIn()) tileStatsMenu(card, id);
     if (!strip) statsFoldAdd(card, id, card.querySelector(".lamps")); // Fork feature (stats fold on phones, arakasi1/sm-elite#215): js/stats-fold.js
   }
   return card;
@@ -148,7 +150,7 @@ function paintRepeaterCard(card, snap) {
 function paintRepeaterUnwatched(card, node) {
   card.classList.add("unwatched");
   card.classList.toggle("offline", !node.online);
-  card.title = "Not followed on this page: pick it in the node buttons for its lamps and meter";
+  card.title = "Not followed on this page: pick it in Settings → Nodes for its lamps and meter";
   for (const lamp of card.querySelectorAll(".lamp")) lamp.classList.remove("on");
   const tx = card.querySelector(".lamp.lamp-tx");
   tx.className = "lamp lamp-tx tx-idle";

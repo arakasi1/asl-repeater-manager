@@ -401,6 +401,7 @@ ASSETS = (
     "js/hub-box.js", "css/hub-box.css",  # Fork feature (stats and buttons in the hub box, arakasi1/sm-elite#211)
     "js/stats-fold.js", "css/stats-fold.css",  # Fork feature (stats fold behind an arrow on phones, arakasi1/sm-elite#215)
     "js/idle-hubs.js", "css/idle-hubs.css",  # Fork feature (hubs with nothing linked share one row, arakasi1/sm-elite#214)
+    "js/node-choice.js", "css/node-choice.css",  # Fork feature (node choice in Settings, arakasi1/sm-elite#216)
     "js/netmap-watch.js",  # Fork feature (network map)
     "js/key.js", "css/key.css",  # Fork feature (grouped key)
     "js/site-themes.js",  # Fork feature (site themes)

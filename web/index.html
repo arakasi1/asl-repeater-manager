@@ -24,6 +24,7 @@
   <link rel="stylesheet" href="css/hub-box.css"> <!-- Fork feature (stats and buttons in the hub box, arakasi1/sm-elite#211) -->
   <link rel="stylesheet" href="css/stats-fold.css"> <!-- Fork feature (stats fold behind an arrow on phones, arakasi1/sm-elite#215) -->
   <link rel="stylesheet" href="css/idle-hubs.css"> <!-- Fork feature (hubs with nothing linked share one row, arakasi1/sm-elite#214) -->
+  <link rel="stylesheet" href="css/node-choice.css"> <!-- Fork feature (node choice in Settings, arakasi1/sm-elite#216) -->
   <link rel="stylesheet" href="css/hub-tabs.css"> <!-- Fork feature (network map on the hub cards) -->
   <link rel="stylesheet" href="css/netmap-only.css"> <!-- Fork feature (map-only page) -->
   <link rel="stylesheet" href="css/netmap-details.css"> <!-- Fork feature (network map details) -->
@@ -60,6 +61,8 @@
       <details class="menu" id="settings-menu">
         <summary>Settings</summary>
         <div class="menu-panel" role="menu">
+          <!-- Fork feature (node choice in Settings, arakasi1/sm-elite#216): js/node-choice.js -->
+          <button id="nodes-btn" type="button" class="menu-item" role="menuitem" hidden>Nodes</button>
           <button id="theme-btn" type="button" class="menu-item" role="menuitem">Theme</button>
           <button id="display-btn" type="button" class="menu-item" role="menuitem">Display</button>
           <button id="touch-btn" type="button" class="menu-item" role="menuitem">Touch</button>
@@ -85,6 +88,8 @@
   <p id="welcome" class="welcome"></p>
   <p id="setup-banner" class="banner" hidden></p>
   <nav id="node-nav" class="node-nav" aria-label="Nodes"></nav>
+  <!-- Fork feature (node choice in Settings, arakasi1/sm-elite#216): js/node-choice.js -->
+  <p id="nodes-notice" class="nodes-notice" hidden><span class="nodes-count"></span> <button type="button" class="ghost">Show all</button></p>
   <section id="control" class="control" aria-label="Node control"></section>
   <main class="layout">
     <!-- Fork fix (quiet grid): no aria-live here; its timers change every second, so a screen reader
@@ -125,6 +130,16 @@
   <!-- Fork feature (Find & favorites drawer): js/drawer.js moves Find a node and Favorites in here on a site with node roles. -->
   <dialog id="drawer" class="drawer" aria-labelledby="drawer-title">
     <h2 id="drawer-title">Find &amp; favorites</h2>
+  </dialog>
+
+  <!-- Fork feature (node choice in Settings, arakasi1/sm-elite#216): js/node-choice.js moves the node buttons in here on a
+       site with hubs and the map on. -->
+  <dialog id="nodes-dialog" class="wide" aria-labelledby="nodes-title">
+    <h2 id="nodes-title">Nodes</h2>
+    <p class="hint">Choose the nodes this page follows. With all of them shown, a click shows only that one; after that each click adds it or takes it away. The page's address keeps the choice, so a bookmark opens with it.</p>
+    <div class="dialog-actions">
+      <button type="button" id="nodes-all" class="ghost" hidden>Show all</button>
+    </div>
   </dialog>
 
   <!-- Fork feature (Advanced controls): js/advanced.js moves the control bar in here on a site with node roles. -->
@@ -624,6 +639,7 @@
   <script src="js/hub-box.js"></script> <!-- Fork feature (stats and buttons in the hub box, arakasi1/sm-elite#211) -->
   <script src="js/stats-fold.js"></script> <!-- Fork feature (stats fold behind an arrow on phones, arakasi1/sm-elite#215) -->
   <script src="js/idle-hubs.js"></script> <!-- Fork feature (hubs with nothing linked share one row, arakasi1/sm-elite#214) -->
+  <script src="js/node-choice.js"></script> <!-- Fork feature (node choice in Settings, arakasi1/sm-elite#216) -->
   <script src="js/netmap-watch.js"></script> <!-- Fork feature (network map) -->
   <script src="js/netmap-far.js"></script> <!-- Fork feature (network map far rings) -->
   <script src="js/hub-tabs.js"></script> <!-- Fork feature (network map on the hub cards) -->

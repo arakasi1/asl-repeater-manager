@@ -15,7 +15,7 @@ from smelite import message_schedule_api, messages_api, netmap_far, server, site
 from smelite.airtime import TxCounters
 from smelite.astdb import NodeDirectory
 from smelite.auth import AuthStore
-from smelite.config import NodeConfig, load_settings
+from smelite.config import GroupConfig, NodeConfig, load_settings
 from smelite.history import HistoryStore, Keyup
 from smelite.limited_view import SOCKETS_PER_ADDRESS
 from smelite.message_schedule import MessageSchedules
@@ -1579,6 +1579,16 @@ class NodeButtonTests(SiteApp, AioHTTPTestCase):
                    for node in limited["nodes"] if node["role"] == "repeater"]
         self.assertEqual(buttons, [("1990", "Ridge Hill", "HDC", "147.300"), ("1991", "Mesa Peak", "HDC", "448.500"),
                                    ("1992", "Canyon Point", "HDC", ""), ("1996", "Valley", "VRA", "146.940")])
+
+    async def test_not_logged_in_gets_the_same_node_groups_as_read_with_limited(self):
+        # arakasi1/sm-elite#216: with the map on, the buttons move into Settings, which everyone has, groups and all.
+        # They come from the startup data's groups, which limited already sends: the move adds nothing to it.
+        self.engine.settings.groups = [GroupConfig("Club repeaters", ["1990", "1991", "1992"])]
+        _, limited = await self.ask("/api/bootstrap", "limited")
+        _, read = await self.ask("/api/bootstrap", "read")
+        self.assertEqual(limited["groups"], read["groups"])
+        self.assertEqual(limited["groups"], [{"name": "Club repeaters", "nodes": ["1990", "1991", "1992"], "system": "Groups"}])
+        self.assertIn("network_map", limited)
 
 
 class NoRolesNodeButtonTests(SiteApp, AioHTTPTestCase):

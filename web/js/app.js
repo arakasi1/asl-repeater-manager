@@ -293,6 +293,7 @@ function renderNav() {
     button.addEventListener("click", () => toggleNavNodes(item.ids));
     nav.append(button);
   }
+  paintNodeChoice(); // Fork feature (node choice in Settings, arakasi1/sm-elite#216): js/node-choice.js
 }
 
 function toggleNavNodes(ids) {

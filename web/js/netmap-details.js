@@ -6,7 +6,7 @@
 // They are about one link: a station on two hubs has a pill on each, and the details of each are that link's. What
 // they say is made by the row's own code (js/network.js's hubRowWho and hubRowTimes) from the same snapshot, so they
 // say nothing the list doesn't. The times run as the list's do, with each snapshot of the hub. A link the page has no
-// snapshot of (its hub isn't among the nodes picked at the top) is told by the map's message, which has no times. The
+// snapshot of (its hub is left out of the nodes this page follows) is told by the map's message, which has no times. The
 // ✕ is the row's own (js/verbs.js's fillRowVerbs), with its check of who may use it; only its question is asked here.
 //
 // There is one box for every map on the page, at the end of the body, so that nothing cuts it off; netmapDetailsPlace
@@ -210,7 +210,8 @@ function netmapDetailsPaint() {
     node: id, desc: node.desc, tone: node.tone, class: link?.far ? "far" : link?.class, // far: nobody knows its class
     state: link?.mode === "connecting" ? "CONNECTING" : "", mode: link?.mode === "monitor" ? "Monitor" : "",
   }, (...content) => content);
-  // Our own repeaters' rows have no links to AllStarLink, which their tiles' menus have: here there's no tile beside them.
+  // Our own repeaters' rows have no links to AllStarLink, which their tiles' menus have: here there's no tile beside them,
+  // and a visitor who isn't logged in has no menu on a card for them (arakasi1/sm-elite#216).
   if (!columns.querySelector(".stats-links")) columns.append(...statsLinks(id));
   netmapDetailsFill(parts.who, columns);
   ownerTitle(parts.who, id);
