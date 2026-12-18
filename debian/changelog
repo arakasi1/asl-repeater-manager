@@ -1,3 +1,29 @@
+sm-elite (0.2.24+fork39) unstable; urgency=medium
+
+  * A new node role, bridge (role = bridge in nodes.ini): a node that carries
+    one digital talkgroup (DMR through DVSwitch, say) into a hub. It can carry
+    an operator tag like a hub or repeater, so a partner's bridge counts as
+    the partner's. Sites without one see no change.
+  * A bridge shows as a card inside the hub it is linked into, on the map, in
+    List and with the map off, naming its mode and talkgroup ("DMR 64999") and
+    lighting while the talkgroup is keyed. Operators and admins open its
+    DVSwitch panel from the card.
+  * While a bridge's hub, or a hub joined to it, is linked to an outside node,
+    the dashboard takes the bridge out of the hub, so the talkgroup never goes
+    out over AllStar. It comes back when the last outside link ends. This holds
+    however the link was made, and Link to, Add, scheduled links and Advanced
+    controls drop the bridge before they dial. Each drop and return is in the
+    action log.
+  * The bridge's card says why it is out ("Out while Hub is linked to 1986").
+    If it should be back and isn't, the hub's warning shows it.
+  * DVSwitch: tuning = admin on a bridge in dvswitch.ini keeps mode and
+    talkgroup changes for admins; operators see its status only.
+  * DVSwitch: [dvswitch] restart = yes, with the narrow sudo rule shipped in
+    /usr/share/sm-elite/examples/sudoers-bridge-restart, lets admins restart
+    the bridge services without the Admin page's root helper (docs/dvswitch.md).
+
+ -- Cody Anderson <cody@arakasi.net>  Fri, 18 Dec 2026 08:36:58 -0700
+
 sm-elite (0.2.24+fork38) unstable; urgency=medium
 
   * On sites with node roles and the network map on, the map is the main view.
