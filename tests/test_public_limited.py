@@ -16,6 +16,7 @@ from smelite.airtime import TxCounters
 from smelite.astdb import NodeDirectory
 from smelite.auth import AuthStore
 from smelite.config import GroupConfig, NodeConfig, NodeInfo, load_settings
+from smelite.dvswitch import DVSwitch
 from smelite.history import HistoryStore, Keyup
 from smelite.limited_view import SOCKETS_PER_ADDRESS
 from smelite.message_schedule import MessageSchedules
@@ -1379,6 +1380,69 @@ class BridgeTests(SiteApp, AioHTTPTestCase):
         self.assertEqual(set(limited_network), {"hubs", "repeaters", "bridges"})
         self.engine.settings.public = "read"
         self.assertEqual(await self.bridges(), limited_network)
+
+
+class BridgeTuneTests(SiteApp, AioHTTPTestCase):
+    """A bridge's mode and talkgroup (arakasi1/sm-elite#228) are what digital users hear, as public as its place: limited
+    sends them to everyone, but not whether Analog_Bridge answers, nor anything else about it."""
+
+    BRIDGE = "1988"
+
+    async def get_application(self):
+        app = await super().get_application()
+        # The hub demo's DVSwitch side (DMR, made-up talkgroup 64999), as the demo runs it: no host file is read.
+        self.engine.dvswitch = DVSwitch(HUB_DEMO.parent / "dvswitch.ini", demo=True)
+        app.router.add_get("/ws", websocket)
+        return app
+
+    async def told(self, public, token=None):
+        self.engine.settings.public = public
+        socket = await self.client.ws_connect("/ws", headers={"Cookie": f"smelite={token}"} if token else {})
+        await socket.send_json({"action": "subscribe", "nodes": ["1993"]})
+        await socket.send_json({"action": "ping"})
+        found = []
+        try:
+            while (message := await socket.receive_json(timeout=5))["type"] != "pong":
+                if message["type"] == "bridge_tunes":
+                    found.append(message["data"])
+        finally:
+            await socket.close()
+        return found
+
+    async def test_not_logged_in_gets_mode_and_talkgroup_only_with_limited(self):
+        await self.engine.publish_bridge_tunes()
+        self.assertEqual(await self.told("limited"), [{self.BRIDGE: {"mode": "DMR", "talkgroup": "64999"}}])
+        full = [{self.BRIDGE: {"online": True, "mode": "DMR", "talkgroup": "64999"}}]
+        self.assertEqual(await self.told("read"), full)
+        self.assertEqual(await self.told("limited", self.log_in("viewer")), full)
+
+    async def test_a_login_that_ends_after_the_socket_opened_gets_mode_and_talkgroup_only_from_then_on(self):
+        self.engine.settings.public = "limited"
+        await self.engine.publish_bridge_tunes()
+        token = self.log_in("viewer")
+        socket = await self.client.ws_connect("/ws", headers={"Cookie": f"smelite={token}"})
+        await socket.send_json({"action": "subscribe", "nodes": ["1993"]})
+        while (message := await socket.receive_json(timeout=5))["type"] != "bridge_tunes":
+            pass
+        self.assertIn("online", message["data"][self.BRIDGE])
+        self.auth.drop_session(token)
+        await self.engine.dvswitch.tune(self.BRIDGE, "DMR", "admin", index=1)
+        await self.engine.publish_bridge_tunes()
+        while (message := await socket.receive_json(timeout=5))["type"] != "bridge_tunes":
+            pass
+        self.assertEqual(message["data"], {self.BRIDGE: {"mode": "DMR", "talkgroup": "64998"}})
+        # And its replay, should it subscribe again.
+        await socket.send_json({"action": "subscribe", "nodes": ["1993"]})
+        while (message := await socket.receive_json(timeout=5))["type"] != "bridge_tunes":
+            pass
+        self.assertEqual(message["data"], {self.BRIDGE: {"mode": "DMR", "talkgroup": "64998"}})
+        await socket.close()
+
+    async def test_a_bridge_that_doesnt_answer_tells_someone_not_logged_in_nothing(self):
+        self.engine.dvswitch = DVSwitch(HUB_DEMO.parent / "dvswitch.ini", tmp=Path(self.tmp.name))
+        await self.engine.publish_bridge_tunes()
+        self.assertEqual(await self.told("limited"), [{self.BRIDGE: {}}])
+        self.assertEqual(await self.told("read"), [{self.BRIDGE: {"online": False}}])
 
 
 class NoRolesSiteTests(SiteApp, AioHTTPTestCase):

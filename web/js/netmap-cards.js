@@ -217,8 +217,8 @@ function netmapUnderCard(map, key, element) {
 }
 
 function netmapCardMake(map, id) {
-  // Fork feature (bridges, arakasi1/sm-elite#223): a bridge's card has no controls yet.
-  const card = netmapCardKind(id) === "bridge" ? bridgeCard(id, { where: "map" }) : repeaterCard(id, { where: "map", controls: map.controls });
+  // Fork feature (bridges, arakasi1/sm-elite#223): a bridge's own card.
+  const card = (netmapCardKind(id) === "bridge" ? bridgeCard : repeaterCard)(id, { where: "map", controls: map.controls });
   card.classList.add("netmap-node");
   card.dataset.id = id;
   card.tabIndex = 0;

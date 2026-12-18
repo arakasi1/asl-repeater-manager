@@ -10,6 +10,7 @@ from smelite.astdb import NodeDirectory
 from smelite.config import NodeConfig, Settings, load_settings
 from smelite.history import KeyTracker
 from smelite.monitor import Engine
+from smelite.network import NetworkTracker
 
 ROOT = Path(__file__).resolve().parents[1]
 HUB_DEMO = ROOT / "config" / "hub-demo" / "smelite.ini"
@@ -187,6 +188,18 @@ class HubDemoTrafficTests(unittest.TestCase):
         for repeater in (RIDGE, MESA, CANYON):
             self.assertEqual(keyed(repeater, now), {HUB})
             self.assertTrue(demo.snapshot(repeater, now)["tx_keyed"])
+
+    def test_someone_on_the_bridges_talkgroup_is_on_the_air_in_the_hub(self):
+        # Fork feature (bridges, #228): its card's activity is the hub's on-the-air line naming it, which every page gets.
+        settings = load_settings(HUB_DEMO)
+        running = demo_network.LiveLinks(links=demo_network.RUNNING_LINKS)
+        tracker = NetworkTracker({node: settings.node_info(node) for node in settings.monitored_ids()})
+        for now, talking in ((T0 + 8.5, True), (T0 + 12, False)):
+            self.assertEqual(demo.snapshot(BRIDGE, now, links=running)["rx_keyed"], talking)
+            hub = demo.snapshot(HUB, now, links=running)
+            self.assertEqual(BRIDGE in {conn["node"] for conn in hub["conns"] if conn["ptt"]}, talking)
+            tracker.observe(hub, now)
+            self.assertEqual(BRIDGE in {origin["node"] for origin in tracker.on_air(HUB, now)}, talking)
 
     def test_an_id_keys_only_its_own_transmitter(self):
         now = T0 + 27

@@ -1142,7 +1142,8 @@ function netmapHead({ panel, root, hub, overlay }, data, talkers, count) {
   const names = [...talkers].map(([id, kind]) => {
     const node = data.nodes.find((item) => item.id === id) || { id };
     const name = node.ours ? nodeLabel(id) || id : node.app ? id : outsideName(id, node.desc).join(" ");
-    return [kind === "rf" ? `${name} RF in` : name, overlay ? null : node.tx];
+    // Fork feature (bridges, arakasi1/sm-elite#228): a bridge's talk didn't come in on a radio (js/bridge-card.js).
+    return [kind === "rf" && onRadio(id) ? `${name} RF in` : name, overlay ? null : node.tx];
   });
   const sign = JSON.stringify(names);
   if (air.dataset.names !== sign) {

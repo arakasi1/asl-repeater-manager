@@ -82,7 +82,14 @@ hub) is drawn in the hub it is in, which the ``network`` message says
 tag in the startup data like any of our nodes. Where digital users can hear the
 network is as public as where a repeater is, so ``limited`` sends all of it to
 everyone who may watch the network, ``bridges`` included, as ``read`` does
-(arakasi1/sm-elite#223).
+(arakasi1/sm-elite#223). What a bridge carries is as public: its mode and
+talkgroup (``bridge_tunes`` messages on the socket, cut by
+``public_bridge_tunes`` to ``mode`` and ``talkgroup``) go to everyone. Whether
+Analog_Bridge answers (``online``) is about running the site, so only where
+``may_see_bridge_status`` allows: logged-in users, for as long as the login
+lasts, and with ``read`` someone who isn't logged in, as the host facts. Its status beyond that (errors, version,
+when it last changed) and every control stay in the DVSwitch panel, for
+operators and admins (arakasi1/sm-elite#228).
 
 Site tag colors (``site_tag_colors`` in the startup data) go with the tags
 they color, so ``limited`` keeps them all, a partner's included
@@ -206,6 +213,24 @@ def may_see_names(request: web.Request) -> bool:
     value fails closed.
     """
     return may_see_host(request)
+
+
+def may_see_bridge_status(request: web.Request) -> bool:
+    """Whether the socket's ``bridge_tunes`` messages may say whether each bridge answers (arakasi1/sm-elite#228).
+
+    On a site with node roles, the only sites with bridges, the host facts' rule: logged-in users always may; someone
+    who isn't logged in only with public = read, so a new value fails closed. The login is read again each time, since
+    a socket outlives a logout and a login's end.
+    """
+    engine = request.app["engine"]
+    logged_in = request["user"] is not None and engine.auth.user_for_token(request.get("token")) is not None
+    return engine.settings.has_roles() and (logged_in or engine.settings.public == "read")
+
+
+def public_bridge_tunes(tunes: Mapping[str, Mapping[str, Any]]) -> dict[str, dict[str, Any]]:
+    """Each bridge's ``bridge_tunes`` entry as everyone gets it: its mode and talkgroup, and nothing else. One that
+    doesn't answer has neither (arakasi1/sm-elite#228)."""
+    return {node: {key: entry[key] for key in ("mode", "talkgroup") if key in entry} for node, entry in tunes.items()}
 
 
 def may_watch_favorites(request: web.Request) -> bool:

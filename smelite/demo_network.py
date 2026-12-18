@@ -229,6 +229,7 @@ GATES = frozenset({RIDGE})
 
 TRAFFIC = (
     Burst(2, 5, "rf", RIDGE),
+    Burst(7.5, 2, "rf", BRIDGE),  # Fork feature (bridges, #228): someone on the talkgroup, into the hub while it is there
     Burst(10, 1.1, "rf", MESA),  # a kerchunk
     Burst(20, 0.05, "tap", RIDGE),  # a tap the kerchunk filter drops: only key events see it
     Burst(15, 8, "link", HUB, OUTSIDE),

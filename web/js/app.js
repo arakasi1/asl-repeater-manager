@@ -1773,6 +1773,8 @@ function connectSocket() {
       onLinkEnds(message);
     } else if (message.type === "next_links") { // Fork feature (next scheduled link): js/scheduled-links.js
       onNextLinks(message.data);
+    } else if (message.type === "bridge_tunes") { // Fork feature (bridges, arakasi1/sm-elite#228): js/bridge-card.js
+      onBridgeTunes(message.data);
     }
   });
   socket.addEventListener("close", async () => {
@@ -2692,6 +2694,11 @@ async function openDvswitch() {
   const nodes = dvsNodes();
   const node = nodes.includes(state.local) ? state.local : nodes[0];
   if (!node) return;
+  await openDvswitchOn(node);
+}
+
+// Fork feature (bridges, arakasi1/sm-elite#228): a bridge card's ⋯ opens it on that bridge, followed or not.
+async function openDvswitchOn(node) {
   dvs_state.node = node;
   dvs_state.mode = "";
   dvsStatus("");

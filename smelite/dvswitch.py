@@ -23,6 +23,8 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from . import bridge_tunes  # Fork feature (bridges, #228): a bridge card's talkgroup, and a demo bridge's start
+
 log = logging.getLogger("smelite")
 
 MODES = ("DMR", "YSF", "P25", "NXDN", "DSTAR", "ASL", "STFU")
@@ -233,10 +235,12 @@ class DVSwitch:
         found = sorted(self.tmp.glob(ABINFO_GLOB), key=lambda p: p.stat().st_mtime, reverse=True)
         return found[0] if found else None
 
-    def status(self, node: str) -> dict:
+    def status(self, node: str, talkgroup: bool = False) -> dict:
+        """Fork feature (bridges, #228): ``talkgroup`` adds what a bridge's card names it tuned to (bridge_tunes.py); the
+        panel's is as before."""
         bridge, layout = self._bridge(node)
         if self.demo:
-            state = self._demo_state.setdefault(node, {"mode": "DMR", "tune": "", "time": time.time()})
+            state = self._demo_state.setdefault(node, bridge_tunes.demo_start(bridge, layout))  # Fork feature (bridges, #228)
             mode, tune, updated, version = state["mode"], state["tune"], state["time"], "demo"
         else:
             path = self._abinfo_path(bridge)
@@ -252,13 +256,16 @@ class DVSwitch:
             mode = base_mode(str(tlv.get("ambe_mode") or ""))
             tune = str(info.get("last_tune") or "")
             version = str(ab.get("version") or "")
-        return {
+        status = {
             "online": True,
             "mode": mode,
             "tune": self._public_tune(layout, mode, tune),
             "updated": updated,
             "version": version,
         }
+        if talkgroup:
+            status["talkgroup"] = bridge_tunes.talkgroup(layout, mode, tune)
+        return status
 
     @staticmethod
     def _public_tune(layout: Layout, mode: str, tune: str) -> str:

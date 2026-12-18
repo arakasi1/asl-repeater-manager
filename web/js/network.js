@@ -64,6 +64,7 @@ function renderNetworkSnapshot(snap) {
 function onNetworkView(view) {
   networkLive.view = view;
   redrawNetwork();
+  paintBridgeLines(); // Fork feature (bridges, arakasi1/sm-elite#228): js/bridge-card.js, followed or not
 }
 
 function redrawNetwork() {
@@ -411,7 +412,9 @@ function renderOnAir(line, origins) {
 }
 
 function originParts(origin) {
-  if (origin.kind === "rf") return [labelBesideFrequency(origin.node) || origin.node, ...frequencyParts(origin.node), " ", rfInTag()];
+  // Fork feature (bridges, arakasi1/sm-elite#228): a bridge's talk didn't come in on a radio (js/bridge-card.js).
+  const rf = onRadio(origin.node) ? [" ", rfInTag()] : [];
+  if (origin.kind === "rf") return [labelBesideFrequency(origin.node) || origin.node, ...frequencyParts(origin.node), ...rf];
   const label = nodeLabel(origin.node);
   if (label) return [label];
   const [name, extra] = outsideName(origin.node, origin.desc);
@@ -551,7 +554,8 @@ function siteTag(id) {
 // RF in stays on the frequency's line in a narrow column.
 function rfOriginParts(id) {
   const label = labelBesideFrequency(id, nodeTag(id), id);
-  const name = whoGroups([whoDot(), ...nameParts(id, "", label), ...frequencyParts(id)], [], ["\u00a0", rfInTag()]); // Fork feature (stacked rows)
+  // Fork feature (stacked rows; bridges, arakasi1/sm-elite#228: no RF in on a bridge's, js/bridge-card.js)
+  const name = whoGroups([whoDot(), ...nameParts(id, "", label), ...frequencyParts(id)], [], onRadio(id) ? ["\u00a0", rfInTag()] : []);
   return [whoColumns(tagsFirst(siteTag(id)), [id], name)]; // Fork feature (name columns)
 }
 

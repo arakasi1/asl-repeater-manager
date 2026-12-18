@@ -1670,6 +1670,7 @@ async def dvswitch_mode(request: web.Request) -> web.Response:
     mode = str(body.get("mode") or "")
     status = await engine.dvswitch.set_mode(local, mode, user.name)
     _log(request, "dvswitch mode", node=local, target=mode)
+    await engine.publish_bridge_tunes()  # Fork feature (bridges, #228): its card, on every page
     return web.json_response({"status": status})
 
 
@@ -1684,6 +1685,7 @@ async def dvswitch_tune(request: web.Request) -> web.Response:
     mode = str(body.get("mode") or "")
     status = await engine.dvswitch.tune(local, mode, user.name, index=index, custom=str(body.get("custom") or ""))
     _log(request, "dvswitch tune", node=local, target=str(status.get("tune") or body.get("custom") or ""), detail=mode)
+    await engine.publish_bridge_tunes()  # Fork feature (bridges, #228): its card, on every page
     return web.json_response({"status": status})
 
 
@@ -2381,6 +2383,9 @@ async def websocket(request: web.Request) -> web.WebSocketResponse:
     # Fork feature (callsign names): names only where limited_view allows them.
     if limited_view.may_see_names(request):
         engine.hub.show_names(socket)
+    # Fork feature (bridges, #228): whether each bridge answers, only where limited_view allows it.
+    if limited_view.may_see_bridge_status(request):
+        engine.hub.show_bridge_status(socket, lambda: limited_view.may_see_bridge_status(request))
     # Fork feature (failure flags): a scheduled action's ⚠ only where limited_view allows it.
     if limited_view.may_see_schedule_flags(request):
         engine.hub.show_flags(socket, lambda: limited_view.schedule_flags(request))

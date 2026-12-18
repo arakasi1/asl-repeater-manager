@@ -31,6 +31,7 @@ from .airtime import AirTimeReader  # Fork feature (air time)
 from .actions import DONE, FAILED, REFUSED, ActionLog
 from .commands import NODE_RE, action_command, check_command, refuses_advanced
 from . import limited_view  # Fork feature (next scheduled link)
+from . import bridge_tunes  # Fork feature (bridges, #228)
 from . import schedule_verbs  # Fork feature (scheduled verbs)
 from .message_schedule import MessageSchedules, is_message_schedule, may_schedule  # Fork feature (scheduled messages)
 from .schedule import ACTIONS, VERB_ACTIONS, Job, ScheduleStore, due_minutes  # Fork feature (scheduled verbs): two more
@@ -144,6 +145,11 @@ class Hub:
         # Fork feature (next scheduled link): each hub's, and the same for the sockets that may get it.
         self.next_links: dict[str, dict[str, str]] = {}
         self.next_link_viewers: dict[Any, Callable[[], bool]] = {}
+        # Fork feature (bridges, #228): each bridge's mode and talkgroup, as everyone gets them and with whether it
+        # answers, for the sockets that may know that.
+        self.bridge_tunes: dict[str, dict] = {}
+        self.public_bridge_tunes: dict[str, dict] = {}
+        self.bridge_status_viewers: dict[Any, Callable[[], bool]] = {}
 
     def add(self, ws: Any, transport: Any = None) -> None:
         self.clients[ws] = set()
@@ -170,6 +176,12 @@ class Hub:
         if ws in self.clients:
             self.flag_viewers[ws] = current
 
+    def show_bridge_status(self, ws: Any, allowed: Callable[[], bool]) -> None:
+        """Fork feature (bridges, #228): this socket's bridge_tunes say whether each bridge answers while ``allowed`` says
+        so."""
+        if ws in self.clients:
+            self.bridge_status_viewers[ws] = allowed
+
     def show_link_names(self, ws: Any, allowed: Callable[[], bool]) -> None:
         """Fork feature (scheduled links): this socket may get their names while ``allowed`` says so."""
         if ws in self.clients:
@@ -192,6 +204,7 @@ class Hub:
         self.flags_sent.pop(ws, None)
         self.link_name_viewers.pop(ws, None)  # Fork feature (scheduled links)
         self.next_link_viewers.pop(ws, None)  # Fork feature (next scheduled link)
+        self.bridge_status_viewers.pop(ws, None)  # Fork feature (bridges, #228)
 
     def subscribe(self, ws: Any, nodes: set[str]) -> None:
         if ws in self.clients:
@@ -362,6 +375,16 @@ class Hub:
         self.next_links = links
         await self._publish_to(self.next_link_viewers, {"type": "next_links", "data": links})
 
+    async def publish_bridge_tunes(self, tunes: dict, public: dict) -> None:
+        """Fork feature (bridges, #228): each bridge's card line, on change only; ``public`` to the sockets that may not
+        know whether it answers."""
+        if tunes == self.bridge_tunes:
+            return
+        self.bridge_tunes, self.public_bridge_tunes = tunes, public
+        viewers = {ws for ws in self.clients if self._may_get(self.bridge_status_viewers, ws)}
+        await self.publish({"type": "bridge_tunes", "data": tunes}, skip=set(self.clients) - viewers)
+        await self.publish({"type": "bridge_tunes", "data": public}, skip=viewers)
+
     async def publish_today(self, payload: dict) -> None:
         """Fork feature (daily totals): today's counters for every node, on change only."""
         if payload == self.today:
@@ -378,6 +401,9 @@ class Hub:
             messages.append({"type": "network_view", "data": self.network_view})
         if self.today is not None:
             messages.append({"type": "today", "data": self.today})
+        if self.bridge_tunes:  # Fork feature (bridges, #228)
+            tunes = self.bridge_tunes if self._may_get(self.bridge_status_viewers, ws) else self.public_bridge_tunes
+            messages.append({"type": "bridge_tunes", "data": tunes})
         heard = _heard_for(nodes, [], self.live_heard)
         if heard["live"]:
             messages.append(heard)
@@ -802,6 +828,7 @@ class Engine:
                     for group in groups:
                         group_tasks.create_task(self._poll_group_guarded(group, watched))
                 self._prune()
+                await self.publish_bridge_tunes()  # Fork feature (bridges, #228): retuned or silent outside the dashboard
                 # Fork feature (daily totals): save TX time once a minute.
                 await self._flush_totals()
             except Exception:
@@ -1534,6 +1561,10 @@ class Engine:
             log.exception("scheduled links: could not tell when they end; retrying")
             return
         await self.hub.publish_link_ends(ends)
+
+    async def publish_bridge_tunes(self) -> None:
+        """Fork feature (bridges, #228): tell pages each bridge's mode and talkgroup when they changed."""
+        await bridge_tunes.publish(self)
 
     async def publish_next_links(self) -> None:
         """Fork feature (next scheduled link): tell pages each hub's, as limited_view cuts it: after a change, and each

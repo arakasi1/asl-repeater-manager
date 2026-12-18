@@ -35,6 +35,10 @@ Operators then see the DVSwitch panel with the bridge's mode, talkgroup and whet
 
 **Coming from supermon-ng:** when `/etc/supermon-ng/user_files/dvswitch_config.yml` exists, installing or upgrading the package writes `dvswitch.ini` from it: credential profiles become `[network]` sections, and every mode's talkgroups carry over. Each node with `rxchannel = USRP/127.0.0.1:<port>:...` in rpt.conf gets a `[node N]` section pointing at `/tmp/ABInfo_<port>.json` and the DVSwitch.ini next to the matching Analog_Bridge.ini (for example `/etc/dvswitch/2/` for a second bridge). This happens once, and only while `dvswitch.ini` has no `[node N]` section; the previous file is kept as `dvswitch.ini.before-import`. Per-node `dvswitch_config_<node>.yml` lists are not imported.
 
+## A bridge's card
+
+A node with `role = bridge` in `nodes.ini` (one that carries a talkgroup into a hub) and a `[node N]` section here shows its mode and talkgroup on its card, "DMR 64999", or **DVSwitch not answering** when Analog_Bridge's status file can't be read, with an RX lamp lit while someone on the talkgroup talks into the hub. The talkgroup is the number of the list row it is tuned to (the alias when the row has none). A target set some other way shows as itself only when it is a plain talkgroup (letters, digits, `#` and `*`, up to 16), and otherwise as "(custom)", so a password or host typed into Analog_Bridge never reaches the page. Operators and admins who may control the bridge open this panel from the card's ⋯. Someone who isn't logged in under `public = limited` sees the mode and talkgroup only. See [Fork features](fork-features.md#a-bridges-talkgroup-on-its-card).
+
 ## Restarting the bridge with the Admin page off
 
 **Restart bridge services** goes through the [root helper](admin.md#root-access), so it normally needs `[admin] enabled = yes`. A server that keeps the Admin page off, and perhaps removes the packaged `/etc/sudoers.d/sm-elite`, can still give admins the restart with a narrower sudo rule that allows the bridge restart and nothing else. Off by default. To turn it on:
