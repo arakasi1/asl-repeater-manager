@@ -1,3 +1,32 @@
+sm-elite (0.2.24+fork38) unstable; urgency=medium
+
+  * On sites with node roles and the network map on, the map is the main view.
+    Each repeater on it is its full card: lamps, level meter, timer, health dot,
+    menu and the day's counts. The strip of repeater tiles above the hubs goes.
+  * Each hub's box on the map holds its stats, Add and a menu with Link to,
+    Announce, Who can connect and Scheduled links. A question shows in the box
+    of the hub it is about.
+  * Hubs linked to each other share one panel and one map. A link that drops and
+    comes back within 5 seconds doesn't split them.
+  * Repeaters in no hub show below the maps, and hubs with nothing linked share
+    one row there. On a phone, each card's stats fold behind an arrow.
+  * The key sits under the map. The "On the air" line and the connected count
+    go; screen readers still hear who keyed up. Pop out shows the same cards.
+  * Logged-out visitors get no menus on the map; a node's details have its
+    AllStarLink links. The node buttons move into Settings, Nodes.
+  * Last heard scrolls back through history (up to 500 rows), with date
+    headings, and can be hidden behind a tab on the right edge. Its Now row and
+    the map show the same timer.
+  * Add on a hub can bring in another of your hubs: that hub calls into this
+    one. Link to on a hub lists your other hubs only after Show our hubs.
+  * A site stylesheet can give "someone is talking" its own fill, ink and edge
+    colors (docs/themes.md). Unset, every theme looks as before.
+  * Hub sites with the map off keep the strip and hub cards. Sites without node
+    roles see no change, apart from the Now row's timer reading 0:08 where the
+    map is on.
+
+ -- Cody Anderson <cody@arakasi.net>  Thu, 17 Dec 2026 23:59:38 -0700
+
 sm-elite (0.2.24+fork37) unstable; urgency=medium
 
   * On sites with node roles, "My own words" for a scheduled link's alert starts
