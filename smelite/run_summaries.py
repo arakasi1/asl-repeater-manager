@@ -299,7 +299,7 @@ def _unanswered(heard: Iterable[Mapping[str, Any]], places: set[str], in_hubs: b
             judged.append({**item, "kind": "local", "node": home, "heard_on": on, "hubs": ()})
         elif on:
             judged.append({**item, "hubs": ()})
-    amounts, _longest, _lengths = counter.add(judged)
+    amounts, _longest, _lengths, _moments = counter.add(judged)
     counted = sum(amount for (when, _node, metric), amount in amounts.items() if (when, metric) == ("in", UNANSWERED))
     return int(counted) - sum(count for (when, _node), count in counter.waiting(now).items() if when == "in")
 

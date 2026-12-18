@@ -145,7 +145,8 @@ def plan_recount(settings: Settings, tz: tzinfo | None, first: str, last: str, n
             plan.recounted += 1
             after = counted[day]
             before = _stored(store, day) if store is not None else DayCount({}, {})
-            if day not in known or _figures(*before, watched, plan.hubs) != _figures(*after, watched, plan.hubs):
+            if day not in known or (_figures(before.values, before.lengths, watched, plan.hubs)
+                                    != _figures(after.values, after.lengths, watched, plan.hubs)):
                 line = _line(settings, plan, day, before, after, day in known)
                 plan.changes.append(DayChange(day, after.values, after.lengths, line))
     finally:

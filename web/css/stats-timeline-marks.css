@@ -1,0 +1,15 @@
+/* Fork feature (stats redesign, arakasi1/sm-elite#235): no-reply and kerchunk marks on the Stats page's timeline
+   (js/stats-timeline-marks.js). Neither the accent (QSO blocks) nor the talking colors: a no-reply is a ring in the
+   text color around the panel's own, so it reads on the track and on a block in every theme; a kerchunk a faint
+   tick in the secondary text color. */
+.stats-tl-no-reply { fill: var(--bg-raise); stroke: var(--text); stroke-width: 1.5; }
+.stats-tl-kerchunk { stroke: var(--muted); stroke-width: 1; opacity: 0.55; }
+.stats-tl-no-reply.stats-tl-item.on, .stats-tl-no-reply.stats-tl-item:focus-visible { stroke: var(--text); stroke-width: 3; }
+.stats-tl-kerchunk.stats-tl-item.on, .stats-tl-kerchunk.stats-tl-item:focus-visible { stroke: var(--text); opacity: 1; stroke-width: 2.5; }
+
+/* The legend under the caption: the key, the switch, and from when marks were kept. */
+.stats-tl-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 1rem; margin: 0.15rem 0 0.4rem;
+  color: var(--muted); font-size: 0.8rem; }
+.stats-tl-key { display: inline-flex; align-items: center; gap: 0.35rem; }
+dialog label.check.stats-tl-key { gap: 0.35rem; min-height: 24px; }
+.stats-tl-before { font-style: italic; }

@@ -1,12 +1,13 @@
 """Stats page (fork feature): a day, week, month or year of daily totals beside the period before it.
 
-Built on the daily totals (``totals.DailyTotals.range``) and the length kept
-for each QSO, from which ``stats_activity`` works out a year's heatmap and the
-busiest time, so a year costs a few hundred stored rows, never a scan of Last
-heard. The outside talkers and callers come from connection history. Weeks run
-Monday to Sunday, like the totals. While a period is still running it is shown
-so far, and compared with the same stretch of the period before: this week to
-Thursday against last week to Thursday, 1-10 December against 1-10 November.
+Built on the daily totals (``totals.DailyTotals.range``), the length kept for
+each QSO, from which ``stats_activity`` works out a year's heatmap and the
+busiest time, and the moments kept for the timeline's no-replies and kerchunks,
+so a year costs a few hundred stored rows, never a scan of Last heard. The
+outside talkers and callers come from connection history. Weeks run Monday to
+Sunday, like the totals. While a period is still running it is shown so far,
+and compared with the same stretch of the period before: this week to Thursday
+against last week to Thursday, 1-10 December against 1-10 November.
 """
 
 from __future__ import annotations
@@ -113,6 +114,11 @@ async def stats_page(request: web.Request) -> web.Response:
     minutes = {hub: heatmap(found[hub], daily.tz, until) for hub in found}
     if daily.hubs and period == "year":
         qsos["heatmap"] = {hub: rounded(grid) for hub, grid in minutes.items()}
+    # Fork feature (stats redesign, arakasi1/sm-elite#235): no-replies and kerchunks for the timeline, and from when.
+    if daily.hubs:
+        qsos["detail_from"] = daily.store.detail_from()
+        if period != "year":
+            qsos["moments"], qsos["moments_cut"] = _moments(daily, start, shown)
     # Fork feature (stats redesign, arakasi1/sm-elite#238): the summary line's figures that the totals don't hold.
     callers = outside_callers(engine, start, shown, before, OUTSIDE)
     summary = {"callers": callers} if callers is not None else {}
@@ -154,6 +160,15 @@ def _qso_list(daily: DailyTotals, found: dict[str, list[tuple[float, float]]]) -
         hub: [{"started": _stamp(daily, opened), "seconds": round(seconds, 1)} for opened, seconds in qsos]
         for hub, qsos in found.items()
     }
+
+
+def _moments(daily: DailyTotals, first: date, last: date) -> tuple[dict[str, list[dict]], bool]:
+    """Each hub's no-replies and kerchunks in the period, by when (in the site's zone); whether the cap cut them."""
+    found, cut = daily.moments(first.isoformat(), last.isoformat())
+    return {
+        hub: [{"at": _stamp(daily, moment.at), "node": moment.node, "kind": moment.kind} for moment in moments]
+        for hub, moments in found.items()
+    }, cut
 
 
 def _talkers(engine: Engine, first: date, last: date) -> dict:

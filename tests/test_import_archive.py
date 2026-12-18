@@ -735,6 +735,38 @@ class HubRenameTests(RenameCase):
         self.assertEqual(code, 0, output)
         self.assertEqual((await self.served("1994"))["totals"]["qso_typical_seconds"], 3600)
 
+    def moments(self, moments=None):
+        """Fork feature (stats redesign, arakasi1/sm-elite#235): store moments, when given; the day's, by
+        (at, hub, node, kind)."""
+        store = TotalsStore(self.data / "totals.db")
+        try:
+            if moments:
+                store.change_moments({(DAY, *moment): 1 for moment in moments})
+            return {moment[1:] for moment in store.day_moments(DAY)}
+        finally:
+            store.close()
+
+    async def test_moments_move_with_the_hub_and_where_they_came_from(self):
+        self.moments([(AT, HUB, MESA, "no_reply"), (AT + 60, HUB, MESA, "kerchunk"), (AT + 120, "", MESA, "kerchunk")])
+        for old, new, said in ((HUB, "1994", "2 timeline marks on hub 1993"),
+                               (MESA, RENUMBERED, "3 timeline marks from 1991")):
+            code, output = self.rename("--rename", f"{old}={new}")
+            self.assertEqual(code, 0, output)
+            self.assertIn(said, output)
+        self.assertEqual(self.moments(), {(AT, "1994", RENUMBERED, "no_reply"),
+                                          (AT + 60, "1994", RENUMBERED, "kerchunk"), (AT + 120, "", RENUMBERED, "kerchunk")})
+
+    async def test_a_merge_keeps_one_of_a_moment_both_numbers_hold(self):
+        self.moments([(AT, HUB, MESA, "no_reply"), (AT, HUB, RENUMBERED, "no_reply"), (AT + 60, HUB, MESA, "kerchunk")])
+        code, output = self.rename("--rename", f"{MESA}={RENUMBERED}", "--merge")
+        self.assertEqual(code, 0, output)
+        self.assertEqual(self.moments(), {(AT, HUB, RENUMBERED, "no_reply"), (AT + 60, HUB, RENUMBERED, "kerchunk")})
+        # The same for a hub: the hub column moves and merges as well.
+        self.moments([(AT, "1994", RENUMBERED, "no_reply")])
+        code, output = self.rename("--rename", f"{HUB}=1994", "--merge")
+        self.assertEqual(code, 0, output)
+        self.assertEqual(self.moments(), {(AT, "1994", RENUMBERED, "no_reply"), (AT + 60, "1994", RENUMBERED, "kerchunk")})
+
 
 class RunSummaryRenameTests(RenameCase):
     """Fork feature (run summaries): what was heard during a scheduled link's runs follows a renumbered node."""

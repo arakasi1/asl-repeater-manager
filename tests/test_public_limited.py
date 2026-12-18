@@ -1056,6 +1056,21 @@ class QsoLengthTests(SiteApp, AioHTTPTestCase):
         self.assertEqual(stats["current"]["unanswered_uncounted_days"], 0)
         self.assertNotIn("today", (await self.ask("/api/bootstrap", "none"))[1])
 
+    async def test_not_logged_in_gets_the_timelines_no_replies_and_kerchunks(self):
+        # arakasi1/sm-elite#235: when each happened and where from, as Last heard shows them, under limited and read.
+        now = (time.time() // 86400) * 86400 + 12 * 3600
+        for offset, seconds in ((-3600, 5.0), (-1800, 1.0)):
+            item = Keyup(node=self.RIDGE, source="local", desc="", started=now + offset, ended=now + offset + seconds).as_dict()
+            self.engine.daily.count([item], [{**item, "hubs": [self.HUB], "kerchunk": seconds < 1.5}])
+        for public in ("limited", "read"):
+            with mock.patch("time.time", return_value=now):
+                status, reply = await self.ask("/api/stats?period=day", public)
+            self.assertEqual(status, 200, reply)
+            self.assertEqual([(item["node"], item["kind"]) for item in reply["moments"][self.HUB]],
+                             [(self.RIDGE, "no_reply"), (self.RIDGE, "kerchunk")])
+            self.assertEqual(reply["detail_from"], time.strftime("%Y-%m-%d", time.gmtime(now)))
+            self.assertNotIn("runs", reply)
+
 
 class OutsideCallerTests(SiteApp, AioHTTPTestCase):
     """The Stats page's outside callers (arakasi1/sm-elite#238) are a count, like the hubs' activity: limited sends it

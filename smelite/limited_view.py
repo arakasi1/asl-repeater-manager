@@ -46,7 +46,12 @@ to everyone too (arakasi1/sm-elite#145, arakasi1/sm-elite#234).
 So are its unanswered key-ups, and those of a repeater in no hub (``unanswered``
 in the same figures, and ``unanswered_uncounted_days`` beside them in the
 totals): counts, saying neither when nor where the calls were made
-(arakasi1/sm-elite#146).
+(arakasi1/sm-elite#146). The Stats page's ``moments`` do say when and where:
+each no-reply and kerchunk on a hub's timeline, its time and the node it came
+from (a repeater, the hub, or an outside node, as Last heard names them), with
+``detail_from``, the first day they were kept. They are the same activity Last
+heard shows everyone, drawn on the timeline, so they go to everyone too
+(arakasi1/sm-elite#235).
 The Stats page's outside callers (``summary.callers``: how many different
 outside nodes and callsigns connected to the hubs in the period, and from when
 connection history holds them) are a count of the hubs' activity, beside the

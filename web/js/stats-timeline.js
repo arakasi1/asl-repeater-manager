@@ -29,6 +29,9 @@ const STATS_TIMELINE_SVG = "http://www.w3.org/2000/svg";
 
 // The layers back to front, each a list of builders (id, data, frame) that draw into frame.layers[name].
 const STATS_TIMELINE_LAYERS = { bands: [], blocks: [statsTimelineBlocks], marks: [], names: [] };
+// Fork feature (stats redesign, arakasi1/sm-elite#235): the legend under the caption, from builders (id, data, frame)
+// that each give an element, a list of them, or null; run after the layers are drawn.
+const STATS_TIMELINE_LEGEND = [];
 
 function statsTimelineSvg(tag, attrs = {}) {
   const node = document.createElementNS(STATS_TIMELINE_SVG, tag);
@@ -95,6 +98,12 @@ function statsTimeline(id, data) {
   const figure = statsPageEl("figure", "stats-chart stats-timeline");
   const caption = data.period === "day" ? "QSOs through the day" : "QSOs by time of day";
   figure.append(statsPageEl("figcaption", "", caption));
+  const legend = STATS_TIMELINE_LEGEND.flatMap((build) => build(id, data, frame) || []);
+  if (legend.length) {
+    const line = statsPageEl("div", "stats-tl-legend");
+    line.append(...legend);
+    figure.append(line);
+  }
   svg.setAttribute("aria-label", `${caption}: ${qsos.length === 1 ? "1 QSO" : `${statsPageCount(qsos.length)} QSOs`}`
     + `${frame.items.length ? ". Arrow keys go from one to the next" : ""}`);
   const labels = statsPageEl("div", "stats-tl-days");
@@ -244,7 +253,8 @@ function statsTimelineFormat(zone) {
 
 // A thing drawn on the timeline: ``element`` (an SVG element), ``row``, ``from`` and ``to`` (seconds after that row's
 // midnight; the same for a mark), ``label`` (what a screen reader says), ``tip`` (lines, the first one strong) and
-// ``priority`` (higher wins over a lower one the pointer is as near to: a mark over a block over a band).
+// ``priority`` (higher wins over a lower one the pointer is as near to: a mark over a block over a band), and for a
+// mark, ``hit``: how many px from its time the pointer is on it (#235).
 function statsTimelineAdd(frame, thing) {
   const item = { priority: 1, ...thing };
   statsTimelineItem(item, "stats-tl-item");
@@ -321,13 +331,19 @@ function statsTimelineAt(frame, event) {
   const at = (event.clientX - box.left) * perPixel;
   let best = null;
   let bestAway = 0;
+  let bestOn = false;
   for (const item of frame.items) {
     if (item.row !== row) continue;
     const away = (at < item.from ? item.from - at : at > item.to ? at - item.to : 0) / perPixel;
     if (away > STATS_TIMELINE.reach) continue;
-    if (!best || item.priority > best.priority || (item.priority === best.priority && away < bestAway)) {
+    // #235: what the pointer is on (within its ``hit``, for a mark) beats a mark only near it, so a block among
+    // kerchunk ticks can still be pointed at. Never a band: the pointer is nearly always on one.
+    const on = item.priority > 0 && away <= (item.hit || 0);
+    if (!best || on > bestOn || (on === bestOn && (item.priority > best.priority
+        || (item.priority === best.priority && away < bestAway)))) {
       best = item;
       bestAway = away;
+      bestOn = on;
     }
   }
   return best;

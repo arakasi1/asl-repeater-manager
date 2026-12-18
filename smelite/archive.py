@@ -1240,6 +1240,17 @@ class RenamedLengths(Renamed):
 
 
 @dataclass(frozen=True)
+class RenamedMoments(Renamed):
+    """Moments (fork feature: stats redesign, arakasi1/sm-elite#235): one that both numbers hold is kept once."""
+
+    def move(self, db: sqlite3.Connection, table: str, old: str, new: str) -> None:
+        picked = ", ".join("?" if column == self.column else column for column in ("day", "at", "hub", "node", "kind"))
+        db.execute(f"INSERT OR IGNORE INTO {table} (day, at, hub, node, kind) SELECT {picked} FROM {table}"
+                   f" WHERE {self.column} = ?", (new, old))
+        db.execute(f"DELETE FROM {table} WHERE {self.column} = ?", (old,))
+
+
+@dataclass(frozen=True)
 class RenamedRunFigures(Renamed):
     """Run summaries (fork feature): what each repeater keyed during a run, added up where a run holds both numbers."""
 
@@ -1264,6 +1275,9 @@ RENAMED = (
     Renamed(TOTALS_DB, "run_summaries", "node", "Daily totals", "scheduled link run", "of {node}"),
     Renamed(TOTALS_DB, "run_summaries", "target", "Daily totals", "scheduled link run", "to {node}"),
     RenamedRunFigures(TOTALS_DB, "run_repeaters", "node", "Daily totals", "scheduled link run", "with key-ups on {node}"),
+    # Fork feature (stats redesign, arakasi1/sm-elite#235): no-replies and kerchunks, by hub and by origin.
+    RenamedMoments(TOTALS_DB, "moments", "hub", "Daily totals", "timeline mark", "on hub {node}"),
+    RenamedMoments(TOTALS_DB, "moments", "node", "Daily totals", "timeline mark", "from {node}"),
     Renamed(HISTORY_DB, "heard", "node", "Last heard", "key-up", "on {node}"),
     Renamed(HISTORY_DB, "heard", "source", "Last heard", "key-up", "from {node} heard on other nodes"),
     RenamedSessions(SESSIONS_DB, "sessions", "node", "Connection history", "session", "on {node}"),

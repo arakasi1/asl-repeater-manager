@@ -28,6 +28,13 @@ on its receiver that no hub heard is judged there: in a hub, the hub judges it.
 So a key-up counts where it was heard as it was made, and a repeater joining or
 leaving a hub carries what it heard with it.
 
+Each unanswered key-up and each kerchunk is also a moment (fork feature: stats
+redesign, arakasi1/sm-elite#235), so the Stats page can mark when it happened:
+its day, its start, the hub it counts on (``""`` for a repeater in no hub), the
+node it came from, and its kind. An unanswered key-up's moment comes and goes
+with its count. A kerchunk is a moment on each hub that heard it, or on no hub
+when only its repeater did.
+
 Live counting, the recount at startup and ``import-archive --recount`` all
 count through ``QsoCounter``, so they agree.
 """
@@ -35,7 +42,7 @@ count through ``QsoCounter``, so they agree.
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from math import inf
 from statistics import median
@@ -48,17 +55,39 @@ QSO_KEYUPS = 2
 UNANSWERED = "unanswered"
 # How long past the quiet a key-up still waits: an answer keyed at the last moment shows up a poll or a relay late.
 ANSWER_GRACE = 5.0
+# The kinds of moment (fork feature: stats redesign, arakasi1/sm-elite#235).
+NO_REPLY, KERCHUNK = "no_reply", "kerchunk"
 
 Amounts = dict[tuple[str, str, str], float]
 # Each QSO's length so far, by (day, hub, opened, node): the hub's own and each repeater's that took part.
 Lengths = dict[tuple[str, str, float, str], float]
 
 
+class Moment(NamedTuple):
+    """When an unanswered key-up or a kerchunk happened (fork feature: stats redesign, arakasi1/sm-elite#235): its
+    day, when it started, the hub it counts on (``""`` for none), the node it came from and its kind."""
+
+    day: str
+    at: float
+    hub: str
+    node: str
+    kind: str
+
+
+# Moments added (1) and taken back (-1).
+Moments = dict[Moment, int]
+
+
 class Call(NamedTuple):
-    """A key-up counted as unanswered that an answer can still take back: the day it counts on, and when it ended."""
+    """A key-up counted as unanswered that an answer can still take back: the day it counts on, and when it ended.
+
+    Also when it started and the node it came from, which name its moment.
+    """
 
     day: str
     ended: float
+    started: float
+    origin: str
 
 
 @dataclass
@@ -106,36 +135,53 @@ class QsoCounter:
     def waiting(self, now: float) -> dict[tuple[str, str], int]:
         """Key-ups counted as unanswered that could still be answered at ``now``, by (day, node)."""
         found: dict[tuple[str, str], int] = defaultdict(int)
+        for node, call in self._waiting(now):
+            found[(call.day, node)] += 1
+        return dict(found)
+
+    def waiting_moments(self, now: float) -> set[Moment]:
+        """The moments of the key-ups ``waiting`` counts, which whoever reads moments leaves out too."""
+        return {self._moment(node, call) for node, call in self._waiting(now)}
+
+    def _waiting(self, now: float) -> Iterator[tuple[str, Call]]:
         for node, calls in self.calls.items():
             for call in calls:
                 until = call.ended + self.quiet
                 if now < until + ANSWER_GRACE or self.live.get(node, inf) < until:
-                    found[(call.day, node)] += 1
-        return dict(found)
+                    yield node, call
 
-    def add(self, done: Iterable[Mapping[str, Any]]) -> tuple[Amounts, Amounts, Lengths]:
+    def _moment(self, node: str, call: Call) -> Moment:
+        """An unanswered key-up's moment: on the hub that judged it, or on no hub for a repeater's own."""
+        return Moment(call.day, call.started, node if node in self.hubs else "", call.origin, NO_REPLY)
+
+    def add(self, done: Iterable[Mapping[str, Any]]) -> tuple[Amounts, Amounts, Lengths, Moments]:
         """Take transmissions that just finished (``network.transmissions`` items).
 
         Returns the (day, node, metric) amounts they add, each hub's longest
-        QSO so far per day, and the lengths of the QSOs they added to; the last
-        two only ever grow. An unanswered key-up that got its answer is an
-        amount of -1.
+        QSO so far per day, the lengths of the QSOs they added to, and the
+        moments they add or take back; lengths and the longest only ever grow.
+        An unanswered key-up that got its answer is an amount of -1, and its
+        moment a -1; one counted and answered in the same call is in neither.
         """
         amounts: Amounts = defaultdict(float)
         longest: Amounts = {}
         lengths: Lengths = {}
+        moments: Moments = defaultdict(int)
         for item in sorted(done, key=lambda item: float(item["started"])):
-            if item.get("kerchunk"):
-                continue
             start = float(item["started"])
-            end = float(item["ended"]) if item.get("ended") is not None else start + float(item.get("seconds") or 0)
             node = str(item.get("node"))
-            repeater = node if item.get("kind") == "local" and node in self.repeaters else None
             hubs = [hub for hub in item.get("hubs") or () if hub in self.hubs]
+            if item.get("kerchunk"):
+                self._kerchunk(self.day(start), start, node, hubs, moments)
+                continue
+            end = float(item["ended"]) if item.get("ended") is not None else start + float(item.get("seconds") or 0)
+            repeater = node if item.get("kind") == "local" and node in self.repeaters else None
+            # Who it came from: the receiver it was made on, or over a link, the node at the far end.
+            origin = node if item.get("kind") == "local" else str(item.get("source") or node)
             for heard_by in self._heard_by(item):
-                self._judge(heard_by, start, end, heard_by == repeater and not hubs, amounts)
+                self._judge(heard_by, start, end, heard_by == repeater and not hubs, amounts, origin, moments)
             for hub in hubs:
-                stretch = self._judge(hub, start, end, True, amounts)
+                stretch = self._judge(hub, start, end, True, amounts, origin, moments)
                 if stretch.closed:
                     continue
                 _keyup(stretch, hub, repeater, amounts)
@@ -147,26 +193,41 @@ class QsoCounter:
                     longest[key] = max(longest.get(key, 0.0), length)
                     for node in (hub, *stretch.repeaters):
                         lengths[(stretch.day, hub, stretch.opened, node)] = length
-        return amounts, longest, lengths
+        return amounts, longest, lengths, {moment: change for moment, change in moments.items() if change}
+
+    def _kerchunk(self, day: str, start: float, node: str, hubs: Sequence[str], moments: Moments) -> None:
+        """A kerchunk's moment on each hub that heard it, or with none, its repeater's own."""
+        if hubs:
+            for hub in hubs:
+                moments[Moment(day, start, hub, node, KERCHUNK)] += 1
+            # A hub that missed the relay at first (monitor's ``gained``) found it later: a recount puts it there alone.
+            moments[Moment(day, start, "", node, KERCHUNK)] -= 1
+        elif node in self.repeaters:
+            moments[Moment(day, start, "", node, KERCHUNK)] += 1
 
     def _heard_by(self, item: Mapping[str, Any]) -> list[str]:
         """The repeaters a transmission was heard on: the one it was made on, and those it was passed on to."""
         return [node for node in item.get("heard_on") or [str(item.get("node"))] if node in self.repeaters]
 
-    def _judge(self, node: str, start: float, end: float, counts: bool, amounts: Amounts) -> Stretch:
+    def _judge(
+        self, node: str, start: float, end: float, counts: bool, amounts: Amounts, origin: str, moments: Moments,
+    ) -> Stretch:
         """The stretch a key-up heard on ``node`` belongs to, the unanswered key-ups it answers there taken back, and
-        itself counted as one if it ``counts`` there and opens a stretch."""
+        itself counted as one if it ``counts`` there and opens a stretch; their moments with them."""
         before = self.open.get(node)
         stretch = self._stretch(node, start, end)
         calls = []
         for call in self.calls.get(node, ()):
             if start - call.ended < self.quiet:
                 amounts[(call.day, node, UNANSWERED)] -= 1
+                moments[self._moment(node, call)] -= 1
             elif self.live.get(node, inf) - call.ended < self.quiet:
                 calls.append(call)
         if counts and stretch is not before:
             amounts[(stretch.day, node, UNANSWERED)] += 1
-            calls.append(Call(stretch.day, end))
+            call = Call(stretch.day, end, start, origin)
+            moments[self._moment(node, call)] += 1
+            calls.append(call)
         self.calls[node] = calls
         return stretch
 

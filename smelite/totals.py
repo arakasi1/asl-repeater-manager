@@ -22,6 +22,10 @@ A day's unanswered key-ups are known only if they were counted, so
 ``unanswered_days`` lists the days they were (``None`` is read for the rest),
 and one that could still be answered is left out as the figure is read.
 
+Fork feature (stats redesign, arakasi1/sm-elite#235): when each unanswered
+key-up and kerchunk happened is kept in ``moments``, never pruned either, and
+``moment_days`` lists the days they were counted on, since a day can have none.
+
 The ``daily`` table is one row per (day, node, metric), so later features add
 metrics (sessions by class) without a schema change. A change to what stored
 figures mean is a step in ``totals_versions.py``.
@@ -40,7 +44,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .airtime import Reading, TxCounters, counted
 from .network import ECHO_SLACK, is_kerchunk, transmissions
-from .qsos import QSO_QUIET, UNANSWERED, Lengths, QsoCounter, typical
+from .qsos import QSO_QUIET, UNANSWERED, Lengths, Moment, Moments, QsoCounter, typical
 from .run_summaries import SummaryTable
 from .store import SQLiteStore
 from .totals_versions import convert
@@ -68,6 +72,8 @@ PERIODS = ("day", "week", "month", "year")
 MAX_RANGE_DAYS = 3660
 # How many kept QSO lengths (a row per QSO for the hub and for each repeater in it) one read goes through at most.
 MOST_LENGTHS = 50_000
+# Fork feature (stats redesign, arakasi1/sm-elite#235): the same for moments, which a noisy input can make many of.
+MOST_MOMENTS = 50_000
 # The rebuild recomputes the rest from Last heard; transmitter time and session counts live only here.
 KEPT_ON_REBUILD = ("tx_seconds", *SESSION_METRICS)
 # Polls further apart than this say nothing about the transmitter in between.
@@ -122,21 +128,24 @@ _ADD = (
 
 
 class DayCount(NamedTuple):
-    """One day counted again from Last heard (import-archive --recount): its (node, metric) values and QSO lengths."""
+    """One day counted again from Last heard (import-archive --recount): its (node, metric) values and QSO lengths,
+    and its moments."""
 
     values: dict[tuple[str, str], float]
     lengths: Lengths
+    moments: frozenset[Moment] = frozenset()
 
 
 class _Counted(NamedTuple):
     """Days counted from Last heard: (day, node, metric) amounts, QSO lengths, outside talkers per (day, hub),
-    the QSO counter as it was left, and the days that had rows."""
+    the QSO counter as it was left, the days that had rows, and the moments."""
 
     amounts: dict[tuple[str, str, str], float]
     lengths: Lengths
     seen: dict[tuple[str, str], set[str]]
     counter: QsoCounter
     days: set[str]
+    moments: set[Moment]
 
 
 def heard_as(kerchunk: Any) -> str:
@@ -176,6 +185,18 @@ class TotalsStore(SQLiteStore):
             CREATE INDEX IF NOT EXISTS qso_lengths_read ON qso_lengths (day, node, seconds);
             -- The days unanswered key-ups were counted on, so a day from before they were isn't read as having none.
             CREATE TABLE IF NOT EXISTS unanswered_days (day TEXT PRIMARY KEY);
+            -- Fork feature (stats redesign, arakasi1/sm-elite#235): each unanswered key-up and kerchunk, with the
+            -- hub it counts on ('' for a repeater in no hub) and the node it came from; and the days counted with them.
+            CREATE TABLE IF NOT EXISTS moments (
+                day TEXT NOT NULL,
+                at REAL NOT NULL,
+                hub TEXT NOT NULL,
+                node TEXT NOT NULL,
+                kind TEXT NOT NULL,
+                PRIMARY KEY (hub, at, node, kind)
+            );
+            CREATE INDEX IF NOT EXISTS moments_read ON moments (day);
+            CREATE TABLE IF NOT EXISTS moment_days (day TEXT PRIMARY KEY);
             """
         )
         self._db.commit()
@@ -197,22 +218,59 @@ class TotalsStore(SQLiteStore):
         )
         self._db.commit()
 
-    def counting_unanswered(self, days: Iterable[str]) -> None:
-        """Note that unanswered key-ups are counted on ``days``, before their first key-ups are added.
+    def counting_unanswered_and_moments(self, days: Iterable[str]) -> None:
+        """Note that unanswered key-ups, and their moments and kerchunks', are counted on ``days``, before their first
+        key-ups are added.
 
         A day that has some already was begun before they were counted, so it isn't noted.
         """
-        self._db.executemany(
-            "INSERT OR IGNORE INTO unanswered_days (day) SELECT ? WHERE NOT EXISTS"
-            " (SELECT 1 FROM daily WHERE day = ? AND metric IN (?, ?))",
-            [(day, day, *HEARD_METRICS) for day in days],
-        )
+        days = list(days)
+        for table in ("unanswered_days", "moment_days"):
+            self._db.executemany(
+                f"INSERT OR IGNORE INTO {table} (day) SELECT ? WHERE NOT EXISTS"
+                " (SELECT 1 FROM daily WHERE day = ? AND metric IN (?, ?))",
+                [(day, day, *HEARD_METRICS) for day in days],
+            )
         self._db.commit()
 
     def unanswered_days(self, first: str, last: str) -> set[str]:
         """The days from ``first`` to ``last`` on which unanswered key-ups were counted."""
         rows = self._db.execute("SELECT day FROM unanswered_days WHERE day >= ? AND day <= ?", (first, last))
         return {row["day"] for row in rows}
+
+    def change_moments(self, moments: Moments) -> None:
+        """Fork feature (stats redesign, arakasi1/sm-elite#235): add moments (1) and take them back (-1)."""
+        self._db.executemany("INSERT OR IGNORE INTO moments (day, at, hub, node, kind) VALUES (?, ?, ?, ?, ?)",
+                             [moment for moment, change in moments.items() if change > 0])
+        self._db.executemany("DELETE FROM moments WHERE at = ? AND hub = ? AND node = ? AND kind = ?",
+                             [(moment.at, moment.hub, moment.node, moment.kind)
+                              for moment, change in moments.items() if change < 0])
+        self._db.commit()
+
+    def moments(self, first: str, last: str, hubs: Sequence[str]) -> tuple[list[Moment], bool]:
+        """The moments on ``hubs`` from ``first`` to ``last``, by when; whether ``MOST_MOMENTS`` left out the oldest.
+
+        Fork feature (stats redesign, arakasi1/sm-elite#235). Read like ``qso_list``: one row past the cap says it cut.
+        """
+        if not hubs:
+            return [], False
+        # Only the hubs' own count towards the cap, newest first, so a cut leaves out the oldest of them.
+        marks = ",".join("?" for _ in hubs)
+        rows = self._db.execute(
+            f"SELECT day, at, hub, node, kind FROM moments WHERE day >= ? AND day <= ? AND hub IN ({marks})"
+            f" ORDER BY day DESC, at DESC LIMIT {MOST_MOMENTS + 1}", (first, last, *hubs),
+        ).fetchall()
+        found = [Moment(*row) for row in rows[:MOST_MOMENTS]]
+        return sorted(found, key=lambda moment: moment.at), len(rows) > MOST_MOMENTS
+
+    def day_moments(self, day: str) -> frozenset[Moment]:
+        """One day's moments as stored, hub-less ones included."""
+        rows = self._db.execute("SELECT day, at, hub, node, kind FROM moments WHERE day = ?", (day,))
+        return frozenset(Moment(*row) for row in rows)
+
+    def detail_from(self) -> str | None:
+        """The first day counted with moments, or None."""
+        return self._db.execute("SELECT MIN(day) FROM moment_days").fetchone()[0]
 
     def readings(self, nodes: Iterable[str]) -> dict[str, Reading]:
         """The last saved app_rpt reading of each of ``nodes`` that has one."""
@@ -262,12 +320,16 @@ class TotalsStore(SQLiteStore):
     def replace_day(
         self, day: str, values: Mapping[tuple[str, str], float], keep: Sequence[str] = (), lengths: Lengths | None = None,
         nodes: Sequence[str] | None = None, hubs: Sequence[str] = (), unanswered: bool = False,
+        moments: Iterable[Moment] | None = None,
     ) -> None:
         """Replace one day's values, except the metrics in ``keep``, and its QSOs' lengths.
 
         With ``nodes``, only theirs, and the lengths of QSOs on their hubs: other nodes' records stay as stored.
         On ``hubs``, key-ups and kerchunks are replaced even when ``keep`` names them (``keeps``).
         ``unanswered`` says that the values hold the day's unanswered key-ups, none included.
+        Given ``moments`` (fork feature: stats redesign, arakasi1/sm-elite#235), the day's moments are replaced too
+        (with ``nodes``, those on their hubs and their own), and the day is noted as counted with them; without, the
+        stored ones stay.
         """
         marks, heard = (",".join("?" for _ in names) or "''" for names in (keep, hubs))
         replaced = f"(metric NOT IN ({marks}) OR (node IN ({heard}) AND metric IN (?, ?)))"
@@ -286,6 +348,12 @@ class TotalsStore(SQLiteStore):
             self._put_lengths((key, seconds) for key, seconds in (lengths or {}).items() if key[0] == day)
             if unanswered:
                 self._db.execute("INSERT OR IGNORE INTO unanswered_days (day) VALUES (?)", (day,))
+            if moments is not None:
+                mine_moments = "" if nodes is None else f" AND (hub IN ({names}) OR (hub = '' AND node IN ({names})))"
+                self._db.execute(f"DELETE FROM moments WHERE day = ?{mine_moments}", (day, *named, *named))
+                self._db.executemany("INSERT OR IGNORE INTO moments (day, at, hub, node, kind) VALUES (?, ?, ?, ?, ?)",
+                                     [moment for moment in moments if moment.day == day])
+                self._db.execute("INSERT OR IGNORE INTO moment_days (day) VALUES (?)", (day,))
 
     def lengths(self, day: str) -> Lengths:
         """One day's QSO lengths as stored, by (day, hub, opened, node)."""
@@ -408,15 +476,17 @@ class DailyTotals:
         """Count key-ups that just ended (``Keyup.as_dict``) and transmissions just finished; True if any counted."""
         finished, done = list(finished), list(done)
         if self.judged:
-            self.store.counting_unanswered({self.day(float(row["started"])) for row in (*finished, *done)})
+            self.store.counting_unanswered_and_moments({self.day(float(row["started"])) for row in (*finished, *done)})
         amounts, talkers = self._tally(finished, done, self._talkers)
-        qsos, longest, lengths = self.qsos.add(done)
+        qsos, longest, lengths, moments = self.qsos.add(done)
         for key, amount in qsos.items():
             amounts[key] += amount
         if amounts:
             self.store.add(amounts)
         if lengths:
             self.store.raise_lengths(lengths)
+        if moments:
+            self.store.change_moments(moments)
         if talkers or longest:
             # Only recent days' talkers are held, so a day seen afresh never lowers its stored count.
             self.store.raise_to({**talkers, **longest})
@@ -477,7 +547,8 @@ class DailyTotals:
         # A QSO begun yesterday was counted then, as far as it went; it only holds off a new one now.
         self.qsos.close_before(day)
         values = {(node, metric): value for (_day, node, metric), value in found.amounts.items()}
-        self.store.replace_day(day, values, keep=KEPT_ON_REBUILD, lengths=found.lengths, unanswered=bool(self.judged))
+        self.store.replace_day(day, values, keep=KEPT_ON_REBUILD, lengths=found.lengths, unanswered=bool(self.judged),
+                               moments=found.moments if self.judged else None)
         self._talkers = {key: heard for key, heard in self._talkers.items() if key[0] != day}
         self._talkers.update(found.seen)
         # After a restore, air time counts on from the restored readings, which match the restored totals.
@@ -498,6 +569,11 @@ class DailyTotals:
             days.setdefault(day, DayCount({}, {})).values[(node, metric)] = value
         for key, seconds in found.lengths.items():
             days.setdefault(key[0], DayCount({}, {})).lengths[key] = seconds
+        by_day: dict[str, set[Moment]] = defaultdict(set)
+        for moment in found.moments:
+            by_day[moment.day].add(moment)
+        for day, moments in by_day.items():
+            days[day] = days.setdefault(day, DayCount({}, {}))._replace(moments=frozenset(moments))
         return days
 
     def _count(
@@ -516,7 +592,7 @@ class DailyTotals:
         amounts, talkers = self._tally(mine, found, seen)
         counter = QsoCounter(self.hubs, self.repeaters or (), self.qso_quiet, self.day)
         counter.live = dict(live or {})
-        qsos, longest, lengths = counter.add(merged)
+        qsos, longest, lengths, moments = counter.add(merged)
 
         def inside(key: tuple) -> bool:
             return first <= key[0] <= last
@@ -527,7 +603,9 @@ class DailyTotals:
         amounts.update(talkers)
         amounts.update({key: value for key, value in longest.items() if inside(key)})
         lengths = {key: seconds for key, seconds in lengths.items() if inside(key)}
-        return _Counted(dict(amounts), lengths, seen, counter, {self.day(row["started"]) for row in mine})
+        # A fresh counter takes nothing back that it didn't add, so what is left are the moments.
+        kept = {moment for moment, change in moments.items() if change > 0 and inside(moment)}
+        return _Counted(dict(amounts), lengths, seen, counter, {self.day(row["started"]) for row in mine}, kept)
 
     def _transmissions(self, rows: list[dict[str, Any]], now: float) -> list[dict[str, Any]]:
         """``network.transmissions`` over a whole day, a burst of overlapping key-ups at a time.
@@ -696,6 +774,20 @@ class DailyTotals:
             "total": total,
             **self._with_unanswered(total, rows, counted),
         }
+
+    def moments(self, first: str, last: str, now: float | None = None) -> tuple[dict[str, list[Moment]], bool]:
+        """Fork feature (stats redesign, arakasi1/sm-elite#235): each hub's moments from ``first`` to ``last``, by when,
+        and whether the cap cut them (``TotalsStore.moments``).
+
+        Key-ups that could still be answered at ``now`` (default: the time it is) are left out, as from the counts.
+        """
+        found, cut = self.store.moments(first, last, self.hubs)
+        waiting = self.qsos.waiting_moments(time.time() if now is None else now)
+        hubs: dict[str, list[Moment]] = {hub: [] for hub in self.hubs}
+        for moment in found:
+            if moment not in waiting:
+                hubs[moment.hub].append(moment)
+        return hubs, cut
 
     def _rows(self, first: str, last: str, now: float) -> tuple[list[tuple[str, str, str, float]], set[str]]:
         """The stored values from ``first`` to ``last`` as they read at ``now``, and the days with unanswered key-ups
