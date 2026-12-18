@@ -1,3 +1,14 @@
+sm-elite (0.2.24+fork41) unstable; urgency=medium
+
+  * Network map: answering Yes or Cancel in a hub box's question (after Add
+    or Link to) no longer opens that hub's details and pins them open, where
+    they could cover the node just linked.
+  * Bridges: a bridge kept out of its hub stays in that hub's row on the map
+    as the hub links out, and after the dashboard restarts. Before, it could
+    drop below the map for a moment and come back.
+
+ -- Cody Anderson <cody@arakasi.net>  Fri, 18 Dec 2026 16:07:51 -0700
+
 sm-elite (0.2.24+fork40) unstable; urgency=medium
 
   * The Stats page is rebuilt to be read at a glance. A summary line at the
