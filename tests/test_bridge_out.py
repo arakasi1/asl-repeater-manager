@@ -76,14 +76,36 @@ class CardReasonTests(OutCase):
         await self.watch()
         self.assertEqual(self.told(), {"hub": HUB, "source": EVENT_1, "remote": EVENT_GUEST})
 
-    async def test_a_restart_while_it_is_out_tells_the_pages_again(self):
+    async def test_the_round_that_drops_it_already_says_it_is_out(self):
+        # The map's next poll can show the bridge gone before the watcher's next round: it is told out at once, or the
+        # map has it in no hub for that while (Fork fix, arakasi1/sm-elite#242).
+        await self.watch()
+        self.dial(HUB, STATEWIDE)
+        await self.watch()  # the drop is sent
+        self.assertEqual(self.told(), {"hub": HUB, "source": HUB, "remote": STATEWIDE})
+
+    async def test_a_drop_the_bridge_refused_says_nothing(self):
+        self.on_send = lambda command, local: "Error: try later" if local == BRIDGE else None
+        self.dial(HUB, STATEWIDE)
+        await self.watch()
+        self.assertIsNone(self.told())
+
+    async def test_a_drop_taken_that_never_shows_is_told_for_one_round_only(self):
+        self.on_send = lambda command, local: "OK" if local == BRIDGE else None  # taken, but the bridge stays in
+        self.dial(HUB, STATEWIDE)
+        await self.watch()
+        await self.watch("19:00:02")
+        self.assertIsNone(self.told())
+
+    async def test_a_restart_while_it_is_out_tells_the_pages_at_once_and_after(self):
+        # Until the first round the network message would have it in no hub, so the map put it below (arakasi1/sm-elite#242).
         self.dial(HUB, STATEWIDE)
         await self.watch()
         await self.restart()
-        self.page = Page()
-        self.engine.hub.add(self.page)
+        told = {"hub": HUB, "source": HUB, "remote": STATEWIDE}
+        self.assertEqual(self.engine.network.payload()["bridges"][BRIDGE].get("out"), told)
         await self.watch()
-        self.assertEqual(self.told(), {"hub": HUB, "source": HUB, "remote": STATEWIDE})
+        self.assertEqual(self.engine.network.payload()["bridges"][BRIDGE].get("out"), told)
 
 
 class OverdueTests(OutCase):

@@ -53,6 +53,9 @@ keeps it out, should be back but isn't, so its hub gets a ⚠ (``overdue``, whic
 lays over the failure flags). It is worked out from the links each round and
 kept nowhere, so it goes by itself once the bridge is back, its drop is
 forgotten or the hub links out again; a restart only starts its wait again.
+The pages are told a bridge is out from the round that drops it, and after a
+restart from the saved drops until the first round, since a map that sees the
+bridge gone before it is told has it in no hub (arakasi1/sm-elite#242).
 """
 
 from __future__ import annotations
@@ -154,8 +157,14 @@ class BridgeWatch:
         self.clock = clock
         # Links the dashboard is dialing, as (the hub that dials, the node dialed): until when they count as made.
         self._dialing: dict[tuple[str, str], float] = {}
-        # Each bridge a saved drop keeps out, as every page is told it (limited_view.bridge_out).
+        # Each bridge a saved drop keeps out, as every page is told it (limited_view.bridge_out). Fork fix
+        # (arakasi1/sm-elite#242): from the saved drops at start, as they were told before, until the first round can
+        # read the links; with nothing the map would have the bridge in no hub until then.
         self.out: dict[str, dict[str, str]] = {}
+        for drop in store.bridge_drops():
+            self.out.setdefault(drop.node, limited_view.bridge_out(drop, True))
+        # Each (bridge, hub) whose drop this round sent and its node took: out already, though the links read show it in.
+        self._left_now: set[tuple[str, str]] = set()
         # Each hub with a bridge that should be back but isn't: its ⚠, {at, reason, kind, bridge}.
         self.overdue: dict[str, dict[str, Any]] = {}
         self.told_out = told_out
@@ -182,6 +191,7 @@ class BridgeWatch:
             await engine.hub.publish_network(engine.network.payload())
 
         watch.told_out = told_out
+        engine.network.bridges_out = watch.out  # Fork fix (arakasi1/sm-elite#242): the saved drops' until the first round
         return watch
 
     async def run(self, stop: asyncio.Event, clock: Callable[[], float]) -> None:
@@ -208,6 +218,7 @@ class BridgeWatch:
                 except Exception:  # never a reason to leave the others
                     log.exception("bridges: could not look at %s", bridge)
             await self._tell(bridges, links, groups, now)
+            self._left_now.clear()
 
     async def dialing(self, dials: Iterable[tuple[str, str]]) -> None:
         """Before the dashboard dials these links, as (the node that dials, the node dialed), drop each bridge they
@@ -330,8 +341,11 @@ class BridgeWatch:
             drop = next(iter(self.store.bridge_drops(node=bridge)), None)
             if drop is not None and (bridge not in links or any(member not in links for member in groups.get(drop.hub, {drop.hub}))):
                 continue  # whether it should be out can't be told: as it was
-            # A drop just sent still shows the bridge in: it is out once that shows.
-            if drop is None or is_established(self._in_hubs(bridge, links).get(drop.hub)):
+            # A drop sent before this round's reads still shows the bridge in: it is out once that shows. One this round
+            # sent is out now (Fork fix, arakasi1/sm-elite#242): the map's next poll can show it gone before the next
+            # round, and the map has it in no hub until it is told; while the map still shows its link, it is drawn in.
+            in_now = is_established(self._in_hubs(bridge, links).get(drop.hub)) if drop is not None else False
+            if drop is None or (in_now and (bridge, drop.hub) not in self._left_now):
                 for kept in (out, self._waiting, self._failed, self._late):
                     kept.pop(bridge, None)
                 continue
@@ -384,7 +398,8 @@ class BridgeWatch:
             drop = BridgeDrop(bridge, hub, link.mode, link.permanent, cause.source, cause.remote, now)
         self.store.bridge_dropped(drop)
         why = why or f"while {self.verbs.name(cause.source)} is linked to {self.verbs.name(cause.remote)}"
-        await self._send(LEAVE, drop, ilink(bridge, 11, hub), why)
+        if not await self._send(LEAVE, drop, ilink(bridge, 11, hub), why):
+            self._left_now.add((bridge, hub))
 
     async def _return(self, drop: BridgeDrop, now: float) -> None:
         if not self._due(drop.node, drop.hub, RETURN, now):
@@ -401,8 +416,8 @@ class BridgeWatch:
             return f"it left before {self.verbs.name(drop.hub)} dropped all its links"
         return f"it left while {self.verbs.name(drop.source)} was linked to {self.verbs.name(drop.remote)}"
 
-    async def _send(self, action: str, drop: BridgeDrop, command: str, why: str) -> None:
-        """Send one command to the bridge's own node, and log it."""
+    async def _send(self, action: str, drop: BridgeDrop, command: str, why: str) -> str:
+        """Send one command to the bridge's own node, and log it; what it failed with, "" when it was taken."""
         try:
             reply = await self.verbs.run(command, drop.node)
         except AmiError as exc:
@@ -416,3 +431,4 @@ class BridgeWatch:
             self._failed[drop.node] = error
         self.record(BY, action, node=drop.node, target=drop.hub, detail=f"{why}: {error}" if error else why,
                     result=FAILED if error else DONE)
+        return error
