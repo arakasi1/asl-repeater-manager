@@ -55,14 +55,14 @@ function netmapPhoneBelow(card, rail) {
 // size.phone.lines(node, card) how many lines its name and its notes take on that card.
 function netmapPhoneLayout(net, joins, data, stage, size) {
   const { least, pad, edge, wire } = NETMAP_PHONE;
-  const hidden = stage.hidden || new Set();
+  const hidden = netmapHiding(stage); // Fork feature (a slimmer panel): js/netmap-layout.js
   const width = Math.max(stage.width, least);
   const out = { phone: true, ...netmapBlank(stage, width) };
   // By the site's hubs and not by the joins there are now, so nothing moves sideways when two hubs join.
   const x = (net.hubs.length > 1 ? edge : pad) + NETMAP_PHONE_JOIN.lane * Math.max(0, ...joins.map((join) => join.lane));
   const space = { x, room: width - x - pad, hidden, size, data };
   const bands = net.bands.map((band) => ({
-    ...band, repeaters: band.repeaters.map((item) => ({ ...item, own: item.stations.filter(({ node }) => !hidden.has(netmapStation(node))) })),
+    ...band, repeaters: band.repeaters.map((item) => ({ ...item, own: item.stations.filter((station) => netmapShows(station, hidden)) })),
   }));
   const needs = net.repeaters.map((node) => size.phone.needs(node));
   // Fork feature (full repeater cards on the map, arakasi1/sm-elite#209): an HTML card has a row of its own.

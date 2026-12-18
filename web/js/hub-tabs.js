@@ -1,22 +1,22 @@
 // Fork feature (network map, arakasi1/sm-elite#183): the List and Map tabs on each hub card. With the network map on
 // (network_map in [site]), a card with something linked has its table on one tab and that hub's own map on the other:
-// the hub first, then every hub joined to it. Map opens first, and the browser keeps each hub's choice. What the card
-// says above the tabs (the "on the air" line, the next scheduled link) is there on both; its buttons and the day's counts
-// are in the hub's box, on the map and at the top of List (js/hub-box.js, arakasi1/sm-elite#211).
+// the hub first, then every hub joined to it. Map opens first, and the browser keeps each hub's choice. The card's buttons
+// and the day's counts are in the hub's box, on the map and at the top of List (js/hub-box.js, arakasi1/sm-elite#211).
 // A site with hubs has these maps in place of the Network map section (js/netmap.js), which a site without hubs, and the
 // map-only page, still have. A card with nothing linked stays short, with no tabs; with the map off no card changes.
 //
-// The card's "on the air" line gets each talker's timer (js/netmap-timer.js). When the key-up started, and the node's
-// time-out, come only with the map's message, which the server sends while a map is on the screen and for 30 s after
-// (js/netmap-watch.js): so the timers show on every card, on either tab, for that long, and then on none.
+// Fork feature (a slimmer panel, arakasi1/sm-elite#212): the card's header is its title, its ⚠, the "Next:" line and the
+// tabs; under the map is its footer: the key, the Linked nodes and App users filters, and Pop out. The "N connected"
+// count and the "On the air" line are gone from these cards, since the map shows both; who keys up is still read out to
+// screen readers (sayHubAir).
 //
-// Loaded after the netmap files and before app.js, and uses their functions, network.js's (originParts, renderOnAir,
-// networkRole, networkLive, alignWho) and app.js's (state, $, nodeName) only when called. network.js calls renderHubTabs
-// and paintMapItem on each draw of a card or tile, hubAirTimer for each talker, and dropHubTabs for a card that goes;
-// netmap.js calls openHubMap and paintHubAir, and netmap-watch.js the latter too. css/hub-tabs.css styles it.
+// Loaded after the netmap files and before app.js, and uses their functions, network.js's (originParts, networkRole,
+// networkLive, alignWho) and app.js's (state, $, nodeName) only when called. network.js calls renderHubTabs and
+// paintMapItem on each draw of a card or tile, and dropHubTabs for a card that goes; netmap.js calls openHubMap.
+// css/hub-tabs.css styles it.
 
 const HUB_LIST_KEY = "smelite-hub-list"; // the hubs whose card is on List, by number, with commas: any other is on Map
-const HUB_TABS = { list: "List", map: "Map" };
+const HUB_TABS = { map: "Map", list: "List" }; // Fork feature (a slimmer panel): in this order, as the header reads
 // By hub, once its card has had tabs: the card, its map (netmapCreate's), the parts below, the tab it is on, and
 // whether anything is linked, so the tabs show.
 const hubTabs = new Map();
@@ -41,7 +41,6 @@ function renderHubTabs(card) {
     for (const item of $("network").querySelectorAll(".tile")) paintMapItem(item); // a repeater's goes by its hub's card
   }
   paintMapItem(card);
-  talkTick(); // the card's line was just written again
   sayHubAir();
 }
 
@@ -67,26 +66,23 @@ function buildHubTabs(card) {
     strip.append(button);
   }
   strip.addEventListener("keydown", (event) => hubTabKey(tabs, event));
-  tabs.tools = netmapEl("div", "hub-map-tools");
-  tabs.tools.append(netmapFilters(), hubKeyMenu(), netmapPopOutButton(hub)); // Pop out: js/netmap-only.js
-  tabs.bar = netmapEl("div", "hub-tabbar");
-  tabs.bar.append(strip, tabs.tools);
+  tabs.strip = strip;
+  card.querySelector(":scope > header").append(strip);
   const table = card.querySelector(".hub-conns");
-  table.before(tabs.bar, tabs.panels.list, tabs.panels.map);
+  table.before(tabs.panels.list, tabs.panels.map);
   tabs.panels.list.append(table);
   tabs.map = netmapCreate({
     panel: card, hub, shown: () => tabs.linked && tabs.tab === "map", here: () => tabs.linked, around: netmapAround,
     cards: true, // Fork feature (full repeater cards on the map, arakasi1/sm-elite#209): js/netmap-cards.js
   });
-  tabs.panels.map.append(tabs.map.stage, netmapEl("p", "netmap-asof muted"));
+  tabs.panels.map.append(tabs.map.stage, hubMapFoot(hub), netmapEl("p", "netmap-asof muted"));
   hubTabs.set(hub, tabs);
   return tabs;
 }
 
 // Show the tab a card is on. Its map may have gone or come, which js/netmap-watch.js looks at, and the timers follow.
 function paintHubTabs(tabs) {
-  tabs.bar.hidden = !tabs.linked;
-  tabs.tools.hidden = tabs.tab !== "map";
+  tabs.strip.hidden = !tabs.linked;
   for (const name of Object.keys(HUB_TABS)) {
     const on = name === tabs.tab;
     tabs.buttons[name].setAttribute("aria-selected", String(on));
@@ -97,7 +93,6 @@ function paintHubTabs(tabs) {
   alignWho(tabs.card.querySelector(".hub-conns")); // it can't be measured while it is hidden
   netmapSync();
   netmapDraw(tabs.map, true);
-  paintHubAir();
 }
 
 function pickHubTab(tabs, name) {
@@ -124,23 +119,16 @@ function hubTabKey(tabs, event) {
   tabs.buttons[name].focus();
 }
 
-// The key, behind a button so that it isn't repeated under every hub's map. A menu: app.js closes it on a click outside
-// and js/popups.js on Escape.
-function hubKeyMenu() {
-  const menu = netmapEl("details", "menu hub-map-key");
-  const summary = netmapEl("summary", "", "Key");
-  summary.title = "What the marks on the map mean";
-  const panel = netmapEl("div", "menu-panel");
-  panel.append(netmapKey());
-  menu.append(summary, panel);
-  menu.addEventListener("toggle", () => {
-    if (!menu.open) return;
-    // The panel hangs left from its button; near the left edge (a phone) slide it back on screen.
-    panel.style.right = "";
-    const left = panel.getBoundingClientRect().left;
-    if (left < 8) panel.style.right = `${left - 8}px`;
-  });
-  return menu;
+// The map's footer: the key, in view, and the filters and Pop out after it. With network_map = asl the key always has
+// the marks of the "+N" branches, so it doesn't change when one opens (js/netmap-far.js's netmapFarLine leaves them).
+function hubMapFoot(hub) {
+  const foot = netmapEl("footer", "hub-map-foot");
+  const key = netmapKey();
+  for (const item of key.querySelectorAll(".netmap-key-far")) item.hidden = false;
+  const tools = netmapEl("div", "hub-map-tools");
+  tools.append(netmapFilters(), netmapPopOutButton(hub)); // Pop out: js/netmap-only.js
+  foot.append(key, tools);
+  return foot;
 }
 
 // A card about to leave the page: its map goes too, so that it counts as open no longer.
@@ -151,27 +139,10 @@ function dropHubTabs(card) {
   netmapRemove(tabs.map);
 }
 
-// ---- The line above the tabs ----
+// ---- Who keys up ----
 
-// A talker's timer on a card's "on the air" line; none once the last message is no longer kept up to date.
-function hubAirTimer(id) {
-  const data = netmapState.data;
-  if (!hubTabsOn() || !netmapWatch.fresh) return [];
-  const tx = netmapTimed(data, data.nodes).find((node) => node.id === id)?.tx;
-  return tx ? [" ", netmapTxLine(tx)] : [];
-}
-
-// Every card's line again, for a new map message or a map that opened or closed.
-function paintHubAir() {
-  if (!hubTabsOn()) return;
-  for (const card of $("hub-cards").children) {
-    renderOnAir(card.querySelector(".on-air"), networkLive.view?.on_air?.[card.dataset.hub] || []);
-  }
-  talkTick();
-}
-
-// Who has just keyed up, for screen readers. The cards' own lines can't be live regions: each snapshot writes them again,
-// their timers count, and joined hubs have the same talker on each. So there is one, out of sight, for all the cards. It
+// Who has just keyed up, for screen readers, since these cards have no "On the air" line: one region, out of sight, for
+// all the cards, with no timers to count in it, and each talker once though joined hubs both have them. It
 // gets only the talkers that weren't on any card at the last look, and is emptied when one stops, so the same one is read
 // out again at their next key-up.
 const hubAir = { region: null, on: new Set() };

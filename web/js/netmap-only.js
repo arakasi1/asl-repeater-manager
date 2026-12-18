@@ -12,6 +12,10 @@
 // to close them: the first-run setup (js/app.js), and the login after one ran out where the map shows without it
 // (js/expiry.js). css/netmap-only.css hides the rest of the page.
 //
+// Fork feature (a slimmer panel, arakasi1/sm-elite#212): on a site with hubs the page's map has the full repeater cards
+// and hub boxes of the hub cards' maps (js/netmap-cards.js), without their buttons; only the details box's ✕ Remove acts.
+// Its "On the air" line is read out to screen readers but not shown, and has no timers (js/netmap.js's netmapHead).
+//
 // Loaded in the head, before the body is drawn, so the page is marked before anything shows. Uses app.js's globals
 // (state, $, BASE, loginRequired), js/network.js's networkRole, js/netmap.js's netmapHidden and js/netmap-layout.js's
 // NETMAP_KINDS and netmapKindsIn only when called.
@@ -31,7 +35,12 @@ function netmapOnlyHub() {
   return networkRole(asked) === "hub" ? asked : "";
 }
 
-// Pop out, beside a hub card's tabs (that `hub`'s map) or in the section's heading (the whole map): the map alone in a
+// Whether the page's map is drawn with the cards and hub boxes: the map-only page of a site with hubs.
+function netmapOnlyCards() {
+  return netmapOnly && netmapAfterHubs(); // js/netmap.js
+}
+
+// Pop out, under a hub card's map (that `hub`'s map) or in the section's heading (the whole map): the map alone in a
 // window of its own, with the filters as they are now. They are always stated, an empty `hide=` when nothing is hidden,
 // so the new window doesn't fall back to a stored choice that may differ from what this page shows. Not on the map-only
 // page itself.

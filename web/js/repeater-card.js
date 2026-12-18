@@ -4,7 +4,8 @@
 //
 //   repeaterCard(id, { where, controls })   build a card. where: "strip" (today's tile, which a site with the map off
 //                                           keeps) or "map", "list", "alone" (the card the map main view shows). controls:
-//                                           false leaves out the ⚠, the ⋯ menu and its question slot (Pop out's page).
+//                                           false leaves out the ⚠, the ⋯ menu and its question slot, and the health
+//                                           dot is no button (Pop out's page).
 //   repeaterCards(id)                       every live card of a repeater: its tile, and one per map, list or section
 //                                           that shows it. Never a measuring sample (js/netmap-cards.js).
 //   paintRepeaterCard(card, snap)           patch one card from a snapshot; renderTile calls it for each.
@@ -77,7 +78,7 @@ function repeaterCard(id, { where = "strip", controls = true } = {}) {
     card.querySelector(".rx-meter").hidden = false;
     card.querySelector(".rx-meter").classList.add("rest");
   }
-  header.append(...(controls ? [scheduleFlag(id)] : []), healthDot(id)); // scheduleFlag: js/schedule-flags.js
+  header.append(...(controls ? [scheduleFlag(id)] : []), healthDot(id, { bare: !controls })); // scheduleFlag: js/schedule-flags.js
   if (controls) {
     fillTileVerbs(card, id); // Fork feature (manager verbs): js/verbs.js
     scheduledLinksMenu(card, id, "tile"); // Fork feature (scheduled links): js/scheduled-links.js

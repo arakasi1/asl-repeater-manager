@@ -434,7 +434,8 @@ function netmapFarLine({ panel, hub, root }, data, layout) {
     parts.push(` · Map full at ${data.known.size} nodes: `, netmapChartLink(chart, "AllStarLink's chart"));
   }
   panel.querySelector(".netmap-asof").replaceChildren(...parts);
-  for (const item of panel.querySelectorAll(".netmap-key-far")) item.hidden = !layout.far.size;
+  // Fork feature (a slimmer panel, arakasi1/sm-elite#212): a hub card's footer key always has them (js/hub-tabs.js).
+  for (const item of panel.querySelectorAll(".netmap-key-far")) item.hidden = !layout.far.size && !item.closest(".hub-map-foot");
 }
 
 // The key's entries for what is in a branch, hidden while none is drawn.

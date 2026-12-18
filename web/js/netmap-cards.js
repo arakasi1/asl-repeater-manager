@@ -34,7 +34,7 @@ const netmapMeasured = new Map(); // the sizes measured, by what they depend on
 
 function netmapCardsWire() {
   document.body.classList.toggle("map-main", hubTabsOn()); // js/hub-tabs.js
-  if (!hubTabsOn()) return;
+  if (!hubTabsOn() && !netmapOnlyCards()) return; // Fork feature (a slimmer panel): the map-only page's cards, js/netmap-only.js
   // A font that arrives, a theme or Touch changes every card's size, and no message may come to draw them again.
   const again = () => {
     netmapMeasured.clear();
@@ -87,14 +87,14 @@ function netmapOverlayEntries(map, layout, live) {
     for (const [id, at] of layout.cards) {
       if (at.band !== band.id) continue;
       entries.push({
-        key: `node ${id}`, at, sample: `card|${id}|${statsForm(map, id, at)}`, // js/stats-fold.js (arakasi1/sm-elite#215)
+        key: `node ${id}`, at, sample: netmapSampleKey("card", id, statsForm(map, id, at), map.controls), // js/stats-fold.js (arakasi1/sm-elite#215)
         make: () => netmapCardMake(map, id), paint: (element) => netmapCardPaint(element, live.nodes.get(id), at, live),
       });
     }
     const rail = layout.rails.get(band.id);
     if (rail && netmapBoxed(band.id)) {
       entries.push({
-        key: `node ${band.id}`, at: rail, sample: `rail|${band.id}|${statsForm(map, band.id, rail)}`,
+        key: `node ${band.id}`, at: rail, sample: netmapSampleKey("rail", band.id, statsForm(map, band.id, rail), map.controls),
         make: () => netmapHubBoxMake(map, band.id), paint: (element) => netmapHubBoxPaint(element, live.nodes.get(band.id), rail, live),
       });
     }
@@ -345,30 +345,32 @@ function netmapRing(map, element) {
 function netmapCardSizes(map, base) {
   const { samples, layer } = netmapOverlay(map);
   const look = `${getComputedStyle(layer).font}|${document.body.classList.contains("touch")}`;
+  const { controls } = map; // Fork feature (a slimmer panel, arakasi1/sm-elite#212): the map-only page's have none
   return {
     cardBounds: NETMAP_HTML_CARD,
-    card: (node) => netmapMeasure(samples, look, "card", node.id, { form: "wide" }).width,
+    card: (node) => netmapMeasure(samples, look, "card", node.id, { form: "wide", controls }).width,
     // Fork feature (stats fold on phones, arakasi1/sm-elite#215): a folded card or box is a form of its own (js/stats-fold.js).
-    cardHeight: (node, at) => netmapMeasure(samples, look, "card", node.id, { form: statsForm(map, node.id, at), width: at.width, noted: netmapCardNoted(node.id, at) }).height,
+    cardHeight: (node, at) => netmapMeasure(samples, look, "card", node.id, { form: statsForm(map, node.id, at), width: at.width, noted: netmapCardNoted(node.id, at), controls }).height,
     // Fork feature (stats and buttons in the hub box, arakasi1/sm-elite#211): a hub's rail is its box (js/hub-box.js).
     // A node with no role keeps the SVG rail's sizes (railHeight 0).
     railBounds: NETMAP_HUB_BOX,
-    rail: (node) => (networkRole(node.id) === "hub" ? netmapMeasure(samples, look, "rail", node.id, { form: "wide" }).width : base.rail(node)),
+    rail: (node) => (networkRole(node.id) === "hub" ? netmapMeasure(samples, look, "rail", node.id, { form: "wide", controls }).width : base.rail(node)),
     railHeight: (node, at) => (networkRole(node.id) !== "hub" ? 0
-      : netmapMeasure(samples, look, "rail", node.id, { form: statsForm(map, node.id, at), width: at.width, noted: netmapHubBoxCount(node, at) }).height),
+      : netmapMeasure(samples, look, "rail", node.id, { form: statsForm(map, node.id, at), width: at.width, noted: netmapHubBoxCount(node, at), controls }).height),
   };
 }
 
 // One kind's size, from a hidden sample of it: built by the same function as the real one, so it can't differ. With no
 // width, the width its words need on one line; with one, its height at that width. A kind other than "card" (#211's
-// hub box) adds its own to NETMAP_SAMPLES: build(id), prepare(sample, id, options), which sets the sample up as the real
-// one will be and returns its shape, and shape(element), what of it can change its size.
-function netmapMeasure(host, look, kind, id, { form, width = 0, noted = false }) {
+// hub box) adds its own to NETMAP_SAMPLES: build(id, { controls }), prepare(sample, id, options), which sets the sample
+// up as the real one will be and returns its shape, and shape(element), what of it can change its size. controls: whether
+// the real one has its buttons, as on every map but the map-only page's.
+function netmapMeasure(host, look, kind, id, { form, width = 0, noted = false, controls = true }) {
   const { build, prepare } = NETMAP_SAMPLES[kind];
-  const key = `${kind}|${id}|${form}`;
+  const key = netmapSampleKey(kind, id, form, controls);
   let sample = host.querySelector(`:scope > [data-sample="${CSS.escape(key)}"]`);
   if (!sample) {
-    sample = build(id);
+    sample = build(id, { controls });
     sample.dataset.sample = key;
     host.append(sample);
   }
@@ -382,12 +384,17 @@ function netmapMeasure(host, look, kind, id, { form, width = 0, noted = false })
   return netmapMeasured.get(cached);
 }
 
+// The key of a sample, and of what is measured from it: a real element finds its sample by it.
+function netmapSampleKey(kind, id, form, controls) {
+  return `${kind}|${id}|${form}${controls ? "" : "|bare"}`;
+}
+
 // card: a repeater's. For its width the longest TX reason, the ⚠ and the health dot show, so neither moves anything
 // when it comes; for its height, the note line and the Unanswered figure as the real card will have them.
 const NETMAP_SAMPLES = {
   card: {
-    build: (id) => {
-      const card = repeaterCard(id, { where: "map" });
+    build: (id, { controls }) => {
+      const card = repeaterCard(id, { where: "map", controls });
       delete card.dataset.card; // no snapshot, meter or count is for it (repeaterCards)
       card.dataset.sampleOf = id;
       return card;

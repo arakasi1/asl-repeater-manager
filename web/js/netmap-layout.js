@@ -59,13 +59,15 @@ const NETMAP_JOIN = { reach: 16, lane: 9, end: 8, clear: 6 };
 // and railHeight(node, rail), the least height of a hub's box placed at rail.width in its form (rail.phone), with its
 // note lines (idle, hidden, and on a phone `marked` joins); 0 for a rail drawn as before.
 // stage.hidden is the set of kinds the page's filters hide ("nodes", "apps"): their boxes aren't drawn, and the rail or
-// card they belong to carries a count in their place (arakasi1/sm-elite#164).
+// card they belong to carries a count in their place (arakasi1/sm-elite#164). Fork feature (a slimmer panel,
+// arakasi1/sm-elite#212): with stage.talking, a station talking in a hidden box keeps its pill there, in a box of its own
+// talkers, so a filter never hides who is on the air; the count stays as it was.
 // stage.hub is the hub to draw for, or "" for the whole map (arakasi1/sm-elite#182): its band comes first, then those of
 // the hubs joined to it, directly or through another, and nothing else. Both forms get it through netmapGroups.
 // stage.scrolled is how far each crowded box is scrolled, by its key, or null where every box shows all its pills
 // (js/netmap-crowd.js, arakasi1/sm-elite#190).
 function netmapLayout(data, stage, center, size) {
-  const hidden = stage.hidden || new Set();
+  const hidden = netmapHiding(stage);
   const net = netmapGroups(data, center, stage.hub);
   const joins = netmapPlanJoins(net);
   const rails = net.hubs.map((hub) => size.rail(hub));
@@ -381,7 +383,7 @@ function netmapCardLine(card) {
 // one under the repeater's card. Returns where the next card goes.
 function netmapHangBox(out, item, card, y, columns, size, hidden) {
   // It mixes both kinds: a filter drops that kind's pills, and the box goes when none are left.
-  const list = item.stations.filter(({ node }) => !hidden.has(netmapStation(node)));
+  const list = item.stations.filter((station) => netmapShows(station, hidden));
   if (!list.length) return y;
   const box = netmapPlaceBox(out, {
     owner: item.node.id, band: card.band, kind: "own", list,
@@ -394,10 +396,12 @@ function netmapHangBox(out, item, card, y, columns, size, hidden) {
 }
 
 // A node's stations by box: linked nodes, then app users; a box with nobody in it isn't drawn.
-// A kind the page's filters hide is left out.
+// A kind the page's filters hide is left out, apart from its talkers (netmapShows), whose box comes after the others so
+// that they stay where they are while it comes and goes.
 function netmapKinds(stations, hidden) {
-  return [["nodes", stations.filter(({ node }) => !node.app)], ["apps", stations.filter(({ node }) => node.app)]]
-    .filter(([kind, list]) => list.length && !hidden.has(kind));
+  const shown = stations.filter((station) => netmapShows(station, hidden));
+  return [["nodes", shown.filter(({ node }) => !node.app)], ["apps", shown.filter(({ node }) => node.app)]]
+    .filter(([, list]) => list.length).sort(([a], [b]) => hidden.has(a) - hidden.has(b));
 }
 
 // The kinds a filter can hide, and the ones named in a list of them ("apps,nodes"), as the stored choice has it. A name
@@ -414,10 +418,21 @@ function netmapStation(node) {
   return node.app ? "apps" : "nodes";
 }
 
-// The kinds the filters hide, and who is in each, as counts for the rail or card in place of their boxes.
+// The kinds the filters hide, and whether a talker among them still shows (stage.talking, Fork feature (a slimmer panel)).
+function netmapHiding({ hidden = new Set(), talking = false }) {
+  return Object.assign(new Set(hidden), { talking });
+}
+
+// Whether a station of a node's (netmapGroups's) has its pill: its kind isn't hidden, or it talks where talkers show.
+function netmapShows({ node, talking }, hidden) {
+  return !hidden.has(netmapStation(node)) || Boolean(hidden.talking && talking);
+}
+
+// The kinds the filters hide, and who is in each, as counts for the rail or card in place of their boxes. shown: a talker
+// in one has a pill of its own, so the count needn't name them.
 function netmapShut(stations, hidden) {
   return NETMAP_KINDS
-    .map((kind) => ({ kind, ids: stations.filter(({ node }) => netmapStation(node) === kind).map(({ node }) => node.id) }))
+    .map((kind) => ({ kind, ids: stations.filter(({ node }) => netmapStation(node) === kind).map(({ node }) => node.id), shown: Boolean(hidden.talking) }))
     .filter(({ kind, ids }) => hidden.has(kind) && ids.length);
 }
 

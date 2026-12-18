@@ -156,13 +156,16 @@ function netmapSvg(tag, attrs = {}) {
 function netmapSection() {
   const section = netmapEl("details", "netmap-section panel");
   section.id = "netmap-section";
-  const map = netmapCreate({ panel: section, hub: netmapOnlyHub(), shown: () => section.open, around: netmapSectionAround });
+  const map = netmapCreate({
+    panel: section, hub: netmapOnlyHub(), shown: () => section.open, around: netmapSectionAround,
+    cards: netmapOnlyCards(), controls: false, // Fork feature (a slimmer panel, arakasi1/sm-elite#212): js/netmap-only.js
+  });
   const summary = netmapEl("summary", "netmap-summary");
   summary.append(netmapEl("h2", "", "Network map"));
   const popOut = netmapPopOutButton(); // Fork feature (map-only page): js/netmap-only.js
   if (popOut) summary.append(popOut);
   const head = netmapEl("header", "netmap-head");
-  const air = netmapEl("p", "netmap-air", "Quiet");
+  const air = netmapEl("p", `netmap-air${map.overlay ? " visually-hidden" : ""}`, "Quiet"); // Fork feature (a slimmer panel)
   air.setAttribute("aria-live", "polite");
   const scope = netmapEl("p", "netmap-scope muted");
   const whole = netmapEl("button", "ghost netmap-whole", "Hide it");
@@ -365,7 +368,6 @@ function onNetmap(data) {
   netmapState.frame = requestAnimationFrame(() => {
     netmapState.frame = 0;
     netmapDrawAll();
-    paintHubAir(); // the timers on the hub cards' own lines: js/hub-tabs.js
   });
 }
 
@@ -385,7 +387,9 @@ function netmapCall(node) {
 
 // Where everything on the map goes, for a stage this wide.
 function netmapPlan(map, data, width) {
-  return netmapLayout(data, { width, hidden: netmapHidden(), hub: map.hub, scrolled: netmapScrolled(map) }, map.root, netmapSize(map));
+  // Fork feature (a slimmer panel, arakasi1/sm-elite#212): on a map with cards, a talker shows in a box the filters hide.
+  const talking = Boolean(map.overlay);
+  return netmapLayout(data, { width, hidden: netmapHidden(), talking, hub: map.hub, scrolled: netmapScrolled(map) }, map.root, netmapSize(map));
 }
 
 // `still` places everything without sliding: a new width, or a map that just came to show.
@@ -814,11 +818,12 @@ function netmapNote(node, { band, also, hidden }, live) {
   return { parts, said: [said, hiding].filter(Boolean).join(", "), warn };
 }
 
-// The words for a hidden box's count: "6 apps", or the callsign of whoever in it is keyed, in the Transmitting color.
+// The words for a hidden box's count: "6 apps", or the callsign of whoever in it is keyed, in the Transmitting color,
+// unless they have a pill of their own (`shown`).
 function netmapCounts(hidden, { talkers, nodes }) {
-  return hidden.map(({ kind, ids }) => {
+  return hidden.map(({ kind, ids, shown }) => {
     const said = netmapPlural(ids.length, kind === "apps" ? "app" : "node");
-    const talker = ids.find((id) => talkers.has(id));
+    const talker = shown ? null : ids.find((id) => talkers.has(id));
     return { text: talker ? netmapCall(nodes.get(talker)) || talker : said, said: talker ? `${said}, ${talker} talking` : said, keyed: Boolean(talker) };
   });
 }
@@ -1124,13 +1129,14 @@ function netmapRole(node) {
   return networkRole(node.id) || "our node";
 }
 
-// The talker line, with each one's timer, and what the map shows.
-function netmapHead({ panel, root, hub }, data, talkers, count) {
+// The talker line, with each one's timer, and what the map shows. Fork feature (a slimmer panel, arakasi1/sm-elite#212):
+// beside cards the line is only read out, so it has no timer, whose seconds a screen reader would read.
+function netmapHead({ panel, root, hub, overlay }, data, talkers, count) {
   const air = panel.querySelector(".netmap-air");
   const names = [...talkers].map(([id, kind]) => {
     const node = data.nodes.find((item) => item.id === id) || { id };
     const name = node.ours ? nodeLabel(id) || id : node.app ? id : outsideName(id, node.desc).join(" ");
-    return [kind === "rf" ? `${name} RF in` : name, node.tx];
+    return [kind === "rf" ? `${name} RF in` : name, overlay ? null : node.tx];
   });
   const sign = JSON.stringify(names);
   if (air.dataset.names !== sign) {

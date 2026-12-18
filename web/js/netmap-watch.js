@@ -8,8 +8,7 @@
 //
 // A map off the screen keeps its last drawing, and its height with it, and catches up when it comes back.
 //
-// Loaded after shown-report.js and netmap.js; uses netmap.js's netmapState, netmapShown and netmapDraw and hub-tabs.js's
-// paintHubAir only when called. Those two and netmap-timer.js call the functions here; app.js calls netmapResume.
+// Loaded after shown-report.js and netmap.js; uses netmap.js's netmapState, netmapShown and netmapDraw only when called. Those two and netmap-timer.js call the functions here; app.js calls netmapResume.
 
 const NETMAP_LINGER = 30_000; // milliseconds
 // seen: whether a map was on the screen at the last look. linger: the timer that runs after the last one left, or 0.
@@ -64,7 +63,6 @@ function netmapSync() {
   netmapReport();
   if (!netmapWatch.fresh || (netmapOpen() && !document.hidden)) return;
   netmapWatch.fresh = false;
-  paintHubAir(); // the hub cards' timers go: they would run on from an old key-up
 }
 
 // A new socket starts with the map closed: ask again if the page counts. The server then sends the map as it is now.

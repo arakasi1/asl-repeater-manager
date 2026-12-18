@@ -1,32 +1,35 @@
 /* Fork feature (network map, arakasi1/sm-elite#183): the List and Map tabs on the hub cards (js/hub-tabs.js). The maps
-   themselves are css/netmap.css's. */
+   themselves are css/netmap.css's. Fork feature (a slimmer panel, arakasi1/sm-elite#212): the tabs end the card's header
+   row, and the key, the filters and Pop out are the map's footer. */
 .hub-card { scroll-margin-top: 0.6rem; }
-.hub-tabbar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0 0.8rem; margin: 0.35rem 0 0.5rem; border-bottom: 1px solid var(--line); }
-.hub-tablist { display: flex; }
+.hub-card .hub-meta:empty { display: none; }
+/* The ⚠ stays beside the title; the tabs, or an empty hub's "No connections", end the row. */
+body.map-main .hub-card h2 { margin-right: 0; }
+body.map-main .hub-card > header > :is(.hub-meta, .hub-tablist) { margin-left: auto; }
+.hub-tablist { display: flex; align-self: center; }
 .hub-tab {
-  margin-bottom: -1px; /* its underline lies on the bar's */
-  padding: 0.35rem 0.9rem;
+  padding: 0.25rem 0.8rem;
   color: var(--muted);
   background: transparent;
-  border-bottom: 2px solid transparent;
-  border-radius: 0;
+  border: 1px solid var(--line);
+  font-size: 0.85rem;
   font-weight: 600;
 }
+.hub-tab:first-child { border-radius: 6px 0 0 6px; }
+.hub-tab + .hub-tab { border-left: 0; border-radius: 0 6px 6px 0; }
 .hub-tab:hover { color: var(--text); }
-.hub-tab[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
-.hub-map-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.45rem; margin-left: auto; padding-bottom: 0.35rem; }
+.hub-tab[aria-selected="true"] { color: var(--text); background: color-mix(in srgb, var(--accent) 14%, var(--bg-raise)); }
+.hub-card > header + .hub-next { margin-top: 0.25rem; }
+.hub-panel-list, .hub-panel-map { margin-top: 0.5rem; }
+.hub-map-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.9rem; margin-top: 0.5rem; }
+.hub-map-foot .netmap-key { flex: 1 1 24rem; } /* the tools stay beside it while they fit */
+.hub-map-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.45rem; margin-left: auto; }
 .hub-map-tools .netmap-popout { margin-left: 0; }
-.hub-map-key > summary { padding: 0.2rem 0.6rem; font-size: 0.8rem; }
-.hub-map-key .menu-panel { width: max-content; max-width: min(20rem, calc(100vw - 16px)); padding: 0.6rem 0.75rem; }
-.hub-map-key .netmap-key { flex-direction: column; gap: 0.35rem; }
 .hub-panel-map .netmap-asof { margin: 0.35rem 0 0; font-size: 0.85rem; }
-
-@media (pointer: coarse) { .hub-map-key > summary { display: inline-flex; align-items: center; min-height: 2.25rem; } }
 
 /* A phone: touch-sized, and the map runs to the card's edges. */
 @media (max-width: 640px) {
-  .hub-tab, .hub-map-key > summary { min-height: 44px; }
-  .hub-map-key > summary { display: inline-flex; align-items: center; }
+  .hub-tab { min-height: 44px; }
   .hub-map-tools { margin-left: 0; }
   .hub-panel-map .netmap-stage { margin-inline: -0.85rem; }
 }

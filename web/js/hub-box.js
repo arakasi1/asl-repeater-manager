@@ -147,8 +147,8 @@ function netmapHubBoxMake(map, id) {
   return box;
 }
 
-// What a draw says about a box: the stats, and what the rail under it said in words (the counts of hidden boxes, a
-// talker in one in its own color, a join that isn't a plain one, offline), on lines of its own.
+// What a draw says about a box: the stats, and what the rail under it said in words (the counts of hidden boxes, a join
+// that isn't a plain one, offline), on lines of its own.
 function netmapHubBoxPaint(box, node, at, live) {
   const id = node.id;
   paintHubBox(box);
@@ -181,12 +181,9 @@ function netmapHubBoxLines(node, at, live) {
   if (at.phone) {
     for (const join of at.joins.filter((item) => netmapMode(item.link, node.id))) lines.push([`↳ ${netmapJoinSaid(node.id, join)}`]);
   }
-  // A hidden box's count; while someone in it talks, their callsign first, in the talking color, as the rail had it.
-  for (const shut of at.hidden || []) {
-    const count = netmapCounts([shut], live)[0];
-    const hidden = `${netmapPlural(shut.ids.length, shut.kind === "apps" ? "app" : "node")} hidden`;
-    lines.push(count.keyed ? [netmapEl("span", "keyed", count.text), ` · ${hidden}`] : [hidden]);
-  }
+  // A hidden box's count. Someone in it who talks has a box of their own beside this one (arakasi1/sm-elite#212), so the
+  // line stays as it is and the box keeps its size.
+  for (const shut of at.hidden || []) lines.push([`${netmapPlural(shut.ids.length, shut.kind === "apps" ? "app" : "node")} hidden`]);
   return lines;
 }
 
@@ -208,8 +205,8 @@ function netmapHubBoxCheck(box) {
 // rail: the hub box, measured as netmap-cards.js measures a card. Its width is what its name and its widest row need; its
 // height, at the rail's width in that form, with its note lines.
 NETMAP_SAMPLES.rail = {
-  build: (id) => {
-    const box = hubBox(id, { where: "map" });
+  build: (id, { controls }) => {
+    const box = hubBox(id, { where: "map", controls });
     delete box.dataset.hubBox; // not a live box (hubBoxes)
     box.dataset.sampleOf = id;
     return box;

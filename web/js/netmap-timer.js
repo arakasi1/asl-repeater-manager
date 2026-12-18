@@ -1,6 +1,6 @@
 // Fork feature (network map, arakasi1/sm-elite#163): how long the talker has been talking. Each talker on the map has a
-// timer, "2:41", on its card, rail or pill and in the line above the map (a hub card's own "on the air" line,
-// js/hub-tabs.js), counting from the start of its key-up. With a `timeout` in nodes.ini it warns before that node's own
+// timer, "2:41", on its card, rail or pill and in the section's "On the air" line above the map, counting from the start
+// of its key-up. With a `timeout` in nodes.ini it warns before that node's own
 // time-out cuts the talker off: for the last 30 s (half of a limit of 30 s or less) it says how long is left, and then
 // "timed out?" until the key drops. How long they have talked, the words and the tick are js/talk-time.js's, shared
 // with Last heard's Now row.
@@ -81,9 +81,7 @@ function netmapTxParts(parts, over) {
   return timed[1] && netmapWidth("call", call) <= NETMAP_TX.call ? without("tx") : timed;
 }
 
-// The timers on show, for talkTick: those of the maps on the screen, and those on the hub cards' lines, on either of a
-// card's tabs and for a while after the last map went off the screen (js/netmap-watch.js).
+// The timers on show, for talkTick: those of the maps on the screen (the section's line above its map included).
 function netmapTxMarks() {
-  const maps = netmapOnScreen().flatMap(({ panel }) => [...panel.querySelectorAll(".netmap-tx")]);
-  return new Set([...maps, ...document.querySelectorAll(".on-air .netmap-tx")]);
+  return new Set(netmapOnScreen().flatMap(({ panel }) => [...panel.querySelectorAll(".netmap-tx")]));
 }

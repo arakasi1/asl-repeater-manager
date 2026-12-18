@@ -252,7 +252,17 @@ function repaintHealthDots() {
   for (const menu of document.querySelectorAll(".health-dot-menu")) paintHealthDot(menu);
 }
 
-function healthDot(id) {
+// Fork feature (a slimmer panel, arakasi1/sm-elite#212): bare, the dot alone, with its figures in its tooltip, on a card
+// without buttons (Pop out, the map-only page).
+function healthDot(id, { bare = false } = {}) {
+  if (bare) {
+    const dot = document.createElement("span");
+    dot.className = "health-dot-menu bare";
+    dot.dataset.node = id;
+    dot.innerHTML = '<span class="health-dot" role="img"></span>';
+    paintHealthDot(dot);
+    return dot;
+  }
   const menu = document.createElement("details");
   menu.className = "menu health-dot-menu";
   menu.dataset.node = id;
@@ -294,6 +304,8 @@ function paintHealthDot(menu) {
   dot.setAttribute("aria-label", `Machine health ${HEALTH_DOT_WORDS[level] || "normal"}`);
   dot.title = ["Machine stats this node publishes",
     ...rows.map((row) => `${row.label}: ${row.value}${HEALTH_WORDS[row.level] ? ` (${HEALTH_WORDS[row.level]})` : ""}`)].join("\n");
+  const panel = menu.querySelector(".menu-panel");
+  if (!panel) return; // a bare dot (healthDot)
   const list = document.createElement("dl");
   for (const row of rows) {
     const term = document.createElement("dt");
@@ -306,7 +318,7 @@ function paintHealthDot(menu) {
   const note = document.createElement("p");
   note.className = "muted small";
   note.textContent = "Machine stats this node publishes";
-  menu.querySelector(".menu-panel").replaceChildren(list, note);
+  panel.replaceChildren(list, note);
 }
 
 // ---- Hub cards ----
@@ -335,6 +347,7 @@ function hubCardFor(id) {
   card.querySelector(".hub-name").after(scheduleFlag(id)); // Fork feature (failure flags): js/schedule-flags.js
   if (hubTabsOn()) { // Fork feature (stats and buttons in the hub box, arakasi1/sm-elite#211): js/hub-box.js
     card.querySelector(".hub-counts").remove();
+    card.querySelector(".on-air").remove(); // Fork feature (a slimmer panel, arakasi1/sm-elite#212): the map shows who talks
     hubCardBox(card, id);
   } else {
     fillHubVerbs(card, id); // Fork feature (manager verbs): js/verbs.js
@@ -352,10 +365,12 @@ function renderHubCard(snap) {
   const card = hubCardFor(snap.node);
   const conns = snap.online ? snap.conns || [] : [];
   card.classList.toggle("hub-empty", !conns.length);
+  // Fork feature (a slimmer panel, arakasi1/sm-elite#212): with the maps, a linked hub's count and line are its map's.
   card.querySelector(".hub-meta").textContent = !snap.online
     ? snap.error || "offline"
-    : conns.length ? `${conns.length} connected` : "No connections";
-  renderOnAir(card.querySelector(".on-air"), networkLive.view?.on_air?.[snap.node] || []);
+    : !conns.length ? "No connections" : hubTabsOn() ? "" : `${conns.length} connected`;
+  const air = card.querySelector(".on-air");
+  if (air) renderOnAir(air, networkLive.view?.on_air?.[snap.node] || []);
   const seen = new Set();
   const favorites = favoriteNodes(); // Fork feature (favorite rows): once for the card's rows
   for (const conn of conns) {
@@ -379,7 +394,7 @@ function renderOnAir(line, origins) {
   }
   // Fork feature (app and RF in tags): an RF origin and an app user carry the same tags as the hub table.
   const parts = ["On the air: "];
-  origins.forEach((origin, index) => parts.push(...(index ? [", "] : []), ...originParts(origin), ...hubAirTimer(origin.node))); // js/hub-tabs.js
+  origins.forEach((origin, index) => parts.push(...(index ? [", "] : []), ...originParts(origin)));
   line.replaceChildren(...parts);
 }
 

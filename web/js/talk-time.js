@@ -115,7 +115,7 @@ function talkShow(mark, now) {
 
 // Move every timer on at once, and come back as the next second of any of them turns: they start partway through one. It
 // stops by itself with nobody talking, the tab hidden or the connection lost, when nobody knows whether the talker still
-// is. Each draw of Last heard, a map or a hub card's line starts it again, and so does a new connection.
+// is. Each draw of Last heard or a map, and a repeater card's timer that shows, start it again, and so does a new connection.
 function talkTick() {
   clearTimeout(talk.timeout);
   if (document.hidden || state.socket?.readyState !== WebSocket.OPEN) return;
