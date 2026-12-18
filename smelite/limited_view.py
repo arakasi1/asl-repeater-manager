@@ -90,6 +90,13 @@ Analog_Bridge answers (``online``) is about running the site, so only where
 lasts, and with ``read`` someone who isn't logged in, as the host facts. Its status beyond that (errors, version,
 when it last changed) and every control stay in the DVSwitch panel, for
 operators and admins (arakasi1/sm-elite#228).
+Why the dashboard keeps a bridge out of its hub (``out`` on its ``bridges``
+entry, cut by ``bridge_out``) goes to everyone who may watch the network too:
+its hub, and the hub that linked out and the outside node, which the map shows
+them anyway; never its mode, when it left, or whether its return failed. That a
+bridge should be back but isn't is about running the site, so it is a ⚠ on its
+hub for operators and admins only, laid over the failure flags by ``flags_for``,
+in place of a stored one on the same hub until it goes (arakasi1/sm-elite#230).
 
 Site tag colors (``site_tag_colors`` in the startup data) go with the tags
 they color, so ``limited`` keeps them all, a partner's included
@@ -176,7 +183,7 @@ from .limit_key import limit_key
 from .netmap import is_on as map_is_on
 from .schedule_flags import KINDS, LINK, MESSAGE
 from .schedule import run_label
-from .scheduled_links import MAX_NAME, ScheduledLink, clean_name
+from .scheduled_links import MAX_NAME, BridgeDrop, ScheduledLink, clean_name
 
 # Bootstrap keys about how the site is set up, not about the network.
 SITE_KEYS = ("admin_tools", "needs_setup", "setup_code_file")
@@ -233,6 +240,13 @@ def public_bridge_tunes(tunes: Mapping[str, Mapping[str, Any]]) -> dict[str, dic
     return {node: {key: entry[key] for key in ("mode", "talkgroup") if key in entry} for node, entry in tunes.items()}
 
 
+def bridge_out(drop: BridgeDrop, held: bool) -> dict[str, str]:
+    """What every page is told of a bridge the dashboard keeps out of its hub (the ``network`` message's ``out``,
+    arakasi1/sm-elite#230): its hub, and while ``held`` the hub that linked out and the outside node, which the map shows
+    everyone anyway. Never its mode, when it left, or whether its return failed."""
+    return {"hub": drop.hub, "source": drop.source, "remote": drop.remote} if held else {"hub": drop.hub}
+
+
 def may_watch_favorites(request: web.Request) -> bool:
     """Whether this socket's "shows favorites" report counts, starting the favorites loop (arakasi1/sm-elite#118).
 
@@ -272,7 +286,22 @@ def schedule_flags(request: web.Request) -> dict[str, dict[str, Any]]:
     user = engine.auth.user_for_token(request["token"])
     if user is None:
         return {}
-    return engine.schedule.flags.unseen(user.name, flagged_nodes(engine, user), flagged_kinds(user))
+    return flags_for(engine, user)
+
+
+def flags_for(engine: Any, user: Any) -> dict[str, dict[str, Any]]:
+    """The failure flags ``user`` gets now, by node. Fork feature (bridges, arakasi1/sm-elite#230): with, ahead of them,
+    the ⚠ of a hub whose bridge should be back but isn't, on hubs they may control. That one is no failure seen once:
+    it lasts as long as the bridge is out, so opening the schedule leaves it, and it goes when the bridge is back.
+
+    A hub shows one ⚠, so on a hub with a stored failure too the bridge's shows in its place. The stored one isn't seen
+    by that: it shows again once the bridge's goes, unless the schedule, which lists that failure, was opened meanwhile.
+    """
+    nodes = flagged_nodes(engine, user)
+    flags = engine.schedule.flags.unseen(user.name, nodes, flagged_kinds(user))
+    watch = getattr(engine, "bridge_watch", None)
+    overdue = watch.overdue if watch is not None else {}
+    return {**flags, **{hub: dict(flag) for hub, flag in overdue.items() if hub in nodes}}
 
 
 def may_see_scheduled_links(request: web.Request) -> bool:

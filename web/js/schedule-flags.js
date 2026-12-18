@@ -4,6 +4,12 @@
 // keeps who has seen them, so the ⚠ stays across reloads until this user opens
 // the schedule. Clicking the ⚠ opens it with that node picked.
 //
+// Fork feature (bridges, arakasi1/sm-elite#230): a hub whose bridge should be
+// back but isn't gets one too (kind "bridge", naming the bridge). That one is
+// no scheduled change: the server sends it while the bridge is out, and it goes
+// once the bridge is back, not when the schedule is opened. Clicking it opens
+// the bridge's DVSwitch panel, where the user may.
+//
 // Loaded before app.js; uses app.js globals (api, nodeLabel, whenLabel)
 // and advanced.js's scheduleOn only when called.
 
@@ -28,6 +34,12 @@ function scheduleFlag(id) {
     // Fork feature (hub box, arakasi1/sm-elite#211): a hub's menu is in its box on the screen (js/hub-box.js).
     const home = hubAskSlot(id)?.closest(".hub-box") || button.closest("article");
     home?.querySelector(".hub-menu > summary, .tile-menu > summary")?.focus();
+    // Fork feature (bridges, arakasi1/sm-elite#230): a bridge's opens its DVSwitch panel (js/bridge-card.js, app.js).
+    const bridge = scheduleFlags[id]?.kind === "bridge" ? scheduleFlags[id].bridge : null;
+    if (bridge) {
+      if (bridgeDvswitch(bridge) && canCommand(bridge)) openDvswitchOn(bridge);
+      return;
+    }
     // Scheduled links have a dialog of their own (js/scheduled-links.js).
     if (scheduleFlags[id]?.kind === "link") openScheduledLinks(id);
     // Scheduled messages are in Announce (js/message-schedule.js).
@@ -43,6 +55,12 @@ function paintScheduleFlag(button) {
   const flag = scheduleFlags[id];
   button.hidden = !flag;
   if (!flag) return;
+  if (flag.kind === "bridge") { // Fork feature (bridges, arakasi1/sm-elite#230)
+    const text = `${flag.reason}. Since ${whenLabel(flag.at)}.`;
+    button.title = `${text}\nThis goes once the bridge is back.`;
+    button.setAttribute("aria-label", text);
+    return;
+  }
   const text = `A scheduled change on ${nodeLabel(id) || id} didn't run as planned, ${whenLabel(flag.at)}: ${flag.reason}`;
   const place = flag.kind === "message" ? "Announce" : "the schedule";
   button.title = `${text}\nOpen ${place} to clear this.`;

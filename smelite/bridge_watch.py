@@ -43,6 +43,16 @@ the hub would cut the bridge too, goes through ``cutting`` before that.
 - A drop is sent again once ``RETRY`` seconds have passed without the bridge
   leaving, and a return once they have passed without its link coming up, for as
   long as the links still call for it.
+
+Why a bridge is out (arakasi1/sm-elite#230): while a saved drop keeps it out of
+its hub, every page is told so in the ``network`` message (``out`` on its
+``bridges`` entry, cut by ``limited_view.bridge_out``): which hub linked out to
+which outside node, or, once none does, that it is on its way back. A bridge
+whose return was refused, or still out ``BACK_WITHIN`` seconds after nothing
+keeps it out, should be back but isn't, so its hub gets a ⚠ (``overdue``, which ``limited_view.schedule_flags``
+lays over the failure flags). It is worked out from the links each round and
+kept nowhere, so it goes by itself once the bridge is back, its drop is
+forgotten or the hub links out again; a restart only starts its wait again.
 """
 
 from __future__ import annotations
@@ -54,6 +64,7 @@ from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import replace
 from typing import Any, NamedTuple
 
+from . import limited_view
 from .actions import DONE, FAILED
 from .ami import AmiError
 from .commands import ilink
@@ -73,6 +84,11 @@ HOLD = 30.0
 # The action log's entries, and the name they go under.
 LEAVE, RETURN = "bridge leave", "bridge return"
 BY = "dashboard"
+# How long a bridge may still be out once nothing keeps it out, before its hub's ⚠ says it should be back: time for the
+# return and the one sent again RETRY seconds later to take, so the ⚠ means two tries didn't.
+BACK_WITHIN = 2 * RETRY
+# The ⚠'s kind (schedule-flags.js), beside the failure flags'.
+KIND = "bridge"
 
 
 class Outside(NamedTuple):
@@ -124,11 +140,13 @@ class BridgeWatch:
     """Drops each bridge from its hub while the hub's group links out, and dials it back after.
 
     ``outside(hub, remote)`` is whether a link the hub dialed to ``remote`` is a Linked session; ``record(user, action,
-    **fields)`` writes the action log.
+    **fields)`` writes the action log. ``told_out`` and ``told_overdue`` are awaited when ``out`` or ``overdue`` changed.
     """
 
     def __init__(self, verbs: Verbs, store: ScheduledLinkStore, outside: Callable[[str, str], bool],
-                 record: Callable[..., None], clock: Callable[[], float] = time.monotonic):
+                 record: Callable[..., None], clock: Callable[[], float] = time.monotonic,
+                 told_out: Callable[[], Awaitable[None]] | None = None,
+                 told_overdue: Callable[[], Awaitable[None]] | None = None):
         self.verbs = verbs
         self.store = store
         self.outside = outside
@@ -136,6 +154,16 @@ class BridgeWatch:
         self.clock = clock
         # Links the dashboard is dialing, as (the hub that dials, the node dialed): until when they count as made.
         self._dialing: dict[tuple[str, str], float] = {}
+        # Each bridge a saved drop keeps out, as every page is told it (limited_view.bridge_out).
+        self.out: dict[str, dict[str, str]] = {}
+        # Each hub with a bridge that should be back but isn't: its ⚠, {at, reason, kind, bridge}.
+        self.overdue: dict[str, dict[str, Any]] = {}
+        self.told_out = told_out
+        self.told_overdue = told_overdue
+        # Since when nothing has kept each bridge out of its hub (hub, when); what its last return failed with; its ⚠.
+        self._waiting: dict[str, tuple[str, float]] = {}
+        self._failed: dict[str, str] = {}
+        self._late: dict[str, dict[str, Any]] = {}
         # The drop or return last sent, by bridge and hub, and when: until it shows, nothing is sent for RETRY seconds.
         self._sent: dict[tuple[str, str], tuple[str, float]] = {}
         self._lock = asyncio.Lock()
@@ -145,9 +173,16 @@ class BridgeWatch:
         """The engine's watcher; None on a site with no bridge, no network, or no store to keep drops in."""
         if not (engine.verbs.bridges and engine.verbs.hubs and engine.network.active) or engine.scheduled_links is None:
             return None
-        return cls(engine.verbs, engine.scheduled_links,
-                   lambda hub, remote: engine.class_rule.classify(hub, remote, OUTGOING) == LINKED, engine.record,
-                   lambda: engine.clock())
+        watch = cls(engine.verbs, engine.scheduled_links,
+                    lambda hub, remote: engine.class_rule.classify(hub, remote, OUTGOING) == LINKED, engine.record,
+                    lambda: engine.clock(), told_overdue=lambda: engine.hub.publish_flags())
+
+        async def told_out() -> None:
+            engine.network.bridges_out = watch.out
+            await engine.hub.publish_network(engine.network.payload())
+
+        watch.told_out = told_out
+        return watch
 
     async def run(self, stop: asyncio.Event, clock: Callable[[], float]) -> None:
         """``tick`` every ``EVERY`` seconds until ``stop`` is set."""
@@ -172,6 +207,7 @@ class BridgeWatch:
                     await self._watch(bridge, links, groups, now)
                 except Exception:  # never a reason to leave the others
                     log.exception("bridges: could not look at %s", bridge)
+            await self._tell(bridges, links, groups, now)
 
     async def dialing(self, dials: Iterable[tuple[str, str]]) -> None:
         """Before the dashboard dials these links, as (the node that dials, the node dialed), drop each bridge they
@@ -247,10 +283,8 @@ class BridgeWatch:
                 if _outgoing(conn) and self.outside(source, remote)]
 
     async def _watch(self, bridge: str, links: Mapping[str, dict], groups: Mapping[str, frozenset[str]], now: float) -> None:
-        # The bridge's links to our hubs, as the bridge has them, or else as the hub does.
         own = links.get(bridge, {})
-        in_hubs = {hub: own[hub] if hub in own else _turned(links[hub][bridge]) for hub in self.verbs.hubs
-                   if hub in own or bridge in links.get(hub, {})}
+        in_hubs = self._in_hubs(bridge, links)
         drops = {drop.hub: drop for drop in self.store.bridge_drops(node=bridge)}
         for hub in self.verbs.hubs:
             shown = RETURN if is_established(in_hubs.get(hub)) else LEAVE if hub not in in_hubs else None
@@ -280,6 +314,55 @@ class BridgeWatch:
         hub isn't back, since a dial refused at once can leave it so for a moment."""
         last, at = self._sent.get((bridge, hub), ("", 0.0))
         return last == LEAVE and now - at < RETRY
+
+    def _in_hubs(self, bridge: str, links: Mapping[str, dict]) -> dict[str, dict]:
+        """The bridge's links to our hubs, as the bridge has them, or else as the hub does."""
+        own = links.get(bridge, {})
+        return {hub: own[hub] if hub in own else _turned(links[hub][bridge]) for hub in self.verbs.hubs
+                if hub in own or bridge in links.get(hub, {})}
+
+    async def _tell(self, bridges: list[str], links: Mapping[str, dict], groups: Mapping[str, frozenset[str]],
+                    now: float) -> None:
+        """Work out why each bridge is out and which hubs should have theirs back, from this round's reads, and tell the
+        pages what changed."""
+        out = dict(self.out)
+        for bridge in bridges:
+            drop = next(iter(self.store.bridge_drops(node=bridge)), None)
+            if drop is not None and (bridge not in links or any(member not in links for member in groups.get(drop.hub, {drop.hub}))):
+                continue  # whether it should be out can't be told: as it was
+            # A drop just sent still shows the bridge in: it is out once that shows.
+            if drop is None or is_established(self._in_hubs(bridge, links).get(drop.hub)):
+                for kept in (out, self._waiting, self._failed, self._late):
+                    kept.pop(bridge, None)
+                continue
+            held = bool(self._outside(drop.hub, groups, links))
+            out[bridge] = limited_view.bridge_out(drop, held)
+            if held or self._waiting.get(bridge, (drop.hub,))[0] != drop.hub:
+                for kept in (self._waiting, self._failed, self._late):
+                    kept.pop(bridge, None)
+            if not held:
+                self._waiting.setdefault(bridge, (drop.hub, now))
+                # A return refused at once can't take, so its ⚠ needn't wait; once up, it says what is so until it goes.
+                if bridge in self._late or now - self._waiting[bridge][1] >= BACK_WITHIN or self._failed.get(bridge):
+                    self._late[bridge] = {"at": self._late.get(bridge, {}).get("at", now), "kind": KIND, "bridge": bridge,
+                                          "hub": drop.hub, "reason": self._why_late(drop)}
+        overdue: dict[str, dict[str, Any]] = {}
+        for bridge in bridges:
+            if bridge in self._late:
+                late = self._late[bridge]
+                overdue.setdefault(late["hub"], {key: value for key, value in late.items() if key != "hub"})
+        if out != self.out:
+            self.out = out
+            if self.told_out is not None:
+                await self.told_out()
+        if overdue != self.overdue:
+            self.overdue = overdue
+            if self.told_overdue is not None:
+                await self.told_overdue()
+
+    def _why_late(self, drop: BridgeDrop) -> str:
+        why = f"{self.verbs.name(drop.node)} should be back in {self.verbs.name(drop.hub)} but isn't; {self._left(drop)}"
+        return f"{why}. Dialing it back failed: {self._failed[drop.node]}" if self._failed.get(drop.node) else why
 
     def _due(self, bridge: str, hub: str, which: str, now: float) -> bool:
         """Whether a drop or return can be sent: the same wasn't sent in the last ``RETRY`` seconds without showing yet."""
@@ -329,5 +412,7 @@ class BridgeWatch:
             error = (first[7:] or "command was rejected") if first.startswith("Error: ") else ""
         if error:
             log.warning("bridges: %s %s %s failed: %s", action, drop.node, drop.hub, error)
+        if action == RETURN:  # what the hub's ⚠ says, should the bridge not come back
+            self._failed[drop.node] = error
         self.record(BY, action, node=drop.node, target=drop.hub, detail=f"{why}: {error}" if error else why,
                     result=FAILED if error else DONE)

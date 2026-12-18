@@ -14,8 +14,17 @@
 //   paintBridgeLines()          every card's talkgroup line again; network.js calls it as the hubs' talkers change.
 //
 // Its slots: the header's .tile-name (its name and tag) and .tile-number ("Bridge · 1988"); .bcard-lines, for what the
-// bridge carries (arakasi1/sm-elite#228), and later why it is out; and .bcard-note, one line: its hub in the strip, the
-// links the map has no line for, offline.
+// bridge carries (arakasi1/sm-elite#228) and why it is out; and .bcard-note, one line: its hub in the strip, the links
+// the map has no line for, offline.
+//
+// Why it is out (arakasi1/sm-elite#230): while the dashboard keeps the bridge out of its hub, a line after the
+// talkgroup's says so, from the network message's out: "Out while Hub is linked to 1986", "Out of Hub while Event 1 is
+// linked to 1983" when a hub joined to it linked out, and "On its way back to Hub" once none does. Every page gets it, as
+// it gets the map that shows those links. It is there only while it says something, on a bridge with no DVSwitch side
+// too, and the map measures the card with it (NETMAP_SAMPLES.bridge). Though in no hub then, it is still drawn as its
+// hub's (bridgeOutOf): in that hub's band on the map, with no line to it and a dashed edge, and in its List tab's row,
+// not in the standalone section; in the strip its note says "Out of Hub". onBridgeNetwork draws the maps again as that
+// changes, since the map's own message comes apart from it.
 //
 // The talkgroup line (arakasi1/sm-elite#228): on a bridge with a DVSwitch side (the startup data's dvswitch), always
 // there, so a card never changes height as its talkgroup comes, goes or changes. An RX lamp, lit while someone on the
@@ -102,6 +111,7 @@ function bridgeTalking(id) {
 }
 
 function paintBridgeLine(card) {
+  paintBridgeOut(card);
   const line = card.querySelector(".bcard-tune");
   if (!line) return;
   const id = card.dataset.card || card.dataset.bridge || card.dataset.sampleOf;
@@ -111,6 +121,53 @@ function paintBridgeLine(card) {
   tg.title = text;
   line.classList.toggle("offline", offline);
   line.querySelector(".lamp").classList.toggle("on", bridgeTalking(id));
+}
+
+// The hub the dashboard keeps a bridge out of, from the network message: "" while it isn't.
+function bridgeOutOf(id) {
+  return String(state.network?.bridges?.[String(id)]?.out?.hub || "");
+}
+
+// The socket's network message: every bridge's card says why it is out, and the maps are drawn again when the hub one
+// is out of changed, as it moves the card into that hub's band or out of it.
+let bridgeOutHubs = "";
+
+function onBridgeNetwork() {
+  paintBridgeLines();
+  const hubs = JSON.stringify(Object.keys(state.network?.bridges || {}).map((id) => [id, bridgeOutOf(id)]));
+  if (hubs === bridgeOutHubs) return;
+  bridgeOutHubs = hubs;
+  if (netmapState.data) netmapDrawAll(); // js/netmap.js
+}
+
+// Why it is out, from the network message: "" while the dashboard isn't keeping it out.
+function bridgeOutText(id) {
+  const out = state.network?.bridges?.[String(id)]?.out;
+  if (!out) return "";
+  const hub = nodeLabel(out.hub) || out.hub;
+  if (!out.remote) return `On its way back to ${hub}`;
+  if (out.source === out.hub) return `Out while ${hub} is linked to ${out.remote}`;
+  return `Out of ${hub} while ${nodeLabel(out.source) || out.source} is linked to ${out.remote}`;
+}
+
+// The line after the talkgroup's, made and dropped as the reason comes and goes, so .bcard-lines with nothing in it hides.
+function paintBridgeOut(card) {
+  const id = card.dataset.card || card.dataset.bridge || card.dataset.sampleOf;
+  const lines = card.querySelector(".bcard-lines");
+  let line = lines.querySelector(".bcard-out");
+  const text = bridgeOutText(id);
+  if (!text) {
+    line?.remove();
+  } else {
+    if (!line) {
+      line = document.createElement("p");
+      line.className = "bcard-out";
+      lines.append(line);
+    }
+    line.textContent = text;
+    line.title = text;
+  }
+  bridgeCardCheck(card);
 }
 
 function bridgeCards(id) {
@@ -147,10 +204,13 @@ function bridgesLast(row, card, id, key) {
   row.insertBefore(card, later || null);
 }
 
-// Where a bridge is, from the network message: "In Hub", "Not in a hub", or "" while that is unknown.
+// Where a bridge is, from the network message: "In Hub", "Out of Hub" while the dashboard keeps it out, "Not in a
+// hub", or "" while that is unknown.
 function bridgeHubsText(id) {
   const hubs = state.network?.bridges?.[String(id)]?.hubs;
   if (!hubs) return "";
+  const out = bridgeOutOf(id);
+  if (!hubs.length && out) return `Out of ${nodeLabel(out) || out}`;
   return hubs.length ? `In ${hubs.map((hub) => nodeLabel(hub) || hub).join(", ")}` : "Not in a hub";
 }
 
@@ -187,15 +247,17 @@ function netmapBridgePaint(card, node, at, live) {
   card.classList.toggle("hears", !talking && live.hearing.has(id));
   card.classList.toggle("selected", id === live.map.selected);
   card.classList.toggle("connecting", at.link?.mode === "connecting");
+  card.classList.toggle("out", Boolean(at.out));
   const label = live.map.items.get(`node ${id}`)?.getAttribute("aria-label");
   if (label) card.setAttribute("aria-label", label);
 }
 
 function bridgeCardShape(card) {
-  return card.querySelector(".bcard-note").hidden ? "0" : "1";
+  return `${card.querySelector(".bcard-note").hidden ? "0" : "1"}${card.querySelector(".bcard-out") ? "1" : "0"}`;
 }
 
-// A card whose note line came or went since its map was laid out: draw that map again, once for each change.
+// A card whose note line, or its reason for being out, came or went since its map was laid out: draw that map again,
+// once for each change.
 function bridgeCardCheck(card) {
   if (!card.netmapMap || card.dataset.shape === undefined) return;
   const shape = bridgeCardShape(card);
@@ -205,7 +267,8 @@ function bridgeCardCheck(card) {
 }
 
 // bridge: a bridge's card, measured as netmap-cards.js measures a repeater's. Its width is what its name needs on one
-// line; its height, at the column's width, with its note line or without.
+// line; its height, at the column's width, with its note line or without, and with its reason for being out as the
+// real card has it.
 NETMAP_SAMPLES.bridge = {
   build: (id, { controls }) => {
     const card = bridgeCard(id, { where: "map", controls });
@@ -218,7 +281,9 @@ NETMAP_SAMPLES.bridge = {
     const note = sample.querySelector(".bcard-note");
     note.textContent = noted ? "offline" : "";
     note.hidden = !noted || !width;
-    paintBridgeLine(sample); // its talkgroup, for its width
+    paintBridgeLine(sample); // its talkgroup, for its width, and why it is out
+    const out = sample.querySelector(".bcard-out");
+    if (out) out.hidden = !width; // a long reason never widens the column: it is cut short
     return bridgeCardShape(sample);
   },
   shape: bridgeCardShape,

@@ -27,6 +27,10 @@
 .bcard-tune { display: flex; align-items: center; gap: 0.45rem; min-width: 0; }
 .bcard-tg { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
 .bcard-tune.offline .bcard-tg { color: var(--danger); }
+/* Fork feature (bridges, arakasi1/sm-elite#230): why the dashboard keeps it out of its hub. On one line where the card is
+   measured or sits in a row; a strip tile, narrow and as tall as it needs, wraps it. */
+.bcard-out { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 0.8rem; }
+.bcard[data-where="strip"] .bcard-out { white-space: normal; }
 .bcard-note { font-size: 0.8rem; color: var(--muted); }
 .bcard.offline { border-color: var(--danger); }
 
@@ -41,7 +45,7 @@
 }
 .netmap-cards > .bcard:hover:not(.talker, .hears) { border-color: var(--accent); }
 .netmap-cards > .bcard:focus-visible { outline: 2px dashed var(--accent); outline-offset: 3px; }
-.netmap-cards > .bcard:is(.connecting, .offline) { border-style: dashed; }
+.netmap-cards > .bcard:is(.connecting, .offline, .out) { border-style: dashed; } /* out: arakasi1/sm-elite#230 */
 /* Gets the hub's audio, or carries the talkgroup's in: the outline in the talking edge color. */
 .netmap-cards > .bcard:is(.hears, .talker) { border-color: var(--talk-edge, var(--keyed)); box-shadow: 0 0 0 1px var(--talk-edge, var(--keyed)); }
 .netmap-stage.still .netmap-cards > .bcard { transition: none; }

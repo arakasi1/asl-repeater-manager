@@ -60,6 +60,8 @@ class NetworkTracker:
         # alone make no network (Settings.has_roles).
         self._bridges: dict[str, list[str] | None] = {
             node: None for node, info in roles.items() if info.role == "bridge" and self.active}
+        # Fork feature (bridges, #230): why each bridge the dashboard keeps out of its hub is out (bridge_watch.py).
+        self.bridges_out: dict[str, dict[str, str]] = {}
 
     def observe(self, snapshot: dict[str, Any], now: float) -> bool:
         """Take one node's snapshot; True when any repeater's or bridge's hubs changed."""
@@ -112,7 +114,8 @@ class NetworkTracker:
             "repeaters": {node: {"hubs": self.hubs_of(node)} for node in self.repeaters},
         }
         if self._bridges:  # Fork feature (bridges, #223): only on a site that has one
-            payload["bridges"] = {node: {"hubs": self.hubs_of(node)} for node in self._bridges}
+            payload["bridges"] = {node: {"hubs": self.hubs_of(node), **({"out": self.bridges_out[node]} if node in self.bridges_out else {})}
+                                  for node in self._bridges}
         return payload
 
     # Fork feature (repeater strip and hub cards): who each hub carries now,

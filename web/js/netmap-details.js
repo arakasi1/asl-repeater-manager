@@ -185,7 +185,8 @@ function netmapDetailsLink(map, key) {
   const far = layout?.far.get(name);
   if (kind === "far") return far ? { id: far.id, hub: "", link: far.link, place: "Beyond our links" } : null;
   const card = layout?.cards.get(name);
-  if (card) return { id: name, hub: card.band, link: card.link, place: card.band ? `In ${nodeName(card.band)}` : "Not in a hub" };
+  // Fork feature (bridges, arakasi1/sm-elite#230): a bridge the dashboard keeps out is drawn in its hub's band.
+  if (card) return { id: name, hub: card.band, link: card.link, place: card.band ? `${card.out ? "Out of" : "In"} ${nodeName(card.band)}` : "Not in a hub" };
   const rail = layout?.rails.get(name);
   if (!rail) return null;
   const said = rail.joins.map((join) => netmapJoinSaid(name, join)).join(", ");

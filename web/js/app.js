@@ -1753,6 +1753,7 @@ function connectSocket() {
       state.network = message.data;
       for (const card of $("nodes").querySelectorAll(".card")) renderHubs(card);
       redrawNetwork();
+      onBridgeNetwork(); // Fork feature (bridges, arakasi1/sm-elite#230): why one is out, on every bridge's card and map
     } else if (message.type === "network_view") {
       onNetworkView(message.data);
     } else if (message.type === "today") {

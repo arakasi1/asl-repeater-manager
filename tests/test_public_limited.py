@@ -15,6 +15,7 @@ from smelite import message_schedule_api, messages_api, netmap_far, server, site
 from smelite.airtime import TxCounters
 from smelite.astdb import NodeDirectory
 from smelite.auth import AuthStore
+from smelite.bridge_watch import BACK_WITHIN, BridgeWatch
 from smelite.config import GroupConfig, NodeConfig, NodeInfo, load_settings
 from smelite.dvswitch import DVSwitch
 from smelite.history import HistoryStore, Keyup
@@ -27,7 +28,7 @@ from smelite.netmap_far import Entry
 from smelite.run_summaries import COUNTED, Keyed, Summary
 from smelite.schedule import Job, ScheduleStore
 from smelite.schedule_flags import LINK, MESSAGE
-from smelite.scheduled_links import ScheduledLink, ScheduledLinkStore
+from smelite.scheduled_links import BridgeDrop, ScheduledLink, ScheduledLinkStore
 from smelite.server import bootstrap, forwarded, guard, headers, health, heard, websocket
 from smelite.scheduled_links_api import scheduled_links_alerts, scheduled_links_get
 from smelite.server import favorites_get, favorites_watch, link_isps, sessions_csv, sessions_list
@@ -1443,6 +1444,73 @@ class BridgeTuneTests(SiteApp, AioHTTPTestCase):
         await self.engine.publish_bridge_tunes()
         self.assertEqual(await self.told("limited"), [{self.BRIDGE: {}}])
         self.assertEqual(await self.told("read"), [{self.BRIDGE: {"online": False}}])
+
+
+class BridgeOutTests(SiteApp, AioHTTPTestCase):
+    """Why a bridge is out (arakasi1/sm-elite#230): its hub, the hub that linked out and the outside node, which the map
+    shows everyone anyway, go to everyone with limited, and nothing else of its drop. The hub's ⚠ that it should be back
+    is about running the site: operators' and admins' only."""
+
+    HUB, BRIDGE, OUTSIDE = "1993", "1988", "1986"
+
+    async def get_application(self):
+        app = await super().get_application()
+        data = Path(self.tmp.name)
+        self.engine.schedule = ScheduleStore(data / "schedule.db")
+        self.engine.scheduled_links = ScheduledLinkStore(data / "scheduled_links.db")
+        self.engine.bridge_watch = BridgeWatch.for_engine(self.engine)
+        # The hub is linked out and the bridge out of it, which the dashboard did.
+        self.engine.scheduled_links.bridge_dropped(BridgeDrop(self.BRIDGE, self.HUB, "Transceive", True, self.HUB, self.OUTSIDE, 0.0))
+        self.outside = [self.OUTSIDE]
+
+        async def answer(node_id):
+            conns = [{"node": other, "desc": "", "state": "ESTABLISHED", "direction": "OUT", "ptt": False, "since_key": -1,
+                      "since_unkey": -1} for other in (self.outside if node_id == self.HUB else [])]
+            return {"node": node_id, "online": True, "rx_keyed": False, "conns": conns}
+
+        async def accepted(command, local):
+            return "OK"
+
+        self.engine._poll_node = answer
+        self.engine.run_command = accepted
+        app.router.add_get("/ws", websocket)
+        return app
+
+    async def told(self, public, token=None, kind="network"):
+        """The ``kind`` messages a socket is sent on connecting."""
+        self.engine.settings.public = public
+        socket = await self.client.ws_connect("/ws", headers={"Cookie": f"smelite={token}"} if token else {})
+        await socket.send_json({"action": "subscribe", "nodes": [self.HUB]})
+        await socket.send_json({"action": "ping"})
+        found = []
+        try:
+            while (message := await socket.receive_json(timeout=5))["type"] != "pong":
+                if message["type"] == kind:
+                    found.append(message["data"])
+        finally:
+            await socket.close()
+        return found
+
+    async def test_not_logged_in_gets_the_hub_and_the_outside_node_with_limited(self):
+        await self.engine.bridge_watch.tick(0.0)
+        [network] = await self.told("limited")
+        self.assertEqual(network["bridges"][self.BRIDGE]["out"], {"hub": self.HUB, "source": self.HUB, "remote": self.OUTSIDE})
+        self.assertEqual(await self.told("limited", self.log_in("viewer")), [network])
+        self.outside = []  # the hub is back, the bridge not yet: only that it is on its way
+        await self.engine.bridge_watch.tick(1.0)
+        [network] = await self.told("limited")
+        self.assertEqual(network["bridges"][self.BRIDGE]["out"], {"hub": self.HUB})
+
+    async def test_the_hubs_warning_goes_only_to_operators_and_admins(self):
+        self.outside = []
+        await self.engine.bridge_watch.tick(0.0)
+        await self.engine.bridge_watch.tick(BACK_WITHIN)
+        for public in ("limited", "read"):
+            self.assertEqual(await self.told(public, kind="schedule_flags"), [], public)
+        self.assertEqual(await self.told("limited", self.log_in("viewer"), kind="schedule_flags"), [])
+        for role in ("operator", "admin"):
+            [flags] = await self.told("limited", self.log_in(role), kind="schedule_flags")
+            self.assertEqual((set(flags), flags[self.HUB]["kind"]), ({self.HUB}, "bridge"), role)
 
 
 class NoRolesSiteTests(SiteApp, AioHTTPTestCase):

@@ -134,6 +134,7 @@ function netmapPhoneCards(out, band, top, { count, width, gap, above }, { x, hid
     const cards = items.map((item, index) => {
       const card = {
         phone: true, above, band: band.id, link: item.link, also: item.also, hidden: netmapShut(item.stations, hidden), line: null,
+        out: item.out, // Fork feature (bridges, arakasi1/sm-elite#230): js/bridge-card.js
         x: left + index * (width + gap), y, width, height: 0,
       };
       if (size.cardHeight) { // Fork feature (full repeater cards on the map): measured, its line from its foot
@@ -149,7 +150,7 @@ function netmapPhoneCards(out, band, top, { count, width, gap, above }, { x, hid
     for (const { item, card } of cards) {
       Object.assign(card, { y, height });
       out.cards.set(item.node.id, card);
-      if (!band.hub) continue;
+      if (!band.hub || item.out) continue; // Fork feature (bridges, arakasi1/sm-elite#230): no line to a bridge out of it
       const middle = card.x + width / 2;
       card.line = [[middle, y + height]];
       down.push(card.line);

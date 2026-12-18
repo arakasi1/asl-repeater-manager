@@ -793,7 +793,8 @@ function netmapDrawCardLine(element, node, at, live) {
 
 function netmapDescribeCard(element, node, at, live) {
   const { name, number, frequency } = netmapCardFace(node);
-  const inHub = at.band ? `in ${nodeLabel(at.band) || at.band}` : "not in a hub";
+  // Fork feature (bridges, arakasi1/sm-elite#230): a bridge the dashboard keeps out is drawn in its hub's band.
+  const inHub = at.band ? `${at.out ? "out of" : "in"} ${nodeLabel(at.band) || at.band}` : "not in a hub";
   netmapDescribe(element, node, "card", [name, number, frequency], [inHub, netmapMode(at.link, node.id), netmapNote(node, at, live).said], live);
 }
 

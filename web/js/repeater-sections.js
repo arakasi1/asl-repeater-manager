@@ -33,8 +33,10 @@ function placeHubRepeaters(card) {
     tabs.panels.list.querySelector(":scope > .hub-conns").before(row); // after the hub's box (js/hub-box.js, #211)
   }
   const snap = state.nodes.get(card.dataset.hub);
-  // Fork feature (bridges, arakasi1/sm-elite#223): a bridge in the hub has its card here too (js/bridge-card.js).
+  // Fork feature (bridges, arakasi1/sm-elite#223): a bridge in the hub has its card here too (js/bridge-card.js), and
+  // (#230) one the dashboard keeps out of it.
   const ids = (snap?.online ? snap.conns || [] : []).map((conn) => String(conn.node)).filter((id) => ["repeater", "bridge"].includes(networkRole(id)));
+  ids.push(...Object.keys(state.network?.bridges || {}).filter((id) => !ids.includes(id) && bridgeOutOf(id) === card.dataset.hub));
   placeRepeaterCards(row, ids, "list", card.dataset.hub);
 }
 
@@ -43,7 +45,9 @@ function paintStandalone() {
   if (!hubTabsOn()) return;
   const ids = state.selected.filter((id) => networkRole(id) === "repeater" && repeaterWatched(id) && repeaterStandalone(id));
   // Fork feature (bridges, arakasi1/sm-elite#223): and every bridge in no hub, its heading saying so only then.
-  const bridges = state.selected.filter((id) => networkRole(id) === "bridge" && repeaterWatched(id) && repeaterStandalone(id));
+  // (#230) One the dashboard keeps out of a hub on the page is drawn there instead.
+  const bridges = state.selected.filter((id) => networkRole(id) === "bridge" && repeaterWatched(id) && repeaterStandalone(id)
+    && !state.selected.includes(bridgeOutOf(id)));
   const section = $("standalone") || standaloneSection();
   section.querySelector("h2").textContent = bridges.length ? (ids.length ? "Standalone repeaters and bridges" : "Standalone bridges") : "Standalone repeaters";
   placeRepeaterCards(section.querySelector(".rcard-row"), [...ids, ...bridges], "alone");

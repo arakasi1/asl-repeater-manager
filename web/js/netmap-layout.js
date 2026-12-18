@@ -141,8 +141,11 @@ function netmapGroups(data, center, only = "", panel = null) {
     const found = links.get(node.id).filter((item) => order.has(item.node?.id)).sort((a, b) => (
       (a.link.mode === "connecting") - (b.link.mode === "connecting") || order.get(a.node.id) - order.get(b.node.id)));
     const peers = links.get(node.id).filter((item) => isRepeater.has(item.node?.id));
+    // Fork feature (bridges, arakasi1/sm-elite#230): a bridge the dashboard keeps out of its hub stays in that hub's band,
+    // with no line to it (js/bridge-card.js).
+    const out = found.length || !order.has(bridgeOutOf(node.id)) ? "" : bridgeOutOf(node.id);
     home.set(node.id, {
-      node, hub: found[0]?.node.id || "", link: found[0]?.link || null,
+      node, hub: found[0]?.node.id || out, link: found[0]?.link || null, out: Boolean(out),
       // Links a band has no line for, named on the card instead: a second hub (ADR 0006), another repeater.
       also: [...found.slice(1), ...peers].map(({ node: other, link }) => ({ id: other.id, link })),
       stations: stations(node.id),
@@ -154,9 +157,11 @@ function netmapGroups(data, center, only = "", panel = null) {
   const listed = new Set(panel ? sorted.map((hub) => hub.id) : []);
   for (const hub of sorted) {
     const linked = links.get(hub.id).length > 0;
+    // Fork feature (bridges, arakasi1/sm-elite#230): nor is a hub with a bridge out of it hidden, so the bridge shows.
+    const holds = repeaters.some((node) => home.get(node.id).out && home.get(node.id).hub === hub.id);
     // An idle hub is hidden unless the page asked for it. A node with no role isn't one people come and go from, so
     // it always shows, and so does the hub the map is for, and every hub of its panel.
-    if (!linked && netmapKind(hub) === "hub" && hub.id !== center && hub.id !== only && !listed.has(hub.id)) continue;
+    if (!linked && !holds && netmapKind(hub) === "hub" && hub.id !== center && hub.id !== only && !listed.has(hub.id)) continue;
     bands.push({
       id: hub.id, hub, linked, feet: 0, stations: stations(hub.id),
       repeaters: repeaters.map((node) => home.get(node.id)).filter((item) => item.hub === hub.id),
@@ -314,8 +319,10 @@ function netmapHubBand(out, band, top, columns, size, hidden) {
   for (const item of band.repeaters) {
     const card = netmapPlaceCard(out, item, id, left, columns, hidden, size);
     const mid = netmapCardLine(card);
-    card.line = [[card.x + card.width, mid], [edge.left, mid]];
-    last = mid;
+    if (!item.out) { // Fork feature (bridges, arakasi1/sm-elite#230): a bridge out of the hub has no line to it
+      card.line = [[card.x + card.width, mid], [edge.left, mid]];
+      last = mid;
+    }
     left += card.height + NETMAP_STACK;
     left = netmapHangBox(out, item, card, left, columns, size, hidden);
   }
@@ -382,7 +389,7 @@ function netmapPlaceCard(out, item, band, y, columns, hidden, size) {
   const noted = item.also.length > 0 || !item.node.online || shut.length > 0;
   const card = {
     x: columns.cardX, y, width: columns.card, height: NETMAP_CARD.height + (noted ? NETMAP_CARD.note : 0),
-    band, link: item.link, also: item.also, hidden: shut, line: null,
+    band, link: item.link, also: item.also, hidden: shut, line: null, out: item.out, // out: js/bridge-card.js
   };
   if (size.cardHeight) { // Fork feature (full repeater cards on the map)
     card.height = Math.ceil(size.cardHeight(item.node, card));
