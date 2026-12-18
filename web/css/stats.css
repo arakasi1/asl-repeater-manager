@@ -12,9 +12,7 @@
 .stats-chart { margin: 0; display: grid; gap: 0.3rem; }
 .stats-chart figcaption { color: var(--muted); font-size: 0.85rem; }
 
-/* Bars across nodes: name, track, value. */
-.stats-row { display: grid; grid-template-columns: minmax(6rem, 11rem) 1fr auto; gap: 0.6rem; align-items: center; font-size: 0.88rem; }
-.stats-row-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The figure at the end of a row (talkers, sessions by class), and the talkers' bar track. */
 .stats-row-value { white-space: nowrap; text-align: right; min-width: 3.5rem; }
 .stats-track { position: relative; display: flex; gap: 2px; height: 0.9rem; }
 /* The last bar is the one that ends the row. */
@@ -25,12 +23,10 @@
 /* The stacked part (kerchunks) in a lighter step of the same hue, so it reads as part of the bar. */
 .stats-part { background: color-mix(in srgb, var(--accent) 45%, var(--bg-raise)); }
 
-.stats-legend { display: flex; flex-wrap: wrap; gap: 0.3rem 1rem; color: var(--muted); font-size: 0.82rem; }
 .stats-key { display: inline-flex; align-items: center; gap: 0.35rem; }
 .stats-swatch { display: inline-block; width: 0.8rem; height: 0.8rem; border-radius: 3px; }
 
 /* Bars over time: one column per day (or month), kerchunks at the foot of each. */
-.stats-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: 1rem; }
 .stats-time { position: relative; }
 .stats-cols {
   display: flex;
@@ -80,12 +76,6 @@
 .stats-runs .stats-aside { color: var(--muted); font-size: 0.82rem; }
 
 @media (max-width: 640px) {
-  .stats-row:not(.stats-short) { grid-template-columns: minmax(5rem, 1fr) auto; }
-  /* Long figures ("1,204 key-ups · 310 kerchunks (was ...)") wrap rather than squeeze the bar away. */
-  .stats-row:not(.stats-short) .stats-row-value { white-space: normal; }
-  .stats-row:not(.stats-short) .stats-row-name { grid-column: 1 / -1; }
-  .stats-row:not(.stats-short) .stats-track { grid-column: 1; }
-  .stats-row.stats-short { grid-template-columns: 4.5rem 1fr auto; }
   /* The three tiles stay side by side. */
   .stats-figures { grid-template-columns: repeat(auto-fit, minmax(5rem, 1fr)); }
   .stats-figure dd { font-size: 1.15rem; }
@@ -98,5 +88,4 @@
   .stats-runs td:not(:first-child)::before { content: attr(data-label); display: block; color: var(--muted); font-size: 0.82rem; }
   .stats-runs td:nth-child(n+4)::before { display: inline; margin-right: 0.4rem; }
   .stats-runs td:nth-child(n+4) > div { display: inline; }
-  .stats-grid { grid-template-columns: 1fr; }
 }

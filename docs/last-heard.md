@@ -92,7 +92,7 @@ A key-up is unanswered when the hub heard no other key-up within `qso_quiet_seco
 - A key-up counts where it was heard. One that a hub heard counts on the hub. One made on a repeater in no hub counts on the repeater, where anything it hears answers it: its own receiver, or a link. Audio that only came in over a link is not the repeater's key-up, so it is never unanswered there.
 - When a repeater joins a hub, what it hears there can still answer the call it made before. When it leaves one, its next key-up goes on from what it heard in the hub.
 - If the service is stopped while a key-up could still be answered, the key-up counts as unanswered, since no answer was recorded.
-- Days from before these were counted have no figure: the Stats page says **not counted**, and the API gives `null`. [`import-archive --recount`](import-archive.md#recounting-past-days-qsos) counts them for days Last heard still holds.
+- Days from before these were counted have no figure: the Stats page shows a dash for **No reply**, and the API gives `null`. [`import-archive --recount`](import-archive.md#recounting-past-days-qsos) counts them for days Last heard still holds.
 
 ### The quiet setting
 

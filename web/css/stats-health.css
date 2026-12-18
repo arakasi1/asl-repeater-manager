@@ -1,0 +1,73 @@
+/* Fork feature (stats redesign, arakasi1/sm-elite#233): the Stats page's folded sections (Repeater health, Scheduled
+   links) and the health table with its key-ups by day and sessions by class (js/stats-health.js). */
+
+/* Spaced by margins, not grid: not every browser lays out a <details> as a grid. The heading is the button, with a
+   chevron that turns when open. */
+.stats-section-fold[open] > :not(summary) { margin-top: 0.8rem; }
+.stats-section-fold > summary {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 2.75rem;
+  cursor: pointer;
+  list-style: none;
+  border-bottom: 1px solid var(--line);
+}
+.stats-section-fold > summary::-webkit-details-marker { display: none; }
+.stats-section-fold > summary::before {
+  content: "";
+  width: 0.45rem;
+  height: 0.45rem;
+  border: solid var(--muted);
+  border-width: 0 2px 2px 0;
+  transform: rotate(-45deg);
+  transition: transform 0.15s;
+}
+.stats-section-fold[open] > summary::before { transform: rotate(45deg); }
+.stats-section-fold > summary h3 { font-size: 1rem; }
+
+/* The table: a node per row, figures right-aligned so they line up, empty where a kind has no such figure. */
+.stats-health th { cursor: default; }
+.stats-health thead th:not(:first-child) { text-align: right; }
+.stats-health tbody th { color: var(--text); font-size: 0.88rem; font-weight: 600; white-space: nowrap; vertical-align: middle; }
+.stats-health tbody tr.stats-health-group th { color: var(--muted); font-size: 0.75rem; padding-top: 0.7rem; }
+.stats-health-scroll { overflow-x: auto; }
+/* A figure and its change each stay whole; the change drops under the figure where the column is narrow. */
+.stats-health td { text-align: right; vertical-align: middle; }
+.stats-health-value { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.stats-health .stats-change { margin-left: 0.15rem; }
+.stats-spark { display: inline-block; width: 6rem; height: 1.25rem; vertical-align: middle; }
+.stats-spark rect { fill: var(--accent); }
+.stats-spark-base { stroke: var(--line); stroke-width: 1; }
+
+/* Sessions by class: a hub's name, its bar split by class, its total; the classes and counts under it. */
+.stats-classes { display: grid; gap: 0.6rem; }
+.stats-classes h4 { font-size: 0.92rem; }
+.stats-class-row { display: grid; grid-template-columns: minmax(6rem, 11rem) 1fr auto; gap: 0.25rem 0.6rem; align-items: center; font-size: 0.88rem; }
+.stats-class-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stats-class-bar { display: flex; gap: 2px; height: 0.6rem; }
+.stats-class-part { display: block; min-width: 2px; flex-basis: 0; }
+.stats-class-part:first-child { border-radius: 999px 0 0 999px; }
+.stats-class-part:last-child { border-radius: 0 999px 999px 0; }
+.stats-class-part:only-child { border-radius: 999px; }
+.stats-class-keys { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 0.2rem 0.9rem; color: var(--muted); font-size: 0.8rem; }
+.class-club:is(.stats-class-part, .stats-swatch) { background: var(--class-club); }
+.class-partner:is(.stats-class-part, .stats-swatch) { background: var(--class-partner); }
+.class-linked:is(.stats-class-part, .stats-swatch) { background: var(--class-linked); }
+.class-member:is(.stats-class-part, .stats-swatch) { background: var(--class-member); }
+.class-visitor:is(.stats-class-part, .stats-swatch) { background: var(--class-visitor); }
+
+@media (max-width: 640px) {
+  /* A node is a block: its name, then its figures two to a line, each under its name, so RX and TX time sit side by
+     side. A figure its kind doesn't have takes no room. */
+  .stats-health thead { display: none; }
+  .stats-health tbody tr { display: grid; grid-template-columns: 1fr 1fr; gap: 0.3rem 0.8rem; padding: 0.5rem 0; border-bottom: 1px solid var(--line); }
+  .stats-health tbody tr.stats-health-group { display: block; border-bottom: 0; padding-bottom: 0; }
+  .stats-health tbody :is(th, td) { padding: 0; border: 0; text-align: left; }
+  .stats-health tbody th[scope="row"] { grid-column: 1 / -1; }
+  .stats-health td::before { content: attr(data-label); display: block; color: var(--muted); font-size: 0.78rem; }
+  .stats-health td.stats-health-none { display: none; }
+  .stats-class-row { grid-template-columns: 1fr auto; }
+  .stats-class-bar { grid-column: 1 / -1; grid-row: 2; }
+  .stats-class-keys { grid-column: 1 / -1; }
+}

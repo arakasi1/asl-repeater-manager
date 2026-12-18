@@ -89,7 +89,7 @@ The service recounts only today from Last heard (when it starts). `--recount` re
 
 - **Days counted before QSO lengths were kept** (before 0.2.24+fork12): they have no typical QSO length. A recount keeps each QSO's length.
 - **Days counted while kerchunks still kept a QSO going:** a kerchunk between two calls could make one QSO of them, or lengthen one. A recount leaves kerchunks out, as [live counting](last-heard.md#qsos) now does.
-- **Days from before unanswered key-ups were counted:** the Stats page says "not counted" for them. A recount counts [them](last-heard.md#unanswered-key-ups).
+- **Days from before unanswered key-ups were counted:** the Stats page shows a dash for their No reply. A recount counts [them](last-heard.md#unanswered-key-ups).
 - **Days filled by the import:** they have each node's key-ups but no hub figures. Recount them after the import.
 
 Like the rename, it runs on its own, with no log folder:

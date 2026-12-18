@@ -21,7 +21,7 @@ from smelite.totals import TotalsStore
 
 HUB_DEMO = Path(__file__).resolve().parents[1] / "config" / "hub-demo" / "smelite.ini"
 DENVER = ZoneInfo("America/Denver")
-HUB, RIDGE = "1993", "1990"
+HUB, RIDGE, BRIDGE = "1993", "1990", "1988"
 
 
 def at(text):
@@ -184,6 +184,40 @@ class PeriodTests(StatsApiCase):
         self.assertEqual((ridge["keyups"], ridge["qsos"], ridge["tx_seconds"]), (0, 0, 0))
         self.assertEqual(body["previous"]["total"][RIDGE]["keyups"], 1)
 
+
+
+class HealthTests(StatsApiCase):
+    """The figures the Repeater health table reads (#233): a hub's, a repeater's, a bridge's."""
+
+    @staticmethod
+    def make_settings():
+        settings = network_settings()
+        settings.nodes.append(NodeConfig(node=BRIDGE, host="hub", port=0, user="demo", password="", label="DMR Bridge",
+                                         network=NodeInfo(role="bridge")))
+        return settings
+
+    async def test_a_repeater_in_no_hub_has_its_no_replies_against_the_period_before(self):
+        for day in ("2026-12-01", "2026-12-08"):
+            self.engine.daily.count([], [{**keyup(RIDGE, day), "hubs": [], "kerchunk": False}])
+        body = await self.get("period=week")
+        self.assertEqual((body["current"]["total"][RIDGE]["unanswered"], body["previous"]["total"][RIDGE]["unanswered"]),
+                         (1, 1))
+        self.assertEqual(body["current"]["total"][HUB]["unanswered"], 0)
+
+    async def test_a_hub_has_the_key_ups_and_kerchunks_it_heard_directly(self):
+        for seconds in (5.0, 1.0, 4.0):
+            item = keyup(RIDGE, "2026-12-08", seconds)
+            item["started"] += seconds * 10  # apart, so each is its own key-up
+            item["ended"] += seconds * 10
+            self.engine.daily.count([item], [{**item, "hubs": [HUB], "kerchunk": seconds < 1.5}])
+        hub = (await self.get("period=week"))["current"]["total"][HUB]
+        self.assertEqual((hub["keyups"], hub["kerchunks"]), (2, 1))
+
+    async def test_a_bridge_has_its_tx_time(self):
+        self.totals.add({("2026-12-08", BRIDGE, "tx_seconds"): 42.0})
+        bridge = (await self.get("period=week"))["current"]["total"][BRIDGE]
+        self.assertEqual((bridge["tx_seconds"], bridge["keyups"]), (42.0, 0))
+        self.assertNotIn("unanswered", bridge)
 
 class SessionStatsTests(StatsApiCase):
     """Sessions by class from the daily totals, and the busiest outside talkers from connection history."""
@@ -423,6 +457,14 @@ class StockStatsTests(StatsApiCase):
         total = (await self.get("period=week"))["current"]["total"]
         self.assertEqual((total["1999"]["keyups"], total["1999"]["talk_seconds"]), (1, 10.0))
         self.assertEqual((total["1998"]["keyups"], total["1998"]["talk_seconds"], total["1998"]["tx_seconds"]), (0, 0, 0))
+
+    async def test_asked_for_it_gives_each_nodes_key_ups_by_day(self):
+        # Fork feature (stats redesign, #233): the health table's key-ups by day on a site without roles.
+        self.engine.settings.stats_page = "yes"
+        self.keyups("2026-12-07", "2026-12-09", "2026-12-09", node="1999")
+        body = await self.get("period=week")
+        self.assertEqual([period["nodes"]["1999"]["keyups"] for period in body["current"]["periods"]], [1, 0, 2, 0])
+        self.assertNotIn("unanswered", body["current"]["total"]["1999"])
 
 
 class BootstrapTests(AioHTTPTestCase):

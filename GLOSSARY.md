@@ -66,7 +66,7 @@ _Avoid_: over
 _Avoid_: long QSO (a long one is just a QSO; a planned one is a Net)
 
 **Unanswered key-up**
-: A key-up with no other key-up on the same hub within `qso_quiet_seconds` before or after it; kerchunks don't answer it. Judged across the whole hub, so a reply on another repeater in that hub answers it; a repeater in no hub is judged on its own. Whatever its length. The page says "unanswered".
+: A key-up with no other key-up on the same hub within `qso_quiet_seconds` before or after it; kerchunks don't answer it. Judged across the whole hub, so a reply on another repeater in that hub answers it; a repeater in no hub is judged on its own. Whatever its length. The Stats page calls it "No reply"; hub cards and repeater tiles say "unanswered".
 
 **Message**
 : Something ready to be said in Announce: a sound with a title, and for a typed one the wording and voice its audio was made from. A recording is a message without wording, and one with blanks has no audio until they are filled in. It keeps its name in the sounds library through every edit, so whatever is set to play it goes on working. Only on sites with node roles.
