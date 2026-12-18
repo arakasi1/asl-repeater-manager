@@ -35,7 +35,8 @@ const LINK_CLASSES = {
 };
 
 function networkRole(id) {
-  return networkNode(id)?.role || "";
+  // Fork feature (bridges, arakasi1/sm-elite#223): bridges alone make no network, so there a bridge is a plain node.
+  return (state.boot?.network && networkNode(id)?.role) || "";
 }
 
 // Called first by renderSnapshot: true when this snapshot is fully shown here.
@@ -45,6 +46,11 @@ function renderNetworkSnapshot(snap) {
   $("network").hidden = false;
   if (role === "hub") {
     renderHubCard(snap);
+    return true;
+  }
+  if (role === "bridge") { // Fork feature (bridges, arakasi1/sm-elite#223): js/bridge-card.js
+    renderBridge(snap);
+    document.querySelector(`.card[data-node="${nodeAttr(snap.node)}"]`)?.remove();
     return true;
   }
   renderTile(snap);
@@ -67,15 +73,15 @@ function redrawNetwork() {
 }
 
 function pruneNetwork() {
-  for (const item of $("network").querySelectorAll("[data-repeater], [data-hub]")) {
-    if (state.selected.includes(item.dataset.repeater || item.dataset.hub)) continue;
+  for (const item of $("network").querySelectorAll("[data-repeater], [data-hub], [data-bridge]")) { // bridges: js/bridge-card.js
+    if (state.selected.includes(item.dataset.repeater || item.dataset.hub || item.dataset.bridge)) continue;
     dropHubTabs(item); // Fork feature (network map): js/hub-tabs.js
     item.remove();
   }
   hubPanelsSync(); // Fork feature (joined hubs share one map, arakasi1/sm-elite#213): js/hub-panels.js
   paintStandalone(); // Fork feature (the strip goes, arakasi1/sm-elite#210): js/repeater-sections.js
   paintIdleHubs(); // Fork feature (hubs with nothing linked share one row, arakasi1/sm-elite#214): js/idle-hubs.js
-  $("network").hidden = !$("network").querySelector("[data-repeater], [data-hub], #standalone .rcard");
+  $("network").hidden = !$("network").querySelector("[data-repeater], [data-hub], [data-bridge], #standalone :is(.rcard, .bcard)");
 }
 
 function insertInOrder(host, element, id, key) {
@@ -535,7 +541,9 @@ function siteTag(id) {
   const badge = tag(text, "op-tag");
   tintSiteTag(badge); // Fork feature (site tag colors)
   // The site's own tag is its own tooltip; "run by" is for partners.
-  badge.title = networkNode(id)?.operator ? `${networkNode(id)?.role === "hub" ? "Hub" : "Repeater"} run by ${text}` : text;
+  // Fork feature (bridges, arakasi1/sm-elite#223): a partner's bridge says so.
+  const kind = { hub: "Hub", bridge: "Bridge" }[networkNode(id)?.role] || "Repeater";
+  badge.title = networkNode(id)?.operator ? `${kind} run by ${text}` : text;
   return badge;
 }
 
@@ -925,8 +933,15 @@ function classTag(name) {
   const known = LINK_CLASSES[name];
   if (!known) return null;
   const badge = tag(known[0], `class-tag class-${name}`);
-  badge.title = known[1];
+  badge.title = linkClassMeaning(name);
   return badge;
+}
+
+// What a class means, for its tooltip and the key. Fork feature (bridges, arakasi1/sm-elite#223): a partner's bridge is
+// Partner too, which is said only where a partner has one.
+function linkClassMeaning(name) {
+  const partnerBridge = (state.boot?.nodes || []).some((node) => node.role === "bridge" && node.operator);
+  return name === "partner" && partnerBridge ? "A partner's hub, repeater or bridge" : LINK_CLASSES[name][1];
 }
 
 function connectedFor(elapsed) {

@@ -59,7 +59,7 @@ from .astdb import NodeDirectory
 from .commands import NODE_RE
 from .config import Settings, load_settings
 from .history import LOCAL, LOCAL_DESC, HistoryStore, Keyup
-from .link_class import ClassRule
+from .link_class import ClassRule, is_partner  # Fork feature (bridges, #223)
 from .network import NetworkTracker, is_kerchunk
 from .parser import describe_node
 from .sessions import CLASS_METRICS, CLASSES, SessionStore, kept_on, parse_allowlist
@@ -693,10 +693,11 @@ def describer(settings: Settings) -> Callable[[str], str]:
 def member_nodes(settings: Settings) -> list[str]:
     """Whose allowlists make a Member, as the live dashboard reads them: the hubs', or with no hubs every node's.
 
-    Never a partner's (a hub or repeater with an operator tag).
+    Never a partner's (a hub, repeater or bridge with an operator tag).
     """
     infos = {node: settings.node_info(node) for node in settings.monitored_ids()}
-    partners = {node for node, info in infos.items() if info.role in ("hub", "repeater") and info.operator}
+    # Fork feature (bridges, #223): the class rule's partners, bridges included.
+    partners = {node for node, info in infos.items() if is_partner(info)}
     hubs = [node for node, info in infos.items() if info.role == "hub"]
     return [node for node in hubs or infos if node not in partners]
 

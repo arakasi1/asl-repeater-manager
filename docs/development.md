@@ -18,7 +18,7 @@ A second demo config simulates a linked network, for checking the hub and repeat
 python3 -m smelite --config config/hub-demo/smelite.ini
 ```
 
-It has eight nodes with made-up names and private numbers:
+It has nine nodes with made-up names and private numbers:
 
 | Node | Name | What it is |
 | --- | --- | --- |
@@ -28,6 +28,7 @@ It has eight nodes with made-up names and private numbers:
 | 1997 | Valley Hub | A partner hub (tag VRA) on the hub's host. It joins the hub for 2 minutes of every 3, and an outside station (1985) sits on it and talks once a minute |
 | 1990, 1991, 1992 | Ridge Hill, Mesa Peak, Canyon Point | Repeaters linked into the hub |
 | 1996 | Valley | A partner repeater (tag VRA), always in Valley Hub |
+| 1988 | DMR Bridge | A [bridge](fork-features.md#bridges-in-their-hub) on the hub's host, dialed into the hub |
 
 Traffic follows a one-minute script: RF key-ups on the repeaters that echo across every linked node, outside talkers and the app client on the hub, IDs, a talker in each event hub, a kerchunk of about 1 s, and two repeaters keyed at once. The repeaters have read-only AMI logins in the simulation, so commands sent to them fail with `Error: command was rejected`, as on a real site whose repeater logins are read-only. Their `control = hub` has the hubs dial and drop them instead. Commands to the hub, event hubs and Valley Hub are accepted, and in the hub demo link commands (connect, monitor, disconnect, disconnect all) change the simulated links, so Link to, Add, ✕, Disconnect and Undo show on the page; a restart puts the links back. The stock demo's links never change.
 

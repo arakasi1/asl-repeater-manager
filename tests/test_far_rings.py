@@ -31,7 +31,7 @@ HUB, RIDGE = "1993", "1990"
 NEAR, NEAR2 = "1981", "1982"
 FAR = [str(node) for node in range(1800, 1900)]
 START = 1_800_000_000.0
-OURS = ["1993", "1994", "1995", "1997", "1990", "1991", "1992", "1996"]  # the hub demo's, as the near layer lists them
+OURS = ["1993", "1994", "1995", "1997", "1988", "1990", "1991", "1992", "1996"]  # the hub demo's, as the near layer lists them
 
 
 def stats(node, *links, keyed=False, modes="", posted=None):

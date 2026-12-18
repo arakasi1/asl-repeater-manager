@@ -25,7 +25,7 @@ See [Node status block](node-status.md) for the limits.
 
 ## Hub demo network
 
-A second demo config, `config/hub-demo/smelite.ini`, simulates a linked network for checking the hub and repeater layout without touching a live site: a hub with two event hubs and a partner hub on its host, three repeaters linked into it, a partner repeater in the partner hub, which joins the hub part of the time, outside nodes and an app client, a busy session on one event hub for four minutes of each quarter hour, and a one-minute traffic script with RF key-ups that echo across every linked node, IDs and a kerchunk. The repeaters' simulated AMI logins are read-only, so the demo refuses commands sent to them.
+A second demo config, `config/hub-demo/smelite.ini`, simulates a linked network for checking the hub and repeater layout without touching a live site: a hub with two event hubs, a partner hub and a DMR bridge on its host, three repeaters linked into it, a partner repeater in the partner hub, which joins the hub part of the time, outside nodes and an app client, a busy session on one event hub for four minutes of each quarter hour, and a one-minute traffic script with RF key-ups that echo across every linked node, IDs and a kerchunk. The repeaters' simulated AMI logins are read-only, so the demo refuses commands sent to them.
 
 - **Turn it on:** `python3 -m smelite --config config/hub-demo/smelite.ini` (add `--port` to run it beside the stock demo). Details in [Development](development.md#the-hub-demo).
 - **Settings:** none. The stock demo (`config/smelite.ini`, nodes 1998 and 1999) is unchanged and stays the default.
@@ -1225,3 +1225,13 @@ A hub can run with the Admin page off and narrow sudo rules in place of the pack
 - **Nothing else opens:** the Admin page, reboot and power off still need `[admin] enabled = yes`, saving sounds needs that or `[sounds] uploads`, and the rule itself lets the dashboard's account run only `smelite-admin bridge-restart`.
 - **Turn it on:** install the rule the package ships in `/usr/share/sm-elite/examples/sudoers-bridge-restart` as `/etc/sudoers.d/sm-elite-bridge-restart` (mode 0440), set the setting and restart the dashboard. The steps are in [DVSwitch](dvswitch.md#restarting-the-bridge-with-the-admin-page-off).
 - **Settings:** `[dvswitch] restart`, off by default. A site that doesn't set it sees no change: the button shows only with the Admin page on, as before.
+
+## Bridges in their hub
+
+A site can carry a digital talkgroup into one of its hubs with DVSwitch, through a node of its own linked into the hub. The dashboard didn't know what that node was: it was drawn as a hub on the map, as a repeater in the strip, and classed Club even when a partner owned it. A node can now be a [bridge](../GLOSSARY.md) ([ADR 0007](adr/0007-a-bridge-leaves-its-hub-while-the-hub-links-out.md)).
+
+- **Where it shows:** a card with its name and tag, in the hub it is linked into, read from its live links as a repeater's hubs are. On the hub's map it is a card after the repeaters, on the List tab it is in the row of cards, and with the map off it has a tile in the strip saying which hub it is in ("In Hub"). In no hub, it is in the standalone section, whose heading then names bridges. Its row in the hub's table stays.
+- **What it isn't:** a hub or a repeater. It gets no hub box or stats, no Add or Link to, no key-up counts, RX meter, timer, gate or control mode. Link to on a hub or a repeater refuses it as the place to link to, and it is never offered for a scheduled link. On the Stats page it is under Other nodes.
+- **Class:** sessions with a bridge that has an operator tag are Partner, like a partner's hubs and repeaters; with one that has none, Club. An untagged bridge shows the site tag. Its own outgoing links are never Linked: only a hub or repeater dials those.
+- **Who sees it:** everyone who may watch the network, `public = limited` included: where digital users can hear the network is as public as where a repeater is. The socket's `network` message has its hubs in `bridges`, only on a site with a bridge.
+- **Turn it on:** `role = bridge` in the node's section of `nodes.ini`, with `label` and, for a partner's, `operator`. A bridge alone doesn't turn on the network view: a site needs a hub or a repeater for that. A site without a bridge sees no change. See [Configuration](configuration.md#node-roles-labels-and-operators).

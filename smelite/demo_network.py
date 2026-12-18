@@ -7,7 +7,7 @@ app client connect to the hub, an outside station to the partner hub, one
 event hub has dialed out to an outside node (a Linked node), and the other has
 a visitor now and then. In the running demo (``RUNNING_LINKS``), one repeater
 leaves the hub for part of each visit cycle to sit on a Linked node it dialed
-itself. The Linked nodes have made-up nodes behind them, in their dialers'
+itself, and a DMR bridge on the hub's host is dialed into the hub. The Linked nodes have made-up nodes behind them, in their dialers'
 linked-node counts. At each quarter hour the other event hub has a busy session
 for four minutes: a net it dialed, with over thirty nodes and app users on it.
 Traffic follows a one-minute script: RF key-ups that echo across every linked
@@ -41,7 +41,8 @@ from .parser import describe_node
 HUB, EVENT_1, EVENT_2 = "1993", "1994", "1995"
 RIDGE, MESA, CANYON, PARTNER = "1990", "1991", "1992", "1996"
 PARTNER_HUB = "1997"
-NODES = frozenset({HUB, EVENT_1, EVENT_2, PARTNER_HUB, RIDGE, MESA, CANYON, PARTNER})
+BRIDGE = "1988"  # Fork feature (bridges, #223): a DVSwitch node on the hub's host, carrying a talkgroup into the hub
+NODES = frozenset({HUB, EVENT_1, EVENT_2, PARTNER_HUB, RIDGE, MESA, CANYON, PARTNER, BRIDGE})
 READ_ONLY = frozenset({RIDGE, MESA, CANYON, PARTNER})
 
 PARTNER_STATION = "1985"
@@ -77,6 +78,7 @@ DIRECTORY = {
     CANYON: {"call": "N0CYN", "desc": "Canyon Point 448.725", "location": "Ridge County"},
     PARTNER: {"call": "N0VLY", "desc": "Valley Radio Association 145.290", "location": "Valley Town"},
     PARTNER_HUB: {"call": "N0VRA", "desc": "Valley Radio Association hub", "location": "Valley Town"},
+    BRIDGE: {"call": "N0HUB", "desc": "DMR bridge", "location": "Ridge County"},
     PARTNER_STATION: {"call": "N0VLT", "desc": "Home station", "location": "Valley Town"},
     OUTSIDE: {"call": "N0OUT", "desc": "Home station", "location": "Elsewhere"},
     MONITOR: {"call": "N0MON", "desc": "Listening post", "location": "Far Away"},
@@ -89,7 +91,7 @@ DIRECTORY = {
 
 IPS = {
     HUB: "192.0.2.10", RIDGE: "192.0.2.11", MESA: "192.0.2.12", CANYON: "192.0.2.13",
-    PARTNER: "198.51.100.20", PARTNER_HUB: "127.0.0.1", PARTNER_STATION: "198.51.100.21", OUTSIDE: "198.51.100.30",
+    PARTNER: "198.51.100.20", PARTNER_HUB: "127.0.0.1", BRIDGE: "127.0.0.1", PARTNER_STATION: "198.51.100.21", OUTSIDE: "198.51.100.30",
     MONITOR: "198.51.100.31", APP: "203.0.113.40", EVENT_GUEST: "198.51.100.32", VISITOR: "198.51.100.33",
     STATEWIDE: "198.51.100.34", NET: "198.51.100.35",
     **{node: f"198.51.100.{number}" for number, node in enumerate((*CROWD_NODES, NO_CALL), 100)},
@@ -211,11 +213,13 @@ def crowd() -> tuple[Link, ...]:
 
 # Fork feature (linked wording): the running demo's links: the script's, with Canyon Point leaving the hub for
 # 40 s of each visit cycle to sit on a Linked node it dialed. Kept apart from LINKS, since tests that run in real time
-# need every repeater in the hub all the time.
+# need every repeater in the hub all the time. Fork feature (bridges, #223): the bridge dials into the hub here only, so
+# tests that start from LINKS have it only where they dial it.
 RUNNING_LINKS = (
     *(link for link in LINKS if link != Link(CANYON, HUB)),
     Link(CANYON, HUB, window=(165, 125)),
     Link(CANYON, STATEWIDE, window=(125, 165)),
+    Link(BRIDGE, HUB),
     *crowd(),
 )
 

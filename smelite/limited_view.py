@@ -76,6 +76,14 @@ only changes what is drawn, on every page alike, and the crawl it leads to
 spends the one shared budget, so a visitor can't cause more requests than anyone
 else (arakasi1/sm-elite#100, arakasi1/sm-elite#166).
 
+A bridge (``role = bridge``, a DVSwitch node that carries a talkgroup into a
+hub) is drawn in the hub it is in, which the ``network`` message says
+(``bridges``, by the same links as a repeater's hubs), with its role, label and
+tag in the startup data like any of our nodes. Where digital users can hear the
+network is as public as where a repeater is, so ``limited`` sends all of it to
+everyone who may watch the network, ``bridges`` included, as ``read`` does
+(arakasi1/sm-elite#223).
+
 Site tag colors (``site_tag_colors`` in the startup data) go with the tags
 they color, so ``limited`` keeps them all, a partner's included
 (arakasi1/sm-elite#101, arakasi1/sm-elite#103).

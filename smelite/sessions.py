@@ -7,7 +7,7 @@ when it connected (now minus the link's elapsed time) and disconnected (the
 last poll that still listed it), the key-ups and talk time heard from it, and
 its class, decided when it opens by the direction rule (``link_class``):
 
-- Partner: the far end is a hub or repeater with an operator tag. Whoever links
+- Partner: the far end is a hub, repeater or bridge with an operator tag. Whoever links
   into a partner's node is classed like anywhere else.
 - Club: the far end is another node this dashboard watches.
 - Linked: otherwise, when a hub or repeater dialed the link out.

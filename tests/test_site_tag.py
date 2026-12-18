@@ -15,7 +15,7 @@ import test_link_classes as link_classes
 from test_link_classes import HUB, HUB_CLASSES, HUB_LINKS, HUB_DEMO, ClassApp, snap
 
 TAG = "HDC"  # a made-up site tag
-OURS = ("1993", "1994", "1995", "1990", "1991", "1992")  # the hub demo's own hubs and repeaters
+OURS = ("1993", "1994", "1995", "1988", "1990", "1991", "1992")  # the hub demo's own hubs, bridge and repeaters
 PARTNERS = ("1996", "1997")  # the partner's repeater and hub, tagged VRA
 
 

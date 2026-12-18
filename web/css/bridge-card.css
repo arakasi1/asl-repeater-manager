@@ -1,0 +1,48 @@
+/* Fork feature (bridges, arakasi1/sm-elite#223): a bridge's card (js/bridge-card.js), wherever it shows. In the strip
+   (a site with the map off) it is framed as a tile; on the map, on the List tab and in the standalone section as a
+   repeater's card (css/repeater-card.css), so it stands in the same column and row. Its name and number, then its
+   lines and a note line, none of which wrap. On the map its width and height come from a measured sample of it. */
+.bcard {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 0.5rem 0.7rem 0.55rem;
+  background: var(--bg-raise);
+  border: 1.25px solid color-mix(in srgb, var(--text) 45%, transparent);
+  border-radius: 8px;
+}
+/* The strip makes every row as tall as its tallest tile; a bridge's holds two or three short lines, so it keeps its own
+   height rather than stretch to a repeater's. */
+.bcard[data-where="strip"] { align-self: start; padding: 0.6rem 0.7rem; border: 1px solid var(--line); }
+.bcard p { margin: 0; }
+.bcard > header { display: flex; align-items: center; gap: 0.5rem; }
+.bcard > header > .tile-title { flex: 1; min-width: 0; }
+.bcard .tile-name, .bcard-note { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.bcard .tile-name { margin: 0; font-size: 0.95rem; line-height: 1.25; }
+.bcard .tile-name .op-tag { vertical-align: 0.08em; }
+.bcard-lines:empty { display: none; }
+.bcard-note { font-size: 0.8rem; color: var(--muted); }
+.bcard.offline { border-color: var(--danger); }
+
+/* On the map: laid over the stage as a repeater's card is (css/netmap-cards.css). */
+.netmap-cards > .bcard {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: auto;
+  cursor: pointer;
+  transition: transform var(--slide);
+}
+.netmap-cards > .bcard:hover:not(.talker, .hears) { border-color: var(--accent); }
+.netmap-cards > .bcard:focus-visible { outline: 2px dashed var(--accent); outline-offset: 3px; }
+.netmap-cards > .bcard:is(.connecting, .offline) { border-style: dashed; }
+/* Gets the hub's audio, or carries the talkgroup's in: the outline in the talking edge color. */
+.netmap-cards > .bcard:is(.hears, .talker) { border-color: var(--talk-edge, var(--keyed)); box-shadow: 0 0 0 1px var(--talk-edge, var(--keyed)); }
+.netmap-stage.still .netmap-cards > .bcard { transition: none; }
+.netmap-samples > .bcard { position: absolute; top: 0; left: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .netmap-cards > .bcard { transition: none; }
+}

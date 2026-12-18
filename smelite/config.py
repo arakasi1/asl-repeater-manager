@@ -29,7 +29,7 @@ from .tone import parse_setting as parse_tone  # Fork feature (repeater tone)
 log = logging.getLogger("smelite")
 
 
-ROLES = ("hub", "repeater")
+ROLES = ("hub", "repeater", "bridge")  # Fork feature (bridges, #223): a DVSwitch node that sits in a hub
 CONTROL_MODES = ("direct", "hub")
 # Fork feature (RX level meter): the drivers whose RxAudioStats the meter reads (rxmeter.COMMANDS).
 RX_METER_DRIVERS = ("usbradio", "simpleusb")
@@ -201,8 +201,9 @@ class Settings:
         return NodeInfo()
 
     def has_roles(self) -> bool:
-        """True when any node has a role, which turns the fork's network features on."""
-        return any(self.node_info(node).role for node in self.monitored_ids())
+        """True when any node is a hub or a repeater, which turns the fork's network features on."""
+        # Fork feature (bridges, #223): a bridge alone makes no network; it sits in a hub.
+        return any(self.node_info(node).role in ("hub", "repeater") for node in self.monitored_ids())
 
     def display_key(self, node: str) -> tuple:
         """Sort key for showing nodes: file order once roles are set, else node_order; other nodes after ours."""

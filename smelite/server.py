@@ -399,6 +399,7 @@ ASSETS = (
     "js/repeater-card.js", "css/repeater-card.css", "js/netmap-cards.js", "css/netmap-cards.css",  # Fork feature (full repeater cards on the map, arakasi1/sm-elite#209)
     "js/repeater-sections.js", "css/repeater-sections.css",  # Fork feature (the repeater strip goes, arakasi1/sm-elite#210)
     "js/hub-box.js", "css/hub-box.css",  # Fork feature (stats and buttons in the hub box, arakasi1/sm-elite#211)
+    "js/bridge-card.js", "css/bridge-card.css",  # Fork feature (bridges, arakasi1/sm-elite#223)
     "js/stats-fold.js", "css/stats-fold.css",  # Fork feature (stats fold behind an arrow on phones, arakasi1/sm-elite#215)
     "js/idle-hubs.js", "css/idle-hubs.css",  # Fork feature (hubs with nothing linked share one row, arakasi1/sm-elite#214)
     "js/node-choice.js", "css/node-choice.css",  # Fork feature (node choice in Settings, arakasi1/sm-elite#216)
@@ -525,7 +526,7 @@ async def bootstrap(request: web.Request) -> web.Response:
         if not item["tone"]:
             del item["tone"]  # Fork feature (repeater tone): only a node with a tone carries the key
         del item["timeout"]  # Fork feature (network map): it goes with the map, which alone uses it
-        # Fork feature (site tag): our own hubs and repeaters (a role, no operator tag) carry the site's tag.
+        # Fork feature (site tag): our own hubs, repeaters and bridges (a role, no operator tag) carry the site's tag.
         if settings.site_tag and item["role"] and not item["operator"]:
             item["site_tag"] = settings.site_tag
         if item["id"] in shared:

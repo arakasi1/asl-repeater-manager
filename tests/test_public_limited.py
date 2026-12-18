@@ -15,7 +15,7 @@ from smelite import message_schedule_api, messages_api, netmap_far, server, site
 from smelite.airtime import TxCounters
 from smelite.astdb import NodeDirectory
 from smelite.auth import AuthStore
-from smelite.config import GroupConfig, NodeConfig, load_settings
+from smelite.config import GroupConfig, NodeConfig, NodeInfo, load_settings
 from smelite.history import HistoryStore, Keyup
 from smelite.limited_view import SOCKETS_PER_ADDRESS
 from smelite.message_schedule import MessageSchedules
@@ -1321,6 +1321,66 @@ class NoRolesHistoryTests(HistoryApp, AioHTTPTestCase):
             await socket.close()
 
 
+class BridgeTests(SiteApp, AioHTTPTestCase):
+    """A bridge's place and tag (arakasi1/sm-elite#223) are where digital users hear the network, as public as where a
+    repeater is: limited sends them to everyone, and nothing else about the bridge."""
+
+    HUB, BRIDGE, TAGGED = "1993", "1988", "1980"
+
+    def settings(self):
+        settings = load_settings(HUB_DEMO)
+        settings.site_tag = "HDC"
+        host = settings.nodes[0]
+        host.extras.append(self.TAGGED)
+        host.extra_info[self.TAGGED] = NodeInfo(label="Valley Bridge", role="bridge", operator="VRA")
+        return settings
+
+    async def get_application(self):
+        app = await super().get_application()
+        links = {self.HUB: [self.BRIDGE, self.TAGGED], self.BRIDGE: [self.HUB], self.TAGGED: [self.HUB]}
+
+        async def answer(node_id):
+            conns = [{"node": other, "desc": "", "state": "ESTABLISHED", "direction": "OUT" if node_id != self.HUB else "IN",
+                      "ptt": False, "since_key": -1, "since_unkey": -1} for other in links.get(node_id, [])]
+            return {"node": node_id, "online": True, "rx_keyed": False, "conns": conns}
+
+        self.engine._poll_node = answer
+        app.router.add_get("/ws", websocket)
+        return app
+
+    async def bridges(self):
+        socket = await self.client.ws_connect("/ws")
+        await socket.send_json({"action": "subscribe", "nodes": [self.HUB]})
+        try:
+            while (message := await socket.receive_json(timeout=5))["type"] != "network":
+                pass
+            return message["data"]
+        finally:
+            await socket.close()
+
+    async def test_not_logged_in_gets_each_bridges_place_and_tag_with_limited(self):
+        for node in (self.HUB, self.BRIDGE, self.TAGGED):
+            await self.engine._poll_group([node], {node})
+        _, limited = await self.ask("/api/bootstrap", "limited")
+        _, read = await self.ask("/api/bootstrap", "read")
+        entry = {node["id"]: node for node in limited["nodes"]}
+        self.assertEqual((entry[self.BRIDGE]["role"], entry[self.BRIDGE]["label"], entry[self.BRIDGE]["site_tag"]),
+                         ("bridge", "DMR Bridge", "HDC"))
+        self.assertNotIn("operator", entry[self.BRIDGE])
+        self.assertEqual((entry[self.TAGGED]["role"], entry[self.TAGGED]["operator"]), ("bridge", "VRA"))
+        self.assertNotIn("site_tag", entry[self.TAGGED])
+        # The same as a viewer's, but the empty operator key limited leaves out on every node of ours.
+        seen = {node["id"]: node for node in read["nodes"]}
+        self.assertEqual(entry[self.BRIDGE], {key: value for key, value in seen[self.BRIDGE].items() if key != "operator"})
+        self.assertEqual(entry[self.TAGGED], seen[self.TAGGED])
+        self.engine.settings.public = "limited"
+        limited_network = await self.bridges()
+        self.assertEqual(limited_network["bridges"], {self.BRIDGE: {"hubs": [self.HUB]}, self.TAGGED: {"hubs": [self.HUB]}})
+        self.assertEqual(set(limited_network), {"hubs", "repeaters", "bridges"})
+        self.engine.settings.public = "read"
+        self.assertEqual(await self.bridges(), limited_network)
+
+
 class NoRolesSiteTests(SiteApp, AioHTTPTestCase):
     """A site with no role keys (the stock demo's nodes): read is unchanged, limited trims the same keys."""
 
@@ -1483,7 +1543,7 @@ class SiteTagTests(SiteApp, AioHTTPTestCase):
         _, read = await self.ask("/api/bootstrap", "read")
         tags = {node["id"]: node.get("site_tag") for node in limited["nodes"]}
         self.assertEqual(tags, {node["id"]: node.get("site_tag") for node in read["nodes"]})
-        self.assertEqual(tags, {"1993": "HDC", "1994": "HDC", "1995": "HDC", "1990": "HDC", "1991": "HDC",
+        self.assertEqual(tags, {"1993": "HDC", "1994": "HDC", "1995": "HDC", "1988": "HDC", "1990": "HDC", "1991": "HDC",
                                 "1992": "HDC", "1996": None, PARTNER_HUB: None})
 
 

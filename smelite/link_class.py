@@ -4,7 +4,7 @@ Every link gets a class from its far end and its direction, as app_rpt reports
 it for each connection (``OUT`` when this node dialed, ``IN`` when the far end
 did), in this order:
 
-- Partner: the far end is a hub or repeater with an operator tag.
+- Partner: the far end is a hub, repeater or bridge with an operator tag.
 - Club: the far end is another of the site's own nodes.
 - Linked: otherwise, when the link is outgoing from a hub or repeater: an
   outside node it is visiting.
@@ -49,12 +49,18 @@ CLASSES = (CLUB, PARTNER, LINKED, MEMBER, VISITOR)
 OUTGOING = "OUT"
 
 
+def is_partner(info: Any) -> bool:
+    """Whether a node's ``NodeInfo`` makes it a partner's: a hub, repeater or bridge (fork feature: bridges, #223) with
+    an operator tag. The class rule and archive imports' members both go by it."""
+    return info.role in ("hub", "repeater", "bridge") and bool(info.operator)
+
+
 @dataclass
 class ClassRule:
     """The rule with one site's nodes.
 
-    ``ours`` is every node the site configures, ``partners`` its hubs and
-    repeaters with an operator tag, ``dialers`` the nodes whose outgoing links
+    ``ours`` is every node the site configures, ``partners`` its hubs,
+    repeaters and bridges with an operator tag, ``dialers`` the nodes whose outgoing links
     are Linked (the hubs and repeaters), and ``members`` the club hubs'
     allowlist entries (upper case), replaced by ``set_members`` as they are reread.
     """
@@ -72,7 +78,8 @@ class ClassRule:
         dialers = frozenset(node for node, info in infos.items() if info.role in ("hub", "repeater"))
         return cls(
             ours=frozenset(ours),
-            partners=frozenset(node for node in dialers if infos[node].operator),
+            # Fork feature (bridges, #223): a partner's bridge is the partner's too, though it dials nothing that is Linked.
+            partners=frozenset(node for node, info in infos.items() if is_partner(info)),
             dialers=dialers,
             members={entry.upper() for entry in members},
         )

@@ -286,6 +286,8 @@ class Verbs:
         self.hubs = [node for node, info in roles.items() if info.role == "hub"]
         self.repeaters = {node: info for node, info in roles.items() if info.role == "repeater"}
         self.partner_hubs = {node for node in self.hubs if roles[node].operator}
+        # Fork feature (bridges, #223): a bridge dials into its hub itself, so nothing is ever linked to it.
+        self.bridges = {node for node, info in roles.items() if info.role == "bridge"}
         self.run = run
         self.read = read
         self.clock = clock
@@ -663,7 +665,7 @@ class Verbs:
         """The node and target of a move, refusing one that could never be made, whatever is linked now."""
         node = self._movable(node)
         target = _number(target, "where to link it")
-        if target == node or target in self.repeaters:
+        if target == node or target in self.repeaters or target in self.bridges:  # Fork feature (bridges, #223)
             raise VerbError("pick a hub or a node outside the network")
         self._connect(Link(node, target))  # Refused when nothing can send it.
         return node, target
@@ -693,6 +695,8 @@ class Verbs:
             raise VerbError("a hub can't be linked to itself")
         if target in self.repeaters:
             raise VerbError(f"{self.name(target)} is one of the repeaters. Use Add to bring it into {self.name(hub)}")
+        if target in self.bridges:  # Fork feature (bridges, #223)
+            raise VerbError(f"{self.name(target)} is a bridge. It links itself into its hub")
         return hub, target
 
     async def link(self, hub: Any, target: Any) -> Change:

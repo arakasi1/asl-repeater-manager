@@ -53,7 +53,7 @@ def _suffixes(node: str, info: NodeInfo, site_tag: str) -> list[str]:
         decimals = decimals.rstrip("0")
         # 147.000 has no decimals left to go by, so it starts with the whole number.
         found = [f" .{decimals}", f" {whole}.{decimals}"] if decimals else [f" {whole}"] if whole else []
-    # As on the page: the site's tag is for its own hubs and repeaters.
+    # As on the page: the site's tag is for its own hubs, repeaters and bridges.
     if tag := info.operator or (site_tag if info.role else ""):
         found.append(f" · {tag}")
     return [*found, f" · {node}"]

@@ -375,7 +375,7 @@ function onNetmap(data) {
   });
 }
 
-// "repeater" is a card; "hub", or "node" for one of ours with no role, is a rail; "outside" and "app" are pills.
+// "repeater" (and "bridge") is a card; "hub", or "node" for one of ours with no role, is a rail; "outside" and "app" are pills.
 function netmapKind(node) {
   if (node.app) return "app";
   if (!node.ours) return "outside";
@@ -801,7 +801,8 @@ function netmapDescribeCard(element, node, at, live) {
 function netmapAlso(band, { id, link }) {
   const name = nodeLabel(id) || id;
   if (link.mode === "connecting") return { said: `connecting to ${name}`, warn: false };
-  return networkRole(id) === "repeater" ? { said: `linked to ${name}`, warn: false } : { said: `also in ${name}`, warn: Boolean(band) };
+  // Fork feature (bridges, arakasi1/sm-elite#223): a link to a bridge is no second hub either.
+  return ["repeater", "bridge"].includes(networkRole(id)) ? { said: `linked to ${name}`, warn: false } : { said: `also in ${name}`, warn: Boolean(band) };
 }
 
 // A card's third line, in parts: that it is offline, the links its band draws no line for, and the counts of the boxes

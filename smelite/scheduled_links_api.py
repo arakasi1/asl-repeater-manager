@@ -65,7 +65,8 @@ async def scheduled_links_get(request: web.Request) -> web.Response:
         "links": [_link_payload(engine, user, link) for link in engine.scheduled_links.links() if shown(link)],
         "running": [run.as_dict() for run in engine.scheduled_links.under_way() if shown(run)],
         "nodes": [node for node in engine.settings.display_order()
-                  if user.can_command(node) and engine.settings.node_info(node).role],
+                  # Fork feature (bridges, #223): never a bridge, which a scheduled link can't move.
+                  if user.can_command(node) and engine.settings.node_info(node).role in ("hub", "repeater")],
         "timezone": now.tzname() or "",
         "now": now.strftime("%H:%M"),
         "weekday": now.weekday(),

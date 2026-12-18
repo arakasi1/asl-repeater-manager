@@ -222,7 +222,7 @@ class NoRolesMapOffTests(MapApp):
 HUB, EVENT, RIDGE, MESA = "1993", "1994", "1990", "1991"
 PARTNER_HUB = "1997"
 OUTSIDE, APP, LISTENER, VISITOR = "1981", "N0APP", "1982", "1984"
-OURS = ["1993", "1994", "1995", "1997", "1990", "1991", "1992", "1996"]  # in nodes.ini's order
+OURS = ["1993", "1994", "1995", "1997", "1988", "1990", "1991", "1992", "1996"]  # in nodes.ini's order
 
 
 class NearLayerTests(MapApp):

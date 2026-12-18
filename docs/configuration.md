@@ -25,9 +25,9 @@ These `nodes.ini` keys describe a linked network: hubs that other nodes join, an
 
 | Key | Values | Meaning |
 | --- | --- | --- |
-| `role` | `hub` or `repeater` | `hub`: a node others join, often with no radio of its own. `repeater`: a node with a radio that joins hubs. Any other value is ignored with a warning in the log. |
+| `role` | `hub`, `repeater` or `bridge` | `hub`: a node others join, often with no radio of its own. `repeater`: a node with a radio that joins hubs. `bridge`: a node with no radio that carries one digital talkgroup into the hub it dials (DVSwitch), shown as a card in that hub ([bridges](fork-features.md#bridges-in-their-hub)); bridges alone don't turn the network view on. Any other value is ignored with a warning in the log. |
 | `label` | text | The name the page uses for the node, with its number kept beside it. Two nodes may have the same label: the page adds a suffix to tell them apart (see `frequency`) |
-| `operator` | text, e.g. `VRA` | For a repeater or hub another group owns: shown as a tag after its label. A hub with this tag is a partner hub, which managers can join to a club hub, drop, or link to an outside node ([ADR 0004](adr/0004-a-partner-joins-through-its-own-hub.md)) |
+| `operator` | text, e.g. `VRA` | For a repeater, hub or bridge another group owns: shown as a tag after its label. A hub with this tag is a partner hub, which managers can join to a club hub, drop, or link to an outside node ([ADR 0004](adr/0004-a-partner-joins-through-its-own-hub.md)) |
 | `control` | `direct` (default) or `hub` | Repeaters: how [Link to, Remove and Disconnect](fork-features.md#manager-verbs-link-to-add-remove-disconnect-undo) reach it. `direct` sends the link commands to the repeater's own AMI login; `hub` has the hubs dial and drop it, for repeaters whose login is read-only (such a repeater can only be linked to a hub, and Disconnect drops only its hub links, leaving any links it made itself; Link to leaves those too) |
 | `key_events` | `yes` (default) or `no` | Repeaters: count local RF key-ups from app_rpt's AMI key events, exact however short, on a session of their own ([exact key-ups](fork-features.md#exact-key-ups-from-key-events)). The login needs `read = call` in `manager.conf`. `no` counts them from polls only. Means nothing on other nodes |
 | `rx_meter` | `no` (default), `usbradio` or `simpleusb` | Repeaters: show an [RX level meter](fork-features.md#rx-level-meter-on-repeater-tiles) on the tile while RX is keyed, read from the named USB driver's `RxAudioStats`. Through `allstar-ami-gate`, its `[rx_audio_stats]` section must be on. Means nothing on other nodes |
@@ -38,7 +38,7 @@ These `nodes.ini` keys describe a linked network: hubs that other nodes join, an
 | `callsign` | one callsign, e.g. `N0HUB` | The callsign that messages and the alerts of [scheduled links](scheduled-links.md#your-own-words) say on this node in place of `{callsign}`, letter by letter. Standard alerts end with it. Anything else than one callsign is ignored with a warning in the log. `[site] callsign` isn't used instead |
 | `message_template` | text | What a new message starts with when Announce is on this node. Unset: the `[sounds] message_template` of `smelite.ini` |
 
-Once any node has a role:
+Once any node is a hub or a repeater:
 
 - The page lists nodes in this file's order (each stanza, then the nodes in its `multinodes`), not by node number.
 - Card titles, connection rows and the node pickers show the label first, then the number: "Ridge Hill · 1990 · N0RDG Ridge Hill 146.640". Hub rows and Last heard put the tag first, then the number, then the label: "`HDC` 1990 · Ridge Hill" ([fork features](fork-features.md#tags-first-in-hub-rows-and-last-heard)).

@@ -17,7 +17,8 @@ HUB_DEMO = ROOT / "config" / "hub-demo" / "smelite.ini"
 HUB, EVENT_1, EVENT_2 = "1993", "1994", "1995"
 RIDGE, MESA, CANYON, PARTNER = "1990", "1991", "1992", "1996"
 PARTNER_HUB, PARTNER_STATION = "1997", "1985"
-NETWORK = [HUB, EVENT_1, EVENT_2, PARTNER_HUB, RIDGE, MESA, CANYON, PARTNER]
+BRIDGE = "1988"
+NETWORK = [HUB, EVENT_1, EVENT_2, PARTNER_HUB, BRIDGE, RIDGE, MESA, CANYON, PARTNER]
 
 
 class HubDemoConfigTests(unittest.TestCase):
@@ -26,7 +27,7 @@ class HubDemoConfigTests(unittest.TestCase):
         self.assertTrue(settings.demo)
         self.assertEqual(sorted(settings.monitored_ids()), sorted(NETWORK))
         hub = settings.node_by_id(HUB)
-        self.assertEqual(hub.extras, [EVENT_1, EVENT_2, PARTNER_HUB])
+        self.assertEqual(hub.extras, [EVENT_1, EVENT_2, PARTNER_HUB, BRIDGE])
         self.assertIs(settings.node_by_id(EVENT_2), hub)
         # The partner's own hub shares the hub's host, and comes after the club hub so
         # the link between the two is kept on the club hub's side (it reads Partner).

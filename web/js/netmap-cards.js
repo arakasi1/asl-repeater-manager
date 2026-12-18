@@ -86,9 +86,11 @@ function netmapOverlayEntries(map, layout, live) {
   for (const band of layout.bands) {
     for (const [id, at] of layout.cards) {
       if (at.band !== band.id) continue;
+      const kind = netmapCardKind(id); // Fork feature (bridges, arakasi1/sm-elite#223): js/bridge-card.js
       entries.push({
-        key: `node ${id}`, at, sample: netmapSampleKey("card", id, statsForm(map, id, at), map.controls), // js/stats-fold.js (arakasi1/sm-elite#215)
-        make: () => netmapCardMake(map, id), paint: (element) => netmapCardPaint(element, live.nodes.get(id), at, live),
+        key: `node ${id}`, at, sample: netmapSampleKey(kind, id, statsForm(map, id, at), map.controls), // js/stats-fold.js (arakasi1/sm-elite#215)
+        make: () => netmapCardMake(map, id),
+        paint: (element) => (kind === "bridge" ? netmapBridgePaint : netmapCardPaint)(element, live.nodes.get(id), at, live),
       });
     }
     const rail = layout.rails.get(band.id);
@@ -103,9 +105,14 @@ function netmapOverlayEntries(map, layout, live) {
 }
 
 // Whether a node on a map with an overlay is an HTML element there: a repeater's card, or a hub's box. A node with no
-// role keeps its SVG rail.
+// role keeps its SVG rail. Fork feature (bridges, arakasi1/sm-elite#223): a bridge's card too.
 function netmapBoxed(id) {
-  return ["repeater", "hub"].includes(networkRole(id));
+  return ["repeater", "hub", "bridge"].includes(networkRole(id));
+}
+
+// The sample kind of a node the layout places as a card: a bridge's own (js/bridge-card.js), or a repeater's.
+function netmapCardKind(id) {
+  return networkRole(id) === "bridge" ? "bridge" : "card";
 }
 
 // After each draw of a map with cards: every element in its place and at its size, in order, and those gone removed.
@@ -210,7 +217,8 @@ function netmapUnderCard(map, key, element) {
 }
 
 function netmapCardMake(map, id) {
-  const card = repeaterCard(id, { where: "map", controls: map.controls });
+  // Fork feature (bridges, arakasi1/sm-elite#223): a bridge's card has no controls yet.
+  const card = netmapCardKind(id) === "bridge" ? bridgeCard(id, { where: "map" }) : repeaterCard(id, { where: "map", controls: map.controls });
   card.classList.add("netmap-node");
   card.dataset.id = id;
   card.tabIndex = 0;
@@ -309,7 +317,7 @@ function netmapCardShape(card) {
 
 // Whether an event's target is one of a card's own controls, which never open the details.
 function netmapControl(target) {
-  return Boolean(target?.closest?.(":is(.rcard, .hub-box) :is(button, summary, details, a, input, select, .tile-actions, .verb-slot, .menu-panel)"));
+  return Boolean(target?.closest?.(":is(.rcard, .bcard, .hub-box) :is(button, summary, details, a, input, select, .tile-actions, .verb-slot, .menu-panel)"));
 }
 
 // ---- For the details box and netmapReveal ----
@@ -330,12 +338,12 @@ function netmapTarget(map, key) {
 
 // What to measure an element's place by: a card or a hub box itself, or an SVG item's plate.
 function netmapFrame(element) {
-  return element.matches(".rcard, .hub-box") ? element : element.querySelector(":scope > .plate");
+  return element.matches(".rcard, .bcard, .hub-box") ? element : element.querySelector(":scope > .plate");
 }
 
 // The selection ring of an element: a card's or a hub box's is in the SVG item under it.
 function netmapRing(map, element) {
-  const item = element.matches(".rcard, .hub-box") ? map.items.get(netmapKeyOf(map, element)) : element;
+  const item = element.matches(".rcard, .bcard, .hub-box") ? map.items.get(netmapKeyOf(map, element)) : element;
   return item?.querySelector(":scope > .ring") || null;
 }
 
@@ -348,9 +356,10 @@ function netmapCardSizes(map, base) {
   const { controls } = map; // Fork feature (a slimmer panel, arakasi1/sm-elite#212): the map-only page's have none
   return {
     cardBounds: NETMAP_HTML_CARD,
-    card: (node) => netmapMeasure(samples, look, "card", node.id, { form: "wide", controls }).width,
+    // Fork feature (bridges, arakasi1/sm-elite#223): a bridge's card is measured from a sample of its own.
+    card: (node) => netmapMeasure(samples, look, netmapCardKind(node.id), node.id, { form: "wide", controls }).width,
     // Fork feature (stats fold on phones, arakasi1/sm-elite#215): a folded card or box is a form of its own (js/stats-fold.js).
-    cardHeight: (node, at) => netmapMeasure(samples, look, "card", node.id, { form: statsForm(map, node.id, at), width: at.width, noted: netmapCardNoted(node.id, at), controls }).height,
+    cardHeight: (node, at) => netmapMeasure(samples, look, netmapCardKind(node.id), node.id, { form: statsForm(map, node.id, at), width: at.width, noted: netmapCardNoted(node.id, at), controls }).height,
     // Fork feature (stats and buttons in the hub box, arakasi1/sm-elite#211): a hub's rail is its box (js/hub-box.js).
     // A node with no role keeps the SVG rail's sizes (railHeight 0).
     railBounds: NETMAP_HUB_BOX,

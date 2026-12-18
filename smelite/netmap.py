@@ -12,7 +12,7 @@ keyed up (``heard``, another, arakasi1/sm-elite#162), an outside node's tone
 when the snapshot has one (arakasi1/sm-elite#98), and ``timeout`` from
 ``nodes.ini`` on each of our nodes that has one, in seconds: what the page's
 timer on a talker counts down to (arakasi1/sm-elite#163). A join, a link between two of
-our nodes that aren't repeaters, also names the end that dialed (``dialer``),
+our nodes that aren't repeaters or bridges, also names the end that dialed (``dialer``),
 since the map puts that one below the other (arakasi1/sm-elite#161). Running
 timers, addresses, host vars and operator tags stay out, which also keeps the
 message from changing on every poll.
@@ -86,7 +86,8 @@ def build(settings: Any, snapshots: dict[str, dict], polled: dict[str, float] | 
     nodes: list[dict[str, Any]] = []
     outside: dict[str, dict[str, Any]] = {}
     links: dict[frozenset[str], dict[str, Any]] = {}
-    rails = {node for node in ours if settings.node_info(node).role != "repeater"}
+    # Fork feature (bridges, #223): a bridge is a card in its hub's band, as a repeater is, never a rail.
+    rails = {node for node in ours if settings.node_info(node).role not in ("repeater", "bridge")}
     dialers: dict[frozenset[str], set[str]] = {}
     heard: dict[str, float] = {}
     for node in ours:

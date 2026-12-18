@@ -65,8 +65,8 @@ function keyLinks() {
     [rf, `Came in on that repeater's own receiver, in Last heard${map ? "" : " and a hub's on-the-air line"}. Local's color.`],
     [app, `Someone on a phone or computer app (IAXRPT, DVSwitch, a web transceiver), with no node number of their own. In Last heard${map ? " and the hub table" : ", the hub table and a hub's on-the-air line"}. Network's color.`],
   ];
-  for (const [name, [label, meaning]] of Object.entries(LINK_CLASSES)) {
-    const where = `${meaning}. A link's class, in the hub table and Last heard.`;
+  for (const [name, [label]] of Object.entries(LINK_CLASSES)) {
+    const where = `${linkClassMeaning(name)}. A link's class, in the hub table and Last heard.`; // bridges: js/network.js
     // Fork feature (one tag for who it is, arakasi1/sm-elite#112): rows show a site or partner tag in place of
     // Club or Partner, so the key says which tag stands for which here: "HDC = Club".
     const standIns = keyStandIns(name);

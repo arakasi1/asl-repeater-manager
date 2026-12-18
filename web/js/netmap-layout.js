@@ -118,8 +118,10 @@ function netmapClamp(value, { min, max }) {
 function netmapGroups(data, center, only = "", panel = null) {
   const nodes = new Map(data.nodes.map((node) => [node.id, node]));
   const ours = data.nodes.filter((node) => node.ours);
-  const repeaters = ours.filter((node) => netmapKind(node) === "repeater");
-  const hubs = ours.filter((node) => netmapKind(node) !== "repeater");
+  // Fork feature (bridges, arakasi1/sm-elite#223): a bridge is a card in the band of the hub it is in, as a repeater is,
+  // after the repeaters.
+  const repeaters = ["repeater", "bridge"].flatMap((kind) => ours.filter((node) => netmapKind(node) === kind));
+  const hubs = ours.filter((node) => !repeaters.includes(node));
   const isRepeater = new Set(repeaters.map((node) => node.id));
   const order = new Map(hubs.map((hub, index) => [hub.id, index]));
   const links = new Map(ours.map((node) => [node.id, []]));

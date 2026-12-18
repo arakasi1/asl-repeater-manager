@@ -179,7 +179,7 @@ function renderStatsPage(data) {
   const roleOf = (id) => (state.boot.network ? networkNode(id)?.role || "" : "");
   const hubs = ids.filter((id) => roleOf(id) === "hub");
   const repeaters = ids.filter((id) => roleOf(id) === "repeater");
-  const others = ids.filter((id) => !roleOf(id));
+  const others = ids.filter((id) => !roleOf(id) || roleOf(id) === "bridge"); // Fork feature (bridges, arakasi1/sm-elite#223)
   const parts = [];
   if (repeaters.length) parts.push(statsPageNodes("Repeaters", repeaters, data));
   if (hubs.length) parts.push(statsPageHubs(hubs, data));

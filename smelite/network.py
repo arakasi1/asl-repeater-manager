@@ -1,9 +1,9 @@
 """Network tracker (fork feature: node roles): the network as a whole, from every node's snapshot.
 
 It reads the latest snapshot of each of our nodes, with their roles from
-nodes.ini, and works out which hubs each repeater is in. Hub membership is
-never configured: a repeater is in a hub while it has an established direct
-link to a node whose role is ``hub``. Later fork features (Last heard by
+nodes.ini, and works out which hubs each repeater (and each bridge) is in. Hub
+membership is never configured: a repeater is in a hub while it has an
+established direct link to a node whose role is ``hub``. Later fork features (Last heard by
 origin, the hub layout) build on this tracker. It has no AMI or web parts,
 so it is tested by feeding it snapshots.
 """
@@ -56,16 +56,22 @@ class NetworkTracker:
         self.active = bool(self.hubs or self.repeaters)
         self._seen: dict[str, tuple[dict[str, Any], float]] = {}
         self._membership: dict[str, list[str] | None] = {node: None for node in self.repeaters}
+        # Fork feature (bridges, #223): a bridge is placed in its hub by the same rule, but is no repeater. Bridges
+        # alone make no network (Settings.has_roles).
+        self._bridges: dict[str, list[str] | None] = {
+            node: None for node, info in roles.items() if info.role == "bridge" and self.active}
 
     def observe(self, snapshot: dict[str, Any], now: float) -> bool:
-        """Take one node's snapshot; True when any repeater's hubs changed."""
+        """Take one node's snapshot; True when any repeater's or bridge's hubs changed."""
         node = str(snapshot.get("node"))
-        if node not in self.repeaters and node not in self.hubs:
+        if node not in self.repeaters and node not in self.hubs and node not in self._bridges:
             return False
         self._seen[node] = (snapshot, now)
         membership = {repeater: self._hubs_now(repeater, now) for repeater in self.repeaters}
-        changed = membership != self._membership
+        bridges = {bridge: self._hubs_now(bridge, now) for bridge in self._bridges}
+        changed = membership != self._membership or bridges != self._bridges
         self._membership = membership
+        self._bridges = bridges
         return changed
 
     def _hubs_now(self, repeater: str, now: float) -> list[str] | None:
@@ -85,8 +91,8 @@ class NetworkTracker:
         return [*self.hubs, *self.repeaters]
 
     def hubs_of(self, repeater: str) -> list[str] | None:
-        """The hubs a repeater is in, in config order: [] for none, None while unknown."""
-        hubs = self._membership.get(repeater)
+        """The hubs a repeater (or a bridge) is in, in config order: [] for none, None while unknown."""
+        hubs = self._membership.get(repeater, self._bridges.get(repeater))
         return list(hubs) if hubs is not None else None
 
     def repeaters_in(self, hub: str) -> list[str]:
@@ -101,10 +107,13 @@ class NetworkTracker:
 
     def payload(self) -> dict[str, Any]:
         """The ``network`` websocket message body."""
-        return {
+        payload = {
             "hubs": list(self.hubs),
             "repeaters": {node: {"hubs": self.hubs_of(node)} for node in self.repeaters},
         }
+        if self._bridges:  # Fork feature (bridges, #223): only on a site that has one
+            payload["bridges"] = {node: {"hubs": self.hubs_of(node)} for node in self._bridges}
+        return payload
 
     # Fork feature (repeater strip and hub cards): who each hub carries now,
     # and which repeaters are out of the ordinary. Kept apart from membership.

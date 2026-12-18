@@ -33,7 +33,8 @@ function placeHubRepeaters(card) {
     tabs.panels.list.querySelector(":scope > .hub-conns").before(row); // after the hub's box (js/hub-box.js, #211)
   }
   const snap = state.nodes.get(card.dataset.hub);
-  const ids = (snap?.online ? snap.conns || [] : []).map((conn) => String(conn.node)).filter((id) => networkRole(id) === "repeater");
+  // Fork feature (bridges, arakasi1/sm-elite#223): a bridge in the hub has its card here too (js/bridge-card.js).
+  const ids = (snap?.online ? snap.conns || [] : []).map((conn) => String(conn.node)).filter((id) => ["repeater", "bridge"].includes(networkRole(id)));
   placeRepeaterCards(row, ids, "list", card.dataset.hub);
 }
 
@@ -41,9 +42,12 @@ function placeHubRepeaters(card) {
 function paintStandalone() {
   if (!hubTabsOn()) return;
   const ids = state.selected.filter((id) => networkRole(id) === "repeater" && repeaterWatched(id) && repeaterStandalone(id));
+  // Fork feature (bridges, arakasi1/sm-elite#223): and every bridge in no hub, its heading saying so only then.
+  const bridges = state.selected.filter((id) => networkRole(id) === "bridge" && repeaterWatched(id) && repeaterStandalone(id));
   const section = $("standalone") || standaloneSection();
-  placeRepeaterCards(section.querySelector(".rcard-row"), ids, "alone");
-  section.hidden = !ids.length;
+  section.querySelector("h2").textContent = bridges.length ? (ids.length ? "Standalone repeaters and bridges" : "Standalone bridges") : "Standalone repeaters";
+  placeRepeaterCards(section.querySelector(".rcard-row"), [...ids, ...bridges], "alone");
+  section.hidden = !ids.length && !bridges.length;
 }
 
 // Whether a repeater this page follows has its card in the standalone section, which then stands for its full card:
@@ -54,7 +58,7 @@ function standaloneShows(id) {
 
 // Its hubs are known, and none of them has it on this page (none, for a repeater in no hub).
 function repeaterStandalone(id) {
-  const hubs = state.network?.repeaters?.[id]?.hubs;
+  const hubs = (state.network?.repeaters?.[id] || state.network?.bridges?.[id])?.hubs; // bridges: arakasi1/sm-elite#223
   return Array.isArray(hubs) && !hubs.some((hub) => hubHasRepeater(String(hub), id));
 }
 
@@ -81,14 +85,15 @@ function standaloneSection() {
 // new ones are built, and each is painted.
 function placeRepeaterCards(row, ids, where, hub = "") {
   const keep = new Set(ids);
-  for (const card of row.querySelectorAll(":scope > .rcard")) {
+  for (const card of row.querySelectorAll(":scope > :is(.rcard, .bcard)")) {
     if (!keep.has(card.dataset.card)) netmapOverlayDrop(card); // js/netmap-cards.js
   }
   for (const id of ids) {
-    let card = row.querySelector(`:scope > .rcard[data-card="${nodeAttr(id)}"]`);
+    let card = row.querySelector(`:scope > [data-card="${nodeAttr(id)}"]`);
     if (!card) {
-      card = repeaterCard(id, { where });
-      insertInOrder(row, card, id, "card");
+      // Fork feature (bridges, arakasi1/sm-elite#223): a bridge's card, after the repeaters' (js/bridge-card.js).
+      card = networkRole(id) === "bridge" ? bridgeCard(id, { where }) : repeaterCard(id, { where });
+      bridgesLast(row, card, id, "card");
     }
     paintPlacedCard(card, hub);
   }
@@ -98,6 +103,10 @@ function placeRepeaterCards(row, ids, where, hub = "") {
 // that it is linked, which the hub's table says, and whether its hub has it on the air from its own receiver.
 function paintPlacedCard(card, hub) {
   const id = card.dataset.card;
+  if (card.matches(".bcard")) { // Fork feature (bridges, arakasi1/sm-elite#223)
+    paintBridgeCard(card, state.nodes.get(id) || netmapState.data?.nodes?.find((node) => node.id === id) || { id, online: true });
+    return;
+  }
   if (repeaterWatched(id)) {
     paintRepeaterCard(card, state.nodes.get(id));
     return;

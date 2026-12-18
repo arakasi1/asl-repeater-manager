@@ -75,9 +75,13 @@ class RunnerCase(unittest.IsolatedAsyncioTestCase):
         """The other stores the engine gets, opened again with every start."""
         return {}
 
+    def site_nodes(self):
+        """The site's nodes.ini, as NodeConfigs."""
+        return nodes(self.control)
+
     def start_service(self):
         settings = Settings(demo=True, data_dir=self.data)
-        settings.nodes = nodes(self.control)
+        settings.nodes = self.site_nodes()
         self.log = ActionLog(self.data / "actions.db")
         self.store = ScheduledLinkStore(self.data / "scheduled_links.db")
         self.engine = Engine(settings, self.auth, NodeDirectory(self.data / "astdb.txt", self.data / "asdb.txt", "", 15),
