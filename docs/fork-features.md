@@ -529,7 +529,7 @@ A hub's day was a line of figures above its map, and its buttons sat in the card
 - **Its size:** the box is as wide as its column and runs the band's height, so each repeater's line meets it straight, whatever the cards' heights; the room under its rows stays empty. A new figure never changes its size. In the stacked form the box is the map's width, with its figures in two columns.
 - **What the rail said:** the counts of the boxes a filter hides ("6 apps hidden"; someone in one who is talking has a box of their own beside it, [since #212](#network-map-a-slimmer-panel)), "offline", and on a phone a join that isn't a plain one ("↳ joined to Hub, listens only"), each on a line of its own in the box.
 - **Using it:** hover or click the box for the hub's [details](#network-map-a-nodes-details); its buttons, menu and a question in it don't open them. Tab reaches it after its band's cards.
-- **On List** the same box sits above the row of repeater cards and the table, its figures across, and a hub with nothing linked shows it under its name. The card's header no longer has **Add**, **Link to…** or **More**, and the "Today …" line is gone.
+- **On List** the same box sits above the row of repeater cards and the table, its figures across. A hub with nothing linked has its box in [one row below the maps](#network-map-hubs-with-nothing-linked-share-one-row). The card's header no longer has **Add**, **Link to…** or **More**, and the "Today …" line is gone.
 - **Who sees it:** everyone who sees the map. Someone who isn't logged in, or can't control the hub, sees the label, tag, number and figures, with no buttons.
 - **Turn it on:** it comes with the map on a site with hubs (`network_map = local` or `asl`). A site with the map off keeps its hub cards' buttons and "Today …" line as they are, and a site with no roles is unchanged. The map-only page and **Pop out** have the box too, without its buttons, [since #212](#network-map-a-slimmer-panel).
 - **Hub demo:** each hub card's map has the hub's box; while Valley Hub is joined, its box is on Hub's map, with its own **Add** and **⋯**.
@@ -550,13 +550,24 @@ A hub card said who was talking twice, in its "On the air" line and on its map, 
 
 - **The header:** the hub's name, tag and number, its ⚠, the **Map** and **List** tabs at the end of that row, and the "Next:" line under it.
 - **The footer,** under the map: the key, always in view and wrapping on a phone, then the **Linked nodes** and **App users** filters and **Pop out**. With `network_map = asl` the key always has the marks of the **+N** branches ("Beyond our links", "Keyed, delayed"), not only while one is open.
-- **What went:** the "On the air" line and "N connected". A hub with nothing linked still says "No connections", or why it is offline. The map no longer moves down a row when someone keys up.
+- **What went:** the "On the air" line and "N connected". A hub with nothing linked is in [one row below the maps](#network-map-hubs-with-nothing-linked-share-one-row), which says why it is offline when it is. The map no longer moves down a row when someone keys up.
 - **Screen readers** still hear who has keyed up, once for each key-up, without the seconds counting.
 - **A filter never hides a talker:** with **Linked nodes** or **App users** hidden, someone in that box who keys up shows in a box of their own beside the hub's box, or under their repeater's card, with their [timer](#network-map-the-talkers-timer) and the audio's line, and goes when they stop. The hub box still says how many are hidden ("6 apps hidden"), and keeps its size. Their box comes after the hub's other box, so in the wide form nothing moves while it fits beside the hub's box. Where it doesn't (a short hub box beside a full one), on a phone, and under a repeater's card, the map grows for it while they talk.
 - **Pop out and the map-only page** keep their addresses (`hub=`, `hide=`) and now have the [full repeater cards](#network-map-full-repeater-cards) and [hub boxes](#network-map-the-hub-box), without their buttons; a node's details still offer **✕ Remove** to those who may use it. Their "On the air" line is read out to screen readers but not shown. On a site without hubs they, and the section, keep the small cards and the line.
 - **Who sees it:** everyone who sees the map; nothing new is sent.
 - **Turn it on:** it comes with the map on a site with hubs (`network_map = local` or `asl`). A site with the map off keeps its hub cards' line, count and header as they are, and a site with no roles is unchanged.
 - **Hub demo:** hide **App users** and wait for N0APP on the hub: they show beside the hub's box while they talk.
+
+## Network map: hubs with nothing linked share one row
+
+Every hub with nothing linked had a card of its own, with its name, "No connections" and an empty line of figures, between the maps (#214).
+
+- **What it does:** below the maps and the [standalone repeaters](#network-map-full-repeater-cards), one row, **Nothing linked**, holds every hub with no links, in `nodes.ini` order: its label, tag and number, its ⚠, and **Add** and **⋯** for those who may use them, as in its [hub box](#network-map-the-hub-box). A hub with a scheduled link coming up keeps its "Next:" line there, and one that can't be read says why ("offline", or the error). The day's figures are left out. On a phone, or with many hubs, the row wraps. With no such hub, it goes.
+- **Questions:** **Add**'s and **Link to…**'s questions show in the row, under that hub's buttons.
+- **Its first link:** the hub leaves the row and gets its card back, with its map and tabs, in its own place. A question still open in the row is answered Cancel, and its menu closes, so nothing can act on the hub from a place that is gone, and the same happens on the card when its last link drops; a picker still open asks in the hub's box on its map, or in itself while that isn't on the screen. When the last link drops, the card goes and the hub is back in the row.
+- **Who sees it:** everyone who sees the hub cards. Someone who isn't logged in, or can't control the hub, sees the label, tag and number, with no buttons.
+- **Turn it on:** it comes with the map on a site with hubs (`network_map = local` or `asl`). A site with the map off keeps the one-line cards of its empty hubs, and a site with no roles is unchanged.
+- **Hub demo:** Event 2 is in the row outside its busy session, apart from the 30 seconds of every 3 minutes its visitor is linked.
 
 ## Network map: crowded boxes
 
@@ -1028,7 +1039,7 @@ Denying a linked node in **Who can connect** with **Disconnect it now** ticked w
 The [network map](#network-map) was a section of its own under the hub cards, which said much of what the cards say, with every hub in one drawing. On a site with hubs each card now has its hub's map, beside its table.
 
 - **Two tabs:** a hub card with something linked has **Map**, that hub's own map, and **List**, its table as before under a row of its [repeaters' cards](#network-map-full-repeater-cards). **Map** opens first, and each browser remembers the choice for each hub, so one can stay on its list while another shows its map. The hub's name, its ⚠, the tabs and the next scheduled link stay above both ([a slimmer panel](#network-map-a-slimmer-panel)); its buttons and the day's counts are in its [hub box](#network-map-the-hub-box), on the map and at the top of **List**. The separate **Network map** section is gone; a site without hubs keeps it.
-- **An empty hub:** a hub with nothing linked keeps its one-line card, with no tabs. They come with its first link, on the tab last used there, and go when the last link drops.
+- **An empty hub:** a hub with nothing linked has no card; it is in [one row below the maps](#network-map-hubs-with-nothing-linked-share-one-row). Its card and tabs come with its first link, on the tab last used there, and go when the last link drops. With the map off, such a hub keeps its one-line card.
 - **Joined hubs:** while a hub is joined to another, each of the two cards shows both hubs' full maps, its own first, and any hub joined through the other one after them.
 - **Under the map**, its footer: the key to the map's marks, the **Linked nodes** and **App users** filters (one choice for every hub), and **Pop out**, which opens [that hub's map](#network-map-the-map-only-page-and-pop-out) in a window of its own.
 - **Who is talking:** the map shows them, with their [timer](#network-map-the-talkers-timer), whether or not a filter hides their box. The card's "On the air" line is gone ([a slimmer panel](#network-map-a-slimmer-panel)).

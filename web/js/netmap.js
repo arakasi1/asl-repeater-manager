@@ -207,9 +207,10 @@ function netmapAfterHubs() {
 }
 
 // app.js inserts a node card that sorts last before this: the section on a site without hubs, so the cards stay
-// above it; nothing (the end of the column) on a site with hubs.
+// above it; nothing (the end of the column) on a site with hubs, or where the maps are the main view, the Nothing linked
+// row (js/idle-hubs.js, arakasi1/sm-elite#214), which comes last.
 function netmapBelowCards() {
-  return netmapState.section && !netmapAfterHubs() ? netmapState.section : null;
+  return netmapState.section && !netmapAfterHubs() ? netmapState.section : $("idle-hubs");
 }
 
 // ---- The maps ----

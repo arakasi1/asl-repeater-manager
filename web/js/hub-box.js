@@ -1,11 +1,11 @@
 // Fork feature (stats and buttons in the hub box, arakasi1/sm-elite#211): on a site with hubs and the map on, a hub's
 // box holds its name, tag and number, Add, a ⋯ menu (Link to…, Announce, Who can connect, Scheduled links, Schedule) and
 // the day's stats: QSOs, Longest, Typical, Unanswered, Key-ups, Kerchunks, Talk. It stands for the hub on its map, over the
-// rail (js/netmap-cards.js lays it out and measures it), and on the hub card above the List tab's table, or alone while
-// nothing is linked. A verb's question shows in the box of the hub it is about.
+// rail (js/netmap-cards.js lays it out and measures it), on the hub card above the List tab's table, and while nothing is
+// linked in the Nothing linked row (js/idle-hubs.js). A verb's question shows in the box of the hub it is about.
 //
-//   hubBox(id, { where, controls })   build a box. where: "map" (over a rail) or "list" (on the hub card); later tickets
-//                                     add their own. controls: false leaves out Add, ⋯ and the question slot.
+//   hubBox(id, { where, controls })   build a box. where: "map" (over a rail), "list" (on the hub card) or "row" (the
+//                                     Nothing linked row). controls: false leaves out Add, ⋯ and the question slot.
 //   hubBoxes(id)                      every live box of a hub (never a measuring sample).
 //   paintHubBox(box)                  the day's stats, from networkLive.today; onToday calls it for every box.
 //   hubAskSlot(id)                    the question slot of the hub's box on the screen, or null.
@@ -110,8 +110,9 @@ function paintHubBox(box) {
 
 // ---- On a hub card ----
 
-// The card's box, while the card is the hub's on a site where the boxes are: after the card's header and "Next:" line
-// while nothing is linked, at the top of the List tab once something is (placeHubBox).
+// The card's box, while the card is the hub's on a site where the boxes are: at the top of the List tab while something is
+// linked, else after the card's header and "Next:" line, where it is out of sight with its card, which hides while the
+// hub is in the Nothing linked row (placeHubBox; js/idle-hubs.js).
 function hubCardBox(card, id) {
   const box = hubBox(id, { where: "list" });
   card.querySelector(".hub-next").after(box);

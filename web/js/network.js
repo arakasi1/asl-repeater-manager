@@ -73,6 +73,7 @@ function pruneNetwork() {
     item.remove();
   }
   paintStandalone(); // Fork feature (the strip goes, arakasi1/sm-elite#210): js/repeater-sections.js
+  paintIdleHubs(); // Fork feature (hubs with nothing linked share one row, arakasi1/sm-elite#214): js/idle-hubs.js
   $("network").hidden = !$("network").querySelector("[data-repeater], [data-hub], #standalone .rcard");
 }
 
@@ -384,6 +385,7 @@ function renderHubCard(snap) {
   alignWho(card.querySelector(".hub-conns")); // Fork feature (name columns)
   renderHubTabs(card); // Fork feature (network map): js/hub-tabs.js
   placeHubRepeaters(card); // Fork feature (the strip goes, arakasi1/sm-elite#210): js/repeater-sections.js
+  paintIdleHubs(); // Fork feature (hubs with nothing linked share one row, arakasi1/sm-elite#214): js/idle-hubs.js
 }
 
 function renderOnAir(line, origins) {

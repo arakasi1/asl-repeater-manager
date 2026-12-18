@@ -3,7 +3,8 @@
 // the hub first, then every hub joined to it. Map opens first, and the browser keeps each hub's choice. The card's buttons
 // and the day's counts are in the hub's box, on the map and at the top of List (js/hub-box.js, arakasi1/sm-elite#211).
 // A site with hubs has these maps in place of the Network map section (js/netmap.js), which a site without hubs, and the
-// map-only page, still have. A card with nothing linked stays short, with no tabs; with the map off no card changes.
+// map-only page, still have. A card with nothing linked has no tabs, and is hidden: the hub is in the row below the maps
+// (js/idle-hubs.js, arakasi1/sm-elite#214). With the map off no card changes.
 //
 // Fork feature (a slimmer panel, arakasi1/sm-elite#212): the card's header is its title, its ⚠, the "Next:" line and the
 // tabs; under the map is its footer: the key, the Linked nodes and App users filters, and Pop out. The "N connected"
@@ -148,7 +149,7 @@ function dropHubTabs(card) {
 const hubAir = { region: null, on: new Set() };
 
 function sayHubAir() {
-  const origins = new Map([...$("hub-cards").children]
+  const origins = new Map([...$("hub-cards").querySelectorAll(":scope > .hub-card")]
     .flatMap((card) => networkLive.view?.on_air?.[card.dataset.hub] || []).map((origin) => [origin.node, origin]));
   const fresh = [...origins.values()].filter(({ node }) => !hubAir.on.has(node));
   const stopped = [...hubAir.on].some((node) => !origins.has(node));

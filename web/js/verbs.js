@@ -165,7 +165,15 @@ async function runVerb(verb, body, askHost, button = null) {
     while (data.confirm) {
       working.remove();
       const question = data.confirm;
-      if (!await askInline(askHost, question)) return null;
+      // Fork feature (hubs with nothing linked share one row, arakasi1/sm-elite#214): while the server answered, the
+      // slot may have left the screen with its box (the hub linked, its panel changed): the question shows in the hub's
+      // box that is on it, or with nowhere to show it is answered Cancel.
+      const host = verbAskHost(askHost, body.node);
+      if (!host) {
+        verbToast(`Not done: there was nowhere to ask “${question}”`, { failed: true });
+        return null;
+      }
+      if (!await askInline(host, question)) return null;
       working = verbToast("Working…", { lasting: true });
       data = await api(`/api/network/${verb}`, { method: "POST", body: { ...body, confirm: question } });
     }
@@ -184,6 +192,14 @@ async function runVerb(verb, body, askHost, button = null) {
     for (const item of document.querySelectorAll(".verb-toast.working")) item.remove();
     if (button) button.disabled = false;
   }
+}
+
+// Where a verb's question shows: its slot while that is on the screen, else the box on it of the hub it is about
+// (js/hub-box.js), else nowhere (null). A slot with nothing in it isn't drawn, so its box or card is what counts.
+function verbAskHost(slot, node) {
+  const owner = slot?.parentElement;
+  if (owner?.isConnected && owner.getClientRects().length && !owner.closest("[inert]")) return slot;
+  return networkRole(node) === "hub" ? hubAskSlot(node) : null;
 }
 
 // An inline question with Yes / Cancel, in place of the slot's content until answered.

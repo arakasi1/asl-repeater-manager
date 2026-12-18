@@ -42,7 +42,7 @@
 /* The stacked form, where the box has the map's width: the figures in two columns. */
 .hub-box[data-form="phone"] .hub-box-stats { grid-template-columns: 1fr 1fr; column-gap: 1.25rem; }
 
-/* On the List tab, and alone while nothing is linked: one band across the card, the figures each over its name. */
+/* On the List tab: one band across the card, the figures each over its name. */
 .hub-box[data-where="list"] {
   flex-direction: row;
   flex-wrap: wrap;
