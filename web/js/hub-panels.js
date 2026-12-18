@@ -155,12 +155,47 @@ function hubPanelsSync(now = Date.now()) {
     return;
   }
   hubPanels.busy = true;
+  // A part moved to another panel loses the focus with the move, though it is the same element: give it back, so a
+  // keyboard user's place (a menu, a question's Yes) survives a combine or split.
+  const focused = document.activeElement;
+  const hub = hubPanelFocusHub(focused);
   try {
     // A hub that joined a panel or left one is linked or empty by that: its card is drawn again.
     for (const id of hubPanelsApply(groups)) if (state.nodes.has(id)) renderSnapshot(state.nodes.get(id));
   } finally {
     hubPanels.busy = false;
   }
+  if (focused && focused !== document.body && focused !== document.activeElement && focused.isConnected
+    && focused.getClientRects().length) focused.focus({ preventScroll: true });
+  if (hub) hubPanelRefocus(hub, focused);
+}
+
+// The hub a focused element on a map or in a hub's box is about: its box's, or its band's.
+function hubPanelFocusHub(element) {
+  if (!element || element === document.body) return "";
+  const box = element.closest(".hub-box[data-hub-box]");
+  if (box) return box.dataset.hubBox;
+  const node = netmapDetails.box?.contains(element) ? netmapDetails.element : element; // js/netmap-details.js
+  return node?.closest?.(".netmap-stage [data-band]")?.dataset.band || "";
+}
+
+// What a combine or split closed on a map (a question, a menu, the details) took the focus with it, now or as the maps
+// draw again: it goes to that hub's box where it is now, its ⋯ or Add, or the box itself, rather than to the page.
+// Watched for a few frames, and only while nobody has put the focus anywhere else.
+function hubPanelRefocus(hub, focused, frames = 10) {
+  const now = document.activeElement;
+  if (now && now !== document.body && (now !== focused || !frames)) return;
+  if (!now || now === document.body) {
+    const box = hubBoxes(hub).filter((item) => item.getClientRects().length && !item.closest("[inert]")) // js/hub-box.js
+      .sort((a, b) => Number(b.dataset.where === "map") - Number(a.dataset.where === "map"))[0];
+    const target = box && [box.querySelector(".hub-menu > summary"), box.querySelector(".hub-actions button"),
+      box.tabIndex >= 0 ? box : null].find(Boolean);
+    if (target) {
+      netmapDetailsFocus(target); // js/netmap-details.js: without opening the box's details
+      return;
+    }
+  }
+  if (frames) requestAnimationFrame(() => hubPanelRefocus(hub, focused, frames - 1));
 }
 
 // Put each hub's parts in its panel. Returns the hubs that joined a panel of others or left one.

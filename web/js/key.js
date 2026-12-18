@@ -6,11 +6,15 @@
 // popups.js closes it and sends focus back to the ?. Stock sites keep the plain
 // key in index.html.
 //
+// Where the map is the main view (arakasi1/sm-elite#217) there are no tiles and no
+// on-the-air line, so the explainer names the repeaters' cards and the map instead.
+//
 // Loaded after network.js and before app.js; uses their globals (state, $,
-// networkNode, nodeLabel, tag, classTag, tintSiteTag, rfOriginParts, LINK_CLASSES) only when
-// called. app.js calls wireKey once, in boot.
+// networkNode, nodeLabel, tag, classTag, tintSiteTag, rfOriginParts, LINK_CLASSES) and
+// hub-tabs.js's hubTabsOn only when called. app.js calls wireKey once, in boot.
 
 // The status colors: the stock key's class for each (its sample's id), its name, and where the color shows.
+// keyActivity() swaps in KEY_ACTIVITY_MAP's lines where the map is the main view.
 const KEY_ACTIVITY = [
   ["local", "Local", "A repeater's own receiver: the RX lamp while someone keys its input, and TX Repeating while it repeats them. The RF in tag, under Links, is this color too."],
   ["network", "Network", "TX Network on a repeater's tile: it's sending audio that came from the hub. The app tag, under Links, is this color too."],
@@ -20,6 +24,17 @@ const KEY_ACTIVITY = [
   ["linked", "Connected", "In Find a node and Favorites, a node in this color is linked to one of the nodes on this page right now. Those lists are for operators who are logged in. A repeater's health dot uses it too, when its machine is fine."],
   ["keyed", "Transmitting", "A row while that node is talking, in Last heard and the hub table, and a hub's line while someone is on the air."],
 ];
+const KEY_ACTIVITY_MAP = {
+  network: "TX Network on a repeater's card: it's sending audio that came from the hub. The app tag, under Links, is this color too.",
+  telemetry: "TX ID on a repeater's card, and the TX line of a node's full card, while it sends its ID or telemetry. Last heard doesn't list these.",
+  playback: "TX Playback on a repeater's card, and the TX line of a node's full card, while it plays audio from a linked node. Last heard doesn't list these.",
+  keyed: "A row while that node is talking, in Last heard and the hub table. On the map it fills whoever is talking, and the top of a repeater's card while someone talks on its own receiver.",
+};
+
+function keyActivity() {
+  if (!hubTabsOn()) return KEY_ACTIVITY; // js/hub-tabs.js
+  return KEY_ACTIVITY.map(([id, label, where]) => [id, label, KEY_ACTIVITY_MAP[id] || where]);
+}
 
 function wireKey() {
   if (!state.boot?.network) return;
@@ -45,9 +60,10 @@ function wireKey() {
 function keyLinks() {
   const rf = tag("RF in", "rf-tag");
   const app = tag("app", "app-tag");
+  const map = hubTabsOn(); // js/hub-tabs.js: the map's panels have no on-the-air line
   const items = [
-    [rf, "Came in on that repeater's own receiver, in Last heard and a hub's on-the-air line. Local's color."],
-    [app, "Someone on a phone or computer app (IAXRPT, DVSwitch, a web transceiver), with no node number of their own. In Last heard, the hub table and a hub's on-the-air line. Network's color."],
+    [rf, `Came in on that repeater's own receiver, in Last heard${map ? "" : " and a hub's on-the-air line"}. Local's color.`],
+    [app, `Someone on a phone or computer app (IAXRPT, DVSwitch, a web transceiver), with no node number of their own. In Last heard${map ? " and the hub table" : ", the hub table and a hub's on-the-air line"}. Network's color.`],
   ];
   for (const [name, [label, meaning]] of Object.entries(LINK_CLASSES)) {
     const where = `${meaning}. A link's class, in the hub table and Last heard.`;
@@ -109,7 +125,7 @@ function openKey(dialog) {
   const intro = document.createElement("p");
   intro.className = "hint";
   intro.textContent = "Each color means the same thing wherever it shows on this page.";
-  const activity = KEY_ACTIVITY.map(([id, label, where]) => keyEntry(keyActivitySample(id), label, where));
+  const activity = keyActivity().map(([id, label, where]) => keyEntry(keyActivitySample(id), label, where));
   const links = keyLinks().map(([sample, where, label]) => keyEntry(sample, label || sample.textContent, where));
   dialog.replaceChildren(dialog.querySelector(".popup-x"), heading, intro, keySection("Activity", activity), keySection("Links", links));
   dialog.showModal();
@@ -143,7 +159,7 @@ function keyEntry(sample, label, where) {
   return entry;
 }
 
-// A status color as the page shows it: a tile's lamps, a Last heard row, a hub's on-the-air line, a linked node.
+// A status color as the page shows it: a tile's or card's lamps, a Last heard row, a hub's on-the-air line, a linked node.
 function keyActivitySample(id) {
   const repeater = keyRepeaterName();
   if (id === "local") return keyLamps(keyLamp("lamp-rx on", "RX"), keyLamp("lamp-tx tx-local on", "TX", "Repeating"));
@@ -173,6 +189,7 @@ function keyActivitySample(id) {
     who = [strong, " ", tag("RF in", "rf-tag")];
   }
   const row = keyRow("keyed talking", "Now", who, "0:07");
+  if (hubTabsOn()) return row; // js/hub-tabs.js: no on-the-air line where the map is the main view
   const air = document.createElement("p");
   air.className = "on-air live";
   air.append("On the air: ", repeater, " ", tag("RF in", "rf-tag"));
