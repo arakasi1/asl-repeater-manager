@@ -350,7 +350,7 @@ class OutsideCallerTests(StatsApiCase):
     async def test_left_out_with_connection_history_off(self):
         self.engine.sessions = None
         self.connect("1981", "visitor", "2026-12-08T10:00:00")
-        self.assertEqual((await self.get("period=week"))["summary"], {})
+        self.assertNotIn("callers", (await self.get("period=week"))["summary"])
 
     async def test_never_an_address(self):
         self.connect("1981", "visitor", "2026-12-08T10:00:00")

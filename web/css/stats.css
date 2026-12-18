@@ -20,13 +20,11 @@
 
 .stats-bar { display: block; flex: none; min-width: 2px; }
 .stats-main { background: var(--accent); }
-/* The stacked part (kerchunks) in a lighter step of the same hue, so it reads as part of the bar. */
-.stats-part { background: color-mix(in srgb, var(--accent) 45%, var(--bg-raise)); }
 
 .stats-key { display: inline-flex; align-items: center; gap: 0.35rem; }
 .stats-swatch { display: inline-block; width: 0.8rem; height: 0.8rem; border-radius: 3px; }
 
-/* Bars over time: one column per day (or month), kerchunks at the foot of each. */
+/* Bars over time: one column per month of a year. */
 .stats-time { position: relative; }
 .stats-cols {
   display: flex;

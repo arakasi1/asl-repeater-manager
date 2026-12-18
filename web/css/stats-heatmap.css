@@ -1,0 +1,32 @@
+/* Fork feature (stats redesign, arakasi1/sm-elite#237): a hub's year on the Stats page (js/stats-heatmap.js): the
+   heatmap beside its QSOs and talk time by month, one above the other on a phone. Theme colors only: the accent,
+   faint to full, never the talking colors. */
+.stats-year { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1rem 1.4rem; align-items: start; }
+.stats-year-months { display: grid; gap: 0.8rem; }
+.stats-year .stats-cols { height: 4.5rem; }
+
+/* A label column, then 24 hours; the gap is the surface between cells. */
+.stats-hm { display: grid; grid-template-columns: auto repeat(24, minmax(0, 1fr)); gap: 2px; align-items: center; }
+.stats-hm-hour { color: var(--muted); font-size: 0.7rem; white-space: nowrap; overflow: visible; padding-bottom: 0.15rem; }
+.stats-hm-day { color: var(--muted); font-size: 0.72rem; padding-right: 0.35rem; text-align: right; }
+.stats-hm-cell {
+  display: block;
+  height: 1.25rem;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--accent) var(--stats-hm, 0%), transparent);
+}
+/* No QSO in that hour: an empty outline, so it never reads as a little in any theme. */
+.stats-hm-cell.stats-hm-none { background: transparent; box-shadow: inset 0 0 0 1px var(--line); }
+.stats-hm-item { outline: none; cursor: pointer; }
+.stats-hm-item.on, .stats-hm-item:focus-visible { box-shadow: 0 0 0 2px var(--text); position: relative; }
+
+.stats-hm-key { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 0.3rem; color: var(--muted); font-size: 0.75rem; }
+.stats-hm-key .stats-hm-cell { width: 0.9rem; height: 0.9rem; }
+.stats-hm-key .stats-hm-cell + .stats-hm-cell { margin-left: -0.2rem; }
+
+@media (max-width: 640px) {
+  .stats-year { grid-template-columns: 1fr; }
+  /* Every 6 hours: the hours between would run into each other. */
+  .stats-hm-minor { visibility: hidden; }
+  .stats-hm-cell { height: 1.1rem; }
+}

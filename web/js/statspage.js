@@ -330,65 +330,9 @@ function statsPageBuckets(data) {
   return found;
 }
 
-function statsPageTickLabel(day, data, index, count) {
-  if (data.by === "month") return statsPageFormat(day, { month: "narrow" });
-  if (data.period === "week") return statsPageFormat(day, { weekday: "short" });
-  const number = Number(day.slice(8));
-  // The 1st, every 5th and the last day; a 5th too close to the last would run into it.
-  const fifth = number % 5 === 0 && count - number >= 3;
-  return number === 1 || fifth || index === count - 1 ? String(number) : "";
-}
-
 function statsPageBucketLabel(day, data) {
   if (data.by === "month") return statsPageFormat(day, { month: "long", year: "numeric" });
   return statsPageFormat(day, { weekday: "short", day: "numeric", month: "short" });
-}
-
-// Columns of one node's ``metric`` through the period; ``stacked`` ([metric, noun]) is counted apart from it and
-// drawn under it, so a column is as tall as the two together.
-// ``top`` is shared by the charts beside it so they read on one scale.
-function statsPageColumns(title, id, data, metric, stacked, noun, top) {
-  const buckets = statsPageBuckets(data);
-  const now = new Map(data.current.periods.map((period) => [period.start, period.nodes[id] || {}]));
-  const figure = statsPageEl("figure", "stats-chart stats-time");
-  figure.append(statsPageEl("figcaption", "", title));
-  const plot = statsPageEl("div", "stats-cols");
-  plot.setAttribute("role", "img");
-  let totalUpper = 0;
-  let totalLower = 0;
-  buckets.forEach((day) => {
-    const values = now.get(day);
-    const column = statsPageEl("div", "stats-col");
-    const label = statsPageBucketLabel(day, data);
-    if (values) {
-      const upper = Number(values[metric]) || 0;
-      const lower = stacked ? Number(values[stacked[0]]) || 0 : 0;
-      totalUpper += upper;
-      totalLower += lower;
-      // The column runs bottom up (column-reverse): the stacked part first, at the foot.
-      if (lower) {
-        const bar = statsPageEl("span", "stats-bar stats-part");
-        bar.style.height = `${(lower / top) * 100}%`;
-        column.append(bar);
-      }
-      if (upper) {
-        const bar = statsPageEl("span", "stats-bar stats-main");
-        bar.style.height = `${(upper / top) * 100}%`;
-        column.append(bar);
-      }
-      column.title = `${label}: ${upper} ${noun}${stacked ? `, ${lower} ${stacked[1]}` : ""}`;
-    } else {
-      column.classList.add("stats-future");
-      column.title = `${label}: not yet`;
-    }
-    plot.append(column);
-  });
-  plot.setAttribute("aria-label", `${title}: ${totalUpper} ${noun}${stacked ? `, ${totalLower} ${stacked[1]}` : ""} in all`);
-  const axis = statsPageEl("div", "stats-axis");
-  buckets.forEach((day, index) => axis.append(statsPageEl("span", "", statsPageTickLabel(day, data, index, buckets.length))));
-  const scale = statsPageEl("span", "stats-scale", statsPageCount(top));
-  figure.append(scale, plot, axis);
-  return figure;
 }
 
 // The tallest column of ``metrics`` added up across ``ids``, shared by their charts.
@@ -460,11 +404,9 @@ function statsPageHubs(data) {
 }
 
 // One hub's activity through the period: its timeline for a day, week or month (js/stats-timeline.js, #234); for a
-// year, for now, QSOs by month on the scale of every hub's.
+// year, its heatmap and months (js/stats-heatmap.js, #237).
 function statsPageActivity(id, data) {
-  if (data.period !== "year") return statsTimeline(id, data);
-  const top = statsPageTop(statsPageGroups(data).hubs, data, "qsos");
-  return statsPageColumns(`QSOs by ${data.by === "month" ? "month" : "day"}`, id, data, "qsos", null, "QSOs", top);
+  return data.period === "year" ? statsHeatmapYear(id, data) : statsTimeline(id, data);
 }
 
 // Fork feature (stats redesign, arakasi1/sm-elite#232): "Quiet this week: Event 2, DMR Bridge": every node with

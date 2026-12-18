@@ -1002,6 +1002,24 @@ class QsoLengthTests(SiteApp, AioHTTPTestCase):
         self.assertEqual({key: message["data"]["nodes"][self.HUB][key] for key in lengths}, lengths)
         await socket.close()
 
+    async def test_not_logged_in_gets_the_year_heatmap_and_the_busiest_time_with_limited(self):
+        # arakasi1/sm-elite#237: QSO minutes by weekday and hour, and when the hubs were busiest, under read as under
+        # limited. Half an hour of QSO from 11 AM today, UTC here.
+        now = (time.time() // 86400) * 86400 + 12 * 3600
+        start = now - 3600
+        keyups = [Keyup(node=self.RIDGE, source="local", desc="", started=start + offset, ended=start + offset + 5).as_dict()
+                  for offset in range(0, 30 * 60, 10)]
+        self.engine.daily.count([], [{**item, "hubs": [self.HUB], "kerchunk": False} for item in keyups])
+        weekday = time.gmtime(now).tm_wday
+        for public in ("limited", "read"):
+            with mock.patch("time.time", return_value=now):
+                _, year = await self.ask("/api/stats?period=year", public)
+                _, day = await self.ask("/api/stats?period=day", public)
+            self.assertEqual(year["heatmap"][self.HUB][weekday][11], 29.9, public)
+            self.assertEqual(sum(map(sum, year["heatmap"][self.HUB])), 29.9, public)
+            for reply in (year, day):
+                self.assertEqual(reply["summary"]["busiest"], {"weekday": weekday, "part": "morning"}, public)
+
     async def test_not_logged_in_gets_a_hubs_key_ups_and_kerchunks_apart_with_limited(self):
         # arakasi1/sm-elite#141: activity like the rest of today's counters, under the names every node's have.
         now = (time.time() // 86400) * 86400 + 12 * 3600

@@ -90,7 +90,8 @@ function statsTimeline(id, data) {
     for (const build of builders) build(id, data, frame);
   }
   const plot = statsPageEl("div", "stats-tl");
-  statsTimelineWire(frame, plot);
+  frame.items.sort((a, b) => a.row - b.row || a.from - b.from);
+  statsTimelineWire(plot, frame.items, (event) => statsTimelineAt(frame, event), statsTimelineNext);
   const figure = statsPageEl("figure", "stats-chart stats-timeline");
   const caption = data.period === "day" ? "QSOs through the day" : "QSOs by time of day";
   figure.append(statsPageEl("figcaption", "", caption));
@@ -246,11 +247,18 @@ function statsTimelineFormat(zone) {
 // ``priority`` (higher wins over a lower one the pointer is as near to: a mark over a block over a band).
 function statsTimelineAdd(frame, thing) {
   const item = { priority: 1, ...thing };
-  item.element.classList.add("stats-tl-item");
+  statsTimelineItem(item, "stats-tl-item");
+  frame.items.push(item);
+  return item;
+}
+
+// Makes ``item.element`` a thing the tip and the keyboard reach, styled by ``className`` when it is on; the heatmap's
+// cells and months too (js/stats-heatmap.js).
+function statsTimelineItem(item, className) {
+  item.element.classList.add(className);
   item.element.setAttribute("role", "img");
   item.element.setAttribute("aria-label", item.label);
   item.element.setAttribute("tabindex", "-1");
-  frame.items.push(item);
   return item;
 }
 
@@ -325,25 +333,26 @@ function statsTimelineAt(frame, event) {
   return best;
 }
 
-// The listeners go on ``host``, around the SVG: Chrome gives an SVG with focus listeners a Tab stop of its own.
-function statsTimelineWire(frame, host) {
-  const { items } = frame;
-  items.sort((a, b) => a.row - b.row || a.from - b.from);
+// Hover, tap and keyboard for a chart's ``items`` (statsTimelineItem, in keyboard order), through the shared tip: the
+// timeline's and the heatmap's (js/stats-heatmap.js). ``at(event)`` is the item a pointer event finds, null for none,
+// or undefined to leave the tip as it is; ``next(items, index, key)`` is where a key goes from items[index], or null.
+// The listeners go on ``host``, around the chart: Chrome gives an SVG with focus listeners a Tab stop of its own.
+function statsTimelineWire(host, items, at, next) {
   if (!items.length) return;
   items[0].element.setAttribute("tabindex", "0");
   const tip = statsTimelineTip;
   host.addEventListener("pointermove", (event) => {
     if (event.pointerType === "touch" || tip.kept) return;
-    const item = statsTimelineAt(frame, event);
+    const item = at(event);
     if (item) statsTimelineShow(item);
-    else if (tip.item && items.includes(tip.item)) statsTimelineHide();
+    else if (item === null && tip.item && items.includes(tip.item)) statsTimelineHide();
   });
   host.addEventListener("pointerleave", () => {
     if (!tip.kept && items.includes(tip.item)) statsTimelineHide();
   });
   // A click or a tap keeps the tip open until the next one, here or anywhere else.
   host.addEventListener("click", (event) => {
-    const item = statsTimelineAt(frame, event);
+    const item = at(event);
     if (!item || (tip.kept && tip.item === item)) {
       statsTimelineHide();
       return;
@@ -367,13 +376,13 @@ function statsTimelineWire(frame, host) {
       statsTimelineHide();
       return;
     }
-    const next = statsTimelineNext(items, index, event.key);
-    if (next === null) return;
+    const to = next(items, index, event.key);
+    if (to === null) return;
     event.preventDefault();
     items[index].element.setAttribute("tabindex", "-1");
-    items[next].element.setAttribute("tabindex", "0");
-    items[next].element.focus();
-    statsTimelineShow(items[next]);
+    items[to].element.setAttribute("tabindex", "0");
+    items[to].element.focus();
+    statsTimelineShow(items[to]);
   });
 }
 

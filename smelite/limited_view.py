@@ -52,6 +52,9 @@ outside nodes and callsigns connected to the hubs in the period, and from when
 connection history holds them) are a count of the hubs' activity, beside the
 talkers list that page already sends, so they go to everyone too; never who
 or from which address (arakasi1/sm-elite#238).
+A year's ``heatmap`` (each hub's QSO minutes by weekday and hour) and the
+busiest time (``summary.busiest``) are worked out from the same QSO lengths
+everyone gets, so they go to everyone too (arakasi1/sm-elite#237).
 Link ISPs on hub rows, tiles and Last heard's app users are connection history's
 private fields, so they never ride the socket, the startup data or Last heard:
 only ``/api/isps`` carries them, to operators and admins, and with ``limited``

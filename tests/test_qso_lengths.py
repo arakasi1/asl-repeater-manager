@@ -13,7 +13,7 @@ from smelite.history import HistoryStore, Keyup
 from smelite.monitor import Engine
 from smelite.totals import TotalsStore
 from test_qsos import EVENT, HUB, MESA, RIDGE, QsoCase, at, network_settings, keyup, stock_settings
-from test_stats_page import StatsApiCase
+from test_stats_page import StatsApiCase, two_hub_settings
 from test_stats_page import stock_settings as stats_stock_settings
 
 
@@ -276,6 +276,92 @@ class StatsPageTests(StatsApiCase):
         self.assertEqual(([item["started"][:10] for item in cut["qso_list"][HUB]], cut["qso_list_cut"]),
                          (["2026-12-08", "2026-12-09"], True))
 
+class HeatmapTests(StatsApiCase):
+    """Fork feature (stats redesign, arakasi1/sm-elite#237): a year's QSO minutes on each hub by weekday and hour."""
+
+    def talk(self, clock, minutes):
+        self.engine.daily.count([], qso(at(clock), minutes, repeaters=(RIDGE,)))
+
+    def cells(self, heatmap):
+        """The hours with minutes in them, as {(weekday, hour): minutes}."""
+        return {(weekday, hour): minutes for weekday, hours in enumerate(heatmap) for hour, minutes in enumerate(hours)
+                if minutes}
+
+    async def test_a_qso_counts_its_minutes_in_each_hour_it_covers(self):
+        self.talk("2026-12-07T19:45:00", 41)  # a Monday
+        heatmap = (await self.get("period=year"))["heatmap"]
+        self.assertEqual(list(heatmap), [HUB])
+        self.assertEqual((len(heatmap[HUB]), {len(hours) for hours in heatmap[HUB]}), (7, {24}))
+        self.assertEqual(self.cells(heatmap[HUB]), {(0, 19): 15.0, (0, 20): 26.0})
+
+    async def test_a_qso_past_midnight_counts_on_into_the_next_weekday(self):
+        self.talk("2026-03-01T23:50:00", 20)  # Sunday into Monday
+        self.talk("2026-12-08T23:30:00", 70)  # Tuesday into Wednesday
+        self.assertEqual(self.cells((await self.get("period=year"))["heatmap"][HUB]),
+                         {(1, 23): 30.0, (2, 0): 40.0, (6, 23): 10.0, (0, 0): 10.0})
+
+    async def test_hours_are_the_site_clocks_when_daylight_saving_starts_and_ends(self):
+        # Sunday 8 March 2026 the clocks skip 2 AM; Sunday 1 November 2026 they go through 1 AM twice.
+        self.talk("2026-03-08T01:30:00", 60)
+        self.talk("2026-11-01T01:30:00", 60)
+        self.assertEqual(self.cells((await self.get("period=year"))["heatmap"][HUB]),
+                         {(6, 1): 30.0 + 60.0, (6, 3): 30.0})
+
+    async def test_minutes_are_added_up_and_rounded_to_a_tenth(self):
+        # Three Mondays' QSOs of 20 seconds each, a minute in all, and a Tuesday's of 5 seconds, a twelfth of one.
+        for day in ("2026-11-23", "2026-11-30", "2026-12-07"):
+            self.engine.daily.count([], [keyup(RIDGE, at(f"{day}T10:00:00")),
+                                         keyup(RIDGE, at(f"{day}T10:00:15"), seconds=5.0)])
+        self.engine.daily.count([], [keyup(RIDGE, at("2026-12-08T10:00:00"), seconds=2.0),
+                                     keyup(RIDGE, at("2026-12-08T10:00:03"), seconds=2.0)])
+        self.assertEqual(self.cells((await self.get("period=year"))["heatmap"][HUB]), {(0, 10): 1.0, (1, 10): 0.1})
+
+    async def test_only_a_year_has_one_and_a_hub_without_qsos_has_an_empty_one(self):
+        self.talk("2026-11-10T10:00:00", 12)
+        self.assertEqual(self.cells((await self.get("period=year&day=2025-06-01"))["heatmap"][HUB]), {})
+        for period in ("day", "week", "month"):
+            self.assertNotIn("heatmap", await self.get(f"period={period}"), period)
+
+
+class BusiestTests(StatsApiCase):
+    """Fork feature (stats redesign, arakasi1/sm-elite#237): the summary line's busiest weekday and part of the day."""
+
+    make_settings = staticmethod(two_hub_settings)
+
+    def talk(self, clock, minutes, hub=HUB):
+        self.engine.daily.count([], [{**item, "hubs": [hub]} for item in qso(at(clock), minutes, repeaters=(RIDGE,))])
+
+    async def busiest(self, query):
+        return (await self.get(query))["summary"]["busiest"]
+
+    async def test_the_most_qso_minutes_over_all_the_hubs(self):
+        self.talk("2026-12-07T19:00:00", 40)  # Monday evening, the most on one hub
+        self.talk("2026-12-08T08:00:00", 25)  # Tuesday morning on both hubs
+        self.talk("2026-12-08T08:00:00", 25, hub=EVENT)
+        for period in ("week", "month", "year"):
+            self.assertEqual(await self.busiest(f"period={period}"), {"weekday": 1, "part": "morning"}, period)
+        self.assertEqual(await self.busiest("period=day&day=2026-12-07"), {"weekday": 0, "part": "evening"})
+
+    async def test_parts_of_the_day_split_at_six_noon_and_six(self):
+        # A day each from Monday 2 November.
+        cases = (("00:00", "night"), ("05:30", "night"), ("06:00", "morning"), ("11:50", "morning"),
+                 ("12:00", "afternoon"), ("17:30", "afternoon"), ("18:00", "evening"), ("23:00", "evening"))
+        for index, (clock, part) in enumerate(cases):
+            day = f"2026-11-{index + 2:02}"
+            self.talk(f"{day}T{clock}:00", 10)
+            self.assertEqual(await self.busiest(f"period=day&day={day}"), {"weekday": index % 7, "part": part}, clock)
+
+    async def test_a_qso_that_runs_past_the_periods_end_counts_only_inside_it(self):
+        self.talk("2026-12-08T23:30:00", 70)  # 30 minutes on Tuesday, 40 on Wednesday
+        self.assertEqual(await self.busiest("period=day&day=2026-12-08"), {"weekday": 1, "part": "evening"})
+        self.assertEqual(await self.busiest("period=week"), {"weekday": 2, "part": "night"})
+
+    async def test_nothing_without_qsos(self):
+        self.engine.daily.count([keyup(RIDGE, at("2026-12-08T08:00:00"), hubs=())], [])
+        for period in ("day", "week", "month", "year"):
+            self.assertIsNone(await self.busiest(f"period={period}"), period)
+
+
 class StockStatsPageTests(StatsApiCase):
     make_settings = staticmethod(stats_stock_settings)
 
@@ -286,6 +372,11 @@ class StockStatsPageTests(StatsApiCase):
         # Fork feature (stats redesign, #238): the summary line's keys come to every site.
         self.assertEqual(sorted(body), ["by", "current", "enabled", "end", "period", "previous", "start", "summary",
                                         "talkers", "timezone", "today"])
+        # Fork feature (stats redesign, #237): no hubs, so no QSOs to find a busiest time in, and no heatmap.
+        self.assertIsNone(body["summary"]["busiest"])
+        year = await self.get("period=year")
+        self.assertNotIn("heatmap", year)
+        self.assertIsNone(year["summary"]["busiest"])
         for node in ("1998", "1999"):
             self.assertEqual(sorted(body["current"]["total"][node]), ["kerchunks", "keyups", "talk_seconds", "tx_seconds"])
 

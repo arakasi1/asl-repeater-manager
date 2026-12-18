@@ -1,12 +1,12 @@
 """Stats page (fork feature): a day, week, month or year of daily totals beside the period before it.
 
 Built on the daily totals (``totals.DailyTotals.range``) and the length kept
-for each QSO, so a year costs a few hundred stored rows, never a scan of Last
+for each QSO, from which ``stats_activity`` works out a year's heatmap and the
+busiest time, so a year costs a few hundred stored rows, never a scan of Last
 heard. The outside talkers and callers come from connection history. Weeks run
 Monday to Sunday, like the totals. While a period is still running it is shown
 so far, and compared with the same stretch of the period before: this week to
-Thursday against last week to Thursday, 1-10
-December against 1-10 November.
+Thursday against last week to Thursday, 1-10 December against 1-10 November.
 """
 
 from __future__ import annotations
@@ -21,6 +21,7 @@ from aiohttp import web
 from .limited_view import may_see_runs
 from .run_summaries import as_dict, listed
 from .sessions import LINKED, VISITOR, MEMBER
+from .stats_activity import busiest, heatmap, rounded
 from .stats_callers import outside_callers
 from .totals import PERIODS, day_bounds
 
@@ -103,11 +104,19 @@ async def stats_page(request: web.Request) -> web.Response:
     # Fork feature (QSOs): what ends a QSO, for the page to say; QSOs need hubs.
     qsos = {"qso_quiet_seconds": daily.qso_quiet} if daily.hubs else {}
     # Fork feature (stats redesign, arakasi1/sm-elite#234): every QSO, for the timeline; a year has none.
+    found, cut = daily.store.qso_list(start.isoformat(), shown.isoformat(), daily.hubs)
     if daily.hubs and period != "year":
-        qsos["qso_list"], qsos["qso_list_cut"] = _qso_list(daily, start, shown)
+        qsos["qso_list"], qsos["qso_list_cut"] = _qso_list(daily, found), cut
+    # Fork feature (stats redesign, arakasi1/sm-elite#237): when the hubs talk, a year's by weekday and hour on each
+    # hub.
+    until = day_bounds(shown.isoformat(), daily.tz)[1]
+    minutes = {hub: heatmap(found[hub], daily.tz, until) for hub in found}
+    if daily.hubs and period == "year":
+        qsos["heatmap"] = {hub: rounded(grid) for hub, grid in minutes.items()}
     # Fork feature (stats redesign, arakasi1/sm-elite#238): the summary line's figures that the totals don't hold.
     callers = outside_callers(engine, start, shown, before, OUTSIDE)
     summary = {"callers": callers} if callers is not None else {}
+    summary["busiest"] = busiest(minutes.values())  # Fork feature (stats redesign, arakasi1/sm-elite#237)
     return web.json_response({
         **qsos,
         "enabled": True,
@@ -139,13 +148,12 @@ def _runs(daily: DailyTotals, before: date, first: date, last: date) -> list[dic
             for summary in listed(daily.store.run_summaries, earliest, since, until)]
 
 
-def _qso_list(daily: DailyTotals, first: date, last: date) -> tuple[dict[str, list[dict]], bool]:
-    """Each hub's QSOs that started in the period, by when (in the site's zone), and how long; whether the cap cut it."""
-    found, cut = daily.store.qso_list(first.isoformat(), last.isoformat(), daily.hubs)
+def _qso_list(daily: DailyTotals, found: dict[str, list[tuple[float, float]]]) -> dict[str, list[dict]]:
+    """Each hub's QSOs (``TotalsStore.qso_list``), by when they started (in the site's zone), and how long."""
     return {
         hub: [{"started": _stamp(daily, opened), "seconds": round(seconds, 1)} for opened, seconds in qsos]
         for hub, qsos in found.items()
-    }, cut
+    }
 
 
 def _talkers(engine: Engine, first: date, last: date) -> dict:
