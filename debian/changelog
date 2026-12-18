@@ -1,3 +1,33 @@
+sm-elite (0.2.24+fork40) unstable; urgency=medium
+
+  * The Stats page is rebuilt to be read at a glance. A summary line at the
+    top gives the period's QSOs, talk time, outside callers and busiest time
+    ("busiest Tuesday evening"), with an up or down arrow against the period
+    before. Arrows only appear on the headline numbers, and never where either
+    period had nothing.
+  * One card per hub that had activity: QSOs, talk time and longest QSO, then
+    its outside talkers (app users get a small "app" tag). Hubs, repeaters and
+    bridges with nothing in the period are named in one "Quiet this week" line.
+  * Each hub card has an activity timeline for a day, a week or a month: a row
+    per day, midnight to midnight, each QSO drawn where it happened and as long
+    as it ran. Unanswered key-ups ("No reply") are hollow dots, and kerchunks
+    faint ticks behind a Show kerchunks switch. Logged-in users also see each
+    scheduled link's runs as a shaded, named band. Hover, tap or the arrow keys
+    give the details.
+  * A year shows a weekday-by-hour heatmap of QSO minutes, with QSOs and talk
+    time by month.
+  * The figures for looking after the system (key-ups, kerchunks, RX and TX
+    time, No reply, a key-ups-by-day sparkline, sessions by class) move into a
+    Repeater health section, folded closed. Scheduled link runs get their own
+    folded section, for logged-in users.
+  * The dashboard now keeps the time of each unanswered key-up and kerchunk.
+    import-archive --recount fills them in for past days, as far back as Last
+    heard goes; its first run lists every such day as changed once.
+  * Every site that shows the Stats page gets the new layout, including sites
+    without node roles that set stats_page = yes.
+
+ -- Cody Anderson <cody@arakasi.net>  Fri, 18 Dec 2026 13:20:37 -0700
+
 sm-elite (0.2.24+fork39) unstable; urgency=medium
 
   * A new node role, bridge (role = bridge in nodes.ini): a node that carries
