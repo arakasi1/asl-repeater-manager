@@ -435,7 +435,8 @@ class Verbs:
             return found
         return found | {
             other: conn for other, conn in sorted(links.items())
-            if other not in self.hubs and other not in self.repeaters
+            # Fork feature (bridges, #224): nor a bridge, even one this hub dialed. It belongs in the hub (ADR 0007).
+            if other not in self.hubs and other not in self.repeaters and other not in self.bridges
             and NODE_RE.fullmatch(other) and _direction(conn) == OUTGOING
         }
 

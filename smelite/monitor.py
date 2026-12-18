@@ -42,6 +42,7 @@ from .link_alert_player import AlertPlayer, OwnAsterisk, on_this_machine
 from .link_alerts import AlertWords  # Fork feature (scheduled link alerts)
 from .link_ends import link_ends  # Fork feature (scheduled link countdown)
 from .run_summaries import RunSummaries
+from .bridge_watch import BridgeWatch  # Fork feature (bridges, #224)
 from .messages import Messages, MessageStore  # Fork feature (saved messages)
 from .schedule_flags import ACTION, LINK, MESSAGE  # Fork feature (failure flags)
 from .scheduled_links import Run, ScheduledLinkStore, next_on_hubs
@@ -595,6 +596,8 @@ class Engine:
             wait=EndWait(self.ear, self.verbs, pause=pause, local_after=settings.end_local_minutes * 60,
                          limit=settings.end_limit_minutes * 60))
         self.run_summaries = self._summaries()  # Fork feature (run summaries)
+        # Fork feature (bridges, #224): drops a bridge from its hub while the hub links out; None without a bridge.
+        self.bridge_watch = BridgeWatch.for_engine(self)
         self._link_ticks: set[asyncio.Task] = set()
         # Fork feature (callsign names): off unless [database] callsign_lookup is set.
         self.callsigns = callsigns.CallsignNames.for_site(
@@ -684,6 +687,8 @@ class Engine:
         ]
         if self.link_runner is not None:  # Fork feature (scheduled links)
             self._tasks.append(asyncio.create_task(self._scheduled_links_loop(), name="scheduled links"))
+        if self.bridge_watch is not None:  # Fork feature (bridges, #224): its reads keep the hubs watched, page open or not
+            self._tasks.append(asyncio.create_task(self.bridge_watch.run(self.stop, lambda: self.clock()), name="bridges"))
         # Fork feature (connection history): allowlists, saving and pruning.
         if self.sessions is not None:
             self._tasks.append(asyncio.create_task(self._sessions_loop(), name="sessions"))

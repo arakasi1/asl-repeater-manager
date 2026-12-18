@@ -139,6 +139,24 @@ class Dropped:
         return self.link.b
 
 
+@dataclass(frozen=True)
+class BridgeDrop:
+    """Fork feature (bridges, arakasi1/sm-elite#224): a bridge the dashboard dropped from its hub (bridge_watch.py).
+
+    ``node`` is the bridge, ``hub`` the hub it left, and ``mode`` and ``permanent`` its link as it was, to dial again
+    that way. ``source`` is the hub whose outside link it left for, its own or one joined to it, ``remote`` that
+    outside node, and ``at`` when it was dropped.
+    """
+
+    node: str
+    hub: str
+    mode: str
+    permanent: bool | None
+    source: str
+    remote: str
+    at: float
+
+
 @dataclass
 class Run:
     """One window in progress, with its own copy of what it needs to end.
@@ -321,7 +339,11 @@ def validate(link: ScheduledLink, *, others: Sequence[ScheduledLink], runs: Sequ
 
 
 class ScheduledLinkStore(SQLiteStore):
-    """``scheduled_links.db``: the scheduled links, the runs in progress and the links each run dropped."""
+    """``scheduled_links.db``: the scheduled links, the runs in progress and the links each run dropped.
+
+    Fork feature (bridges, arakasi1/sm-elite#224): also the bridges the dashboard dropped from their hubs
+    (``bridge_drops``), which aren't in ``tables``: backups from before them are still good.
+    """
 
     tables = ("links", "runs", "dropped")
 
@@ -365,6 +387,15 @@ class ScheduledLinkStore(SQLiteStore):
                 up INTEGER NOT NULL,
                 back INTEGER NOT NULL DEFAULT 0
             );
+            CREATE TABLE IF NOT EXISTS bridge_drops (
+                node TEXT NOT NULL,
+                hub TEXT NOT NULL,
+                mode TEXT NOT NULL,
+                permanent INTEGER,
+                source TEXT NOT NULL,
+                remote TEXT NOT NULL,
+                at REAL NOT NULL
+            );
             """
         )
         # Alerts (arakasi1/sm-elite#151), and what was seen gone, came later than these tables.
@@ -384,6 +415,7 @@ class ScheduledLinkStore(SQLiteStore):
         the backup weren't missed.
         """
         running = self.runs()
+        out = self.bridge_drops()  # Fork feature (bridges, arakasi1/sm-elite#224): live too, so they come back
         super().restore_from(path)
         with self._db:
             self._db.execute("DELETE FROM dropped")
@@ -393,6 +425,9 @@ class ScheduledLinkStore(SQLiteStore):
                 # The backup may have given the id to another link.
                 self._write_run(replace(run, link_id=0))
                 self._write_unread(run)
+            self._db.execute("DELETE FROM bridge_drops")
+            for drop in out:
+                self._write_bridge_drop(drop)
 
     # ---- the scheduled links ----
 
@@ -573,3 +608,29 @@ class ScheduledLinkStore(SQLiteStore):
     def _end(self, run: Run) -> None:
         self._db.execute("DELETE FROM dropped WHERE run = ?", (run.id,))
         self._db.execute("DELETE FROM runs WHERE id = ?", (run.id,))
+
+    # ---- fork feature (bridges, arakasi1/sm-elite#224): the bridges the dashboard dropped ----
+
+    def bridge_drops(self, *, node: str = "", hub: str = "") -> list[BridgeDrop]:
+        """The bridges out of their hubs because the dashboard dropped them: every one, or a bridge's, or a hub's."""
+        rows = self._db.execute("SELECT * FROM bridge_drops WHERE ? IN ('', node) AND ? IN ('', hub) ORDER BY rowid",
+                                (node, hub))
+        return [BridgeDrop(row["node"], row["hub"], row["mode"], None if row["permanent"] is None else bool(row["permanent"]),
+                           row["source"], row["remote"], row["at"]) for row in rows]
+
+    def bridge_dropped(self, drop: BridgeDrop) -> None:
+        """Save a bridge's drop before it is sent, in place of any earlier one of that bridge: it goes back to one hub."""
+        with self._db:
+            self._write_bridge_drop(drop)
+
+    def _write_bridge_drop(self, drop: BridgeDrop) -> None:
+        self._db.execute("DELETE FROM bridge_drops WHERE node = ?", (drop.node,))
+        self._db.execute(
+            "INSERT INTO bridge_drops (node, hub, mode, permanent, source, remote, at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (drop.node, drop.hub, drop.mode, None if drop.permanent is None else int(drop.permanent), drop.source,
+             drop.remote, drop.at))
+
+    def bridge_back(self, node: str, hub: str) -> None:
+        """Forget a bridge's drop from a hub: it is back, or someone linked it somewhere else."""
+        with self._db:
+            self._db.execute("DELETE FROM bridge_drops WHERE node = ? AND hub = ?", (node, hub))

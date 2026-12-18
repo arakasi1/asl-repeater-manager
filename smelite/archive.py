@@ -1279,6 +1279,11 @@ RENAMED = (
     Renamed(LINKS_DB, "runs", "node", "Scheduled links", "run", "in progress of {node}"),
     Renamed(LINKS_DB, "runs", "target", "Scheduled links", "run", "in progress to {node}"),
     Renamed(LINKS_DB, "dropped", "remote", "Scheduled links", "dropped link", "to {node} that a run puts back"),
+    # Fork feature (bridges, arakasi1/sm-elite#224): a bridge the dashboard dropped is dialed back into its hub.
+    Renamed(LINKS_DB, "bridge_drops", "node", "Scheduled links", "bridge drop", "of {node}"),
+    Renamed(LINKS_DB, "bridge_drops", "hub", "Scheduled links", "bridge drop", "from {node}"),
+    Renamed(LINKS_DB, "bridge_drops", "source", "Scheduled links", "bridge drop", "while {node} is linked out"),
+    Renamed(LINKS_DB, "bridge_drops", "remote", "Scheduled links", "bridge drop", "while its hub is linked to {node}"),
 )
 # Per-day highs, not amounts, so a merge keeps the higher of the two.
 HIGHEST = PEAKS | LONGEST
