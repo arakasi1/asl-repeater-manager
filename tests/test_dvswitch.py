@@ -4,7 +4,14 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from aiohttp import web
+from aiohttp.test_utils import AioHTTPTestCase
+
+from smelite.auth import AuthStore, User
+from smelite.config import NodeConfig, Settings
 from smelite.dvswitch import DVSwitch, DVSwitchError, mode_ports, packet, parse_layout
+from smelite.monitor import Engine
+from smelite.server import dvswitch_get, dvswitch_mode, dvswitch_tune
 
 LAYOUT = """
 [node 1999]
@@ -72,6 +79,8 @@ class ParseTests(unittest.TestCase):
             parse_layout("[mode FM]\nX = 1\n")
         with self.assertRaises(DVSwitchError):
             parse_layout("[network bm]\nserver = s\n[mode DMR]\nX = @bm 91\n")
+        with self.assertRaises(DVSwitchError):  # Fork feature (bridges, #225)
+            parse_layout("[node 1999]\ntuning = admins\n")
 
     def test_packet_and_ports(self):
         self.assertEqual(packet("txTg=91"), b"\x05\x07txTg=91")
@@ -155,6 +164,107 @@ class DemoTests(unittest.IsolatedAsyncioTestCase):
         status = await dvs.tune("1999", "YSF", "tester", index=0)
         self.assertEqual((status["mode"], status["tune"]), ("YSF", "Parrot"))
         self.assertNotIn("your-hotspot-password", json.dumps(dvs.view("1999")))
+
+
+# Fork feature (bridges, #225): a demo bridge, with or without admin-only tuning.
+TUNING_LAYOUT = """
+[node 1999]
+{tuning}
+
+[mode DMR]
+Local 9 = 9
+Other = 64999
+
+[mode YSF]
+Parrot = parrot.example:42020
+"""
+
+
+class TuningApp(AioHTTPTestCase):
+    """The DVSwitch routes on a demo engine whose bridge 1999 has ``tuning`` as the class sets it."""
+
+    tuning = ""
+
+    async def get_application(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        data = Path(self.tmp.name)
+        conf = data / "dvswitch.ini"
+        conf.write_text(TUNING_LAYOUT.format(tuning=self.tuning))
+        self.auth = AuthStore(data / "smelite.db")
+        settings = Settings(
+            demo=True, data_dir=data, favorites_dir=data, dvswitch_file=conf,
+            nodes=[NodeConfig(node="1999", host="demo", port=0, user="demo", password="")],
+        )
+        engine = Engine(settings, auth=self.auth, directory=None)
+
+        @web.middleware
+        async def role_user(request, handler):
+            role = request.headers.get("X-Role")
+            request["user"] = User(name="someone", role=role, nodes=None) if role else None
+            return await handler(request)
+
+        app = web.Application(middlewares=[role_user])
+        app["engine"] = engine
+        app.router.add_get("/api/dvswitch", dvswitch_get)
+        app.router.add_post("/api/dvswitch/mode", dvswitch_mode)
+        app.router.add_post("/api/dvswitch/tune", dvswitch_tune)
+        return app
+
+    async def asyncTearDown(self):
+        await super().asyncTearDown()
+        self.auth.close()
+        self.tmp.cleanup()
+
+    async def post(self, path, body, role):
+        response = await self.client.post(path, json=body, headers={"X-Role": role})
+        return response.status, await response.json()
+
+    async def view(self, role):
+        response = await self.client.get("/api/dvswitch?node=1999", headers={"X-Role": role})
+        self.assertEqual(response.status, 200)
+        return await response.json()
+
+
+class TuningApiTests(TuningApp):
+    """Fork feature (bridges, #225): ``tuning = admin`` keeps mode and tune requests for admins."""
+
+    tuning = "tuning = admin"
+
+    async def test_an_operator_may_not_switch_modes_or_tune(self):
+        status, body = await self.post("/api/dvswitch/mode", {"node": "1999", "mode": "YSF"}, "operator")
+        self.assertEqual(status, 403)
+        self.assertIn("admin", body["error"])
+        status, body = await self.post("/api/dvswitch/tune", {"node": "1999", "mode": "DMR", "id": 1}, "operator")
+        self.assertEqual(status, 403)
+        status, body = await self.post("/api/dvswitch/tune", {"node": "1999", "mode": "DMR", "custom": "91"}, "operator")
+        self.assertEqual(status, 403)
+        self.assertEqual((await self.view("operator"))["status"]["mode"], "DMR")
+
+    async def test_an_admin_still_switches_modes_and_tunes(self):
+        status, body = await self.post("/api/dvswitch/mode", {"node": "1999", "mode": "YSF"}, "admin")
+        self.assertEqual((status, body["status"]["mode"]), (200, "YSF"))
+        status, body = await self.post("/api/dvswitch/tune", {"node": "1999", "mode": "DMR", "id": 1}, "admin")
+        self.assertEqual((status, body["status"]["mode"], body["status"]["tune"]), (200, "DMR", "Other"))
+
+    async def test_the_view_says_who_may_tune_and_still_shows_status(self):
+        operator = await self.view("operator")
+        self.assertFalse(operator["can_tune"])
+        self.assertEqual((operator["status"]["online"], operator["status"]["mode"]), (True, "DMR"))
+        self.assertTrue((await self.view("admin"))["can_tune"])
+
+
+class TuningWithoutTheOptionTests(TuningApp):
+    """Fork feature (bridges, #225): a bridge without ``tuning`` works as before."""
+
+    async def test_an_operator_still_switches_modes_and_tunes(self):
+        status, body = await self.post("/api/dvswitch/mode", {"node": "1999", "mode": "YSF"}, "operator")
+        self.assertEqual((status, body["status"]["mode"]), (200, "YSF"))
+        status, body = await self.post("/api/dvswitch/tune", {"node": "1999", "mode": "DMR", "custom": "91"}, "operator")
+        self.assertEqual((status, body["status"]["tune"]), (200, "91"))
+
+    async def test_everyone_who_opens_the_panel_may_tune(self):
+        self.assertTrue((await self.view("operator"))["can_tune"])
+        self.assertTrue((await self.view("admin"))["can_tune"])
 
 
 if __name__ == "__main__":

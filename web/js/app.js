@@ -2713,6 +2713,10 @@ async function loadDvswitch() {
   const live = dvs_state.info.status.mode;
   if (!modes.includes(dvs_state.mode)) dvs_state.mode = modes.includes(live) ? live : modes[0] || "";
   $("dvs-restart").hidden = !dvs_state.info.can_restart;
+  // Fork feature (bridges, #225): a bridge kept for admins shows operators its status only.
+  const statusOnly = !dvs_state.info.can_tune;
+  $("dvs-admin-only").hidden = !statusOnly;
+  for (const id of ["dvs-modes", "dvs-mode-bar", "dvs-list", "dvs-custom-bar"]) $(id).hidden = statusOnly;
   renderDvswitch();
   return true;
 }

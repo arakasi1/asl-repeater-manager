@@ -58,6 +58,8 @@ class Bridge:
     abinfo: str = "auto"
     dvswitch_ini: Path = DEFAULT_DVSWITCH_INI
     modes: list[str] = field(default_factory=list)
+    # Fork feature (bridges, #225): the role that may switch modes and tune; "admin" keeps it from operators.
+    tuning: str = "operator"
 
 
 @dataclass
@@ -90,11 +92,16 @@ def parse_layout(text: str) -> Layout:
             unknown = [m for m in modes if m not in MODES]
             if unknown:
                 raise DVSwitchError(f"[{section}] lists unknown modes: {', '.join(unknown)}")
+            # Fork feature (bridges, #225): a mistyped value must not leave tuning open to operators.
+            tuning = entry.get("tuning", "operator").strip().lower() or "operator"
+            if tuning not in ("operator", "admin"):
+                raise DVSwitchError(f"[{section}] tuning must be operator or admin")
             layout.bridges[name] = Bridge(
                 node=name,
                 abinfo=entry.get("abinfo", "auto").strip() or "auto",
                 dvswitch_ini=Path(entry.get("dvswitch_ini", str(DEFAULT_DVSWITCH_INI)).strip()),
                 modes=modes,
+                tuning=tuning,
             )
         elif kind == "network" and name:
             networks[name.lower()] = {key.lower(): _unquote(value) for key, value in entry.items()}
@@ -202,6 +209,11 @@ class DVSwitch:
 
     def nodes(self) -> list[str]:
         return sorted(self.layout().bridges)
+
+    def tuning_role(self, node: str) -> str:
+        """Fork feature (bridges, #225): the role that may switch ``node``'s mode and tune it."""
+        bridge = self.layout().bridges.get(node)
+        return bridge.tuning if bridge else "operator"
 
     def _bridge(self, node: str) -> tuple[Bridge, Layout]:
         layout = self.layout()

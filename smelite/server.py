@@ -1639,14 +1639,25 @@ async def dvswitch_get(request: web.Request) -> web.Response:
     user = _access_node(request, local, "operator")
     view = engine.dvswitch.view(local)
     view["can_restart"] = user.allows("admin") and engine.admin.enabled
+    view["can_tune"] = user.allows(engine.dvswitch.tuning_role(local))  # Fork feature (bridges, #225)
     return web.json_response(view)
+
+
+def _dvswitch_tuner(request: web.Request, local: str):
+    """Fork feature (bridges, #225): the user, when they may switch ``local``'s mode and tune it."""
+    engine: Engine = request.app["engine"]
+    user = _access_node(request, local, "operator")
+    if not user.allows(engine.dvswitch.tuning_role(local)):
+        raise web.HTTPForbidden(text=json.dumps({"error": "only an admin can change this bridge's mode or talkgroup"}),
+                                content_type="application/json")
+    return user
 
 
 async def dvswitch_mode(request: web.Request) -> web.Response:
     engine: Engine = request.app["engine"]
     body = await _json(request)
     local = str(body.get("node") or "").strip()
-    user = _access_node(request, local, "operator")
+    user = _dvswitch_tuner(request, local)  # Fork feature (bridges, #225)
     mode = str(body.get("mode") or "")
     status = await engine.dvswitch.set_mode(local, mode, user.name)
     _log(request, "dvswitch mode", node=local, target=mode)
@@ -1657,7 +1668,7 @@ async def dvswitch_tune(request: web.Request) -> web.Response:
     engine: Engine = request.app["engine"]
     body = await _json(request)
     local = str(body.get("node") or "").strip()
-    user = _access_node(request, local, "operator")
+    user = _dvswitch_tuner(request, local)  # Fork feature (bridges, #225)
     index = body.get("id")
     if index is not None and (isinstance(index, bool) or not isinstance(index, int)):
         raise ValueError("pick a talkgroup from the list")

@@ -341,13 +341,15 @@
   <dialog id="dvs-dialog" class="wide">
     <h2 id="dvs-title">DVSwitch</h2>
     <p id="dvs-now" class="dvs-now"></p>
+    <!-- Fork feature (bridges, #225): shown instead of the controls on a bridge set to tuning = admin. -->
+    <p id="dvs-admin-only" class="hint" hidden>Only an admin can change this bridge's mode or talkgroup.</p>
     <nav class="tabs" id="dvs-modes" aria-label="Digital modes"></nav>
     <div class="file-bar" id="dvs-mode-bar">
       <label class="inline" id="dvs-net-wrap" hidden>Network <select id="dvs-net"></select></label>
       <button type="button" id="dvs-switch" class="ghost">Switch mode</button>
     </div>
     <div id="dvs-list"></div>
-    <div class="file-bar">
+    <div class="file-bar" id="dvs-custom-bar">
       <input id="dvs-custom" placeholder="Other talkgroup, reflector, or host:port" maxlength="64" aria-label="Other talkgroup">
       <button type="button" id="dvs-custom-btn">Tune</button>
     </div>

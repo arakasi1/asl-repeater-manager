@@ -1208,3 +1208,11 @@ The Transmitting color is used for text, so on a light theme it is dark: a talke
 - **In Last heard,** on a site with node roles: the **Now** row is filled with it, with its tags in the ink. The key's sample of that row follows.
 - **Still in the Transmitting color:** words that aren't on the fill, such as the "On the air" line, a talker's timer and a hidden box's callsign, and the talking rows of a hub's list and of a node card.
 - **Turn it on:** set the three variables in the site stylesheet. Until then they come from the Transmitting color and every theme looks as before, which the tests check along with the contrast of each built-in theme.
+
+## DVSwitch tuning for admins only
+
+Any operator could put a DVSwitch bridge on any talkgroup. A [bridge](../GLOSSARY.md) that carries one talkgroup into a hub must stay on it: putting it on a talkgroup that is already bridged elsewhere is how a loop gets made. This is a deliberate exception to operators getting every day-to-day function.
+
+- **With the option:** operators who open DVSwitch see the bridge's mode, talkgroup and whether it is answering, with a line saying only an admin can change them, and no mode tabs, talkgroup list or Tune box. The server refuses their mode and tune requests. Admins can still do everything.
+- **The API:** `GET /api/dvswitch` adds `can_tune`. `POST /api/dvswitch/mode` and `/api/dvswitch/tune` answer 403 to an operator on such a bridge.
+- **Turn it on:** `tuning = admin` in the bridge's `[node N]` section of `dvswitch.ini`. Without it the panel works as before. See [DVSwitch](dvswitch.md#tuning-for-admins-only).
