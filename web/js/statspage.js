@@ -1,9 +1,11 @@
 // Fork feature (stats page). A Stats button in the header opens a day, week,
-// month or year of the daily totals: per repeater key-ups (kerchunks stacked),
-// talk time, air time and the QSOs it took part in; per hub QSOs, their lengths
-// and the longest of them, key-ups (the unanswered ones too) and kerchunks, talk time, sessions by class
-// and the busiest outside talkers. "Compare" sets each figure beside the same
-// stretch of the period before. On for sites with node roles, or with
+// month or year of the daily totals. From the top (spec arakasi1/sm-elite#231):
+// a summary line for the whole system, a card per hub that had something in the
+// period (QSOs, talk time, longest QSO, its activity and outside talkers), one
+// line naming the nodes that had nothing, then per repeater key-ups (kerchunks
+// stacked), talk time, air time and the QSOs it took part in. "Compare" puts an
+// arrow and a percentage against the same stretch of the period before on the
+// headline numbers. On for sites with node roles, or with
 // [history] stats_page = yes; the button stays hidden otherwise.
 //
 // Everything comes from GET /api/stats, which never carries an address. Charts
@@ -18,6 +20,7 @@ const STATS_PAGE_CLASSES = [
   ["club", "Club"], ["partner", "Partner"], ["linked", "Linked"], ["member", "Member"], ["visitor", "Visitor"],
 ];
 const STATS_PAGE_COMPARE = "smelite-stats-compare";
+const STATS_PAGE_NO_HISTORY = "Connection history is off on this dashboard, so there are no talkers to show.";
 
 // Fork feature (link classes): only hubs and repeaters dial Linked nodes, so a site without roles shows no Linked.
 function statsPageClassList() {
@@ -131,7 +134,6 @@ async function loadStatsPage() {
   try {
     const data = await api(`/api/stats?${params}`);
     statsPageView.data = data;
-    statsPageDerive(data);
     if (!data.enabled) {
       $("stats-heading").textContent = "";
       $("stats-note").textContent = "Stats are off on this dashboard: they need Last heard.";
@@ -175,43 +177,58 @@ function renderStatsPage(data) {
   const running = data.current.to < data.end ? ` So far: ${statsPageSpan(data.current)}.` : "";
   const versus = statsPageCompare() ? ` Compared with ${statsPageSpan(data.previous)}.` : "";
   $("stats-note").textContent = `Days run midnight to midnight, ${data.timezone || "server time"}.${running}${versus}`;
+  // Fork feature (stats redesign, arakasi1/sm-elite#232): one builder per section, top to bottom; each gives null
+  // when it has nothing to show.
+  const parts = [
+    statsPageSummary(data),
+    statsPageHubs(data),
+    statsPageQuiet(data),
+    statsPageRepeaters(data),
+    statsPageOthers(data),
+    statsPageSessions(data),
+    statsPageTalkerSection(data),
+    statsPageRuns(data),
+  ];
+  $("stats-body").replaceChildren(...parts.filter(Boolean));
+}
+
+// The nodes the reply has figures for, in nodes.ini's order, by role.
+function statsPageGroups(data) {
   const ids = (state.boot.nodes || []).map((node) => node.id).filter((id) => id in data.current.total);
   const roleOf = (id) => (state.boot.network ? networkNode(id)?.role || "" : "");
-  const hubs = ids.filter((id) => roleOf(id) === "hub");
-  const repeaters = ids.filter((id) => roleOf(id) === "repeater");
-  const others = ids.filter((id) => !roleOf(id) || roleOf(id) === "bridge"); // Fork feature (bridges, arakasi1/sm-elite#223)
-  const parts = [];
-  if (repeaters.length) parts.push(statsPageNodes("Repeaters", repeaters, data));
-  if (hubs.length) parts.push(statsPageHubs(hubs, data));
-  if (data.runs) parts.push(statsPageRuns(data)); // Fork feature (run summaries): only logged-in users are sent them
-  if (others.length) parts.push(statsPageNodes(state.boot.network ? "Other nodes" : "Nodes", others, data));
-  if (!state.boot.network) parts.push(statsPageTalkerSection(others, data));
-  $("stats-body").replaceChildren(...parts);
+  return {
+    ids,
+    hubs: ids.filter((id) => roleOf(id) === "hub"),
+    repeaters: ids.filter((id) => roleOf(id) === "repeater"),
+    others: ids.filter((id) => !roleOf(id) || roleOf(id) === "bridge"), // Fork feature (bridges, arakasi1/sm-elite#223)
+  };
 }
 
 // --- figures and comparisons -------------------------------------------------
-
-// The figure the page works out from the totals: a hub's average QSO.
-function statsPageDerive(data) {
-  for (const range of [data.current, data.previous]) {
-    for (const nodes of [range?.total, ...(range?.periods || []).map((period) => period.nodes)]) {
-      for (const totals of Object.values(nodes || {})) {
-        if (totals.qso_seconds === undefined) continue; // only hubs have it
-        totals.qso_average_seconds = totals.qsos ? (Number(totals.qso_seconds) || 0) / totals.qsos : 0;
-      }
-    }
-  }
-}
 
 function statsPageCount(value) {
   return Math.round(Number(value) || 0).toLocaleString();
 }
 
-function statsPageValue(metric, value) {
-  // No QSOs, or only ones counted before their lengths were kept.
-  if (metric === "qso_typical_seconds" && !value) return "—";
-  if (metric === "unanswered") return statsPageUnanswered(value);
-  return /seconds$/.test(metric) ? lengthLabel(value) : statsPageCount(value);
+// Fork feature (stats redesign, arakasi1/sm-elite#232): "▲ 17%" against the previous period, with Compare on. Null where
+// either side is zero, since "new" or "−100%" says nothing, and without Compare.
+function statsPageChange(now, before) {
+  now = Number(now) || 0;
+  before = Number(before) || 0;
+  if (!statsPageCompare() || !now || !before) return null;
+  // Down by all of it would read as zero, which only a side with nothing is.
+  const change = Math.max(-99, Math.round(((now - before) / before) * 100));
+  const text = change > 0 ? `▲ ${change}%` : change < 0 ? `▼ ${-change}%` : "0%";
+  const mark = statsPageEl("span", "stats-change", text);
+  mark.title = change ? `${change > 0 ? "Up" : "Down"} ${Math.abs(change)}% on the previous period` : "The same as the previous period";
+  mark.setAttribute("aria-label", mark.title);
+  return mark;
+}
+
+// A figure added up over ``ids`` in the period shown and the one before.
+function statsPageSum(ids, data, metric) {
+  const add = (range) => ids.reduce((sum, id) => sum + (Number(range.total[id]?.[metric]) || 0), 0);
+  return [add(data.current), add(data.previous)];
 }
 
 // Fork feature (unanswered key-ups): null where every day with key-ups is from before they were counted.
@@ -225,29 +242,19 @@ function statsPageUncounted(range) {
   return days ? `${plural(days, "day")} not counted` : "";
 }
 
-function statsPageDelta(now, before) {
-  now = Number(now) || 0;
-  before = Number(before) || 0;
-  if (!before) return now ? "new" : "no change";
-  const change = Math.round(((now - before) / before) * 100);
-  return change === 0 ? "no change" : `${change > 0 ? "+" : "−"}${Math.abs(change)}%`;
-}
-
-// A row of headline figures for one node: each value, and with Compare, the period before and the change.
+// Headline figures for one node: [metric, label, hover, format] each, with its change on the period before.
 function statsPageFigures(id, metrics, data) {
   const list = statsPageEl("dl", "stats-figures");
   const now = data.current.total[id] || {};
   const before = data.previous.total[id] || {};
-  for (const [metric, label, help] of metrics) {
+  for (const [metric, label, help, format] of metrics) {
     const item = statsPageEl("div", "stats-figure");
     if (help) item.title = help;
-    item.append(statsPageEl("dt", "", label), statsPageEl("dd", "", statsPageValue(metric, now[metric])));
-    if (statsPageCompare()) {
-      // Days left out of either period make a change in unanswered key-ups mean nothing.
-      const partly = metric === "unanswered" && (statsPageUncounted(data.current) || statsPageUncounted(data.previous));
-      const delta = partly ? "" : ` · ${statsPageDelta(now[metric], before[metric])}`;
-      const line = statsPageEl("dd", "stats-was", `was ${statsPageValue(metric, before[metric])}${delta}`);
-      list.dataset.compare = "yes";
+    item.append(statsPageEl("dt", "", label), statsPageEl("dd", "", format(now[metric])));
+    const change = statsPageChange(now[metric], before[metric]);
+    if (change) {
+      const line = statsPageEl("dd", "stats-figure-change");
+      line.append(change);
       item.append(line);
     }
     list.append(item);
@@ -255,18 +262,67 @@ function statsPageFigures(id, metrics, data) {
   return list;
 }
 
+// --- summary line --------------------------------------------------------------
+
+// Fork feature (stats redesign, arakasi1/sm-elite#232): the whole system in one line. Each item builder gives an
+// element, or null where it has nothing to say on this site.
+const STATS_PAGE_SUMMARY = [statsPageSummaryQsos, statsPageSummaryKeyups, statsPageSummaryTalk];
+
+function statsPageSummary(data) {
+  const items = STATS_PAGE_SUMMARY.map((build) => build(data)).filter(Boolean);
+  if (!items.length) return null;
+  const line = statsPageEl("p", "stats-summary");
+  // The "·" between them is the next item's (stats.css), so a line never ends in one.
+  items.forEach((item, index) => line.append(...(index ? [" "] : []), item));
+  return line;
+}
+
+// "42 QSOs ▲ 12%": a summed figure, its words, and the change on the period before.
+function statsPageSummaryItem([now, before], value, words, help) {
+  const item = statsPageEl("span", "stats-summary-item");
+  item.title = help;
+  item.append(statsPageEl("strong", "", value), ` ${words}`);
+  const change = statsPageChange(now, before);
+  if (change) item.append(" ", change);
+  return item;
+}
+
+function statsPageSummaryQsos(data) {
+  const { hubs } = statsPageGroups(data);
+  if (!hubs.length) return null;
+  const sum = statsPageSum(hubs, data, "qsos");
+  return statsPageSummaryItem(sum, statsPageCount(sum[0]), sum[0] === 1 ? "QSO" : "QSOs",
+    `${qsoNote(data.qso_quiet_seconds)}. Added up over the hubs, so a QSO on two linked hubs counts on each.`);
+}
+
+// Without hubs there are no QSOs: the nodes' own key-ups say how busy it was.
+function statsPageSummaryKeyups(data) {
+  const { ids, hubs } = statsPageGroups(data);
+  if (hubs.length || !ids.length) return null;
+  const sum = statsPageSum(ids, data, "keyups");
+  return statsPageSummaryItem(sum, statsPageCount(sum[0]), sum[0] === 1 ? "key-up" : "key-ups",
+    "Key-ups on the nodes' own receivers, added up, kerchunks left out");
+}
+
+function statsPageSummaryTalk(data) {
+  const { ids, hubs } = statsPageGroups(data);
+  if (!ids.length) return null;
+  const sum = hubs.length ? statsPageSum(hubs, data, "transmission_seconds") : statsPageSum(ids, data, "talk_seconds");
+  const help = hubs.length
+    ? "How long the key-ups the hubs heard directly lasted, kerchunks included, added up over the hubs"
+    : "How long the nodes' own receivers were keyed, added up";
+  return statsPageSummaryItem(sum, lengthLabel(sum[0]), "talk time", help);
+}
+
 // --- bars across nodes -------------------------------------------------------
 
-// One horizontal bar per node, on one scale. ``parts`` gives [value, className] segments; with Compare a
-// tick marks the previous period's total. ``text``, when given, words a node's totals for the value column, and
-// with true those of the previous period, more briefly.
+// One horizontal bar per node, on one scale. ``parts`` gives [value, className] segments. ``text``, when given,
+// words a node's totals for the value column.
 function statsPageRows(title, ids, data, value, parts, format, text = null) {
   const figure = statsPageEl("figure", "stats-chart");
   figure.append(statsPageEl("figcaption", "", title));
   const now = ids.map((id) => value(data.current.total[id] || {}));
-  const before = ids.map((id) => value(data.previous.total[id] || {}));
-  const compare = statsPageCompare();
-  const top = Math.max(1, ...now, ...(compare ? before : []));
+  const top = Math.max(1, ...now);
   ids.forEach((id, index) => {
     const row = statsPageEl("div", "stats-row");
     const name = statsPageEl("span", "stats-row-name", nodeName(id));
@@ -277,16 +333,8 @@ function statsPageRows(title, ids, data, value, parts, format, text = null) {
       bar.style.width = `${(amount / top) * 100}%`;
       track.append(bar);
     }
-    // A tick on the baseline would only be noise.
-    if (compare && before[index]) {
-      const tick = statsPageEl("span", "stats-tick");
-      tick.style.left = `${(before[index] / top) * 100}%`;
-      tick.title = `Previous period: ${format(before[index])}`;
-      track.prepend(tick);
-    }
     const shown = text ? text(data.current.total[id] || {}) : format(now[index]);
-    const was = text ? text(data.previous.total[id] || {}, true) : format(before[index]);
-    row.append(name, track, statsPageEl("span", "stats-row-value", compare ? `${shown} (was ${was})` : shown));
+    row.append(name, track, statsPageEl("span", "stats-row-value", shown));
     figure.append(row);
   });
   return figure;
@@ -336,15 +384,13 @@ function statsPageBucketLabel(day, data) {
 function statsPageColumns(title, id, data, metric, stacked, noun, top) {
   const buckets = statsPageBuckets(data);
   const now = new Map(data.current.periods.map((period) => [period.start, period.nodes[id] || {}]));
-  const before = data.previous.periods.map((period) => period.nodes[id] || {});
-  const compare = statsPageCompare();
   const figure = statsPageEl("figure", "stats-chart stats-time");
   figure.append(statsPageEl("figcaption", "", title));
   const plot = statsPageEl("div", "stats-cols");
   plot.setAttribute("role", "img");
   let totalUpper = 0;
   let totalLower = 0;
-  buckets.forEach((day, index) => {
+  buckets.forEach((day) => {
     const values = now.get(day);
     const column = statsPageEl("div", "stats-col");
     const label = statsPageBucketLabel(day, data);
@@ -369,17 +415,6 @@ function statsPageColumns(title, id, data, metric, stacked, noun, top) {
       column.classList.add("stats-future");
       column.title = `${label}: not yet`;
     }
-    if (compare && before[index]) {
-      const wasUpper = Number(before[index][metric]) || 0;
-      const wasLower = stacked ? Number(before[index][stacked[0]]) || 0 : 0;
-      const was = wasUpper + wasLower;
-      if (was) {
-        const tick = statsPageEl("span", "stats-tick");
-        tick.style.bottom = `${(was / top) * 100}%`;
-        column.prepend(tick);
-      }
-      column.title += ` (previous period: ${wasUpper}${stacked ? ` ${noun}, ${wasLower} ${stacked[1]}` : ""})`;
-    }
     plot.append(column);
   });
   plot.setAttribute("aria-label", `${title}: ${totalUpper} ${noun}${stacked ? `, ${totalLower} ${stacked[1]}` : ""} in all`);
@@ -390,14 +425,11 @@ function statsPageColumns(title, id, data, metric, stacked, noun, top) {
   return figure;
 }
 
-// The tallest column of ``metrics`` added up across ``ids`` (and the previous period's with Compare), shared by
-// their charts.
+// The tallest column of ``metrics`` added up across ``ids``, shared by their charts.
 function statsPageTop(ids, data, ...metrics) {
   const values = [];
-  for (const range of statsPageCompare() ? [data.current, data.previous] : [data.current]) {
-    for (const period of range.periods) for (const id of ids) {
-      values.push(metrics.reduce((sum, metric) => sum + (Number(period.nodes[id]?.[metric]) || 0), 0));
-    }
+  for (const period of data.current.periods) for (const id of ids) {
+    values.push(metrics.reduce((sum, metric) => sum + (Number(period.nodes[id]?.[metric]) || 0), 0));
   }
   return Math.max(1, ...values);
 }
@@ -415,11 +447,6 @@ function statsPageKeyings(totals) {
   return (Number(totals.keyups) || 0) + (Number(totals.kerchunks) || 0);
 }
 
-// "37 key-ups · 10 kerchunks (was 29 · 8)".
-function statsPageKeyingsText(totals, brief = false) {
-  return brief ? `${statsPageCount(totals.keyups)} · ${statsPageCount(totals.kerchunks)}` : keyupsLabel(totals);
-}
-
 function statsPageNodes(title, ids, data) {
   const section = statsPageSection(title);
   const kerchunk = [["Key-ups", "stats-main"], ["Kerchunks", "stats-part"]];
@@ -429,7 +456,7 @@ function statsPageNodes(title, ids, data) {
     statsPageLegend(kerchunk),
     statsPageRows("Key-ups · kerchunks (receiver keyed by RF)", ids, data, statsPageKeyings,
       (totals) => [[totals.kerchunks || 0, "stats-part"], [totals.keyups || 0, "stats-main"]],
-      statsPageCount, statsPageKeyingsText),
+      statsPageCount, keyupsLabel),
     // Fork feature (TX time and RX time): a site with node roles says it the way hams do.
     statsPageRows(state.boot?.network ? "RX time (receiver keyed by RF)" : "Talk time (receiver keyed by RF)", ids, data, (totals) => totals.talk_seconds || 0,
       (totals) => [[totals.talk_seconds || 0, "stats-main"]], lengthLabel),
@@ -441,7 +468,7 @@ function statsPageNodes(title, ids, data) {
       (totals) => [[totals.qsos || 0, "stats-main"]], statsPageCount));
   }
   // Fork feature (unanswered key-ups): only repeaters that were in no hub have any of their own.
-  const alone = ids.filter((id) => data.current.total[id]?.unanswered || (statsPageCompare() && data.previous.total[id]?.unanswered));
+  const alone = ids.filter((id) => data.current.total[id]?.unanswered);
   if (alone.length) {
     const chart = statsPageRows("Unanswered key-ups while in no hub (in a hub, the hub counts them)", alone, data,
       (totals) => totals.unanswered || 0, (totals) => [[totals.unanswered || 0, "stats-main"]], statsPageCount,
@@ -462,65 +489,71 @@ function statsPageNodes(title, ids, data) {
   return section;
 }
 
-function statsPageHubs(hubs, data) {
+function statsPageRepeaters(data) {
+  const { repeaters } = statsPageGroups(data);
+  return repeaters.length ? statsPageNodes("Repeaters", repeaters, data) : null;
+}
+
+function statsPageOthers(data) {
+  const { others } = statsPageGroups(data);
+  return others.length ? statsPageNodes(state.boot.network ? "Other nodes" : "Nodes", others, data) : null;
+}
+
+// Fork feature (stats redesign, arakasi1/sm-elite#232): a node had something in the period with a key-up, a QSO or
+// its transmitter on; any other is named in the quiet line, and a hub gets a card only with something.
+function statsPageActive(totals) {
+  return Boolean(Number(totals?.keyups) || Number(totals?.qsos) || Number(totals?.tx_seconds));
+}
+
+// A card per hub that had something in the period: three tiles, its activity, its outside talkers.
+function statsPageHubs(data) {
+  const hubs = statsPageGroups(data).hubs.filter((id) => statsPageActive(data.current.total[id]));
+  if (!hubs.length) return null;
   const section = statsPageSection("Hubs");
-  const sessionsOn = Boolean(data.talkers?.enabled);
-  const top = statsPageTop(hubs, data, "qsos");
   for (const id of hubs) {
     const card = statsPageEl("article", "stats-hub");
     card.append(statsPageEl("h4", "", nodeName(id)));
     const metrics = [
-      ["qsos", "QSOs", qsoNote(data.qso_quiet_seconds)],
-      ["qso_longest_seconds", "Longest QSO", "From the start of its first key-up to the end of its last"],
-      ["qso_typical_seconds", "Typical QSO", TYPICAL_QSO],
-      ["qso_average_seconds", "Average QSO", "The QSOs' total length over their number, so one long QSO raises it"],
-      ["unanswered", "Unanswered", `An unanswered key-up has ${unansweredNote(data.qso_quiet_seconds)}`],
-      ["keyups", "Key-ups", "What this hub heard directly, outside talkers included and kerchunks counted apart"],
-      ["kerchunks", "Kerchunks", "Very short key-ups on a repeater's receiver that this hub heard directly"],
-      ["transmission_seconds", "Talk time", "How long those key-ups and kerchunks lasted"],
-      ["outside_talkers_peak", data.period === "day" ? "Outside talkers" : "Outside talkers, busiest day",
-        "Distinct outside nodes heard in a day; over several days, the busiest day's count"],
+      ["qsos", "QSOs", qsoNote(data.qso_quiet_seconds), statsPageCount],
+      ["transmission_seconds", "Talk time", "How long the key-ups this hub heard directly lasted, outside talkers and kerchunks included",
+        lengthLabel],
+      // No QSOs, or only ones counted before their lengths were kept.
+      ["qso_longest_seconds", "Longest QSO", "From the start of its first key-up to the end of its last",
+        (seconds) => (Number(seconds) ? lengthLabel(seconds) : "—")],
     ];
     card.append(statsPageFigures(id, metrics, data));
-    // Fork feature (unanswered key-ups): beside a figure for only some of the days, how many it leaves out.
-    const uncounted = data.current.total[id]?.unanswered === null ? "" : statsPageUncounted(data.current);
-    if (uncounted) card.append(statsPageEl("p", "hint", `Unanswered key-ups: ${uncounted}.`));
-    if (data.period !== "day") {
-      const unit = data.by === "month" ? "month" : "day";
-      card.append(statsPageColumns(`QSOs by ${unit}`, id, data, "qsos", null, "QSOs", top));
-    }
-    card.append(statsPageQsoLengths(id, data));
-    if (sessionsOn) {
-      card.append(statsPageClasses(id, data), statsPageTalkers(id, data));
+    const activity = statsPageActivity(id, data);
+    if (activity) card.append(activity);
+    if (data.talkers?.enabled) {
+      card.append(statsPageTalkers(id, data));
     } else {
-      card.append(statsPageEl("p", "hint", "Connection history is off on this dashboard, so there are no sessions or talkers to show."));
+      card.append(statsPageEl("p", "hint", STATS_PAGE_NO_HISTORY));
     }
     section.append(card);
   }
   return section;
 }
 
-// Fork feature (QSO lengths): the hub's longest QSOs, longest first: when each started, a bar and its length.
-function statsPageQsoLengths(id, data) {
-  const items = data.longest_qsos?.[id] || [];
-  const qsos = Number(data.current.total[id]?.qsos) || 0;
-  const figure = statsPageEl("figure", "stats-chart stats-qsos");
-  figure.append(statsPageEl("figcaption", "",
-    items.length && items.length < qsos ? `Longest QSOs (${items.length} of ${statsPageCount(qsos)})` : "QSOs, longest first"));
-  if (!items.length) {
-    figure.append(statsPageEl("p", "hint", qsos ? "These QSOs were counted before their lengths were kept." : "No QSOs in this period."));
-  }
-  for (const item of items) {
-    const row = statsPageEl("div", "stats-row stats-short");
-    const track = statsPageEl("span", "stats-track");
-    const bar = statsPageEl("span", "stats-bar stats-main");
-    bar.style.width = `${(item.seconds / items[0].seconds) * 100}%`;
-    track.append(bar);
-    row.append(statsPageEl("span", "stats-row-name", statsPageStarted(item.started, data)), track,
-      statsPageEl("span", "stats-row-value", lengthLabel(item.seconds)));
-    figure.append(row);
-  }
-  return figure;
+// One hub's activity through the period. For now QSOs by day (by month for a year), on the scale of every hub's;
+// nothing for a single day.
+function statsPageActivity(id, data) {
+  if (data.period === "day") return null;
+  const top = statsPageTop(statsPageGroups(data).hubs, data, "qsos");
+  return statsPageColumns(`QSOs by ${data.by === "month" ? "month" : "day"}`, id, data, "qsos", null, "QSOs", top);
+}
+
+// Fork feature (stats redesign, arakasi1/sm-elite#232): "Quiet this week: Event 2, DMR Bridge": every node with
+// nothing in the period, in one line.
+function statsPageQuiet(data) {
+  const quiet = statsPageGroups(data).ids.filter((id) => !statsPageActive(data.current.total[id]));
+  if (!quiet.length) return null;
+  const noun = STATS_PAGE_NOUN[data.period];
+  const running = data.start <= data.today && data.today <= data.end;
+  const when = running ? (data.period === "day" ? "today" : `this ${noun}`) : `all ${noun}`;
+  const line = statsPageEl("p", "stats-quiet");
+  line.title = "No key-ups, no QSOs and no time on the air in this period";
+  line.append(statsPageEl("strong", "", `Quiet ${when}:`), ` ${quiet.map((id) => nodeName(id)).join(", ")}`);
+  return line;
 }
 
 // "7:45 PM" from "2026-12-07T19:45:00-07:00": the site's clock as written, whatever the browser's zone.
@@ -528,15 +561,10 @@ function statsPageClock(stamp) {
   return new Date(`${stamp.slice(0, 19)}Z`).toLocaleTimeString([], { timeZone: "UTC", hour: "numeric", minute: "2-digit" });
 }
 
-// "Mon, Dec 7, 7:45 PM", or just the time where the page shows one day.
-function statsPageStarted(started, data) {
-  if (data.period === "day") return statsPageClock(started);
-  return `${statsPageFormat(started.slice(0, 10), { weekday: "short", day: "numeric", month: "short" })}, ${statsPageClock(started)}`;
-}
-
 // Fork feature (run summaries, arakasi1/sm-elite#152): what was heard during each run of the scheduled links that ran in
 // this period or the one before, newest first, so one week's run reads beside the last one's.
 function statsPageRuns(data) {
+  if (!data.runs) return null; // Fork feature (run summaries): only logged-in users are sent them
   const section = statsPageSection("Scheduled links");
   if (!data.runs.length) {
     section.append(statsPageEl("p", "hint", "No scheduled link ran in this period or the one before it."));
@@ -603,14 +631,12 @@ function statsPageRun(run) {
 
 function statsPageClasses(id, data) {
   const now = data.current.total[id] || {};
-  const before = data.previous.total[id] || {};
-  const compare = statsPageCompare();
   const figure = statsPageEl("figure", "stats-chart");
-  figure.append(statsPageEl("figcaption", "", "Sessions by class (counted on the day they connected)"));
+  figure.append(statsPageEl("figcaption", "", nodeName(id)));
+  figure.title = "Counted on the day each session connected";
   const classes = statsPageClassList();
   const counts = classes.map(([key]) => Number(now[`sessions_${key}`]) || 0);
-  const was = classes.map(([key]) => Number(before[`sessions_${key}`]) || 0);
-  const top = Math.max(1, ...counts, ...(compare ? was : []));
+  const top = Math.max(1, ...counts);
   classes.forEach(([, label], index) => {
     const row = statsPageEl("div", "stats-row stats-short");
     const track = statsPageEl("span", "stats-track");
@@ -619,62 +645,69 @@ function statsPageClasses(id, data) {
       bar.style.width = `${(counts[index] / top) * 100}%`;
       track.append(bar);
     }
-    if (compare && was[index]) {
-      const tick = statsPageEl("span", "stats-tick");
-      tick.style.left = `${(was[index] / top) * 100}%`;
-      track.prepend(tick);
-    }
-    const text = compare ? `${statsPageCount(counts[index])} (was ${statsPageCount(was[index])})` : statsPageCount(counts[index]);
-    row.append(statsPageEl("span", "stats-row-name", label), track, statsPageEl("span", "stats-row-value", text));
+    row.append(statsPageEl("span", "stats-row-name", label), track, statsPageEl("span", "stats-row-value", statsPageCount(counts[index])));
     figure.append(row);
   });
   return figure;
 }
 
-// Busiest outside talkers on one node: who, class, sessions, key-ups, talk. The API sends no addresses.
+// Sessions by class on each hub that had something in the period, below the cards.
+function statsPageSessions(data) {
+  const hubs = statsPageGroups(data).hubs.filter((id) => statsPageActive(data.current.total[id]));
+  if (!data.talkers?.enabled || !hubs.length) return null;
+  const section = statsPageSection("Sessions by class");
+  const grid = statsPageEl("div", "stats-grid");
+  for (const id of hubs) grid.append(statsPageClasses(id, data));
+  section.append(grid);
+  return section;
+}
+
+// Fork feature (stats redesign, arakasi1/sm-elite#232): the outside talkers on one node, by talk time: who, where
+// from and a bar of their talk. The API sends no addresses.
 function statsPageTalkers(id, data) {
   const wrap = statsPageEl("div", "stats-talkers");
-  wrap.append(statsPageEl("h5", "", "Busiest outside talkers"));
+  const linked = Boolean(state.boot?.network);
+  const heading = statsPageEl("h5", "", "Outside talkers");
+  heading.title = `${linked ? "Visitors, members and linked nodes" : "Visitors and members"} that talked, by talk time, `
+    + "from the sessions that connected in this period";
+  wrap.append(heading);
   const items = data.talkers.nodes?.[id] || [];
   const oldest = new Date(Date.now() - data.talkers.keep_days * 86400000).toISOString().slice(0, 10);
   const partial = data.current.from < oldest ? ` Connection history keeps ${data.talkers.keep_days} days, so older sessions are gone.` : "";
-  const linked = Boolean(state.boot?.network);
   if (!items.length) {
     wrap.append(statsPageEl("p", "hint", `No ${linked ? "visitor, member or linked node" : "visitor or member"} talked in this period.${partial}`));
     return wrap;
   }
-  const table = statsPageEl("table", "heard");
-  const head = table.createTHead().insertRow();
-  for (const label of ["Who", "Class", "Sessions", "Key-ups", "Talk"]) head.append(statsPageEl("th", "", label));
-  // Sessions is the first to go on a phone (stats.css).
-  head.cells[2].className = "stats-optional";
-  const body = table.createTBody();
-  const classes = Object.fromEntries(STATS_PAGE_CLASSES);
+  const list = statsPageEl("ol", "stats-talker-list");
+  const top = Math.max(1, ...items.map((item) => Number(item.talk_seconds) || 0));
   for (const item of items) {
-    const line = body.insertRow();
-    const who = line.insertCell();
-    who.append(statsPageEl("strong", "", item.remote), item.desc ? ` ${item.desc}` : "");
-    line.insertCell().textContent = classes[item.class] || item.class;
-    Object.assign(line.insertCell(), { textContent: item.sessions, className: "stats-optional" });
-    // They come over a link, and only RF can kerchunk, so no kerchunk is among them.
-    line.insertCell().textContent = item.keyups;
-    line.insertCell().textContent = lengthLabel(item.talk_seconds);
+    const row = statsPageEl("li", "stats-talker");
+    const who = statsPageEl("span", "stats-talker-who");
+    who.append(statsPageEl("strong", "", item.remote));
+    // An app user is a callsign, not a node number (outsideName in network.js): its description only says so.
+    if (!/^\d+$/.test(item.remote)) who.append(" ", tag("app", "app-tag"));
+    else if (item.desc) who.append(" ", statsPageEl("span", "stats-talker-desc", item.desc));
+    const track = statsPageEl("span", "stats-track");
+    const bar = statsPageEl("span", "stats-bar stats-main");
+    bar.style.width = `${((Number(item.talk_seconds) || 0) / top) * 100}%`;
+    track.append(bar);
+    row.append(who, track, statsPageEl("span", "stats-row-value", lengthLabel(item.talk_seconds)));
+    list.append(row);
   }
-  const scroll = statsPageEl("div", "db-table");
-  scroll.append(table);
-  const who = linked ? "Visitors, members and linked nodes" : "Visitors and members";
-  wrap.append(scroll, statsPageEl("p", "hint", `${who}, by talk time in sessions that connected in this period.${partial}`));
+  wrap.append(list);
+  if (partial) wrap.append(statsPageEl("p", "hint", partial.trim()));
   return wrap;
 }
 
 // Without roles there are no hubs; with connection history on, each node gets its talkers.
-function statsPageTalkerSection(ids, data) {
-  const section = statsPageSection("Busiest outside talkers");
+function statsPageTalkerSection(data) {
+  if (state.boot.network) return null;
+  const section = statsPageSection("Outside talkers");
   if (!data.talkers?.enabled) {
-    section.append(statsPageEl("p", "hint", "Connection history is off on this dashboard, so there are no talkers to show."));
+    section.append(statsPageEl("p", "hint", STATS_PAGE_NO_HISTORY));
     return section;
   }
-  for (const id of ids) {
+  for (const id of statsPageGroups(data).others) {
     const block = statsPageTalkers(id, data);
     block.querySelector("h5").textContent = nodeName(id);
     section.append(block);

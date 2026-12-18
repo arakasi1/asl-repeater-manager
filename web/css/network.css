@@ -202,9 +202,10 @@ a.menu-item { display: flex; align-items: center; text-decoration: none; }
 .hub-conns tr { cursor: pointer; }
 .hub-conns tr[data-kind="outside"] .who { color: var(--text); }
 .hub-conns th.row-actions, .hub-conns td.row-actions { width: 1%; padding: 0; white-space: nowrap; }
-/* Fork feature (app and RF in tags): the same small tag in Last heard, the on-air line and the key (js/key.js). */
+/* Fork feature (app and RF in tags): the same small tag in Last heard, the on-air line, the key (js/key.js) and the
+   Stats page's outside talkers. */
 .hub-conns :is(.app-tag, .rf-tag, .conn-note), table.heard :is(.app-tag, .rf-tag), .on-air :is(.app-tag, .rf-tag),
-.key-tags :is(.app-tag, .rf-tag), .netmap-details :is(.app-tag, .conn-note) {
+.key-tags :is(.app-tag, .rf-tag), .netmap-details :is(.app-tag, .conn-note), .stats-talkers .app-tag {
   white-space: nowrap;
   padding: 0 0.35rem;
   border: 1px solid var(--line);
@@ -227,7 +228,7 @@ a.menu-item { display: flex; align-items: center; text-decoration: none; }
 .class-tag.class-linked { --tag: var(--class-linked); }
 .class-tag.class-visitor { --tag: var(--class-visitor); }
 .hub-conns :is(.app-tag, .rf-tag), table.heard :is(.app-tag, .rf-tag), .on-air :is(.app-tag, .rf-tag), .class-tag,
-.key-tags :is(.app-tag, .rf-tag), .netmap-details .app-tag {
+.key-tags :is(.app-tag, .rf-tag), .netmap-details .app-tag, .stats-talkers .app-tag {
   color: var(--tag);
   border-color: color-mix(in srgb, var(--tag) 50%, transparent);
   background: color-mix(in srgb, var(--tag) 10%, transparent);

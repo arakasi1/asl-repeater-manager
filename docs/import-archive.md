@@ -87,7 +87,7 @@ sudo systemctl start sm-elite
 
 The service recounts only today from Last heard (when it starts). `--recount` recounts the past days: their hub figures (key-ups and kerchunks heard directly, their length, outside talkers), QSOs and unanswered key-ups (those of repeaters in no hub too), from the Last heard rows still stored. Use it for:
 
-- **Days counted before QSO lengths were kept** (before 0.2.24+fork12): they have no typical QSO length, and their QSOs aren't in the Stats page's list of the longest. A recount keeps each QSO's length.
+- **Days counted before QSO lengths were kept** (before 0.2.24+fork12): they have no typical QSO length. A recount keeps each QSO's length.
 - **Days counted while kerchunks still kept a QSO going:** a kerchunk between two calls could make one QSO of them, or lengthen one. A recount leaves kerchunks out, as [live counting](last-heard.md#qsos) now does.
 - **Days from before unanswered key-ups were counted:** the Stats page says "not counted" for them. A recount counts [them](last-heard.md#unanswered-key-ups).
 - **Days filled by the import:** they have each node's key-ups but no hub figures. Recount them after the import.

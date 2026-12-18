@@ -17,11 +17,8 @@
 .stats-row-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stats-row-value { white-space: nowrap; text-align: right; min-width: 3.5rem; }
 .stats-track { position: relative; display: flex; gap: 2px; height: 0.9rem; }
-/* Ticks come first in the DOM, so the last child is the bar that ends the row. */
+/* The last bar is the one that ends the row. */
 .stats-track .stats-bar:last-child { border-radius: 0 4px 4px 0; }
-.stats-track .stats-tick { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--text); }
-/* A surface ring keeps the previous-period tick readable where it crosses a bar of the same ink. */
-.stats-tick { box-shadow: 0 0 0 1px var(--bg-raise); }
 
 .stats-bar { display: block; flex: none; min-width: 2px; }
 .stats-main { background: var(--accent); }
@@ -46,23 +43,35 @@
 .stats-col .stats-bar { width: 100%; min-height: 2px; }
 .stats-col .stats-bar:last-child { border-radius: 4px 4px 0 0; }
 .stats-col.stats-future { background: repeating-linear-gradient(135deg, transparent 0 4px, color-mix(in srgb, var(--line) 50%, transparent) 4px 5px); }
-.stats-col .stats-tick { position: absolute; left: 0; right: 0; height: 2px; margin-bottom: -1px; background: var(--text); opacity: 0.7; }
 .stats-axis { display: flex; gap: 2px; color: var(--muted); font-size: 0.7rem; }
 .stats-axis span { flex: 1; min-width: 0; text-align: center; overflow: visible; white-space: nowrap; }
 .stats-scale { position: absolute; right: 0; top: 0; color: var(--muted); font-size: 0.72rem; }
 
-/* Hubs: figures, transmissions by day, sessions by class, talkers. */
+/* Fork feature (stats redesign, #232): the summary line, the change on the period before, the quiet line. The change
+   is in the text's own ink: more or less activity is neither good nor bad. */
+.stats-summary { margin: 0; font-size: 1.05rem; }
+.stats-summary strong { font-size: 1.3rem; }
+.stats-summary-item { white-space: nowrap; }
+.stats-summary-item + .stats-summary-item::before { content: "· "; }
+.stats-change { color: var(--muted); font-size: 0.85rem; font-weight: 400; white-space: nowrap; }
+.stats-quiet { margin: 0; color: var(--muted); }
+.stats-quiet strong { color: var(--text); font-weight: 600; }
+
+/* Hubs: three tiles, the activity through the period, the outside talkers. */
 .stats-hub { display: grid; gap: 0.8rem; border: 1px solid var(--line); border-radius: 10px; padding: 0.8rem; }
 .stats-hub h4 { font-size: 0.98rem; }
-.stats-figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr)); gap: 0.6rem; margin: 0; }
+.stats-figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(6rem, 1fr)); gap: 0.6rem; margin: 0; }
 .stats-figure { margin: 0; }
 .stats-figure dt { color: var(--muted); font-size: 0.8rem; }
 .stats-figure dd { margin: 0; font-size: 1.35rem; font-weight: 600; }
-.stats-figure dd.stats-was { font-size: 0.8rem; font-weight: 400; color: var(--muted); }
+.stats-figure dd.stats-figure-change { font-size: 1rem; line-height: 1; }
 .stats-talkers { display: grid; gap: 0.3rem; }
 .stats-talkers h5 { font-size: 0.9rem; }
-/* Long descriptions wrap here rather than push Class and Talk off a phone screen. */
-.stats-talkers table.heard td:first-child { white-space: normal; min-width: 8rem; }
+/* A talker: who and where from, a bar of their talk time on the busiest one's scale, and the time. */
+.stats-talker-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.35rem; }
+.stats-talker { display: grid; grid-template-columns: minmax(8rem, 1fr) minmax(4rem, 1fr) auto; gap: 0.6rem; align-items: center; font-size: 0.88rem; }
+.stats-talker-who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stats-talker-desc { color: var(--muted); }
 /* Fork feature (run summaries): a line per repeater in a cell, so it wraps inside its column, not the table. */
 .stats-runs table.heard td { vertical-align: top; white-space: nowrap; font: inherit; }
 .stats-runs table.heard td:nth-child(3) { white-space: normal; min-width: 14rem; }
@@ -77,8 +86,11 @@
   .stats-row:not(.stats-short) .stats-row-name { grid-column: 1 / -1; }
   .stats-row:not(.stats-short) .stats-track { grid-column: 1; }
   .stats-row.stats-short { grid-template-columns: 4.5rem 1fr auto; }
-  .stats-qsos .stats-row.stats-short { grid-template-columns: 9.5rem 1fr auto; }
-  .stats-optional { display: none; }
+  /* The three tiles stay side by side. */
+  .stats-figures { grid-template-columns: repeat(auto-fit, minmax(5rem, 1fr)); }
+  .stats-figure dd { font-size: 1.15rem; }
+  .stats-talker { grid-template-columns: 1fr auto; row-gap: 0.15rem; }
+  .stats-talker-who { grid-column: 1 / -1; white-space: normal; }
   /* A run is a block of labeled lines: side by side, its figures would be off the screen. */
   .stats-runs thead { display: none; }
   .stats-runs table.heard tr { display: grid; gap: 0.2rem; padding: 0.4rem 0; border-bottom: 1px solid var(--line); }

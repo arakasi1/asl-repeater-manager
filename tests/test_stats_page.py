@@ -166,6 +166,24 @@ class PeriodTests(StatsApiCase):
         self.assertEqual(current["total"][RIDGE]["qsos"], 2)
         self.assertEqual(body["qso_quiet_seconds"], 300)
 
+    async def test_the_longest_qso_for_every_period(self):
+        # Fork feature (stats redesign, #232): a hub card's Longest QSO tile.
+        first = keyup(RIDGE, "2026-12-08", 5.0)
+        answer = {**first, "started": first["started"] + 30, "ended": first["ended"] + 30}
+        self.engine.daily.count([], [{**item, "hubs": [HUB], "kerchunk": False} for item in (first, answer)])
+        for period in ("day", "week", "month", "year"):
+            body = await self.get(f"period={period}&day=2026-12-08")
+            self.assertEqual(body["current"]["total"][HUB]["qso_longest_seconds"], 35.0, period)
+
+    async def test_a_node_with_nothing_in_the_period_reads_zero(self):
+        # Fork feature (stats redesign, #232): the page names such nodes in one quiet line instead of a card.
+        self.keyups("2026-12-01")  # last week only
+        body = await self.get("period=week")
+        hub, ridge = body["current"]["total"][HUB], body["current"]["total"][RIDGE]
+        self.assertEqual((hub["keyups"], hub["qsos"], hub["tx_seconds"], hub["transmission_seconds"]), (0, 0, 0, 0))
+        self.assertEqual((ridge["keyups"], ridge["qsos"], ridge["tx_seconds"]), (0, 0, 0))
+        self.assertEqual(body["previous"]["total"][RIDGE]["keyups"], 1)
+
 
 class SessionStatsTests(StatsApiCase):
     """Sessions by class from the daily totals, and the busiest outside talkers from connection history."""
@@ -238,6 +256,35 @@ def stock_settings(**changes):
     ], **changes)
 
 
+def repeaters_only_settings(**changes):
+    return Settings(demo=True, timezone="America/Denver", nodes=[
+        NodeConfig(node=node, host="demo", port=0, user="demo", password="", label=f"Repeater {node}",
+                   network=NodeInfo(role="repeater")) for node in (RIDGE, "1991")
+    ], **changes)
+
+
+class RepeatersOnlyTests(StatsApiCase):
+    """Fork feature (stats redesign, arakasi1/sm-elite#232): a site with roles but no hubs. Its summary line adds up
+    the repeaters' key-ups and talk time, and it gets nothing that needs hubs."""
+
+    make_settings = staticmethod(repeaters_only_settings)
+
+    async def test_the_summary_has_key_ups_and_talk_time_and_nothing_that_needs_hubs(self):
+        self.keyups("2026-12-08", "2026-12-09")
+        for period in ("day", "week", "month", "year"):
+            with self.subTest(period=period):
+                body = await self.get(f"period={period}&day=2026-12-09")
+                self.assertTrue(body["enabled"])
+                total = body["current"]["total"]
+                self.assertEqual(sorted(total), sorted([RIDGE, "1991"]))
+                self.assertEqual((total["1991"]["keyups"], total["1991"]["talk_seconds"]), (0, 0))
+                self.assertGreaterEqual(total[RIDGE]["keyups"], 1)
+                self.assertEqual(total[RIDGE]["talk_seconds"], 10.0 * total[RIDGE]["keyups"])
+                self.assertNotIn("qsos", total[RIDGE])
+                for key in ("qso_quiet_seconds", "qso_list", "qso_list_cut", "heatmap", "moments", "detail_from"):
+                    self.assertNotIn(key, body)
+
+
 class SwitchTests(unittest.TestCase):
     """The page is on for sites with roles; a site without them turns it on with ``[history] stats_page = yes``."""
 
@@ -290,6 +337,15 @@ class StockStatsTests(StatsApiCase):
         self.assertNotIn("qsos", body["current"]["total"]["1999"])
         self.assertEqual(list(body["talkers"]["nodes"]), ["1998", "1999"])
         self.assertEqual([item["remote"] for item in body["talkers"]["nodes"]["1998"]], ["27339"])
+
+    async def test_asked_for_it_gives_the_summary_its_key_ups_and_talk_time(self):
+        # Fork feature (stats redesign, #232): without hubs the summary line adds up the nodes' key-ups and talk time,
+        # and a node with none is quiet.
+        self.engine.settings.stats_page = "yes"
+        self.keyups("2026-12-08", node="1999")
+        total = (await self.get("period=week"))["current"]["total"]
+        self.assertEqual((total["1999"]["keyups"], total["1999"]["talk_seconds"]), (1, 10.0))
+        self.assertEqual((total["1998"]["keyups"], total["1998"]["talk_seconds"], total["1998"]["tx_seconds"]), (0, 0, 0))
 
 
 class BootstrapTests(AioHTTPTestCase):
