@@ -315,8 +315,11 @@ function netmapCardShape(card) {
   return `${note.hidden ? 0 : 1}${unanswered.hidden ? 0 : 1}`;
 }
 
-// Whether an event's target is one of a card's own controls, which never open the details.
+// Whether an event's target is one of a card's own controls, which never open the details. One that its own click took
+// off the page (an inline question's Yes or Cancel) was one too, though it no longer has a card around it to tell
+// (Fork fix, arakasi1/sm-elite#241).
 function netmapControl(target) {
+  if (target?.nodeType === Node.ELEMENT_NODE && !target.isConnected) return true;
   return Boolean(target?.closest?.(":is(.rcard, .bcard, .hub-box) :is(button, summary, details, a, input, select, .tile-actions, .verb-slot, .menu-panel)"));
 }
 
