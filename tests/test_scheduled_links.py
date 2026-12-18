@@ -56,6 +56,8 @@ class RunnerCase(unittest.IsolatedAsyncioTestCase):
     """A demo engine on the test's clock, with steady links: the three repeaters in the hub, Event 1 on its guest net."""
 
     control = "hub"
+    # The engine method that ``sent`` records at; BridgeCase's is under the one that drops a bridge first (#229).
+    recorded_at = "run_command"
 
     async def asyncSetUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -94,7 +96,7 @@ class RunnerCase(unittest.IsolatedAsyncioTestCase):
         self.engine.verbs.confirm_seconds = 0.05
         self.sent = []
         self.on_send = None
-        answer = self.engine.run_command
+        answer = getattr(self.engine, self.recorded_at)
 
         async def recorded(command, local):
             if command.startswith("rpt lstats "):
@@ -103,7 +105,7 @@ class RunnerCase(unittest.IsolatedAsyncioTestCase):
             reply = self.on_send(command, local) if self.on_send else None
             return await answer(command, local) if reply is None else reply
 
-        self.engine.run_command = recorded
+        setattr(self.engine, self.recorded_at, recorded)
 
     async def restart(self):
         await self.engine.close()

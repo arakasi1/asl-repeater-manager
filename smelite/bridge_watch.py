@@ -12,6 +12,14 @@ it every ``EVERY`` seconds, page open or not, and those reads are what keep the
 hubs watched when nothing else polls them. A link made outside the dashboard is
 seen only once it is there, so outside audio can reach the talkgroup until then.
 
+The dashboard's own outgoing links (arakasi1/sm-elite#229) go through ``dialing``
+first, which drops the bridge before the hub dials, so none goes out at all:
+``Engine.run_command`` calls it for every ``rpt cmd N ilink`` connect the
+dashboard sends, from the verbs (Link to, Add, a scheduled link's start, Undo
+and a scheduled link's end putting a link back), Advanced controls and the
+Schedule page alike. Advanced controls' Disconnect first, whose ``ilink 6`` on
+the hub would cut the bridge too, goes through ``cutting`` before that.
+
 - **Outside** is what the class rule calls Linked on the hub's side: a node that
   is neither ours nor a partner's, which the hub dialed. It counts while it is
   still connecting, so a link being dialed already keeps the bridge out.
@@ -29,6 +37,9 @@ seen only once it is there, so outside audio can reach the talkgroup until then.
   while the hub is still linked out is dropped again.
 - **A hub that isn't answering** may have an outside link, so a bridge isn't
   returned while its hub, a hub joined to it, or the bridge itself can't be read.
+- **A link being dialed counts as made,** from ``dialing`` until a read shows it,
+  ``not_dialed`` says it failed, or ``HOLD`` seconds pass. So the bridge isn't
+  brought back in between, and a dial that fails brings it back at once.
 - A drop is sent again once ``RETRY`` seconds have passed without the bridge
   leaving, and a return once they have passed without its link coming up, for as
   long as the links still call for it.
@@ -38,7 +49,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Callable, Iterable, Mapping
+import time
+from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import replace
 from typing import Any, NamedTuple
 
@@ -56,6 +68,8 @@ log = logging.getLogger("smelite")
 EVERY = 2.0
 # How long a drop or return that was sent waits to show before it is sent again, while the links still call for it.
 RETRY = 30.0
+# How long a link the dashboard is about to dial counts as made without showing (#229).
+HOLD = 30.0
 # The action log's entries, and the name they go under.
 LEAVE, RETURN = "bridge leave", "bridge return"
 BY = "dashboard"
@@ -75,6 +89,19 @@ def _outgoing(conn: Mapping[str, Any]) -> bool:
 def _turned(conn: Mapping[str, Any]) -> dict[str, Any]:
     """A link as the other end has it: what one dialed, the other received."""
     return {**conn, "direction": {"OUT": "IN", "IN": "OUT"}.get(str(conn.get("direction") or "").upper(), "")}
+
+
+async def cut_first(watch: BridgeWatch | None, hub: str, target: str) -> Callable[[], Awaitable[None]]:
+    """``watch.cutting`` before Advanced controls' Disconnect first; returns what to await when ``hub``'s links stay as
+    they are and ``target`` isn't dialed."""
+    if watch is None:
+        return _nothing
+    await watch.cutting(hub, target)
+    return lambda: watch.not_cut(hub, target)
+
+
+async def _nothing() -> None:
+    pass
 
 
 def joined_hubs(hubs: Iterable[str], links: Mapping[str, Mapping[str, Any]]) -> dict[str, frozenset[str]]:
@@ -101,11 +128,14 @@ class BridgeWatch:
     """
 
     def __init__(self, verbs: Verbs, store: ScheduledLinkStore, outside: Callable[[str, str], bool],
-                 record: Callable[..., None]):
+                 record: Callable[..., None], clock: Callable[[], float] = time.monotonic):
         self.verbs = verbs
         self.store = store
         self.outside = outside
         self.record = record
+        self.clock = clock
+        # Links the dashboard is dialing, as (the hub that dials, the node dialed): until when they count as made.
+        self._dialing: dict[tuple[str, str], float] = {}
         # The drop or return last sent, by bridge and hub, and when: until it shows, nothing is sent for RETRY seconds.
         self._sent: dict[tuple[str, str], tuple[str, float]] = {}
         self._lock = asyncio.Lock()
@@ -116,7 +146,8 @@ class BridgeWatch:
         if not (engine.verbs.bridges and engine.verbs.hubs and engine.network.active) or engine.scheduled_links is None:
             return None
         return cls(engine.verbs, engine.scheduled_links,
-                   lambda hub, remote: engine.class_rule.classify(hub, remote, OUTGOING) == LINKED, engine.record)
+                   lambda hub, remote: engine.class_rule.classify(hub, remote, OUTGOING) == LINKED, engine.record,
+                   lambda: engine.clock())
 
     async def run(self, stop: asyncio.Event, clock: Callable[[], float]) -> None:
         """``tick`` every ``EVERY`` seconds until ``stop`` is set."""
@@ -134,12 +165,72 @@ class BridgeWatch:
             nodes = [*self.verbs.hubs, *bridges]
             read = await asyncio.gather(*map(self._links, nodes))
             links = {node: found for node, found in zip(nodes, read, strict=True) if found is not None}
+            self._as_dialed(links, now)
             groups = joined_hubs(self.verbs.hubs, links)
             for bridge in bridges:
                 try:
                     await self._watch(bridge, links, groups, now)
                 except Exception:  # never a reason to leave the others
                     log.exception("bridges: could not look at %s", bridge)
+
+    async def dialing(self, dials: Iterable[tuple[str, str]]) -> None:
+        """Before the dashboard dials these links, as (the node that dials, the node dialed), drop each bridge they
+        would take out of its hub; until each shows, the watcher counts it as made, so it doesn't bring the bridge back.
+
+        Only a hub's link to an outside node or another hub can do that. A drop refused doesn't hold up the dial:
+        the watcher sends it again as it would for any outside link.
+        """
+        until = self.clock() + HOLD
+        held = [(hub, other) for hub, other in dials
+                if hub in self.verbs.hubs and (other in self.verbs.hubs or self.outside(hub, other))]
+        if not held:
+            return
+        self._dialing.update(dict.fromkeys(held, until))
+        await self._round()
+
+    async def not_dialed(self, dials: Iterable[tuple[str, str]]) -> None:
+        """These links weren't made after all: a bridge kept out for them alone goes back now."""
+        if [self._dialing.pop(dial) for dial in dials if dial in self._dialing]:
+            await self._round()
+
+    async def cutting(self, hub: str, target: str) -> None:
+        """Before the dashboard drops every link of ``hub`` to dial ``target`` (Advanced controls' Disconnect first, an
+        ``ilink 6`` that would cut the hub's bridge too, with no drop saved, so for good): a bridge in the hub leaves
+        first from its own side, its drop saved with no outside node, so it comes back once nothing keeps it out, as
+        after any drop. A link to ``target`` that would take it out holds it, as ``dialing`` does."""
+        if hub not in self.verbs.hubs:
+            return
+        await self.dialing([(hub, target)])
+        async with self._lock:
+            now = self.clock()
+            for bridge in (node for node in self.verbs.roles if node in self.verbs.bridges):
+                own, hubs = await self._links(bridge) or {}, await self._links(hub) or {}
+                conn = own[hub] if hub in own else _turned(hubs[bridge]) if bridge in hubs else None
+                if conn is None or self.store.bridge_drops(node=bridge, hub=hub):
+                    continue
+                await self._leave(bridge, hub, conn, Outside(hub, ""), now, None,
+                                  why=f"before {self.verbs.name(hub)} drops all its links")
+
+    async def not_cut(self, hub: str, target: str) -> None:
+        """``hub``'s links stayed as they were and ``target`` wasn't dialed: a bridge that left for that is back now."""
+        self._dialing.pop((hub, target), None)
+        await self._round()
+
+    async def _round(self) -> None:
+        try:
+            await self.tick(self.clock())
+        except Exception:  # never a reason to hold up the link
+            log.exception("bridges: could not look at the links")
+
+    def _as_dialed(self, links: dict[str, dict], now: float) -> None:
+        """Add the links being dialed to ``links`` as connecting; forget those that show, or have run out of time."""
+        for (hub, other), until in list(self._dialing.items()):
+            if other in links.get(hub, {}) or hub in links.get(other, {}) or now >= until:
+                del self._dialing[(hub, other)]
+            elif hub in links:  # a hub that can't be read holds every return anyway
+                links[hub] = {**links[hub], other: {"node": other, "direction": "OUT", "state": "CONNECTING"}}
+                if other in links:
+                    links[other] = {**links[other], hub: {"node": hub, "direction": "IN", "state": "CONNECTING"}}
 
     async def _links(self, node: str) -> dict[str, dict] | None:
         """A node's links now, up or not; None when it can't be read."""
@@ -168,7 +259,7 @@ class BridgeWatch:
         for hub, conn in in_hubs.items():
             if causes := self._outside(hub, groups, links):
                 await self._leave(bridge, hub, conn, causes[0], now, drops.get(hub))
-            elif hub in drops and is_established(conn):
+            elif hub in drops and is_established(conn) and not self._leaving(bridge, hub, now):
                 self.store.bridge_back(bridge, hub)
         for hub, drop in drops.items():
             # Its return still connecting is sent again (``_return`` waits RETRY seconds); one that is up is back.
@@ -184,6 +275,12 @@ class BridgeWatch:
             else:
                 await self._return(drop, now)
 
+    def _leaving(self, bridge: str, hub: str, now: float) -> bool:
+        """Whether a drop was sent in the last ``RETRY`` seconds that hasn't shown yet (#229): the bridge still in its
+        hub isn't back, since a dial refused at once can leave it so for a moment."""
+        last, at = self._sent.get((bridge, hub), ("", 0.0))
+        return last == LEAVE and now - at < RETRY
+
     def _due(self, bridge: str, hub: str, which: str, now: float) -> bool:
         """Whether a drop or return can be sent: the same wasn't sent in the last ``RETRY`` seconds without showing yet."""
         last, at = self._sent.get((bridge, hub), ("", 0.0))
@@ -192,7 +289,8 @@ class BridgeWatch:
         self._sent[(bridge, hub)] = which, now
         return True
 
-    async def _leave(self, bridge: str, hub: str, conn: dict, cause: Outside, now: float, earlier: BridgeDrop | None) -> None:
+    async def _leave(self, bridge: str, hub: str, conn: dict, cause: Outside, now: float, earlier: BridgeDrop | None,
+                     why: str = "") -> None:
         if not self._due(bridge, hub, LEAVE, now):
             return
         if earlier is not None and not is_established(conn):
@@ -202,7 +300,7 @@ class BridgeWatch:
             link = (await self.verbs.as_they_are(bridge, {hub: conn}))[0]
             drop = BridgeDrop(bridge, hub, link.mode, link.permanent, cause.source, cause.remote, now)
         self.store.bridge_dropped(drop)
-        why = f"while {self.verbs.name(cause.source)} is linked to {self.verbs.name(cause.remote)}"
+        why = why or f"while {self.verbs.name(cause.source)} is linked to {self.verbs.name(cause.remote)}"
         await self._send(LEAVE, drop, ilink(bridge, 11, hub), why)
 
     async def _return(self, drop: BridgeDrop, now: float) -> None:
@@ -211,9 +309,14 @@ class BridgeWatch:
         code = MODE_CODES.get(drop.mode, MODE_CODES["Transceive"])
         code += 0 if drop.permanent is False else PERMANENT
         # The join may have ended rather than the outside link, so this says only what is sure.
-        why = (f"{self.verbs.name(drop.hub)} no longer links out; "
-               f"it left while {self.verbs.name(drop.source)} was linked to {self.verbs.name(drop.remote)}")
+        why = f"{self.verbs.name(drop.hub)} no longer links out; {self._left(drop)}"
         await self._send(RETURN, drop, ilink(drop.node, code, drop.hub), why)
+
+    def _left(self, drop: BridgeDrop) -> str:
+        """Why the bridge left, from its saved drop: one with no outside node left before Disconnect first (``cutting``)."""
+        if not drop.remote:
+            return f"it left before {self.verbs.name(drop.hub)} dropped all its links"
+        return f"it left while {self.verbs.name(drop.source)} was linked to {self.verbs.name(drop.remote)}"
 
     async def _send(self, action: str, drop: BridgeDrop, command: str, why: str) -> None:
         """Send one command to the bridge's own node, and log it."""

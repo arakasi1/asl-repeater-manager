@@ -288,6 +288,8 @@ class Verbs:
         self.partner_hubs = {node for node in self.hubs if roles[node].operator}
         # Fork feature (bridges, #223): a bridge dials into its hub itself, so nothing is ever linked to it.
         self.bridges = {node for node, info in roles.items() if info.role == "bridge"}
+        # Fork feature (bridges, #229): the engine's BridgeWatch, told of each link before it is dialed; None without one.
+        self.bridge_watch: Any = None
         self.run = run
         self.read = read
         self.clock = clock
@@ -884,7 +886,7 @@ class Verbs:
                     change = await plan()
                     if self._holds(change) <= nodes:
                         sending()
-                        outcome = await self._send_change(change, wait)
+                        outcome = await self._dial_out(change, wait)
                         break
                 nodes |= self._holds(change)
             except VerbBusy:
@@ -896,6 +898,20 @@ class Verbs:
             if outcome.connected and outcome.change.undoable:
                 self._undo[user] = (self.clock() + UNDO_KEEP, outcome.change)
                 outcome.undo = True
+        return outcome
+
+    async def _dial_out(self, change: Change, patience: float) -> Outcome:
+        """Fork feature (bridges, #229): ``_send_change``, a bridge brought back at once when the new links aren't made.
+        Each link's command drops it first (``Engine.run_command``); one Asterisk took that never came up ends here."""
+        dials = [(step.local, step.remote) for step in change.connects]
+        if self.bridge_watch is None or not dials:
+            return await self._send_change(change, patience)
+        outcome = None
+        try:
+            outcome = await self._send_change(change, patience)
+        finally:
+            if outcome is None or not outcome.connected:
+                await self.bridge_watch.not_dialed(dials)
         return outcome
 
     async def _send(self, step: Step, sent: list[str]) -> Reply:

@@ -42,6 +42,7 @@ from .sessions import Private as SessionPrivate
 from .statspage import stats_on, stats_page
 from .verbs import UNDO_SECONDS, Change, Verbs, refused
 from . import access  # Fork fix (callsigns in the lists)
+from .bridge_watch import cut_first  # Fork feature (bridges, #229)
 from . import sysinfo
 from . import limited_view  # Fork feature (public limited)
 from . import netmap  # Fork feature (network map)
@@ -2229,9 +2230,12 @@ async def command(request: web.Request) -> web.Response:
         current = engine.hub.snapshots.get(local) or {}
         if current.get("conns"):
             drop = action_command("disconnect_all", local)
+            # Fork feature (bridges, #229): ilink 6 would cut the hub's bridge too, so it leaves first and comes back.
+            not_cut = await cut_first(engine.bridge_watch, local, target)
             refusal = (await engine.run_command(drop, local)).strip()
             # Fork fix (arakasi1/sm-elite#54): linking anyway would stack the new link on the old ones.
             if refusal.startswith("Error: "):
+                await not_cut()  # Fork feature (bridges, #229)
                 extra = "permanent" if body.get("permanent") else ""
                 _log(request, _command_label(body), node=local, target=target or "",
                      detail=" · ".join(filter(None, [extra, drop, refusal.splitlines()[0]])), result=FAILED)

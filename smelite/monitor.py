@@ -624,6 +624,7 @@ class Engine:
         self.run_summaries = self._summaries()  # Fork feature (run summaries)
         # Fork feature (bridges, #224): drops a bridge from its hub while the hub links out; None without a bridge.
         self.bridge_watch = BridgeWatch.for_engine(self)
+        self.verbs.bridge_watch = self.bridge_watch  # #229: the verbs drop it before they dial out
         self._link_ticks: set[asyncio.Task] = set()
         # Fork feature (callsign names): off unless [database] callsign_lookup is set.
         self.callsigns = callsigns.CallsignNames.for_site(
@@ -1975,9 +1976,23 @@ class Engine:
         return done
 
     async def run_command(self, command: str, local: str) -> str:
-        """Fork feature (scheduled links): ``_run_command``, and the runner told of each link someone makes."""
-        reply = await self._run_command(command, local)
+        """Fork feature (scheduled links): ``_run_command``, and the runner told of each link someone makes.
+
+        Fork feature (bridges, #229): every command the dashboard sends comes here, so a link one of our hubs dials drops
+        the bridge it would take out of its hub first, and a refused one brings it back (``BridgeWatch.dialing``).
+        """
         made = LINKS_TO.fullmatch(" ".join(command.split()))
+        watch = self.bridge_watch if made else None
+        if watch is not None:
+            await watch.dialing([made.groups()])
+        try:
+            reply = await self._run_command(command, local)
+        except Exception:
+            if watch is not None:
+                await watch.not_dialed([made.groups()])
+            raise
+        if watch is not None and reply.startswith("Error: "):
+            await watch.not_dialed([made.groups()])
         if made and self.link_runner is not None and not reply.startswith("Error: "):
             self.link_runner.linked_by_hand(*made.groups())
         return reply

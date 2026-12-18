@@ -455,6 +455,7 @@ class WebHardeningTests(AioHTTPTestCase):
             ),
             run_command=mock.AsyncMock(return_value="OK"),
             record=lambda *args, **kwargs: None,
+            bridge_watch=None,  # Fork feature (bridges, #229): a site without a bridge
         )
         app = web.Application(middlewares=[headers, guard])
         app["engine"] = self.engine
