@@ -6,10 +6,14 @@ Terms for the fork's network view (issue #25). The DARC network is the first it 
 : A node that others join, often with no radio of its own. On the DARC network: the club hub (603210), Event 1 (603214) and Event 2 (603215), which the club calls *rooms*; the page shows each hub's label, so managers never see the word. Set with `role = hub` in `nodes.ini`.
 
 **Repeater**
-: A node with a radio that joins hubs and isn't connected to directly by outsiders: Webb Hill, Utah Hill, Toquerville, and ZDL's 57278. Set with `role = repeater`. Which hub it's in is never configured; it's read from its live links.
+: A node with a radio that joins hubs and isn't connected to directly by outsiders: Webb Hill, Utah Hill, Toquerville, and ZDL's 572781. Set with `role = repeater`. Which hub it's in is never configured; it's read from its live links.
 
 **Standalone repeater**
 : A repeater that is in none of our hubs right now. It may still be linked to an outside node. Read from its live links, like the hub a repeater is in.
+
+**Bridge**
+: A node with no radio that carries one digital-mode talkgroup (DMR, say, through DVSwitch) into one of our hubs, so the analog repeaters in that hub hear it. It sits in that one hub and leaves it while the hub, or a hub joined to it, has a Linked session: an outside node it dialed. It returns when that link ends. Digital that links out does it in digital, never through the hub. It can carry an operator tag like a hub or repeater. Not DVSwitch itself, which is the software behind it.
+_Avoid_: gateway, digital node
 
 **Joined hubs**
 : Two or more of our hubs linked to each other, directly or through another of them, so that they carry the same audio. Each is still a hub of its own, with its own repeaters, links and counts.
