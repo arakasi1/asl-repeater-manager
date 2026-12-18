@@ -230,6 +230,8 @@ Every finished run keeps a summary. Everyone who is logged in finds them under *
 - how many different outside nodes talked;
 - how many key-ups went [unanswered](last-heard.md#unanswered-key-ups).
 
+The [activity timeline](stats.md#the-activity-timeline) on the same page draws each run as a band named after it, on the hub it linked (both hubs, when it joined two of yours), from when the link was up to when it was dropped, so you can see whether the net filled its window.
+
 **Key-ups, not people.** A repeater's receiver can't tell who is talking, so nothing can say how many of your users took part. What is counted is how often each repeater was keyed. In the same way, a net you link to comes in through one node, so everyone on it is one outside talker.
 
 **What counts** is what was heard:
