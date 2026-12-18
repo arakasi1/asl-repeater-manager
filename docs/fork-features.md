@@ -534,6 +534,16 @@ A hub's day was a line of figures above its map, and its buttons sat in the card
 - **Turn it on:** it comes with the map on a site with hubs (`network_map = local` or `asl`). A site with the map off keeps its hub cards' buttons and "Today …" line as they are, and a site with no roles is unchanged. The map-only page and **Pop out** keep the rail for now.
 - **Hub demo:** each hub card's map has the hub's box; while Valley Hub is joined, its box is on Hub's map, with its own **Add** and **⋯**.
 
+## Stats fold behind an arrow on phones
+
+On a phone each [full repeater card](#network-map-full-repeater-cards) and [hub box](#network-map-the-hub-box) took a screen of its own, mostly for the day's figures, so seeing every repeater meant a lot of scrolling. On a phone the figures now fold behind an arrow (#215).
+
+- **What changes:** where the maps take their stacked form, each repeater card has an arrow at the end of its lamps' row, and each hub box one beside its name. The card's **Key-ups**, **Kerchunks**, **RX time** and **TX time**, and the box's **QSOs** to **Talk**, start hidden; the arrow shows or hides them. The lamps, the meter and the timer always show, and so do the box's buttons.
+- **Remembered:** this browser remembers each card and box you open, by node, through a reload. A repeater on two maps, on **List** and on a map, or in the standalone section opens and closes everywhere at once.
+- **Where:** on the maps, on the **List** tab and on the standalone repeaters. "A phone" is wherever the maps stack, which goes by the width they have (about 760 px of map in the hub demo; it depends on how long your labels are), so a narrow window on a computer gets the arrow too. The **List** tab and the standalone section get it at the same width as the maps, even with no map on the screen; until a map on the page has been drawn in its wide form, they go by the widest the maps can stack at (780 px of map), so they may fold a little sooner than the maps would. Wider, there is no arrow and the figures always show, whatever was remembered.
+- **Using it:** the arrow is a 44 px target. Tab reaches it among the card's controls; Enter or Space works it, and a screen reader hears whose stats it shows and whether they are open. It never opens the node's [details](#network-map-a-nodes-details). The map lays itself out again with the card's new height, its lines straight, and the page stays where you were, also when a copy of the card on a map above it changes.
+- **Not changed:** the map-only page and **Pop out**, which have no buttons, never fold. A site with the map off keeps its strip, whose tiles have no arrow, and a site with no roles is unchanged.
+
 ## Network map: crowded boxes
 
 On a busy night the stations on one hub filled the screen and pushed the rest of the [map](#network-map) off it (#190).

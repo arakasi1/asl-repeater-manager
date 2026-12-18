@@ -83,6 +83,7 @@ function repeaterCard(id, { where = "strip", controls = true } = {}) {
     scheduledLinksMenu(card, id, "tile"); // Fork feature (scheduled links): js/scheduled-links.js
     if (strip) netmapMenu(card, id, "tile"); // Fork feature (network map): js/netmap.js; a card on the map is there already
     tileStatsMenu(card, id); // Fork feature (ISP in parentheses): AllStarLink's pages, off its hub rows
+    if (!strip) statsFoldAdd(card, id, card.querySelector(".lamps")); // Fork feature (stats fold on phones, arakasi1/sm-elite#215): js/stats-fold.js
   }
   return card;
 }

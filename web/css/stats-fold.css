@@ -1,0 +1,41 @@
+/* Fork feature (stats fold behind an arrow on phones, arakasi1/sm-elite#215): the arrow on a repeater card and a hub box
+   where the maps are stacked (js/stats-fold.js), and the stats it hides. Its button is a 44 px target; what shows of it is
+   a small box with a chevron, which turns up while the stats show. In a card it is at the end of the lamps' row, and in a
+   box beside the name, reaching into the space round them so that neither row grows. */
+.stats-fold {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin: -10px -0.55rem -12px 0; /* clear of the ⋯ above it */
+  padding: 0;
+  color: var(--muted);
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+}
+.stats-fold[hidden] { display: none; }
+.stats-fold-mark {
+  display: grid;
+  place-items: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.stats-fold svg { width: 0.95rem; height: 0.95rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.stats-fold[aria-expanded="true"] svg { transform: rotate(180deg); }
+.stats-fold:hover { color: var(--accent); }
+.stats-fold:hover .stats-fold-mark { border-color: var(--accent); }
+.stats-fold:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* The stats it hides. Stronger than the rules that keep a card's counts' room before today's figures come. */
+.tile.rcard[data-fold="shut"] > dl.tile-counts,
+.hub-box[data-fold="shut"] > dl.hub-box-stats { display: none; }
+
+/* In a hub box: right of the name and the number, across both their lines. */
+.hub-box > header:has(> .stats-fold:not([hidden])) { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 0.3rem; align-items: center; }
+.hub-box > header > :not(.stats-fold) { grid-column: 1; }
+.hub-box > header > .stats-fold { grid-column: 2; grid-row: 1 / span 2; margin: -0.45rem -0.55rem -0.45rem 0; }

@@ -49,6 +49,7 @@ function hubBox(id, { where = "list", controls = true } = {}) {
     fillHubVerbs(box, id); // js/verbs.js: Add, and Link to… in ⋯
     fillHubMenu(box, id); // js/advanced.js: Announce, Who can connect, Schedule
     scheduledLinksMenu(box, id, "hub"); // js/scheduled-links.js
+    statsFoldAdd(box, id, box.querySelector("header")); // js/stats-fold.js (arakasi1/sm-elite#215): the arrow on a phone
   }
   paintHubBox(box);
   return box;
@@ -162,6 +163,7 @@ function netmapHubBoxPaint(box, node, at, live) {
   note.hidden = !lines.length;
   box.dataset.lines = lines.length;
   box.dataset.form = at.phone ? "phone" : "wide";
+  statsFoldMark(box, statsForm(live.map, id, at)); // js/stats-fold.js (arakasi1/sm-elite#215)
   box.classList.toggle("offline", !node.online);
   box.classList.toggle("talker", live.talkers.has(id));
   box.classList.toggle("hears", !live.talkers.has(id) && live.hearing.has(id));
@@ -213,7 +215,8 @@ NETMAP_SAMPLES.rail = {
     return box;
   },
   prepare: (sample, id, { form, noted }) => {
-    sample.dataset.form = form;
+    sample.dataset.form = form === "folded" ? "phone" : form; // folded: js/stats-fold.js (arakasi1/sm-elite#215)
+    statsFoldMark(sample, form);
     for (const value of sample.querySelectorAll(".hub-box-stats dd")) value.textContent = "0:00:00"; // the widest a figure gets today
     const note = sample.querySelector(".hub-box-note");
     note.replaceChildren(...Array.from({ length: Number(noted) || 0 }, () => Object.assign(document.createElement("span"), { className: "hub-box-line", textContent: "offline" })));

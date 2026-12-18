@@ -87,14 +87,14 @@ function netmapOverlayEntries(map, layout, live) {
     for (const [id, at] of layout.cards) {
       if (at.band !== band.id) continue;
       entries.push({
-        key: `node ${id}`, at, sample: `card|${id}|${at.phone ? "phone" : "wide"}`,
+        key: `node ${id}`, at, sample: `card|${id}|${statsForm(map, id, at)}`, // js/stats-fold.js (arakasi1/sm-elite#215)
         make: () => netmapCardMake(map, id), paint: (element) => netmapCardPaint(element, live.nodes.get(id), at, live),
       });
     }
     const rail = layout.rails.get(band.id);
     if (rail && netmapBoxed(band.id)) {
       entries.push({
-        key: `node ${band.id}`, at: rail, sample: `rail|${band.id}|${rail.phone ? "phone" : "wide"}`,
+        key: `node ${band.id}`, at: rail, sample: `rail|${band.id}|${statsForm(map, band.id, rail)}`,
         make: () => netmapHubBoxMake(map, band.id), paint: (element) => netmapHubBoxPaint(element, live.nodes.get(band.id), rail, live),
       });
     }
@@ -137,6 +137,7 @@ function netmapPlaceOverlay(map, layout, live) {
     if (sample) element.dataset.shape = NETMAP_SAMPLES[measured.split("|")[0]].shape(sample);
     paint(element);
   }
+  statsFoldDrawn(map, layout); // Fork feature (stats fold on phones, arakasi1/sm-elite#215): js/stats-fold.js
 }
 
 // An element leaving the map: a question still open in it is answered Cancel, so its verb doesn't wait for ever.
@@ -236,6 +237,7 @@ function netmapCardPaint(card, node, at, live) {
   const watched = repeaterWatched(id);
   if (watched) paintRepeaterCard(card, state.nodes.get(id));
   else paintRepeaterUnwatched(card, node);
+  statsFoldMark(card, statsForm(live.map, id, at)); // js/stats-fold.js (arakasi1/sm-elite#215)
   const keyed = watched ? card.querySelector(".lamp-rx").classList.contains("on") : live.talkers.get(id) === "rf";
   paintRepeaterTalking(card, keyed, node.tx || null);
   const talking = live.talkers.has(id);
@@ -346,13 +348,14 @@ function netmapCardSizes(map, base) {
   return {
     cardBounds: NETMAP_HTML_CARD,
     card: (node) => netmapMeasure(samples, look, "card", node.id, { form: "wide" }).width,
-    cardHeight: (node, at) => netmapMeasure(samples, look, "card", node.id, { form: at.phone ? "phone" : "wide", width: at.width, noted: netmapCardNoted(node.id, at) }).height,
+    // Fork feature (stats fold on phones, arakasi1/sm-elite#215): a folded card or box is a form of its own (js/stats-fold.js).
+    cardHeight: (node, at) => netmapMeasure(samples, look, "card", node.id, { form: statsForm(map, node.id, at), width: at.width, noted: netmapCardNoted(node.id, at) }).height,
     // Fork feature (stats and buttons in the hub box, arakasi1/sm-elite#211): a hub's rail is its box (js/hub-box.js).
     // A node with no role keeps the SVG rail's sizes (railHeight 0).
     railBounds: NETMAP_HUB_BOX,
     rail: (node) => (networkRole(node.id) === "hub" ? netmapMeasure(samples, look, "rail", node.id, { form: "wide" }).width : base.rail(node)),
     railHeight: (node, at) => (networkRole(node.id) !== "hub" ? 0
-      : netmapMeasure(samples, look, "rail", node.id, { form: at.phone ? "phone" : "wide", width: at.width, noted: netmapHubBoxCount(node, at) }).height),
+      : netmapMeasure(samples, look, "rail", node.id, { form: statsForm(map, node.id, at), width: at.width, noted: netmapHubBoxCount(node, at) }).height),
   };
 }
 
@@ -391,6 +394,7 @@ const NETMAP_SAMPLES = {
     },
     prepare: (sample, id, { form, width, noted }) => {
       sample.dataset.form = form;
+      statsFoldMark(sample, form); // js/stats-fold.js (arakasi1/sm-elite#215)
       for (const part of sample.querySelectorAll(".schedule-flag, .health-dot-menu")) part.hidden = false;
       const longest = Object.values(TX_REASON).reduce((a, b) => (b.length > a.length ? b : a));
       sample.querySelector(".lamp-tx .reason").textContent = width ? "" : longest;
