@@ -22,6 +22,10 @@ An edit to a file that came from upstream is as small as the feature allows and 
 
 A change to the page or the API includes a test that a site with no `role` keys behaves as before, unless ADR 0003's Exceptions list the change as a general fix.
 
+## Changes without a setting go in ADR 0003's Exceptions
+
+A change gets a dated line in the Exceptions of `docs/adr/0003-fork-features-are-opt-in-and-general.md` when either holds: a site without node roles sees it, or a site with roles gets it without turning on a setting (a new default, a changed layout, a button that moved). A spec saying "no new exception expected" doesn't settle it: check the diff against both cases. A change behind its own setting, off by default, needs no line.
+
 ## Commit messages match the final change
 
 Each ticket's commit message describes the change as it finally stands, fixups included. A fixup that adds, drops or reverses behavior leaves the original message wrong (it still names the removed spacing rule, or misses the padding trim a later decision added). Compare the message line by line with the diff and flag anything it claims that the diff no longer does, and any user-visible change it leaves out.
