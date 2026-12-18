@@ -26,6 +26,12 @@ body.map-main .hub-card > header > :is(.hub-meta, .hub-tablist) { margin-left: a
 .hub-map-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.45rem; margin-left: auto; }
 .hub-map-tools .netmap-popout { margin-left: 0; }
 .hub-panel-map .netmap-asof { margin: 0.35rem 0 0; font-size: 0.85rem; }
+/* Fork feature (joined hubs share one map, arakasi1/sm-elite#213): a panel of joined hubs (js/hub-panels.js). The title
+   names each, and on List each hub's box, cards and table come under the one before. */
+.hub-name .hub-also { font-weight: 400; }
+.hub-name .schedule-flag { margin-left: 0.3rem; }
+.hub-panel-list > .hub-panel-list { margin-top: 1rem; padding-top: 0.8rem; border-top: 1px solid var(--line); }
+.hub-card > .hub-next + .hub-next { margin-top: -0.2rem; }
 
 /* A phone: touch-sized, and the map runs to the card's edges. */
 @media (max-width: 640px) {

@@ -52,7 +52,9 @@
 // the page now, on the screen or scrolled off it; one that hasn't isn't drawn. here(): whether it is there to come back
 // to while it doesn't show, as behind a card's List tab; optional, and yes when left out. around(map, { data, layout,
 // talkers, count }): called after each draw, for what the page shows around the map; optional. cards: our repeaters are
-// their full HTML cards (js/netmap-cards.js, arakasi1/sm-elite#209), with their buttons unless controls is false. Every new message and
+// their full HTML cards (js/netmap-cards.js, arakasi1/sm-elite#209), with their buttons unless controls is false. hubs():
+// the hubs to draw and the joins that hold them together, { hubs, joins }, for a map of joined hubs that share a panel
+// (js/hub-panels.js, arakasi1/sm-elite#213); optional. Every new message and
 // filter click draws all the maps on the screen; one off it catches up when it comes back. A function that draws an item
 // has its map in `live.map`.
 //
@@ -158,6 +160,7 @@ function netmapSection() {
   section.id = "netmap-section";
   const map = netmapCreate({
     panel: section, hub: netmapOnlyHub(), shown: () => section.open, around: netmapSectionAround,
+    hubs: netmapOnlyHub() ? () => hubPanelHubs(netmapOnlyHub()) : null, // Fork feature (joined hubs): js/hub-panels.js
     cards: netmapOnlyCards(), controls: false, // Fork feature (a slimmer panel, arakasi1/sm-elite#212): js/netmap-only.js
   });
   const summary = netmapEl("summary", "netmap-summary");
@@ -222,10 +225,10 @@ function netmapBelowCards() {
 // its markers' ids start with: an id is the whole page's, and a url() takes the first of two alike.
 // inView: its parts that are on the screen, which `screen` keeps (js/netmap-watch.js). crowds: the elements of the boxes that
 // scroll, by the box's key. talking: the key-ups those have gone to their talker for (js/netmap-crowd.js).
-function netmapCreate({ panel, hub = "", shown, here = () => true, around = null, cards = false, controls = true }) {
+function netmapCreate({ panel, hub = "", shown, here = () => true, around = null, cards = false, controls = true, hubs = null }) {
   netmapState.made += 1;
   const map = {
-    panel, hub, shown, here, around, controls, stage: netmapEl("div", "netmap-stage"), inView: new Set(), mark: `netmap-${netmapState.made}-arrow`,
+    panel, hub, shown, here, around, controls, hubs, stage: netmapEl("div", "netmap-stage"), inView: new Set(), mark: `netmap-${netmapState.made}-arrow`,
     root: "", selected: "", reveal: "", drawn: null, width: 0, phone: false, items: new Map(), bands: new Map(), holder: new Map(), opening: null,
     crowds: new Map(), talking: new Set(),
   };
@@ -390,7 +393,8 @@ function netmapCall(node) {
 function netmapPlan(map, data, width) {
   // Fork feature (a slimmer panel, arakasi1/sm-elite#212): on a map with cards, a talker shows in a box the filters hide.
   const talking = Boolean(map.overlay);
-  return netmapLayout(data, { width, hidden: netmapHidden(), talking, hub: map.hub, scrolled: netmapScrolled(map) }, map.root, netmapSize(map));
+  const panel = map.hubs?.() || null; // Fork feature (joined hubs share one map, arakasi1/sm-elite#213): js/hub-panels.js
+  return netmapLayout(data, { width, hidden: netmapHidden(), talking, hub: map.hub, panel, scrolled: netmapScrolled(map) }, map.root, netmapSize(map));
 }
 
 // `still` places everything without sliding: a new width, or a map that just came to show.
@@ -408,7 +412,7 @@ function netmapDraw(map, still = false) {
     empty.textContent = "Waiting for the nodes' first polls…";
     return;
   }
-  const data = netmapNear(netmapState.data);
+  const data = hubPanelData(map, netmapNear(netmapState.data)); // Fork feature (joined hubs): js/hub-panels.js
   const layout = netmapPlan(map, data, width);
   const phone = Boolean(layout.phone);
   // A message can be drawn before the ResizeObserver tells of a new width: that places everything too, as any change of form does.

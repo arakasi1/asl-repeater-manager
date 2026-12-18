@@ -64,11 +64,14 @@ const NETMAP_JOIN = { reach: 16, lane: 9, end: 8, clear: 6 };
 // talkers, so a filter never hides who is on the air; the count stays as it was.
 // stage.hub is the hub to draw for, or "" for the whole map (arakasi1/sm-elite#182): its band comes first, then those of
 // the hubs joined to it, directly or through another, and nothing else. Both forms get it through netmapGroups.
+// Fork feature (joined hubs share one map, arakasi1/sm-elite#213): stage.panel, where given, says which: { hubs, joins },
+// the hubs of the panel the map is on, first hub first, and the joins that hold them together (js/hub-panels.js). Then
+// exactly those hubs are drawn, each though it has no link left, in an order the joins' coming and going doesn't change.
 // stage.scrolled is how far each crowded box is scrolled, by its key, or null where every box shows all its pills
 // (js/netmap-crowd.js, arakasi1/sm-elite#190).
 function netmapLayout(data, stage, center, size) {
   const hidden = netmapHiding(stage);
-  const net = netmapGroups(data, center, stage.hub);
+  const net = netmapGroups(data, center, stage.hub, stage.panel);
   const joins = netmapPlanJoins(net);
   const rails = net.hubs.map((hub) => size.rail(hub));
   const cards = net.repeaters.map((node) => size.card(node));
@@ -112,7 +115,7 @@ function netmapClamp(value, { min, max }) {
 // Who goes in which band. The data's nodes are in the page's order (nodes.ini's, on a site with roles), and so are the
 // bands and the cards in each. `only` is the hub to draw for, if one was asked for: `repeaters` and `hubs` still have all
 // of them, since the columns and the width that stacks them go by every one, so each hub's map has the same.
-function netmapGroups(data, center, only = "") {
+function netmapGroups(data, center, only = "", panel = null) {
   const nodes = new Map(data.nodes.map((node) => [node.id, node]));
   const ours = data.nodes.filter((node) => node.ours);
   const repeaters = ours.filter((node) => netmapKind(node) === "repeater");
@@ -145,12 +148,13 @@ function netmapGroups(data, center, only = "") {
   }
   const joins = data.links.filter((link) => order.has(link.a) && order.has(link.b));
   const bands = [];
-  const sorted = only ? netmapJoined(only, hubs, joins, order) : netmapNest(hubs, joins, order);
+  const sorted = panel ? netmapPanelOrder(panel, hubs, order) : only ? netmapJoined(only, hubs, joins, order) : netmapNest(hubs, joins, order);
+  const listed = new Set(panel ? sorted.map((hub) => hub.id) : []);
   for (const hub of sorted) {
     const linked = links.get(hub.id).length > 0;
     // An idle hub is hidden unless the page asked for it. A node with no role isn't one people come and go from, so
-    // it always shows, and so does the hub the map is for.
-    if (!linked && netmapKind(hub) === "hub" && hub.id !== center && hub.id !== only) continue;
+    // it always shows, and so does the hub the map is for, and every hub of its panel.
+    if (!linked && netmapKind(hub) === "hub" && hub.id !== center && hub.id !== only && !listed.has(hub.id)) continue;
     bands.push({
       id: hub.id, hub, linked, feet: 0, stations: stations(hub.id),
       repeaters: repeaters.map((node) => home.get(node.id)).filter((item) => item.hub === hub.id),
@@ -158,7 +162,19 @@ function netmapGroups(data, center, only = "") {
   }
   const loose = repeaters.map((node) => home.get(node.id)).filter((item) => !item.hub);
   if (loose.length && !only) bands.push({ id: "", hub: null, repeaters: loose });
+  if (panel) return { repeaters, hubs, bands, joins: joins.filter((link) => listed.has(link.a) && listed.has(link.b)) };
   return { repeaters, hubs, bands, joins: only ? joins.filter((link) => sorted.some((hub) => hub.id === link.a)) : joins };
+}
+
+// A panel's hubs in band order: its first hub, then each below the one it is joined to, by the panel's joins, which hold
+// through a join's seconds of grace. Any of them the message doesn't have isn't drawn.
+function netmapPanelOrder({ hubs: ids, joins }, hubs, order) {
+  const known = joins.filter(({ a, b }) => order.has(a) && order.has(b));
+  const sorted = [];
+  for (const id of ids) {
+    if (order.has(id) && !sorted.some((hub) => hub.id === id)) sorted.push(...netmapJoined(id, hubs, known, order));
+  }
+  return sorted;
 }
 
 // ---- Joined hubs (arakasi1/sm-elite#161) ----

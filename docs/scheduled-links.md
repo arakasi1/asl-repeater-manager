@@ -186,7 +186,7 @@ A repeater with its own Asterisk elsewhere can play its alerts when its AMI logi
 
 ## What is next, on the hub card
 
-Each hub card shows the next scheduled link on that hub: "Next: Sunday Evening Net, Sun Dec 20, 19:45 MST". It counts the ones where the hub dials out and the ones that bring a node into it, so a link between two of your hubs is on both cards. A repeater's link to an outside node is on no hub's card. Paused ones don't count. If two start at the same time, the first by name shows.
+Each hub card shows the next scheduled link on that hub: "Next: Sunday Evening Net, Sun Dec 20, 19:45 MST". It counts the ones where the hub dials out and the ones that bring a node into it, so a link between two of your hubs is on both cards. A repeater's link to an outside node is on no hub's card. Where joined hubs [share one panel](fork-features.md#network-map-joined-hubs-share-one-map), each keeps its own line there, which names it: "Next on Event 1: …". Paused ones don't count. If two start at the same time, the first by name shows.
 
 **Visitors see it too.** Everyone who may watch the network gets the name and the start time, including people who aren't logged in with `public = read` or `limited`. So choose a name you would publish; the dialog says so under **Name**. The server sends them nothing else: not the nodes, the owner, the end, or whether a run worked. With `public = none`, nobody gets it until they log in.
 

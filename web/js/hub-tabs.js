@@ -11,6 +11,9 @@
 // count and the "On the air" line are gone from these cards, since the map shows both; who keys up is still read out to
 // screen readers (sayHubAir).
 //
+// Fork feature (joined hubs share one map, arakasi1/sm-elite#213): joined hubs share the tabs and the map of the first of
+// them in config order, whose card is then their panel; the others' cards hide (js/hub-panels.js).
+//
 // Loaded after the netmap files and before app.js, and uses their functions, network.js's (originParts, networkRole,
 // networkLive, alignWho) and app.js's (state, $, nodeName) only when called. network.js calls renderHubTabs and
 // paintMapItem on each draw of a card or tile, and dropHubTabs for a card that goes; netmap.js calls openHubMap.
@@ -33,6 +36,7 @@ function hubsOnList() {
 
 // After each draw of a card: its tabs come with its first link and go with its last.
 function renderHubTabs(card) {
+  hubPanelsSync(); // Fork feature (joined hubs share one map, arakasi1/sm-elite#213): js/hub-panels.js
   if (!hubTabsOn()) return;
   const linked = !card.classList.contains("hub-empty");
   const tabs = hubTabs.get(card.dataset.hub) || (linked ? buildHubTabs(card) : null);
@@ -72,8 +76,11 @@ function buildHubTabs(card) {
   const table = card.querySelector(".hub-conns");
   table.before(tabs.panels.list, tabs.panels.map);
   tabs.panels.list.append(table);
+  // Fork feature (joined hubs share one map, arakasi1/sm-elite#213): a hub in another's panel has no map of its own, and
+  // the map of one at the head of a panel draws all its hubs (js/hub-panels.js).
+  const leads = () => tabs.linked && hubPanelLead(hub) === hub;
   tabs.map = netmapCreate({
-    panel: card, hub, shown: () => tabs.linked && tabs.tab === "map", here: () => tabs.linked, around: netmapAround,
+    panel: card, hub, shown: () => leads() && tabs.tab === "map", here: leads, around: netmapAround, hubs: () => hubPanelHubs(hub),
     cards: true, // Fork feature (full repeater cards on the map, arakasi1/sm-elite#209): js/netmap-cards.js
   });
   tabs.panels.map.append(tabs.map.stage, hubMapFoot(hub), netmapEl("p", "netmap-asof muted"));
@@ -83,15 +90,16 @@ function buildHubTabs(card) {
 
 // Show the tab a card is on. Its map may have gone or come, which js/netmap-watch.js looks at, and the timers follow.
 function paintHubTabs(tabs) {
+  const joined = hubPanelLead(tabs.hub) !== tabs.hub; // Fork feature (joined hubs): its List part is in that panel's
   tabs.strip.hidden = !tabs.linked;
   for (const name of Object.keys(HUB_TABS)) {
     const on = name === tabs.tab;
     tabs.buttons[name].setAttribute("aria-selected", String(on));
     tabs.buttons[name].tabIndex = on ? 0 : -1;
-    tabs.panels[name].hidden = !on || !tabs.linked;
+    tabs.panels[name].hidden = joined ? name !== "list" : !on || !tabs.linked;
   }
   placeHubBox(tabs); // Fork feature (stats and buttons in the hub box, arakasi1/sm-elite#211): js/hub-box.js
-  alignWho(tabs.card.querySelector(".hub-conns")); // it can't be measured while it is hidden
+  tabs.panels.list.querySelectorAll(".hub-conns").forEach(alignWho); // they can't be measured while hidden
   netmapSync();
   netmapDraw(tabs.map, true);
 }
@@ -168,7 +176,7 @@ function sayHubAir() {
 // The tabs of the hub whose map has this node, if its card has them now: a hub's own, or those of the hub a repeater is in.
 function hubTabsFor(id) {
   const hubs = networkRole(id) === "hub" ? [id] : state.network?.repeaters?.[id]?.hubs || [];
-  return hubs.map((hub) => hubTabs.get(hub)).find((tabs) => tabs?.linked) || null;
+  return hubs.map((hub) => hubTabs.get(hubPanelLead(hub))).find((tabs) => tabs?.linked) || null; // js/hub-panels.js
 }
 
 // A tile's or card's Network map item shows only while it leads somewhere, and a menu with nothing else in it goes too.

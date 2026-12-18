@@ -150,7 +150,9 @@ function fillRowVerbs(card, row, hub, id) {
   const name = nodeLabel(id) || id;
   row.querySelector(".row-actions").append(
     verbButton("✕", `Remove ${name} from ${nodeLabel(hub) || hub}`,
-      (button) => runVerb("remove", { node: hub, target: id }, card.querySelector(".verb-slot"), button)),
+      // Fork feature (joined hubs share one map, arakasi1/sm-elite#213): a hub card's row asks in that hub's box (js/hub-box.js),
+      // since the card may hold another hub's; the details box asks in itself.
+      (button) => runVerb("remove", { node: hub, target: id }, (card.matches(".hub-card") && hubAskSlot(hub)) || card.querySelector(".verb-slot"), button)),
   );
 }
 

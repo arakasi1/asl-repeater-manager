@@ -121,10 +121,11 @@ function hubCardBox(card, id) {
 
 // Where the card's box goes as its tabs come and go. Moved, never rebuilt.
 function placeHubBox(tabs) {
-  const box = tabs.card.querySelector(':scope > .hub-box, :scope > .hub-panel-list > .hub-box');
+  // Fork feature (joined hubs share one map, arakasi1/sm-elite#213): its List part may be in another hub's panel.
+  const box = tabs.panels.list.querySelector(":scope > .hub-box") || tabs.card.querySelector(":scope > .hub-box");
   if (!box) return;
   if (tabs.linked && box.parentElement !== tabs.panels.list) tabs.panels.list.prepend(box); // then the cards' row, then the table
-  else if (!tabs.linked && box.parentElement !== tabs.card) tabs.card.querySelector(".hub-next").after(box);
+  else if (!tabs.linked && box.parentElement !== tabs.card) hubParts(tabs.card).next.after(box); // js/hub-panels.js
 }
 
 // ---- On a map (js/netmap-cards.js) ----

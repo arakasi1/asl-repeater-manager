@@ -72,6 +72,7 @@ function pruneNetwork() {
     dropHubTabs(item); // Fork feature (network map): js/hub-tabs.js
     item.remove();
   }
+  hubPanelsSync(); // Fork feature (joined hubs share one map, arakasi1/sm-elite#213): js/hub-panels.js
   paintStandalone(); // Fork feature (the strip goes, arakasi1/sm-elite#210): js/repeater-sections.js
   paintIdleHubs(); // Fork feature (hubs with nothing linked share one row, arakasi1/sm-elite#214): js/idle-hubs.js
   $("network").hidden = !$("network").querySelector("[data-repeater], [data-hub], #standalone .rcard");
@@ -365,11 +366,13 @@ function hubCardFor(id) {
 function renderHubCard(snap) {
   const card = hubCardFor(snap.node);
   const conns = snap.online ? snap.conns || [] : [];
-  card.classList.toggle("hub-empty", !conns.length);
+  // Fork feature (joined hubs share one map, arakasi1/sm-elite#213): a join in its seconds of grace keeps it linked.
+  const empty = !conns.length && !hubJoined(snap.node);
+  card.classList.toggle("hub-empty", empty);
   // Fork feature (a slimmer panel, arakasi1/sm-elite#212): with the maps, a linked hub's count and line are its map's.
   card.querySelector(".hub-meta").textContent = !snap.online
     ? snap.error || "offline"
-    : !conns.length ? "No connections" : hubTabsOn() ? "" : `${conns.length} connected`;
+    : empty ? "No connections" : hubTabsOn() ? "" : `${conns.length} connected`;
   const air = card.querySelector(".on-air");
   if (air) renderOnAir(air, networkLive.view?.on_air?.[snap.node] || []);
   const seen = new Set();
@@ -379,10 +382,11 @@ function renderHubCard(snap) {
     seen.add(id);
     renderHubRow(card, snap.node, conn, favorites);
   }
-  for (const row of card.querySelectorAll("tbody tr")) {
+  const table = hubParts(card).conns; // Fork feature (joined hubs): another hub's table may be in this card (js/hub-panels.js)
+  for (const row of table.querySelectorAll("tbody tr")) {
     if (!seen.has(row.dataset.node)) row.remove();
   }
-  alignWho(card.querySelector(".hub-conns")); // Fork feature (name columns)
+  alignWho(table); // Fork feature (name columns)
   renderHubTabs(card); // Fork feature (network map): js/hub-tabs.js
   placeHubRepeaters(card); // Fork feature (the strip goes, arakasi1/sm-elite#210): js/repeater-sections.js
   paintIdleHubs(); // Fork feature (hubs with nothing linked share one row, arakasi1/sm-elite#214): js/idle-hubs.js
@@ -673,7 +677,8 @@ function tileStatsMenu(tile, id) {
 function renderHubRow(card, hub, conn, favorites = favoriteNodes()) {
   const id = String(conn.node);
   const kind = networkRole(id) || "outside";
-  let row = card.querySelector(`tbody tr[data-node="${nodeAttr(id)}"]`);
+  const table = hubParts(card).conns; // Fork feature (joined hubs): another hub's table may be in this card (js/hub-panels.js)
+  let row = table.querySelector(`tbody tr[data-node="${nodeAttr(id)}"]`);
   if (row && row.dataset.kind !== kind) {
     row.remove();
     row = null;
@@ -691,10 +696,10 @@ function renderHubRow(card, hub, conn, favorites = favoriteNodes()) {
     });
     fillRowVerbs(card, row, hub, id); // Fork feature (manager verbs): js/verbs.js
     if (kind === "outside") {
-      card.querySelector("tbody.outside").append(row);
+      table.querySelector("tbody.outside").append(row);
     } else {
       // Repeaters first, then any of our hubs linked in, each in config order.
-      const ours = card.querySelector("tbody.ours");
+      const ours = table.querySelector("tbody.ours");
       const rank = (item) => (item.dataset.kind === "repeater" ? 0 : 1);
       const later = [...ours.children].find((other) => rank(row) - rank(other) < 0
         || (rank(row) === rank(other) && compareNodes(id, other.dataset.node) < 0));
