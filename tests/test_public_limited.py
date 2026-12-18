@@ -1034,6 +1034,43 @@ class QsoLengthTests(SiteApp, AioHTTPTestCase):
         self.assertNotIn("today", (await self.ask("/api/bootstrap", "none"))[1])
 
 
+class OutsideCallerTests(SiteApp, AioHTTPTestCase):
+    """The Stats page's outside callers (arakasi1/sm-elite#238) are a count, like the hubs' activity: limited sends it
+    to everyone, and never an address."""
+
+    HUB = "1993"
+
+    async def get_application(self):
+        app = await super().get_application()
+        self.totals = TotalsStore(Path(self.tmp.name) / "totals.db")
+        self.engine.session_store = SessionStore(Path(self.tmp.name) / "sessions.db")
+        self.engine.sessions = object()  # connection history on
+        self.engine.settings.timezone = "UTC"
+        self.engine.daily = self.engine._daily(self.totals)
+        app.router.add_get("/api/stats", stats_page)
+        return app
+
+    async def asyncTearDown(self):
+        await super().asyncTearDown()
+        self.totals.close()
+        self.engine.session_store.close()
+
+    async def test_not_logged_in_gets_the_count_and_no_address(self):
+        now = (time.time() // 86400) * 86400 + 12 * 3600
+        for remote, ip in (("1981", "198.51.100.40"), ("N0XXX", "198.51.100.41")):
+            found = self.engine.session_store.insert(self.HUB, remote, "Somewhere", ip, "visitor", "IN", now - 3600,
+                                                     now - 3600, isp="Example Telecom")
+            self.engine.session_store.close_session(found, now - 600)
+        for public in ("limited", "read"):
+            with mock.patch("time.time", return_value=now):
+                status, reply = await self.ask("/api/stats?period=day", public)
+            self.assertEqual(status, 200, reply)
+            self.assertEqual(reply["summary"]["callers"]["count"], 2, public)
+            text = json.dumps(reply)
+            self.assertNotIn("198.51.100", text)
+            self.assertNotIn("Example Telecom", text)
+
+
 class LinkIspTests(HistoryApp, AioHTTPTestCase):
     """Link ISPs (arakasi1/sm-elite#89) follow the Connections page's rule: someone not logged in gets none with
     limited, in the startup data, on the socket, in Last heard or from /api/isps, which answers "login required"."""

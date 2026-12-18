@@ -530,7 +530,8 @@ class NoRolesTests(unittest.IsolatedAsyncioTestCase):
                     engine.tick_scheduled_links()
                     response = await client.get("/api/stats", headers=cookie)
                     self.assertEqual(set(await response.json()), {
-                        "enabled", "timezone", "today", "period", "by", "start", "end", "current", "previous", "talkers"})
+                        "enabled", "timezone", "today", "period", "by", "start", "end", "current", "previous", "talkers",
+                        "summary"})  # Fork feature (stats redesign, #238)
             await engine.close()
 
 

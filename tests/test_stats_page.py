@@ -250,6 +250,81 @@ class SessionStatsTests(StatsApiCase):
         self.assertEqual((await self.get("period=week"))["talkers"], {"enabled": False})
 
 
+EVENT = "1994"
+
+
+def two_hub_settings(**changes):
+    settings = network_settings(sessions_enabled=True, **changes)
+    settings.nodes.append(NodeConfig(node=EVENT, host="event", port=0, user="demo", password="", label="Event",
+                                     network=NodeInfo(role="hub")))
+    return settings
+
+
+class OutsideCallerTests(StatsApiCase):
+    """Fork feature (stats redesign, #238): the summary's outside callers, from connection history."""
+
+    make_settings = staticmethod(two_hub_settings)
+
+    def connect(self, remote, cls, when, node=HUB, until=3600.0):
+        """A session that connected at ``when`` (Denver wall clock); ``until`` None leaves it open."""
+        connected = at(when)
+        found = self.sessions.insert(node, remote, f"Station {remote}", "198.51.100.40", cls, "IN", connected, connected,
+                                     isp="Example Telecom")
+        if until is not None:
+            self.sessions.close_session(found, connected + until)
+
+    async def test_each_outside_caller_counts_once_over_all_hubs(self):
+        self.connect("1991", "club", "2026-11-01T09:00:00")  # connection history starts here
+        self.connect("1981", "visitor", "2026-12-07T09:00:00")
+        self.connect("1981", "member", "2026-12-08T09:00:00", node=EVENT)  # the same caller on the other hub
+        self.connect("N0XXX", "member", "2026-12-08T10:00:00")  # a phone app
+        self.connect("1983", "linked", "2026-12-09T10:00:00", node=EVENT)  # never talked: still a caller
+        self.connect("1991", "club", "2026-12-08T09:00:00")  # our own node
+        self.connect("1996", "partner", "2026-12-08T09:00:00")  # a partner's repeater
+        self.connect("61000", "visitor", "2026-12-08T09:00:00", node=RIDGE)  # not on a hub
+        self.connect("60000", "visitor", "2026-12-02T09:00:00")  # last week, by Thursday
+        self.connect("62000", "visitor", "2026-12-04T09:00:00")  # last week, after Thursday
+        body = await self.get("period=week")
+        self.assertEqual(body["summary"]["callers"], {"count": 3, "previous": 1, "since": None})
+
+    async def test_a_year_says_from_when_connection_history_holds_it(self):
+        self.connect("1981", "visitor", "2026-09-19T10:00:00")  # connection history starts here
+        self.connect("1982", "visitor", "2026-11-05T10:00:00")
+        self.connect("1983", "visitor", "2026-12-08T10:00:00")
+        self.assertEqual((await self.get("period=year"))["summary"]["callers"],
+                         {"count": 3, "previous": None, "since": "2026-09-19"})
+        # A month that history holds whole, and the stretch of the month before it.
+        self.assertEqual((await self.get("period=month"))["summary"]["callers"],
+                         {"count": 1, "previous": 1, "since": None})
+        # A year from before history started: nothing, and from when.
+        self.assertEqual((await self.get("period=year&day=2025-06-01"))["summary"]["callers"],
+                         {"count": 0, "previous": None, "since": "2026-09-19"})
+
+    async def test_a_link_up_for_months_does_not_stretch_connection_history(self):
+        # Ended sessions go keep_days (90) after they end, so history is whole only from 90 days ago: 11 September.
+        self.connect("1991", "club", "2026-01-05T09:00:00", until=None)
+        self.connect("1981", "visitor", "2026-11-20T10:00:00")
+        self.assertEqual((await self.get("period=year"))["summary"]["callers"],
+                         {"count": 1, "previous": None, "since": "2026-09-11"})
+
+    async def test_no_comparison_with_a_period_history_holds_only_part_of(self):
+        self.connect("1981", "visitor", "2026-12-02T10:00:00")  # last Wednesday: last week from Monday isn't whole
+        self.connect("1982", "visitor", "2026-12-08T10:00:00")
+        self.assertEqual((await self.get("period=week"))["summary"]["callers"],
+                         {"count": 1, "previous": None, "since": None})
+
+    async def test_left_out_with_connection_history_off(self):
+        self.engine.sessions = None
+        self.connect("1981", "visitor", "2026-12-08T10:00:00")
+        self.assertEqual((await self.get("period=week"))["summary"], {})
+
+    async def test_never_an_address(self):
+        self.connect("1981", "visitor", "2026-12-08T10:00:00")
+        text = await (await self.fetch("period=week")).text()
+        self.assertNotIn("198.51.100", text)
+        self.assertNotIn("Example Telecom", text)
+
+
 def stock_settings(**changes):
     return Settings(demo=True, nodes=[
         NodeConfig(node=node, host="demo", port=0, user="demo", password="") for node in ("1998", "1999")
@@ -337,6 +412,8 @@ class StockStatsTests(StatsApiCase):
         self.assertNotIn("qsos", body["current"]["total"]["1999"])
         self.assertEqual(list(body["talkers"]["nodes"]), ["1998", "1999"])
         self.assertEqual([item["remote"] for item in body["talkers"]["nodes"]["1998"]], ["27339"])
+        # Fork feature (stats redesign, #238): without hubs, the callers on any node, as its talkers list counts them.
+        self.assertEqual(body["summary"]["callers"]["count"], 1)
 
     async def test_asked_for_it_gives_the_summary_its_key_ups_and_talk_time(self):
         # Fork feature (stats redesign, #232): without hubs the summary line adds up the nodes' key-ups and talk time,

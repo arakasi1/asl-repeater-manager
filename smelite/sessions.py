@@ -344,6 +344,23 @@ class SessionStore(SQLiteStore):
             for row in rows
         ]
 
+    def callers(self, nodes: Sequence[str], since: float, until: float, classes: Sequence[str]) -> int:
+        """Fork feature (stats redesign, arakasi1/sm-elite#238): how many far ends connected to any of ``nodes`` in
+        [since, until)."""
+        if not nodes or not classes:
+            return 0
+        node_marks, class_marks = (",".join("?" for _ in items) for items in (nodes, classes))
+        return int(self._db.execute(
+            "SELECT COUNT(DISTINCT remote) FROM sessions"
+            f" WHERE node IN ({node_marks}) AND connected >= ? AND connected < ? AND class IN ({class_marks})",
+            (*nodes, since, until, *classes),
+        ).fetchone()[0])
+
+    def earliest(self) -> float | None:
+        """Fork feature (stats redesign, arakasi1/sm-elite#238): when the oldest session kept connected; None with none
+        kept."""
+        return self._db.execute("SELECT MIN(connected) FROM sessions").fetchone()[0]
+
 
 class IspSource(Protocol):
     """Where ISPs come from (``isp.IspLookup``)."""

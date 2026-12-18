@@ -259,8 +259,9 @@ class StockStatsPageTests(StatsApiCase):
         self.engine.settings.stats_page = "yes"
         self.engine.daily.count([], qso(at("2026-12-08T08:00:00"), 31, repeaters=("1999",)))
         body = await self.get("period=week")
-        self.assertEqual(sorted(body), ["by", "current", "enabled", "end", "period", "previous", "start", "talkers",
-                                        "timezone", "today"])
+        # Fork feature (stats redesign, #238): the summary line's keys come to every site.
+        self.assertEqual(sorted(body), ["by", "current", "enabled", "end", "period", "previous", "start", "summary",
+                                        "talkers", "timezone", "today"])
         for node in ("1998", "1999"):
             self.assertEqual(sorted(body["current"]["total"][node]), ["kerchunks", "keyups", "talk_seconds", "tx_seconds"])
 

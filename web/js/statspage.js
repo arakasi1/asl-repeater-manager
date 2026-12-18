@@ -266,7 +266,7 @@ function statsPageFigures(id, metrics, data) {
 
 // Fork feature (stats redesign, arakasi1/sm-elite#232): the whole system in one line. Each item builder gives an
 // element, or null where it has nothing to say on this site.
-const STATS_PAGE_SUMMARY = [statsPageSummaryQsos, statsPageSummaryKeyups, statsPageSummaryTalk];
+const STATS_PAGE_SUMMARY = [statsPageSummaryQsos, statsPageSummaryKeyups, statsPageSummaryTalk, statsPageSummaryCallers];
 
 function statsPageSummary(data) {
   const items = STATS_PAGE_SUMMARY.map((build) => build(data)).filter(Boolean);
@@ -312,6 +312,20 @@ function statsPageSummaryTalk(data) {
     ? "How long the key-ups the hubs heard directly lasted, kerchunks included, added up over the hubs"
     : "How long the nodes' own receivers were keyed, added up";
   return statsPageSummaryItem(sum, lengthLabel(sum[0]), "talk time", help);
+}
+
+// Fork feature (stats redesign, arakasi1/sm-elite#238): "14 outside callers since Sep 19", from connection history.
+// Left out with it off, and for a period that ended before it starts. No comparison unless it holds both periods.
+function statsPageSummaryCallers(data) {
+  const callers = data.summary?.callers;
+  if (!callers || (callers.since && callers.since > data.current.to)) return null;
+  const since = callers.since ? ` since ${statsPageFormat(callers.since, { day: "numeric", month: "short" })}` : "";
+  const where = statsPageGroups(data).hubs.length ? "any hub" : "any node";
+  let help = `Different visitors, members and Linked nodes that connected to ${where}, whether they talked or not, `
+    + "from connection history. Club and partner nodes aren't counted.";
+  if (since) help += " Connection history holds nothing older.";
+  return statsPageSummaryItem([callers.count, callers.previous], statsPageCount(callers.count),
+    `${callers.count === 1 ? "outside caller" : "outside callers"}${since}`, help);
 }
 
 // --- bars across nodes -------------------------------------------------------

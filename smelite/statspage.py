@@ -1,10 +1,11 @@
 """Stats page (fork feature): a day, week, month or year of daily totals beside the period before it.
 
-Built only on the daily totals (``totals.DailyTotals.range``), so a year costs
-a few hundred stored rows, never a scan of Last heard. Weeks run Monday to
-Sunday, like the totals. While a period is still running it is shown so far,
-and compared with the same stretch of the period before: this week to Thursday
-against last week to Thursday, 1-10 December against 1-10 November.
+Built on the daily totals (``totals.DailyTotals.range``), so a year costs a few
+hundred stored rows, never a scan of Last heard. The outside talkers and callers
+come from connection history. Weeks run Monday to Sunday, like the totals. While
+a period is still running it is shown so far, and compared with the same stretch
+of the period before: this week to Thursday against last week to Thursday, 1-10
+December against 1-10 November.
 """
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ from aiohttp import web
 from .limited_view import may_see_runs
 from .run_summaries import as_dict, listed
 from .sessions import LINKED, VISITOR, MEMBER
+from .stats_callers import outside_callers
 from .totals import PERIODS, day_bounds
 
 if TYPE_CHECKING:
@@ -101,6 +103,9 @@ async def stats_page(request: web.Request) -> web.Response:
     previous = daily.range(before[0].isoformat(), before[1].isoformat(), by)
     # Fork feature (QSOs): what ends a QSO, for the page to say, and the period's longest; QSOs need hubs.
     qsos = {"qso_quiet_seconds": daily.qso_quiet, "longest_qsos": _longest_qsos(daily, start, shown)} if daily.hubs else {}
+    # Fork feature (stats redesign, arakasi1/sm-elite#238): the summary line's figures that the totals don't hold.
+    callers = outside_callers(engine, start, shown, before, OUTSIDE)
+    summary = {"callers": callers} if callers is not None else {}
     return web.json_response({
         **qsos,
         "enabled": True,
@@ -113,6 +118,7 @@ async def stats_page(request: web.Request) -> web.Response:
         "current": current,
         "previous": previous,
         "talkers": _talkers(engine, start, shown),
+        "summary": summary,
         # Fork feature (run summaries): for logged-in users only.
         **({"runs": _runs(daily, before[0], start, shown)} if may_see_runs(request) else {}),
     })
