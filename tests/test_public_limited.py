@@ -158,6 +158,16 @@ class LimitedAppTests(SiteApp, AioHTTPTestCase):
             _, reply = await self.ask("/api/health", "limited", token)
             self.assertIn("host", reply, role)
 
+    async def test_nobody_is_told_an_open_hubs_limit(self):
+        # arakasi1/sm-elite#245: Event 2's max_behind would show how to stay under it; not even an admin's page needs it.
+        self.assertEqual(self.engine.settings.node_info("1995").max_behind, 2)
+        tokens = [None, *(self.log_in(role) for role in ("viewer", "operator", "admin"))]
+        for public in ("read", "limited", "none"):
+            for token in tokens:
+                status, reply = await self.ask("/api/bootstrap", public, token)
+                if status == 200:
+                    self.assertEqual([node["id"] for node in reply["nodes"] if "max_behind" in node], [], (public, token))
+
     async def test_only_a_logged_in_user_gets_when_their_login_runs_out(self):
         # arakasi1/sm-elite#107: someone who isn't logged in gets nothing new under any public value.
         for public in ("read", "limited", "none"):

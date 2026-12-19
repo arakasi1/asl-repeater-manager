@@ -70,6 +70,7 @@ from . import netmap_far  # Fork feature (network map far rings)
 from .shared_labels import display_labels  # Fork feature (shared labels)
 from .sessions import CLASS_METRICS, SessionStore, SessionTracker, parse_allowlist
 from .network import NetworkTracker, transmissions
+from .open_hubs import OpenHubWatch  # Fork feature (open hubs, #245)
 from .parser import build_snapshot, describe_node, node_status, parse_voter, tx_state
 from .stats import RETRY_AFTER_MAX, STATS_NODE_URL, Sample, StatsCache, StatsLimiter, parse_stats_payload
 from .verbs import Verbs, refused
@@ -628,6 +629,8 @@ class Engine:
         # Fork feature (bridges, #224): drops a bridge from its hub while the hub links out; None without a bridge.
         self.bridge_watch = BridgeWatch.for_engine(self)
         self.verbs.bridge_watch = self.bridge_watch  # #229: the verbs drop it before they dial out
+        # Fork feature (open hubs, #245): drops a visitor that brings too many; None without a hub with max_behind.
+        self.open_hubs = OpenHubWatch.for_engine(self)
         self._link_ticks: set[asyncio.Task] = set()
         # Fork feature (callsign names): off unless [database] callsign_lookup is set.
         self.callsigns = callsigns.CallsignNames.for_site(
@@ -719,6 +722,8 @@ class Engine:
             self._tasks.append(asyncio.create_task(self._scheduled_links_loop(), name="scheduled links"))
         if self.bridge_watch is not None:  # Fork feature (bridges, #224): its reads keep the hubs watched, page open or not
             self._tasks.append(asyncio.create_task(self.bridge_watch.run(self.stop, lambda: self.clock()), name="bridges"))
+        if self.open_hubs is not None:  # Fork feature (open hubs, #245): watched page open or not
+            self._tasks.append(asyncio.create_task(self.open_hubs.run(self.stop, lambda: self.clock()), name="open hubs"))
         # Fork feature (connection history): allowlists, saving and pruning.
         if self.sessions is not None:
             self._tasks.append(asyncio.create_task(self._sessions_loop(), name="sessions"))

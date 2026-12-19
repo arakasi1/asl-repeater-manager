@@ -53,6 +53,9 @@ class NodeInfo:
     tone: str = ""
     # Fork feature (network map): the node's own time-out in seconds, for the talker's timer there; None = not set.
     timeout: int | None = None
+    # Fork feature (open hubs, #245): a hub's limit on the nodes behind a visitor; None = not an open hub. Kept off the
+    # page's startup data (server.bootstrap), so nobody learns how to stay under it.
+    max_behind: int | None = None
 
 
 @dataclass
@@ -132,6 +135,9 @@ class Settings:
     callsign_lookup: str = ""
     # Fork feature (directory tones): "asl" fills tones from AllStarLink's mapData; "" = off, since it fetches.
     tones: str = ""
+    # Fork feature (open hubs, #245): node numbers below this never count behind an open hub's visitors. Elsewhere
+    # the dashboard still takes PRIVATE_NODE_LIMIT, defined below, as the private range.
+    private_below: int = field(default_factory=lambda: PRIVATE_NODE_LIMIT)
     stats_enabled: bool = True
     stats_gap: float = 2.2
     history_enabled: bool = True
@@ -259,6 +265,7 @@ def _node_info(entry: configparser.SectionProxy) -> NodeInfo:
         frequency=_frequency(entry),
         tone=parse_tone(entry.get("tone", ""), entry.name),  # Fork feature (repeater tone)
         timeout=_timeout(entry),  # Fork feature (network map)
+        max_behind=_max_behind(entry),  # Fork feature (open hubs, #245)
     )
 
 
@@ -271,6 +278,12 @@ def _timeout(entry: configparser.SectionProxy) -> int | None:
         return int(value)
     log.warning("nodes.ini [%s]: ignoring timeout = %s (expected a whole number of seconds above 0)", entry.name, value)
     return None
+
+
+# Fork feature (open hubs, #245): a whole number, 0 included (single nodes only); anything else is a warning and no limit.
+def _max_behind(entry: configparser.SectionProxy) -> int | None:
+    return _whole_number(entry.get("max_behind", ""),
+                         "nodes.ini [%s]: ignoring max_behind = %s (expected a whole number, 0 or more)", entry.name)
 
 
 # Fork feature (repeater frequency): long enough for "146.640" or "447.125 MHz", short enough to fit a phone tile.
@@ -319,6 +332,24 @@ def _positive(section: str, values: configparser.SectionProxy | dict[str, str], 
         return value
     log.warning("[%s] %s %r is not usable; using %g %s", section, key, values.get(key), default, unit)
     return default
+
+
+# Fork feature (open hubs, #245): a whole number, 0 included; None when unset, or when it isn't one, after
+# ``warning`` is logged with ``args`` and the value.
+def _whole_number(value: str, warning: str, *args: object) -> int | None:
+    value = value.strip()
+    if value.isascii() and value.isdigit():
+        return int(value)
+    if value:
+        log.warning(warning, *args, value)
+    return None
+
+
+# Fork feature (open hubs, #245): a whole number from [database]; else a warning and the default.
+def _private_below(database: configparser.SectionProxy | dict[str, str]) -> int:
+    found = _whole_number(str(database.get("private_below", "")),
+                          f"[database] private_below %r is not a whole number; using {PRIVATE_NODE_LIMIT}")
+    return PRIVATE_NODE_LIMIT if found is None else found
 
 
 def _load_nodes(path: Path) -> tuple[list[NodeConfig], list[GroupConfig]]:
@@ -451,6 +482,7 @@ def load_settings(path: Path) -> Settings:
     settings.db_refresh_minutes = int(database.get("refresh_minutes", settings.db_refresh_minutes))
     settings.callsign_lookup = parse_callsign_lookup(database.get("callsign_lookup", ""))  # Fork feature (callsign names)
     settings.tones = parse_tones(database.get("tones", ""))  # Fork feature (directory tones)
+    settings.private_below = _private_below(database)  # Fork feature (open hubs, #245)
     if parser.has_section("node-overrides"):
         settings.overrides = {key: value.strip() for key, value in parser.items("node-overrides")}
 

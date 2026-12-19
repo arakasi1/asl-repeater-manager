@@ -24,7 +24,7 @@ It has nine nodes with made-up names and private numbers:
 | --- | --- | --- |
 | 1993 | Hub | The hub. Outside nodes, a monitoring node and an app client (Direct client) connect to it |
 | 1994 | Event 1 | An event hub on the hub's host (`multinodes`), with one outside node connected |
-| 1995 | Event 2 | An event hub that is empty except for a visitor for 30 s every 3 minutes, and a busy session each quarter hour (below) |
+| 1995 | Event 2 | An event hub that is empty except for a visitor for 30 s every 3 minutes, and a busy session each quarter hour (below). It is an [open hub](fork-features.md#open-hubs) (`max_behind = 2`), though nobody it has brings too many |
 | 1997 | Valley Hub | A partner hub (tag VRA) on the hub's host. It joins the hub for 2 minutes of every 3, and an outside station (1985) sits on it and talks once a minute |
 | 1990, 1991, 1992 | Ridge Hill, Mesa Peak, Canyon Point | Repeaters linked into the hub |
 | 1996 | Valley | A partner repeater (tag VRA), always in Valley Hub |

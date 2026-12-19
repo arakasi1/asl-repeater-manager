@@ -532,6 +532,7 @@ async def bootstrap(request: web.Request) -> web.Response:
         if not item["tone"]:
             del item["tone"]  # Fork feature (repeater tone): only a node with a tone carries the key
         del item["timeout"]  # Fork feature (network map): it goes with the map, which alone uses it
+        del item["max_behind"]  # Fork feature (open hubs, #245): it would show how to stay under it
         # Fork feature (site tag): our own hubs, repeaters and bridges (a role, no operator tag) carry the site's tag.
         if settings.site_tag and item["role"] and not item["operator"]:
             item["site_tag"] = settings.site_tag
