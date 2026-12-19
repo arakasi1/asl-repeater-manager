@@ -118,6 +118,13 @@ So is an open hub's ⚠ for a node it drops that keeps coming back, or for a
 node of ours that doesn't answer and so holds up its watch: operators' and
 admins' on hubs they may control, laid over the flags by ``open_hub_flags``
 beside any other ⚠ there, never in its place (arakasi1/sm-elite#249).
+What an open hub's watch makes of who brings what (``open_hub_marks``
+messages: the count behind a visitor, or its loop, and the hub's count it can't
+pin on anyone) accuses its visitors and tells how to stay under the limit, so
+under every public value it goes only where that hub's ⚠ goes: to operators and
+admins, each hub's only to those who may control it, for as long as the login
+lasts (``may_see_open_hub_marks``, ``open_hub_marks_for``,
+arakasi1/sm-elite#248).
 
 Site tag colors (``site_tag_colors`` in the startup data) go with the tags
 they color, so ``limited`` keeps them all, a partner's included
@@ -250,6 +257,27 @@ def trim_drop_reason_column(request: web.Request, columns: tuple[str, ...]) -> t
     if may_see_drop_reasons(request) and getattr(request.app["engine"], "open_hubs", None) is not None:
         return columns
     return tuple(column for column in columns if column != "drop_reason")
+
+
+def may_see_open_hub_marks(request: web.Request) -> bool:
+    """Whether this socket may carry what the open hub watch makes of who brings what (``open_hub_marks`` messages,
+    arakasi1/sm-elite#248): on a site with an open hub, an operator's or admin's who may control some node, under every
+    public value. Which hubs' marks it gets is ``open_hub_marks_for``'s, each time one is sent."""
+    engine = request.app["engine"]
+    user = engine.auth.user_for_token(request["token"]) if request["user"] is not None else None
+    return getattr(engine, "open_hubs", None) is not None and user is not None and bool(flagged_nodes(engine, user))
+
+
+def open_hub_marks_for(request: web.Request, marks: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """The open hubs' ``marks`` (arakasi1/sm-elite#248) this socket's user may see now: those of the hubs they may
+    control, as with the open hub's ⚠ (``open_hub_flags``), so none for a viewer.
+
+    The login is read again each time, since a socket outlives a logout, a login's end and a change to the account.
+    """
+    engine = request.app["engine"]
+    user = engine.auth.user_for_token(request["token"])
+    nodes = set(flagged_nodes(engine, user)) if user is not None else set()
+    return {hub: mark for hub, mark in marks.items() if hub in nodes}
 
 
 def may_see_host(request: web.Request) -> bool:

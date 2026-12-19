@@ -394,6 +394,7 @@ function renderHubCard(snap) {
     if (!seen.has(row.dataset.node)) row.remove();
   }
   alignWho(table); // Fork feature (name columns)
+  paintOpenHubUnplaced(card); // Fork feature (open hubs, arakasi1/sm-elite#248): js/open-hub-marks.js
   renderHubTabs(card); // Fork feature (network map): js/hub-tabs.js
   placeHubRepeaters(card); // Fork feature (the strip goes, arakasi1/sm-elite#210): js/repeater-sections.js
   paintIdleHubs(); // Fork feature (hubs with nothing linked share one row, arakasi1/sm-elite#214): js/idle-hubs.js
@@ -771,7 +772,8 @@ function hubRowWho(hub, conn, pick = pickTarget) {
     .map((value) => value.toLowerCase());
   const notes = [...new Set(unusual)].flatMap((value) => [" ", tag(value, "conn-note")]);
   // Fork feature (app last, stacked rows): app ends the row, on a phone too.
-  const name = whoGroups(shown, [...linkIspParts(hub, id), ...links, ...notes], app ? appTagLast() : []);
+  // Fork feature (open hubs, arakasi1/sm-elite#248): on an open hub, the count behind it after the notes (js/open-hub-marks.js).
+  const name = whoGroups(shown, [...linkIspParts(hub, id), ...links, ...notes, ...openHubMark(hub, id)], app ? appTagLast() : []);
   // Fork feature (callsign names): an app user's or a node owner's name on a line of its own (js/callsigns.js).
   const columns = whoColumns(tags, numbered, [...name, ...nameLine(id, conn.class)]);
   // Fork feature (scheduled link countdown, arakasi1/sm-elite#172, #178): when it ends (js/link-ends.js); a row between two

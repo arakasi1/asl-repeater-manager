@@ -1776,6 +1776,8 @@ function connectSocket() {
       onNextLinks(message.data);
     } else if (message.type === "bridge_tunes") { // Fork feature (bridges, arakasi1/sm-elite#228): js/bridge-card.js
       onBridgeTunes(message.data);
+    } else if (message.type === "open_hub_marks") { // Fork feature (open hubs, arakasi1/sm-elite#248): js/open-hub-marks.js
+      onOpenHubMarks(message.data);
     }
   });
   socket.addEventListener("close", async () => {

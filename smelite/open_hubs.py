@@ -59,6 +59,10 @@ group that hasn't answered for ``SILENT`` seconds, holding up the watch there, u
 A hub's exempt far ends (``behind_exempt`` in ``nodes.ini``, arakasi1/sm-elite#250), approved by hand, are never dropped
 there, whatever is behind them, loops included, so nothing is logged or counted for them. A loop through one gives the
 hub a ⚠ (cause ``LOOP``) naming it and the node of ours it is via, until a round shows the loop gone.
+
+What managers see (arakasi1/sm-elite#248): each round's ``marks``, the count behind each watched link that stays (or
+its loop) and each open hub's count that can't be pinned on anyone, go on change only to the pages of operators and
+admins who may control that hub, as its ⚠ does (``told_marks``; ``limited_view.open_hub_marks_for``).
 """
 
 from __future__ import annotations
@@ -220,6 +224,9 @@ class Verdict:
     links: dict[Key, Judged]
     unplaced: dict[str, int]
     held: Holding
+    # Fork feature (open hubs, #248): the open hubs whose count can't be pinned could be an outside link's that isn't
+    # watched as well, such as a net the hub dialed or a partner's.
+    unplaced_links: frozenset[str] = frozenset()
 
 
 def counts(node: str, far: Iterable[str], rules: Rules) -> bool:
@@ -293,6 +300,7 @@ def verdict(reads: Mapping[str, Read | None], held: Holding | None, rules: Rules
     seen: dict[str, Seen] = {}
     links: dict[Key, Judged] = {}
     unplaced: dict[str, int] = {}
+    unplaced_links: set[str] = set()
     groups: dict[str, frozenset[str]] = {}
     done: set[str] = set()
     for hub in rules.open:
@@ -330,6 +338,8 @@ def verdict(reads: Mapping[str, Read | None], held: Holding | None, rules: Rules
         # Only said of a group with a watched link, which could have brought them: nets alone accuse nobody.
         lost = sum(counts(node, [far for _node, far in mine], rules) for node in behind - placed) if watched else 0
         unplaced.update(dict.fromkeys((node for node in group if node in rules.open), lost))
+        if lost and len(watched) < len(mine):  # Fork feature (open hubs, #248): a net's or partner's, as likely
+            unplaced_links.update(hubs)
         for key in watched:
             pinned = after[key].pinned
             ready = after[key].up and key in before and before[key].up
@@ -338,7 +348,7 @@ def verdict(reads: Mapping[str, Read | None], held: Holding | None, rules: Rules
             reached = reached or (after[key].reached if ready else frozenset())  # pinned at arrival (#246)
             loop = _doubled(key, outside) or (_reached(reached, reads, rules.ours) if reached else None)
             links[key] = Judged(pinned, sum(counts(node, [key[1]], rules) for node in pinned or ()), ready, loop)
-    return Verdict(links, unplaced, Holding(after, near, groups, seen))
+    return Verdict(links, unplaced, Holding(after, near, groups, seen), frozenset(unplaced_links))
 
 
 def _how(conn: Mapping[str, Any]) -> tuple[Any, ...]:
@@ -423,17 +433,47 @@ def warning(node: str, cause: str, at: float, reason: str) -> dict[str, Any]:
     return {"at": at, "kind": KIND, "cause": cause, "node": node, "reason": reason}
 
 
+def marks(found: Verdict, rules: Rules, before: Verdict | None) -> dict[str, dict[str, Any]]:
+    """Fork feature (open hubs, arakasi1/sm-elite#248): what managers' pages show of a round's verdict, by open hub:
+    ``behind``, each watched link that stays with nodes behind it, by far end, with how many count (or ``"loop"`` while
+    a loop is up); and ``unplaced``, how many behind its outside links can't be pinned on any of them, once there were
+    some in the round ``before`` too, with ``unplaced_links`` when a link that isn't watched could have brought them as
+    well as a visitor. A hub with neither is left out.
+
+    A link over ``max_behind`` is being dropped, so it has no count, unless it is exempt there, which stays whatever it
+    brings. A link whose list may not have reached the hub yet has none either. A newcomer's nodes are pinned on nobody
+    in the round it is first seen, so a count that can't be pinned waits a round, and a lone one's never shows. While a
+    node of a group can't be read, its hubs get no counts, only a loop our reads show exactly (``_doubled``)."""
+    found_marks: dict[str, dict[str, Any]] = {}
+    for (hub, remote), judged in sorted(found.links.items()):
+        if judged.loop is not None:
+            mark: int | str = "loop"
+        elif judged.ready and judged.count and (judged.count <= rules.open[hub] or remote in rules.exempt.get(hub, ())):
+            mark = judged.count
+        else:
+            continue
+        found_marks.setdefault(hub, {}).setdefault("behind", {})[remote] = mark
+    for hub, count in sorted(found.unplaced.items()):
+        if count and before is not None and before.unplaced.get(hub):
+            found_marks.setdefault(hub, {})["unplaced"] = count
+            if hub in found.unplaced_links:
+                found_marks[hub]["unplaced_links"] = True
+    return found_marks
+
+
 class OpenHubWatch:
     """Drops each Visitor or Member on an open hub that brings more nodes behind it than the hub's ``max_behind``.
 
     ``rules()`` gives what this round's verdict goes by; ``record(user, action, **fields)`` writes the action log.
     ``verdict`` is the last round's. ``warnings`` is each hub's ⚠s, by hub; ``told_warnings`` is awaited when they
-    changed. A hub's exempt far ends (``Rules.exempt``) are never dropped.
+    changed. A hub's exempt far ends (``Rules.exempt``) are never dropped. ``told_marks`` is awaited with each round's
+    ``marks`` (#248).
     """
 
     def __init__(self, verbs: Verbs, rules: Callable[[], Rules], record: Callable[..., None],
                  clock: Callable[[], float] = time.monotonic, reason: Callable[[str, str, str], Any] | None = None,
-                 told_warnings: Callable[[], Awaitable[None]] | None = None):
+                 told_warnings: Callable[[], Awaitable[None]] | None = None,
+                 told_marks: Callable[[dict[str, dict[str, Any]]], Awaitable[None]] | None = None):
         self.verbs = verbs
         self.rules = rules
         self.record = record
@@ -457,6 +497,7 @@ class OpenHubWatch:
         self.told_warnings = told_warnings
         # Fork feature (open hubs, #250): each loop an exempt node makes, since when and via which node of ours.
         self._loops: dict[Key, tuple[float, str]] = {}
+        self.told_marks = told_marks  # Fork feature (open hubs, #248)
         self._lock = asyncio.Lock()
 
     @classmethod
@@ -482,7 +523,7 @@ class OpenHubWatch:
                 engine.session_store.set_drop_reason(hub, remote, why)
 
         return cls(engine.verbs, rules, engine.record, lambda: engine.clock(), reason,
-                   told_warnings=lambda: engine.hub.publish_flags())
+                   told_warnings=lambda: engine.hub.publish_flags(), told_marks=engine.hub.publish_open_hub_marks)
 
     async def run(self, stop: asyncio.Event, clock: Callable[[], float]) -> None:
         """``tick`` every ``EVERY`` seconds until ``stop`` is set."""
@@ -499,6 +540,7 @@ class OpenHubWatch:
             nodes = list(self.verbs.roles)
             reads = dict(zip(nodes, await asyncio.gather(*map(self._read, nodes)), strict=True))
             rules = self.rules()
+            last = self.verdict  # Fork feature (open hubs, #248)
             self.verdict = verdict(reads, self._held, rules, now)
             self._held = self.verdict.held
             for key in [key for key in self._sent if key not in self._held.links]:
@@ -522,6 +564,8 @@ class OpenHubWatch:
                     log.exception("open hubs: could not drop %s from %s", remote, hub)
             self._exempt_loops(reads, rules, now)
             await self._warn(rules)
+            if self.told_marks is not None:  # #248
+                await self.told_marks(marks(self.verdict, rules, last))
 
     async def _read(self, node: str) -> Read | None:
         """A node's links and tree now; None when it can't be read, or its read has no tree."""

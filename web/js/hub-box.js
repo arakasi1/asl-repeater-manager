@@ -186,13 +186,14 @@ function netmapHubBoxLines(node, at, live) {
   // A hidden box's count. Someone in it who talks has a box of their own beside this one (arakasi1/sm-elite#212), so the
   // line stays as it is and the box keeps its size.
   for (const shut of at.hidden || []) lines.push([`${netmapPlural(shut.ids.length, shut.kind === "apps" ? "app" : "node")} hidden`]);
+  lines.push(...openHubUnplacedLines(node.id)); // arakasi1/sm-elite#248: js/open-hub-marks.js
   return lines;
 }
 
 // How many note lines a box placed at `at` has: what its height is measured with, before it is drawn.
 function netmapHubBoxCount(node, at) {
   const joins = !at.phone ? 0 : at.marked ?? (at.joins || []).filter((item) => netmapMode(item.link, node.id)).length;
-  return (node.online ? 0 : 1) + (at.idle ? 1 : 0) + joins + (at.hidden?.length || 0);
+  return (node.online ? 0 : 1) + (at.idle ? 1 : 0) + joins + (at.hidden?.length || 0) + openHubUnplacedLines(node.id).length;
 }
 
 // A box whose number of note lines changed since its map was laid out: draw that map again, once for each change.

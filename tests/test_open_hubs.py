@@ -1162,6 +1162,140 @@ class ExemptPerHubTests(OpenHubCase):
         self.assertEqual(self.engine.open_hubs.warnings[EVENT_2], [flag])
 
 
+class Page:
+    """A page on the live connection: the messages it was sent."""
+
+    def __init__(self):
+        self.messages = []
+
+    async def send_json(self, payload):
+        self.messages.append(payload)
+
+
+class MarkCase(OpenHubCase):
+    """What managers see (arakasi1/sm-elite#248): the count behind a watched link that stays, or its loop, and the
+    hub's count that can't be pinned on any link, as the page of an admin, who may control every hub, is sent them."""
+
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        self.page = Page()
+        self.engine.hub.add(self.page)
+        self.engine.hub.show_open_hub_marks(self.page, lambda marks: marks)
+
+    def told(self):
+        """The last ``open_hub_marks`` message the page was sent, {} for none."""
+        sent = [message["data"] for message in self.page.messages if message["type"] == "open_hub_marks"]
+        return sent[-1] if sent else {}
+
+
+class MarkTests(MarkCase):
+    async def test_a_visitor_with_max_behind_or_fewer_is_marked_with_the_count(self):
+        self.drop(EVENT_1, EVENT_GUEST)
+        self.dial(EVENT_GUEST, EVENT_2)  # 2 that count
+        await self.settle(3)
+        self.assertEqual(self.told(), {EVENT_2: {"behind": {EVENT_GUEST: 2}}})
+        self.drop(EVENT_GUEST, EVENT_2)
+        await self.watch()
+        self.assertEqual(self.told(), {})
+
+    async def test_a_visitor_with_nothing_behind_it_gets_no_mark(self):
+        self.dial(VISITOR, EVENT_2)
+        await self.settle(3)
+        self.assertEqual(self.page.messages, [])
+
+    async def test_one_with_more_than_max_behind_is_dropped_never_marked(self):
+        self.dial(STATEWIDE, EVENT_2)
+        await self.settle(3)
+        self.assertEqual(self.entries(), [("open hub drop", EVENT_2, STATEWIDE, "done")])
+        self.assertEqual(self.page.messages, [])
+
+    async def test_a_loop_is_marked_until_its_drop_shows(self):
+        self.dial(VISITOR, EVENT_2)
+        self.dial(VISITOR, HUB)
+        await self.watch()
+        self.assertEqual(self.sent, [f"{EVENT_2} ilink 11 {VISITOR}"])
+        self.assertEqual(self.told(), {EVENT_2: {"behind": {VISITOR: "loop"}}})
+        await self.watch()
+        self.assertEqual(self.told(), {})
+
+    async def test_what_cant_be_pinned_on_a_visitor_is_the_hubs_count_until_it_goes(self):
+        self.dial(VISITOR, EVENT_2)
+        self.dial(STATEWIDE, EVENT_2)  # together: whose its 4 are can't be told
+        await self.settle(3)
+        self.assertEqual(self.sent, [])
+        self.assertEqual(self.told(), {EVENT_2: {"unplaced": 4}})
+        self.drop(STATEWIDE, EVENT_2)
+        await self.watch()
+        self.assertEqual(self.told(), {})
+
+    async def test_beside_a_net_the_hub_dialed_the_hubs_count_is_its_visitors_and_links(self):
+        self.dial(VISITOR, EVENT_2)
+        self.dial(EVENT_2, "1987")  # up together, as after a restart: the net's 2 can't be told from the visitor's
+        await self.settle(3)
+        self.assertEqual(self.told(), {EVENT_2: {"unplaced": 2, "unplaced_links": True}})
+
+    async def test_nets_the_hub_dialed_with_no_visitor_beside_them_give_no_count(self):
+        self.dial(EVENT_2, "1983")
+        self.dial(EVENT_2, "1987")
+        await self.settle(3)
+        self.assertEqual(self.page.messages, [])
+
+    async def test_what_was_pinned_on_a_link_is_left_out_of_the_hubs_count(self):
+        self.dial(EVENT_2, "1987")  # alone, so its 2 are pinned on it
+        await self.settle(3)
+        self.dial(VISITOR, EVENT_2)
+        await self.settle(2)
+        self.dial(SPARE, VISITOR)  # whose can't be told: the net's or the visitor's
+        await self.settle(2)
+        self.assertEqual(self.told(), {EVENT_2: {"unplaced": 1, "unplaced_links": True}})
+
+    async def test_the_hubs_count_goes_while_a_node_of_ours_in_the_group_cant_be_read(self):
+        self.drop(EVENT_1, EVENT_GUEST)
+        self.dial(EVENT_1, EVENT_2)
+        self.dial(VISITOR, EVENT_2)
+        self.dial(STATEWIDE, EVENT_2)
+        await self.settle(3)
+        self.assertEqual(self.told(), {EVENT_2: {"unplaced": 4}})
+        self.silence(EVENT_1)
+        await self.watch()
+        self.assertEqual(self.told(), {})
+
+    async def test_a_hub_without_max_behind_is_never_marked(self):
+        self.dial(EVENT_GUEST, HUB)  # 2 that count, on the hub, which isn't open
+        self.dial(VISITOR, EVENT_1)
+        self.dial(STATEWIDE, EVENT_1)
+        await self.settle(3)
+        self.assertEqual(self.page.messages, [])
+
+
+class ExemptMarkTests(MarkCase):
+    """An exempt node (arakasi1/sm-elite#250) stays whatever it brings, so its row has the count however many, and its
+    loop while that lasts."""
+
+    def site_nodes(self):
+        found = super().site_nodes()
+        for node in found:
+            if node.node == EVENT_2:
+                node.network.behind_exempt = (STATEWIDE, VISITOR)
+        return found
+
+    async def test_one_with_more_than_max_behind_stays_marked_with_the_count(self):
+        self.dial(STATEWIDE, EVENT_2)
+        await self.settle(3)
+        self.assertEqual((self.sent, self.entries()), ([], []))
+        self.assertEqual(self.told(), {EVENT_2: {"behind": {STATEWIDE: 4}}})
+
+    async def test_its_loop_is_marked_until_the_loop_goes(self):
+        self.dial(VISITOR, EVENT_2)
+        self.dial(VISITOR, HUB)
+        await self.settle(3)
+        self.assertEqual(self.sent, [])
+        self.assertEqual(self.told(), {EVENT_2: {"behind": {VISITOR: "loop"}}})
+        self.drop(VISITOR, HUB)
+        await self.watch()
+        self.assertEqual(self.told(), {})
+
+
 class RunningEngineTests(OpenHubCase):
     async def test_the_running_engine_drops_it_with_no_page_open(self):
         with mock.patch("smelite.open_hubs.EVERY", 0.01):

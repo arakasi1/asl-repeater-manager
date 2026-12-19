@@ -1751,6 +1751,153 @@ class OpenHubExemptLoopTests(OpenHubWarningTests):
             self.assertEqual((flags[self.EVENT_2]["cause"], flags[self.EVENT_2]["node"]), ("loop", self.VISITOR), role)
 
 
+class OpenHubMarkApp(SiteApp):
+    """What the open hub watch makes of who brings what (arakasi1/sm-elite#248), the count behind a visitor and the
+    hub's count it can't pin on anyone, accuses visitors and shows how to stay under the limit: it goes where the hub's
+    ⚠ goes, to operators and admins who may control it, never to viewers or anyone who isn't logged in."""
+
+    EVENT_1, EVENT_2, VISITOR, OTHER, THIRD = "1994", "1995", "1986", "1974", "1976"
+
+    async def get_application(self):
+        app = await super().get_application()
+        self.visitors = [self.VISITOR]
+        self.behind = ["1957"]  # one that counts
+        self.on_event_1 = []  # (visitor, the one behind it), on Event 1
+
+        def link(far):
+            return {"node": far, "desc": "", "state": "ESTABLISHED", "direction": "IN", "elapsed": "00:10:00",
+                    "ptt": False, "since_key": -1, "since_unkey": -1}
+
+        async def answer(node_id):
+            if node_id == self.EVENT_1:
+                conns, tree = [link(far) for far, _ in self.on_event_1], [node for pair in self.on_event_1 for node in pair]
+            elif node_id == self.EVENT_2:
+                conns, tree = [link(far) for far in self.visitors], [*self.visitors, *self.behind]
+            else:
+                conns, tree = [], []
+            return {"node": node_id, "online": True, "rx_keyed": False, "conns": conns, "tree": tree}
+
+        self.engine._poll_node = answer
+        app.router.add_get("/ws", websocket)
+        return app
+
+    async def connect(self, public, token=None):
+        """A socket, and the ``open_hub_marks`` messages it is sent on connecting."""
+        self.engine.settings.public = public
+        socket = await self.client.ws_connect("/ws", headers={"Cookie": f"smelite={token}"} if token else {})
+        await socket.send_json({"action": "subscribe", "nodes": [self.EVENT_2]})
+        return socket, await self.until_pong(socket)
+
+    async def until_pong(self, socket):
+        await socket.send_json({"action": "ping"})
+        found = []
+        while (message := await socket.receive_json(timeout=5))["type"] != "pong":
+            if message["type"] == "open_hub_marks":
+                found.append(message["data"])
+        return found
+
+    async def told(self, public, token=None):
+        socket, found = await self.connect(public, token)
+        await socket.close()
+        return found
+
+    async def rounds(self, count=2):
+        for _ in range(count):
+            await self.engine.open_hubs.tick(time.monotonic())
+
+
+class OpenHubMarkTests(OpenHubMarkApp, AioHTTPTestCase):
+    async def test_operators_and_admins_get_the_count_and_viewers_and_nobody_else_do_not(self):
+        await self.rounds()
+        marked = {self.EVENT_2: {"behind": {self.VISITOR: 1}}}
+        for role in ("operator", "admin"):
+            self.assertEqual(await self.told("limited", self.log_in(role)), [marked], role)
+        self.assertEqual(await self.told("limited", self.log_in("viewer")), [], "viewer")
+        for public in ("limited", "read"):
+            self.assertEqual(await self.told(public), [], public)
+
+    async def test_the_hubs_count_it_cant_pin_comes_and_goes_live_for_its_operators_only(self):
+        self.visitors = [self.VISITOR, self.OTHER]  # together after a start: whose is whose can't be told
+        self.behind = ["1957", "1958"]
+        operator, found = await self.connect("limited", self.log_in("operator"))
+        viewer, from_viewer = await self.connect("read", self.log_in("viewer"))
+        visitor, nothing = await self.connect("read")
+        self.assertEqual((found, from_viewer, nothing), ([{}], [], []))
+        await self.rounds(3)
+        self.assertEqual(await self.until_pong(operator), [{self.EVENT_2: {"unplaced": 2}}])
+        self.behind = []
+        await self.rounds(1)
+        self.assertEqual(await self.until_pong(operator), [{}])
+        self.assertEqual((await self.until_pong(viewer), await self.until_pong(visitor)), ([], []))
+        for socket in (operator, viewer, visitor):
+            await socket.close()
+
+    async def test_a_visitor_with_nothing_behind_it_gets_no_mark(self):
+        self.behind = []
+        await self.rounds()
+        self.assertEqual(await self.told("limited", self.log_in("operator")), [{}])
+
+
+class TwoOpenHubMarkTests(OpenHubMarkApp, AioHTTPTestCase):
+    """With two open hubs, an operator gets the marks of the hubs they may control only."""
+
+    def settings(self):
+        settings = super().settings()
+        settings.node_info(self.EVENT_1).max_behind = 2
+        return settings
+
+    def log_in_to(self, name, role, nodes):
+        self.auth.create_user(name, "long-password", role, nodes)
+        return self.auth.create_session(self.auth.get_user(name))
+
+    async def test_each_hubs_marks_go_to_whoever_may_control_it(self):
+        self.on_event_1 = [(self.THIRD, "1958")]
+        await self.rounds()
+        event_1, event_2 = {self.EVENT_1: {"behind": {self.THIRD: 1}}}, {self.EVENT_2: {"behind": {self.VISITOR: 1}}}
+        self.assertEqual(await self.told("limited", self.log_in("admin")), [{**event_1, **event_2}])
+        self.assertEqual(await self.told("limited", self.log_in("operator")), [{**event_1, **event_2}])
+        self.assertEqual(await self.told("limited", self.log_in_to("event2", "operator", [self.EVENT_2])), [event_2])
+        self.assertEqual(await self.told("limited", self.log_in_to("ridge", "operator", ["1990"])), [{}])
+        self.assertEqual(await self.told("limited", self.log_in("viewer")), [])
+        self.assertEqual(await self.told("read"), [])
+
+    async def test_a_change_on_a_hub_an_operator_may_not_control_sends_them_nothing(self):
+        await self.rounds()
+        operator, found = await self.connect("limited", self.log_in_to("event2", "operator", [self.EVENT_2]))
+        self.assertEqual(found, [{self.EVENT_2: {"behind": {self.VISITOR: 1}}}])
+        self.on_event_1 = [(self.THIRD, "1958")]
+        await self.rounds(2)
+        self.assertEqual(await self.until_pong(operator), [])
+        await operator.close()
+
+
+class NoOpenHubMarkTests(OpenHubMarkApp, AioHTTPTestCase):
+    """A site with node roles and no hub with max_behind is sent nothing new, logged in or not."""
+
+    def settings(self):
+        settings = super().settings()
+        settings.node_info(self.EVENT_2).max_behind = None
+        return settings
+
+    async def test_nobody_is_sent_any(self):
+        self.assertIsNone(self.engine.open_hubs)
+        for role in ("viewer", "operator", "admin"):
+            self.assertEqual(await self.told("limited", self.log_in(role)), [], role)
+        for public in ("limited", "read"):
+            self.assertEqual(await self.told(public), [], public)
+
+
+class NoRolesOpenHubMarkTests(NoOpenHubMarkTests):
+    """A site with no role keys (the stock demo's nodes) is sent nothing new either."""
+
+    EVENT_2 = "1998"
+
+    def settings(self):
+        settings = load_settings(STOCK)
+        settings.nodes = [NodeConfig(node="1998", host="demo", port=0, user="demo", password="", label="Demo repeater")]
+        return settings
+
+
 class NoRolesSiteTests(SiteApp, AioHTTPTestCase):
     """A site with no role keys (the stock demo's nodes): read is unchanged, limited trims the same keys."""
 

@@ -1,0 +1,14 @@
+/* Fork feature (open hubs, arakasi1/sm-elite#248): only on a hub with max_behind, for operators and admins who may
+   control it (js/open-hub-marks.js). The count behind a link is the rows' small tag; a loop is in the danger color. */
+.open-hub-mark {
+  white-space: nowrap;
+  padding: 0 0.35rem;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font-size: 0.8em;
+  font-weight: 700;
+  color: var(--muted);
+}
+.open-hub-mark.loop { border-color: var(--danger); color: var(--danger); }
+/* Under the hub's table: how many behind its visitors can't be pinned on any of them. */
+.open-hub-unplaced { margin: 0.4rem 0 0; font-size: 0.88rem; color: var(--muted); overflow-wrap: anywhere; }

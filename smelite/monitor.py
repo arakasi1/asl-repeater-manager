@@ -151,6 +151,11 @@ class Hub:
         self.bridge_tunes: dict[str, dict] = {}
         self.public_bridge_tunes: dict[str, dict] = {}
         self.bridge_status_viewers: dict[Any, Callable[[], bool]] = {}
+        # Fork feature (open hubs, #248): what managers see of the open hubs' links, and the sockets that may get some,
+        # each with what cuts it to its user's hubs and what it was sent.
+        self.open_hub_marks: dict[str, dict[str, Any]] = {}
+        self.open_hub_mark_viewers: dict[Any, Callable[[dict], dict]] = {}
+        self.open_hub_marks_sent: dict[Any, dict] = {}
 
     def add(self, ws: Any, transport: Any = None) -> None:
         self.clients[ws] = set()
@@ -193,6 +198,12 @@ class Hub:
         if ws in self.clients:
             self.next_link_viewers[ws] = allowed
 
+    def show_open_hub_marks(self, ws: Any, cut: Callable[[dict], dict]) -> None:
+        """Fork feature (open hubs, #248): this socket may get the open hubs' marks, as ``cut`` leaves them for its user
+        now."""
+        if ws in self.clients:
+            self.open_hub_mark_viewers[ws] = cut
+
     def remove(self, ws: Any) -> None:
         self.clients.pop(ws, None)
         self.transports.pop(ws, None)
@@ -206,6 +217,8 @@ class Hub:
         self.link_name_viewers.pop(ws, None)  # Fork feature (scheduled links)
         self.next_link_viewers.pop(ws, None)  # Fork feature (next scheduled link)
         self.bridge_status_viewers.pop(ws, None)  # Fork feature (bridges, #228)
+        self.open_hub_mark_viewers.pop(ws, None)  # Fork feature (open hubs, #248)
+        self.open_hub_marks_sent.pop(ws, None)
 
     def subscribe(self, ws: Any, nodes: set[str]) -> None:
         if ws in self.clients:
@@ -388,6 +401,26 @@ class Hub:
         await self.publish({"type": "bridge_tunes", "data": tunes}, skip=set(self.clients) - viewers)
         await self.publish({"type": "bridge_tunes", "data": public}, skip=viewers)
 
+    async def publish_open_hub_marks(self, marks: dict[str, dict[str, Any]]) -> None:
+        """Fork feature (open hubs, #248): ``open_hubs.marks`` to the sockets that may see some, each cut to its user's
+        hubs, on change only."""
+        if marks == self.open_hub_marks:
+            return
+        self.open_hub_marks = marks
+        await asyncio.gather(*(self._send_open_hub_marks(ws) for ws in list(self.open_hub_mark_viewers)))
+
+    def _open_hub_marks_message(self, ws: Any) -> dict:
+        self.open_hub_marks_sent[ws] = data = self.open_hub_mark_viewers[ws](self.open_hub_marks)
+        return {"type": "open_hub_marks", "data": data}
+
+    async def _send_open_hub_marks(self, ws: Any) -> None:
+        if ws not in self.open_hub_mark_viewers:  # it left while others were being sent theirs
+            return
+        sent = self.open_hub_marks_sent.get(ws)
+        message = self._open_hub_marks_message(ws)
+        if message["data"] != sent and not await self._send(ws, message):
+            self.remove(ws)
+
     async def publish_today(self, payload: dict) -> None:
         """Fork feature (daily totals): today's counters for every node, on change only."""
         if payload == self.today:
@@ -425,6 +458,8 @@ class Hub:
             messages.append(self._link_ends_message())  # Fork feature (scheduled link countdown)
         if self._may_get(self.next_link_viewers, ws):  # Fork feature (next scheduled link): likewise
             messages.append({"type": "next_links", "data": self.next_links})
+        if ws in self.open_hub_mark_viewers:  # Fork feature (open hubs, #248): likewise, its user's hubs only
+            messages.append(self._open_hub_marks_message(ws))
         if ws not in self.without_activities:  # Fork feature (public limited)
             for payload in list(self.activities.values()):
                 messages.append({"type": "stats", "data": payload})

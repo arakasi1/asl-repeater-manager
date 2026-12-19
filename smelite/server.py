@@ -430,6 +430,7 @@ ASSETS = (
     "js/message-blanks.js",  # Fork feature (messages with blanks)
     "js/message-schedule.js", "css/message-schedule.css",  # Fork feature (scheduled messages)
     "js/link-ends.js",  # Fork feature (scheduled link countdown, arakasi1/sm-elite#172)
+    "js/open-hub-marks.js", "css/open-hub-marks.css",  # Fork feature (open hubs, arakasi1/sm-elite#248)
     "css/app.css", "css/network.css", "css/verbs.css", "css/advanced.css", "css/stats.css", "css/popups.css", "css/drawer.css",
     "css/netmap.css",  # Fork feature (network map)
     "js/hub-tabs.js", "css/hub-tabs.css",  # Fork feature (network map on the hub cards)
@@ -2409,6 +2410,9 @@ async def websocket(request: web.Request) -> web.WebSocketResponse:
     # Fork feature (next scheduled link): each hub's name and start time, for whoever may watch the network.
     if limited_view.may_see_next_links(request):
         engine.hub.show_next_links(socket, lambda: limited_view.may_see_next_links(request))
+    # Fork feature (open hubs, #248): who brings what to an open hub, only for those who may control it.
+    if limited_view.may_see_open_hub_marks(request):
+        engine.hub.show_open_hub_marks(socket, lambda marks: limited_view.open_hub_marks_for(request, marks))
     clicks = netmap_far.Clicks()  # Fork feature (network map far rings): this socket's "+N" clicks, throttled
     try:
         async for message in socket:
