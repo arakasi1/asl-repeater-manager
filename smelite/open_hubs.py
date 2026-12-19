@@ -37,6 +37,15 @@ One over ``max_behind``, or a loop, is dropped with ``ilink 11`` sent to the ope
 command path (never the other end of a loop), and the action log has it under ``dashboard`` with how many were
 behind it, or ``loop via`` the node of ours. A drop that hasn't shown yet isn't sent again
 for ``RETRY`` seconds; once a read shows the link gone, the node is judged afresh if it dials in again.
+
+A node that comes back after each drop (arakasi1/sm-elite#249), as a far end's permanent link redials in seconds, is
+dropped each time: a link a drop went to that a read shows up for less time than since the drop is a new one, even if
+no round saw it gone. The log has its first drop there in full, then a line per ``AGAIN`` seconds with how many more
+times it was dropped; a failed drop, or one sent again because the last never showed, is logged in full and isn't
+counted. From its second drop until it has gone ``AGAIN`` seconds without one, the hub has a ⚠ naming it
+(``warnings``, which ``limited_view.flags_for`` lays over the failure flags). So does a node of ours in an open hub's
+group that hasn't answered for ``SILENT`` seconds, holding up the watch there, until it answers or leaves the group
+(cause ``UNREAD``). These are kept in memory only, so a restart starts them again.
 """
 
 from __future__ import annotations
@@ -44,7 +53,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from types import SimpleNamespace
 from typing import Any
@@ -55,6 +64,7 @@ from .ami import AmiError
 from .commands import ilink
 from .link_class import MEMBER, VISITOR
 from .network import is_established
+from .sessions import elapsed_seconds
 from .verbs import VerbError, Verbs
 
 log = logging.getLogger("smelite")
@@ -68,6 +78,16 @@ DROP = "open hub drop"
 BY = "dashboard"
 # The classes an open hub watches.
 WATCHED = (VISITOR, MEMBER)
+# A node dropped again this soon after its last drop keeps coming back (#249): the log has it once per this long, and
+# the hub's ⚠ lasts until it has stayed away this long.
+AGAIN = 600.0
+# How long a node of ours in an open hub's group may go without answering, so the watch drops nobody there, before the
+# hub's ⚠ (cause ``UNREAD``) names it.
+SILENT = 60.0
+UNREAD = "unread"
+# The hub's ⚠ (``OpenHubWatch.warnings``), and why it has one: here a node that keeps coming back.
+KIND = "open hub"
+REDIAL = "redial"
 
 # An outside link: (the node of ours it is on, the far end).
 Key = tuple[str, str]
@@ -105,6 +125,18 @@ class Holding:
     # Each open hub's group: a node of ours that just left it took its outside links along, but not yet what they
     # brought; and it is still in the hub's tree, where it is no loop (#247).
     groups: Mapping[str, frozenset[str]] = field(default_factory=dict)
+
+
+@dataclass
+class Repeat:
+    """A node dropped from a hub in the last ``AGAIN`` seconds: when first and last, how many times, how many of those
+    the log has had, and when it last wrote one."""
+
+    first: float
+    last: float
+    logged: float
+    times: int = 1
+    told: int = 1
 
 
 @dataclass(frozen=True)
@@ -251,15 +283,29 @@ def verdict(reads: Mapping[str, Read | None], held: Holding | None, rules: Rules
     return Verdict(links, unplaced, Holding(after, near, groups))
 
 
+def _who(node: str, rules: Rules) -> str:
+    """A far end as a ⚠ names it: its number, and its directory callsign when it has one."""
+    call = rules.call_of(node)
+    return f"{node} ({call})" if call else node
+
+
+def warning(node: str, cause: str, at: float, reason: str) -> dict[str, Any]:
+    """One of a hub's ⚠s, as ``limited_view.flags_for`` lays it over the failure flags: the far end it names, why
+    (``cause``, such as ``REDIAL``), since when, and what it says."""
+    return {"at": at, "kind": KIND, "cause": cause, "node": node, "reason": reason}
+
+
 class OpenHubWatch:
     """Drops each Visitor or Member on an open hub that brings more nodes behind it than the hub's ``max_behind``.
 
     ``rules()`` gives what this round's verdict goes by; ``record(user, action, **fields)`` writes the action log.
-    ``verdict`` is the last round's.
+    ``verdict`` is the last round's. ``warnings`` is each hub's ⚠s, by hub; ``told_warnings`` is awaited when they
+    changed.
     """
 
     def __init__(self, verbs: Verbs, rules: Callable[[], Rules], record: Callable[..., None],
-                 clock: Callable[[], float] = time.monotonic, reason: Callable[[str, str, str], Any] | None = None):
+                 clock: Callable[[], float] = time.monotonic, reason: Callable[[str, str, str], Any] | None = None,
+                 told_warnings: Callable[[], Awaitable[None]] | None = None):
         self.verbs = verbs
         self.rules = rules
         self.record = record
@@ -272,6 +318,15 @@ class OpenHubWatch:
         # When a drop went to each link that every read since has still shown: until RETRY has passed, it isn't sent
         # again. A link no read shows any more has its stamp cleared, so one there with no stamp has dialed in again.
         self._sent: dict[Key, float] = {}
+        # Fork feature (open hubs, #249): each node dropped in the last AGAIN seconds, and the hubs' ⚠s. In memory only,
+        # so a restart starts the count again.
+        self._repeats: dict[Key, Repeat] = {}
+        self.warnings: dict[str, list[dict[str, Any]]] = {}
+        # Since when each node of ours in an open hub's group hasn't answered, by (hub, node), and those of them that
+        # haven't for SILENT seconds. In memory only.
+        self._silent: dict[Key, float] = {}
+        self._unread: dict[Key, float] = {}
+        self.told_warnings = told_warnings
         self._lock = asyncio.Lock()
 
     @classmethod
@@ -295,7 +350,8 @@ class OpenHubWatch:
             if engine.session_store is not None and engine.sessions is not None:
                 engine.session_store.set_drop_reason(hub, remote, why)
 
-        return cls(engine.verbs, rules, engine.record, lambda: engine.clock(), reason)
+        return cls(engine.verbs, rules, engine.record, lambda: engine.clock(), reason,
+                   told_warnings=lambda: engine.hub.publish_flags())
 
     async def run(self, stop: asyncio.Event, clock: Callable[[], float]) -> None:
         """``tick`` every ``EVERY`` seconds until ``stop`` is set."""
@@ -316,6 +372,10 @@ class OpenHubWatch:
             self._held = self.verdict.held
             for key in [key for key in self._sent if key not in self._held.links]:
                 del self._sent[key]  # the drop has shown
+            for key in self._redialed(reads, now):
+                del self._sent[key]  # it showed, and the node is back already (#249)
+            self._sum_up(now)
+            self._note_silent(reads, rules, now)
             for (hub, remote), judged in self.verdict.links.items():
                 if judged.loop is not None:  # whatever the count (#247)
                     why = f"loop via {judged.loop}"
@@ -327,6 +387,7 @@ class OpenHubWatch:
                     await self._drop(hub, remote, why, now)
                 except Exception:  # never a reason to leave the others
                     log.exception("open hubs: could not drop %s from %s", remote, hub)
+            await self._warn(rules)
 
     async def _read(self, node: str) -> Read | None:
         """A node's links and tree now; None when it can't be read, or its read has no tree."""
@@ -339,10 +400,22 @@ class OpenHubWatch:
         return Read({str(conn.get("node")): conn for conn in snapshot.get("conns") or []},
                     frozenset(str(node) for node in snapshot["tree"]))
 
+    def _redialed(self, reads: Mapping[str, Read | None], now: float) -> list[Key]:
+        """Links a drop went to that a read shows up for less time than since the drop: the drop showed, and the node
+        dialed in again before a round could see it gone (a far end's permanent link redials in seconds)."""
+        again = []
+        for (hub, remote), sent in self._sent.items():
+            conn = reads[hub].conns.get(remote) if reads.get(hub) is not None else None
+            up_for = elapsed_seconds(conn.get("elapsed")) if conn is not None else None
+            if up_for is not None and up_for < now - sent:
+                again.append((hub, remote))
+        return again
+
     async def _drop(self, hub: str, remote: str, why: str, now: float) -> None:
         """Drop ``remote`` from ``hub`` and log it with ``why``, unless a drop sent less than ``RETRY`` ago hasn't shown."""
         if (hub, remote) in self._sent and now - self._sent[(hub, remote)] < RETRY:
             return
+        unshown = self._sent.get((hub, remote))  # #249: a drop sent before that hasn't shown yet
         self._sent[(hub, remote)] = now
         try:
             reply = await self.verbs.run(ilink(hub, 11, remote), hub)
@@ -355,5 +428,59 @@ class OpenHubWatch:
             log.warning("open hubs: dropping %s from %s failed: %s", remote, hub, error)
         elif self.reason is not None:  # Fork feature (open hubs, #251): the session that ends says why
             self.reason(hub, remote, why)
-        self.record(BY, DROP, node=hub, target=remote, detail=f"{why}: {error}" if error else why,
-                    result=FAILED if error else DONE)
+        if self._logs_in_full(hub, remote, error, now, unshown):
+            self.record(BY, DROP, node=hub, target=remote, detail=f"{why}: {error}" if error else why,
+                        result=FAILED if error else DONE)
+
+    def _logs_in_full(self, hub: str, remote: str, error: str, now: float, unshown: float | None) -> bool:
+        """Whether a drop goes in the log in full: one that failed, the first of that node there in ``AGAIN`` seconds,
+        or one sent again because the last that was taken (sent at ``unshown``) never showed, so the node never left.
+        One that comes back sooner is counted for ``_sum_up``'s next line."""
+        repeat = self._repeats.get((hub, remote))
+        if error or (repeat is not None and unshown == repeat.last):
+            return True
+        if repeat is None:
+            self._repeats[(hub, remote)] = Repeat(now, now, now)
+            return True
+        repeat.last, repeat.times = now, repeat.times + 1
+        return False
+
+    def _sum_up(self, now: float) -> None:
+        """Log, once per ``AGAIN`` seconds, how many more times each node was dropped, and forget one that has stayed
+        away ``AGAIN`` seconds, so it is logged in full if it comes back."""
+        for (hub, remote), repeat in list(self._repeats.items()):
+            if repeat.times > repeat.told and now - repeat.logged >= AGAIN:
+                more = repeat.times - repeat.told
+                self.record(BY, DROP, node=hub, target=remote, result=DONE,
+                            detail=f"dropped {more} more {'time' if more == 1 else 'times'}")
+                repeat.told, repeat.logged = repeat.times, now
+            if now - repeat.last >= AGAIN:
+                del self._repeats[(hub, remote)]
+
+    async def _warn(self, rules: Rules) -> None:
+        """Give each hub a ⚠ per node that keeps coming back after its drops, until it has stayed away ``AGAIN``
+        seconds; and tell the pages when that changed."""
+        warnings: dict[str, list[dict[str, Any]]] = {}
+        for (hub, node), since in sorted(self._unread.items(), key=lambda item: (item[1], item[0])):  # the watch waits
+            reason = f"{_who(node, rules)}, linked to {self.verbs.name(hub)}, doesn't answer"
+            warnings.setdefault(hub, []).append(warning(node, UNREAD, since, reason))
+        for (hub, remote), repeat in sorted(self._repeats.items(), key=lambda item: (item[1].first, item[0])):
+            if repeat.times > 1:
+                reason = f"{_who(remote, rules)} keeps dialing in to {self.verbs.name(hub)} after each drop"
+                warnings.setdefault(hub, []).append(warning(remote, REDIAL, repeat.first, reason))
+        if warnings != self.warnings:
+            self.warnings = warnings
+            if self.told_warnings is not None:
+                await self.told_warnings()
+
+    def _note_silent(self, reads: Mapping[str, Read | None], rules: Rules, now: float) -> None:
+        """Note since when each node of ours in an open hub's group hasn't answered, so the watch drops nobody on that
+        hub (it can't be told about), and which of them for ``SILENT`` seconds, for ``_warn``. One that answers, or
+        leaves the group, is forgotten. An open hub itself that doesn't answer isn't noted for itself: its card shows
+        that."""
+        silent = {}
+        for hub in rules.open:
+            for node in _group(hub, reads, rules.ours)[1] - {hub}:
+                silent[(hub, node)] = self._silent.get((hub, node), now)
+        self._silent = silent
+        self._unread = {key: since for key, since in silent.items() if now - since >= SILENT}

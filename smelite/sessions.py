@@ -75,7 +75,9 @@ def parse_allowlist(raw: str, local: str) -> set[str]:
     return found
 
 
-def _elapsed(value: Any) -> float | None:
+# Fork feature (open hubs, #249): public, since the open hub watch reads link ages the same way.
+def elapsed_seconds(value: Any) -> float | None:
+    """A link's ``elapsed`` time (``HH:MM:SS``) in seconds; None when it shows none."""
     match = _ELAPSED.match(str(value or "").strip())
     if not match:
         return None
@@ -441,7 +443,7 @@ class SessionTracker:
             self._close(key)
         opened = []
         for remote, conn in conns.items():
-            up_for = _elapsed(conn.get("elapsed"))
+            up_for = elapsed_seconds(conn.get("elapsed"))
             connected = now - up_for if up_for is not None else now
             session = self.open.get((node, remote))
             adopt = True

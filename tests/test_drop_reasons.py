@@ -91,6 +91,24 @@ class DropReasonTests(DropReasonCase):
         self.assertEqual([row["drop_reason"] for row in self.rows()], [""])
 
 
+class RedialReasonTests(DropReasonCase):
+    async def test_each_session_of_a_node_that_comes_back_ends_with_its_reason_though_the_log_has_one(self):
+        # arakasi1/sm-elite#249: the log sums up a node dropped again soon, but each session still says why.
+        wall = time.time()
+        self.dial(STATEWIDE, EVENT_2)
+        self.poll_history(wall)
+        await self.settle()
+        self.poll_history(wall + 2)
+        await self.watch()  # gone
+        self.dial(STATEWIDE, EVENT_2, made=self.now)
+        self.poll_history(wall + 4)
+        await self.settle()
+        self.poll_history(wall + 6)
+        self.assertEqual([(row["remote"], row["drop_reason"], row["active"]) for row in self.rows()],
+                         [(STATEWIDE, "4 behind", False)] * 2)
+        self.assertEqual(self.details(), ["4 behind"])
+
+
 class HistoryOffTests(DropReasonCase):
     history = False
 

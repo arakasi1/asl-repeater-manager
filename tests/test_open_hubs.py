@@ -18,7 +18,7 @@ from test_manager_verbs import network
 from test_node_roles import load_logged
 from test_scheduled_links import CANYON, EVENT_1, EVENT_2, EVENT_GUEST, HUB, PARTNER_HUB, RunnerCase, at, nodes
 
-from smelite import demo, demo_network
+from smelite import demo, demo_network, limited_view
 from smelite.actions import ActionLog
 from smelite.astdb import NodeDirectory
 from smelite.auth import AuthStore
@@ -480,7 +480,7 @@ class PacingTests(OpenHubCase):
         self.dial(STATEWIDE, EVENT_2)
         await self.settle()
         self.assertEqual(self.sent, [f"{EVENT_2} ilink 11 {STATEWIDE}"])
-        self.assertEqual(len(self.entries()), 2)
+        self.assertEqual(len(self.entries()), 1)  # #249: dropped again so soon, it waits for the next summary line
 
     async def test_a_lone_visitor_already_up_at_a_restart_is_still_judged(self):
         self.dial(VISITOR, EVENT_2)
@@ -491,6 +491,241 @@ class PacingTests(OpenHubCase):
         self.dial(SPARE_3, VISITOR)
         await self.settle()
         self.assertEqual(self.details(), ["3 behind"])
+
+
+class RedialTests(OpenHubCase):
+    """A node that comes back after each drop (arakasi1/sm-elite#249): dropped each time, logged in full once and then
+    once per 10 minutes with a count, and the hub has a ⚠ naming it until it stays away 10 minutes."""
+
+    async def comes_back(self, clock, gap=1):
+        """The net dials in again, ``gap`` seconds before a round at ``clock``: within one round, so no read saw it gone."""
+        self.now = at(clock)
+        self.dial(STATEWIDE, EVENT_2, made=self.now - gap)
+        await self.watch()
+
+    async def test_one_back_within_a_round_is_dropped_again_at_once(self):
+        self.dial(STATEWIDE, EVENT_2)
+        await self.settle()
+        await self.comes_back("19:00:04")
+        self.assertEqual(self.sent, [f"{EVENT_2} ilink 11 {STATEWIDE}"])
+        self.assertEqual(self.linked(EVENT_2), {})
+
+    async def test_it_is_logged_in_full_once_then_once_per_10_minutes_with_a_count(self):
+        self.dial(STATEWIDE, EVENT_2)
+        await self.settle()
+        for minute in range(1, 10):
+            await self.comes_back(f"19:0{minute}")
+        self.assertEqual(self.details(), ["4 behind"])
+        await self.comes_back("19:10")
+        await self.comes_back("19:11")
+        self.assertEqual(self.details(), ["4 behind", "dropped 9 more times"])
+        await self.watch("19:19:59")
+        self.assertEqual(len(self.entries()), 2)
+        await self.watch("19:20")  # it stopped coming back: what the log hasn't had yet, all the same
+        self.assertEqual(self.details(), ["4 behind", "dropped 9 more times", "dropped 2 more times"])
+        self.assertEqual(self.entries()[-1], ("open hub drop", EVENT_2, STATEWIDE, "done"))
+        await self.watch("19:40")
+        self.assertEqual(len(self.entries()), 3)
+
+    async def test_one_back_after_10_minutes_away_is_logged_in_full_again(self):
+        self.dial(STATEWIDE, EVENT_2)
+        await self.settle()
+        await self.comes_back("19:05")
+        await self.watch("19:10")  # gone, so judged afresh when it comes back
+        await self.comes_back("19:15")
+        await self.watch()
+        self.assertEqual(self.details(), ["4 behind", "dropped 1 more time", "4 behind"])
+
+    async def test_one_seen_gone_before_it_comes_back_counts_the_same(self):
+        self.dial(STATEWIDE, EVENT_2)
+        await self.settle()
+        await self.watch("19:00:02")  # gone
+        self.dial(STATEWIDE, EVENT_2, made=self.now)
+        await self.settle()
+        self.assertEqual(self.sent, [f"{EVENT_2} ilink 11 {STATEWIDE}"])
+        await self.watch("19:10")
+        self.assertEqual(self.details(), ["4 behind", "dropped 1 more time"])
+
+    async def test_a_failed_drop_is_logged_in_full_and_counts_for_nothing(self):
+        self.dial(STATEWIDE, EVENT_2)
+        await self.settle()
+        self.on_send = lambda command, local: "Error: try later"
+        await self.comes_back("19:01")
+        self.on_send = None
+        await self.watch("19:01:31")
+        await self.watch("19:11:31")
+        self.assertEqual(self.details(), ["4 behind", "4 behind: try later", "dropped 1 more time"])
+
+    async def test_a_drop_sent_again_because_the_first_never_showed_is_no_return(self):
+        self.on_send = lambda command, local: "OK"  # taken, but the link stays
+        self.dial(STATEWIDE, EVENT_2)
+        await self.settle()
+        await self.watch("19:00:31")
+        self.assertEqual(self.sent, [f"{EVENT_2} ilink 11 {STATEWIDE}"])
+        self.assertEqual(self.details(), ["4 behind", "4 behind"])
+        self.assertIsNone(self.warned())
+
+    def warned(self, user="ada"):
+        """Event 2's flag as this user's page gets it (ada is an admin, op may control the hub and two others), or None."""
+        return limited_view.flags_for(self.engine, self.auth.get_user(user)).get(EVENT_2)
+
+    async def test_the_hub_has_a_warning_naming_it_while_it_keeps_coming_back_until_it_stays_away_10_minutes(self):
+        self.dial(STATEWIDE, EVENT_2)
+        await self.settle()
+        self.assertIsNone(self.warned())  # dropped once: not coming back, so far
+        await self.comes_back("19:01")
+        await self.comes_back("19:02")
+        flag = {"at": at("19:00"), "kind": "open hub", "cause": "redial", "node": STATEWIDE,
+                "reason": f"{STATEWIDE} (N0SWN) keeps dialing in to Event 2 after each drop"}
+        self.assertEqual(self.warned(), flag)
+        self.assertIsNone(self.warned("op"))  # op may not control Event 2
+        await self.watch("19:11:59")
+        self.assertEqual(self.warned(), flag)
+        await self.watch("19:12")
+        self.assertIsNone(self.warned())
+        self.assertEqual(self.flags(), {})  # nothing stored
+
+    async def test_two_nodes_that_keep_coming_back_each_have_one(self):
+        self.dial(STATEWIDE, EVENT_2)
+        await self.settle()
+        await self.comes_back("19:01")
+        self.dial(SPARE, EVENT_2)
+        for behind in (SPARE_2, SPARE_3, "1974"):
+            self.dial(behind, SPARE)
+        await self.settle()
+        self.now = at("19:02")
+        self.dial(SPARE, EVENT_2, made=self.now - 1)
+        await self.watch()
+        flag = self.warned()
+        self.assertEqual([flag["node"], *(also["node"] for also in flag["also"])], [STATEWIDE, SPARE])
+
+    async def test_a_stored_failure_and_its_warning_both_show(self):
+        await self.engine.flag_failure(EVENT_2, "Sunday Net: failed", 1.0, kind="link")
+        self.dial(STATEWIDE, EVENT_2)
+        await self.settle()
+        await self.comes_back("19:01")
+        flag = self.warned()
+        self.assertEqual((flag["kind"], flag["reason"]), ("link", "Sunday Net: failed"))
+        self.assertEqual([(also["kind"], also["node"]) for also in flag["also"]], [("open hub", STATEWIDE)])
+        flags = self.engine.schedule.flags
+        flags.see("ada", [EVENT_2], flags.newest())  # the schedule was opened: the stored one goes
+        self.assertEqual(self.warned()["kind"], "open hub")
+        self.assertNotIn("also", self.warned())
+
+    async def test_a_flag_on_a_hub_without_max_behind_is_as_before(self):
+        await self.engine.flag_failure(HUB, "Sunday Net: failed", 1.0, kind="link")
+        self.dial(STATEWIDE, EVENT_2)
+        await self.settle()
+        await self.comes_back("19:01")
+        self.assertEqual(limited_view.flags_for(self.engine, self.auth.get_user("op")),
+                         {HUB: {"at": 1.0, "reason": "Sunday Net: failed", "kind": "link"}})
+
+    async def test_pages_are_told_only_as_it_changes(self):
+        told = []
+
+        async def publish_flags():
+            told.append({hub: [flag["node"] for flag in flags] for hub, flags in self.engine.open_hubs.warnings.items()})
+
+        self.engine.hub.publish_flags = publish_flags
+        self.dial(STATEWIDE, EVENT_2)
+        await self.settle()
+        for minute in range(1, 4):
+            await self.comes_back(f"19:0{minute}")
+        await self.watch("19:13")
+        self.assertEqual(told, [{EVENT_2: [STATEWIDE]}, {}])
+
+    async def test_a_restart_starts_the_count_again_from_nothing_stored(self):
+        self.dial(STATEWIDE, EVENT_2)
+        await self.settle()
+        await self.comes_back("19:01")
+        await self.restart()
+        self.assertIsNone(self.warned())
+        self.dial(STATEWIDE, EVENT_2, made=self.now)
+        await self.settle()
+        self.assertEqual(self.details(), ["4 behind", "4 behind"])
+        self.assertIsNone(self.warned())
+        await self.watch("19:20")
+        self.assertEqual(len(self.entries()), 2)  # the one before the restart is never summed up
+
+
+class UnreadTests(OpenHubCase):
+    """A node of ours in the open hub's group that doesn't answer holds up the watch there (arakasi1/sm-elite#249):
+    after a minute the hub has a ⚠ naming it, until it answers or leaves the group."""
+
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        self.dial(EVENT_1, EVENT_2)
+        await self.settle()
+        self.answers = self.engine._poll_node
+
+    def warned(self):
+        return [(flag["kind"], flag["cause"], flag["node"], flag["at"])
+                for flags in self.engine.open_hubs.warnings.values() for flag in flags]
+
+    async def test_after_a_minute_the_hub_names_it_until_it_answers(self):
+        self.silence(EVENT_1)
+        await self.watch("19:00:00")
+        await self.watch("19:00:58")
+        self.assertEqual(self.engine.open_hubs.warnings, {})
+        await self.watch("19:01:00")
+        self.assertEqual(self.warned(), [("open hub", "unread", EVENT_1, at("19:00"))])
+        [flag] = self.engine.open_hubs.warnings[EVENT_2]
+        self.assertTrue(flag["reason"].startswith(EVENT_1), flag["reason"])
+        self.engine._poll_node = self.answers
+        await self.watch("19:01:02")
+        self.assertEqual(self.engine.open_hubs.warnings, {})
+
+    async def test_it_goes_once_the_node_leaves_the_group(self):
+        self.silence(EVENT_1)
+        await self.watch("19:00:00")
+        await self.watch("19:01:00")
+        self.assertEqual(set(self.engine.open_hubs.warnings), {EVENT_2})
+        self.drop(EVENT_1, EVENT_2)
+        await self.watch("19:01:02")
+        self.assertEqual(self.engine.open_hubs.warnings, {})
+
+    async def test_one_back_for_a_round_starts_its_minute_again(self):
+        self.silence(EVENT_1)
+        await self.watch("19:00:00")
+        self.engine._poll_node = self.answers
+        await self.watch("19:00:30")
+        self.silence(EVENT_1)
+        await self.watch("19:00:32")
+        await self.watch("19:01:20")
+        self.assertEqual(self.engine.open_hubs.warnings, {})
+        await self.watch("19:01:32")
+        self.assertEqual(self.warned(), [("open hub", "unread", EVENT_1, at("19:00:32"))])
+
+    async def test_a_node_of_ours_outside_the_group_or_the_open_hub_itself_gives_none(self):
+        for silent in (CANYON, EVENT_2):
+            with self.subTest(silent):
+                self.engine._poll_node = self.answers
+                self.silence(silent)
+                await self.watch("19:00:00")
+                await self.watch("19:02:00")
+                self.assertEqual(self.engine.open_hubs.warnings, {})
+
+
+class RedialBridgeTests(OpenHubCase):
+    def site_nodes(self):
+        return [*super().site_nodes(), bridge()]
+
+    async def test_its_warning_and_the_bridges_both_show(self):
+        self.dial(BRIDGE, EVENT_2)
+        self.dial(EVENT_2, "1987")  # the hub links out: the bridge leaves
+        await self.engine.bridge_watch.tick(self.now)
+        self.drop(EVENT_2, "1987")
+        self.on_send = lambda command, local: "Error: no route" if local == BRIDGE else None
+        await self.engine.bridge_watch.tick(self.now + 1)  # its return is refused
+        await self.engine.bridge_watch.tick(self.now + 2)
+        self.dial(STATEWIDE, EVENT_2)
+        await self.settle()
+        self.now = at("19:01")
+        self.dial(STATEWIDE, EVENT_2, made=self.now - 1)
+        await self.watch()
+        flag = limited_view.flags_for(self.engine, self.auth.get_user("ada"))[EVENT_2]
+        self.assertEqual((flag["kind"], flag["bridge"]), ("bridge", BRIDGE))
+        self.assertEqual([(also["kind"], also["node"]) for also in flag["also"]], [("open hub", STATEWIDE)])
 
 
 class RunningEngineTests(OpenHubCase):

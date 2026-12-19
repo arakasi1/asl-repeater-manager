@@ -1625,6 +1625,95 @@ class BridgeOutTests(SiteApp, AioHTTPTestCase):
             self.assertEqual((set(flags), flags[self.HUB]["kind"]), ({self.HUB}, "bridge"), role)
 
 
+class OpenHubWarningTests(SiteApp, AioHTTPTestCase):
+    """An open hub's ⚠ for a node that keeps coming back after each drop (arakasi1/sm-elite#249) is about running the
+    site: operators' and admins' only, never a viewer's or someone's who isn't logged in."""
+
+    EVENT_2, VISITOR = "1995", "1986"
+
+    async def get_application(self):
+        app = await super().get_application()
+        self.engine.schedule = ScheduleStore(Path(self.tmp.name) / "schedule.db")
+        self.up_for = "00:10:00"
+
+        async def answer(node_id):
+            here = node_id == self.EVENT_2
+            conns = [{"node": self.VISITOR, "desc": "", "state": "ESTABLISHED", "direction": "IN", "elapsed": self.up_for,
+                      "ptt": False, "since_key": -1, "since_unkey": -1}] if here else []
+            tree = [self.VISITOR, "1957", "1958", "1959"] if here else []
+            return {"node": node_id, "online": True, "rx_keyed": False, "conns": conns, "tree": tree}
+
+        async def accepted(command, local):
+            return "OK"
+
+        self.engine._poll_node = answer
+        self.engine.run_command = accepted
+        app.router.add_get("/ws", websocket)
+        return app
+
+    async def told(self, public, token=None):
+        """The ``schedule_flags`` messages a socket is sent on connecting."""
+        self.engine.settings.public = public
+        socket = await self.client.ws_connect("/ws", headers={"Cookie": f"smelite={token}"} if token else {})
+        await socket.send_json({"action": "subscribe", "nodes": [self.EVENT_2]})
+        await socket.send_json({"action": "ping"})
+        found = []
+        try:
+            while (message := await socket.receive_json(timeout=5))["type"] != "pong":
+                if message["type"] == "schedule_flags":
+                    found.append(message["data"])
+        finally:
+            await socket.close()
+        return found
+
+    async def test_the_warning_goes_only_to_operators_and_admins(self):
+        watch = self.engine.open_hubs
+        await watch.tick(0.0)
+        await watch.tick(2.0)  # dropped: 3 behind it
+        self.up_for = "00:00:01"  # back already
+        await watch.tick(4.0)
+        self.assertEqual(set(watch.warnings), {self.EVENT_2})
+        for public in ("limited", "read"):
+            self.assertEqual(await self.told(public), [], public)
+        self.assertEqual(await self.told("limited", self.log_in("viewer")), [])
+        for role in ("operator", "admin"):
+            [flags] = await self.told("limited", self.log_in(role))
+            self.assertEqual((flags[self.EVENT_2]["kind"], flags[self.EVENT_2]["node"]), ("open hub", self.VISITOR), role)
+
+
+class OpenHubUnreadTests(OpenHubWarningTests):
+    """An open hub's ⚠ for a node of ours linked to it that hasn't answered for a minute, so its watch drops nobody
+    (arakasi1/sm-elite#249), goes to the same people as its other ⚠s: never to a viewer or someone who isn't logged
+    in."""
+
+    EVENT_1 = "1994"
+
+    async def get_application(self):
+        app = await super().get_application()
+
+        async def answer(node_id):
+            if node_id == self.EVENT_1:
+                return {"node": node_id, "online": False, "conns": [], "tree": []}
+            conns = [{"node": self.EVENT_1, "desc": "", "state": "ESTABLISHED", "direction": "OUT", "elapsed": "00:10:00",
+                      "ptt": False, "since_key": -1, "since_unkey": -1}] if node_id == self.EVENT_2 else []
+            return {"node": node_id, "online": True, "rx_keyed": False, "conns": conns, "tree": [c["node"] for c in conns]}
+
+        self.engine._poll_node = answer
+        return app
+
+    async def test_the_warning_goes_only_to_operators_and_admins(self):
+        await self.engine.open_hubs.tick(0.0)
+        await self.engine.open_hubs.tick(59.0)
+        self.assertEqual(self.engine.open_hubs.warnings, {})
+        await self.engine.open_hubs.tick(60.0)
+        for public in ("limited", "read"):
+            self.assertEqual(await self.told(public), [], public)
+        self.assertEqual(await self.told("limited", self.log_in("viewer")), [])
+        for role in ("operator", "admin"):
+            [flags] = await self.told("limited", self.log_in(role))
+            self.assertEqual((flags[self.EVENT_2]["cause"], flags[self.EVENT_2]["node"]), ("unread", self.EVENT_1), role)
+
+
 class NoRolesSiteTests(SiteApp, AioHTTPTestCase):
     """A site with no role keys (the stock demo's nodes): read is unchanged, limited trims the same keys."""
 

@@ -10,6 +10,14 @@
 // once the bridge is back, not when the schedule is opened. Clicking it opens
 // the bridge's DVSwitch panel, where the user may.
 //
+// Fork feature (open hubs, arakasi1/sm-elite#249): an open hub gets one (kind
+// "open hub") while a node it drops keeps coming back, naming the node. It hides
+// no other flag: one that comes with another is in that flag's ``also``, and its
+// text is added to the title. The server sends it until the node has stayed away
+// 10 minutes. Clicking it opens Who can connect, where the node can be denied.
+// So does a node of ours linked to the hub that hasn't answered for a minute
+// (cause "unread"), naming it: the watch drops nobody there until it answers.
+//
 // Loaded before app.js; uses app.js globals (api, nodeLabel, whenLabel)
 // and advanced.js's scheduleOn only when called.
 
@@ -34,6 +42,7 @@ function scheduleFlag(id) {
     // Fork feature (hub box, arakasi1/sm-elite#211): a hub's menu is in its box on the screen (js/hub-box.js).
     const home = hubAskSlot(id)?.closest(".hub-box") || button.closest("article");
     home?.querySelector(".hub-menu > summary, .tile-menu > summary")?.focus();
+    if (scheduleFlags[id]?.kind === "open hub") return void accessOn(id); // Fork feature (open hubs, #249): js/advanced.js
     // Fork feature (bridges, arakasi1/sm-elite#230): a bridge's opens its DVSwitch panel (js/bridge-card.js, app.js).
     const bridge = scheduleFlags[id]?.kind === "bridge" ? scheduleFlags[id].bridge : null;
     if (bridge) {
@@ -55,16 +64,36 @@ function paintScheduleFlag(button) {
   const flag = scheduleFlags[id];
   button.hidden = !flag;
   if (!flag) return;
+  // Fork feature (open hubs, arakasi1/sm-elite#249): an open hub's ⚠s that came with this one.
+  const also = (flag.also || []).map(openHubFlagText);
+  const more = also.map(([text, until]) => `\n\n${[text, until].filter(Boolean).join("\n")}`).join("");
+  const moreLabel = also.map(([text]) => ` ${text}`).join("");
+  if (flag.kind === "open hub") {
+    const [text, until] = openHubFlagText(flag);
+    button.title = `${[text, until, "Click to open Who can connect."].filter(Boolean).join("\n")}${more}`;
+    button.setAttribute("aria-label", `${text}${moreLabel} Open Who can connect`);
+    return;
+  }
   if (flag.kind === "bridge") { // Fork feature (bridges, arakasi1/sm-elite#230)
     const text = `${flag.reason}. Since ${whenLabel(flag.at)}.`;
-    button.title = `${text}\nThis goes once the bridge is back.`;
-    button.setAttribute("aria-label", text);
+    button.title = `${text}\nThis goes once the bridge is back.${more}`;
+    button.setAttribute("aria-label", `${text}${moreLabel}`);
     return;
   }
   const text = `A scheduled change on ${nodeLabel(id) || id} didn't run as planned, ${whenLabel(flag.at)}: ${flag.reason}`;
   const place = flag.kind === "message" ? "Announce" : "the schedule";
-  button.title = `${text}\nOpen ${place} to clear this.`;
-  button.setAttribute("aria-label", `${text}. Open ${place}`);
+  button.title = `${text}\nOpen ${place} to clear this.${more}`;
+  button.setAttribute("aria-label", `${text}.${moreLabel} Open ${place}`);
+}
+
+// Fork feature (open hubs, arakasi1/sm-elite#249): what an open hub's ⚠ says, and when it goes.
+function openHubFlagText(flag) {
+  if (flag.cause === "unread") {
+    const who = nodeLabel(flag.node) || flag.node;
+    return [`${flag.reason}. Since ${whenLabel(flag.at)}.`, `The open hub watch is paused until ${who} answers: nobody is dropped meanwhile.`];
+  }
+  const until = flag.cause === "redial" ? "This goes once it has stayed away 10 minutes." : "";
+  return [`${flag.reason}. Since ${whenLabel(flag.at)}.`, until];
 }
 
 // The schedule list is on screen: the server drops the flags on every failure it shows. Sites with no roles have none.

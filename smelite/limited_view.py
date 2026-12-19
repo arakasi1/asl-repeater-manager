@@ -114,6 +114,10 @@ them anyway; never its mode, when it left, or whether its return failed. That a
 bridge should be back but isn't is about running the site, so it is a ⚠ on its
 hub for operators and admins only, laid over the failure flags by ``flags_for``,
 in place of a stored one on the same hub until it goes (arakasi1/sm-elite#230).
+So is an open hub's ⚠ for a node it drops that keeps coming back, or for a
+node of ours that doesn't answer and so holds up its watch: operators' and
+admins' on hubs they may control, laid over the flags by ``open_hub_flags``
+beside any other ⚠ there, never in its place (arakasi1/sm-elite#249).
 
 Site tag colors (``site_tag_colors`` in the startup data) go with the tags
 they color, so ``limited`` keeps them all, a partner's included
@@ -190,7 +194,7 @@ from __future__ import annotations
 
 import functools
 from collections import Counter
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Collection, Mapping
 from datetime import tzinfo
 from typing import Any
 
@@ -339,12 +343,28 @@ def flags_for(engine: Any, user: Any) -> dict[str, dict[str, Any]]:
 
     A hub shows one ⚠, so on a hub with a stored failure too the bridge's shows in its place. The stored one isn't seen
     by that: it shows again once the bridge's goes, unless the schedule, which lists that failure, was opened meanwhile.
+    An open hub's own ⚠s come with whichever that is (``open_hub_flags``).
     """
     nodes = flagged_nodes(engine, user)
     flags = engine.schedule.flags.unseen(user.name, nodes, flagged_kinds(user))
     watch = getattr(engine, "bridge_watch", None)
     overdue = watch.overdue if watch is not None else {}
-    return {**flags, **{hub: dict(flag) for hub, flag in overdue.items() if hub in nodes}}
+    return open_hub_flags(engine, nodes, {**flags, **{hub: dict(flag) for hub, flag in overdue.items() if hub in nodes}})
+
+
+def open_hub_flags(engine: Any, nodes: Collection[str], flags: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """Fork feature (open hubs, arakasi1/sm-elite#249): ``flags`` with each open hub's own ⚠s (a node that keeps coming
+    back after each drop) on the hubs in ``nodes``. They hide no other flag and none hides them: on a hub with another
+    flag they go in that flag's ``also``; otherwise the first is the hub's flag, with the rest in its ``also``. Each goes
+    by itself once its cause has, as the watch keeps them only in memory."""
+    watch = getattr(engine, "open_hubs", None)
+    for hub, warnings in (watch.warnings.items() if watch is not None else ()):
+        if hub not in nodes or not warnings:
+            continue
+        more = [dict(warning) for warning in warnings]
+        flag = flags[hub] if hub in flags else more.pop(0)
+        flags[hub] = {**flag, "also": more} if more else flag
+    return flags
 
 
 def may_see_scheduled_links(request: web.Request) -> bool:
