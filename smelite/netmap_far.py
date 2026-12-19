@@ -421,9 +421,15 @@ class FarRings:
             self._fail(node, now, str(exc) or type(exc).__name__)
             return
         try:
-            entry = parse_stats(json.loads(body), now) if len(body) <= MAX_REPLY else None
+            payload = json.loads(body) if len(body) <= MAX_REPLY else None
         except ValueError:
-            entry = None
+            payload = None
+        # Fork fix (arakasi1/sm-elite#243): a registered node that posts no stats is answered "stats": null. That is a node
+        # with none, as a 404 is, not a failure that pauses the crawl, which asking again each pass would repeat.
+        if isinstance(payload, dict) and "stats" in payload and payload["stats"] is None:
+            self._store(node, Entry(now, found=False))
+            return
+        entry = parse_stats(payload, now)
         if entry is None:
             self._fail(node, now, "no usable answer")
             return

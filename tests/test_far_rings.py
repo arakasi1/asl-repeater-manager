@@ -519,6 +519,32 @@ class OddAnswerTests(FarApp):
         await socket.close()
 
 
+    async def test_a_node_that_posts_no_stats_is_kept_as_none_without_a_warning_or_a_pause(self):
+        # A registered node that posts no stats gets a 200 with "stats": null (arakasi1/sm-elite#243): it is asked again
+        # only after NO_STATS_SECONDS, as a 404 is, and the crawl carries on with the next node.
+        self.fake.answers = {NEAR: {"stats": None, "node": {"name": NEAR, "Status": "Active"}}, NEAR2: stats(NEAR2, HUB)}
+        socket = await self.open_map()
+        await self.poll(snap(HUB, conn(NEAR, "IN"), conn(NEAR2, "IN")))
+        with self.assertNoLogs("smelite", "WARNING"):
+            await self.crawl(2)
+        self.assertEqual(self.fake.asked, [NEAR, NEAR2])
+        self.assertFalse(self.engine.far.cache[NEAR].found)
+        await self.crawl(1, every=netmap_far.NO_STATS_SECONDS - 10)
+        self.assertNotIn(NEAR, self.fake.asked[2:])
+        await self.crawl(3, every=20)  # NEAR2's two minutes are long over too: one node a step
+        self.assertIn(NEAR, self.fake.asked[2:])
+        await socket.close()
+
+    async def test_an_answer_with_no_stats_key_is_still_a_failure(self):
+        self.fake.answers = {NEAR: {"node": {"name": NEAR}}}
+        socket = await self.open_map()
+        await self.poll(snap(HUB, conn(NEAR, "IN")))
+        with self.assertLogs("smelite", "WARNING") as logs:
+            await self.crawl(1)
+        self.assertIn("no usable answer", logs.output[0])
+        await socket.close()
+
+
 class DemoTests(FarApp):
     DEMO = True
 
