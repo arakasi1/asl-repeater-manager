@@ -7,7 +7,9 @@ app client connect to the hub, an outside station to the partner hub, one
 event hub has dialed out to an outside node (a Linked node), and the other has
 a visitor now and then. In the running demo (``RUNNING_LINKS``), one repeater
 leaves the hub for part of each visit cycle to sit on a Linked node it dialed
-itself, and a DMR bridge on the hub's host is dialed into the hub. The Linked nodes have made-up nodes behind them, in their dialers'
+itself, and a DMR bridge on the hub's host is dialed into the hub. There the visitor finds another visitor already
+on its event hub, and links a second node in seconds after it arrives, so the open hub drops it; it comes back the
+next cycle (fork feature: open hubs, #246). The Linked nodes have made-up nodes behind them, in their dialers'
 trees and linked-node counts. At each quarter hour the other event hub has a busy session
 for four minutes: a net it dialed, with over thirty nodes and app users on it.
 Traffic follows a one-minute script: RF key-ups that echo across every linked
@@ -48,6 +50,9 @@ READ_ONLY = frozenset({RIDGE, MESA, CANYON, PARTNER})
 PARTNER_STATION = "1985"
 OUTSIDE, MONITOR, APP, EVENT_GUEST, VISITOR = "1981", "1982", "N0APP", "1983", "1984"
 STATEWIDE = "1986"
+# Fork feature (open hubs, #246): in the running demo, a visitor already on Event 2 when VISITOR dials in, and the node
+# VISITOR links in after it arrives, with two behind it, so it brings 3 that count.
+GUEST, VISITORS_HUB = "1976", "1977"
 # Fork feature (linked wording): made-up nodes behind each Linked node, which their dialers count as linked.
 # Fork feature (open hubs, #244): as node numbers, so the trees are real lists. Each has private nodes (below 1950,
 # where the hub demo's private range ends), one on the Linked node's own callsign in DIRECTORY, someone else's public
@@ -61,6 +66,7 @@ BEHIND = {
 # the rest of the demo.
 NET = "1987"
 BEHIND[NET] = ("1952", "1956", "3000005", *map(str, range(1873, 1900)))
+BEHIND[VISITORS_HUB] = ("1978", "1979")  # Fork feature (open hubs, #246)
 NO_CALL = "1973"  # no directory entry, so no callsign either
 CROWD_NODES = {
     "1960": "N0XGR", "1961": "N0XAL", "1962": "N0XPM", "1963": "N0XDV", "1964": "N0XWK", "1965": "N0XBH", "1966": "N0XTC",
@@ -90,6 +96,7 @@ DIRECTORY = {
     MONITOR: {"call": "N0MON", "desc": "Listening post", "location": "Far Away"},
     EVENT_GUEST: {"call": "N0NET", "desc": "Event net control", "location": "Fairgrounds"},
     VISITOR: {"call": "N0VIS", "desc": "Visiting node", "location": "Out of state"},
+    GUEST: {"call": "N0XGU", "desc": "Home station", "location": "Out of state"},  # Fork feature (open hubs, #246)
     STATEWIDE: {"call": "N0SWN", "desc": "Statewide net", "location": "Elsewhere"},
     NET: {"call": "N0XRN", "desc": "Regional net", "location": "Elsewhere"},
     **{node: {"call": call, "desc": "Home station", "location": "Elsewhere"} for node, call in CROWD_NODES.items()},
@@ -107,7 +114,7 @@ IPS = {
     HUB: "192.0.2.10", RIDGE: "192.0.2.11", MESA: "192.0.2.12", CANYON: "192.0.2.13",
     PARTNER: "198.51.100.20", PARTNER_HUB: "127.0.0.1", BRIDGE: "127.0.0.1", PARTNER_STATION: "198.51.100.21", OUTSIDE: "198.51.100.30",
     MONITOR: "198.51.100.31", APP: "203.0.113.40", EVENT_GUEST: "198.51.100.32", VISITOR: "198.51.100.33",
-    STATEWIDE: "198.51.100.34", NET: "198.51.100.35",
+    STATEWIDE: "198.51.100.34", NET: "198.51.100.35", GUEST: "198.51.100.36",
     **{node: f"198.51.100.{number}" for number, node in enumerate((*CROWD_NODES, NO_CALL), 100)},
     **{call: f"203.0.113.{number}" for number, call in enumerate(CROWD_APPS, 100)},
 }
@@ -158,6 +165,9 @@ class Link:
     connecting: float = 0.0
     # Fork feature (manager verbs): whether app_rpt redials it; ``lstats`` marks one that is.
     permanent: bool = True
+    # Fork feature (open hubs, #246): a part-time link that comes back at its next window after it is dropped, as a
+    # visitor dialing in again would.
+    returns: bool = False
 
     def up(self, now: float) -> bool:
         """Whether the link is up at ``now``: always, or inside its window of each cycle."""
@@ -210,7 +220,7 @@ LINKS = (
     Link(APP, HUB),
     # Fork feature (link classes): Event 1 dialed it, so it is its Linked node.
     Link(EVENT_1, EVENT_GUEST),
-    Link(VISITOR, EVENT_2, window=(150, 180)),
+    Link(VISITOR, EVENT_2, window=(150, 180), returns=True),
 )
 
 
@@ -235,6 +245,10 @@ RUNNING_LINKS = (
     Link(CANYON, STATEWIDE, window=(125, 165)),
     Link(BRIDGE, HUB),
     *crowd(),
+    # Fork feature (open hubs, #246): the other visitor arrives well before VISITOR's arrival window and leaves after
+    # it; VISITOR links its second node in 4 seconds after it arrives.
+    Link(GUEST, EVENT_2, window=(100, 10)),
+    Link(VISITOR, VISITORS_HUB, window=(154, 180)),
 )
 
 # Fork feature (alerts through a gate): the running demo's repeaters with a gate that speaks and plays sounds. The gate
@@ -307,7 +321,8 @@ class LiveLinks:
     ``connect_seconds``, in place of one in another mode, and does nothing when
     there is already one in that mode; a disconnect (1 or 11) drops it whichever side
     dialed, and 6 drops all of the node's links. A part-time link that is
-    dropped stays dropped. Only commands to the network's nodes change anything.
+    dropped stays dropped, unless it ``returns``: then it is back at its next window.
+    Only commands to the network's nodes change anything.
 
     ``plays`` are the last sounds played (localplay and playback). A node in
     ``mute`` can't: it stands for one whose Asterisk is elsewhere, or whose
@@ -324,6 +339,8 @@ class LiveLinks:
         self.mute = mute
         self.gate = DemoGate(gates)
         self.plays: deque[Play] = deque(maxlen=200)
+        # Fork feature (open hubs, #246): each dropped link that returns, and when it is back.
+        self.away: dict[Link, float] = {}
 
     def refuses(self, node: str | None) -> bool:
         """Whether ``node``'s simulated AMI login is read-only."""
@@ -365,7 +382,14 @@ class LiveLinks:
 
     def at(self, now: float) -> list[Link]:
         """The links up at ``now``."""
-        return [link for link in self.links if link.up(now)]
+        return [link for link in self.links if link.up(now) and self.away.get(link, now) <= now]
+
+    def _drop(self, links: list[Link], now: float) -> None:
+        """Fork feature (open hubs, #246): drop ``links``; one that returns is only away until its next window."""
+        for link in links:
+            if link.returns and link.window is not None:
+                self.away[link] = now + ((link.window[0] - now) % link.cycle or link.cycle)
+        self.links = [link for link in self.links if link not in links or link in self.away]
 
     def apply(self, command: str, local: str | None, now: float) -> None:
         """Carry out a link command sent through ``local``'s login; anything else changes nothing."""
@@ -375,11 +399,11 @@ class LiveLinks:
         node, code, other = match.group(1), int(match.group(2)), match.group(3)
         between = [link for link in self.links if {link.caller, link.callee} == {node, other}]
         if code == 6:
-            self.links = [link for link in self.links if node not in (link.caller, link.callee)]
+            self._drop([link for link in self.links if node in (link.caller, link.callee)], now)
         elif code % 10 == 1 and other:
-            self.links = [link for link in self.links if link not in between]
+            self._drop(between, now)
         elif code % 10 in LINK_MODES and other and not any(
-                link.up(now) and link.mode == LINK_MODES[code % 10] for link in between):
+                link in self.at(now) and link.mode == LINK_MODES[code % 10] for link in between):
             self.links = [link for link in self.links if link not in between]
             self.links.append(Link(node, other, LINK_MODES[code % 10], made=now, connecting=self.connect_seconds,
                                    permanent=code > 10))

@@ -148,8 +148,9 @@ class HubDemoLinkTests(unittest.TestCase):
         self.assertGreater(len([node for node in talked if node.isdigit()]), 1)
         self.assertGreater(len([node for node in talked if not node.isdigit()]), 1)
         self.assertGreater(len([conn for conn in on(quarter + 150).values() if conn["since_key"] < 0]), 10)
-        # It comes and goes: Event 2 is as quiet as before for most of the time.
-        busy = [second for second in range(0, 900, 5) if set(on(quarter + second)) - {"1984"}]
+        # It comes and goes: Event 2 is as quiet as before for most of the time, but for its visitors (and the other
+        # visitor already there when the open hub's visitor arrives, #246).
+        busy = [second for second in range(0, 900, 5) if set(on(quarter + second)) - {"1984", "1976"}]
         self.assertEqual(busy, list(range(0, 240, 5)))
 
 

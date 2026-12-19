@@ -15,6 +15,14 @@ list. So ``OpenHubWatch.tick(now)`` reads every node of ours fresh, whoever made
   what it brought until our node's new list reaches it, a quarter second later. For the same reason, nothing that was
   one of ours or linked straight to one of ours in the last round is behind anyone, and the group is as each round had
   it: a node of ours that just left took its outside links along, but not yet what they brought.
+- **A newcomer's arrival window** (#246): beside other outside links, what the group gains behind them in the
+  ``WINDOW`` seconds after a link is first seen is pinned on it, the newest, as long as no other outside link of the
+  group appeared, dropped or changed (state, mode or reconnects) in that window or the ``WINDOW`` before it arrived,
+  nor did a link of ours outside the group to a node in the tree. A neighbor's list lands a quarter second after its
+  link comes up, so that growth can only be its own. It is what the group has that it didn't as the link arrived, so
+  nodes that drop off a net for a moment and come back aren't growth. Nodes of ours it gains that way are a loop. A
+  link whose connect time moved later since the last round dropped and dialed in again unseen: a new arrival, and a
+  change.
 - **A link keeps what was pinned on it**, less whatever leaves the tree, once it is no longer alone. Anything else
   can't be pinned on any link: it is the open hub's ``unplaced`` count, and nobody is dropped for it.
 - **Only Visitor and Member links on an open hub are watched**, by the class rule asked afresh each round, so Club,
@@ -23,15 +31,16 @@ list. So ``OpenHubWatch.tick(now)`` reads every node of ours fresh, whoever made
   registered to the far end's own callsign in the node directory. An unregistered node matches nobody. EchoLink and
   IRLP nodes count like any other.
 - **A link is judged only once its list has reached the hub**: it was established in the round before as well. After
-  a restart, nothing is known of when the links already up arrived (``Held.arrived`` is None), and a lone one is
-  still judged.
+  a restart, nothing is known of when the links already up arrived (``Held.arrived`` is None): they are past their
+  arrival window, and a lone one is still judged.
 - **When a node of ours in the group can't be read**, its links and tree can't be taken off, so the group can't be
   told about: nothing is pinned or dropped there that round.
 - **A loop** (#247), whatever ``max_behind`` is: a watched far end that our reads show linked straight to another node
   of ours as well, both links up, joined or not (exact, so judged at once, even while the group can't be told about);
-  or one of our nodes in the open hub's tree behind a lone link that is ready to judge, when it isn't in the group now
-  or the round before (one that just left is still in the tree for a moment). It names the other node of ours, or the
-  one behind the link that is linked straight to a node not ours, where the loop came in. Loops are checked first.
+  or one of our nodes in the open hub's tree behind a lone link that is ready to judge (or pinned on a newcomer, #246),
+  when it isn't in the group now or the round before (one that just left is still in the tree for a moment). It
+  names the other node of ours, or the one behind the link that is linked straight to a node not ours, where the loop
+  came in. Loops are checked first.
 
 One over ``max_behind``, or a loop, is dropped with ``ilink 11`` sent to the open hub through the dashboard's own
 command path (never the other end of a loop), and the action log has it under ``dashboard`` with how many were
@@ -88,6 +97,12 @@ UNREAD = "unread"
 # The hub's ⚠ (``OpenHubWatch.warnings``), and why it has one: here a node that keeps coming back.
 KIND = "open hub"
 REDIAL = "redial"
+# How long after a link is first seen its arrival window lasts (#246): a neighbor's list lands a quarter second after
+# its link comes up, so what the tree gains meanwhile is the newcomer's, while nothing else in the group stirs.
+WINDOW = 10.0
+# How much later than last round a link's connect time (now less its whole-second elapsed time) may seem before it
+# dialed in again in between.
+REDIAL_SLACK = 1.5
 
 # An outside link: (the node of ours it is on, the far end).
 Key = tuple[str, str]
@@ -113,6 +128,31 @@ class Held:
     arrived: float | None
     up: bool = False
     pinned: frozenset[str] | None = None
+    # Fork feature (open hubs, #246): the link's mode and reconnect count as last read; whether another outside link
+    # in its group appeared, dropped or changed in its arrival window, so the tree's growth can't be its own; and the
+    # nodes of ours pinned behind it in that window, kept out of ``pinned``, which are a loop.
+    how: tuple[Any, ...] = ()
+    spoiled: bool = False
+    reached: frozenset[str] = frozenset()
+    # When it connected, by its elapsed time: later than last round's, and it dialed in again in between.
+    made: float | None = None
+    # What the group had behind its outside links, and its nodes of ours in the tree outside the group, as it arrived:
+    # its window pins only what wasn't there then, so a node that drops off for a round and comes back isn't growth.
+    base: frozenset[str] | None = None
+    base_ours: frozenset[str] = frozenset()
+
+
+@dataclass(frozen=True)
+class Seen:
+    """Fork feature (open hubs, #246): what a round leaves for the next on one open hub's group: every node behind its
+    outside links, those links, when each that did in the last ``WINDOW`` seconds last appeared, dropped or changed
+    (None: a round had nothing to compare with), and the nodes of ours in the open hub's tree not reached through the
+    group."""
+
+    behind: frozenset[str]
+    keys: frozenset[Key]
+    stirred: Mapping[Key | None, float]
+    outer: frozenset[str]
 
 
 @dataclass(frozen=True)
@@ -125,6 +165,7 @@ class Holding:
     # Each open hub's group: a node of ours that just left it took its outside links along, but not yet what they
     # brought; and it is still in the hub's tree, where it is no loop (#247).
     groups: Mapping[str, frozenset[str]] = field(default_factory=dict)
+    seen: Mapping[str, Seen] = field(default_factory=dict)  # Fork feature (open hubs, #246): by open hub
 
 
 @dataclass
@@ -233,9 +274,15 @@ def verdict(reads: Mapping[str, Read | None], held: Holding | None, rules: Rules
         near |= held.near
     outside = {(node, far): conn for node, read in reads.items() if read is not None
                for far, conn in read.conns.items() if far not in rules.ours and _brings(far)}
-    after = {key: Held(before[key].arrived if key in before else None if held is None else now, is_established(conn),
-                       before[key].pinned if key in before else None)
+    # A link keeps what it had from the last round; one first seen arrived now, or before a start.
+    after = {key: replace(before[key] if key in before else Held(None if held is None else now),
+                          up=is_established(conn), how=_how(conn), made=_made(conn, now))
              for key, conn in outside.items()}
+    # Fork feature (open hubs, #246): one that dropped and dialed in again since the last round is a new arrival.
+    redials = {key for key, was in after.items() if key in before and was.made is not None
+               and before[key].made is not None and was.made - before[key].made > REDIAL_SLACK}
+    after.update({key: Held(now, after[key].up, None, after[key].how, made=after[key].made) for key in redials})
+    seen: dict[str, Seen] = {}
     links: dict[Key, Judged] = {}
     unplaced: dict[str, int] = {}
     groups: dict[str, frozenset[str]] = {}
@@ -269,6 +316,8 @@ def verdict(reads: Mapping[str, Read | None], held: Holding | None, rules: Rules
             for key in mine:
                 if after[key].pinned is not None:
                     after[key] = replace(after[key], pinned=after[key].pinned & behind)
+        seen.update(dict.fromkeys(hubs, _arrivals(hubs, group, mine, tree, behind, (tree & rules.ours) - group - lately,
+                                                  before, after, held, now, redials)))
         placed = frozenset().union(*(after[key].pinned or frozenset() for key in mine))
         # Only said of a group with a watched link, which could have brought them: nets alone accuse nobody.
         lost = sum(counts(node, [far for _node, far in mine], rules) for node in behind - placed) if watched else 0
@@ -278,9 +327,80 @@ def verdict(reads: Mapping[str, Read | None], held: Holding | None, rules: Rules
             ready = after[key].up and key in before and before[key].up
             # Ours in the tree but not reached through ours, now or a round ago, is behind the lone link (#247).
             reached = (tree & rules.ours) - group - lately if lone and ready else frozenset()
+            reached = reached or (after[key].reached if ready else frozenset())  # pinned at arrival (#246)
             loop = _doubled(key, outside) or (_reached(reached, reads, rules.ours) if reached else None)
             links[key] = Judged(pinned, sum(counts(node, [key[1]], rules) for node in pinned or ()), ready, loop)
-    return Verdict(links, unplaced, Holding(after, near, groups))
+    return Verdict(links, unplaced, Holding(after, near, groups, seen))
+
+
+def _how(conn: Mapping[str, Any]) -> tuple[Any, ...]:
+    """What of a link, besides its state, tells that it changed: its mode, and app_rpt's count of its reconnects."""
+    return conn.get("mode"), conn.get("reconnects")
+
+
+def _made(conn: Mapping[str, Any], now: float) -> float | None:
+    """When a link connected, by the elapsed time app_rpt shows for it; None when it shows none."""
+    up_for = elapsed_seconds(conn.get("elapsed"))
+    return None if up_for is None else now - up_for
+
+
+def _arrivals(opens: list[str], group: frozenset[str], mine: list[Key], tree: frozenset[str], behind: frozenset[str],
+              outer: frozenset[str], before: Mapping[Key, Held], after: dict[Key, Held], held: Holding | None,
+              now: float, redials: set[Key]) -> Seen:
+    """Fork feature (open hubs, #246): pin what the open hubs' group gained behind its outside links ``mine`` since its
+    newest one arrived on that one, while it is in its arrival window and no other one stirred; return what to hold.
+    What the group had as it arrived (``Held.base``) is never pinned on it, even if it left and came back meanwhile.
+
+    What it gained is behind it; nodes of ours it gained (``outer``: in the tree, not reached through the group) are
+    a loop. A link stirs when it appears in the group (dialed in, or brought along by a node of ours joining), drops
+    out, or changes: its state, mode or reconnect count. So does a link of a node of ours outside the group to a node
+    in the open hub's tree, when it appears, drops or changes: that reaches the tree too. Without last round's
+    figures for the group (the first round, or one after a node of ours couldn't be read) every window in it is
+    spoiled. A link arriving less than ``WINDOW`` after another stirred is spoiled as well: the two changed in one
+    window, so whose list landed since can't be told. Its own drop just before isn't another's: it dialed in again.
+    A link in ``redials`` dropped and dialed in again since the last round, which no read saw: it stirs, and is a
+    newcomer whose old list left the tree and came back meanwhile.
+    """
+    seen = [held.seen.get(hub) for hub in opens] if held is not None else [None]
+    keys = frozenset(mine)
+    last = None
+    if None not in seen:
+        stirred: dict[Key | None, float] = {}
+        for was in seen:
+            stirred.update({key: max(when, stirred.get(key, when)) for key, when in was.stirred.items()})
+        last = Seen(frozenset().union(*(was.behind for was in seen)), frozenset().union(*(was.keys for was in seen)),
+                    stirred, frozenset().union(*(was.outer for was in seen)))
+
+    def changed(key: Key) -> bool:
+        return key in before and (before[key].up, before[key].how) != (after[key].up, after[key].how)
+
+    beside = {key for key in {*before, *after} if key[0] not in group and key[1] in tree}
+    stirs = {key for key in beside if key not in before or key not in after or changed(key)}
+    if last is None:
+        stirs |= keys
+    else:
+        stirs |= (keys ^ last.keys) | {key for key in keys & last.keys if changed(key)} | (keys & redials)
+    fresh = []
+    for key in mine:
+        was = replace(after[key], reached=after[key].reached & outer)  # less what left, or is reached through ours
+        after[key] = was
+        if was.arrived is None or now - was.arrived >= WINDOW or was.spoiled:
+            continue
+        if stirs - {key} or (last is not None and (key not in last.keys or key in redials)
+                             and any(other != key and now - when < WINDOW for other, when in last.stirred.items())):
+            after[key] = replace(was, spoiled=True)
+        else:
+            fresh.append(key)
+    if last is not None and len(fresh) == 1:
+        key, was = fresh[0], after[fresh[0]]
+        if was.base is None:  # its first round: the group as it was before it came, less what a redial had brought
+            gone = before[key] if key in redials else Held(None)
+            was = replace(was, base=last.behind - (gone.pinned or frozenset()), base_ours=last.outer - gone.reached)
+        after[key] = replace(was, pinned=(was.pinned or frozenset()) | (behind - was.base),
+                             reached=was.reached | (outer - was.base_ours))
+    stirred = {} if last is None else {key: when for key, when in last.stirred.items() if now - when < WINDOW}
+    stirred.update(dict.fromkeys(stirs, now) | ({None: now} if last is None else {}))
+    return Seen(behind, keys, stirred, outer)
 
 
 def _who(node: str, rules: Rules) -> str:

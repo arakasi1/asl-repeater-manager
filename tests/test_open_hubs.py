@@ -428,6 +428,272 @@ class Loop0Tests(LoopTests):
     max_behind = 0
 
 
+class ArrivalTests(OpenHubCase):
+    """arakasi1/sm-elite#246: beside other outside links, what a newcomer brings in its arrival window is its own."""
+
+    async def rounds(self, count=1, seconds=2):
+        """``count`` rounds, the test's clock moving on ``seconds`` before each."""
+        for _ in range(count):
+            self.now += seconds
+            await self.watch()
+
+    async def before_newcomer(self):
+        """Rounds enough for what is linked now to be settled and past every arrival window."""
+        await self.rounds(3)
+        await self.rounds(seconds=30)
+
+    def clear(self, *nodes):
+        """Every link of these nodes is gone, as between two cases."""
+        self.links.links = [link for link in self.links.links if not {link.caller, link.callee} & set(nodes)]
+
+    async def test_a_newcomer_beside_another_visitor_that_brings_too_many_is_dropped_and_the_other_stays(self):
+        self.dial(VISITOR, EVENT_2)
+        await self.before_newcomer()
+        self.dial(STATEWIDE, EVENT_2)
+        await self.rounds(2)
+        self.assertEqual(self.entries(), [("open hub drop", EVENT_2, STATEWIDE, "done")])
+        self.assertEqual(self.details(), ["4 behind"])
+        self.assertEqual(set(self.linked(EVENT_2)), {VISITOR})
+
+    async def test_a_dropped_newcomer_that_dials_in_again_beside_another_visitor_is_dropped_again(self):
+        self.dial(SPARE, EVENT_2)
+        await self.before_newcomer()
+        self.dial(STATEWIDE, EVENT_2)
+        await self.rounds(3)  # dropped, and gone
+        self.dial(STATEWIDE, EVENT_2)  # a permanent link redials: its own drop is no other link's change
+        await self.rounds(2)
+        self.assertEqual(self.sent, [f"{EVENT_2} ilink 11 {STATEWIDE}"])
+
+    async def test_a_newcomer_redialing_within_one_round_beside_another_visitor_is_dropped_again(self):
+        self.dial(SPARE, EVENT_2)
+        await self.before_newcomer()
+        self.dial(STATEWIDE, EVENT_2)
+        await self.rounds(2)
+        self.assertEqual(self.sent, [f"{EVENT_2} ilink 11 {STATEWIDE}"])
+        self.now += 2
+        self.dial(STATEWIDE, EVENT_2, made=self.now - 1)  # back before a round could see it gone (#249)
+        await self.watch()
+        self.assertEqual(self.sent, [f"{EVENT_2} ilink 11 {STATEWIDE}"])
+
+    async def test_a_link_redialing_within_one_round_is_a_change_in_a_newcomers_window(self):
+        self.dial(SPARE, EVENT_2)
+        await self.before_newcomer()
+        self.dial(VISITOR, EVENT_2)
+        await self.rounds(2)
+        self.now += 2
+        self.drop(SPARE, EVENT_2)
+        self.dial(SPARE, EVENT_2, made=self.now - 1)  # the other visitor dropped and dialed in again within the round
+        await self.watch()
+        for spare in (SPARE_2, SPARE_3, "1974"):
+            self.dial(spare, VISITOR)
+        await self.rounds(3)
+        self.assertEqual(self.entries(), [])
+
+    async def test_a_newcomer_that_links_more_nodes_in_within_its_window_is_dropped_once_that_puts_it_over(self):
+        self.drop(EVENT_1, EVENT_GUEST)
+        self.dial(EVENT_GUEST, EVENT_2)  # a visitor that has been there a while, with its 2
+        await self.before_newcomer()
+        self.dial(VISITOR, EVENT_2)
+        await self.rounds(2)
+        for spare in (SPARE, SPARE_2):  # as by DTMF on the visitor's own node, seconds after it connected
+            self.dial(spare, VISITOR)
+            await self.rounds()
+        self.assertEqual(self.entries(), [])
+        self.dial(SPARE_3, VISITOR)
+        await self.rounds()
+        self.assertEqual(self.sent, [f"{EVENT_2} ilink 11 {VISITOR}"])
+        self.assertEqual(self.details(), ["3 behind"])
+        self.assertIn(EVENT_GUEST, self.linked(EVENT_2))
+
+    async def test_nodes_that_drop_off_a_net_and_come_back_in_a_newcomers_window_arent_its_growth(self):
+        self.dial(EVENT_2, "1987")  # a net Event 2 dialed, with three more on it
+        for spare in (SPARE, SPARE_2, SPARE_3):
+            self.dial(spare, "1987")
+        await self.before_newcomer()
+        self.dial(VISITOR, EVENT_2)
+        await self.rounds(2)
+        for spare in (SPARE, SPARE_2, SPARE_3):  # each gone a round: the tree ends as it was when the newcomer came
+            self.drop(spare, "1987")
+            await self.rounds()
+            self.dial(spare, "1987")
+            await self.rounds()
+        await self.rounds(3)
+        self.assertEqual(self.entries(), [])
+
+    async def test_one_of_ours_that_drops_out_of_the_tree_and_comes_back_in_a_newcomers_window_is_no_loop(self):
+        self.dial(EVENT_2, "1987")  # a net Event 2 dialed, which a node on a net the hub dialed is on too
+        self.dial(HUB, SPARE)
+        self.dial(SPARE, "1987")
+        await self.before_newcomer()
+        self.dial(VISITOR, EVENT_2)
+        await self.rounds(2)
+        self.drop(SPARE, "1987")  # the hub leaves Event 2's tree for a round, its own links unchanged
+        await self.rounds()
+        self.dial(SPARE, "1987")
+        await self.rounds(3)
+        self.assertEqual(self.entries(), [])
+
+    async def test_growth_after_a_newcomers_window_beside_another_outside_link_drops_nobody(self):
+        self.drop(EVENT_1, EVENT_GUEST)
+        self.dial(EVENT_GUEST, EVENT_2)
+        await self.before_newcomer()
+        self.dial(VISITOR, EVENT_2)
+        await self.rounds(2)
+        await self.rounds(seconds=8)  # 10 s since it was first seen: its window is over
+        for spare in (SPARE, SPARE_2, SPARE_3):
+            self.dial(spare, VISITOR)
+        await self.rounds(3)
+        self.assertEqual(self.entries(), [])
+
+    async def test_growth_while_another_outside_link_stirred_in_the_window_drops_nobody(self):
+        def appears():
+            self.dial("1974", EVENT_2)
+
+        def changes():
+            self.drop(STATEWIDE, EVENT_2)
+            self.dial(STATEWIDE, EVENT_2, mode="Monitor")
+
+        def drops():
+            self.drop(SPARE, EVENT_2)
+
+        def links_out():
+            self.dial(EVENT_2, SPARE_2)
+
+        for stir in (appears, changes, drops, links_out):
+            with self.subTest(stir.__name__):
+                self.clear(EVENT_2, VISITOR)
+                self.dial(STATEWIDE, EVENT_2)
+                self.dial(SPARE, EVENT_2)
+                await self.before_newcomer()
+                logged = len(self.entries())
+                self.dial(VISITOR, EVENT_2)
+                await self.rounds(2)
+                stir()
+                await self.rounds(2)
+                for spare in (SPARE_3, "1976", "1977"):
+                    self.dial(spare, VISITOR)
+                await self.rounds(3)
+                self.assertEqual(self.entries()[logged:], [])
+
+    async def test_two_newcomers_in_one_window_drop_nobody(self):
+        for apart in (0, 1, 4):  # rounds 2 s apart: 8 s, still inside one 10 s window
+            with self.subTest(apart=apart):
+                self.clear(EVENT_2)
+                self.dial(SPARE, EVENT_2)
+                await self.before_newcomer()
+                logged = len(self.entries())
+                self.dial(VISITOR, EVENT_2)
+                await self.rounds(apart)
+                self.dial(STATEWIDE, EVENT_2)
+                await self.rounds(3)
+                self.assertEqual(self.entries()[logged:], [])
+
+    async def test_a_hub_joined_to_another_of_ours_or_linked_out_to_a_net_still_drops_a_newcomer_at_arrival(self):
+        def joined():
+            self.dial(EVENT_1, EVENT_2)  # Event 1 keeps its guest net, an outside link with 2 that count
+
+        def linked_out():
+            self.dial(EVENT_2, "1987")  # a net Event 2 dialed, 2 that count
+
+        for group in (joined, linked_out):
+            with self.subTest(group.__name__):
+                self.clear(EVENT_2)
+                group()
+                await self.before_newcomer()
+                self.dial(STATEWIDE, EVENT_2)
+                await self.rounds(2)
+                self.assertEqual(self.sent, [f"{EVENT_2} ilink 11 {STATEWIDE}"])
+        self.assertEqual(self.details(), ["4 behind"])  # the second drop of it is counted for later (#249)
+
+    async def test_changes_on_our_own_nodes_in_a_window_arent_pinned_on_the_newcomer(self):
+        self.drop(CANYON, HUB)
+        self.dial(CANYON, STATEWIDE)  # a repeater on a net it dialed, 4 that count
+
+        def repeater_joins():
+            self.dial(CANYON, EVENT_2)
+
+        def hub_links_out():
+            self.dial(EVENT_2, "1987")
+
+        def hub_joins():  # one of ours, through ours: never a loop
+            self.dial(HUB, EVENT_2)
+
+        for change in (repeater_joins, hub_links_out, hub_joins):
+            with self.subTest(change.__name__):
+                self.clear(EVENT_2)
+                self.dial(SPARE, EVENT_2)
+                await self.before_newcomer()
+                logged = len(self.entries())
+                self.dial(VISITOR, EVENT_2)
+                await self.rounds(2)
+                change()
+                await self.rounds(3)
+                self.assertEqual(self.entries()[logged:], [])
+                self.assertIn(VISITOR, self.linked(EVENT_2))
+
+    async def test_a_newcomer_beside_another_visitor_that_brings_one_of_our_nodes_is_dropped_as_a_loop(self):
+        self.dial(SPARE, EVENT_2)
+        self.dial(HUB, SPARE_2)  # a net the hub dialed, which the newcomer is on too
+        self.dial(VISITOR, SPARE_2)
+        await self.before_newcomer()
+        self.dial(VISITOR, EVENT_2)
+        await self.rounds(2)
+        self.assertEqual(self.entries(), [("open hub drop", EVENT_2, VISITOR, "done")])
+        self.assertEqual(self.details(), [f"loop via {HUB}"])
+        self.assertIn(SPARE, self.linked(EVENT_2))
+
+    async def test_ours_reaching_the_tree_through_another_visitor_in_a_window_isnt_pinned_on_the_newcomer(self):
+        self.dial(SPARE, EVENT_2)
+        self.dial(SPARE_2, SPARE)  # the other visitor's own node
+        await self.before_newcomer()
+        self.dial(VISITOR, EVENT_2)
+        await self.rounds(2)
+        self.dial(HUB, SPARE_2)  # the hub dials it: the loop is through the other visitor, which can't be told
+        await self.rounds(3)
+        self.assertEqual(self.entries(), [])
+
+    async def test_a_connecting_newcomer_is_dropped_only_once_it_was_established_a_round_before(self):
+        self.dial(VISITOR, EVENT_2)
+        await self.before_newcomer()
+        self.dial(STATEWIDE, EVENT_2, made=self.now, connecting=5)
+        await self.rounds(3)
+        self.assertEqual(self.sent, [])
+        await self.rounds()
+        self.assertEqual(self.sent, [f"{EVENT_2} ilink 11 {STATEWIDE}"])
+
+    async def test_links_up_at_a_restart_are_past_their_window(self):
+        self.dial(STATEWIDE, EVENT_2)
+        self.dial(VISITOR, EVENT_2)
+        await self.restart()
+        await self.rounds(2)
+        for spare in (SPARE, SPARE_2, SPARE_3):
+            self.dial(spare, VISITOR)
+        await self.rounds(3)
+        self.assertEqual(self.entries(), [])
+
+    async def test_a_window_while_a_node_of_ours_in_the_group_cant_be_read_pins_nothing(self):
+        self.drop(EVENT_1, EVENT_GUEST)
+        self.dial(EVENT_1, EVENT_2)
+        self.dial(SPARE, EVENT_2)
+        await self.before_newcomer()
+        self.dial(VISITOR, EVENT_2)
+        await self.rounds(2)
+        poll = self.engine._poll_node
+        self.silence(EVENT_1)
+        await self.rounds()
+        self.engine._poll_node = poll
+        await self.rounds()
+        for spare in (SPARE_2, SPARE_3, "1974"):
+            self.dial(spare, VISITOR)
+        await self.rounds(3)
+        self.assertEqual(self.entries(), [])
+
+    async def test_a_newcomer_on_a_hub_without_max_behind_is_not_watched(self):
+        self.dial(STATEWIDE, EVENT_1)  # beside Event 1's guest net
+        await self.rounds(3)
+        self.assertEqual(self.sent, [])
+
+
 class PacingTests(OpenHubCase):
     async def test_a_drop_refused_is_logged_and_sent_again_later_not_every_round(self):
         self.on_send = lambda command, local: "Error: try later"
@@ -784,20 +1050,26 @@ class SitesWithoutOpenHubsTests(BareEngineCase):
 
 
 class HubDemoTests(BareEngineCase):
-    async def test_the_running_hub_demo_drops_nobody_through_a_busy_session_and_its_visitor(self):
-        # The crowd on Event 2 (a net it dialed, 33 visitors and app users) and the visitor that comes and goes: the
-        # net's nodes are pinned on the net, never on a visitor, and the visitor brings nothing.
+    async def test_the_running_hub_demo_drops_its_visitor_each_time_it_links_a_second_node_in_and_nobody_else(self):
+        # The crowd on Event 2 (a net it dialed, 33 visitors and app users) is pinned on nobody, and another visitor
+        # stays. Each visit cycle the visitor dials in beside it, links a node with two behind it in, is dropped
+        # (#246), and comes back the next cycle to do it again.
         engine = await self.engine(settings=load_settings(HUB_DEMO))
         self.assertIsNotNone(engine.open_hubs)
         sent = []
+        answer = engine.run_command
 
         async def recorded(command, local):
             sent.append(command)
-            return ""
+            return await answer(command, local)
 
         engine.run_command = recorded
         start = at("19:00")
         for step in range(0, int(demo_network.CROWD_CYCLE), 2):
             engine.clock = lambda: start + step
             await engine.open_hubs.tick(start + step)
-        self.assertEqual(sent, [])
+        visits = int(demo_network.CROWD_CYCLE // demo_network.VISIT_CYCLE)
+        self.assertEqual(sent, [f"rpt cmd {EVENT_2} ilink 11 {VISITOR}"] * visits)
+        # The first drop in full, then the ones since, 10 minutes on (#249).
+        self.assertEqual([row["detail"] for row in reversed(engine.actions.recent())],
+                         ["3 behind", f"dropped {visits - 2} more times"])
