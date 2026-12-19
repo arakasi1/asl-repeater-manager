@@ -317,6 +317,117 @@ class CountTests(OpenHubCase):
         self.assertEqual((self.sent, self.entries()), ([], []))
 
 
+class LoopTests(OpenHubCase):
+    """Loops (#247) are dropped from the open hub whatever ``max_behind`` is: well above anything here."""
+
+    max_behind = 99
+
+    async def test_a_visitor_on_the_open_hub_and_another_hub_of_ours_is_dropped_from_the_open_hub_only(self):
+        self.dial(VISITOR, EVENT_2)
+        self.dial(VISITOR, HUB)
+        await self.watch()  # exact from the two reads: no round to wait for its list
+        self.assertEqual(self.sent, [f"{EVENT_2} ilink 11 {VISITOR}"])
+        self.assertEqual(self.entries(), [("open hub drop", EVENT_2, VISITOR, "done")])
+        self.assertEqual(self.details(), [f"loop via {HUB}"])
+        self.assertIn(VISITOR, self.linked(HUB))
+
+    async def test_a_visitor_on_the_open_hub_and_a_hub_joined_to_it_is_a_loop_too(self):
+        self.drop(EVENT_1, EVENT_GUEST)
+        self.dial(EVENT_1, EVENT_2)
+        self.dial(VISITOR, EVENT_2)
+        self.dial(VISITOR, EVENT_1)
+        await self.watch()
+        self.assertEqual(self.sent, [f"{EVENT_2} ilink 11 {VISITOR}"])
+        self.assertEqual(self.details(), [f"loop via {EVENT_1}"])
+        self.assertIn(VISITOR, self.linked(EVENT_1))
+
+    async def test_a_lone_visitor_with_one_of_our_hubs_behind_it_is_a_loop_named_by_where_it_came_in(self):
+        self.dial(VISITOR, EVENT_2)
+        await self.settle()
+        self.dial(SPARE, VISITOR)  # and the spare dials our hub, so the hub and its repeaters are behind the visitor
+        self.dial(SPARE, HUB)
+        await self.watch()
+        self.assertEqual(self.sent, [f"{EVENT_2} ilink 11 {VISITOR}"])
+        self.assertEqual(self.details(), [f"loop via {HUB}"])
+        self.assertIn(SPARE, self.linked(HUB))
+
+    async def test_a_visitor_with_one_of_our_hubs_behind_it_is_judged_only_once_its_list_has_reached_the_hub(self):
+        self.dial(SPARE, VISITOR)
+        self.dial(SPARE, HUB)
+        self.dial(VISITOR, EVENT_2, made=self.now, connecting=5)
+        await self.settle()
+        self.assertEqual(self.sent, [])
+        self.now += 6
+        await self.watch()
+        self.assertEqual(self.sent, [])
+        await self.watch()
+        self.assertEqual(self.details(), [f"loop via {HUB}"])
+
+    async def test_a_member_makes_a_loop_like_a_visitor(self):
+        self.engine.class_rule.set_members([VISITOR])
+        self.dial(VISITOR, EVENT_2)
+        self.dial(VISITOR, HUB)
+        await self.watch()
+        self.assertEqual(self.entries(), [("open hub drop", EVENT_2, VISITOR, "done")])
+        self.assertEqual(self.details(), [f"loop via {HUB}"])
+
+    async def test_a_repeater_on_a_hub_joined_to_it_is_never_a_loop_while_it_stays_or_as_it_leaves(self):
+        self.drop(EVENT_1, EVENT_GUEST)
+        self.drop(CANYON, HUB)
+        self.dial(EVENT_1, EVENT_2)
+        self.dial(CANYON, EVENT_1)
+        self.dial(VISITOR, EVENT_2)
+        await self.settle(3)
+        self.assertEqual((self.sent, self.entries()), ([], []))
+        stale = self.tree()
+        self.drop(EVENT_1, EVENT_2)  # Event 1 and Canyon leave; Event 2's tree holds them a moment longer
+        await self.watch_late(stale)
+        await self.settle(3)
+        self.assertEqual((self.sent, self.entries()), ([], []))
+
+    async def test_a_visitor_still_connecting_to_another_hub_of_ours_is_a_loop_once_that_link_is_up(self):
+        self.dial(VISITOR, EVENT_2)
+        self.dial("1974", EVENT_2)  # not alone, so only the two direct links can tell
+        await self.settle()
+        self.dial(VISITOR, HUB, made=self.now, connecting=5)
+        await self.watch()
+        self.assertEqual(self.sent, [])
+        self.now += 6
+        await self.watch()
+        self.assertEqual(self.details(), [f"loop via {HUB}"])
+
+    async def test_a_visitor_on_another_hub_of_ours_still_connecting_to_the_open_hub_is_a_loop_once_it_is_up(self):
+        self.dial(VISITOR, HUB)
+        self.dial("1974", EVENT_2)
+        await self.settle()
+        self.dial(VISITOR, EVENT_2, made=self.now, connecting=5)
+        await self.watch()
+        self.assertEqual(self.sent, [])
+        self.now += 6
+        await self.watch()
+        self.assertEqual(self.details(), [f"loop via {HUB}"])
+
+    async def test_a_loop_on_another_hub_is_dropped_while_a_hub_joined_to_the_open_one_cant_be_read(self):
+        self.drop(EVENT_1, EVENT_GUEST)
+        self.dial(EVENT_1, EVENT_2)
+        self.dial(VISITOR, EVENT_2)
+        self.dial(VISITOR, HUB)
+        self.silence(EVENT_1)
+        await self.watch()
+        self.assertEqual(self.details(), [f"loop via {HUB}"])
+
+    async def test_the_same_node_on_two_hubs_without_max_behind_is_left_alone(self):
+        self.drop(EVENT_1, EVENT_GUEST)
+        self.dial(VISITOR, EVENT_1)
+        self.dial(VISITOR, HUB)
+        await self.settle(3)
+        self.assertEqual((self.sent, self.entries()), ([], []))
+
+
+class Loop0Tests(LoopTests):
+    max_behind = 0
+
+
 class PacingTests(OpenHubCase):
     async def test_a_drop_refused_is_logged_and_sent_again_later_not_every_round(self):
         self.on_send = lambda command, local: "Error: try later"

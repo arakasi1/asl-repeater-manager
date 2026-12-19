@@ -27,9 +27,15 @@ list. So ``OpenHubWatch.tick(now)`` reads every node of ours fresh, whoever made
   still judged.
 - **When a node of ours in the group can't be read**, its links and tree can't be taken off, so the group can't be
   told about: nothing is pinned or dropped there that round.
+- **A loop** (#247), whatever ``max_behind`` is: a watched far end that our reads show linked straight to another node
+  of ours as well, both links up, joined or not (exact, so judged at once, even while the group can't be told about);
+  or one of our nodes in the open hub's tree behind a lone link that is ready to judge, when it isn't in the group now
+  or the round before (one that just left is still in the tree for a moment). It names the other node of ours, or the
+  one behind the link that is linked straight to a node not ours, where the loop came in. Loops are checked first.
 
-One over ``max_behind`` is dropped with ``ilink 11`` sent to the hub through the dashboard's own command path, and
-the action log has it under ``dashboard`` with how many were behind it. A drop that hasn't shown yet isn't sent again
+One over ``max_behind``, or a loop, is dropped with ``ilink 11`` sent to the open hub through the dashboard's own
+command path (never the other end of a loop), and the action log has it under ``dashboard`` with how many were
+behind it, or ``loop via`` the node of ours. A drop that hasn't shown yet isn't sent again
 for ``RETRY`` seconds; once a read shows the link gone, the node is judged afresh if it dials in again.
 """
 
@@ -96,7 +102,8 @@ class Holding:
 
     links: dict[Key, Held]
     near: frozenset[str]
-    # Each open hub's group: a node of ours that just left it took its outside links along, but not what they brought.
+    # Each open hub's group: a node of ours that just left it took its outside links along, but not yet what they
+    # brought; and it is still in the hub's tree, where it is no loop (#247).
     groups: Mapping[str, frozenset[str]] = field(default_factory=dict)
 
 
@@ -114,11 +121,13 @@ class Rules:
 @dataclass(frozen=True)
 class Judged:
     """A watched link's verdict: the nodes pinned behind it (None: can't tell), how many of them count, and whether
-    its list has reached the hub, so it may be acted on."""
+    its list has reached the hub, so it may be acted on. ``loop`` (#247) is the node of ours it makes a loop with, set
+    only once that may be acted on."""
 
     behind: frozenset[str] | None
     count: int
     ready: bool
+    loop: str | None = None
 
 
 @dataclass(frozen=True)
@@ -162,6 +171,24 @@ def _group(hub: str, reads: Mapping[str, Read | None], ours: frozenset[str]) -> 
     return frozenset(group), unread
 
 
+def _doubled(key: Key, outside: Mapping[Key, Mapping[str, Any]]) -> str | None:
+    """The other node of ours that the far end of ``key`` is linked straight to as well, both links up: a loop, exact
+    from our own reads. None when there's none."""
+    hub, far = key
+    if not is_established(outside[key]):
+        return None
+    others = [node for node, end in outside if end == far and node != hub and is_established(outside[(node, end)])]
+    return min(others, key=int) if others else None
+
+
+def _reached(nodes: frozenset[str], reads: Mapping[str, Read | None], ours: frozenset[str]) -> str:
+    """Which of our ``nodes`` behind a link to name for the loop: one linked straight to a node not ours (not an app
+    user, who can't carry it), where the loop most likely came in, rather than a repeater behind it."""
+    entries = [node for node in nodes
+               if reads.get(node) is not None and any(far not in ours and _brings(far) for far in reads[node].conns)]
+    return min(entries or nodes, key=int)
+
+
 def verdict(reads: Mapping[str, Read | None], held: Holding | None, rules: Rules, now: float) -> Verdict:
     """Judge every open hub's watched links from this round's ``reads`` of our nodes (None: not read) and what was
     ``held`` from the round before (None in the first round after a start)."""
@@ -195,7 +222,7 @@ def verdict(reads: Mapping[str, Read | None], held: Holding | None, rules: Rules
             # What the silent ones had stays as it was until they can be read again.
             after.update({key: was for key, was in before.items() if key[0] in unread})
             groups.update(dict.fromkeys(hubs, group | lately))
-            links.update({key: Judged(None, 0, False) for key in watched})
+            links.update({key: Judged(None, 0, False, _doubled(key, outside)) for key in watched})
             continue
         groups.update(dict.fromkeys(hubs, group))
         far_ends = {far for node in group for far in reads[node].conns}
@@ -217,7 +244,10 @@ def verdict(reads: Mapping[str, Read | None], held: Holding | None, rules: Rules
         for key in watched:
             pinned = after[key].pinned
             ready = after[key].up and key in before and before[key].up
-            links[key] = Judged(pinned, sum(counts(node, [key[1]], rules) for node in pinned or ()), ready)
+            # Ours in the tree but not reached through ours, now or a round ago, is behind the lone link (#247).
+            reached = (tree & rules.ours) - group - lately if lone and ready else frozenset()
+            loop = _doubled(key, outside) or (_reached(reached, reads, rules.ours) if reached else None)
+            links[key] = Judged(pinned, sum(counts(node, [key[1]], rules) for node in pinned or ()), ready, loop)
     return Verdict(links, unplaced, Holding(after, near, groups))
 
 
@@ -287,11 +317,16 @@ class OpenHubWatch:
             for key in [key for key in self._sent if key not in self._held.links]:
                 del self._sent[key]  # the drop has shown
             for (hub, remote), judged in self.verdict.links.items():
-                if judged.ready and judged.count > rules.open[hub]:
-                    try:
-                        await self._drop(hub, remote, f"{judged.count} behind", now)
-                    except Exception:  # never a reason to leave the others
-                        log.exception("open hubs: could not drop %s from %s", remote, hub)
+                if judged.loop is not None:  # whatever the count (#247)
+                    why = f"loop via {judged.loop}"
+                elif judged.ready and judged.count > rules.open[hub]:
+                    why = f"{judged.count} behind"
+                else:
+                    continue
+                try:
+                    await self._drop(hub, remote, why, now)
+                except Exception:  # never a reason to leave the others
+                    log.exception("open hubs: could not drop %s from %s", remote, hub)
 
     async def _read(self, node: str) -> Read | None:
         """A node's links and tree now; None when it can't be read, or its read has no tree."""
