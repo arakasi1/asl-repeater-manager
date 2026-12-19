@@ -7,6 +7,7 @@ from unittest import mock
 from smelite import demo, demo_network
 from smelite.ami import AmiError
 from smelite.astdb import NodeDirectory
+from smelite.callsigns import directory_call
 from smelite.config import NodeConfig, Settings, load_settings
 from smelite.history import KeyTracker
 from smelite.monitor import Engine
@@ -152,6 +153,66 @@ class HubDemoLinkTests(unittest.TestCase):
         self.assertEqual(busy, list(range(0, 240, 5)))
 
 
+class HubDemoTreeTests(unittest.TestCase):
+    """Fork feature (open hubs, arakasi1/sm-elite#244): each node's tree as node numbers, as app_rpt's LinkedNodes lists
+    it, with made-up nodes behind the outside nets, so the open hub watch has real lists to read."""
+
+    QUARTER = 1_800_000_000.0  # Event 2's busy session starts on a quarter hour
+
+    def setUp(self):
+        self.running = demo_network.LiveLinks(links=demo_network.RUNNING_LINKS)
+
+    def behind(self, node, now, net):
+        """The nodes in ``node``'s tree that it reaches only through ``net``, one of its links."""
+        snapshot = demo.snapshot(node, now, links=self.running)
+        self.assertIn(net, {conn["node"] for conn in snapshot["conns"]})
+        return set(snapshot["tree"]) - {conn["node"] for conn in snapshot["conns"]}
+
+    def test_the_tree_holds_every_node_the_count_counts(self):
+        for step in range(0, 900, 3):
+            now = self.QUARTER + step
+            for node in NETWORK:
+                for links_now in (None, self.running):
+                    snapshot = demo.snapshot(node, now, links=links_now)
+                    tree = snapshot["tree"]
+                    self.assertEqual(len(tree), snapshot["linked"], f"{node} at {step}")
+                    self.assertEqual(len(set(tree)), len(tree), f"{node} at {step}")
+                    self.assertNotIn(node, tree)
+                    self.assertLessEqual({conn["node"] for conn in snapshot["conns"]}, set(tree))
+
+    def test_each_net_brings_the_nodes_it_always_has(self):
+        # The counts every page has shown: 12 behind the event net, 40 behind the statewide net, 30 behind the regional net.
+        self.assertEqual(len(self.behind(EVENT_1, T0 + 140, "1983")), 12)
+        self.assertEqual(len(self.behind(CANYON, T0 + 140, "1986")), 40)
+        self.assertEqual(demo.snapshot(CANYON, T0 + 140, links=self.running)["linked"], 41)
+        crowd = demo.snapshot(EVENT_2, self.QUARTER + 60, links=self.running)
+        self.assertEqual(crowd["linked"], len(crowd["conns"]) + 30)
+        self.assertEqual(len(self.behind(EVENT_2, self.QUARTER + 60, "1987")), 30)
+
+    def test_each_net_has_private_nodes_its_own_nodes_and_echolink_behind_it(self):
+        directory = demo.directory(NETWORK)
+        nets = {"1983": self.behind(EVENT_1, T0 + 140, "1983"), "1986": self.behind(CANYON, T0 + 140, "1986"),
+                "1987": self.behind(EVENT_2, self.QUARTER + 60, "1987")}
+        for net, nodes in nets.items():
+            call = directory[net]["call"]
+            self.assertTrue([node for node in nodes if int(node) < 1950], net)
+            own = [node for node in nodes if 1950 <= int(node) <= 1999 and directory.get(node, {}).get("call") == call]
+            self.assertTrue(own, net)
+            self.assertTrue([node for node in nodes if len(node) == 7 and node.startswith("3")], net)
+            # Each also brings someone else's public node, which a count would include.
+            self.assertTrue([node for node in nodes if 1950 <= int(node) <= 1999 and directory.get(node, {}).get("call") != call], net)
+        # No node is behind two nets, so with both in one tree the count is still their sum.
+        self.assertFalse(nets["1983"] & nets["1986"] or nets["1983"] & nets["1987"] or nets["1986"] & nets["1987"])
+
+    def test_nobody_behind_a_net_is_ever_linked_straight_to_one_of_our_nodes(self):
+        behind = self.behind(EVENT_1, T0 + 140, "1983") | self.behind(CANYON, T0 + 140, "1986") \
+            | self.behind(EVENT_2, self.QUARTER + 60, "1987")
+        for step in range(0, 900, 5):
+            for node in NETWORK:
+                conns = demo.snapshot(node, self.QUARTER + step, links=self.running)["conns"]
+                self.assertFalse(behind & {conn["node"] for conn in conns}, f"{node} at {step}")
+
+
 class HubDemoTrafficTests(unittest.TestCase):
     def test_rf_keyup_echoes_across_every_linked_node(self):
         now = T0 + 4  # Ridge Hill keys up at 2 s for 5 s; the partner is linked
@@ -263,6 +324,8 @@ class HubDemoDirectoryTests(unittest.IsolatedAsyncioTestCase):
         engine = await self.started(load_settings(HUB_DEMO))
         self.assertEqual(engine.describe(RIDGE), "N0RDG Ridge Hill 146.640 Ridge County")
         self.assertIn(EVENT_1, engine.directory.rows)
+        # Fork feature (open hubs, arakasi1/sm-elite#244): a node behind the event net, on the net's own callsign.
+        self.assertEqual(directory_call(engine.directory, "1950"), directory_call(engine.directory, "1983"))
 
     async def test_stock_demo_directory_is_unchanged(self):
         settings = Settings(demo=True, nodes=[
@@ -281,6 +344,7 @@ class StockDemoUnchangedTests(unittest.TestCase):
         self.assertTrue(busy["rx_keyed"])
         self.assertEqual([conn["node"] for conn in busy["conns"]], ["27339", "28404", "3000001"])
         self.assertEqual(busy["linked"], 7)
+        self.assertNotIn("tree", busy)  # Fork feature (open hubs, arakasi1/sm-elite#244): the hub demo's only
         second = demo.snapshot("1999", 1_800_000_003.0)
         self.assertEqual((second["node"], second["conns"]), ("1999", []))
         # Any other node number still gets the stock repeater's payload, as tests rely on.

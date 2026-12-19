@@ -25,6 +25,10 @@ repeaters) is how a visitor tells its repeater from ours where both share a site
 name, so ``limited`` sends it to everyone too, as ``read`` does (arakasi1/sm-elite#103).
 A Linked link's count of the nodes behind it (``linked``) is live activity
 like the card's own "N linked", so it goes to everyone too (arakasi1/sm-elite#79).
+The tree behind that figure, every node a hub reaches as node numbers (``tree``,
+from app_rpt's LinkedNodes), is read for the open hub watch only. It names who is
+behind each visitor, so the socket strips it from every snapshot, for everyone
+(arakasi1/sm-elite#244).
 A repeater's frequency and tone (``frequency``, and ``tone`` when one is set)
 are on the air for anyone to hear, like its label, so ``limited`` sends them to
 everyone too, a partner's repeater's included (arakasi1/sm-elite#87,

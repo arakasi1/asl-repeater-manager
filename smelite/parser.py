@@ -371,6 +371,8 @@ def build_snapshot(
         "conns": conns,
         "direct": len(conns),
         "linked": len(parsed["linked"]),
+        # Fork feature (open hubs, #244): the tree itself, as node numbers, for the open hub watch. The socket never sends it.
+        "tree": parsed["linked"],
         "online": error is None,
         "error": error,
     }

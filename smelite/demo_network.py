@@ -8,7 +8,7 @@ event hub has dialed out to an outside node (a Linked node), and the other has
 a visitor now and then. In the running demo (``RUNNING_LINKS``), one repeater
 leaves the hub for part of each visit cycle to sit on a Linked node it dialed
 itself, and a DMR bridge on the hub's host is dialed into the hub. The Linked nodes have made-up nodes behind them, in their dialers'
-linked-node counts. At each quarter hour the other event hub has a busy session
+trees and linked-node counts. At each quarter hour the other event hub has a busy session
 for four minutes: a net it dialed, with over thirty nodes and app users on it.
 Traffic follows a one-minute script: RF key-ups that echo across every linked
 node, outside talkers, IDs, and a kerchunk. Every snapshot is a function of
@@ -49,12 +49,18 @@ PARTNER_STATION = "1985"
 OUTSIDE, MONITOR, APP, EVENT_GUEST, VISITOR = "1981", "1982", "N0APP", "1983", "1984"
 STATEWIDE = "1986"
 # Fork feature (linked wording): made-up nodes behind each Linked node, which their dialers count as linked.
-BEHIND = {EVENT_GUEST: 12, STATEWIDE: 40}
+# Fork feature (open hubs, #244): as node numbers, so the trees are real lists. Each has private nodes (below 1950,
+# where the hub demo's private range ends), one on the Linked node's own callsign in DIRECTORY, someone else's public
+# node, and EchoLink. No node is behind two of them or linked straight to ours, so a count is still their sum.
+BEHIND = {
+    EVENT_GUEST: ("1950", "1953", "3000002", *map(str, range(1901, 1910))),
+    STATEWIDE: ("1951", "1954", "1955", "3000003", "3000004", *map(str, range(1910, 1945))),
+}
 
 # Fork feature (network map): who is on Event 2 in the running demo's busy session (``crowd``), made up like
 # the rest of the demo.
 NET = "1987"
-BEHIND[NET] = 30
+BEHIND[NET] = ("1952", "1956", "3000005", *map(str, range(1873, 1900)))
 NO_CALL = "1973"  # no directory entry, so no callsign either
 CROWD_NODES = {
     "1960": "N0XGR", "1961": "N0XAL", "1962": "N0XPM", "1963": "N0XDV", "1964": "N0XWK", "1965": "N0XBH", "1966": "N0XTC",
@@ -87,6 +93,14 @@ DIRECTORY = {
     STATEWIDE: {"call": "N0SWN", "desc": "Statewide net", "location": "Elsewhere"},
     NET: {"call": "N0XRN", "desc": "Regional net", "location": "Elsewhere"},
     **{node: {"call": call, "desc": "Home station", "location": "Elsewhere"} for node, call in CROWD_NODES.items()},
+    # Fork feature (open hubs, #244): the public nodes behind the Linked nodes, the first three on their own callsigns.
+    "1950": {"call": "N0NET", "desc": "Net control hotspot", "location": "Fairgrounds"},
+    "1951": {"call": "N0SWN", "desc": "Statewide net link", "location": "Elsewhere"},
+    "1952": {"call": "N0XRN", "desc": "Regional net link", "location": "Elsewhere"},
+    "1953": {"call": "N0XFA", "desc": "Home station", "location": "Fairgrounds"},
+    "1954": {"call": "N0XSB", "desc": "Home station", "location": "Elsewhere"},
+    "1955": {"call": "N0XSC", "desc": "Home station", "location": "Elsewhere"},
+    "1956": {"call": "N0XRB", "desc": "Home station", "location": "Elsewhere"},
 }
 
 IPS = {
@@ -504,6 +518,7 @@ def snapshot(node: str, now: float, links: LiveLinks | None = None) -> dict[str,
     # Most recently keyed first, as the AMI parser orders them.
     conns.sort(key=lambda row: (1, 0, row["node"]) if row["since_key"] < 0 else (0, row["since_key"], row["node"]))
     remote = next((row["node"] for row in conns if row["ptt"]), None)
+    tree = _tree(node, up)
     return {
         "node": node,
         "desc": describe_node(node, DIRECTORY),
@@ -516,7 +531,8 @@ def snapshot(node: str, now: float, links: LiveLinks | None = None) -> dict[str,
         "vars": dict(VARS.get(node, {})),
         "conns": conns,
         "direct": len(conns),
-        "linked": _reachable(node, up),
+        "linked": len(tree),
+        "tree": tree,  # Fork feature (open hubs, #244)
         "online": True,
         "error": None,
     }
@@ -678,7 +694,8 @@ def nodestat(node: str, now: float, tz: tzinfo | None = None) -> str:
     return "".join(f"{key}: {value}\r\n" for key, value in lines.items()) + "\r\n"
 
 
-def _reachable(node: str, links: list[Link]) -> int:
+def _tree(node: str, links: list[Link]) -> list[str]:
+    """Every node ``node`` reaches, as app_rpt's LinkedNodes lists them: the network's, and those behind Linked nodes."""
     seen = {node}
     queue = deque([node])
     while queue:
@@ -687,7 +704,7 @@ def _reachable(node: str, links: list[Link]) -> int:
             if there not in seen:
                 seen.add(there)
                 queue.append(there)
-    return len(seen) - 1 + sum(BEHIND.get(there, 0) for there in seen)
+    return sorted([*(seen - {node}), *(behind for there in seen for behind in BEHIND.get(there, ()))])
 
 
 def _heard(since: float | None, up_for: int) -> float:

@@ -66,6 +66,14 @@ class ParserTests(unittest.TestCase):
         self.assertEqual(parsed["vars"]["cpu_temp"], "51.4")
         self.assertEqual(parsed["linked"], ["27339", "28404", "2000"])
 
+    def test_the_snapshot_keeps_the_tree_as_node_numbers(self):
+        # Fork feature (open hubs, arakasi1/sm-elite#244): every node app_rpt's LinkedNodes lists, beside its count.
+        snap = build_snapshot("1998", XSTAT, SAW, desc="Demo")
+        self.assertEqual(snap["tree"], ["27339", "28404", "2000"])
+        self.assertEqual(snap["linked"], 3)
+        alone = build_snapshot("1998", XSTAT.replace("LinkedNodes: T27339, R28404, C2000", "LinkedNodes: <NONE>"), SAW, desc="Demo")
+        self.assertEqual((alone["tree"], alone["linked"]), ([], 0))
+
     def test_output_prefixed_lines(self):
         parsed = parse_xstat(OUTPUT_WRAPPED)
         self.assertIn("55553", parsed["connections"])

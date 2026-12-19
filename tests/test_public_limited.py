@@ -1736,6 +1736,56 @@ class LinkClassTests(SiteApp, AioHTTPTestCase):
         self.assertEqual([(item["source"], item["linked"]) for item in heard["live"]], [(self.NET, 21)])
 
 
+class NodeTreeTests(SiteApp, AioHTTPTestCase):
+    """A node's tree as node numbers (arakasi1/sm-elite#244) is for the open hub watch on the server. It names every
+    node behind each visitor, so the socket sends it to nobody: not logged in, logged in, or on the replay."""
+
+    HUB, NET, VISITOR = "1993", "1983", "1984"
+    TREE = ["1901", "1950", "1983", "1984", "3000002"]
+
+    async def get_application(self):
+        app = await super().get_application()
+
+        async def poll_node(node):
+            return {"node": node, "online": True, "direct": 2, "linked": len(self.TREE), "tree": list(self.TREE),
+                    "conns": [LinkClassTests.conn(self.VISITOR, "IN"), LinkClassTests.conn(self.NET, "OUT")]}
+
+        self.engine._poll_node = poll_node
+        app.router.add_get("/ws", websocket)
+        return app
+
+    async def snapshot(self, socket):
+        """The next snapshot; every message before it must leave out the nodes behind the hub's links too."""
+        while (message := await socket.receive_json(timeout=5))["type"] != "snapshot":
+            self.assertFalse({"1901", "1950", "3000002"} & set(json.dumps(message).replace('"', " ").split()), message)
+        return message["data"]
+
+    async def test_no_page_gets_the_tree_only_its_count(self):
+        operator = self.log_in("operator")
+        watched = set(self.engine.settings.monitored_ids())
+        for public in ("limited", "read"):
+            self.engine.settings.public = public
+            for token in (None, operator):
+                await self.engine._poll_group([self.HUB], watched)
+                socket = await self.client.ws_connect("/ws", headers={"Cookie": f"smelite={token}"} if token else {})
+                await socket.send_json({"action": "subscribe", "nodes": [self.HUB]})
+                replayed = await self.snapshot(socket)  # to a page opened after the poll
+                await self.engine._poll_group([self.HUB], watched)
+                sent = await self.snapshot(socket)  # as it is polled
+                await socket.close()
+                for data in (replayed, sent):
+                    self.assertNotIn("tree", data, (public, token))
+                    self.assertEqual(data["linked"], 5)
+                    self.assertFalse({"1901", "1950", "3000002"} & set(json.dumps(data).replace('"', " ").split()))
+
+
+class NoRolesNodeTreeTests(NodeTreeTests):
+    """The same on a site with no role keys: its snapshots reach the page as before."""
+
+    HUB = "1998"
+    settings = NoRolesSiteTests.settings
+
+
 class SiteTagTests(SiteApp, AioHTTPTestCase):
     """The site tag (arakasi1/sm-elite#78) names the site that publishes the page: limited sends it to everyone, beside
     a partner's operator tag (arakasi1/sm-elite#103)."""

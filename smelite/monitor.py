@@ -245,6 +245,8 @@ class Hub:
         snapshot = _without_addresses(snapshot)
         # Fork fix (host vars): host vars stay off the socket (and the replay copy).
         snapshot = _without_host_vars(snapshot)
+        # Fork feature (open hubs, #244): the tree names everyone behind each visitor; pages get only its count (linked).
+        snapshot.pop("tree", None)
         self.snapshots[snapshot["node"]] = snapshot
         await self.publish({"type": "snapshot", "data": snapshot}, only=snapshot["node"])
 
@@ -479,6 +481,7 @@ def _offline(node: str, desc: str, message: str) -> dict:
         "conns": [],
         "direct": 0,
         "linked": 0,
+        "tree": [],  # Fork feature (open hubs, #244)
         "online": False,
         "error": message,
         "tx": "idle",
