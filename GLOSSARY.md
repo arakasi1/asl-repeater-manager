@@ -19,7 +19,7 @@ _Avoid_: gateway, digital node
 : Two or more of our hubs linked to each other, directly or through another of them, so that they carry the same audio. Each is still a hub of its own, with its own repeaters, links and counts.
 
 **Open hub**
-: One of our hubs that takes any node that dials in, as long as it comes alone: a Visitor or Member with more nodes behind it than the hub allows (`max_behind`), or that makes a loop, is dropped. Its allowlist, if any, is a separate matter: with one on, it is its Members that are watched.
+: One of our hubs that takes any node that dials in, as long as it comes alone: a Visitor or Member with more nodes behind it than the hub allows (`max_behind`), or that makes a loop, is dropped, unless the hub lists it as exempt (`behind_exempt`). Its allowlist, if any, is a separate matter: with one on, it is its Members that are watched.
 
 **Behind** (a link)
 : The nodes a hub reaches only through one link, not counting the far end itself. Private node numbers and nodes registered to the far end's own callsign don't count. Not the "N linked" figure on a node card, which is every node reached through all its links together. Where it can't be told which link brought some nodes, no link has them behind it: the rows say so instead.

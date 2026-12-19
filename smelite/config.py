@@ -56,6 +56,8 @@ class NodeInfo:
     # Fork feature (open hubs, #245): a hub's limit on the nodes behind a visitor; None = not an open hub. Kept off the
     # page's startup data (server.bootstrap), so nobody learns how to stay under it.
     max_behind: int | None = None
+    # Fork feature (open hubs, #250): far ends a hub with max_behind never drops. Kept off the page too.
+    behind_exempt: tuple[str, ...] = ()
 
 
 @dataclass
@@ -266,6 +268,7 @@ def _node_info(entry: configparser.SectionProxy) -> NodeInfo:
         tone=parse_tone(entry.get("tone", ""), entry.name),  # Fork feature (repeater tone)
         timeout=_timeout(entry),  # Fork feature (network map)
         max_behind=_max_behind(entry),  # Fork feature (open hubs, #245)
+        behind_exempt=_behind_exempt(entry),  # Fork feature (open hubs, #250)
     )
 
 
@@ -284,6 +287,16 @@ def _timeout(entry: configparser.SectionProxy) -> int | None:
 def _max_behind(entry: configparser.SectionProxy) -> int | None:
     return _whole_number(entry.get("max_behind", ""),
                          "nodes.ini [%s]: ignoring max_behind = %s (expected a whole number, 0 or more)", entry.name)
+
+
+# Fork feature (open hubs, #250): node numbers, comma or space separated; anything else is a warning and left out.
+def _behind_exempt(entry: configparser.SectionProxy) -> tuple[str, ...]:
+    listed = entry.get("behind_exempt", "").replace(",", " ").split()
+    wrong = [node for node in listed if not (node.isascii() and node.isdigit())]
+    if wrong:
+        log.warning("nodes.ini [%s]: ignoring %s in behind_exempt (expected node numbers)", entry.name,
+                    ", ".join(wrong))
+    return tuple(node for node in listed if node not in wrong)
 
 
 # Fork feature (repeater frequency): long enough for "146.640" or "447.125 MHz", short enough to fit a phone tile.

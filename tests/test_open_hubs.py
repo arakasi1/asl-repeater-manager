@@ -55,6 +55,29 @@ class OpenHubSettingTests(unittest.TestCase):
                          [3, 0, None, None])
         self.assertEqual(logged, ["nodes.ini [1996]: ignoring max_behind = lots (expected a whole number, 0 or more)"])
 
+    def test_behind_exempt_is_node_numbers_comma_or_space_separated_and_unset_is_none(self):
+        # arakasi1/sm-elite#250
+        settings, logged = load_logged("""\
+            [1993]
+            host = hub.example
+            role = hub
+            max_behind = 3
+            behind_exempt = 1983, 1986 1987
+            multinodes = 1994,1995
+
+            [1994]
+            role = hub
+            max_behind = 0
+            behind_exempt = 1957,N0XKD
+
+            [1995]
+            role = hub
+            max_behind = 2
+            """)
+        self.assertEqual([sorted(settings.node_info(node).behind_exempt) for node in ("1993", "1994", "1995")],
+                         [["1983", "1986", "1987"], ["1957"], []])
+        self.assertEqual(logged, ["nodes.ini [1994]: ignoring N0XKD in behind_exempt (expected node numbers)"])
+
     def test_private_below_is_2000_unless_the_site_sets_it(self):
         def private_below(database):
             with tempfile.TemporaryDirectory() as tmp:
@@ -994,6 +1017,151 @@ class RedialBridgeTests(OpenHubCase):
         self.assertEqual([(also["kind"], also["node"]) for also in flag["also"]], [("open hub", STATEWIDE)])
 
 
+class ExemptTests(OpenHubCase):
+    """Event 2's exempt nodes (arakasi1/sm-elite#250) are never dropped there, whatever they bring, loops included; a
+    loop through one gives the hub a ⚠ naming it until the loop goes."""
+
+    def site_nodes(self):
+        found = super().site_nodes()
+        for node in found:
+            if node.node == EVENT_2:
+                node.network.behind_exempt = (STATEWIDE, VISITOR)
+        return found
+
+    def warned(self, user="ada"):
+        """Event 2's flag as this user's page gets it (ada is an admin, op may control the hub and two others), or None."""
+        return limited_view.flags_for(self.engine, self.auth.get_user(user)).get(EVENT_2)
+
+    async def test_one_with_more_than_max_behind_stays_and_is_logged_nowhere_as_a_drop(self):
+        self.dial(STATEWIDE, EVENT_2)  # 4 behind it
+        await self.settle(3)
+        self.assertEqual((self.sent, self.entries()), ([], []))
+        self.assertIn(STATEWIDE, self.linked(EVENT_2))
+        self.assertIsNone(self.warned())
+
+    async def test_one_on_another_hub_of_ours_too_stays_and_the_hub_has_a_warning_until_the_loop_goes(self):
+        self.dial(VISITOR, EVENT_2)
+        self.dial(VISITOR, HUB)
+        await self.watch()
+        await self.watch("19:01")
+        self.assertEqual((self.sent, self.entries()), ([], []))
+        self.assertIn(VISITOR, self.linked(EVENT_2))
+        flag = {"at": at("19:00"), "kind": "open hub", "cause": "loop", "node": VISITOR,
+                "reason": f"{VISITOR} (N0VIS) is exempt on Event 2 but makes a loop via Hub"}
+        self.assertEqual(self.warned(), flag)
+        self.assertIsNone(self.warned("op"))  # op may not control Event 2
+        self.drop(VISITOR, HUB)
+        await self.watch()
+        self.assertIsNone(self.warned())
+        self.assertEqual((self.sent, self.entries(), self.flags()), ([], [], {}))
+
+    async def test_one_with_one_of_our_hubs_behind_it_stays_and_the_hub_has_a_warning_until_the_loop_goes(self):
+        self.dial(VISITOR, EVENT_2)
+        await self.settle()
+        self.dial(SPARE, VISITOR)  # and the spare dials our hub, so the hub and its repeaters are behind the visitor
+        self.dial(SPARE, HUB)
+        await self.watch()
+        self.assertEqual((self.sent, self.entries()), ([], []))
+        self.assertEqual((self.warned()["cause"], self.warned()["reason"]),
+                         ("loop", f"{VISITOR} (N0VIS) is exempt on Event 2 but makes a loop via Hub"))
+        self.drop(SPARE, HUB)
+        await self.settle()
+        self.assertIsNone(self.warned())
+        self.assertEqual((self.sent, self.entries()), ([], []))
+
+    async def test_its_warning_for_one_of_ours_behind_it_stays_while_another_visitor_is_there_too(self):
+        # With two outside links, which brought our hub can't be told from the tree: the loop is still there.
+        self.dial(VISITOR, EVENT_2)
+        await self.settle()
+        self.dial(SPARE, VISITOR)
+        self.dial(SPARE, HUB)
+        await self.watch()
+        flag = self.warned()
+        self.dial("1974", EVENT_2)
+        await self.watch("19:01")
+        await self.watch("19:01:02")
+        self.assertEqual(self.warned(), flag)
+        self.drop(SPARE, HUB)
+        await self.settle()
+        self.assertIsNone(self.warned())
+        self.assertEqual((self.sent, self.entries()), ([], []))
+
+    async def test_its_warning_stays_as_it_was_while_the_node_of_ours_it_is_via_isnt_answering(self):
+        self.dial(VISITOR, EVENT_2)
+        self.dial(VISITOR, HUB)
+        await self.watch()
+        flag = self.warned()
+        poll = self.engine._poll_node
+        self.silence(HUB)
+        await self.watch("19:01")
+        self.assertEqual(self.warned(), flag)
+        self.engine._poll_node = poll
+        await self.watch()
+        self.assertEqual(self.warned(), flag)
+        self.drop(VISITOR, HUB)
+        await self.watch()
+        self.assertIsNone(self.warned())
+
+    async def test_its_warning_goes_with_the_exempt_link_even_while_the_node_of_ours_it_is_via_isnt_answering(self):
+        self.dial(VISITOR, EVENT_2)
+        self.dial(VISITOR, HUB)
+        await self.watch()
+        self.silence(HUB)
+        self.drop(VISITOR, EVENT_2)
+        await self.watch("19:01")
+        self.assertIsNone(self.warned())
+
+
+class ExemptPerHubTests(OpenHubCase):
+    """The exempt list is per hub (arakasi1/sm-elite#250): Event 1 is open too, and Event 2 alone lists the net."""
+
+    def site_nodes(self):
+        found = super().site_nodes()
+        for node in found:
+            if node.node == EVENT_1:
+                node.network.max_behind = 2
+            if node.node == EVENT_2:
+                node.network.behind_exempt = (STATEWIDE,)
+        return found
+
+    async def test_the_same_node_is_watched_on_an_open_hub_where_it_isnt_listed(self):
+        self.drop(EVENT_1, EVENT_GUEST)
+        self.dial(STATEWIDE, EVENT_2)
+        await self.settle(3)
+        self.assertEqual((self.sent, self.entries()), ([], []))
+        self.drop(STATEWIDE, EVENT_2)
+        await self.watch()
+        self.dial(STATEWIDE, EVENT_1)
+        await self.settle()
+        self.assertEqual(self.sent, [f"{EVENT_1} ilink 11 {STATEWIDE}"])
+        self.assertEqual(self.details(), ["4 behind"])
+
+    async def test_on_both_it_is_dropped_from_the_other_for_the_loop_and_the_loop_gone_warns_nobody(self):
+        self.drop(EVENT_1, EVENT_GUEST)
+        self.dial(STATEWIDE, EVENT_2)
+        self.dial(STATEWIDE, EVENT_1)
+        await self.watch()
+        self.assertEqual(self.sent, [f"{EVENT_1} ilink 11 {STATEWIDE}"])
+        self.assertEqual(self.details(), [f"loop via {EVENT_2}"])
+        self.assertIn(STATEWIDE, self.linked(EVENT_2))
+        self.assertEqual(self.engine.open_hubs.warnings, {})  # its other end is being dropped: no loop left to tell of
+        await self.settle()
+        self.assertEqual(self.engine.open_hubs.warnings, {})
+
+    async def test_while_the_other_refuses_its_drop_the_loop_stays_told_through_each_resend(self):
+        self.on_send = lambda command, local: "Error: try later"
+        self.drop(EVENT_1, EVENT_GUEST)
+        self.dial(STATEWIDE, EVENT_2)
+        self.dial(STATEWIDE, EVENT_1)
+        await self.watch()  # refused
+        await self.watch("19:00:02")
+        [flag] = self.engine.open_hubs.warnings[EVENT_2]
+        self.assertEqual((flag["cause"], flag["node"]), ("loop", STATEWIDE))
+        await self.watch("19:00:31")
+        self.assertEqual(self.sent, [f"{EVENT_1} ilink 11 {STATEWIDE}"])  # sent again
+        self.assertEqual(self.engine.open_hubs.warnings[EVENT_2], [flag])
+
+
 class RunningEngineTests(OpenHubCase):
     async def test_the_running_engine_drops_it_with_no_page_open(self):
         with mock.patch("smelite.open_hubs.EVERY", 0.01):
@@ -1046,6 +1214,14 @@ class SitesWithoutOpenHubsTests(BareEngineCase):
     async def test_max_behind_on_a_repeater_watches_nothing(self):
         found = network()
         found[4].network.max_behind = 2  # Ridge Hill
+        self.assertIsNone((await self.engine(found)).open_hubs)
+
+
+class ExemptWithoutOpenHubsTests(BareEngineCase):
+    async def test_behind_exempt_on_a_hub_without_max_behind_means_no_watcher(self):
+        # arakasi1/sm-elite#250: the list alone changes nothing.
+        found = network()
+        found[2].network.behind_exempt = (STATEWIDE,)  # Event 2
         self.assertIsNone((await self.engine(found)).open_hubs)
 
 

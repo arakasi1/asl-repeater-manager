@@ -17,6 +17,8 @@
 // 10 minutes. Clicking it opens Who can connect, where the node can be denied.
 // So does a node of ours linked to the hub that hasn't answered for a minute
 // (cause "unread"), naming it: the watch drops nobody there until it answers.
+// A node the hub never drops that makes a loop gives it one too (cause
+// "loop", arakasi1/sm-elite#250), sent until the loop is gone.
 //
 // Loaded before app.js; uses app.js globals (api, nodeLabel, whenLabel)
 // and advanced.js's scheduleOn only when called.
@@ -92,7 +94,8 @@ function openHubFlagText(flag) {
     const who = nodeLabel(flag.node) || flag.node;
     return [`${flag.reason}. Since ${whenLabel(flag.at)}.`, `The open hub watch is paused until ${who} answers: nobody is dropped meanwhile.`];
   }
-  const until = flag.cause === "redial" ? "This goes once it has stayed away 10 minutes." : "";
+  const until = flag.cause === "redial" ? "This goes once it has stayed away 10 minutes."
+    : flag.cause === "loop" ? "This goes once the loop is gone." : ""; // Fork feature (open hubs, #250)
   return [`${flag.reason}. Since ${whenLabel(flag.at)}.`, until];
 }
 

@@ -163,12 +163,16 @@ class LimitedAppTests(SiteApp, AioHTTPTestCase):
     async def test_nobody_is_told_an_open_hubs_limit(self):
         # arakasi1/sm-elite#245: Event 2's max_behind would show how to stay under it; not even an admin's page needs it.
         self.assertEqual(self.engine.settings.node_info("1995").max_behind, 2)
+        # arakasi1/sm-elite#250: nor whom it never drops.
+        self.engine.settings.node_info("1995").behind_exempt = ("1986",)
         tokens = [None, *(self.log_in(role) for role in ("viewer", "operator", "admin"))]
         for public in ("read", "limited", "none"):
             for token in tokens:
                 status, reply = await self.ask("/api/bootstrap", public, token)
                 if status == 200:
                     self.assertEqual([node["id"] for node in reply["nodes"] if "max_behind" in node], [], (public, token))
+                    self.assertEqual([node["id"] for node in reply["nodes"] if "behind_exempt" in node], [],
+                                     (public, token))
 
     async def test_only_a_logged_in_user_gets_when_their_login_runs_out(self):
         # arakasi1/sm-elite#107: someone who isn't logged in gets nothing new under any public value.
@@ -1712,6 +1716,39 @@ class OpenHubUnreadTests(OpenHubWarningTests):
         for role in ("operator", "admin"):
             [flags] = await self.told("limited", self.log_in(role))
             self.assertEqual((flags[self.EVENT_2]["cause"], flags[self.EVENT_2]["node"]), ("unread", self.EVENT_1), role)
+
+
+class OpenHubExemptLoopTests(OpenHubWarningTests):
+    """An open hub's ⚠ for a loop through a node it never drops (arakasi1/sm-elite#250) goes to the same people as the
+    one for a node that keeps coming back: never to a viewer or someone who isn't logged in."""
+
+    HUB = "1993"
+
+    def settings(self):
+        settings = super().settings()
+        settings.node_info(self.EVENT_2).behind_exempt = (self.VISITOR,)
+        return settings
+
+    async def get_application(self):
+        app = await super().get_application()
+
+        async def answer(node_id):
+            conns = [{"node": self.VISITOR, "desc": "", "state": "ESTABLISHED", "direction": "IN", "elapsed": "00:10:00",
+                      "ptt": False, "since_key": -1, "since_unkey": -1}] if node_id in (self.EVENT_2, self.HUB) else []
+            return {"node": node_id, "online": True, "rx_keyed": False, "conns": conns, "tree": [c["node"] for c in conns]}
+
+        self.engine._poll_node = answer
+        return app
+
+    async def test_the_warning_goes_only_to_operators_and_admins(self):
+        await self.engine.open_hubs.tick(0.0)
+        self.assertEqual(set(self.engine.open_hubs.warnings), {self.EVENT_2})
+        for public in ("limited", "read"):
+            self.assertEqual(await self.told(public), [], public)
+        self.assertEqual(await self.told("limited", self.log_in("viewer")), [])
+        for role in ("operator", "admin"):
+            [flags] = await self.told("limited", self.log_in(role))
+            self.assertEqual((flags[self.EVENT_2]["cause"], flags[self.EVENT_2]["node"]), ("loop", self.VISITOR), role)
 
 
 class NoRolesSiteTests(SiteApp, AioHTTPTestCase):

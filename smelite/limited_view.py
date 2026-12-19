@@ -354,9 +354,10 @@ def flags_for(engine: Any, user: Any) -> dict[str, dict[str, Any]]:
 
 def open_hub_flags(engine: Any, nodes: Collection[str], flags: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
     """Fork feature (open hubs, arakasi1/sm-elite#249): ``flags`` with each open hub's own ⚠s (a node that keeps coming
-    back after each drop) on the hubs in ``nodes``. They hide no other flag and none hides them: on a hub with another
-    flag they go in that flag's ``also``; otherwise the first is the hub's flag, with the rest in its ``also``. Each goes
-    by itself once its cause has, as the watch keeps them only in memory."""
+    back after each drop, or a loop through a node it never drops, #250) on the hubs in ``nodes``. They hide no other
+    flag and none hides them: on a hub with another flag they go in that flag's ``also``; otherwise the first is the
+    hub's flag, with the rest in its ``also``. Each goes by itself once its cause has, as the watch keeps them only in
+    memory."""
     watch = getattr(engine, "open_hubs", None)
     for hub, warnings in (watch.warnings.items() if watch is not None else ()):
         if hub not in nodes or not warnings:

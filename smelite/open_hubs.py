@@ -55,6 +55,10 @@ counted. From its second drop until it has gone ``AGAIN`` seconds without one, t
 (``warnings``, which ``limited_view.flags_for`` lays over the failure flags). So does a node of ours in an open hub's
 group that hasn't answered for ``SILENT`` seconds, holding up the watch there, until it answers or leaves the group
 (cause ``UNREAD``). These are kept in memory only, so a restart starts them again.
+
+A hub's exempt far ends (``behind_exempt`` in ``nodes.ini``, arakasi1/sm-elite#250), approved by hand, are never dropped
+there, whatever is behind them, loops included, so nothing is logged or counted for them. A loop through one gives the
+hub a ⚠ (cause ``LOOP``) naming it and the node of ours it is via, until a round shows the loop gone.
 """
 
 from __future__ import annotations
@@ -103,6 +107,8 @@ WINDOW = 10.0
 # How much later than last round a link's connect time (now less its whole-second elapsed time) may seem before it
 # dialed in again in between.
 REDIAL_SLACK = 1.5
+# Fork feature (open hubs, #250): an exempt node that makes a loop, which stays.
+LOOP = "loop"
 
 # An outside link: (the node of ours it is on, the far end).
 Key = tuple[str, str]
@@ -189,6 +195,8 @@ class Rules:
     private_below: int
     classify: Callable[[str, str, str], str]
     call_of: Callable[[str], str]
+    # Fork feature (open hubs, #250): each open hub's exempt far ends, never dropped there.
+    exempt: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -420,7 +428,7 @@ class OpenHubWatch:
 
     ``rules()`` gives what this round's verdict goes by; ``record(user, action, **fields)`` writes the action log.
     ``verdict`` is the last round's. ``warnings`` is each hub's ⚠s, by hub; ``told_warnings`` is awaited when they
-    changed.
+    changed. A hub's exempt far ends (``Rules.exempt``) are never dropped.
     """
 
     def __init__(self, verbs: Verbs, rules: Callable[[], Rules], record: Callable[..., None],
@@ -447,6 +455,8 @@ class OpenHubWatch:
         self._silent: dict[Key, float] = {}
         self._unread: dict[Key, float] = {}
         self.told_warnings = told_warnings
+        # Fork feature (open hubs, #250): each loop an exempt node makes, since when and via which node of ours.
+        self._loops: dict[Key, tuple[float, str]] = {}
         self._lock = asyncio.Lock()
 
     @classmethod
@@ -456,6 +466,7 @@ class OpenHubWatch:
                   if engine.verbs.roles[hub].max_behind is not None}
         if not (limits and engine.network.active):
             return None
+        exempt = {hub: engine.verbs.roles[hub].behind_exempt for hub in limits}
 
         def rules() -> Rules:
             rows = dict(engine.directory.rows)
@@ -464,7 +475,7 @@ class OpenHubWatch:
             directory = SimpleNamespace(rows=rows)
             return Rules(frozenset(engine.verbs.roles), limits, engine.settings.private_below,
                          lambda node, remote, direction: engine.class_rule.classify(node, remote, direction),
-                         lambda key: callsigns.directory_call(directory, key))
+                         lambda key: callsigns.directory_call(directory, key), exempt)
 
         def reason(hub: str, remote: str, why: str) -> None:
             if engine.session_store is not None and engine.sessions is not None:
@@ -497,6 +508,8 @@ class OpenHubWatch:
             self._sum_up(now)
             self._note_silent(reads, rules, now)
             for (hub, remote), judged in self.verdict.links.items():
+                if remote in rules.exempt.get(hub, ()):  # whatever it brings, loops included (#250)
+                    continue
                 if judged.loop is not None:  # whatever the count (#247)
                     why = f"loop via {judged.loop}"
                 elif judged.ready and judged.count > rules.open[hub]:
@@ -507,6 +520,7 @@ class OpenHubWatch:
                     await self._drop(hub, remote, why, now)
                 except Exception:  # never a reason to leave the others
                     log.exception("open hubs: could not drop %s from %s", remote, hub)
+            self._exempt_loops(reads, rules, now)
             await self._warn(rules)
 
     async def _read(self, node: str) -> Read | None:
@@ -577,9 +591,31 @@ class OpenHubWatch:
             if now - repeat.last >= AGAIN:
                 del self._repeats[(hub, remote)]
 
+    def _exempt_loops(self, reads: Mapping[str, Read | None], rules: Rules, now: float) -> None:
+        """Note each loop an exempt node makes (#250), kept from the round it was first seen; not one first seen as its
+        other end is sent a drop (by another open hub), which ends it. One this round can't tell about stays as it was,
+        so the ⚠ goes only once the exempt link has, or a round shows the loop gone: the hub didn't answer; or the link
+        is still there and can't be judged, the node of ours it is via didn't answer, or that node is still in the
+        hub's tree without being in its group (with another outside link there, whose it is can't be told)."""
+        loops = {}
+        for key, judged in self.verdict.links.items():
+            exempt = judged.loop is not None and key[1] in rules.exempt.get(key[0], ())
+            if not exempt or key not in self._loops and self._sent.get((judged.loop, key[1])) == now:
+                continue
+            since, via = self._loops.get(key, (now, judged.loop))
+            loops[key] = (since, via if reads.get(via) is None else judged.loop)
+        for key, (since, via) in self._loops.items():
+            hub, judged = reads.get(key[0]), self.verdict.links.get(key)
+            if key in loops or hub is not None and judged is None:
+                continue  # seen again, or the link is gone and the loop with it
+            if (hub is None or not judged.ready or reads.get(via) is None
+                    or via in hub.tree and via not in self._held.groups.get(key[0], frozenset())):
+                loops[key] = (since, via)
+        self._loops = loops
+
     async def _warn(self, rules: Rules) -> None:
         """Give each hub a ⚠ per node that keeps coming back after its drops, until it has stayed away ``AGAIN``
-        seconds; and tell the pages when that changed."""
+        seconds, and per loop an exempt node makes (#250); and tell the pages when that changed."""
         warnings: dict[str, list[dict[str, Any]]] = {}
         for (hub, node), since in sorted(self._unread.items(), key=lambda item: (item[1], item[0])):  # the watch waits
             reason = f"{_who(node, rules)}, linked to {self.verbs.name(hub)}, doesn't answer"
@@ -588,6 +624,10 @@ class OpenHubWatch:
             if repeat.times > 1:
                 reason = f"{_who(remote, rules)} keeps dialing in to {self.verbs.name(hub)} after each drop"
                 warnings.setdefault(hub, []).append(warning(remote, REDIAL, repeat.first, reason))
+        for (hub, remote), (since, via) in sorted(self._loops.items(), key=lambda item: (item[1][0], item[0])):
+            name, other = self.verbs.name(hub), self.verbs.name(via)
+            reason = f"{_who(remote, rules)} is exempt on {name} but makes a loop via {other}"
+            warnings.setdefault(hub, []).append(warning(remote, LOOP, since, reason))
         if warnings != self.warnings:
             self.warnings = warnings
             if self.told_warnings is not None:
