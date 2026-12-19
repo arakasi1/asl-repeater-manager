@@ -222,6 +222,32 @@ def needs_login(request: web.Request) -> bool:
     return request.path in LOGIN_PATHS and applies(request)
 
 
+def may_see_drop_reasons(request: web.Request) -> bool:
+    """Whether connection history may say why the open hub watch dropped a session (arakasi1/sm-elite#251).
+
+    Only for someone logged in, even with public = read: the public view accuses nobody of bringing too many nodes.
+    """
+    return request["user"] is not None
+
+
+def trim_drop_reasons(request: web.Request, items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Connection history's sessions without why the open hub watch dropped them (arakasi1/sm-elite#251), unless
+    ``may_see_drop_reasons``."""
+    if not may_see_drop_reasons(request):
+        for item in items:
+            item.pop("drop_reason", None)
+    return items
+
+
+def trim_drop_reason_column(request: web.Request, columns: tuple[str, ...]) -> tuple[str, ...]:
+    """Connection history's CSV columns without the drop reason (arakasi1/sm-elite#251) unless
+    ``may_see_drop_reasons``, as ``trim_drop_reasons`` cuts it from the list; and on a site with no open hub, whose CSV
+    stays as it was."""
+    if may_see_drop_reasons(request) and getattr(request.app["engine"], "open_hubs", None) is not None:
+        return columns
+    return tuple(column for column in columns if column != "drop_reason")
+
+
 def may_see_host(request: web.Request) -> bool:
     """Whether the health check may carry the host's facts (load, temperature, disk, uptime).
 

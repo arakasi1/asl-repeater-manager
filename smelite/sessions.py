@@ -96,6 +96,7 @@ def _row(row: Any, now: float) -> dict[str, Any]:
         "desc": row["desc"],
         "ip": row["ip"],
         "isp": row["isp"] or "",
+        "drop_reason": row["drop_reason"] or "",  # Fork feature (open hubs, #251)
         "class": row["class"],
         "direction": row["direction"],
         "connected": row["connected"],
@@ -162,6 +163,9 @@ class SessionStore(SQLiteStore):
         columns = {row[1] for row in self._db.execute("PRAGMA table_info(sessions)")}
         if "isp" not in columns:
             self._db.execute("ALTER TABLE sessions ADD COLUMN isp TEXT NOT NULL DEFAULT ''")
+        # Fork feature (open hubs, #251): files from before it have no drop reason column.
+        if "drop_reason" not in columns:
+            self._db.execute("ALTER TABLE sessions ADD COLUMN drop_reason TEXT NOT NULL DEFAULT ''")
         self._db.commit()
 
     def insert(self, node: str, remote: str, desc: str, ip: str | None, cls: str, direction: str, connected: float,
@@ -216,6 +220,19 @@ class SessionStore(SQLiteStore):
             "UPDATE sessions SET disconnected = ?, last_seen = ? WHERE id = ?", (ended, ended, session_id)
         )
         self._db.commit()
+
+    def set_drop_reason(self, node: str, remote: str, reason: str) -> bool:
+        """Fork feature (open hubs, #251): say why the open session between ``node`` and ``remote`` was dropped.
+
+        Whether there was one; it is written while the session is open, so it is there when the session ends.
+        """
+        cur = self._db.execute(
+            "UPDATE sessions SET drop_reason = ? WHERE id = (SELECT id FROM sessions WHERE node = ? AND remote = ?"
+            " AND disconnected IS NULL ORDER BY connected DESC, id DESC LIMIT 1)",
+            (_clip(reason, 200), node, remote),
+        )
+        self._db.commit()
+        return cur.rowcount > 0
 
     def seen(self, items: Iterable[tuple[int, float]]) -> None:
         """Save when each open session (id, time) was last seen up."""

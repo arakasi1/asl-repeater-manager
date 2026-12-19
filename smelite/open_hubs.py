@@ -229,11 +229,13 @@ class OpenHubWatch:
     """
 
     def __init__(self, verbs: Verbs, rules: Callable[[], Rules], record: Callable[..., None],
-                 clock: Callable[[], float] = time.monotonic):
+                 clock: Callable[[], float] = time.monotonic, reason: Callable[[str, str, str], Any] | None = None):
         self.verbs = verbs
         self.rules = rules
         self.record = record
         self.clock = clock
+        # Fork feature (open hubs, #251): told (hub, far end, why) for each drop that was sent, for connection history.
+        self.reason = reason
         self.verdict: Verdict | None = None
         # What the last round left for the next; None until the first round after a start.
         self._held: Holding | None = None
@@ -259,7 +261,11 @@ class OpenHubWatch:
                          lambda node, remote, direction: engine.class_rule.classify(node, remote, direction),
                          lambda key: callsigns.directory_call(directory, key))
 
-        return cls(engine.verbs, rules, engine.record, lambda: engine.clock())
+        def reason(hub: str, remote: str, why: str) -> None:
+            if engine.session_store is not None and engine.sessions is not None:
+                engine.session_store.set_drop_reason(hub, remote, why)
+
+        return cls(engine.verbs, rules, engine.record, lambda: engine.clock(), reason)
 
     async def run(self, stop: asyncio.Event, clock: Callable[[], float]) -> None:
         """``tick`` every ``EVERY`` seconds until ``stop`` is set."""
@@ -312,5 +318,7 @@ class OpenHubWatch:
             error = (first[7:] or "command was rejected") if first.startswith("Error: ") else ""
         if error:
             log.warning("open hubs: dropping %s from %s failed: %s", remote, hub, error)
+        elif self.reason is not None:  # Fork feature (open hubs, #251): the session that ends says why
+            self.reason(hub, remote, why)
         self.record(BY, DROP, node=hub, target=remote, detail=f"{why}: {error}" if error else why,
                     result=FAILED if error else DONE)

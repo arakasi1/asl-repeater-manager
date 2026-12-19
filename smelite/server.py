@@ -1252,7 +1252,7 @@ async def totals(request: web.Request) -> web.Response:
 
 SESSION_COLUMNS = (
     "connected", "disconnected", "seconds", "on", "node", "description", "class", "direction", "keyups",
-    "talk_seconds",
+    "talk_seconds", "drop_reason",  # Fork feature (open hubs, #251): limited_view cuts it where it doesn't go
 )
 
 
@@ -1307,6 +1307,7 @@ async def sessions_list(request: web.Request) -> web.Response:
         "total": store.count(**filters),
         "items": [public_view(item, private) for item in store.find(limit, **filters)],
     }
+    limited_view.trim_drop_reasons(request, payload["items"])  # Fork feature (open hubs, #251)
     # Fork feature (ISP short names): the page shows the short name, with the full one as its tooltip. Only where
     # the ISP itself is sent; the CSV keeps the full name.
     for item in payload["items"]:
@@ -1328,7 +1329,8 @@ async def sessions_csv(request: web.Request) -> web.Response:
     private = filters["private"]
     out = io.StringIO()
     writer = csv.writer(out)
-    writer.writerow(SESSION_COLUMNS + (SESSION_PRIVATE if private else ()))
+    columns = limited_view.trim_drop_reason_column(request, SESSION_COLUMNS)  # Fork feature (open hubs, #251)
+    writer.writerow(columns + (SESSION_PRIVATE if private else ()))
 
     def stamp(value: float | None) -> str:
         return "Active" if value is None else datetime.fromtimestamp(value).astimezone().isoformat(timespec="seconds")
@@ -1338,6 +1340,7 @@ async def sessions_csv(request: web.Request) -> web.Response:
         texts = (item["node"], item["remote"], item["desc"], item["class"], item["direction"])
         row = [stamp(item["connected"]), stamp(item["disconnected"]), item["seconds"], *(_csv_cell(text) for text in texts),
                item["keyups"], item["talk_seconds"]]
+        row += [_csv_cell(item.get("drop_reason") or "")] if "drop_reason" in columns else []  # #251
         writer.writerow(row + [_csv_cell(item.get(key) or "") for key in SESSION_PRIVATE if private])
     name = f"sm-elite-connections-{time.strftime('%Y%m%d-%H%M')}.csv"
     return web.Response(

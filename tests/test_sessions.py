@@ -729,6 +729,7 @@ class SessionsApiTests(AioHTTPTestCase):
         self.assertIn("attachment", response.headers["Content-Disposition"])
         rows = list(csv.reader(io.StringIO(await response.text())))
         self.assertNotIn("ip", rows[0])
+        self.assertNotIn("drop_reason", rows[0])  # no open hub here (arakasi1/sm-elite#251)
         self.assertEqual(len(rows), 2)
         self.assertEqual(rows[1][rows[0].index("node")], "1982")
         self.assertEqual(rows[1][rows[0].index("class")], "member")

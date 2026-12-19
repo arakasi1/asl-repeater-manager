@@ -141,6 +141,8 @@ function renderSessions(data) {
     line.insertCell().textContent = whenLabel(row.connected);
     const ended = line.insertCell();
     ended.textContent = row.active ? "Active" : whenLabel(row.disconnected);
+    // Fork feature (open hubs, #251): why the open hub watch dropped it, for logged-in users only.
+    if (row.drop_reason) ended.append(` (dropped: ${row.drop_reason})`);
     line.insertCell().textContent = lengthLabel(row.seconds);
     line.insertCell().textContent = nodeName(row.node);
     const who = line.insertCell();

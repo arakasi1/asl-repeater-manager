@@ -1,6 +1,8 @@
 """public = limited (fork feature): what someone who isn't logged in receives, through the HTTP app."""
 
 import asyncio
+import csv
+import io
 import json
 import tempfile
 import time
@@ -276,6 +278,31 @@ class HistoryAndFavoritesTests(HistoryApp, AioHTTPTestCase):
         self.assertEqual((read["sessions"], read["favorites"]), (True, ["favorites.ini"]))
         _, limited = await self.ask("/api/bootstrap", "limited")
         self.assertEqual((limited["sessions"], limited["favorites"]), (False, []))
+
+    async def test_a_drop_reason_is_for_logged_in_users_even_with_read(self):
+        # arakasi1/sm-elite#251: history is public with read, but it accuses nobody of bringing too many nodes.
+        session = self.store.insert("1990", "1984", "", None, "visitor", "IN", 1000.0, 1100.0)
+        self.store.set_drop_reason("1990", "1984", "5 behind")
+        self.store.close_session(session, 1100.0)
+        _, text = await self.call("GET", "/api/sessions", None, "read")
+        [item] = json.loads(text)["items"]
+        self.assertNotIn("drop_reason", item)
+        self.assertNotIn("behind", text)
+        _, text = await self.call("GET", "/api/sessions", None, "read", self.log_in("viewer"))
+        [item] = json.loads(text)["items"]
+        self.assertEqual(item["drop_reason"], "5 behind")
+
+    async def test_the_csv_carries_a_drop_reason_for_logged_in_users_only(self):
+        # arakasi1/sm-elite#251: the download is cut as the list is, header and all.
+        session = self.store.insert("1990", "1984", "", None, "visitor", "IN", 1000.0, 1100.0)
+        self.store.set_drop_reason("1990", "1984", "5 behind")
+        self.store.close_session(session, 1100.0)
+        _, text = await self.call("GET", "/api/sessions.csv", None, "read")
+        self.assertNotIn("drop_reason", text)
+        self.assertNotIn("behind", text)
+        _, text = await self.call("GET", "/api/sessions.csv", None, "read", self.log_in("viewer"))
+        [row] = csv.DictReader(io.StringIO(text))
+        self.assertEqual(row["drop_reason"], "5 behind")
 
     async def test_logged_in_users_get_history_and_favorites_as_with_read(self):
         for role in ("viewer", "operator"):
