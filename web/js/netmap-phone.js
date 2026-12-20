@@ -245,7 +245,7 @@ function netmapPhoneBoxes(out, band, bar, { x, room, hidden, size, data }) {
   let y = bar;
   kinds.forEach(([kind, list], index) => {
     const at = { x: x + inset, y: y + (index ? gap : wire), room: room - inset };
-    const box = netmapPlaceBox(out, { owner: band.id, band: band.id, kind, list, ...at, shape: pill, fill: true }, size);
+    const box = netmapPlaceVia(out, { owner: band.id, band: band.id, kind, list, ...at, shape: pill, fill: true }, size); // js/netmap-via.js (#254)
     const level = at.y + NETMAP_BOX.title / 2;
     Object.assign(box, {
       phone: true, width: at.room,

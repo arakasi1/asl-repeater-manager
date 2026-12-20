@@ -254,6 +254,16 @@ class NearLayerTests(MapApp):
         self.assertEqual((latest["talkers"], latest["audio"]), ([], []))
         await socket.close()
 
+    async def test_without_asl_a_hub_s_linked_link_names_no_far_talker_and_nothing_is_asked(self):
+        # Who is keyed beyond a node a hub dialed out to comes only from AllStarLink's stats (arakasi1/sm-elite#254).
+        socket = await self.client.ws_connect("/ws")
+        await self.open_map(socket)
+        await self.poll(snap(HUB, conn(OUTSIDE, "OUT")))
+        latest = (await self.maps(socket))[-1]
+        self.assertEqual(latest["links"], [{"a": HUB, "b": OUTSIDE, "mode": "transceive", "class": "linked"}])
+        self.assertIsNone(self.engine.far)
+        await socket.close()
+
     async def test_sent_on_change_only_so_timers_and_row_order_send_nothing(self):
         socket = await self.client.ws_connect("/ws")
         await self.poll(snap(HUB, conn(RIDGE, "IN"), conn(OUTSIDE, "IN")))

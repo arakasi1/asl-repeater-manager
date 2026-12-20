@@ -38,7 +38,7 @@ function netmapHubKinds(stations, hidden, apart) {
 // One of a hub's boxes, placed as netmapPlaceBox places it, except that one node the hub dialed out to is a pill alone.
 function netmapPlaceHubBox(out, spec, size) {
   const { kind, list } = spec;
-  if (kind !== "dialed" || list.length > 1) return netmapPlaceBox(out, spec, size);
+  if (kind !== "dialed" || list.length > 1) return netmapPlaceVia(out, spec, size); // js/netmap-via.js (#254)
   return netmapPlaceDialed(out, { ...spec, station: list[0] }, size);
 }
 
@@ -50,18 +50,19 @@ function netmapPlaceDialed(out, { owner, band, station, x, y, room }, size) {
   const silent = Math.min(Math.ceil(size.pill(quiet, link, false)), NETMAP_PILL.max, room);
   const most = Math.min(Math.ceil(size.timed(quiet, silent, false)), room);
   const width = node.tx ? most : silent;
-  const { height } = NETMAP_DIALED;
+  const via = netmapViaOn(station, size) ? NETMAP_VIA.height : 0; // its far talker's line (js/netmap-via.js, #254)
+  const height = NETMAP_DIALED.height + via;
   const key = `${owner}:dialed`;
   const pill = `${owner}|${node.id}`;
-  out.pills.set(pill, { id: node.id, owner, link, box: key, compact: false, under: false, sends, line: null, width, height, x, y, alone: true });
-  const box = { x, y, owner, band, kind: "dialed", pills: [pill], gap: NETMAP_PILL.gap, line: null, width, height, most, alone: true };
+  out.pills.set(pill, { id: node.id, owner, link, box: key, compact: false, under: false, sends, line: null, width, height, x, y, alone: true, via: Boolean(via) });
+  const box = { x, y, owner, band, kind: "dialed", pills: [pill], gap: NETMAP_PILL.gap, line: null, width, height, most, alone: true, via };
   out.boxes.set(key, box);
   return box;
 }
 
-// How far down a box its line leaves it: level with its name, or the middle of a pill alone.
+// How far down a box its line leaves it: level with its name, or the middle of a pill alone's words.
 function netmapBoxWire(box) {
-  return box.alone ? box.height / 2 : NETMAP_BOX.title / 2;
+  return box.alone ? (box.height - (box.via || 0)) / 2 : NETMAP_BOX.title / 2;
 }
 
 // ---- Drawing ----

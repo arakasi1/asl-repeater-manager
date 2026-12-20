@@ -993,7 +993,8 @@ function netmapPartWidth([role, text]) {
 
 function netmapPillWidth(node, link, compact) {
   const parts = netmapPillParts(node, link, compact).map(netmapPartWidth);
-  return parts.reduce((sum, width) => sum + width + NETMAP_FACE.part, 2 * NETMAP_FACE.pill - NETMAP_FACE.part) + netmapMoreRoom(node);
+  const words = parts.reduce((sum, width) => sum + width + NETMAP_FACE.part, 2 * NETMAP_FACE.pill - NETMAP_FACE.part);
+  return Math.max(words, netmapViaWidth(link) + 2 * NETMAP_FACE.pill) + netmapMoreRoom(node); // a far talker's line: #254
 }
 
 function netmapDrawPill(element, node, at, live) {
@@ -1004,10 +1005,12 @@ function netmapDrawPill(element, node, at, live) {
   // Fork feature (map while talking, arakasi1/sm-elite#255): short of a "+N" beside it (js/netmap-far.js).
   netmapPlate(element, netmapMorePlate(node, at, live.branches), node.app ? at.height / 2 : 5);
   const spare = netmapMoreSpare(node, live.branches);
-  netmapBody(element, JSON.stringify([netmapPillParts(node, link, compact), at.width, at.height, spare, under]), () => {
-    const wide = Math.max(0, netmapPillWidth(worded, link, compact) - at.width - spare);
+  // Fork feature (map while talking, arakasi1/sm-elite#254): the line naming a far talker, under the words (js/netmap-via.js).
+  const via = at.via ? netmapViaParts(link) : null;
+  netmapBody(element, JSON.stringify([netmapPillParts(node, link, compact), at.width, at.height, spare, under, via]), () => {
+    const wide = Math.max(0, netmapPillWidth(worded, via ? { ...link, far_talker: null } : link, compact) - at.width - spare);
     const [parts, over] = netmapMoreParts(node, ...netmapTxParts(netmapPillParts(worded, link, compact), wide));
-    const middle = under ? 10 : at.height / 2;
+    const middle = under ? 10 : (at.height - (via ? NETMAP_VIA.height : 0)) / 2;
     const app = netmapAppFrame(); // Fork feature (map while talking, arakasi1/sm-elite#256): smaller on maps with cards
     const frame = under ? app.under : app.height; // clear of the timer
     let x = NETMAP_FACE.pill;
@@ -1023,12 +1026,13 @@ function netmapDrawPill(element, node, at, live) {
       if (role !== "app") return [netmapText(role, shown, from, middle + 4)];
       return [netmapSvg("rect", { class: "netmap-app-frame", x: from, y: middle - frame / 2, width, height: frame, rx: 4 }), netmapText(role, shown, from + app.pad / 2, middle + 4)];
     });
-    return under ? [...words, netmapTxMark(node.tx, netmapTxUnder(node, at.width), 26)] : words;
+    const line = via ? [netmapViaLine(link, at.width, at.height, netmapMoreRoom(node))] : [];
+    return under ? [...words, netmapTxMark(node.tx, netmapTxUnder(node, at.width), 26), ...line] : [...words, ...line];
   });
   const call = netmapCall(node);
   const owner = nodeLabel(at.owner) || at.owner;
   netmapDescribe(element, node, "pill", node.app ? [node.id] : [node.id, call],
-    [`on ${owner}`, link.class === "linked" ? `${owner} dialed it` : "", netmapMode(link, node.id)], live);
+    [`on ${owner}`, link.class === "linked" ? `${owner} dialed it` : "", netmapMode(link, node.id), via ? netmapViaSaid(link) : ""], live);
   element.classList.toggle("connecting", link.mode === "connecting");
   netmapDialedPill(element, node, at, live); // Fork feature (map while talking, arakasi1/sm-elite#256): js/netmap-dialed.js
 }
@@ -1063,7 +1067,7 @@ function netmapDrawBox(element, at, layout, live) {
 
 // ---- Measuring ----
 
-const NETMAP_FONTS = ["name", "number", "note", "tag", "call", "app", "title", "count", "tx-text", "far-number", "far-call", "far-title"];
+const NETMAP_FONTS = ["name", "number", "note", "tag", "call", "app", "title", "count", "tx-text", "far-number", "far-call", "far-title", "via"];
 
 // Undrawn text in each font the map writes in, for netmapSize to read them from the stylesheet.
 function netmapProbe() {

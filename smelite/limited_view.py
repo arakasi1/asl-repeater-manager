@@ -87,7 +87,10 @@ may watch the network; with ``none``, someone who isn't logged in gets neither
 (arakasi1/sm-elite#99). Its far rings (``network_map = asl``) are
 AllStarLink's public stats: node numbers, directory descriptions, link modes,
 a keyed flag and which branch each node is in (``via``), with none of the stats'
-server facts. So they ride the same message to the same people, and anyone who
+server facts. A hub's Linked link also names the far node its stats show keyed
+beyond it, with its description and how many are (``far_talker``,
+arakasi1/sm-elite#254): the same facts a branch shows once anyone opens it.
+So they ride the same message to the same people, and anyone who
 gets the map may open and close a "+N" branch (``may_expand_map``): the click
 only changes what is drawn, on every page alike, and the crawl it leads to
 spends the one shared budget, so a visitor can't cause more requests than anyone

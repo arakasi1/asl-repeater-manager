@@ -1408,6 +1408,25 @@ class FarRingsTests(SiteApp, AioHTTPTestCase):
         self.assertEqual([(node["id"], node["via"]) for node in opened], [(self.FAR, self.OUTSIDE), (self.BEYOND, self.FAR)])
         self.assertEqual(self.far_nodes(await self.far_map("limited", self.OUTSIDE, (self.OUTSIDE, False))), [])
 
+    async def test_not_logged_in_gets_who_is_keyed_beyond_a_node_the_hub_dialed_out_to_as_anyone_does(self):
+        # arakasi1/sm-elite#254: the far node keyed beyond a hub's Linked link rides on the link, from the same public
+        # stats as a branch's nodes, which anyone who gets the map may open.
+        dialed = {"node": self.OUTSIDE, "desc": "Station", "ip": "192.0.2.7", "reconnects": 0, "direction": "OUT",
+                  "elapsed": "00:10:00", "state": "ESTABLISHED", "mode": "Transceive", "ptt": False, "since_key": -1,
+                  "since_unkey": -1}
+
+        async def answer(node_id):
+            return {"node": node_id, "desc": "Hub", "online": True, "rx_keyed": False, "tx_keyed": False,
+                    "conns": [dialed] if node_id == self.HUB else []}
+
+        self.engine._poll_node = answer
+        limited = await self.far_map("limited")
+        self.assertEqual(limited, await self.far_map("read", token=self.log_in("viewer")))
+        (link,) = limited["links"]
+        self.assertEqual(set(link["far_talker"]), {"id", "asof", "count"})
+        self.assertEqual((link["class"], link["far_talker"]["id"], link["far_talker"]["count"]), ("linked", self.FAR, 1))
+        self.assertEqual(self.far_nodes(limited), [])
+
     async def test_with_none_a_logged_in_user_may_open_a_branch(self):
         opened = self.far_nodes(await self.far_map("none", self.OUTSIDE, token=self.log_in("viewer")))
         self.assertEqual([node["id"] for node in opened], [self.FAR])

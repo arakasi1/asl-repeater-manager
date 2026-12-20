@@ -341,6 +341,104 @@ class FarRingsTests(FarApp):
         await socket.close()
 
 
+class FirstLevelTests(FarApp):
+    """The first level beyond a node one of our hubs dialed out to (class Linked) is asked about with its branch closed,
+    so the map knows who is keyed beyond it (arakasi1/sm-elite#254); it isn't drawn until the branch is open."""
+
+    async def linked(self, answers, *snapshots):
+        self.fake.answers = answers
+        socket = await self.open_map()
+        await self.poll(*snapshots)
+        return socket
+
+    def link(self, data, a, b):
+        return next(link for link in data["links"] if (link["a"], link["b"]) == (a, b))
+
+    async def test_the_first_level_beyond_a_hub_s_linked_node_is_asked_while_its_branch_is_closed(self):
+        socket = await self.linked({NEAR: stats(NEAR, HUB, FAR[0], FAR[1])}, snap(HUB, conn(NEAR, "OUT")))
+        await self.crawl(5)
+        latest = await self.latest(socket)
+        self.assertEqual(self.link(latest, HUB, NEAR)["class"], "linked")
+        self.assertEqual(self.fake.asked, [NEAR, FAR[0], FAR[1]])
+        # Still not drawn: the branch is closed, with the same count as before.
+        self.assertEqual((self.far_nodes(latest), self.more_counts(latest)), ([], {NEAR: 2}))
+        await socket.close()
+
+    async def test_beyond_a_station_that_dialed_in_and_further_out_nothing_is_asked_until_a_branch_opens(self):
+        socket = await self.linked({
+            NEAR: stats(NEAR, HUB, FAR[0], FAR[1]), FAR[0]: stats(FAR[0], NEAR, FAR[2]),
+            NEAR2: stats(NEAR2, HUB, FAR[3]),
+        }, snap(HUB, conn(NEAR, "OUT"), conn(NEAR2, "IN")))
+        await self.crawl(20)
+        self.assertEqual(sorted(self.fake.asked), sorted([NEAR, NEAR2, FAR[0], FAR[1]]))
+        await self.branch(socket, NEAR2)
+        await self.crawl(1)
+        self.assertEqual(self.fake.asked[-1], FAR[3])
+        await socket.close()
+
+    async def test_a_repeater_s_linked_node_is_asked_about_alone(self):
+        # A repeater's own link out stays in its own box (decided for arakasi1/sm-elite#256): the first level is a hub's.
+        socket = await self.linked({NEAR: stats(NEAR, RIDGE, FAR[0])}, snap(RIDGE, conn(NEAR, "OUT")))
+        await self.crawl(5)
+        self.assertEqual(self.link(await self.latest(socket), RIDGE, NEAR)["class"], "linked")
+        self.assertEqual(self.fake.asked, [NEAR])
+        await socket.close()
+
+    async def test_the_linked_link_names_the_far_node_keyed_beyond_it_which_is_no_talker(self):
+        posted = START - 20
+        socket = await self.linked({
+            NEAR: stats(NEAR, HUB, FAR[0], "1801"), FAR[0]: stats(FAR[0], NEAR), "1801": stats("1801", NEAR, keyed=True, posted=posted),
+        }, snap(HUB, conn(NEAR, "OUT"), conn(NEAR2, "IN")))
+        await self.crawl(4)
+        latest = await self.latest(socket)
+        # With its directory description, since the far node itself isn't drawn while the branch is closed.
+        self.assertEqual(self.link(latest, HUB, NEAR)["far_talker"],
+                         {"id": "1801", "asof": posted, "count": 1, "desc": "N0FAR Far link Far Town"})
+        self.assertNotIn("far_talker", self.link(latest, HUB, NEAR2))
+        self.assertEqual((self.far_nodes(latest), latest["talkers"], latest["audio"]), ([], [], []))
+        await socket.close()
+
+    async def test_with_several_keyed_it_names_the_last_to_key_up_and_counts_them_and_old_flags_are_dropped(self):
+        answers = {
+            NEAR: stats(NEAR, HUB, *FAR[:3]), FAR[0]: stats(FAR[0], NEAR, keyed=True, posted=START - 5),
+            FAR[1]: stats(FAR[1], NEAR),
+            FAR[2]: stats(FAR[2], NEAR, keyed=True, posted=START - 600),  # posted ten minutes before it was read
+        }
+        socket = await self.linked(answers, snap(HUB, conn(NEAR, "OUT")))
+        await self.crawl(4)
+        talker = self.link(await self.latest(socket), HUB, NEAR)["far_talker"]
+        self.assertEqual((talker["id"], talker["count"]), (FAR[0], 1))
+        # FAR[1] keys up after FAR[0]. FAR[0]'s stats are posted later this time, but it has been keyed all along.
+        self.now = START + 130
+        answers[FAR[0]] = stats(FAR[0], NEAR, keyed=True, posted=self.now - 1)
+        answers[FAR[1]] = stats(FAR[1], NEAR, keyed=True, posted=self.now - 50)
+        await self.crawl(4)
+        talker = self.link(await self.latest(socket), HUB, NEAR)["far_talker"]
+        self.assertEqual((talker["id"], talker["asof"], talker["count"]), (FAR[1], START + 80, 2))
+        await socket.close()
+
+    async def test_it_stays_on_the_link_with_the_branch_open(self):
+        socket = await self.linked({NEAR: stats(NEAR, HUB, FAR[0]), FAR[0]: stats(FAR[0], NEAR, keyed=True)},
+                                   snap(HUB, conn(NEAR, "OUT")))
+        await self.crawl(2)
+        latest = await self.branch(socket, NEAR)
+        self.assertEqual(self.branches(latest), {NEAR: [FAR[0]]})
+        self.assertEqual(self.link(latest, HUB, NEAR)["far_talker"]["id"], FAR[0])
+        await socket.close()
+
+    async def test_an_answer_not_read_again_for_five_minutes_names_nobody(self):
+        # Nothing could be asked since (here every request fails): a keyed flag that old no longer says who is talking.
+        socket = await self.linked({NEAR: stats(NEAR, HUB, FAR[0]), FAR[0]: stats(FAR[0], NEAR, keyed=True)},
+                                   snap(HUB, conn(NEAR, "OUT")))
+        await self.crawl(2)
+        self.assertIn("far_talker", self.link(await self.latest(socket), HUB, NEAR))
+        self.fake.status = 500
+        with self.assertLogs("smelite", "WARNING"):
+            await self.crawl(6, every=netmap_far.FAIL_PAUSE)
+        self.assertNotIn("far_talker", self.link(await self.latest(socket), HUB, NEAR))
+        await socket.close()
+
+
 class FarToneTests(FarApp):
     TONES = {FAR[0]: "100.0"}
 
@@ -438,6 +536,58 @@ class BudgetTests(FarApp):
         self.assertEqual(self.fake.asked, [NEAR, NEAR2, NEAR])
         # NEAR2's failure is past its wait, so only the latest is kept: what is kept stays small.
         self.assertEqual(list(self.engine.far._failed), [NEAR])
+        await socket.close()
+
+
+class FirstLevelBudgetTests(FarApp):
+    """The first level beyond a hub's Linked node (arakasi1/sm-elite#254) is asked within the same budget, limiter,
+    cache and 429 pause, after everything drawn, and no more than MAX_FIRST of it."""
+
+    async def test_it_keeps_to_twenty_a_minute_after_an_open_branch_and_to_its_cap(self):
+        self.fake.answers = {
+            NEAR: stats(NEAR, HUB, *FAR[:40]), NEAR2: stats(NEAR2, HUB, *FAR[50:55]),
+            **{node: stats(node, NEAR) for node in FAR[:40]}, **{node: stats(node, NEAR2) for node in FAR[50:55]},
+        }
+        socket = await self.open_map()
+        await self.poll(snap(HUB, conn(NEAR, "OUT"), conn(NEAR2, "IN")))
+        await self.crawl(2)
+        await self.branch(socket, NEAR2)
+        await self.crawl(240, every=0.25)  # a minute, stepping four times a second
+        self.assertEqual(self.fake.asked, [NEAR, NEAR2, *FAR[50:55], *FAR[:15]])
+        self.assertEqual(self.limiter.turns, 2 + 20)
+        await self.crawl(480, every=0.25)
+        self.assertEqual(sorted(set(self.fake.asked) & set(FAR[:40])), FAR[:netmap_far.MAX_FIRST])
+        await socket.close()
+
+    async def test_a_429_pauses_it_as_any_other(self):
+        self.fake.answers = {NEAR: stats(NEAR, HUB, FAR[0]), FAR[0]: stats(FAR[0], NEAR)}
+        socket = await self.open_map()
+        await self.poll(snap(HUB, conn(NEAR, "OUT")))
+        await self.crawl(1)
+        self.fake.status, self.fake.retry_after = 429, "120"
+        with self.assertLogs("smelite", "WARNING"):
+            await self.crawl(1, every=0)
+        self.assertEqual(self.limiter.backoffs, [120.0])
+        self.fake.status = 200
+        await self.crawl(119, every=1)
+        self.assertEqual(self.fake.asked, [NEAR, FAR[0]])
+        await self.crawl(5, every=1)
+        # Both are due again by then: the drawn node first.
+        self.assertEqual(self.fake.asked, [NEAR, FAR[0], NEAR, FAR[0]])
+        await socket.close()
+
+    async def test_the_map_still_stops_at_eighty_nodes(self):
+        self.fake.answers = {NEAR: stats(NEAR, HUB, *FAR)}
+        socket = await self.open_map()
+        await self.poll(snap(HUB, conn(NEAR, "OUT")))
+        await self.crawl(1)
+        latest = await self.branch(socket, NEAR)
+        self.assertEqual((len(latest["nodes"]), latest["capped"]), (netmap_far.MAX_NODES, True))
+        await self.crawl(400)
+        # What is drawn, and MAX_FIRST of the rest of the first level: nothing else is ever asked.
+        drawn = {node["id"] for node in latest["nodes"]}
+        self.assertEqual(len(set(self.fake.asked) - drawn), netmap_far.MAX_FIRST)
+        self.assertEqual(len((await self.latest(socket))["nodes"]), netmap_far.MAX_NODES)
         await socket.close()
 
 
@@ -597,11 +747,29 @@ class DemoTests(FarApp):
         return {node["id"] for node in data["nodes"] if node.get("keyed")}
 
     async def test_each_answer_is_kept_two_minutes(self):
+        # 1983 is Event 1's Linked node, so the first level beyond it (1950) is asked about too (arakasi1/sm-elite#254).
         socket = await self.linked(snap("1994", conn("1983", "OUT")))
         await self.crawl(119, every=1)
-        self.assertEqual(self.limiter.turns, 1)
-        await self.crawl(2, every=1)
         self.assertEqual(self.limiter.turns, 2)
+        await self.crawl(2, every=1)
+        self.assertEqual(self.limiter.turns, 3)
+        await socket.close()
+
+    async def test_the_linked_node_names_its_keyed_net_control_while_its_branch_is_closed(self):
+        # The net control's hotspot is keyed from 30 s to 110 s of each three-minute visit cycle; START begins one.
+        self.now = START + 40
+        socket = await self.linked(snap("1994", conn("1983", "OUT")))
+        await self.crawl(2)
+        latest = await self.latest(socket)
+        link = next(link for link in latest["links"] if (link["a"], link["b"]) == ("1994", "1983"))
+        self.assertEqual({key: link["far_talker"][key] for key in ("id", "count", "desc")},
+                         {"id": "1950", "count": 1, "desc": "N0NET Net control hotspot Fairgrounds"})
+        self.assertEqual((self.far_nodes(latest), self.fake.asked), ([], []))
+        # Once its stats no longer say it is keyed, the line goes.
+        self.now = START + 170
+        await self.crawl(2)
+        latest = await self.latest(socket)
+        self.assertEqual([link for link in latest["links"] if "far_talker" in link], [])
         await socket.close()
 
 

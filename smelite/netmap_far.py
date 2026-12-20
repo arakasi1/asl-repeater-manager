@@ -17,14 +17,23 @@ a full map leaves some out, and the page links to AllStarLink's own chart). Our 
 nodes always come from our own polls: they are never asked about, and a far node's
 stats never add a link to one of them.
 
+Fork feature (map while talking, arakasi1/sm-elite#254): the first level beyond a
+node one of our hubs dialed out to (class Linked: the net or hub it is visiting)
+is asked about with its branch closed too, no more than ``MAX_FIRST`` of it, so
+that the link can name who is keyed beyond it (``far_talker``: the last of them
+to key up, with how many are). That level isn't drawn until its branch is
+opened. Beyond a station that dialed in, a repeater's Linked node, and further
+out, only open branches are asked about.
+
 The budget: one request at least ``GAP`` seconds after the last (20 a minute),
 each also waiting its turn on the site's shared stats limiter, which upstream's
 favorites stats use too, so the two together keep under AllStarLink's 30 a
 minute per address. A 429 pauses both for its Retry-After. The crawl runs only
-while some page has the map open, and each node's answer is kept
+while some page has the map open, asks about what is drawn before that first
+level, and keeps each node's answer
 ``CACHE_SECONDS`` before it is asked again, in one cache every page shares.
 Nothing a page sends causes a request: a "+N" click only changes which nodes
-are drawn, and drawn nodes are fetched in turn within the same budget, so a
+are drawn, and drawn nodes and that first level are fetched in turn within the same budget, so a
 visitor can't spend more of it than anyone else. Up to ``MAX_EXPANDED``
 branches are open at once, for every page alike (there is one map), until a page
 closes them or the last one closes the map; one more closes the oldest that it
@@ -42,7 +51,7 @@ draws leaves the server: node numbers, the directory's description, link modes,
 the keyed flag, when it was posted or read (``asof``) and a tone where the site knows one. A far node's ``keyed`` is the
 flag from its stats, up to a minute or more old (dropped when the stats say
 they were posted over ``STALE_SECONDS`` before we read them); it never makes a
-talker or an audio path.
+talker or an audio path. A Linked link's ``far_talker`` goes by the same flags.
 """
 
 from __future__ import annotations
@@ -53,13 +62,13 @@ import logging
 import re
 import time
 from collections import OrderedDict
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Collection
 from dataclasses import dataclass, field
 from typing import Any
 
 import aiohttp
 
-from . import netmap
+from . import link_class, netmap
 
 log = logging.getLogger("smelite")
 
@@ -73,6 +82,9 @@ NO_STATS_SECONDS = 600.0
 FAIL_PAUSE = 60.0
 MAX_NODES = 80
 MAX_EXPANDED = 8
+# The first level beyond the nodes our hubs dialed out to, asked about with their branches closed (arakasi1/sm-elite#254):
+# no more than this in all, which kept fresh is at most half the budget.
+MAX_FIRST = 20
 MAX_CACHE = 1000
 # A busy hub's answer lists every linked node's server; far bigger isn't an answer.
 MAX_REPLY = 1024 * 1024
@@ -102,6 +114,12 @@ class Entry:
     keyed: bool = False
     found: bool = True
     posted: float | None = None
+    # When its stats first showed it keyed, in a run of answers that all do (arakasi1/sm-elite#254); _store carries it on.
+    keyed_since: float | None = None
+
+    def __post_init__(self) -> None:
+        if self.keyed_since is None:
+            self.keyed_since = self.asof
 
     @property
     def asof(self) -> float:
@@ -124,6 +142,9 @@ class Plan:
     capped: bool
     due: list[str]
     next_due: float | None
+    # Fork feature (map while talking, arakasi1/sm-elite#254): each node a hub of ours dialed out to -> the first level
+    # beyond it the crawl keeps fresh, drawn or not.
+    beyond: dict[str, list[str]] = field(default_factory=dict)
 
 
 def _items(value: Any) -> list[str]:
@@ -201,6 +222,7 @@ class FarRings:
         retry_after: Callable[[Any], float],
         limiter: Any = None,
         fetch: Callable[[str, float], Awaitable[tuple[int, Any, bytes]]] | None = None,
+        hubs: Collection[str] = (),
     ):
         self.url = url
         self.near = near
@@ -212,6 +234,7 @@ class FarRings:
         self.limiter = limiter  # the site's shared stats limiter (stats.StatsLimiter): wait() and backoff()
         # A node's answer (status, response, body) at a time: AllStarLink's (_get) unless the demo's stands in.
         self.fetch = fetch or self._get
+        self.hubs = frozenset(hubs)  # our hubs: the first level beyond what they dialed out to is asked about (#254)
         self.clock: Callable[[], float] = time.time
         self.gap = GAP
         self.public_from = PUBLIC_FROM
@@ -278,17 +301,44 @@ class FarRings:
             # Every open branch may be one this node is in: opening it would have to close one of them, and this node too.
             if hidden and len(_inside(node, via)) < MAX_EXPANDED:
                 more[node] = hidden
+        beyond, watched = self._beyond(near, visited[:ring], drawn, ours)
         due, waits = [], []
-        for node in visited:
+        for node in [*visited, *watched]:
             ready = self._ready_at(node)
             if ready <= now:
                 due.append(node)
             else:
                 waits.append(ready)
-        # Never asked first, as drawn: the nodes linked to ours, then each open branch's. Then the stalest.
-        due.sort(key=lambda node: (node in self.cache, self.cache[node].fetched if node in self.cache else 0.0))
+        # What is drawn before what isn't, so the first level beyond a Linked node never holds up an open branch. Never
+        # asked first, as drawn: the nodes linked to ours, then each open branch's. Then the stalest.
+        fresh = set(watched)
+        due.sort(key=lambda node: (node in fresh, node in self.cache, self.cache[node].fetched if node in self.cache else 0.0))
         capped = count >= MAX_NODES and bool(more)
-        return Plan(visited[ring:], via, list(links.values()), more, capped, due, min(waits) if waits else None)
+        return Plan(visited[ring:], via, list(links.values()), more, capped, due, min(waits) if waits else None, beyond)
+
+    def _beyond(self, near: dict, linked: list[str], drawn: set[str],
+                ours: set[str]) -> tuple[dict[str, list[str]], list[str]]:
+        """Fork feature (map while talking, arakasi1/sm-elite#254): the first level beyond each node one of our hubs
+        dialed out to (class Linked), by its cached links, and those of them not drawn, which are asked about too.
+
+        A station that dialed in, a repeater's Linked node and deeper levels are asked about only in an open branch.
+        """
+        near_ids = {node["id"] for node in near["nodes"]}
+        dialed = [link["b"] for link in near["links"]
+                  if link.get("class") == link_class.LINKED and link["a"] in self.hubs and link["b"] in linked]
+        beyond: dict[str, list[str]] = {}
+        watched: list[str] = []
+        for node in dict.fromkeys(dialed):
+            entry = self.cache.get(node)
+            for other in entry.links if entry is not None else ():
+                if other in near_ids or other in ours or not self.public(other):
+                    continue
+                if other not in drawn and other not in watched:
+                    if len(watched) >= MAX_FIRST:
+                        continue
+                    watched.append(other)
+                beyond.setdefault(node, []).append(other)
+        return beyond, watched
 
     def _ready_at(self, node: str) -> float:
         entry = self.cache.get(node)
@@ -297,7 +347,8 @@ class FarRings:
 
     def extend(self, near: dict) -> dict:
         """The near map with the far layer added; the near map itself when nothing has been read yet."""
-        plan = self.plan(near, self.clock())
+        now = self.clock()
+        plan = self.plan(near, now)
         if not any(node in self.cache for node in (node["id"] for node in near["nodes"])) and not plan.nodes:
             return near
         nodes = [self._facts(dict(node), plan) if not node.get("ours") else node for node in near["nodes"]]
@@ -310,7 +361,8 @@ class FarRings:
             if tone:
                 item["tone"] = tone
             nodes.append(self._facts(item, plan))
-        result = {**near, "nodes": nodes, "links": [*near["links"], *(self._link(a, b) for a, b in plan.links)]}
+        near_links = [self._far_talker(link, plan, now) for link in near["links"]]
+        result = {**near, "nodes": nodes, "links": [*near_links, *(self._link(a, b) for a, b in plan.links)]}
         if plan.capped:
             result["capped"] = True
         return result
@@ -324,6 +376,26 @@ class FarRings:
         if plan.more.get(item["id"]):
             item["more"] = plan.more[item["id"]]
         return item
+
+    def _far_talker(self, link: dict[str, Any], plan: Plan, now: float) -> dict[str, Any]:
+        """Fork feature (map while talking, arakasi1/sm-elite#254): a hub's Linked link with who its stats show keyed
+        in the first level beyond it (``far_talker``: the last of them to key up, and how many are); the link as it
+        was when nobody is. The far node stays no talker: the link is where the audio comes in.
+
+        That level is asked after everything drawn, so a full map or a long pause can leave an answer unasked for long:
+        one read over STALE_SECONDS ago names nobody."""
+        if link.get("class") != link_class.LINKED or link["a"] not in self.hubs:
+            return link
+        entries = [(node, self.cache[node]) for node in plan.beyond.get(link["b"], ()) if node in self.cache]
+        keyed = [(node, entry) for node, entry in entries if entry.shows_keyed and now - entry.fetched <= STALE_SECONDS]
+        if not keyed:
+            return link
+        node, entry = max(keyed, key=lambda item: item[1].keyed_since)
+        talker: dict[str, Any] = {"id": node, "asof": round(entry.asof), "count": len(keyed)}
+        desc = self.describe(node)
+        if desc:
+            talker["desc"] = desc
+        return {**link, "far_talker": talker}
 
     def _link(self, a: str, b: str) -> dict[str, Any]:
         """A far link with its mode as either end's stats give it; on a receive-only link the end that says R listens."""
@@ -451,6 +523,9 @@ class FarRings:
 
     def _store(self, node: str, entry: Entry) -> None:
         self._failed.pop(node, None)
+        before = self.cache.get(node)
+        if before is not None and before.shows_keyed and entry.shows_keyed:
+            entry.keyed_since = before.keyed_since
         self.cache[node] = entry
         self.cache.move_to_end(node)
         while len(self.cache) > MAX_CACHE:
@@ -504,6 +579,7 @@ def for_engine(engine: Any, fetch: Callable[[str, float], Awaitable[tuple[int, A
         publish=lambda: netmap.publish(engine), viewers=lambda: bool(engine.hub.map_viewers),
         describe=lambda node: far_desc(engine, node), tone=engine.tone_of,
         retry_after=engine._retry_after, limiter=engine.stats_limit, fetch=fetch,
+        hubs=[node for node in engine.settings.display_order() if engine.settings.node_info(node).role == "hub"],
     )
 
 
