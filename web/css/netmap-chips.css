@@ -1,0 +1,15 @@
+/* Fork feature (map while talking, arakasi1/sm-elite#258): branches as chips on maps with cards (js/netmap-chips.js).
+   A chip is the "+N" with an arrow before it that turns down while its branch is open, muted at rest like the far rings,
+   and its keyed count in the text color with the talking edge. */
+.netmap-more.chip text { text-anchor: start; }
+.netmap-more.chip .chip-keyed { fill: var(--text); font-weight: 600; }
+.netmap-more.chip .chip-arrow { fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.netmap-more.chip.open .plate { fill: color-mix(in srgb, var(--accent) 10%, var(--bg)); }
+.netmap-more.chip:is(:hover, .open) .chip-arrow { stroke: var(--text); }
+.netmap-more.chip.keyed .plate { stroke: var(--talk-edge, var(--keyed)); }
+
+/* A branch opened inside one, listed in its box: its name and a rule down from its node. */
+.netmap-branch .chip-rule { fill: none; stroke: color-mix(in srgb, var(--muted) 55%, var(--bg)); stroke-width: 1; }
+
+/* The far node a "via" line names, in the branch it is drawn in: the keyed look with a solid edge. */
+.netmap-node.netmap-far.far-talker .plate { stroke-dasharray: none; stroke-width: 2; }

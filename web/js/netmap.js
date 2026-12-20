@@ -1030,7 +1030,7 @@ function netmapDrawPill(element, node, at, live) {
       if (role !== "app") return [netmapText(role, shown, from, middle + 4)];
       return [netmapSvg("rect", { class: "netmap-app-frame", x: from, y: middle - frame / 2, width, height: frame, rx: 4 }), netmapText(role, shown, from + app.pad / 2, middle + 4)];
     });
-    const line = via ? [netmapViaLine(link, at.width, at.height, netmapMoreRoom(node))] : [];
+    const line = via ? [netmapViaLine(link, at.width, at.height, netmapMoreRoom(node) && netmapMoreRoomAt(at))] : []; // #258: its chip's
     return under ? [...words, netmapTxMark(node.tx, netmapTxUnder(node, at.width), 26), ...line] : [...words, ...line];
   });
   const call = netmapCall(node);

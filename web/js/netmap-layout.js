@@ -20,9 +20,10 @@
 // Loaded before netmap.js; uses its netmapKind and netmapCall, netmap-phone.js's
 // netmapPhoneBelow and netmapPhoneLayout, netmap-traffic.js's netmapTalkerLines and netmapTurn, netmap-crowd.js's netmapCrowd, netmap-timer.js's NETMAP_TX, netmap-far.js's netmapPlaceBranches and netmap-dialed.js's netmapHubKinds, netmapPlaceHubBox and netmapBoxWire, only when called. It changes
 // neither the page nor netmapState. Besides its arguments it reads only what holds for every map on the page: whether
-// the site crawls AllStarLink (state.boot.network_map) and whether the page's maps have cards (netmap-dialed.js's
-// netmapCardsPage, through netmap-far.js's netmapMoreApart: arakasi1/sm-elite#255). So on one page the same arguments
-// always give the same layout.
+// the site crawls AllStarLink (state.boot.network_map), whether the page's maps have cards (netmap-dialed.js's
+// netmapCardsPage, through netmap-far.js's netmapMoreApart: arakasi1/sm-elite#255), and since #258 how wide a branch's
+// chip is in the map's fonts (netmap-chips.js's netmapChipRooms, from netmapState.measure) and which node is a hub
+// (network.js's networkRole). So on one page the same arguments always give the same layout.
 
 // All in CSS pixels: the drawing is laid out at its own size, so text never scales down.
 const NETMAP_PAD = 14; // from the stage's edges
@@ -478,7 +479,7 @@ function netmapPlaceBox(out, spec, size) {
   const inner = room - 2 * pad - bar;
   const sorted = [...list].sort(netmapPillOrder);
   const compact = list.length > NETMAP_COMPACT;
-  const measure = (node, link) => Math.min(Math.ceil(size.pill(node, link, compact)), NETMAP_PILL.max, inner);
+  const measure = (node, link) => Math.min(Math.ceil(size.pill(node, link, compact)), netmapChipMax(node), inner); // #258
   // A talker's timer comes on top, and only its own pill pays for it: the columns stay as wide as they were.
   const quiet = sorted.map(({ node, link }) => ({ node: node.tx ? { ...node, tx: null } : node, link }));
   const silent = quiet.map(({ node, link }) => measure(node, link));

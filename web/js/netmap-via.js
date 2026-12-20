@@ -8,8 +8,8 @@
 // holding such a pill has every row that much taller (netmapPlaceVia), as a box's rows are all one height. The pill's
 // words go up to make room, its timer stays where it was, and only the callsign is ever cut.
 //
-// Loaded after netmap-dialed.js and before netmap.js; uses their functions only when called. The layout half touches
-// neither the page nor netmapState.
+// Loaded after netmap-dialed.js and before netmap.js; uses their functions only when called. The layout half changes
+// neither the page nor netmapState, and reads only what netmap-layout.js's does.
 
 const NETMAP_VIA = { height: 14, base: 6 }; // the room the line takes, and its baseline above the pill's bottom
 

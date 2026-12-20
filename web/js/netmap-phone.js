@@ -278,7 +278,10 @@ function netmapPhoneBranches(out, box, { band, on, x, y, room }, { size, data })
     const level = branch.y + NETMAP_BRANCH.title / 2;
     const exit = netmapCrowdPhoneExit(box, netmapPhoneExit(at, x + inner, open.map(([, other]) => other)), lane);
     branch.line = [...exit, [lane, exit.at(-1)[1]], [lane, level], [branch.x, level]];
-    y = netmapPhoneBranches(out, branch, { band, on: "", x: branch.x, y: branch.y + branch.height, room: room - indent }, { size, data });
+    if (out.spine) branch.line = netmapChipPhoneLine(box, at, branch, index, open.length); // Fork feature (#258): js/netmap-chips.js
+    // Fork feature (map while talking, arakasi1/sm-elite#258): where branches are chips, one opened in a branch is in its box.
+    y = netmapChipsLaid(size) ? branch.y + branch.height
+      : netmapPhoneBranches(out, branch, { band, on: "", x: branch.x, y: branch.y + branch.height, room: room - indent }, { size, data });
   });
   return y;
 }
