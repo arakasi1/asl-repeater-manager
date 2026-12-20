@@ -18,7 +18,7 @@
 // so a station linked to two of our hubs has a pill on each.
 //
 // Loaded before netmap.js; uses its netmapKind and netmapCall, netmap-phone.js's
-// netmapPhoneBelow and netmapPhoneLayout, netmap-traffic.js's netmapTalkerLines and netmapTurn, netmap-crowd.js's netmapCrowd, netmap-timer.js's NETMAP_TX and netmap-far.js's netmapPlaceBranches, only when called. It touches
+// netmapPhoneBelow and netmapPhoneLayout, netmap-traffic.js's netmapTalkerLines and netmapTurn, netmap-crowd.js's netmapCrowd, netmap-timer.js's NETMAP_TX, netmap-far.js's netmapPlaceBranches and netmap-dialed.js's netmapHubKinds, netmapPlaceHubBox and netmapBoxWire, only when called. It touches
 // neither the page nor netmapState, so the same arguments always give the same
 // layout.
 
@@ -330,11 +330,12 @@ function netmapHubBand(out, band, top, columns, size, hidden) {
     left = netmapHangBox(out, item, card, left, columns, size, hidden);
   }
   let right = top;
-  for (const [kind, list] of netmapKinds(band.stations, hidden)) {
-    const box = netmapPlaceBox(out, { owner: id, band: id, kind, list, x: columns.boxX, y: right, room: columns.room }, size);
-    const wire = right + NETMAP_BOX.title / 2;
+  // Fork feature (map while talking, arakasi1/sm-elite#256): on a map with cards the nodes it dialed come first, one alone.
+  for (const [kind, list] of netmapHubKinds(band.stations, hidden, Boolean(size.railBounds))) {
+    const box = netmapPlaceHubBox(out, { owner: id, band: id, kind, list, x: columns.boxX, y: right, room: columns.room }, size);
+    const wire = right + netmapBoxWire(box);
     box.line = [[box.x, wire], [edge.right, wire]];
-    netmapTalkerLines(out, box, (leave) => {
+    if (!box.alone) netmapTalkerLines(out, box, (leave) => {
       const exit = leave("left");
       return [...exit, [edge.right, exit.at(-1)[1]]];
     });

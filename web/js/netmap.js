@@ -303,6 +303,7 @@ function netmapKey() {
 // The listen-only mark, 18 wide from `x`: an arrow toward the pill's own station when it is the one that only listens,
 // away from it when the hub only listens to it.
 function netmapListens(x, y, away) {
+  if (netmapCardsPage()) return netmapPhones(x, y, away); // Fork feature (map while talking, arakasi1/sm-elite#256): headphones
   return netmapSvg("path", {
     class: "listens", d: away ? `M${x + 18} ${y}H${x + 7}M${x} ${y}l8 -4.5v9z` : `M${x} ${y}H${x + 11}M${x + 18} ${y}l-8 -4.5v9z`,
   });
@@ -311,6 +312,7 @@ function netmapListens(x, y, away) {
 // The mark of a node ours dialed out to, 13 wide from `x`: before its name, with an open head, so it doesn't read as the
 // listen-only mark that follows one.
 function netmapLeads(x, y) {
+  if (netmapCardsPage()) return netmapUpRight(x, y); // Fork feature (map while talking, arakasi1/sm-elite#256): a small ↗
   return netmapSvg("path", { class: "leads", d: `M${x} ${y}h12M${x + 7.5} ${y - 4.5}l4.5 4.5l-4.5 4.5` });
 }
 
@@ -680,13 +682,14 @@ function netmapShort(points, by) {
 // A line from a card, a box or a talker's pill to what it is linked to, drawn in `element`, whose place is `at`. `line` runs
 // from the item to the hub, in the map's coordinates; `flow` is which way the audio goes along it: "in" to the hub, "out"
 // from it, or "". `moved` is how far its first point is from its place, the others being in theirs (js/netmap-traffic.js).
-function netmapWire(map, element, at, line, { link = null, flow = "", moved: [dx, dy] = [0, 0] } = {}) {
+// `id` is the node at the item's end, where that isn't the element's own (a pill alone's box, js/netmap-dialed.js).
+function netmapWire(map, element, at, line, { link = null, flow = "", moved: [dx, dy] = [0, 0], id = element.dataset.id } = {}) {
   const wire = element.querySelector(":scope > .wire");
   const joint = wire.children[2];
   // The joint sits against the rail's edge, not under it, and an arrowhead's tip stops short of the joint.
   const points = netmapShort(line.map(([x, y], index) => [x - at.x + (index ? 0 : dx), y - at.y + (index ? 0 : dy)]), 5);
   const hub = points.at(-1);
-  const listener = link?.mode === "monitor" && link.listener ? (link.listener === element.dataset.id ? "item" : "hub") : "";
+  const listener = link?.mode === "monitor" && link.listener ? (link.listener === id ? "item" : "hub") : "";
   const way = flow === "in" || (!flow && listener === "hub") ? netmapShort(points, 4) : [...points].reverse();
   const d = netmapPath(way, listener && flow ? NETMAP_TIP : 0);
   netmapDrawWire(map, wire, d, { mode: link?.mode, flow, arrow: Boolean(listener) });
@@ -985,7 +988,7 @@ function netmapPillParts(node, link, compact) {
 function netmapPartWidth([role, text]) {
   if (role === "leads") return 13;
   if (role === "tx") return netmapTxWidth();
-  return role === "listens" ? 18 : netmapWidth(role, text) + (role === "app" ? 10 : 0);
+  return role === "listens" ? 18 : netmapWidth(role, text) + (role === "app" ? netmapAppFrame().pad : 0); // Fork feature (#256)
 }
 
 function netmapPillWidth(node, link, compact) {
@@ -1000,11 +1003,12 @@ function netmapDrawPill(element, node, at, live) {
   const worded = under ? { ...node, tx: null } : node;
   netmapPlate(element, at, node.app ? at.height / 2 : 5);
   const spare = netmapMoreSpare(node, live.branches);
-  netmapBody(element, JSON.stringify([netmapPillParts(node, link, compact), at.width, spare, under]), () => {
+  netmapBody(element, JSON.stringify([netmapPillParts(node, link, compact), at.width, at.height, spare, under]), () => {
     const wide = Math.max(0, netmapPillWidth(worded, link, compact) - at.width - spare);
     const [parts, over] = netmapMoreParts(node, ...netmapTxParts(netmapPillParts(worded, link, compact), wide));
     const middle = under ? 10 : at.height / 2;
-    const frame = under ? 14 : 16; // clear of the timer
+    const app = netmapAppFrame(); // Fork feature (map while talking, arakasi1/sm-elite#256): smaller on maps with cards
+    const frame = under ? app.under : app.height; // clear of the timer
     let x = NETMAP_FACE.pill;
     const words = parts.flatMap(([role, text]) => {
       // Only a callsign is ever cut, for a name longer than a pill may be.
@@ -1016,7 +1020,7 @@ function netmapDrawPill(element, node, at, live) {
       if (role === "tx") return [netmapTxMark(text, from, middle)];
       if (role === "listens") return [netmapListens(from, middle, text === "away")];
       if (role !== "app") return [netmapText(role, shown, from, middle + 4)];
-      return [netmapSvg("rect", { class: "netmap-app-frame", x: from, y: middle - frame / 2, width, height: frame, rx: 4 }), netmapText(role, shown, from + 5, middle + 4)];
+      return [netmapSvg("rect", { class: "netmap-app-frame", x: from, y: middle - frame / 2, width, height: frame, rx: 4 }), netmapText(role, shown, from + app.pad / 2, middle + 4)];
     });
     return under ? [...words, netmapTxMark(node.tx, netmapTxUnder(node, at.width), 26)] : words;
   });
@@ -1025,6 +1029,7 @@ function netmapDrawPill(element, node, at, live) {
   netmapDescribe(element, node, "pill", node.app ? [node.id] : [node.id, call],
     [`on ${owner}`, link.class === "linked" ? `${owner} dialed it` : "", netmapMode(link, node.id)], live);
   element.classList.toggle("connecting", link.mode === "connecting");
+  netmapDialedPill(element, node, at, live); // Fork feature (map while talking, arakasi1/sm-elite#256): js/netmap-dialed.js
 }
 
 // A link's mode in words, for the node `id` at one end of it; nothing for a plain one.
@@ -1034,9 +1039,11 @@ function netmapMode(link, id) {
   return !link.listener ? "listen-only link" : link.listener === id ? "listens only" : "only listened to";
 }
 
-const NETMAP_BOX_NAMES = { nodes: "Linked nodes", apps: "App users", own: "Its own links" };
+const NETMAP_BOX_NAMES = { nodes: "Linked nodes", apps: "App users", own: "Its own links", dialed: "Linked out" }; // dialed: #256
 
 function netmapDrawBox(element, at, layout, live) {
+  element.classList.toggle("alone", Boolean(at.alone)); // Fork feature (map while talking, arakasi1/sm-elite#256)
+  if (at.alone) return netmapDrawDialed(element, at, layout, live);
   const count = at.pills.length;
   const room = at.width - 20 - NETMAP_FACE.part - netmapWidth("count", String(count));
   const title = at.phone ? netmapPhoneBoxTitle(at, room) : NETMAP_BOX_NAMES[at.kind];
