@@ -36,7 +36,7 @@ function netmapSpineLayout(net, joins, data, stage, size) {
   const spine = (net.hubs.length > 1 ? edge : pad) + NETMAP_PHONE_JOIN.lane * Math.max(0, ...joins.map((join) => join.lane)) + NETMAP_SPINE.spine;
   const x = spine + NETMAP_SPINE.stub;
   const space = { x, spine, room: width - x - pad, hidden, size, data };
-  let y = pad;
+  let y = pad + NETMAP_BANNER.strip; // Fork feature (map while talking, arakasi1/sm-elite#260): the talker banner's room
   net.bands.forEach((band, index) => {
     const bottom = band.hub ? netmapSpineBand(out, band, index, joins, y, space) : netmapSpineLoose(out, band, y + NETMAP_HEADING, space);
     out.bands.push({ id: band.id, y, height: bottom - y, ...(band.hub ? {} : { title: { x, y: y + 12 } }) });

@@ -1138,9 +1138,10 @@ function netmapFit(role, text, room) {
 
 // What the section and a hub card both show around their map, brought up to date after each draw: the phone form's
 // controls, and the age of AllStarLink's stats. A card says who is talking in a line of its own.
-function netmapAround(map, { data, layout }) {
+function netmapAround(map, { data, layout, talkers }) {
   map.panel.classList.toggle("netmap-phone", map.phone);
   netmapFarLine(map, data, layout);
+  netmapBanner(map, data, talkers); // Fork feature (map while talking, arakasi1/sm-elite#260): js/netmap-banner.js
 }
 
 function netmapSectionAround(map, drawn) {

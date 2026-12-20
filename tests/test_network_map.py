@@ -197,6 +197,17 @@ class NoRolesTests(MapApp):
         self.assertEqual(latest["links"], [{"a": "1998", "b": "1999", "mode": "transceive", "dialer": "1999"}])
         await socket.close()
 
+    async def test_a_talker_crossing_two_nodes_has_no_path(self):
+        # The path is for the phone's banner on maps with hubs (arakasi1/sm-elite#260): a site with no roles gets none.
+        socket = await self.client.ws_connect("/ws")
+        await self.open_map(socket)
+        await self.poll(snap("1999", conn("1981", "IN", ptt=True), conn("1998", "OUT")),
+                        snap("1998", conn("1999", "IN", ptt=True)))
+        latest = (await self.maps(socket))[-1]
+        self.assertEqual([talker["node"] for talker in latest["talkers"]], ["1981"])
+        self.assertNotIn("path", latest["talkers"][0])
+        await socket.close()
+
 
 class NoRolesMapOffTests(MapApp):
     """A stock site with the setting off: the startup data and the socket are as before."""
@@ -222,6 +233,7 @@ class NoRolesMapOffTests(MapApp):
 HUB, EVENT, RIDGE, MESA = "1993", "1994", "1990", "1991"
 PARTNER_HUB = "1997"
 OUTSIDE, APP, LISTENER, VISITOR = "1981", "N0APP", "1982", "1984"
+STATION, PARTNER = "1985", "1996"  # the station on the partner hub, and the partner repeater
 OURS = ["1993", "1994", "1995", "1997", "1988", "1990", "1991", "1992", "1996"]  # in nodes.ini's order
 
 
@@ -367,6 +379,59 @@ class NearLayerTests(MapApp):
         await self.poll(snap(HUB, conn(OUTSIDE, "IN")))
         self.assertEqual(await self.maps(socket), [])
         await socket.close()
+
+
+class TalkerPathTests(MapApp):
+    """``path`` on a talker (arakasi1/sm-elite#260): the nodes of ours its audio crosses on its way in, for the phone's
+    banner. Sent only where it crosses two or more: on one hub's map, the one it is heard on goes without saying."""
+
+    async def paths(self, *snapshots):
+        """Each talker's path, by its node, on the map these polls give; None for a talker with none."""
+        self.engine.clock = lambda: 5000.0
+        socket = await self.client.ws_connect("/ws")
+        await self.open_map(socket)
+        await self.poll(*snapshots)
+        maps = await self.maps(socket)
+        await socket.close()
+        return {talker["node"]: talker.get("path") for talker in maps[-1]["talkers"]}
+
+    async def test_a_station_on_the_partner_hub_comes_in_through_it_and_the_hub_it_has_joined(self):
+        found = await self.paths(
+            snap(PARTNER_HUB, conn(STATION, "IN", ptt=True), conn(HUB, "OUT")),
+            snap(HUB, conn(PARTNER_HUB, "IN", ptt=True), conn(RIDGE, "IN"), conn(OUTSIDE, "IN")),
+            snap(RIDGE, conn(HUB, "OUT", ptt=True)),
+        )
+        self.assertEqual(found, {STATION: [[PARTNER_HUB], [HUB]]})
+
+    async def test_a_repeater_s_audio_goes_through_its_hub_to_the_joined_one_and_not_to_the_other_repeaters(self):
+        rf = (snap(RIDGE, conn(HUB, "OUT"), rx=True), snap(MESA, conn(HUB, "OUT", ptt=True)))
+        alone = snap(HUB, conn(RIDGE, "IN", ptt=True), conn(MESA, "IN"), conn(OUTSIDE, "IN"))
+        self.assertEqual(await self.paths(*rf, alone), {RIDGE: None})
+        joined = snap(HUB, conn(RIDGE, "IN", ptt=True), conn(MESA, "IN"), conn(PARTNER_HUB, "OUT"))
+        found = await self.paths(*rf, joined, snap(PARTNER_HUB, conn(HUB, "IN", ptt=True), conn(PARTNER, "IN")))
+        self.assertEqual(found, {RIDGE: [[HUB], [PARTNER_HUB]]})
+
+    async def test_a_station_on_a_repeater_s_own_link_comes_in_through_the_repeater_and_its_hub(self):
+        found = await self.paths(
+            snap(MESA, conn(OUTSIDE, "OUT", ptt=True), conn(HUB, "OUT")),
+            snap(HUB, conn(MESA, "IN", ptt=True), conn(RIDGE, "IN")),
+        )
+        self.assertEqual(found, {OUTSIDE: [[MESA], [HUB]]})
+
+    async def test_from_a_hub_joined_to_two_others_both_are_one_step_on(self):
+        found = await self.paths(
+            snap(HUB, conn(OUTSIDE, "IN", ptt=True), conn(PARTNER_HUB, "OUT"), conn(EVENT, "OUT")),
+            snap(PARTNER_HUB, conn(HUB, "IN", ptt=True)),
+            snap(EVENT, conn(HUB, "IN", ptt=True)),
+        )
+        self.assertEqual(found, {OUTSIDE: [[HUB], [EVENT, PARTNER_HUB]]})
+
+    async def test_two_talkers_each_have_their_own_way_in(self):
+        found = await self.paths(
+            snap(PARTNER_HUB, conn(STATION, "IN", ptt=True), conn(HUB, "OUT", ptt=True)),
+            snap(HUB, conn(PARTNER_HUB, "IN", ptt=True), conn(OUTSIDE, "IN", ptt=True)),
+        )
+        self.assertEqual(found, {STATION: [[PARTNER_HUB], [HUB]], OUTSIDE: [[HUB], [PARTNER_HUB]]})
 
 
 class HeardTests(unittest.TestCase):

@@ -1,0 +1,31 @@
+/* Fork feature (map while talking, arakasi1/sm-elite#260): the talker banner over the top of a map with cards in its
+   phone form (js/netmap-banner.js). It takes no room of its own, so a key-up moves nothing: first in the stage, over the
+   cards' layer, it sits in the empty strip the layout keeps above the first card, and sticks to the top of the window
+   while its map scrolls by. It is on the panel's color with a thin talking edge all round, as what gets the audio has
+   (css/netmap-talk.css): only the talker's pill is filled. Its time is the pill's, in the same warning colors, which
+   read on the panel's color. */
+.netmap-banner { position: sticky; top: 0.4rem; z-index: 3; height: 0; pointer-events: none; } /* a tap goes to the card under it */
+.netmap-banner-box {
+  position: absolute;
+  top: 0.25rem;
+  left: 0.5rem;
+  right: 0.5rem;
+  padding: 0.35rem 0.6rem;
+  background: var(--bg-raise);
+  border: 1.5px solid var(--talk-edge, var(--keyed));
+  border-radius: 8px;
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--text) 18%, transparent);
+  font-size: 0.88rem;
+  line-height: 1.35;
+}
+.netmap-banner-row { margin: 0; }
+.netmap-banner-row + .netmap-banner-row { margin-top: 0.15rem; }
+.netmap-banner-name { color: var(--text); }
+.netmap-banner-path { color: var(--muted); }
+.netmap-banner-hop { white-space: nowrap; }
+.netmap-banner-far { display: block; color: var(--muted); font-size: 0.8rem; font-style: italic; }
+.netmap-banner .netmap-tx { font-weight: 700; color: var(--text); white-space: nowrap; }
+.netmap-banner .netmap-tx.warn { color: var(--warn); }
+.netmap-banner .netmap-tx.over { color: var(--danger); }
+/* A menu or question open on a card hangs over the banner's place, under it: the banner steps aside until it closes. */
+.netmap-stage:has(.netmap-cards :is(details[open], .verb-ask)) > .netmap-banner { visibility: hidden; }

@@ -25,7 +25,10 @@ link (``link``). A link one of our nodes hears carries audio toward it, and a
 node of ours that hears anything sends it on along its other links to outside
 nodes, except back toward the talker and to a monitor link's far end when that
 end is the one sending. Links between two of our nodes carry audio only where
-the receiving node's own snapshot says so.
+the receiving node's own snapshot says so. Fork feature (map while talking,
+arakasi1/sm-elite#260): on a site with roles, a talker whose audio crosses two or
+more of our nodes on its way in also has its ``path``, those nodes in steps, for
+the phone's banner.
 """
 
 from __future__ import annotations
@@ -133,6 +136,8 @@ def build(settings: Any, snapshots: dict[str, dict], polled: dict[str, float] | 
     ordered = sorted(links.values(), key=lambda link: (order[link["a"]], settings.display_key(link["b"])))
     talkers, audio = _audio(ours, snapshots, ordered)
     _stamp_since(talkers, ours, snapshots, polled or {}, previous, rx_since or {})
+    if settings.has_roles():  # Fork feature (map while talking, #260): the banner is on maps with hubs only
+        _stamp_path(talkers, audio, mine, rails)
     return {
         "nodes": [*nodes, *sorted(outside.values(), key=lambda item: settings.display_key(item["id"]))],
         "links": ordered,
@@ -195,6 +200,28 @@ def _audio(ours: list[str], snapshots: dict[str, dict],
     audio = [[start, end] for link in links
              for start, end in ((link["a"], link["b"]), (link["b"], link["a"])) if (start, end) in flows]
     return talkers, audio
+
+
+def _stamp_path(talkers: list[dict[str, Any]], audio: list[list[str]], mine: set[str], rails: set[str]) -> None:
+    """Fork feature (map while talking, arakasi1/sm-elite#260): give a talker its ``path``, the nodes of ours its audio
+    crosses on its way in, as the drawn path runs, for the phone's banner.
+
+    It is in steps: the nodes of ours the talker is heard on (for one of ours, the hubs it sends to), then each hub
+    those send it on to, and so on, never back. Repeaters and bridges past the first step are where it ends up, not
+    where it passes through, so they are left out. Sent only where it holds two nodes or more: one alone is the hub
+    whose map it is on.
+    """
+    for talker in talkers:
+        seen, step, path = {talker["node"]}, [talker["node"]], []
+        while step:
+            onto = [end for start, end in audio if start in step and end in mine and end not in seen
+                    and (end in rails or (not path and talker["node"] not in mine))]
+            step = list(dict.fromkeys(onto))
+            seen.update(step)
+            if step:
+                path.append(step)
+        if sum(map(len, path)) >= 2:
+            talker["path"] = path
 
 
 def _stamp_since(talkers: list[dict[str, Any]], ours: list[str], snapshots: dict[str, dict], polled: dict[str, float],

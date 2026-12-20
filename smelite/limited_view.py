@@ -90,6 +90,9 @@ a keyed flag and which branch each node is in (``via``), with none of the stats'
 server facts. A hub's Linked link also names the far node its stats show keyed
 beyond it, with its description and how many are (``far_talker``,
 arakasi1/sm-elite#254): the same facts a branch shows once anyone opens it.
+A talker's ``path`` (arakasi1/sm-elite#260) names the nodes of ours its audio
+crosses on its way in, which the message's ``audio`` already draws, and never a
+far node.
 So they ride the same message to the same people, and anyone who
 gets the map may open and close a "+N" branch (``may_expand_map``): the click
 only changes what is drawn, on every page alike, and the crawl it leads to

@@ -1282,6 +1282,35 @@ class NetworkMapTests(SiteApp, AioHTTPTestCase):
         join = next(link for link in (await self.live_map("limited"))["links"] if link["b"] == PARTNER_HUB)
         self.assertEqual(join["dialer"], PARTNER_HUB)
 
+    async def test_not_logged_in_gets_the_way_a_talker_s_audio_comes_in_and_it_names_only_nodes_on_the_map(self):
+        # Fork feature (map while talking, arakasi1/sm-elite#260): the phone's banner says it, as the drawn path shows.
+        station = {"node": "1985", "desc": "Station", "ip": "192.0.2.7", "reconnects": 0, "direction": "IN",
+                   "elapsed": "00:10:00", "state": "ESTABLISHED", "mode": "Transceive", "ptt": True, "since_key": 1,
+                   "since_unkey": -1}
+
+        async def answer(node_id):
+            joined = {**station, "node": self.HUB if node_id == PARTNER_HUB else PARTNER_HUB, "ptt": node_id == self.HUB}
+            return {"node": node_id, "desc": "Hub", "online": True, "rx_keyed": False, "tx_keyed": True,
+                    "vars": {"cpu_temp": "50"}, "conns": [joined, *([station] if node_id == PARTNER_HUB else [])]}
+
+        self.engine._poll_node = answer
+        found = {}
+        for public in ("limited", "read"):
+            self.engine.settings.public = public
+            socket = await self.client.ws_connect("/ws")
+            await socket.send_json({"action": "netmap", "open": True})
+            await self.engine._poll_group([self.HUB, PARTNER_HUB], set())
+            while (message := await socket.receive_json(timeout=5))["type"] != "netmap" or not any(
+                    "path" in talker for talker in message["data"]["talkers"]):
+                pass
+            await socket.close()
+            found[public] = message["data"]
+        self.assertEqual(found["limited"], found["read"])
+        (talker,) = found["limited"]["talkers"]
+        self.assertEqual(talker["path"], [[PARTNER_HUB], [self.HUB]])
+        on_map = {node["id"] for node in found["limited"]["nodes"]}
+        self.assertLessEqual({node for step in talker["path"] for node in step}, on_map)
+
     async def test_not_logged_in_gets_when_a_station_was_last_heard_as_in_the_hub_table(self):
         for public, token in (("limited", None), ("none", self.log_in("viewer"))):
             nodes = (await self.live_map(public, token))["nodes"]
