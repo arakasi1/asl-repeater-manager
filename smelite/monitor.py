@@ -69,7 +69,7 @@ from . import tones  # Fork feature (directory tones)
 from . import netmap_far  # Fork feature (network map far rings)
 from .shared_labels import display_labels  # Fork feature (shared labels)
 from .sessions import CLASS_METRICS, SessionStore, SessionTracker, parse_allowlist
-from .network import NetworkTracker, transmissions
+from .network import NetworkTracker, is_echo, transmissions
 from .open_hubs import OpenHubWatch  # Fork feature (open hubs, #245)
 from .parser import build_snapshot, describe_node, node_status, parse_voter, tx_state
 from .stats import RETRY_AFTER_MAX, STATS_NODE_URL, Sample, StatsCache, StatsLimiter, parse_stats_payload
@@ -1276,10 +1276,12 @@ class Engine:
         if removed:
             log.info("last heard: removed %d entries older than %d days", removed, self.history.keep_days)
 
-    def heard(self, nodes: list[str], limit: int, kerchunks: bool = True) -> dict:
+    def heard(self, nodes: list[str], limit: int, kerchunks: bool = True, origin: bool = False) -> dict:
         """Last heard for these nodes: one row per transmission heard on any of them (ADR 0001).
 
         Fork feature (last heard by origin): transmissions, not one row per node.
+        Fork feature (Last heard filter, arakasi1/sm-elite#267): with ``origin``, only those that started on one of
+        them (its own receiver, or a link from a node not watched), not those it heard from another of ours.
         """
         if not self._recording():
             return {"enabled": False, "items": [], "live": []}
@@ -1291,14 +1293,15 @@ class Engine:
         wanted = min(limit * max(1, len(self.settings.display_order())), most)
         for _ in range(HEARD_PASSES):
             own = self.history.recent(nodes, wanted)
-            merged = self._heard_from(own, nodes, kerchunks, now, HEARD_ROW_BUDGET - len(own))
+            merged = self._heard_from(own, nodes, kerchunks, now, HEARD_ROW_BUDGET - len(own), origin)
             done = [item for item in merged if not item["live"]]
             if len(done) >= limit or len(own) < wanted or wanted >= most:
                 break
             wanted = min(wanted * 4, most)
         return {"enabled": True, "items": done[:limit], "live": [item for item in merged if item["live"]]}
 
-    def _heard_from(self, own: list[dict], nodes: list[str], kerchunks: bool, now: float, room: int) -> list[dict]:
+    def _heard_from(self, own: list[dict], nodes: list[str], kerchunks: bool, now: float, room: int,
+                    origin: bool = False) -> list[dict]:
         """The transmissions heard on ``nodes`` among these stored rows of theirs, live ones included.
 
         ``room`` is how many more stored rows may be read for the context around them.
@@ -1318,6 +1321,9 @@ class Engine:
         merged = self._transmissions([*rows.values(), *self._live_rows(now)], now)
         wanted = set(nodes)
         merged = [item for item in merged if wanted.intersection(item["heard_on"])]
+        if origin:  # Fork feature (Last heard filter)
+            ours = set(watched)
+            merged = [item for item in merged if str(item["node"]) in wanted and not is_echo(item, ours)]
         if not kerchunks:
             merged = [item for item in merged if not item["kerchunk"]]
         return merged

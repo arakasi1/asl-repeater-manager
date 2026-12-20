@@ -83,7 +83,7 @@ function heardFrame(host) {
   hide.textContent = "Hide";
   hide.setAttribute("aria-label", "Hide Last heard");
   hide.addEventListener("click", () => heardFold(true));
-  top.append(title, hide);
+  top.append(title, heardFilterControl(), hide); // Fork feature (Last heard filter, arakasi1/sm-elite#267): js/heard-filter.js
   const box = document.createElement("div");
   box.className = "heard-scroll";
   const table = document.createElement("table");
@@ -120,7 +120,7 @@ function heardFrame(host) {
   });
   box.addEventListener("scroll", heardNear, { passive: true });
   host.replaceChildren(top, box, more);
-  heardParts = { top, hide, box, table, head, live, body, empty, end, more };
+  heardParts = { top, title, hide, box, table, head, live, body, empty, end, more };
   return heardParts;
 }
 
@@ -128,6 +128,7 @@ function heardFrame(host) {
 function heardShow(host, content, total) {
   const parts = heardFrame(host);
   const mark = heardMark(parts);
+  heardFilterPaint(parts.title); // Fork feature (Last heard filter): js/heard-filter.js
   document.body.classList.toggle("heard-fit", heardFits()); // css/drawer.css sizes the column for the list
   heardPage.total = total;
   const listed = content.tagName === "TABLE";
@@ -280,6 +281,13 @@ function heardNear() {
   const box = heardParts?.box;
   if (!box || !heardFits() || heardParts.table.hidden) return;
   if (box.scrollHeight - box.scrollTop - box.clientHeight < box.clientHeight) heardMore();
+}
+
+// Fork feature (Last heard filter, arakasi1/sm-elite#267): a new filter starts the list again from its first rows, at
+// the top (js/heard-filter.js).
+function heardRestart() {
+  Object.assign(heardPage, { limit: HEARD_FIRST, before: HEARD_FIRST, shown: HEARD_SHOWN, more: false, failed: false });
+  if (heardParts) heardParts.box.scrollTop = 0;
 }
 
 // again: asked for by a click. After a load that failed, scrolling alone doesn't ask again.

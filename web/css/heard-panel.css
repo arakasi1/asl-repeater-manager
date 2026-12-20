@@ -3,6 +3,16 @@
 
 #heard .heard-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
 
+/* Fork feature (Last heard filter, arakasi1/sm-elite#267): the dropdown and Choose repeaters… sit at the heading's end,
+   before Hide, and go under the heading where they don't fit side by side (js/heard-filter.js). */
+#heard .heard-head { flex-wrap: wrap; }
+#heard .heard-head h2 { min-width: 0; overflow-wrap: anywhere; }
+#heard .heard-filters { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-left: auto; min-width: 0; }
+#heard .heard-filters[hidden] { display: none; }
+#heard select.heard-filter { width: auto; max-width: 12rem; padding: 0.2rem 0.4rem; font-size: 0.8rem; }
+#heard button.heard-repeaters { max-width: 14rem; padding: 0.2rem 0.6rem; font-size: 0.8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#heard button.heard-repeaters.on { border-color: var(--accent); }
+
 /* A day's heading over its rows; across the row's two lines on a phone. */
 #heard table.heard tr.heard-day td {
   grid-column: 1 / -1;

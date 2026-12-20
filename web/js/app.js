@@ -1192,12 +1192,13 @@ async function loadHeard(older = false) { // older: Fork feature (Last heard scr
   try {
     const kerchunks = display.hideKerchunks ? "&kerchunks=no" : ""; // Fork feature (last heard by origin)
     const limit = heardAsk(); // Fork feature (Last heard scrolls back, arakasi1/sm-elite#205): js/heard-panel.js
-    const data = await api(`/api/heard?nodes=${encodeURIComponent(state.selected.join(","))}&limit=${limit}${kerchunks}`);
+    // Fork feature (Last heard filter, arakasi1/sm-elite#267): the filter's nodes, a part of the page's (js/heard-filter.js)
+    const data = await api(`/api/heard?nodes=${encodeURIComponent(heardNodes().join(","))}&limit=${limit}${kerchunks}${heardFilterQuery()}`);
     if (state.heardBuffer !== buffered) return;
     state.heardEnabled = Boolean(data.enabled);
     state.heard = data.items || [];
     heardAnswered(limit, state.heard.length, older); // Fork feature (Last heard scrolls back)
-    state.heardLive = stampLive(data.live); // Fork feature (last heard by origin)
+    state.heardLive = heardLiveKept(stampLive(data.live)); // Fork feature (last heard by origin; Last heard filter)
     // Fork feature (Last heard scrolls back): a load of older rows leaves the live ones to the socket's alerts, so a
     // key-up that started meanwhile still alerts.
     if (!older) for (const entry of state.heardLive) alerts.seen.add(`${entry.node}:${entry.source}:${entry.started}`);
@@ -1366,7 +1367,8 @@ function onHeard(message) {
   }
   checkAlerts(message);
   // Fork fix (missed relays, arakasi1/sm-elite#137): a row sent again, heard on more nodes, replaces the one shown.
-  const fresh = new Map((message.done || []).map((entry) => [entry.id, entry]));
+  // Fork feature (Last heard filter, arakasi1/sm-elite#267): rows the filter leaves out aren't kept.
+  const fresh = new Map((message.done || []).filter(heardFilterMatch()).map((entry) => [entry.id, entry]));
   const kept = state.heard.filter((entry) => !fresh.has(entry.id));
   // Fork feature (Last heard scrolls back, arakasi1/sm-elite#205): with roles, rows loaded and being read are kept.
   state.heard = heardTrim([...fresh.values(), ...kept].sort((a, b) => b.started - a.started));
@@ -1399,14 +1401,15 @@ function renderHeard() {
 
   const many = state.selected.length > 1;
   // Fork feature (last heard by origin): one list for the page; kerchunks can be hidden.
-  const shown = (entry) => heardOnPage(entry) && !(display.hideKerchunks && entry.kerchunk);
+  const filtered = heardFilterMatch(); // Fork feature (Last heard filter, arakasi1/sm-elite#267): js/heard-filter.js
+  const shown = (entry) => heardOnPage(entry) && filtered(entry) && !(display.hideKerchunks && entry.kerchunk);
   const live = state.heardLive.filter(shown);
   live.sort((a, b) => a.started - b.started);
   const done = state.heard.filter(shown);
   if (!live.length && !done.length) {
     const empty = document.createElement("p");
     empty.className = "muted";
-    empty.textContent = "Nobody has keyed up since the log started.";
+    empty.textContent = heardFilterEmpty() || "Nobody has keyed up since the log started."; // Fork feature (Last heard filter)
     if (network) heardShow(host, empty, 0);
     else host.append(empty);
     return;

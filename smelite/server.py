@@ -397,6 +397,7 @@ ASSETS = (
     "js/netmap-layout.js", "js/netmap-phone.js", "js/netmap-traffic.js", "js/netmap-crowd.js", "js/netmap.js", "js/netmap-far.js", "js/netmap-timer.js", "js/shown-report.js",  # Fork feature (network map)
     "js/talk-time.js",  # Fork feature (one talk timer, arakasi1/sm-elite#204)
     "js/heard-panel.js", "css/heard-panel.css",  # Fork feature (Last heard scrolls back, arakasi1/sm-elite#205)
+    "js/heard-filter.js",  # Fork feature (Last heard filter, arakasi1/sm-elite#267)
     "js/repeater-card.js", "css/repeater-card.css", "js/netmap-cards.js", "css/netmap-cards.css",  # Fork feature (full repeater cards on the map, arakasi1/sm-elite#209)
     "js/repeater-sections.js", "css/repeater-sections.css",  # Fork feature (the repeater strip goes, arakasi1/sm-elite#210)
     "js/hub-box.js", "css/hub-box.css",  # Fork feature (stats and buttons in the hub box, arakasi1/sm-elite#211)
@@ -1233,7 +1234,9 @@ async def heard(request: web.Request) -> web.Response:
     except ValueError as exc:
         raise ValueError("limit must be a number") from exc
     kerchunks = request.query.get("kerchunks", "yes").strip().lower() not in {"no", "false", "0"}
-    return web.json_response(engine.heard(nodes, limit, kerchunks=kerchunks))
+    # Fork feature (Last heard filter, arakasi1/sm-elite#267): only what started on these nodes; it only narrows.
+    origin = request.query.get("origin", "no").strip().lower() in {"yes", "true", "1"}
+    return web.json_response(engine.heard(nodes, limit, kerchunks=kerchunks, origin=origin))
 
 
 async def totals(request: web.Request) -> web.Response:

@@ -218,6 +218,39 @@ class MissedRelayHeardApiTests(HeardCase):
         self.assertEqual(audio["hubs"], [])
 
 
+class OriginHeardApiTests(HeardCase):
+    """Fork feature (Last heard filter, arakasi1/sm-elite#267): origin=yes keeps transmissions that started on the nodes asked for."""
+
+    settings = network_settings()
+
+    async def test_a_repeater_by_origin_lists_its_own_rf_and_direct_talkers_alone(self):
+        rf = store(self.history, RIDGE, "local", 100.2, 104.2, "Local radio")
+        store(self.history, HUB, RIDGE, 100.0, 104.1)
+        store(self.history, MESA, HUB, 100.1, 104.3)
+        # Mesa Peak's RF and a talker on the hub, both heard on Ridge Hill through the hub.
+        store(self.history, MESA, "local", 150.0, 154.0)
+        store(self.history, HUB, MESA, 150.0, 154.1)
+        store(self.history, RIDGE, HUB, 150.1, 154.2)
+        store(self.history, HUB, OUTSIDE, 200.0, 205.0)
+        store(self.history, RIDGE, HUB, 200.0, 205.0)
+        direct = store(self.history, RIDGE, "1982", 300.0, 305.0, "N0MON Listening post")
+        # The hub's own audio, an ID with no RF before it, shown on the first repeater that carried it.
+        store(self.history, RIDGE, HUB, 400.0, 405.8)
+        store(self.history, MESA, HUB, 400.1, 405.9)
+        data = await self.heard(f"?nodes={RIDGE}&origin=yes")
+        self.assertEqual([item["id"] for item in data["items"]], [direct, rf])
+        # Without it, everything Ridge Hill heard, as before.
+        self.assertEqual(len((await self.heard(f"?nodes={RIDGE}"))["items"]), 5)
+
+    async def test_a_quiet_repeater_by_origin_still_fills_its_page(self):
+        older = [store(self.history, RIDGE, "local", start, start + 3) for start in (10.0, 20.0, 30.0)]
+        for start in range(100, 1100, 10):
+            store(self.history, HUB, OUTSIDE, float(start), start + 5.0)
+            store(self.history, RIDGE, HUB, float(start), start + 5.0)
+        data = await self.heard(f"?nodes={RIDGE}&origin=yes&limit=2")
+        self.assertEqual([item["id"] for item in data["items"]], older[:0:-1])
+
+
 class StockHeardApiTests(HeardCase):
     """No roles and unlinked nodes: the same rows as before, short key-ups now kept and tagged."""
 
