@@ -678,7 +678,9 @@ class Engine:
         self.stats = StatsCache()
         self.stats_limit = StatsLimiter(gap=settings.stats_gap)
         # Fork feature (network map far rings): off unless network_map = asl; shares the stats limiter.
-        self.far = netmap_far.for_engine(self)
+        # Fork feature (map while talking, #253): in the hub demo its made-up stats answer instead of AllStarLink.
+        self.far = netmap_far.for_engine(self, fetch=demo.demo_network.allstar_fetch(
+            settings.monitored_ids(), lambda: self.demo_links) if settings.demo else None)
         self.http: aiohttp.ClientSession | None = None
         self.favorite_file = "favorites.ini"
         self.stop = asyncio.Event()

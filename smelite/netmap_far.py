@@ -31,7 +31,9 @@ closes them or the last one closes the map; one more closes the oldest that it
 isn't inside. Closing a branch closes the ones opened inside it. A page's clicks
 count one each ``MORE_GAP`` seconds at most, since each redraws the map. A failed
 request logs a warning and pauses the crawl; the map keeps the last answer it had.
-Demo mode never crawls.
+Demo mode never asks AllStarLink: there the hub demo's made-up stats (``demo_network.allstar_stats``) stand in for
+its answers (arakasi1/sm-elite#253), with the demo's own private range (``[database] private_below``) as the public
+floor, and everything after the answer (the budget, the limiter, the cache) works as on a live site.
 
 The stats' link-mode letters (``T``, ``R``, ``C`` in the ``nodes`` string) are
 undocumented: they are taken as transceive, receive-only (the reporting node
@@ -198,6 +200,7 @@ class FarRings:
         tone: Callable[[str], str],
         retry_after: Callable[[Any], float],
         limiter: Any = None,
+        fetch: Callable[[str, float], Awaitable[tuple[int, Any, bytes]]] | None = None,
     ):
         self.url = url
         self.near = near
@@ -207,6 +210,8 @@ class FarRings:
         self.tone = tone  # arakasi1/sm-elite#98's tones, as the near layer's outside nodes get them
         self.retry_after = retry_after
         self.limiter = limiter  # the site's shared stats limiter (stats.StatsLimiter): wait() and backoff()
+        # A node's answer (status, response, body) at a time: AllStarLink's (_get) unless the demo's stands in.
+        self.fetch = fetch or self._get
         self.clock: Callable[[], float] = time.time
         self.gap = GAP
         self.public_from = PUBLIC_FROM
@@ -221,10 +226,13 @@ class FarRings:
 
     @classmethod
     def for_site(cls, settings: Any, **hooks: Any) -> FarRings | None:
-        """The crawl the site asked for, or None: off unless network_map is asl, and never in demo mode."""
-        if settings.network_map != netmap.ASL or settings.demo:
+        """The crawl the site asked for, or None: off unless network_map is asl; in demo mode only on the demo's stats."""
+        if settings.network_map != netmap.ASL or (settings.demo and hooks.get("fetch") is None):
             return None
-        return cls(STATS_URL, **hooks)
+        far = cls(STATS_URL, **hooks)
+        if settings.demo:
+            far.public_from = settings.private_below
+        return far
 
     def public(self, node: str) -> bool:
         return bool(_NODE.fullmatch(node)) and self.public_from <= int(node) < PUBLIC_TO
@@ -394,31 +402,37 @@ class FarRings:
         await self.publish()
         return self.gap
 
-    async def _ask(self, node: str, now: float) -> None:
+    async def _get(self, node: str, _now: float) -> tuple[int, Any, bytes]:
+        """AllStarLink's answer for a node: its status, the response (for a 429's Retry-After) and, on a 200, up to
+        MAX_REPLY + 1 bytes of its body."""
         if self._http is None:
             self._http = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=15))
+        async with self._http.get(self.url.format(node=node), allow_redirects=False) as response:
+            body = b""
+            while response.status == 200 and len(body) <= MAX_REPLY:
+                chunk = await response.content.read(MAX_REPLY + 1 - len(body))
+                if not chunk:
+                    break
+                body += chunk
+            return response.status, response, body
+
+    async def _ask(self, node: str, now: float) -> None:
         try:
-            async with self._http.get(self.url.format(node=node), allow_redirects=False) as response:
-                if response.status == 429:
-                    seconds = self.retry_after(response)  # logs the warning
-                    self._quiet_until = max(self._quiet_until, now + max(seconds, self.gap))
-                    if self.limiter is not None:
-                        await self.limiter.backoff(seconds)
-                    return
-                if response.status == 404:
-                    self._store(node, Entry(now, found=False))
-                    return
-                if response.status != 200:
-                    self._fail(node, now, f"HTTP {response.status}")
-                    return
-                body = b""
-                while len(body) <= MAX_REPLY:
-                    chunk = await response.content.read(MAX_REPLY + 1 - len(body))
-                    if not chunk:
-                        break
-                    body += chunk
+            status, response, body = await self.fetch(node, now)
         except (aiohttp.ClientError, asyncio.TimeoutError, OSError) as exc:
             self._fail(node, now, str(exc) or type(exc).__name__)
+            return
+        if status == 429:
+            seconds = self.retry_after(response)  # logs the warning
+            self._quiet_until = max(self._quiet_until, now + max(seconds, self.gap))
+            if self.limiter is not None:
+                await self.limiter.backoff(seconds)
+            return
+        if status == 404:
+            self._store(node, Entry(now, found=False))
+            return
+        if status != 200:
+            self._fail(node, now, f"HTTP {status}")
             return
         try:
             payload = json.loads(body) if len(body) <= MAX_REPLY else None
@@ -479,13 +493,17 @@ class FarRings:
 # ---- The engine's hooks ----
 
 
-def for_engine(engine: Any) -> FarRings | None:
-    """The engine's crawl, on its snapshots, budget and directory, or None when the site has it off."""
+def for_engine(engine: Any, fetch: Callable[[str, float], Awaitable[tuple[int, Any, bytes]]] | None = None
+               ) -> FarRings | None:
+    """The engine's crawl, on its snapshots, budget and directory, or None when the site has it off.
+
+    ``fetch`` answers in AllStarLink's place: the hub demo's made-up stats (arakasi1/sm-elite#253). A demo without one
+    never crawls."""
     return FarRings.for_site(
         engine.settings, near=lambda: netmap.build(engine.settings, engine.hub.snapshots),
         publish=lambda: netmap.publish(engine), viewers=lambda: bool(engine.hub.map_viewers),
         describe=lambda node: far_desc(engine, node), tone=engine.tone_of,
-        retry_after=engine._retry_after, limiter=engine.stats_limit,
+        retry_after=engine._retry_after, limiter=engine.stats_limit, fetch=fetch,
     )
 
 

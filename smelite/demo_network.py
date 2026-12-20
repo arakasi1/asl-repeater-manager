@@ -27,10 +27,12 @@ including a short tap that app_rpt's kerchunk filter keeps off the air.
 from __future__ import annotations
 
 import asyncio
+import json
 import math
 import re
 import time
 from collections import deque
+from collections.abc import Awaitable, Callable, Collection
 from dataclasses import dataclass
 from datetime import datetime, tzinfo
 from functools import cache
@@ -108,6 +110,22 @@ DIRECTORY = {
     "1954": {"call": "N0XSB", "desc": "Home station", "location": "Elsewhere"},
     "1955": {"call": "N0XSC", "desc": "Home station", "location": "Elsewhere"},
     "1956": {"call": "N0XRB", "desc": "Home station", "location": "Elsewhere"},
+    # Fork feature (map while talking, #253): the made-up nodes on the station on the partner hub (ALLSTAR_ONLY).
+    "1975": {"call": "N0XQV", "desc": "Home station", "location": "Valley Town"},
+    "1980": {"call": "N0XQW", "desc": "Club link", "location": "Valley Town"},
+}
+
+# Fork feature (map while talking, #253): what the made-up AllStarLink stats (``allstar_stats``) say beyond the
+# network. Each node behind a Linked node in BEHIND is linked straight to it, unless ALLSTAR_ON names the node it is on;
+# BEHIND is the whole tree, so that is still the same tree. The station on the partner hub has public nodes on it that
+# only the stats know of: the partner's tree isn't simulated, so they are in no node's linked count.
+ALLSTAR_ON = {"1953": "1950"}
+ALLSTAR_ONLY = {PARTNER_STATION: ("1975", "1980")}
+# When each far talker's stats say it is keyed, by the second of each visit cycle: a minute or so, so the crawl, which
+# asks again every two minutes, finds it keyed on some passes and not on others. Two beyond the same link overlap: 1975
+# and 1980, and 1952 and 1956 behind the regional net in Event 2's busy session.
+ALLSTAR_KEYED = {
+    "1950": (30, 110), "1953": (100, 170), "1975": (0, 80), "1980": (50, 120), "1952": (20, 100), "1956": (70, 150),
 }
 
 IPS = {
@@ -740,3 +758,52 @@ def _heard(since: float | None, up_for: int) -> float:
 
 def _hms(seconds: int) -> str:
     return f"{seconds // 3600:02d}:{seconds % 3600 // 60:02d}:{seconds % 60:02d}"
+
+
+# Fork feature (map while talking, #253): AllStarLink's stats for the hub demo, so the far rings (network_map = asl)
+# have something to read in demo mode without asking the internet.
+def allstar_stats(node: str, now: float, links: LiveLinks | None = None) -> dict[str, Any] | None:
+    """``node``'s /api/stats answer at ``now``, in the shape AllStarLink serves; None where it would have none.
+
+    Its links are those up at ``now`` (``links`` as link commands left them) and the made-up ones beyond: BEHIND, as
+    ALLSTAR_ON hangs it, and ALLSTAR_ONLY. A link's letter is T, R on the end that dialed to listen only, and C while it
+    connects. Only nodes in the demo's directory have stats.
+    """
+    if node not in DIRECTORY:
+        return None
+    letters: dict[str, str] = {}
+    for link in links_at(now, links):
+        if node in (link.caller, link.callee):
+            other = link.callee if link.caller == node else link.caller
+            listens = link.caller == node and link.mode in ("Monitor", "Local Monitor")
+            letters[other] = "C" if not link.established(now) else "R" if listens else "T"
+    trees = [(ALLSTAR_ON.get(far, net), far) for net, behind in BEHIND.items() for far in behind]
+    trees += [(near, far) for near, behind in ALLSTAR_ONLY.items() for far in behind]
+    for a, b in trees:
+        if node in (a, b):
+            letters.setdefault(b if a == node else a, "T")
+    start, end = ALLSTAR_KEYED.get(node, (0, 0))
+    data = {
+        "keyed": start <= now % VISIT_CYCLE < end,
+        "time": str(int(now)),
+        "links": list(letters),
+        "nodes": ",".join(f"{letter}{other}" for other, letter in letters.items()),
+    }
+    return {"stats": {"node": node, "data": data}, "node": {"name": node, "User_ID": DIRECTORY[node]["call"]}}
+
+
+async def allstar_answer(node: str, now: float, links: LiveLinks | None = None) -> tuple[int, None, bytes]:
+    """``allstar_stats`` as the far rings' fetch hook takes an HTTP answer: status, response (none) and body."""
+    payload = allstar_stats(node, now, links)
+    if payload is None:
+        return 404, None, b'{"error": "not found"}'
+    return 200, None, json.dumps(payload).encode()
+
+
+def allstar_fetch(nodes: Collection[str], links: Callable[[], LiveLinks]
+                  ) -> Callable[[str, float], Awaitable[tuple[int, None, bytes]]] | None:
+    """The far rings' fetch hook for a demo watching ``nodes``: ``allstar_answer`` on its links as they are when it
+    asks (``links()``), or None outside the hub demo, whose stock demo has no stats and so never crawls."""
+    if not NODES.intersection(nodes):
+        return None
+    return lambda node, now: allstar_answer(node, now, links())

@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from smelite import demo, demo_network
+from smelite import demo, demo_network, netmap_far
 from smelite.ami import AmiError
 from smelite.astdb import NodeDirectory
 from smelite.callsigns import directory_call
@@ -336,6 +336,68 @@ class HubDemoDirectoryTests(unittest.IsolatedAsyncioTestCase):
         engine = await self.started(settings)
         self.assertEqual(set(engine.directory.rows), set(demo.DEMO_DIRECTORY))
         self.assertEqual(engine.describe(RIDGE), "Private")
+
+
+class HubDemoAllStarStatsTests(unittest.TestCase):
+    """Fork feature (map while talking, arakasi1/sm-elite#253): the made-up AllStarLink stats the far rings read in
+    demo mode, as the crawl reads an answer, at a moment of the clock given to them."""
+
+    def setUp(self):
+        self.running = demo_network.LiveLinks(links=demo_network.RUNNING_LINKS)
+
+    def stats(self, node, now):
+        payload = demo_network.allstar_stats(node, now, self.running)
+        self.assertIsNotNone(payload, node)
+        return netmap_far.parse_stats(payload, now)
+
+    def test_a_linked_node_s_stats_list_who_it_is_linked_to(self):
+        # The event net: Event 1, which dialed it, and the nodes in its tree linked straight to it, private and EchoLink
+        # ones too, as AllStarLink would list them; the crawl drops those itself.
+        self.assertEqual(set(self.stats("1983", T0 + 140).links),
+                         {EVENT_1, "1950", "3000002", *map(str, range(1901, 1910))})
+        # Its net control's hotspot has the other public node on the net linked to it, a branch inside the branch.
+        self.assertEqual(set(self.stats("1950", T0 + 140).links), {"1983", "1953"})
+        self.assertEqual(set(self.stats("1953", T0 + 140).links), {"1950"})
+
+    def test_the_station_on_the_partner_hub_has_made_up_nodes_on_it(self):
+        self.assertEqual(set(self.stats(PARTNER_STATION, T0 + 140).links), {PARTNER_HUB, "1975", "1980"})
+
+    def test_the_stats_follow_the_links_up_now(self):
+        # Canyon Point is on the statewide net from 125 s to 165 s of each visit cycle; a link made from the page counts too.
+        self.assertIn(CANYON, self.stats("1986", T0 + 140).links)
+        self.assertNotIn(CANYON, self.stats("1986", T0 + 20).links)
+        self.running.apply(f"rpt cmd {HUB} ilink 3 1986", HUB, T0 + 20)
+        self.assertEqual(self.stats("1986", T0 + 30).links[HUB], "T")
+        # A node that dialed one of ours to listen only (monitor) says so: the end that says R listens.
+        self.assertEqual(self.stats("1982", T0 + 30).links[HUB], "R")
+
+    def test_far_talkers_are_keyed_now_and_then(self):
+        for node in ("1950", "1953", "1975", "1980", "1952", "1956"):
+            keyed = {second for second in range(0, 180, 5) if self.stats(node, T0 + second).keyed}
+            self.assertTrue(keyed, node)
+            # Each for a minute or so of each three: long enough that the crawl's two-minute cache sees it some passes.
+            self.assertTrue(40 <= len(keyed) * 5 <= 120, node)
+        # The station on the partner hub, and the regional net, have two keyed at once part of the time.
+        for pair in (("1975", "1980"), ("1952", "1956")):
+            self.assertTrue([second for second in range(0, 180, 5)
+                             if all(self.stats(node, T0 + second).keyed for node in pair)], pair)
+        self.assertFalse(any(self.stats("1983", T0 + second).keyed for second in range(0, 180, 5)))
+
+    def test_a_node_the_demo_has_no_stats_for_gets_none(self):
+        for node in ("2345", "1973", "N0APP", "27339"):  # unknown, no directory entry, an app user, the stock demo's
+            self.assertIsNone(demo_network.allstar_stats(node, T0, self.running), node)
+
+    def test_the_made_up_far_nodes_stay_clear_of_the_demo_s_own(self):
+        directory = demo.directory(NETWORK)
+        made_up = ("1975", "1980")
+        others = [entry["call"] for node, entry in directory.items() if node not in made_up]
+        for node in made_up:
+            self.assertNotIn(node, {*demo_network.NODES, *demo.DEMO_NODES, *demo_network.IPS})
+            # Public to the demo's crawl (at or above its private_below), but not a number AllStarLink hands out.
+            self.assertTrue(1950 <= int(node) < 2000)
+            call = directory[node]["call"]
+            self.assertTrue(call.startswith("N0X"), call)
+            self.assertNotIn(call, [*others, *demo_network.CROWD_APPS])
 
 
 class StockDemoUnchangedTests(unittest.TestCase):

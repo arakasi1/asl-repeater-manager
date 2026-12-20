@@ -29,6 +29,7 @@ A second demo config, `config/hub-demo/smelite.ini`, simulates a linked network 
 
 - **Turn it on:** `python3 -m smelite --config config/hub-demo/smelite.ini` (add `--port` to run it beside the stock demo). Details in [Development](development.md#the-hub-demo).
 - **Settings:** none. The stock demo (`config/smelite.ini`, nodes 1998 and 1999) is unchanged and stays the default.
+- **Far rings in the demo** (#253): with `network_map = asl` in its `smelite.ini`, the map's [far rings](#network-map-far-rings) read made-up AllStarLink stats with no network access: a **+N** on Event 1's Linked node (1983) and on the station on Valley Hub (1985), branches with made-up far nodes that show keyed now and then, and a branch inside a branch. See [Development](development.md#the-hub-demo).
 
 ## Audit log: results, logins, filters and CSV (general fix)
 
@@ -645,7 +646,7 @@ The [network map](#network-map) shows your nodes and what is linked to them. Wit
 - **Size:** the map stops at 80 nodes, yours and those linked to you included. Past that the same line says the map is full and links to AllStarLink's chart for the hub. A branch that didn't fit says so ("66 of 100"), and a click on another **+N** opens no branch but that node's details, with a link to its chart. Close a branch to make room.
 - **Budget:** the server asks for one node at a time, at least 3 seconds apart (20 a minute; AllStarLink allows 30 a minute per address). Each request also waits its turn with the favorites' stats, which use the same allowance, and a 429 from AllStarLink pauses both for its `Retry-After`. It asks only while some page has a [map on the screen](#network-map-open-only-while-it-is-on-the-screen), and keeps each answer 2 minutes (10 for a node AllStarLink has no stats for) in one cache every page shares. A click never asks for anything itself: it only changes what is drawn, and the nodes drawn are asked for within the same budget, so a visitor can't cause more requests than anyone else. Private nodes (below 2000) and EchoLink nodes are never asked for, and the far rings leave them out. A failed request logs a warning and pauses the crawl a minute; the map keeps what it last had.
 - **Who sees it:** the same people as the map. The far rings are AllStarLink's public data: node numbers, your node directory's descriptions, link modes and the keyed flag, with none of the stats' server details. Under `public = limited` people who aren't logged in get them and may open and close branches too, for everyone looking, since a click spends nothing beyond the shared budget.
-- **Turn it on:** `network_map = asl` in `[site]`. Off by default, since it fetches from the internet ([ADR 0003](adr/0003-fork-features-are-opt-in-and-general.md)). Demo mode never asks AllStarLink, so the demos show no **+N** with `asl`.
+- **Turn it on:** `network_map = asl` in `[site]`. Off by default, since it fetches from the internet ([ADR 0003](adr/0003-fork-features-are-opt-in-and-general.md)). Demo mode never asks AllStarLink: with `asl` the hub demo reads made-up stats instead ([Hub demo network](#hub-demo-network)), and the stock demo still doesn't crawl.
 
 ## Tones from AllStarLink's directory
 

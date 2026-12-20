@@ -16,7 +16,7 @@ from unittest import mock
 from aiohttp import web
 from aiohttp.test_utils import AioHTTPTestCase, TestServer
 
-from smelite import netmap_far
+from smelite import demo, netmap_far
 from smelite.astdb import NodeDirectory
 from smelite.auth import AuthStore
 from smelite.config import NodeConfig, load_settings
@@ -546,9 +546,78 @@ class OddAnswerTests(FarApp):
 
 
 class DemoTests(FarApp):
+    """Demo mode crawls the hub demo's made-up stats (arakasi1/sm-elite#253), never AllStarLink: the fake stands in
+    for the HTTP answers only, so the budget, the shared limiter and the cache work as they do on a live site."""
+
     DEMO = True
 
-    async def test_demo_mode_never_crawls(self):
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        self.engine.directory.rows.update(demo.directory(self.engine.settings.monitored_ids()))  # as start() does
+
+    async def linked(self, *snapshots):
+        socket = await self.open_map()
+        await self.poll(*snapshots)
+        return socket
+
+    async def test_a_linked_node_shows_its_count_and_opens_onto_made_up_far_nodes(self):
+        socket = await self.linked(snap("1994", conn("1983", "OUT")))
+        await self.crawl(1)
+        self.assertEqual(self.more_counts(await self.latest(socket)), {"1983": 1})
+        latest = await self.branch(socket, "1983")
+        await self.crawl(1)
+        latest = await self.latest(socket)
+        self.assertEqual(self.branches(latest), {"1983": ["1950"]})
+        far = next(node for node in latest["nodes"] if node["id"] == "1950")
+        self.assertEqual((far["desc"], far["more"]), ("N0NET Net control hotspot Fairgrounds", 1))
+        # Nothing went to AllStarLink (here the local fake host), and each answer took its turn on the shared limiter.
+        self.assertEqual((self.fake.asked, self.limiter.turns), ([], 2))
+        await socket.close()
+
+    async def test_the_station_on_the_partner_hub_shows_its_count(self):
+        socket = await self.linked(snap("1997", conn("1985", "IN")))
+        await self.crawl(1)
+        self.assertEqual(self.more_counts(await self.latest(socket)), {"1985": 2})
+        await socket.close()
+
+    async def test_a_far_talker_is_keyed_now_and_then(self):
+        # The net control's hotspot is keyed from 30 s to 110 s of each three-minute visit cycle; START begins one.
+        self.now = START + 40
+        socket = await self.linked(snap("1994", conn("1983", "OUT")))
+        await self.crawl(1)
+        await self.branch(socket, "1983")
+        await self.crawl(1)
+        self.assertEqual(self.keyed(await self.latest(socket)), {"1950"})
+        self.now = START + 170  # both answers are over two minutes old, so they are asked again
+        await self.crawl(2)
+        self.assertEqual(self.keyed(await self.latest(socket)), set())
+        await socket.close()
+
+    def keyed(self, data):
+        return {node["id"] for node in data["nodes"] if node.get("keyed")}
+
+    async def test_each_answer_is_kept_two_minutes(self):
+        socket = await self.linked(snap("1994", conn("1983", "OUT")))
+        await self.crawl(119, every=1)
+        self.assertEqual(self.limiter.turns, 1)
+        await self.crawl(2, every=1)
+        self.assertEqual(self.limiter.turns, 2)
+        await socket.close()
+
+
+class DemoLocalTests(FarApp):
+    DEMO = True
+    MODE = "local"
+
+    async def test_a_demo_without_asl_never_crawls(self):
+        self.assertIsNone(self.engine.far)
+
+
+class StockDemoTests(FarApp):
+    DEMO = True
+    STOCK = True
+
+    async def test_the_stock_demo_never_crawls_even_with_asl(self):
         self.assertIsNone(self.engine.far)
 
 
