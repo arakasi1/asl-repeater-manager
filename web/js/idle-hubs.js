@@ -1,7 +1,7 @@
 // Fork feature (hubs with nothing linked share one row, arakasi1/sm-elite#214): on a site whose maps are the main view
 // (hubs and the map on, hubTabsOn), a hub with nothing linked has no card of its own. One row at the foot of the left
 // column, after the maps, the standalone repeaters and the full node cards, holds every such hub: its box (js/hub-box.js) in a slim form, with its name, tag and number,
-// Add and ⋯ for those who may use them, its ⚠, its "Next:" line, and the error or "offline" while it can't be read. The
+// Add and ⋯ for those who may use them, its ⚠, its schedule line (js/hub-schedule.js), and the error or "offline" while it can't be read. The
 // stats are left out. The row shows only while it has a hub.
 //
 // A hub's card comes back with its first link and its entry here goes, and the other way round when the last link
@@ -45,12 +45,11 @@ function idleHubBox(list, id) {
   idleHubClose(hubCard(id)); // js/network.js
   const box = hubBox(id, { where: "row" }); // js/hub-box.js
   box.querySelector("header").append(scheduleFlag(id)); // js/schedule-flags.js
-  box.querySelector(".hub-box-stats").before(netmapEl("p", "idle-hub-next"));
   insertInOrder(list, box, id, "hubBox"); // js/network.js
   return box;
 }
 
-// Whether it can be read, and its next scheduled link, as its card's header and "Next:" line say them.
+// Whether it can be read, as its card's header says it.
 function paintIdleHub(box) {
   const id = box.dataset.hubBox;
   const snap = state.nodes.get(id);
@@ -59,10 +58,6 @@ function paintIdleHub(box) {
   if (note.textContent !== said) note.textContent = said;
   note.hidden = !said;
   box.classList.toggle("offline", Boolean(said));
-  const next = nextLinks[id]; // js/scheduled-links.js
-  const line = box.querySelector(".idle-hub-next");
-  line.hidden = !next;
-  line.textContent = next ? `Next: ${next.name}, ${next.start}` : "";
 }
 
 function dropIdleHub(box) {

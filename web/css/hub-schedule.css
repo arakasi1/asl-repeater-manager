@@ -1,0 +1,36 @@
+/* Fork feature (hub schedule, arakasi1/sm-elite#268): a hub box's schedule line (js/hub-schedule.js), under its name.
+   Three rows that never wrap, the same height in either state: "Up next · in 4 h" or "● On now", the name, cut short
+   with its whole on hover, then "Sun 19:45" or "until 21:00". It never makes the box wider (contain), so the map's
+   measure of the box holds whatever the words. "On now" has a dot in the linked color and a tint of it behind, where its
+   words are in the text color. */
+.hub-schedule {
+  display: grid;
+  margin: 0 -0.35rem;
+  padding: 0.15rem 0.35rem;
+  font-size: 0.8rem;
+  line-height: 1.3;
+  color: var(--muted);
+  border-radius: 6px;
+  contain: inline-size;
+}
+.hub-schedule[hidden] { display: none; }
+.hub-schedule-row { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.hub-schedule-label { font-weight: 600; color: var(--text); }
+.hub-schedule-soon:not(:empty)::before { content: "·" / ""; margin-inline: 0.3em; }
+.hub-schedule-name { color: var(--text); }
+.hub-schedule :is(.hub-schedule-soon, .hub-schedule-time) { font-variant-numeric: tabular-nums; }
+.hub-schedule.on { color: var(--text); background: color-mix(in srgb, var(--linked) 14%, transparent); }
+.hub-schedule.on .hub-schedule-label::before {
+  content: "";
+  display: inline-block;
+  width: 0.6em;
+  height: 0.6em;
+  margin-right: 0.35em;
+  vertical-align: 0.05em;
+  background: var(--linked);
+  border-radius: 50%;
+}
+
+/* On List beside the name, and in the slim Nothing linked row, in the room left. */
+.hub-box[data-where="list"] > .hub-schedule { flex: 1 1 14rem; max-width: 24rem; margin-inline: 0; }
+.hub-box[data-where="row"] > .hub-schedule { flex: none; width: 18rem; max-width: 100%; margin-inline: 0; }

@@ -101,7 +101,7 @@ function paintNextLink(card) {
   // names its hub (js/hub-panels.js).
   const line = hub && hubParts(card).next;
   if (!line) return;
-  line.hidden = !next;
+  line.hidden = !next || hubScheduleOn(); // Fork feature (hub schedule, arakasi1/sm-elite#268): the box's line says it there
   const on = hubPanelShared(hub) ? ` on ${nodeLabel(hub) || hub}` : "";
   line.textContent = next ? `Next${on}: ${next.name}, ${next.start}` : "";
 }
@@ -156,9 +156,11 @@ function scheduledLinksDialog() {
     return wrap;
   }));
   // With public = none only people who log in see any of the page.
+  // Fork feature (hub schedule, arakasi1/sm-elite#268): the box's line also has the end, and whether it is on now.
+  const seen = hubScheduleOn() ? "the name, times and whether it is on now in the hub's box" : "the name and start time on the hub's card";
   dialog.querySelector("#links-public").textContent = state.boot.public === "none"
-    ? "Everyone who logs in sees the name and start time on the hub's card."
-    : "Visitors see the name and start time on the hub's card without logging in.";
+    ? `Everyone who logs in sees ${seen}.`
+    : `Visitors see ${seen} without logging in.`;
   const form = dialog.querySelector("form");
   form.addEventListener("change", updateLinksForm);
   linkAlertsField(form); // js/link-alerts.js

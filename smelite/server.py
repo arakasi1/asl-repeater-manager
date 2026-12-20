@@ -401,6 +401,7 @@ ASSETS = (
     "js/repeater-card.js", "css/repeater-card.css", "js/netmap-cards.js", "css/netmap-cards.css",  # Fork feature (full repeater cards on the map, arakasi1/sm-elite#209)
     "js/repeater-sections.js", "css/repeater-sections.css",  # Fork feature (the repeater strip goes, arakasi1/sm-elite#210)
     "js/hub-box.js", "css/hub-box.css",  # Fork feature (stats and buttons in the hub box, arakasi1/sm-elite#211)
+    "js/hub-schedule.js", "css/hub-schedule.css",  # Fork feature (hub schedule, arakasi1/sm-elite#268)
     "js/bridge-card.js", "css/bridge-card.css",  # Fork feature (bridges, arakasi1/sm-elite#223)
     "js/stats-fold.js", "css/stats-fold.css",  # Fork feature (stats fold behind an arrow on phones, arakasi1/sm-elite#215)
     "js/stats-health.js", "css/stats-health.css",  # Fork feature (stats redesign: Repeater health, arakasi1/sm-elite#233)
@@ -2420,6 +2421,9 @@ async def websocket(request: web.Request) -> web.WebSocketResponse:
     # Fork feature (next scheduled link): each hub's name and start time, for whoever may watch the network.
     if limited_view.may_see_next_links(request):
         engine.hub.show_next_links(socket, lambda: limited_view.may_see_next_links(request))
+    # Fork feature (hub schedule, arakasi1/sm-elite#268): each hub box's schedule line, for whoever may watch the network.
+    if limited_view.may_see_hub_schedule(request):
+        engine.hub.show_hub_schedule(socket, lambda: limited_view.may_see_hub_schedule(request))
     # Fork feature (open hubs, #248): who brings what to an open hub, only for those who may control it.
     if limited_view.may_see_open_hub_marks(request):
         engine.hub.show_open_hub_marks(socket, lambda marks: limited_view.open_hub_marks_for(request, marks))

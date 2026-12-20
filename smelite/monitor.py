@@ -47,6 +47,7 @@ from .bridge_watch import BridgeWatch  # Fork feature (bridges, #224)
 from .messages import Messages, MessageStore  # Fork feature (saved messages)
 from .schedule_flags import ACTION, LINK, MESSAGE  # Fork feature (failure flags)
 from .scheduled_links import Run, ScheduledLinkStore, next_on_hubs
+from .hub_schedule import on_now, up_next  # Fork feature (hub schedule, arakasi1/sm-elite#268)
 from .scheduled_links_runner import ScheduledLinkRunner
 from .admin import ASTERISK_ACTIONS, AdminTools
 from .dvswitch import DVSwitch
@@ -146,6 +147,9 @@ class Hub:
         # Fork feature (next scheduled link): each hub's, and the same for the sockets that may get it.
         self.next_links: dict[str, dict[str, str]] = {}
         self.next_link_viewers: dict[Any, Callable[[], bool]] = {}
+        # Fork feature (hub schedule, arakasi1/sm-elite#268): each hub box's schedule line, and the sockets that may get it.
+        self.hub_schedule: dict[str, dict[str, Any]] = {}
+        self.hub_schedule_viewers: dict[Any, Callable[[], bool]] = {}
         # Fork feature (bridges, #228): each bridge's mode and talkgroup, as everyone gets them and with whether it
         # answers, for the sockets that may know that.
         self.bridge_tunes: dict[str, dict] = {}
@@ -198,6 +202,12 @@ class Hub:
         if ws in self.clients:
             self.next_link_viewers[ws] = allowed
 
+    def show_hub_schedule(self, ws: Any, allowed: Callable[[], bool]) -> None:
+        """Fork feature (hub schedule, arakasi1/sm-elite#268): this socket may get each hub's schedule line while
+        ``allowed`` says so."""
+        if ws in self.clients:
+            self.hub_schedule_viewers[ws] = allowed
+
     def show_open_hub_marks(self, ws: Any, cut: Callable[[dict], dict]) -> None:
         """Fork feature (open hubs, #248): this socket may get the open hubs' marks, as ``cut`` leaves them for its user
         now."""
@@ -216,6 +226,7 @@ class Hub:
         self.flags_sent.pop(ws, None)
         self.link_name_viewers.pop(ws, None)  # Fork feature (scheduled links)
         self.next_link_viewers.pop(ws, None)  # Fork feature (next scheduled link)
+        self.hub_schedule_viewers.pop(ws, None)  # Fork feature (hub schedule, arakasi1/sm-elite#268)
         self.bridge_status_viewers.pop(ws, None)  # Fork feature (bridges, #228)
         self.open_hub_mark_viewers.pop(ws, None)  # Fork feature (open hubs, #248)
         self.open_hub_marks_sent.pop(ws, None)
@@ -391,6 +402,18 @@ class Hub:
         self.next_links = links
         await self._publish_to(self.next_link_viewers, {"type": "next_links", "data": links})
 
+    async def publish_hub_schedule(self, schedule: dict[str, dict[str, Any]]) -> None:
+        """Fork feature (hub schedule, arakasi1/sm-elite#268): each hub's schedule line to the sockets that may see it,
+        on change only."""
+        if schedule == self.hub_schedule:
+            return
+        self.hub_schedule = schedule
+        await self._publish_to(self.hub_schedule_viewers, self._hub_schedule_message())
+
+    def _hub_schedule_message(self) -> dict:
+        # ``now`` is beside the data, which would never stay the same with it: a page counts "in 4 h" by it.
+        return {"type": "hub_schedule", "data": self.hub_schedule, "now": self.clock()}
+
     async def publish_bridge_tunes(self, tunes: dict, public: dict) -> None:
         """Fork feature (bridges, #228): each bridge's card line, on change only; ``public`` to the sockets that may not
         know whether it answers."""
@@ -458,6 +481,8 @@ class Hub:
             messages.append(self._link_ends_message())  # Fork feature (scheduled link countdown)
         if self._may_get(self.next_link_viewers, ws):  # Fork feature (next scheduled link): likewise
             messages.append({"type": "next_links", "data": self.next_links})
+        if self._may_get(self.hub_schedule_viewers, ws):  # Fork feature (hub schedule, arakasi1/sm-elite#268): likewise
+            messages.append(self._hub_schedule_message())
         if ws in self.open_hub_mark_viewers:  # Fork feature (open hubs, #248): likewise, its user's hubs only
             messages.append(self._open_hub_marks_message(ws))
         if ws not in self.without_activities:  # Fork feature (public limited)
@@ -655,7 +680,7 @@ class Engine:
         self.link_runner = None if scheduled_links is None else ScheduledLinkRunner(
             scheduled_links, self.verbs, barred=self.owner_barred, record=self.record, flag=partial(self.flag_failure, kind=LINK),
             changed=self._runs_changed, dropped=self._run_dropped,
-            waited=lambda: self._start_link_work(self.publish_link_ends()),  # Fork feature (scheduled link countdown)
+            waited=self._end_waited,  # Fork feature (scheduled link countdown)
             alerts=self.link_alerts, words=self.alert_words, lead=settings.alert_lead_minutes * 60,
             actions=lambda: schedule.jobs() if schedule is not None else (),
             wait=EndWait(self.ear, self.verbs, pause=pause, local_after=settings.end_local_minutes * 60,
@@ -667,6 +692,7 @@ class Engine:
         # Fork feature (open hubs, #245): drops a visitor that brings too many; None without a hub with max_behind.
         self.open_hubs = OpenHubWatch.for_engine(self)
         self._link_ticks: set[asyncio.Task] = set()
+        self._hub_schedule_failing = False  # Fork feature (hub schedule, #268): logged once until it works
         # Fork feature (callsign names): off unless [database] callsign_lookup is set.
         self.callsigns = callsigns.CallsignNames.for_site(
             settings, self.hub.publish_names, lambda key: callsigns.directory_call(self.directory, key))
@@ -1576,10 +1602,16 @@ class Engine:
         if not tick.cancelled() and tick.exception() is not None:
             log.error("scheduled links: tick failed; retrying", exc_info=tick.exception())
 
+    def _end_waited(self) -> None:
+        """Fork feature (scheduled link countdown): an end began to wait, waits for something else or goes ahead."""
+        self._start_link_work(self.publish_link_ends())
+        self._start_link_work(self.publish_hub_schedule())  # Fork feature (hub schedule, arakasi1/sm-elite#268)
+
     async def _runs_changed(self) -> None:
         """Fork feature (scheduled links): a run started, moved on or ended."""
         self._summarize_runs()
         await self.publish_link_names()
+        await self.publish_hub_schedule()  # Fork feature (hub schedule, arakasi1/sm-elite#268)
 
     # Fork feature (run summaries): a summary that can't be written must never hold up the links themselves.
 
@@ -1625,6 +1657,27 @@ class Engine:
             return
         found = next_on_hubs(self.scheduled_links.links(), self.verbs.hubs, self.clock())
         await self.hub.publish_next_links(limited_view.public_next_links(found))
+        await self.publish_hub_schedule()  # Fork feature (hub schedule, arakasi1/sm-elite#268): at the same moments
+
+    async def publish_hub_schedule(self) -> None:
+        """Fork feature (hub schedule, arakasi1/sm-elite#268): tell pages each hub's schedule line, as limited_view cuts
+        it, on a site with the map on: after a change to what is set up, as a run starts, moves on or ends, and each tick."""
+        if self.scheduled_links is None or not self.settings.has_roles() or not netmap.is_on(self.settings):
+            return
+        try:
+            now = self.clock()
+            hubs = self.verbs.hubs
+            runs = self.scheduled_links.runs()
+            schedule = limited_view.public_hub_schedule(on_now(runs, hubs),
+                                                        up_next(self.scheduled_links.links(), runs, hubs, now))
+        except Exception:  # never a reason to hold up the links themselves
+            # Each tick tries again: once in the log until it works, not a stack trace every 10 seconds.
+            if not self._hub_schedule_failing:
+                log.exception("scheduled links: could not tell the hubs' schedule; retrying")
+            self._hub_schedule_failing = True
+            return
+        self._hub_schedule_failing = False
+        await self.hub.publish_hub_schedule(schedule)
 
     async def run_due(self, moment: datetime) -> None:
         """Run every job set for this minute; a one-time job turns itself off."""

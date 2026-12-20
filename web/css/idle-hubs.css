@@ -1,6 +1,6 @@
 /* Fork feature (hubs with nothing linked share one row, arakasi1/sm-elite#214): where the maps are the main view
    (body.map-main), a hub with nothing linked is in one row below the maps (js/idle-hubs.js) instead of a card of its own.
-   Its box (css/hub-box.css) there is a slim one: name, number, ⚠, buttons and "Next:" on a line, no frame, no stats. The
+   Its box (css/hub-box.css) there is a slim one: name, number, ⚠, buttons and its schedule line (css/hub-schedule.css) on a line, no frame, no stats. The
    row wraps where it has to, a phone included. */
 body.map-main .hub-card.hub-empty { display: none; }
 
@@ -22,7 +22,7 @@ body.map-main .hub-card.hub-empty { display: none; }
 .hub-box[data-where="row"] .hub-box-id { margin: 0; min-height: 0; }
 .hub-box[data-where="row"] .hub-box-id:empty { display: none; }
 .hub-box[data-where="row"] > .hub-box-stats { display: none; }
-.hub-box[data-where="row"] > :is(.hub-box-note, .idle-hub-next) { margin: 0; font-size: 0.82rem; color: var(--muted); }
+.hub-box[data-where="row"] > .hub-box-note { margin: 0; font-size: 0.82rem; color: var(--muted); }
 .hub-box[data-where="row"] > .verb-slot { flex-basis: 100%; }
 .hub-box[data-where="row"] > .verb-slot:empty { display: none; }
 .hub-box[data-where="row"] > .verb-slot .verb-ask { margin: 0; }

@@ -187,11 +187,26 @@ A repeater with its own Asterisk elsewhere can play its alerts when its AMI logi
 
 ## What is next, on the hub card
 
-Each hub card shows the next scheduled link on that hub: "Next: Sunday Evening Net, Sun Dec 20, 19:45 MST". It counts the ones where the hub dials out and the ones that bring a node into it, so a link between two of your hubs is on both cards. A repeater's link to an outside node is on no hub's card. Where joined hubs [share one panel](fork-features.md#network-map-joined-hubs-share-one-map), each keeps its own line there, which names it: "Next on Event 1: …". Paused ones don't count. If two start at the same time, the first by name shows.
+On a site with the map off, each hub card shows the next scheduled link on that hub: "Next: Sunday Evening Net, Sun Dec 20, 19:45 MST". It counts the ones where the hub dials out and the ones that bring a node into it, so a link between two of your hubs is on both cards. A repeater's link to an outside node is on no hub's card. Where joined hubs [share one panel](fork-features.md#network-map-joined-hubs-share-one-map), each keeps its own line there, which names it: "Next on Event 1: …". Paused ones don't count. If two start at the same time, the first by name shows.
 
-**Visitors see it too.** Everyone who may watch the network gets the name and the start time, including people who aren't logged in with `public = read` or `limited`. So choose a name you would publish; the dialog says so under **Name**. The server sends them nothing else: not the nodes, the owner, the end, or whether a run worked. With `public = none`, nobody gets it until they log in.
+**Visitors see it too.** Everyone who may watch the network gets the name and the start time, including people who aren't logged in with `public = read` or `limited`. So choose a name you would publish; the dialog says so under **Name**. The server sends them nothing else: not the nodes, the owner, the end, or whether a run worked. With the map on, the [schedule line](#on-now-and-up-next-in-the-hub-box) also tells them the end, and whether one is on now. With `public = none`, nobody gets it until they log in.
 
 The line says what starts next, not what is on now; [when that ends](#when-it-ends-on-the-hub-card) is on its row, for people who are logged in. From the minute one starts, it shows the one after it, which may be the same one next week. It changes by itself on open pages: at once when someone adds, edits, pauses, resumes or removes one, and within 10 seconds of a start.
+
+With the network map on, the hub box has a [schedule line](#on-now-and-up-next-in-the-hub-box) in place of this line.
+
+## On now and up next, in the hub box
+
+With the [network map](fork-features.md#network-map) on, each [hub box](fork-features.md#network-map-the-hub-box), on its map, on **List** and in the [Nothing linked](fork-features.md#network-map-hubs-with-nothing-linked-share-one-row) row, has a schedule line under its name in place of the card's "Next:" line:
+
+- **On now:** "● On now · Sunday Evening Net · until 21:00", in the linked color, while a scheduled link involving the hub is under way. It follows the run, not the clock: while the end [waits for a pause](#the-end-waits-for-a-pause) it says "until a pause", then "ending now" while the end goes ahead, and it goes once the end is done. A run whose node was already on the target at the start counts too. A start that failed doesn't.
+- **Up next:** "Up next · Sun 19:45 · Sunday Evening Net · in 4 h" otherwise: the next start on the hub within the next 7 days, with how soon it is ("in 25 min", "in 4 h", "in 3 d") on the dashboard's clock. Past its start time it says "starting" until the node is on the target and On now takes over (a hub that doesn't answer can hold a start for up to 2 minutes); a start that fails or is missed gives way to the next. A start further off isn't shown, and a hub with nothing in the week has no line.
+- **Which hubs:** as the "Next:" line: the hub a node is brought into and the hub that dials out, so a link between two hubs, a partner's included, is on both boxes. A repeater's link to an outside node is on no hub's box. Several links of one event (the same name, several repeaters into one hub) are told once. Paused ones don't count; a run already under way goes on regardless.
+- **Three rows** that keep the box's size: "Up next · in 4 h" or "● On now", the name, cut short where the box is narrow, then the start ("Sun 19:45") or the end ("until 21:00"). Hover it for the whole line.
+- **Times** are on the dashboard's clock, as the dialog's, written "19:45" like the rest of the page.
+- **Visitors see it too:** everyone who may watch the network, including people who aren't logged in with `public = read` or `limited`, gets the name, the start and end times, whether it is a one-time link, and whether it is on now and waiting for a pause. Choose a name you would publish. The server sends nothing else: not the nodes beyond the hub, the owner, or how its runs went. With `public = none`, nobody gets it until they log in.
+- It changes by itself on open pages: at once when someone adds, edits, pauses, resumes or removes one, as a run starts, starts to wait and ends, and within 10 seconds of a start passing.
+- **Turn it on:** it comes with the map (`network_map = local` or `asl`) on a site with node roles. A site with the map off keeps the "Next:" line, and the map-only page and **Pop out** have no schedule line.
 
 ## Times
 

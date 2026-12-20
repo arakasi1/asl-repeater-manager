@@ -52,6 +52,7 @@ function hubBox(id, { where = "list", controls = true } = {}) {
   const number = !label || endsInNumber(label, id) ? "" : id;
   box.querySelector(".hub-box-id").replaceChildren(...(badge ? [badge, " "] : []), netmapEl("span", "hub-box-number", number));
   box.setAttribute("aria-label", nodeName(id));
+  hubScheduleSlot(box); // js/hub-schedule.js (arakasi1/sm-elite#268): On now / Up next, under the name
   if (controls) {
     fillHubVerbs(box, id); // js/verbs.js: Add, and Link to… in ⋯
     fillHubMenu(box, id); // js/advanced.js: Announce, Who can connect, Schedule
@@ -59,6 +60,7 @@ function hubBox(id, { where = "list", controls = true } = {}) {
     statsFoldAdd(box, id, box.querySelector("header")); // js/stats-fold.js (arakasi1/sm-elite#215): the arrow on a phone
   }
   paintHubBox(box);
+  paintHubSchedule(box);
   return box;
 }
 
@@ -171,6 +173,7 @@ function netmapHubBoxPaint(box, node, at, live) {
   }));
   note.hidden = !lines.length;
   box.dataset.lines = lines.length;
+  paintHubSchedule(box); // js/hub-schedule.js (arakasi1/sm-elite#268)
   box.dataset.form = at.phone ? "phone" : "wide";
   statsFoldMark(box, statsForm(live.map, id, at)); // js/stats-fold.js (arakasi1/sm-elite#215)
   box.classList.toggle("offline", !node.online);
@@ -206,10 +209,16 @@ function netmapHubBoxCount(node, at) {
 // A box whose number of note lines changed since its map was laid out: draw that map again, once for each change.
 function netmapHubBoxCheck(box) {
   if (!box.netmapMap || box.dataset.shape === undefined) return;
-  const shape = String(box.dataset.lines);
+  const shape = hubBoxShape(box);
   if (shape === box.dataset.shape || shape === box.dataset.asked) return;
   box.dataset.asked = shape;
   netmapDrawSoon(box.netmapMap);
+}
+
+// What of a box can change its height: its note lines, and whether its schedule line shows (arakasi1/sm-elite#268). The
+// redraw signature of a box on a map, and its sample's.
+function hubBoxShape(box) {
+  return `${Number(box.dataset.lines) || 0}${hubScheduleShape(box)}`;
 }
 
 // rail: the hub box, measured as netmap-cards.js measures a card. Its width is what its name and its widest row need; its
@@ -229,7 +238,8 @@ NETMAP_SAMPLES.rail = {
     note.replaceChildren(...Array.from({ length: Number(noted) || 0 }, () => Object.assign(document.createElement("span"), { className: "hub-box-line", textContent: "offline" })));
     note.hidden = !noted;
     sample.dataset.lines = Number(noted) || 0;
-    return sample.dataset.lines;
+    paintHubSchedule(sample); // js/hub-schedule.js: its rows are one line each, so its words never change the height
+    return hubBoxShape(sample);
   },
-  shape: (sample) => sample.dataset.lines,
+  shape: hubBoxShape,
 };

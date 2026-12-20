@@ -30,7 +30,7 @@ from smelite.netmap_far import Entry
 from smelite.run_summaries import COUNTED, Keyed, Summary
 from smelite.schedule import Job, ScheduleStore
 from smelite.schedule_flags import LINK, MESSAGE
-from smelite.scheduled_links import BridgeDrop, ScheduledLink, ScheduledLinkStore
+from smelite.scheduled_links import LINKED, BridgeDrop, Run, ScheduledLink, ScheduledLinkStore
 from smelite.server import bootstrap, forwarded, guard, headers, health, heard, websocket
 from smelite.scheduled_links_api import scheduled_links_alerts, scheduled_links_get
 from smelite.server import favorites_get, favorites_watch, link_isps, sessions_csv, sessions_list
@@ -612,8 +612,10 @@ class NextScheduledLinkTests(HistoryApp, AioHTTPTestCase):
                         self.assertEqual(set(data[self.HUB]), {"name", "start"})
                         self.assertEqual(data[self.HUB]["name"], "Evening Net")
                         self.assertRegex(data[self.HUB]["start"], r"^\w{3} \w{3} \d+, 19:45( \S+)?$")
+                    # hub_schedule tells the end time (#268), which "21:07" now reads the same as; its own test checks the rest
+                    others = [message for message in messages if message["type"] != "hub_schedule"]
                     for secret in self.SECRETS:
-                        self.assertNotIn(secret, json.dumps(messages))
+                        self.assertNotIn(secret, json.dumps(others))
 
     async def test_no_route_tells_someone_not_logged_in_of_any(self):
         for public in ("read", "limited", "none"):
@@ -627,6 +629,81 @@ class NextScheduledLinkTests(HistoryApp, AioHTTPTestCase):
         self.engine.settings.public = "none"
         with self.assertRaises(WSServerHandshakeError):
             await self.client.ws_connect("/ws")
+
+
+class HubScheduleTests(HistoryApp, AioHTTPTestCase):
+    """Each hub box's schedule line (arakasi1/sm-elite#268): what is on now and up next, names and times only, for
+    everyone who may watch the network; never who set it up, its id, its nodes beyond the hub or how its runs went."""
+
+    HUB = "1994"
+    NOW = {"name", "ends", "ends_label", "waiting"}
+    ENTRY = {"name", "start", "start_label", "ends", "ends_label", "once"}
+    SECRETS = ("netcontrol", "linked until", "latest", "rule", "owner", "target", "node", "link")
+
+    async def get_application(self):
+        app = await super().get_application()
+        store = self.engine.scheduled_links
+        now = time.time()
+        store.add(ScheduledLink("Evening Net", self.HUB, "1981", "19:45", "21:07", list(range(7)), "netcontrol"), now)
+        store.report(1, now, "linked until 21:07")
+        joining = store.add(ScheduledLink("Ridge Net", "1990", self.HUB, "00:00", "23:59", list(range(7)), "netcontrol"), now)
+        store.begin(joining, Run(joining.id, "Ridge Net", "1990", self.HUB, "netcontrol", now, now + 3600, phase=LINKED))
+        store.set_enabled(joining.id, False, now)  # its run goes on; only Evening Net is up next, whatever the time
+        await self.engine.publish_next_links()
+        return app
+
+    async def told(self, public, token=None):
+        """Every ``hub_schedule`` message a page gets as it opens, and after a change."""
+        self.engine.settings.public = public
+        socket = await self.client.ws_connect("/ws", headers={"Cookie": f"smelite={token}"} if token else {})
+        await socket.send_json({"action": "subscribe", "nodes": [self.HUB]})
+        messages = await self.messages(socket)
+        self.engine.scheduled_links.set_enabled(1, False, time.time())
+        await self.engine.publish_next_links()
+        self.engine.scheduled_links.set_enabled(1, True, time.time())
+        await self.engine.publish_next_links()
+        messages += await self.messages(socket)
+        await socket.close()
+        return [message for message in messages if message["type"] == "hub_schedule"]
+
+    async def messages(self, socket):
+        await socket.send_json({"action": "ping"})
+        found = []
+        while (message := await socket.receive_json(timeout=5))["type"] != "pong":
+            found.append(message)
+        return found
+
+    async def test_everyone_who_may_watch_gets_names_and_times_and_nothing_else(self):
+        tokens = {"": None, "viewer": self.log_in("viewer")}  # a viewer's message is the same one
+        for public in ("read", "limited"):
+            for role, token in tokens.items():
+                with self.subTest(public=public, role=role):
+                    told = await self.told(public, token)
+                    self.assertEqual(len(told), 3)  # as it opens, and after each change
+                    for message in told:
+                        self.assertEqual(list(message["data"]), [self.HUB])  # no node beyond the hub
+                        line = message["data"][self.HUB]
+                        self.assertEqual((set(line["now"]), line["now"]["name"]), (self.NOW, "Ridge Net"))
+                        for entry in line["upcoming"]:
+                            self.assertEqual(set(entry), self.ENTRY)
+                        for secret in self.SECRETS:
+                            self.assertNotIn(secret, json.dumps(line["now"]) + json.dumps(line["upcoming"]))
+                    self.assertEqual([[entry["name"] for entry in message["data"][self.HUB]["upcoming"]] for message in told],
+                                     [["Evening Net"], [], ["Evening Net"]])
+
+    async def test_with_none_it_takes_a_login(self):
+        with self.assertRaises(WSServerHandshakeError):
+            await self.told("none")
+        self.assertEqual(len(await self.told("none", self.log_in("viewer"))), 3)
+
+    async def test_a_public_value_this_does_not_know_tells_only_people_who_are_logged_in(self):
+        self.assertEqual(await self.told("members"), [])
+        self.assertEqual(len(await self.told("members", self.log_in("viewer"))), 3)
+
+    async def test_with_the_map_off_nobody_gets_it(self):
+        self.engine.settings.network_map = "no"
+        for public in ("read", "limited"):
+            self.assertEqual(await self.told(public), [], public)
 
 
 class RunSummaryTests(HistoryApp, AioHTTPTestCase):

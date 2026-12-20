@@ -1,0 +1,112 @@
+"""The schedule line in each hub box (fork feature, arakasi1/sm-elite#268): what is on now on each hub and what is up next.
+
+On a site with node roles and the map on, each hub box says "On now" while a scheduled link involving the hub is under
+way and "Up next" otherwise (spec arakasi1/sm-elite#263). Which hubs a scheduled link is on follows the Next line's rule
+(``next_on_hubs``): the hub a node is brought into and the hub that dials out, so a hub-to-hub link is on both. What is
+on now comes from the runs, never the clock, so a run that waits for a pause before it ends is on until it has ended.
+
+``limited_view.public_hub_schedule`` makes the ``hub_schedule`` message from what these find, with only what everyone
+may know.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Collection, Iterable
+from datetime import datetime, tzinfo
+from typing import NamedTuple
+
+from .schedule import DAY_NAMES
+from .scheduled_links import ENDING, LOCAL_WAIT, STARTING, WAITING, Run, ScheduledLink
+from .scheduled_links_runner import LATE_START, ON_TARGET
+
+# How far ahead the line looks: the week the agenda covers (arakasi1/sm-elite#269).
+AHEAD = 7 * 86400
+# A run whose node is on the target, the end that goes ahead included; not one still starting or undoing a failed start.
+UNDER_WAY = (*ON_TARGET, ENDING)
+
+
+class OnNow(NamedTuple):
+    """The run under way on a hub, and whether its end waits for a pause."""
+
+    run: Run
+    waiting: bool
+
+
+class Start(NamedTuple):
+    """A start on a hub: when it begins and ends, and its scheduled link."""
+
+    begins: float
+    ends: float
+    link: ScheduledLink
+
+
+def on_now(runs: Iterable[Run], hubs: Collection[str]) -> dict[str, OnNow]:
+    """The run under way on each hub, and whether its end waits for a pause; hubs with none left out.
+
+    Of several (an event of several links), the one that ends last, then the first by name: the hub is in use until
+    then. It waits while any run of that name on the hub does.
+    """
+    by_hub: dict[str, list[Run]] = {}
+    for run in runs:
+        if run.phase in UNDER_WAY:
+            for hub in {run.node, run.target} & set(hubs):
+                by_hub.setdefault(hub, []).append(run)
+    chosen = {}
+    for hub, under_way in by_hub.items():
+        run = min(under_way, key=lambda item: (-item.ends, item.name))
+        waiting = any(item.name == run.name and item.phase in (WAITING, LOCAL_WAIT) for item in under_way)
+        chosen[hub] = OnNow(run, waiting)
+    return chosen
+
+
+def up_next(links: Iterable[ScheduledLink], runs: Iterable[Run], hubs: Collection[str], now: float,
+            zone: tzinfo | None = None) -> dict[str, list[Start]]:
+    """The next start on each hub within the week; hubs with none left out.
+
+    Which hubs follows the Next line's rule (``next_on_hubs``), paused ones left out. A start stays up next until its run
+    is on the target (``on_now``), so the line says it is starting rather than jumping to next week: from its time while
+    the runner has yet to make it (a hub may keep it waiting until ``LATE_START``), and while its run is starting, paused
+    or not, as on now follows a run. A start that fails is neither. An event of several links (one name at one time) is
+    one entry, the link that ends last, so that the hub is in use until then; of two names at one time, the first by
+    name.
+
+    A list, which is the week's starts once the agenda lists them all (arakasi1/sm-elite#269).
+    """
+    runs = list(runs)
+    hubs = set(hubs)
+    # A start whose event is on already is on now, not up next as well.
+    on_already = {(hub, run.name, run.started)
+                  for run in runs if run.phase in UNDER_WAY for hub in {run.node, run.target}}
+    by_id = {link.id: link for link in links}
+    by_hub: dict[str, list[Start]] = {}
+
+    def add(begins: float, link: ScheduledLink) -> None:
+        ends = link.ends_after(begins, zone)
+        for hub in {link.node, link.target} & hubs:
+            if (hub, link.name, begins) not in on_already:
+                by_hub.setdefault(hub, []).append(Start(begins, ends, link))
+
+    for link in by_id.values():
+        if link.enabled:
+            # From where the runner has got to with it, as its own ticks read that, but not a start it is too late for.
+            dealt_with = now if link.checked is None else min(now, link.checked)
+            begins = link.next_start(max(dealt_with, now - LATE_START), zone)
+            if begins is not None and begins < now + AHEAD:
+                add(begins, link)
+    for run in runs:
+        if run.phase == STARTING and run.ends > now and (link := by_id.get(run.link_id)) is not None:
+            add(run.started, link)
+    return {hub: sorted(starts, key=lambda start: (start.begins, start.link.name, -start.ends))[:1]
+            for hub, starts in by_hub.items()}
+
+
+def clock_label(stamp: float, zone: tzinfo | None = None) -> str:
+    """"19:45", the page's 24-hour clock; the zone's name is left off to keep the narrow box's line short."""
+    moment = datetime.fromtimestamp(stamp, zone).astimezone(zone)
+    return f"{moment:%H:%M}"
+
+
+def day_label(stamp: float, zone: tzinfo | None = None) -> str:
+    """"Sun 19:45": within the week the day's name says which day."""
+    moment = datetime.fromtimestamp(stamp, zone).astimezone(zone)
+    return f"{DAY_NAMES[moment.weekday()]} {clock_label(stamp, zone)}"
