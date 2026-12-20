@@ -1,3 +1,32 @@
+sm-elite (0.2.24+fork42) unstable; urgency=medium
+
+  * Open hubs (off unless a hub sets max_behind in nodes.ini): the dashboard
+    watches the hub, page open or not, and drops a visitor or Member that
+    brings more than max_behind other nodes with it, or that makes a loop
+    with your network (one of your nodes behind it, or the same node linked
+    straight to two of yours). It only drops what it can be sure of: a
+    node's whole network when it is the hub's only outside link, or what
+    arrives in the 10 seconds after a newcomer connects while nothing else
+    changes. Anything it can't place drops nobody.
+  * Private node numbers and nodes on the visitor's own callsign don't count;
+    EchoLink and IRLP do. private_below in [database] sets where private
+    numbers end (2000 by default).
+  * Each drop is in the action log with its reason ("4 behind" or "loop via"
+    a node). A node that keeps redialing is logged once in full, then once
+    per 10 minutes with a count, and its hub gets a warning for those who may
+    control it.
+  * behind_exempt lists far-end nodes a hub never drops, such as a friendly
+    hub. A loop through one gives the hub a warning instead.
+  * Those who may control an open hub see how many nodes each visitor brings,
+    and a line when the hub has nodes it can't place on any visitor. The hub
+    also warns when one of your nodes stops answering, since the watch is
+    paused until it does. Nobody else sees any of this.
+  * With connection history on, a dropped session says why, in the list and
+    the CSV export.
+  * Network map: a node that posts no stats no longer pauses the far rings.
+
+ -- Cody Anderson <cody@arakasi.net>  Sat, 19 Dec 2026 21:46:05 -0700
+
 sm-elite (0.2.24+fork41) unstable; urgency=medium
 
   * Network map: answering Yes or Cancel in a hub box's question (after Add
