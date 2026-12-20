@@ -69,7 +69,7 @@ function statsPhone() {
   // One drawn at the width it has now: a resize reaches this before the map's own draw does.
   const drawn = [...netmapState.maps].find((map) => map.overlay && map.width && map.width === map.stage.clientWidth && map.shown());
   if (drawn) return drawn.phone;
-  return statsStageWidth() < (statsStackAt || netmapPhoneBelow(NETMAP_HTML_CARD.max, NETMAP_HUB_BOX.max));
+  return statsStageWidth() < (statsStackAt || netmapPhoneBelow(NETMAP_HTML_CARD.max, NETMAP_HUB_BOX.max, NETMAP_HTML_WIRE));
 }
 
 // The width a map's stage has in the maps' column: the column's, less a panel's padding and borders and the stage's own.
@@ -87,7 +87,7 @@ function statsFoldDrawn(map, layout) {
     // A wide layout's cards and rails all have their column's width, which is what the stacking width goes by.
     const card = layout.cards.values().next().value;
     const rail = layout.rails.values().next().value;
-    if (card && rail) statsStackAt = netmapPhoneBelow(card.width, rail.width); // js/netmap-phone.js
+    if (card && rail) statsStackAt = netmapPhoneBelow(card.width, rail.width, NETMAP_HTML_WIRE); // js/netmap-phone.js
   }
   statsFoldPaint();
 }

@@ -29,11 +29,13 @@
 
 /* The page's columns. Last heard narrows first, as the maps keep the room their cards, the hub's box (arakasi1/sm-elite#211)
    and the boxes of linked nodes need, then goes below them (PAGE_COLUMNS_AT in js/netmap-cards.js) before a map has to
-   take its stacked form. The left column's least: a stage of 28 + 290 + 30 + 212 + 30 + 190 px, in a hub card. */
-@media (min-width: 1181px) {
-  body.map-main .layout { grid-template-columns: minmax(812px, 1fr) minmax(300px, 30vw); }
+   take its stacked form. The left column's least: a stage of 28 + 290 + 64 + 212 + 64 + 190 px, in a hub card. Fork
+   feature (map while talking, arakasi1/sm-elite#257): the 64s are NETMAP_HTML_WIRE, so changing it moves these three
+   numbers by twice as much. */
+@media (min-width: 1249px) {
+  body.map-main .layout { grid-template-columns: minmax(880px, 1fr) minmax(300px, 30vw); }
 }
-@media (max-width: 1180px) {
+@media (max-width: 1248px) {
   body.map-main .layout { grid-template-columns: minmax(0, 1fr); }
   body.map-main .layout .card { overflow-x: auto; }
 }

@@ -25,6 +25,13 @@ const HUB_BOX_STATS = [
   ["keyups", "Key-ups"], ["kerchunks", "Kerchunks"], ["talk", "Talk"],
 ];
 const HUB_BOX_NONE = "–";
+// Fork feature (map while talking, arakasi1/sm-elite#257): a hub is where everything meets, so its box has a hub's glyph,
+// spokes round a middle, and corners rounder than a card's. HUB_BOX_ROUND is css/hub-box.css's radius, which the SVG ring
+// and glow under a map's box follow (netmapDrawRail).
+const HUB_BOX_GLYPH = `<svg class="hub-box-glyph" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.5V17.5M3.5 6.25L16.5 13.75M3.5 13.75L16.5 6.25"/>${
+  [[10, 2.5], [16.5, 6.25], [16.5, 13.75], [10, 17.5], [3.5, 13.75], [3.5, 6.25]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="2.2"/>`).join("")
+}<circle cx="10" cy="10" r="2.9"/></svg>`;
+const HUB_BOX_ROUND = 14;
 
 function hubBox(id, { where = "list", controls = true } = {}) {
   const box = document.createElement("section");
@@ -32,7 +39,7 @@ function hubBox(id, { where = "list", controls = true } = {}) {
   box.dataset.hubBox = id;
   box.dataset.where = where;
   box.innerHTML = `
-    <header><h3 class="hub-box-name"></h3><p class="hub-box-id"></p></header>
+    <header><h3 class="hub-box-name">${HUB_BOX_GLYPH}<span class="hub-box-label"></span></h3><p class="hub-box-id"></p></header>
     <p class="hub-box-note" hidden></p>
     ${controls ? '<div class="hub-actions"></div>' : ""}
     <dl class="hub-box-stats">
@@ -40,7 +47,7 @@ function hubBox(id, { where = "list", controls = true } = {}) {
     </dl>
     ${controls ? '<div class="verb-slot"></div>' : ""}`;
   const label = nodeLabel(id);
-  box.querySelector(".hub-box-name").textContent = label || id;
+  box.querySelector(".hub-box-label").textContent = label || id;
   const badge = siteTag(id); // js/network.js
   const number = !label || endsInNumber(label, id) ? "" : id;
   box.querySelector(".hub-box-id").replaceChildren(...(badge ? [badge, " "] : []), netmapEl("span", "hub-box-number", number));

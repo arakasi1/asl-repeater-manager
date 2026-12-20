@@ -54,6 +54,8 @@ const NETMAP_JOIN = { reach: 16, lane: 9, end: 8, clear: 6 };
 // Fork feature (full repeater cards on the map, arakasi1/sm-elite#209): where the cards are HTML (js/netmap-cards.js), size
 // also has cardBounds, the least and most a card's column may be, and cardHeight(node, card), the height of a card placed
 // at card.width in its form (card.phone), with its links (also) and hidden boxes (hidden). Its line meets it halfway down.
+// Fork feature (map while talking, arakasi1/sm-elite#257): there size.wire is the line between two columns, in NETMAP_WIRE's
+// place.
 // Without them a card is the SVG one: NETMAP_CARD tall, its line level with its first two lines.
 // Fork feature (hub box, arakasi1/sm-elite#211): size may also have railBounds, the least and most a rail's column may be,
 // and railHeight(node, rail), the least height of a hub's box placed at rail.width in its form (rail.phone), with its
@@ -80,13 +82,14 @@ function netmapLayout(data, stage, center, size) {
   const rail = rails.length ? netmapClamp(Math.max(...rails), size.railBounds || NETMAP_RAIL) : 0;
   const { left, reach } = netmapJoinRoom(joins);
   const cardX = NETMAP_PAD + left;
-  const railX = card ? cardX + card + Math.max(NETMAP_WIRE, reach) : Math.max(NETMAP_PAD, reach);
-  const boxX = railX + rail + NETMAP_WIRE;
+  const wire = size.wire || NETMAP_WIRE; // Fork feature (map while talking, arakasi1/sm-elite#257): longer with cards
+  const railX = card ? cardX + card + Math.max(wire, reach) : Math.max(NETMAP_PAD, reach);
+  const boxX = railX + rail + wire;
   const room = stage.width - NETMAP_PAD - boxX;
   // The form goes by the site's nodes and not by who is joined, so every card's map changes at the same width. Brackets
   // side by side take their room from the boxes; only with more than those can spare does a map change sooner.
-  if (stage.width < netmapPhoneBelow(card, rail) || room < NETMAP_BOX.least) return netmapPhoneLayout(net, joins, data, stage, size);
-  const columns = { card, rail, cardX, railX, boxX, room };
+  if (stage.width < netmapPhoneBelow(card, rail, wire) || room < NETMAP_BOX.least) return netmapPhoneLayout(net, joins, data, stage, size);
+  const columns = { card, rail, cardX, railX, boxX, room, wire };
   const out = netmapBlank(stage, stage.width);
   let y = NETMAP_PAD;
   for (const band of net.bands) {
@@ -348,7 +351,7 @@ function netmapHubBand(out, band, top, columns, size, hidden) {
   out.rails.set(id, {
     x: columns.railX, y: top, width: columns.rail, height, band: id, hidden: shut,
     // Where "No links" goes, level with a box's line.
-    idle: band.linked ? null : { x: columns.boxX - NETMAP_WIRE / 2, y: top + NETMAP_BOX.title / 2 },
+    idle: band.linked ? null : { x: columns.boxX - columns.wire / 2, y: top + NETMAP_BOX.title / 2 },
     joins: [], // netmapPlaceJoins fills it
   });
   return height;

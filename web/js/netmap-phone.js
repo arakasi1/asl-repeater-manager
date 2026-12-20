@@ -45,9 +45,10 @@ const NETMAP_PHONE_JOIN = { ...NETMAP_JOIN, reach: 9, lane: 9 };
 
 // The stage width under which a band is stacked: what its columns need with the box at its narrowest, so anything wider
 // shows the columns without scrolling them sideways. That is 524 to 648, by how long the site's labels are. A site with
-// no repeaters is measured as if it had a card's column: without one its columns would still squeeze onto a phone.
-function netmapPhoneBelow(card, rail) {
-  return 2 * NETMAP_PAD + Math.max(card, NETMAP_CARD.min) + rail + 2 * NETMAP_WIRE + NETMAP_BOX.min;
+// no repeaters is measured as if it had a card's column: without one its columns would still squeeze onto a phone. `wire`
+// is the line between two columns, longer on a map with cards (NETMAP_HTML_WIRE, arakasi1/sm-elite#257).
+function netmapPhoneBelow(card, rail, wire = NETMAP_WIRE) {
+  return 2 * NETMAP_PAD + Math.max(card, NETMAP_CARD.min) + rail + 2 * wire + NETMAP_BOX.min;
 }
 
 // netmapLayout's answer for a narrow stage: the same shapes. `net` is netmapGroups's and `joins` netmapPlanJoins's.

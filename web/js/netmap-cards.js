@@ -29,7 +29,11 @@
 
 const NETMAP_HTML_CARD = { min: 240, max: 290 }; // the cards' column, as NETMAP_CARD is the SVG card's
 const NETMAP_HUB_BOX = { min: 190, max: 212 }; // the hub boxes' column, as NETMAP_RAIL is the SVG rail's (arakasi1/sm-elite#211)
-const PAGE_COLUMNS_AT = 1181; // the narrowest window with Last heard beside the maps on these sites: css/netmap-cards.css
+// Fork feature (map while talking, arakasi1/sm-elite#257): the line between two columns, as NETMAP_WIRE is the SVG map's,
+// long enough for its moving dashes to show which way the audio goes. Changing it moves PAGE_COLUMNS_AT, and the numbers
+// in css/netmap-cards.css with it.
+const NETMAP_HTML_WIRE = 64;
+const PAGE_COLUMNS_AT = 1121 + 2 * NETMAP_HTML_WIRE; // the narrowest window with Last heard beside the maps on these sites (1249): css/netmap-cards.css
 const netmapMeasured = new Map(); // the sizes measured, by what they depend on
 
 function netmapCardsWire() {
@@ -359,6 +363,7 @@ function netmapCardSizes(map, base) {
   const { controls } = map; // Fork feature (a slimmer panel, arakasi1/sm-elite#212): the map-only page's have none
   return {
     cardBounds: NETMAP_HTML_CARD,
+    wire: NETMAP_HTML_WIRE, // Fork feature (map while talking, arakasi1/sm-elite#257)
     // Fork feature (bridges, arakasi1/sm-elite#223): a bridge's card is measured from a sample of its own.
     card: (node) => netmapMeasure(samples, look, netmapCardKind(node.id), node.id, { form: "wide", controls }).width,
     // Fork feature (stats fold on phones, arakasi1/sm-elite#215): a folded card or box is a form of its own (js/stats-fold.js).

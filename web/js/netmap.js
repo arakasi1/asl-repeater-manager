@@ -878,7 +878,7 @@ function netmapRailFace(node) {
 
 function netmapDrawRail(element, node, at, live) {
   if (live.map.overlay && netmapBoxed(node.id)) { // Fork feature (hub box, arakasi1/sm-elite#211): the box says it all, over its brackets
-    netmapPlate(element, at, 8);
+    netmapPlate(element, at, HUB_BOX_ROUND); // js/hub-box.js (arakasi1/sm-elite#257)
     element.querySelector(":scope > .wire").classList.add("none");
     netmapDrawJoins(element, at, live);
     netmapDescribeRail(element, node, at, netmapCounts(at.hidden, live), live);
