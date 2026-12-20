@@ -1,0 +1,36 @@
+/* Fork feature (map while talking, arakasi1/sm-elite#261): the key of a map with cards (js/netmap-key.js): the "Key"
+   button, then the entries for what the map shows now, every one while the button is pressed. The entries wrap within
+   the map's width, their words too, so none is cut off on a phone. */
+.netmap-key-box { display: flex; align-items: flex-start; gap: 0.35rem 0.7rem; min-width: 0; }
+.netmap-key-box > .netmap-key { flex: 1 1 0; min-width: 0; padding-top: 0.2rem; }
+.netmap-key.fits .netmap-key-item { min-width: 0; }
+button.netmap-key-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex: none;
+  padding: 0.15rem 0.55rem;
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+/* A disclosure chevron: right while short, down while every entry shows. */
+.netmap-key-all::after {
+  content: "";
+  width: 0.35rem;
+  height: 0.35rem;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(-45deg);
+}
+.netmap-key-all[aria-expanded="true"]::after { transform: rotate(45deg); }
+.netmap-key-all:hover, .netmap-key-all[aria-expanded="true"] { color: var(--text); border-color: var(--accent); }
+/* The branch chip and the far node a "via" line names, as css/netmap-chips.css draws them. */
+.netmap-swatch .key-chip .plate { fill: var(--bg); stroke: color-mix(in srgb, var(--muted) 45%, var(--line)); stroke-width: 1; }
+.netmap-swatch .key-chip .chip-arrow { fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.netmap-swatch .key-far-talker { fill: color-mix(in srgb, var(--talk-fill, var(--keyed)) 14%, var(--bg)); stroke: var(--talk-edge, var(--keyed)); stroke-width: 2; }
+
+/* Touch-sized on a phone, as the map's other buttons are (css/netmap.css). */
+@media (pointer: coarse) { button.netmap-key-all { min-height: 44px; } }
+@media (max-width: 640px) { button.netmap-key-all { min-height: 44px; } }

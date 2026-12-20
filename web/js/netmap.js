@@ -180,7 +180,7 @@ function netmapSection() {
   });
   scope.append(netmapEl("span", "netmap-shown"), whole, netmapEl("span", "netmap-asof"));
   head.append(air, scope);
-  section.append(summary, head, netmapFilters(), map.stage, netmapKey());
+  section.append(summary, head, netmapFilters(), map.stage, netmapKey(Boolean(map.overlay))); // #261: js/netmap-key.js
   map.screen.observe(head); // who is talking is in there, so it counts as the map's
   if (netmapAfterHubs()) $("network").after(section);
   else $("nodes").append(section);
@@ -277,27 +277,30 @@ function netmapDrawAll(still = false) {
   for (const map of netmapShown()) if (map.inView.size || !map.width) netmapDraw(map, still);
 }
 
-// The key below the map, drawn with the map's own marks.
-function netmapKey() {
+// The key below the map, drawn with the map's own marks. Fork feature (map while talking, arakasi1/sm-elite#261): on a map
+// with `cards` each entry says what state it shows, and the key lists only those drawn, behind a "Key" button
+// (js/netmap-key.js).
+function netmapKey(cards = false) {
   const key = netmapEl("p", "netmap-key muted");
-  const item = (text, ...marks) => {
+  const item = (text, shows, ...marks) => {
     const swatch = netmapSvg("svg", { class: "netmap-swatch", viewBox: "0 0 28 14", "aria-hidden": "true" });
     swatch.append(...marks);
     const span = netmapEl("span", "netmap-key-item");
+    if (cards) span.dataset.shows = shows;
     span.append(swatch, text);
     key.append(span);
     return span;
   };
-  item("Talking, and for how long", netmapSvg("rect", { x: 3, y: 1, width: 22, height: 12, rx: 3, class: "key-talker" }));
-  item("The audio's path", ...["key-path", "key-audio"].map((name) => netmapSvg("path", { d: "M1 7H27", class: name })));
-  item("Gets the audio", netmapSvg("rect", { x: 3, y: 1, width: 22, height: 12, rx: 3, class: "key-hears" }));
-  item("Listens only", netmapListens(5, 7, false));
-  if (allNodeIds().some(networkRole)) item("Dialed out", netmapLeads(6, 7)); // only a site with roles has link classes
-  item("Connecting", netmapSvg("rect", { x: 3, y: 1, width: 22, height: 12, rx: 3, class: "key-connecting" }));
-  item("Node", netmapSvg("rect", { x: 3, y: 1, width: 22, height: 12, rx: 3, class: "key-pill" }));
-  item("App user", netmapSvg("rect", { x: 3, y: 1, width: 22, height: 12, rx: 6, class: "key-pill" }));
+  item("Talking, and for how long", "talker", netmapSvg("rect", { x: 3, y: 1, width: 22, height: 12, rx: 3, class: "key-talker" }));
+  item("The audio's path", "path", ...["key-path", "key-audio"].map((name) => netmapSvg("path", { d: "M1 7H27", class: name })));
+  item("Gets the audio", "hears", netmapSvg("rect", { x: 3, y: 1, width: 22, height: 12, rx: 3, class: "key-hears" }));
+  item("Listens only", "listens", netmapListens(5, 7, false));
+  if (allNodeIds().some(networkRole)) item("Dialed out", "leads", netmapLeads(6, 7)); // only a site with roles has link classes
+  item("Connecting", "connecting", netmapSvg("rect", { x: 3, y: 1, width: 22, height: 12, rx: 3, class: "key-connecting" }));
+  item("Node", "node", netmapSvg("rect", { x: 3, y: 1, width: 22, height: 12, rx: 3, class: "key-pill" }));
+  item("App user", "app", netmapSvg("rect", { x: 3, y: 1, width: 22, height: 12, rx: 6, class: "key-pill" }));
   if (state.boot?.network_map === "asl") netmapFarKey(item);
-  return key;
+  return cards ? netmapKeyFits(key, item) : key;
 }
 
 // The listen-only mark, 18 wide from `x`: an arrow toward the pill's own station when it is the one that only listens,
@@ -1142,6 +1145,7 @@ function netmapAround(map, { data, layout, talkers }) {
   map.panel.classList.toggle("netmap-phone", map.phone);
   netmapFarLine(map, data, layout);
   netmapBanner(map, data, talkers); // Fork feature (map while talking, arakasi1/sm-elite#260): js/netmap-banner.js
+  if (map.overlay) netmapKeyShown(map); // Fork feature (map while talking, arakasi1/sm-elite#261): js/netmap-key.js
 }
 
 function netmapSectionAround(map, drawn) {

@@ -485,7 +485,7 @@ function netmapKeepInView(map, key, find = () => map.items.get(`branch ${key}`)?
 
 // Above the map (under a hub card's), while it draws anything the stats say: how old they are (the oldest of the answers it draws from),
 // and on a full map a way to the rest.
-function netmapFarLine({ panel, hub, root }, data, layout) {
+function netmapFarLine({ panel, hub, root, overlay }, data, layout) {
   const drawn = [...layout.pills.values(), ...layout.far.values()].map(({ id }) => data.known.get(id));
   const from = drawn.filter((node) => node.far || node.more || data.branches.has(node.id));
   const read = from.filter((node) => node.asof).map((node) => node.asof);
@@ -495,15 +495,15 @@ function netmapFarLine({ panel, hub, root }, data, layout) {
     parts.push(` · Map full at ${data.known.size} nodes: `, netmapChartLink(chart, "AllStarLink's chart"));
   }
   panel.querySelector(".netmap-asof").replaceChildren(...parts);
-  // Fork feature (a slimmer panel, arakasi1/sm-elite#212): a hub card's footer key always has them (js/hub-tabs.js).
-  for (const item of panel.querySelectorAll(".netmap-key-far")) item.hidden = !layout.far.size && !item.closest(".hub-map-foot");
+  // Fork feature (map while talking, arakasi1/sm-elite#261): a map with cards has its key's entries from js/netmap-key.js.
+  if (!overlay) for (const item of panel.querySelectorAll(".netmap-key-far")) item.hidden = !layout.far.size;
 }
 
 // The key's entries for what is in a branch, hidden while none is drawn.
 function netmapFarKey(item) {
   const entries = [
-    item("Beyond our links (AllStarLink, delayed)", netmapSvg("rect", { x: 3, y: 1, width: 22, height: 12, rx: 3, class: "key-far" })),
-    item("Keyed, delayed", netmapSvg("rect", { x: 3, y: 1, width: 22, height: 12, rx: 3, class: "key-far-keyed" })),
+    item("Beyond our links (AllStarLink, delayed)", "far", netmapSvg("rect", { x: 3, y: 1, width: 22, height: 12, rx: 3, class: "key-far" })),
+    item("Keyed, delayed", "far-keyed", netmapSvg("rect", { x: 3, y: 1, width: 22, height: 12, rx: 3, class: "key-far-keyed" })),
   ];
   for (const entry of entries) {
     entry.classList.add("netmap-key-far");

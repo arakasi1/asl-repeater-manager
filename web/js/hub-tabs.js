@@ -7,7 +7,8 @@
 // (js/idle-hubs.js, arakasi1/sm-elite#214). With the map off no card changes.
 //
 // Fork feature (a slimmer panel, arakasi1/sm-elite#212): the card's header is its title, its ⚠, the "Next:" line and the
-// tabs; under the map is its footer: the key, the Linked nodes and App users filters, and Pop out. The "N connected"
+// tabs; under the map is its footer, the key. Fork feature (map while talking, arakasi1/sm-elite#261): the Linked nodes
+// and App users filters and Pop out are the map's, in the header before the tabs while Map is open. The "N connected"
 // count and the "On the air" line are gone from these cards, since the map shows both; who keys up is still read out to
 // screen readers (sayHubAir).
 //
@@ -72,7 +73,11 @@ function buildHubTabs(card) {
   }
   strip.addEventListener("keydown", (event) => hubTabKey(tabs, event));
   tabs.strip = strip;
-  card.querySelector(":scope > header").append(strip);
+  // Fork feature (map while talking, arakasi1/sm-elite#261): the map's buttons before the tabs, the two ending the row as one.
+  tabs.tools = hubMapTools(hub);
+  const end = netmapEl("div", "hub-head-end");
+  end.append(tabs.tools, strip);
+  card.querySelector(":scope > header").append(end);
   const table = card.querySelector(".hub-conns");
   table.before(tabs.panels.list, tabs.panels.map);
   tabs.panels.list.append(table);
@@ -83,7 +88,7 @@ function buildHubTabs(card) {
     panel: card, hub, shown: () => leads() && tabs.tab === "map", here: leads, around: netmapAround, hubs: () => hubPanelHubs(hub),
     cards: true, // Fork feature (full repeater cards on the map, arakasi1/sm-elite#209): js/netmap-cards.js
   });
-  tabs.panels.map.append(tabs.map.stage, hubMapFoot(hub), netmapEl("p", "netmap-asof muted"));
+  tabs.panels.map.append(tabs.map.stage, hubMapFoot(), netmapEl("p", "netmap-asof muted"));
   hubTabs.set(hub, tabs);
   return tabs;
 }
@@ -92,6 +97,9 @@ function buildHubTabs(card) {
 function paintHubTabs(tabs) {
   const joined = hubPanelLead(tabs.hub) !== tabs.hub; // Fork feature (joined hubs): its List part is in that panel's
   tabs.strip.hidden = !tabs.linked;
+  // Fork feature (map while talking, arakasi1/sm-elite#261): the map's buttons, out of sight but keeping their room on List.
+  tabs.tools.hidden = joined || !tabs.linked;
+  tabs.tools.classList.toggle("off", tabs.tab !== "map");
   for (const name of Object.keys(HUB_TABS)) {
     const on = name === tabs.tab;
     tabs.buttons[name].setAttribute("aria-selected", String(on));
@@ -128,16 +136,18 @@ function hubTabKey(tabs, event) {
   tabs.buttons[name].focus();
 }
 
-// The map's footer: the key, in view, and the filters and Pop out after it. With network_map = asl the key always has
-// the marks of the "+N" branches, so it doesn't change when one opens (js/netmap-far.js's netmapFarLine leaves them).
-function hubMapFoot(hub) {
+// The map's footer: its key, of what the map shows (js/netmap-key.js).
+function hubMapFoot() {
   const foot = netmapEl("footer", "hub-map-foot");
-  const key = netmapKey();
-  for (const item of key.querySelectorAll(".netmap-key-far")) item.hidden = false;
-  const tools = netmapEl("div", "hub-map-tools");
-  tools.append(netmapFilters(), netmapPopOutButton(hub)); // Pop out: js/netmap-only.js
-  foot.append(key, tools);
+  foot.append(netmapKey(true));
   return foot;
+}
+
+// The map's own buttons, in the card's header: the filters and Pop out (js/netmap-only.js).
+function hubMapTools(hub) {
+  const tools = netmapEl("div", "hub-map-tools");
+  tools.append(netmapFilters(), netmapPopOutButton(hub));
+  return tools;
 }
 
 // A card about to leave the page: its map goes too, so that it counts as open no longer.

@@ -1,11 +1,18 @@
 /* Fork feature (network map, arakasi1/sm-elite#183): the List and Map tabs on the hub cards (js/hub-tabs.js). The maps
    themselves are css/netmap.css's. Fork feature (a slimmer panel, arakasi1/sm-elite#212): the tabs end the card's header
-   row, and the key, the filters and Pop out are the map's footer. */
+   row, and the key is the map's footer. Fork feature (map while talking, arakasi1/sm-elite#261): the filters and Pop out
+   come before the tabs while Map is open. */
 .hub-card { scroll-margin-top: 0.6rem; }
 .hub-card .hub-meta:empty { display: none; }
 /* The ⚠ stays beside the title; the tabs, or an empty hub's "No connections", end the row. */
 body.map-main .hub-card h2 { margin-right: 0; }
-body.map-main .hub-card > header > :is(.hub-meta, .hub-tablist) { margin-left: auto; }
+body.map-main .hub-card > header > :is(.hub-meta, .hub-head-end) { margin-left: auto; }
+/* The map's buttons and the tabs, right-aligned together wherever they wrap. Where they don't fit on one line, the tabs
+   are on top, so they stay put as the buttons go with List. */
+.hub-head-end { display: flex; flex-wrap: wrap-reverse; justify-content: flex-end; align-items: center; align-self: center; gap: 0.4rem 0.6rem; }
+/* On List the map's buttons keep their room, so the tabs don't move; on a phone, where theirs is a row under the tabs,
+   they go. */
+.hub-map-tools.off { visibility: hidden; }
 .hub-tablist { display: flex; align-self: center; }
 .hub-tab {
   padding: 0.25rem 0.8rem;
@@ -21,9 +28,8 @@ body.map-main .hub-card > header > :is(.hub-meta, .hub-tablist) { margin-left: a
 .hub-tab[aria-selected="true"] { color: var(--text); background: color-mix(in srgb, var(--accent) 14%, var(--bg-raise)); }
 .hub-card > header + .hub-next { margin-top: 0.25rem; }
 .hub-panel-list, .hub-panel-map { margin-top: 0.5rem; }
-.hub-map-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.9rem; margin-top: 0.5rem; }
-.hub-map-foot .netmap-key { flex: 1 1 24rem; } /* the tools stay beside it while they fit */
-.hub-map-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.45rem; margin-left: auto; }
+.hub-map-foot { margin-top: 0.5rem; }
+.hub-map-tools { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 0.35rem 0.45rem; }
 .hub-map-tools .netmap-popout { margin-left: 0; }
 .hub-panel-map .netmap-asof { margin: 0.35rem 0 0; font-size: 0.85rem; }
 /* Fork feature (joined hubs share one map, arakasi1/sm-elite#213): a panel of joined hubs (js/hub-panels.js). The title
@@ -36,6 +42,6 @@ body.map-main .hub-card > header > :is(.hub-meta, .hub-tablist) { margin-left: a
 /* A phone: touch-sized, and the map runs to the card's edges. */
 @media (max-width: 640px) {
   .hub-tab { min-height: 44px; }
-  .hub-map-tools { margin-left: 0; }
+  .hub-map-tools.off { display: none; }
   .hub-panel-map .netmap-stage { margin-inline: -0.85rem; }
 }
