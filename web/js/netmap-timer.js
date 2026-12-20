@@ -12,8 +12,8 @@
 // A timer counts by its text alone: nothing is drawn or measured again, so each has room for the widest thing it says.
 // Screen readers get who is talking from the names and the line above the map, not the seconds.
 //
-// Loaded after netmap-layout.js and before netmap.js; uses netmap.js's and talk-time.js's functions and
-// netmap-watch.js's netmapOnScreen only when called.
+// Loaded after netmap-layout.js and before netmap.js; uses netmap.js's and talk-time.js's functions,
+// netmap-watch.js's netmapOnScreen and netmap-dialed.js's netmapCardsPage only when called.
 
 const NETMAP_TX = { height: 17, pad: 6, over: 6, call: 110, widest: ["00:00 left", "timed out?"] };
 
@@ -32,16 +32,19 @@ function netmapTimed(data, nodes) {
 // ---- Drawing ----
 
 function netmapTxWidth() {
-  return Math.ceil(Math.max(...NETMAP_TX.widest.map((text) => netmapWidth("tx-text", text)))) + 2 * NETMAP_TX.pad;
+  const pad = netmapCardsPage() ? 0 : 2 * NETMAP_TX.pad; // Fork feature (map while talking, arakasi1/sm-elite#255): no frame
+  return Math.ceil(Math.max(...NETMAP_TX.widest.map((text) => netmapWidth("tx-text", text)))) + pad;
 }
 
 // How wide a talker's pill has to be, from the width it needs without its timer: that goes after its words, or `under`
 // them in the phone's taller pills. There it may reach NETMAP_TX.over past a narrow pill's sides, into the gap to the
-// next one, so a key-up doesn't wrap the box again; with a "+N" on its right, only past the left.
+// next one, so a key-up doesn't wrap the box again; with a "+N" on its right, only past the left. A plain timer
+// (arakasi1/sm-elite#255) is that much narrower than a framed one, and stays on the fill.
 function netmapTxPillWidth(node, width, under) {
   if (!under) return width + netmapTxWidth() + NETMAP_FACE.part;
   const more = netmapMoreRoom(node);
-  return Math.max(width, netmapTxWidth() + more - (more ? 1 : 2) * NETMAP_TX.over);
+  const over = netmapCardsPage() ? 0 : NETMAP_TX.over;
+  return Math.max(width, netmapTxWidth() + more - (more ? 1 : 2) * over);
 }
 
 // Where a timer under a pill's words starts: level with them, or in the middle of a pill too narrow for that.
@@ -51,7 +54,14 @@ function netmapTxUnder(node, width) {
 }
 
 // A timer on the map, in a frame of its own on the panel's color: the warning colors don't read on the talker's fill.
+// Fork feature (map while talking, arakasi1/sm-elite#255): on a page whose maps have cards it is plain bold text on the
+// fill, from `x`, and near a time-out its warning color has a rim of the panel's color (css/netmap-talk.css) instead.
 function netmapTxMark(tx, x, middle) {
+  if (netmapCardsPage()) {
+    const plain = netmapSvg("g", { class: "netmap-tx plain" });
+    plain.append(netmapText("tx-text", "", x, middle + 4));
+    return talkMark(plain, tx);
+  }
   const mark = netmapSvg("g", { class: "netmap-tx" });
   const width = netmapTxWidth();
   mark.append(netmapSvg("rect", { x, y: middle - NETMAP_TX.height / 2, width, height: NETMAP_TX.height, rx: 4 }),

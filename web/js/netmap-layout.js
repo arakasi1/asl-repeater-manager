@@ -18,9 +18,11 @@
 // so a station linked to two of our hubs has a pill on each.
 //
 // Loaded before netmap.js; uses its netmapKind and netmapCall, netmap-phone.js's
-// netmapPhoneBelow and netmapPhoneLayout, netmap-traffic.js's netmapTalkerLines and netmapTurn, netmap-crowd.js's netmapCrowd, netmap-timer.js's NETMAP_TX, netmap-far.js's netmapPlaceBranches and netmap-dialed.js's netmapHubKinds, netmapPlaceHubBox and netmapBoxWire, only when called. It touches
-// neither the page nor netmapState, so the same arguments always give the same
-// layout.
+// netmapPhoneBelow and netmapPhoneLayout, netmap-traffic.js's netmapTalkerLines and netmapTurn, netmap-crowd.js's netmapCrowd, netmap-timer.js's NETMAP_TX, netmap-far.js's netmapPlaceBranches and netmap-dialed.js's netmapHubKinds, netmapPlaceHubBox and netmapBoxWire, only when called. It changes
+// neither the page nor netmapState. Besides its arguments it reads only what holds for every map on the page: whether
+// the site crawls AllStarLink (state.boot.network_map) and whether the page's maps have cards (netmap-dialed.js's
+// netmapCardsPage, through netmap-far.js's netmapMoreApart: arakasi1/sm-elite#255). So on one page the same arguments
+// always give the same layout.
 
 // All in CSS pixels: the drawing is laid out at its own size, so text never scales down.
 const NETMAP_PAD = 14; // from the stage's edges

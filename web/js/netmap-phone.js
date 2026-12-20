@@ -17,7 +17,8 @@
 // Loaded after netmap-layout.js and before netmap-traffic.js, netmap-crowd.js, netmap-timer.js and netmap.js, and uses their
 // functions and netmap-far.js's only when called.
 // netmapLayout hands over to netmapPhoneLayout; what it returns is marked `phone`, and so is each card, bar and box in
-// it, which netmap.js then draws with the functions here. The layout half touches neither the page nor netmapState.
+// it, which netmap.js then draws with the functions here. The layout half changes neither the page nor
+// netmapState, and reads only what netmap-layout.js's does.
 
 const NETMAP_PHONE = {
   least: 200, // a stage narrower than any phone (a window being dragged shut) still gets a drawing this wide
@@ -282,13 +283,17 @@ function netmapPhoneBranches(out, box, { band, on, x, y, room }, { size, data })
 }
 
 // Where a branch's line leaves its node on the way left: straight out of the first in a row, and under any other into the
-// space below the row, the further left the higher.
+// space below the row, the further left the higher. Fork feature (map while talking, arakasi1/sm-elite#255): a pill whose
+// "+N" is beside it (netmapMoreApart) has its line from under that, the first in a row's too.
 function netmapPhoneExit(at, first, open) {
   const bottom = at.y + at.height;
-  if (at.x <= first) return [[at.x, at.y + at.height / 2]];
-  const row = open.filter((other) => other.y === at.y && other.x > first).map((other) => other.x).sort((a, b) => a - b);
+  const apart = netmapMoreApart(at);
+  if (at.x <= first && !apart) return [[at.x, at.y + at.height / 2]];
+  const row = open.filter((other) => other.y === at.y && (apart || other.x > first)).map((other) => other.x).sort((a, b) => a - b);
   const level = bottom + (NETMAP_PHONE.gap * (row.indexOf(at.x) + 1)) / (row.length + 1);
-  return [[at.x + 12, bottom], [at.x + 12, level]];
+  const more = netmapMoreSpot(at);
+  const x = apart ? at.x + more.x + more.width / 2 : at.x + 12;
+  return [[x, bottom], [x, level]];
 }
 
 // As many columns as fit, and the width of each once they share all the room.

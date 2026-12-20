@@ -12,7 +12,7 @@
 // rail or card names the talker, and the path starts there.
 //
 // Loaded after netmap-phone.js and before netmap-crowd.js, netmap-timer.js and netmap.js, whose functions it uses only when called. The
-// layout half touches neither the page nor netmapState.
+// layout half changes neither the page nor netmapState, and reads only what netmap-layout.js's does.
 
 const NETMAP_TALKER = {
   corner: 10, // from a pill's corner to where its line leaves through its top or bottom
@@ -30,16 +30,19 @@ function netmapTalkerLines(out, box, way) {
   const pills = box.pills.map((key) => out.pills.get(key));
   const taken = new Set();
   pills.filter((pill) => pill.sends).forEach((pill, index) => {
-    pill.line = way((side) => netmapCrowdTalker(pill, box, side, netmapTalkerExit(pill, pills, side, box.gap, taken)), pill, index);
+    const beside = netmapMoreBeside(pill, box); // Fork feature (map while talking, arakasi1/sm-elite#255): js/netmap-far.js
+    pill.line = way((side) => netmapCrowdTalker(pill, box, side, netmapTalkerExit(pill, pills, side, box.gap, taken, beside)), pill, index);
   });
 }
 
 // Straight out of the pill at that end of its row. Any other leaves through its top into the space above the row, or
-// through its bottom where another talker's line has that one, so no line runs over a pill.
-function netmapTalkerExit(pill, pills, side, gap, taken) {
+// through its bottom where another talker's line has that one, so no line runs over a pill. `beside` is the room of a
+// "+N" right of it, which a line on the right passes the same way (arakasi1/sm-elite#255).
+function netmapTalkerExit(pill, pills, side, gap, taken, beside = 0) {
   const left = side === "left";
-  const edge = left ? pill.x : pill.x + pill.width;
-  if (!pills.some((other) => other.y === pill.y && (left ? other.x < pill.x : other.x > pill.x))) return [[edge, pill.y + pill.height / 2]];
+  const edge = left ? pill.x : pill.x + pill.width - beside;
+  const last = !pills.some((other) => other.y === pill.y && (left ? other.x < pill.x : other.x > pill.x));
+  if (last && (left || !beside)) return [[edge, pill.y + pill.height / 2]];
   const ways = [[pill.y, pill.y - gap / 2], [pill.y + pill.height, pill.y + pill.height + gap / 2]];
   const [from, level] = ways.find(([, to]) => !taken.has(to)) || ways[0];
   taken.add(level);

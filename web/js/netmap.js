@@ -1001,7 +1001,8 @@ function netmapDrawPill(element, node, at, live) {
   // On a phone a talker's timer is under its words, so they have the top of the pill.
   const under = at.under && Boolean(node.tx);
   const worded = under ? { ...node, tx: null } : node;
-  netmapPlate(element, at, node.app ? at.height / 2 : 5);
+  // Fork feature (map while talking, arakasi1/sm-elite#255): short of a "+N" beside it (js/netmap-far.js).
+  netmapPlate(element, netmapMorePlate(node, at, live.branches), node.app ? at.height / 2 : 5);
   const spare = netmapMoreSpare(node, live.branches);
   netmapBody(element, JSON.stringify([netmapPillParts(node, link, compact), at.width, at.height, spare, under]), () => {
     const wide = Math.max(0, netmapPillWidth(worded, link, compact) - at.width - spare);

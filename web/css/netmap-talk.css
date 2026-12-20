@@ -1,0 +1,23 @@
+/* Fork feature (map while talking, arakasi1/sm-elite#255): one loud talker, on pages whose maps have cards (body.map-main
+   and the map-only page of a site with hubs; js/netmap-cards.js marks the body map-cards). Only the talker is filled.
+   What gets the audio is marked quietly, by the talking edge color at the frame's own weight. It changes no size: the
+   cards are measured without these classes. A talking card, hub box or bridge keeps its own look. */
+body.map-cards .netmap-cards > :is(.tile.rcard, .bcard).hears { border-color: var(--talk-edge, var(--keyed)); box-shadow: none; }
+/* The hub's own heavy frame stays, with a thin line of the color just inside it: apart from it, where the two are alike. */
+body.map-cards .netmap-cards > .hub-box.hears {
+  border-color: var(--text);
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--text) 9%, var(--bg-raise)), inset 0 0 0 3.5px var(--talk-edge, var(--keyed));
+}
+body.map-cards .netmap-stage.has-cards .netmap-box.hears > .plate,
+body.map-cards .netmap-swatch .key-hears { stroke-width: 1.25; }
+body.map-cards .netmap-stage.has-cards .netmap-rail.hears > .plate { stroke-width: 2; }
+body.map-cards .netmap-stage.has-cards .netmap-node.netmap-pill.alone.hears > .plate { stroke-width: 1.5; } /* js/netmap-dialed.js */
+
+/* The talker's time (js/netmap-timer.js): plain bold text in the fill's ink. Near a time-out its warning color doesn't
+   read on the fill (1.6:1 or less in every built-in theme), so the words have a rim of the panel's color, on which the
+   warning colors read at 5:1 or better whatever the fill; the words themselves ("0:21 left", "timed out?") say it too. */
+.netmap-svg .netmap-tx.plain .netmap-tx-text { text-anchor: start; }
+.netmap-svg .netmap-node.talker .netmap-tx.plain .netmap-tx-text { fill: var(--talk-ink, var(--bg-raise)); }
+.netmap-svg .netmap-tx.plain:is(.warn, .over) .netmap-tx-text { stroke: var(--bg-raise); stroke-width: 3px; stroke-linejoin: round; paint-order: stroke; }
+.netmap-svg .netmap-node.talker .netmap-tx.plain.warn .netmap-tx-text { fill: var(--warn); }
+.netmap-svg .netmap-node.talker .netmap-tx.plain.over .netmap-tx-text { fill: var(--danger); }

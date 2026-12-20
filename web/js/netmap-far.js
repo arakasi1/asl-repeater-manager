@@ -29,7 +29,7 @@ const NETMAP_FAR_NODE = { height: 22, gap: 5, max: 180, rows: 10, columns: [2, 4
 const NETMAP_BRANCH = { pad: 8, title: 24, lane: 5, clear: 8 };
 // The "+N" inside a pill's end, and the room it takes there: kept whether there is one or not, since the stats come in
 // one node at a time and each would otherwise widen its pill and wrap the box again.
-const NETMAP_MORE = { width: 32, inset: 3, room: 32 };
+const NETMAP_MORE = { width: 32, inset: 3, room: 32, gap: 4 }; // gap: #255's, netmapMoreApart
 const NETMAP_OPENING = 5000; // how long a click waits for its branch before it no longer scrolls the page, ms
 const NETMAP_CLICKS = 1100; // between two clicks sent: the server drops a second one within a second (its MORE_GAP), ms
 const NETMAP_FOLLOWING = 3000; // how long a branch just opened is kept in view, ms
@@ -55,6 +55,30 @@ function netmapBranches(data) {
 
 function netmapMoreRoom(node) {
   return state.boot?.network_map === "asl" && netmapKind(node) === "outside" ? NETMAP_MORE.room : 0;
+}
+
+// Fork feature (map while talking, arakasi1/sm-elite#255): on a page whose maps have cards a pill's "+N" is not in the
+// pill but beside it, in that room, where its branch's line leaves; the pill's plate stops short of it, so the talker's
+// fill holds only its own marks, words and time. `gap` is between the two. A far node's stays inside its own.
+function netmapMoreApart(at) {
+  return Boolean(at.owner) && netmapCardsPage(); // js/netmap-dialed.js
+}
+
+// Where a "+N" is in the place `at` of its pill or far node: from its left, and how wide.
+function netmapMoreSpot(at) {
+  const { width, inset, room, gap } = NETMAP_MORE;
+  return netmapMoreApart(at) ? { x: at.width - room + gap, width: room - gap } : { x: at.width - width - inset, width };
+}
+
+// The room a "+N" beside a pill takes at its right end, whether it shows or not, by the pill's box: app users have none.
+function netmapMoreBeside(pill, box) {
+  return netmapMoreApart(pill) && state.boot?.network_map === "asl" && box.kind !== "apps" ? NETMAP_MORE.room : 0;
+}
+
+// A pill's place, short of a "+N" beside it: where its plate, glow and ring go.
+function netmapMorePlate(node, at, branches) {
+  const beside = netmapMoreApart(at) && netmapMoreRoom(node) && (node.more || branches.has(node.id));
+  return beside ? { ...at, width: at.width - NETMAP_MORE.room } : at;
 }
 
 // That room as far as it is empty: words that would be cut may run into it.
@@ -188,7 +212,8 @@ function netmapBranchExit(pill, pills, open) {
   if (pill.x === last) return [[right, pill.y + pill.height / 2]];
   const sharing = open.filter(([, other]) => other.box === pill.box && other.y === pill.y && other.x < last);
   const place = sharing.filter(([, other]) => other.x >= pill.x).length;
-  const x = right - NETMAP_MORE.inset - NETMAP_MORE.width / 2;
+  const more = netmapMoreSpot(pill); // Fork feature (map while talking, arakasi1/sm-elite#255): from under it, wherever it is
+  const x = pill.x + more.x + more.width / 2;
   const bottom = pill.y + pill.height;
   return [[x, bottom], [x, bottom + (NETMAP_PILL.gap * place) / (sharing.length + 1)]];
 }
@@ -239,7 +264,8 @@ function netmapPlaceBranch(out, { key, of, on, band, x, y, room }, data, size) {
 function netmapAddMore(add, band, key, at, node, data, phone) {
   const open = data.branches.has(node.id);
   if (!open && !node.more) return;
-  const spot = { x: at.x + at.width - NETMAP_MORE.width - NETMAP_MORE.inset, y: at.y + NETMAP_MORE.inset, height: at.height - 2 * NETMAP_MORE.inset, phone };
+  const { x, width } = netmapMoreSpot(at); // Fork feature (map while talking, arakasi1/sm-elite#255)
+  const spot = { x: at.x + x, y: at.y + NETMAP_MORE.inset, width, height: at.height - 2 * NETMAP_MORE.inset, phone, apart: netmapMoreApart(at) };
   add(band, `more ${key}`, spot, (element) => netmapDrawMore(element, node, spot, open, data.capped));
 }
 
@@ -288,11 +314,12 @@ function netmapFarItem(map, kind, key) {
 }
 
 function netmapDrawMore(element, node, at, open, capped) {
-  const { width } = NETMAP_MORE;
+  const { width } = at;
   netmapAttrs(element.querySelector(".plate"), { x: 0, y: 0, width, height: at.height, rx: at.height / 2 });
   const { tap } = NETMAP_PHONE;
-  netmapAttrs(element.querySelector(".hit"), at.phone ? { x: width + NETMAP_MORE.inset + 3 - tap, y: (at.height - tap) / 2, width: tap, height: tap }
-    : { x: -2, y: -5, width: width + NETMAP_MORE.inset + 4, height: at.height + 10 });
+  const inset = at.apart ? 0 : NETMAP_MORE.inset; // Fork feature (map while talking, arakasi1/sm-elite#255): to the pill's end
+  netmapAttrs(element.querySelector(".hit"), at.phone ? { x: at.apart ? (width - tap) / 2 : width + inset + 3 - tap, y: (at.height - tap) / 2, width: tap, height: tap }
+    : { x: -2, y: -5, width: width + inset + 4, height: at.height + 10 });
   const text = open ? "−" : `+${Math.min(node.more, 999)}`;
   netmapBody(element, text, () => [netmapText("far-number", text, width / 2, at.height / 2 + 4)]);
   element.classList.toggle("open", open);

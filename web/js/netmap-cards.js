@@ -39,6 +39,7 @@ const netmapMeasured = new Map(); // the sizes measured, by what they depend on
 function netmapCardsWire() {
   document.body.classList.toggle("map-main", hubTabsOn()); // js/hub-tabs.js
   if (!hubTabsOn() && !netmapOnlyCards()) return; // Fork feature (a slimmer panel): the map-only page's cards, js/netmap-only.js
+  document.body.classList.add("map-cards"); // Fork feature (map while talking, arakasi1/sm-elite#255): css/netmap-talk.css
   // A font that arrives, a theme or Touch changes every card's size, and no message may come to draw them again.
   const again = () => {
     netmapMeasured.clear();

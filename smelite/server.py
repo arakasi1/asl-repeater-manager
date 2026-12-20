@@ -432,6 +432,7 @@ ASSETS = (
     "js/link-ends.js",  # Fork feature (scheduled link countdown, arakasi1/sm-elite#172)
     "js/open-hub-marks.js", "css/open-hub-marks.css",  # Fork feature (open hubs, arakasi1/sm-elite#248)
     "js/netmap-dialed.js", "css/netmap-dialed.css",  # Fork feature (map while talking, arakasi1/sm-elite#256)
+    "css/netmap-talk.css",  # Fork feature (map while talking, arakasi1/sm-elite#255)
     "css/app.css", "css/network.css", "css/verbs.css", "css/advanced.css", "css/stats.css", "css/popups.css", "css/drawer.css",
     "css/netmap.css",  # Fork feature (network map)
     "js/hub-tabs.js", "css/hub-tabs.css",  # Fork feature (network map on the hub cards)
