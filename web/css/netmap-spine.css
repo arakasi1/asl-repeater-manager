@@ -1,0 +1,13 @@
+/* Fork feature (map while talking, arakasi1/sm-elite#259): the phone's spines on a map with cards (js/netmap-spine.js).
+   A piece of spine has a joint only where it meets the hub. */
+.netmap-spine .joint.none { display: none; }
+/* Arrowheads on the audio's path say which way it goes, with reduced motion too, where the dashes stand still. The rim in
+   the map's color keeps one apart from the line under it. */
+.wire .spine-arrow { display: none; }
+.netmap-band .wire.live .spine-arrow.on {
+  display: inline;
+  fill: var(--talk-edge, var(--keyed));
+  stroke: var(--bg);
+  stroke-width: 1.25;
+  stroke-linejoin: round;
+}

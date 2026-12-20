@@ -515,9 +515,11 @@ function netmapDrawBands(host, data, layout, live) {
     netmapAddBranches(map, add, layout, at.pills, data);
   };
   const boxes = (owner) => [...layout.boxes].filter(([, at]) => at.owner === owner).map(([key]) => key);
+  // Fork feature (map while talking, arakasi1/sm-elite#259): the pieces of the phone's spines, under what they join.
+  for (const [key, at] of layout.spines || []) add(at.band, `line ${key}`, at, (element) => netmapDrawSpine(element, at, live));
   for (const [items, draw] of [[layout.cards, netmapDrawCard], [layout.rails, netmapDrawRail]]) {
     for (const [id, at] of items) {
-      const first = layout.phone && items === layout.cards; // on a phone a repeater's own links are above its card
+      const first = layout.phone && !layout.spine && items === layout.cards; // on a phone a repeater's own links are above its card (#259: under it on a spine)
       if (first) boxes(id).forEach(box);
       add(at.band, `node ${id}`, at, (element) => draw(element, nodes.get(id), at, live));
       if (!first) boxes(id).forEach(box);
@@ -694,6 +696,7 @@ function netmapWire(map, element, at, line, { link = null, flow = "", moved: [dx
   const d = netmapPath(way, listener && flow ? NETMAP_TIP : 0);
   netmapDrawWire(map, wire, d, { mode: link?.mode, flow, arrow: Boolean(listener) });
   netmapAttrs(joint, { cx: hub[0], cy: hub[1] });
+  if (at.spine) netmapSpineArrow(wire, way, flow, NETMAP_SPINE.stubArrow); // Fork feature (map while talking, arakasi1/sm-elite#259)
 }
 
 // A line and the dashes over it, both along `d`, with an arrowhead at its end on a listen-only link.
@@ -954,6 +957,7 @@ function netmapDrawJoin(wire, id, at, { link, to, line }, { map, audio }) {
   }
   if (listener ? listener === id : flow !== "in") points.reverse(); // the way the audio goes
   netmapDrawWire(map, wire, netmapPath(points, listener && flow ? NETMAP_TIP : 0), { mode: link.mode, flow, arrow: Boolean(listener) });
+  if (at.spine) netmapSpineArrow(wire, points, flow, NETMAP_SPINE.arrow); // Fork feature (map while talking, arakasi1/sm-elite#259)
 }
 
 function netmapJoinSaid(id, { link, to }, name = nodeLabel(to) || to) {
@@ -1062,7 +1066,10 @@ function netmapDrawBox(element, at, layout, live) {
   element.classList.toggle("hears", hears);
   // Every link in it still connecting: so is the line.
   const link = pills.every((pill) => pill.link.mode === "connecting") ? { mode: "connecting" } : null;
-  netmapWire(live.map, element, at, at.line, { link, flow: hears ? "out" : "" }); // a talker in it has a line of its own
+  // A talker in it has a line of its own, except on the phone's spine, where the box's carries its audio in (Fork feature
+  // (map while talking, arakasi1/sm-elite#259)).
+  const sends = at.spine && pills.some((pill) => live.audio.has(`${pill.id}>${at.owner}`));
+  netmapWire(live.map, element, at, at.line, { link, flow: sends ? "in" : hears ? "out" : "" });
 }
 
 // ---- Measuring ----

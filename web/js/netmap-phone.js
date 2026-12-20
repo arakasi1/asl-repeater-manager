@@ -56,6 +56,7 @@ function netmapPhoneBelow(card, rail, wire = NETMAP_WIRE) {
 // size.phone.needs(node) is the width a card's words need `beside` its tower and with it `above` them, and
 // size.phone.lines(node, card) how many lines its name and its notes take on that card.
 function netmapPhoneLayout(net, joins, data, stage, size) {
+  if (size.railBounds) return netmapSpineLayout(net, joins, data, stage, size); // Fork feature (map while talking, arakasi1/sm-elite#259)
   const { least, pad, edge, wire } = NETMAP_PHONE;
   const hidden = netmapHiding(stage); // Fork feature (a slimmer panel): js/netmap-layout.js
   const width = Math.max(stage.width, least);
