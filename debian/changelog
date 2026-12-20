@@ -1,3 +1,35 @@
+sm-elite (0.2.24+fork43) unstable; urgency=medium
+
+  * Network map, on sites with node roles and the map on: only the talker is
+    filled. Cards and boxes that get the audio have a thin edge in the
+    talking color, and the talker's time is plain text that turns to a
+    warning color near a time-out, then reads "timed out?".
+  * The node a hub dialed out to has a larger pill of its own, first right
+    of the hub with its own line; two or more share a "Linked out" box, and
+    the Linked nodes box keeps only stations that dialed in. A node yours
+    dialed out to is marked with a small arrow, a listen-only link with
+    headphones, and the "app" mark is smaller.
+  * The hub's box is rounder and heavier, with a hub glyph, and keeps its
+    day stats. The lines between columns on a desktop are longer (64 px), so
+    the map stacks below 1248 px instead of 1180.
+  * On a phone the map is an indented tree with a spine down the left and
+    arrowheads showing which way the audio goes. While someone talks, a
+    banner pinned at the top of the map names them, their time and the hubs
+    the audio comes through.
+  * The map's key lists only what is on screen, with every entry behind a
+    "Key" button. Linked nodes, App users and Pop out are in each hub card's
+    header.
+  * With network_map = asl: branches start closed as chips such as
+    "+22 · 3 keyed", and a branch opened inside a branch is a list in the
+    same box. The pill of a node a hub dialed out to says who is keyed
+    beyond it ("via 1950 N0NET · delayed"); to know this, the far-rings
+    crawl also asks for up to 20 nodes one step beyond it, within the same
+    budget.
+  * The hub demo can show branches with made-up AllStarLink stats (set
+    network_map = asl in its smelite.ini); it never reaches the internet.
+
+ -- Cody Anderson <cody@arakasi.net>  Sun, 20 Dec 2026 12:26:08 -0700
+
 sm-elite (0.2.24+fork42) unstable; urgency=medium
 
   * Open hubs (off unless a hub sets max_behind in nodes.ini): the dashboard
