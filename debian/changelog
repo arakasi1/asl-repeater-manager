@@ -1,3 +1,27 @@
+sm-elite (0.2.24+fork45) unstable; urgency=medium
+
+  * Last heard's filter offers a partner's hubs too, beside your own.
+  * A bridge isn't moved into a hub while another of your hubs isn't
+    answering, unless the bridge itself dialed that hub: the silent hub
+    may have dialed the bridge since it last answered.
+  * A bridge can say what it carries, in nodes.ini on its section:
+    network = Demo Net, carries = DMR TG 64999, bridged_to = YSF
+    DG-ID 20. Its card then reads "DMR link to Demo Net", with one line per
+    entry and "Bridged to ..." for each bridged_to. Without them the card
+    is as before. Everyone who sees the card sees these lines.
+  * On the map, a repeater's card shows its own next scheduled link:
+    "Up next · into Hub · Sun 19:45", or "● On now · in Hub · until
+    21:15" during the run. It opens that hub's agenda. A link to an
+    outside node shows its name only.
+  * A long scheduled link name wraps on the hub box instead of being cut
+    short.
+  * Map polish: a hub box that scrolls draws its bus only to the rows in
+    view; the key's "Talker's way to the hub" is drawn as a lit stub on
+    the bus; on a phone with the AllStarLink map, the talking banner's
+    "via ... · delayed" line no longer covers the first card.
+
+ -- Cody Anderson <cody@arakasi.net>  Mon, 21 Dec 2026 12:38:36 -0700
+
 sm-elite (0.2.24+fork44) unstable; urgency=medium
 
   * Last heard, on sites with node roles: a filter in its heading narrows
