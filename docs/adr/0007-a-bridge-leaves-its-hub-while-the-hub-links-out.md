@@ -1,6 +1,6 @@
 # 7. A bridge leaves its hub while the hub links out
 
-Date: 2026-12-18. Status: accepted. Settled with Cody; the radio side is in repeater-lab's research/07 §10.
+Date: 2026-12-18. Status: accepted. Settled with Cody; the radio side is in repeater-lab's research/07 §10. Amended 2026-12-20: a bridge can be moved between hubs (#277).
 
 ## Context
 
@@ -14,6 +14,7 @@ The rule behind it is that digital never goes through analog to reach digital. E
 - **While its hub, or a hub joined to it, has a Linked session (an outside node it dialed), the bridge's link to its hub is dropped.** When the last such link ends, the bridge dials back in. Digital that wants to go somewhere goes there in digital, on its own network.
 - **Members' nodes and visitors dialing in don't drop it,** and neither do our own repeaters or hubs joining. Handing the digital side to people listening on AllStar is what the bridge is for.
 - **The dashboard enforces it by watching live links,** not only its own actions, so a link made by DTMF, Allmon3 or the Asterisk console counts too. When the dashboard makes the outgoing link itself (Link to, Add, a scheduled link), it drops the bridge first.
+- **A bridge's hub is whichever of our hubs it dials, and it can be moved** (#277, decided with Cody on 2026-12-20). Add, from a hub's Link to with the map on, has the bridge's own node dial the new hub, and then the end that dialed the link to the old hub drops it (app_rpt may redial a permanent link the other end dropped), as a repeater moves; Undo puts it back. Any of our hubs can take it, a partner's included. A hub that has a Linked session, or is joined to one that has, can't: the move is refused with the reason, and nothing is sent, so the bridge never lands where it would at once be dropped. The watcher decides that by its own rule, the one above. A move forgets a saved drop for the old hub, so the bridge is never returned there; from then on it leaves and returns with its new hub. Scheduled links don't move bridges.
 
 ## Considered options
 
@@ -26,3 +27,4 @@ The rule behind it is that digital never goes through analog to reach digital. E
 - A link made outside the dashboard is seen after it is up, so outside AllStar audio can reach the talkgroup for a second or two before the bridge drops.
 - Who dropped the bridge has to be remembered across a restart of the dashboard, so that it is restored only when it was the dashboard that dropped it.
 - An admin can still link the bridge by hand; it is dropped again if the hub is linked out.
+- Our DVSwitch bridge links only our own analog to our own digital. A bridge made to carry a digital talkgroup into an outside AllStar link would be a later idea, with a rule of its own.

@@ -104,7 +104,7 @@ class BridgeVerbTests(VerbCase):
 
     async def test_a_hub_is_refused_link_to_a_bridge(self):
         status, data = await self.post("link", node=HUB, target=BRIDGE, confirm=True)
-        self.assertEqual((status, data["error"]), (400, "DMR Bridge is a bridge. It links itself into its hub"))
+        self.assertEqual((status, data["error"]), (400, "DMR Bridge is a bridge. Use Add to move it into Hub"))
         self.assertEqual(self.sent, [])
 
     async def test_a_repeater_is_refused_link_to_a_bridge(self):

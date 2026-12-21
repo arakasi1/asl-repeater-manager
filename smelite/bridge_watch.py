@@ -40,6 +40,10 @@ the hub would cut the bridge too, goes through ``cutting`` before that.
 - **A link being dialed counts as made,** from ``dialing`` until a read shows it,
   ``not_dialed`` says it failed, or ``HOLD`` seconds pass. So the bridge isn't
   brought back in between, and a dial that fails brings it back at once.
+- **A bridge's hub is whichever it dials** (arakasi1/sm-elite#277): Add moves
+  it to another hub, dialing from its own node, and ``keeps_out`` refuses one
+  that this rule would keep it out of. Once it has dialed the new hub, ``moved``
+  forgets a drop saved for another, so it is never brought back there.
 - A drop is sent again once ``RETRY`` seconds have passed without the bridge
   leaving, and a return once they have passed without its link coming up, for as
   long as the links still call for it.
@@ -74,7 +78,7 @@ from .commands import ilink
 from .link_class import LINKED, OUTGOING
 from .network import is_established
 from .scheduled_links import BridgeDrop, ScheduledLinkStore
-from .verbs import MODE_CODES, PERMANENT, VerbError, Verbs
+from .verbs import MODE_CODES, PERMANENT, Unread, VerbError, Verbs
 
 log = logging.getLogger("smelite")
 
@@ -207,11 +211,7 @@ class BridgeWatch:
         """Read every hub and bridge now, and drop or return each bridge as their links call for."""
         async with self._lock:
             bridges = [node for node in self.verbs.roles if node in self.verbs.bridges]
-            nodes = [*self.verbs.hubs, *bridges]
-            read = await asyncio.gather(*map(self._links, nodes))
-            links = {node: found for node, found in zip(nodes, read, strict=True) if found is not None}
-            self._as_dialed(links, now)
-            groups = joined_hubs(self.verbs.hubs, links)
+            links, groups = await self._read([*self.verbs.hubs, *bridges], now)
             for bridge in bridges:
                 try:
                     await self._watch(bridge, links, groups, now)
@@ -234,6 +234,35 @@ class BridgeWatch:
             return
         self._dialing.update(dict.fromkeys(held, until))
         await self._round()
+
+    async def keeps_out(self, hub: str) -> Outside | None:
+        """Fork feature (move a bridge, arakasi1/sm-elite#277): the outside link that would keep a bridge out of ``hub``
+        now, the hub's own first, by the rule a round uses; None when there is none. Raises Unread when the hub, or a
+        hub joined to it, can't be read: it may have one."""
+        async with self._lock:
+            links, groups = await self._read(self.verbs.hubs, self.clock())
+        silent = [member for member in self.verbs.hubs if member in groups[hub] and member not in links]
+        if silent:
+            raise Unread(f"{self.verbs.name(silent[0])} isn't answering, so whether it links out can't be told")
+        causes = self._outside(hub, groups, links)
+        return causes[0] if causes else None
+
+    def saved_drop(self, bridge: str) -> BridgeDrop | None:
+        """The bridge's saved drop, while it is out of its hub; None when it isn't."""
+        return next(iter(self.store.bridge_drops(node=bridge)), None)
+
+    async def moved(self, joins: Iterable[tuple[str, str]], again: BridgeDrop | None = None) -> None:
+        """Fork feature (move a bridge, arakasi1/sm-elite#277): each bridge in ``joins``, as (bridge, hub), dialed that
+        hub, so it is never brought back to another: a drop saved for one is forgotten. ``again`` is a drop to save
+        once more (the Undo of a move made while the bridge was out), so it goes back to that hub as it would have."""
+        async with self._lock:
+            for bridge, hub in joins:
+                for drop in self.store.bridge_drops(node=bridge):
+                    if drop.hub != hub:
+                        self.store.bridge_back(bridge, drop.hub)
+            if again is not None:
+                self.store.bridge_dropped(again)
+        await self._round()  # the pages are told at once
 
     async def not_dialed(self, dials: Iterable[tuple[str, str]]) -> None:
         """These links weren't made after all: a bridge kept out for them alone goes back now."""
@@ -268,6 +297,14 @@ class BridgeWatch:
             await self.tick(self.clock())
         except Exception:  # never a reason to hold up the link
             log.exception("bridges: could not look at the links")
+
+    async def _read(self, nodes: list[str], now: float) -> tuple[dict[str, dict], dict[str, frozenset[str]]]:
+        """These nodes' links now, those that could be read, with the links being dialed (``_as_dialed``), and each
+        hub's joined hubs. Called holding ``_lock``, as ``_dialing`` changes."""
+        read = await asyncio.gather(*map(self._links, nodes))
+        links = {node: found for node, found in zip(nodes, read, strict=True) if found is not None}
+        self._as_dialed(links, now)
+        return links, joined_hubs(self.verbs.hubs, links)
 
     def _as_dialed(self, links: dict[str, dict], now: float) -> None:
         """Add the links being dialed to ``links`` as connecting; forget those that show, or have run out of time."""
@@ -338,7 +375,7 @@ class BridgeWatch:
         pages what changed."""
         out = dict(self.out)
         for bridge in bridges:
-            drop = next(iter(self.store.bridge_drops(node=bridge)), None)
+            drop = self.saved_drop(bridge)
             if drop is not None and (bridge not in links or any(member not in links for member in groups.get(drop.hub, {drop.hub}))):
                 continue  # whether it should be out can't be told: as it was
             # A drop sent before this round's reads still shows the bridge in: it is out once that shows. One this round

@@ -122,7 +122,7 @@ function fillHubVerbs(card, id) {
   // Fork feature (Link to replaces Add, arakasi1/sm-elite#270): with the map on, Link to… brings in our nodes too
   // (js/hub-link-ours.js), and there is no Add.
   const ours = hubLinkTakesOurs();
-  const linkTitle = ours ? `Bring one of our repeaters or hubs into ${name}, or link it to an outside node`
+  const linkTitle = ours ? `Bring one of our repeaters, bridges or hubs into ${name}, or link it to an outside node`
     : `Link ${name} to an outside node or another hub, replacing every link it dialed`;
   const link = () => openPicker({ kind: "link", node: id, title: `Link ${nodeName(id)} to…`, host: ask, ours });
   card.querySelector(".hub-actions").append(

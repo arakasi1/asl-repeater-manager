@@ -23,7 +23,10 @@ before the old one is dropped. Undo makes the same check.
 
 Add is Link to from the other side: one of our repeaters or hubs joins the hub
 it is pressed on. Between two club hubs the one picked dials, by ``Verbs.link``,
-so no Add gives a hub a second dialed-out link.
+so no Add gives a hub a second dialed-out link. A bridge moves by Add alone
+(arakasi1/sm-elite#277): its own node dials the hub, the end that dialed its link
+to the one it was in drops that, and a hub that links out, or is joined to one
+that does, can't take it (ADR 0007).
 
 Each dropped link is kept as it was: its mode, and whether it was permanent
 (``read_permanence``). Undo puts every one back that way. app_rpt 3.10.9 and
@@ -66,13 +69,14 @@ turn, as nobody is there to press the button again.
 from __future__ import annotations
 
 import asyncio
+import logging
 import math
 import time
 from collections import deque
 from collections.abc import Awaitable, Callable, Iterable, Iterator, Mapping, Set
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
-from typing import Any, NamedTuple
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 from .ami import AmiError, AmiNotSent
 from .auth import User
@@ -80,6 +84,11 @@ from .commands import NODE_RE, check_command, ilink
 from .config import NodeInfo
 from .link_class import OUTGOING
 from .network import is_established
+
+if TYPE_CHECKING:  # scheduled_links imports this module
+    from .scheduled_links import BridgeDrop
+
+log = logging.getLogger("smelite")
 
 # The page offers Undo for UNDO_SECONDS; the server keeps it a little longer for slow replies.
 UNDO_SECONDS = 10.0
@@ -173,6 +182,11 @@ class Change:
     kept: list[Link] = field(default_factory=list)
     cleared: bool = False
     undoable: bool = True
+    # Fork feature (move a bridge, arakasi1/sm-elite#277): ``out_of`` is the saved drop (bridge_watch.py) of a bridge
+    # moved while out of its hub, which the move forgets; its Undo carries it too. ``saves_again`` is set on that Undo
+    # alone: the drop to save once it is done, so the bridge waits to go back there as it did.
+    out_of: BridgeDrop | None = None
+    saves_again: BridgeDrop | None = None
 
 
 @dataclass
@@ -390,8 +404,8 @@ class Verbs:
         return node in linked if self.clock() - when <= TRUSTED_SECONDS else None
 
     async def _links(self, node: str) -> dict[str, dict]:
-        """A node's links now. Those of a repeater or partner hub to our hubs are read from both ends."""
-        if not self._moves(node):
+        """A node's links now. Those of a repeater, partner hub or bridge to our hubs are read from both ends."""
+        if not (self._moves(node) or node in self.bridges):  # Fork feature (move a bridge, arakasi1/sm-elite#277)
             return _conns(await self._read(node))
         own, (held, _silent) = await asyncio.gather(self._read(node), self._held_by_hubs(node))
         return self._both_ends(_conns(own), held)
@@ -405,7 +419,7 @@ class Verbs:
         return own | {hub: conn for hub, conn in held.items() if hub not in own or _direction(conn) == "IN"}
 
     async def _held_by_hubs(self, node: str) -> tuple[dict[str, dict], set[str]]:
-        """A repeater's or partner hub's links to our hubs as the hubs see them, and the hubs that didn't answer."""
+        """A repeater's, partner hub's or bridge's links to our hubs as the hubs see them, and the hubs that didn't answer."""
         found, silent = {}, set()
         hubs = [hub for hub in self.hubs if hub != node]
         # At the same time, so that one slow hub is waited for once.
@@ -429,7 +443,7 @@ class Verbs:
         our repeaters never counts: the repeater is in that hub. Nor does an
         outside link whose direction isn't known: someone may have dialed in.
         """
-        movable = self._moves(node)
+        movable = self._moves(node) or node in self.bridges  # Fork feature (move a bridge, arakasi1/sm-elite#277)
         hubs_only = node in self.repeaters and self.repeaters[node].control == "hub"
         found = {hub: links[hub] for hub in self.hubs if hub in links
                  and (movable or _direction(links[hub]) == OUTGOING)}
@@ -670,7 +684,8 @@ class Verbs:
 
     def _ask_replacing(self, node: str, replaced: Iterable[Link], alone: str, instead: str) -> str:
         """``alone`` when ``node`` replaces no link, else the links ``replaced`` named, then ``instead``."""
-        names = [self.name(link.b) for link in replaced]
+        # Fork feature (move a bridge, arakasi1/sm-elite#277): a hub that dialed a bridge is the link's first end.
+        names = [self.name(link.a if link.b == node else link.b) for link in replaced]
         if not names:
             return alone
         return f"{self.name(node)} is linked to {listed(names)}. {instead}"
@@ -709,8 +724,8 @@ class Verbs:
             raise VerbError("a hub can't be linked to itself")
         if target in self.repeaters:
             raise VerbError(f"{self.name(target)} is one of the repeaters. Use Add to bring it into {self.name(hub)}")
-        if target in self.bridges:  # Fork feature (bridges, #223)
-            raise VerbError(f"{self.name(target)} is a bridge. It links itself into its hub")
+        if target in self.bridges:  # Fork feature (bridges, #223; move a bridge, #277: Add moves it)
+            raise VerbError(f"{self.name(target)} is a bridge. Use Add to move it into {self.name(hub)}")
         return hub, target
 
     async def link(self, hub: Any, target: Any) -> Change:
@@ -737,7 +752,7 @@ class Verbs:
         return change
 
     async def add(self, hub: Any, node: Any, *, say_who_calls: bool = False) -> Change:
-        """Bring one of our repeaters or hubs into a hub: ``move``, or ``link`` for a club hub, from this hub's side.
+        """Bring one of our repeaters, bridges or hubs into a hub: ``move``, or ``link`` for a club hub, from this hub's side.
 
         With a partner hub and a club hub it is the partner hub that dials, whichever of them it is asked on.
         ``say_who_calls`` (a hub's Link to where the page has no Add, arakasi1/sm-elite#270) asks which node calls which.
@@ -748,6 +763,8 @@ class Verbs:
             raise VerbError("a hub can't be added to itself")
         if self._moves(node):
             change = await self.move(node, hub)
+        elif node in self.bridges:  # Fork feature (move a bridge, arakasi1/sm-elite#277)
+            change = await self._move_bridge(node, hub)
         elif hub in self.partner_hubs and node in self.hubs:
             change = await self.move(hub, node)
         elif node in self.hubs:
@@ -759,6 +776,69 @@ class Verbs:
         if say_who_calls:
             change.confirm = self._ask_to_call(change.node, change.target, change.dropped)
         return change
+
+    async def _move_bridge(self, bridge: str, hub: str) -> Change:
+        """Fork feature (move a bridge, arakasi1/sm-elite#277): Add for a bridge. Its own node dials the hub, in the mode
+        it had and permanent, and then the link to the hub it was in is dropped by the end that dialed it.
+
+        Refused, with nothing sent, when the hub can't take it (``_refuse_linked_out``), when it is on its way back to
+        that hub, and when a hub that isn't answering may hold it or would have to drop it."""
+        await self._refuse_linked_out(bridge, hub)
+        saved = self.bridge_watch.saved_drop(bridge)
+        if saved is not None and saved.hub == hub:  # the watcher brings it back; a move there would only be its Undo
+            raise VerbError(f"{self.name(bridge)} is on its way back to {self.name(hub)}")
+        own, (held, silent) = await asyncio.gather(self.answering(bridge), self._held_by_hubs(bridge))
+        # Whichever end dialed it: a hub that dialed the bridge would otherwise keep it, in two hubs.
+        links = self._both_ends(own, held)
+        # So a hub that isn't answering is a reason not to: unless the bridge dialed it, or it hadn't the bridge when
+        # last read, it may be redialing it unseen (only the end that dialed shows that), or be the one to drop it.
+        for other in self.hubs:
+            if other in silent and _direction(links.get(other, {})) != OUTGOING:
+                if other in links:
+                    raise Unread(f"{self.name(other)} isn't answering, so it can't drop {self.name(bridge)}")
+                if self.had(other, bridge) is not False:
+                    raise Unread(f"{self.name(other)} isn't answering, so it can't be told whether {self.name(bridge)} "
+                                 "is linked to it")
+        if hub in links:
+            raise VerbError(f"{self.name(bridge)} is already linked to {self.name(hub)}")
+        hubs = self._hubs_in(links)
+        # Each dropped from the end that dialed it: app_rpt may redial a permanent link that the other end dropped.
+        dialed_it = [other for other in self.hubs if other in links and _direction(links[other]) == "IN"]
+        replaced = await self.as_they_are(bridge, {other: links[other] for other in self.hubs
+                                                   if other in links and other not in dialed_it})
+        for other in dialed_it:
+            replaced += await self.as_they_are(other, {bridge: self._turned(links[other])})
+        # One that is out of its hub while the hub links out has its link as it was in its saved drop.
+        out_of = None if replaced else saved
+        mode = replaced[0].mode if replaced else out_of.mode if out_of else "Transceive"
+        change = self._change(bridge, hub, "", [Link(bridge, hub, mode)], replaced,
+                              self._ask_to_link(bridge, hub, replaced), {bridge: hubs})
+        change.cleared = True
+        change.out_of = out_of
+        if out_of is not None:  # the hub it was to go back to is changed too; its Undo keeps these (``undo``)
+            change.touches.add(out_of.hub)
+        return change
+
+    def _bridge_join(self, link: Link) -> tuple[str, str] | None:
+        """Fork feature (move a bridge, arakasi1/sm-elite#277): (bridge, hub) when the link joins a bridge to one of our
+        hubs, whichever end dials it; None for any other."""
+        for bridge, hub in ((link.a, link.b), (link.b, link.a)):
+            if bridge in self.bridges and hub in self.hubs:
+                return bridge, hub
+        return None
+
+    async def _refuse_linked_out(self, bridge: str, hub: str) -> None:
+        """Raise VerbError, saying why, when the hub or a hub joined to it links out: the bridge never sits there then.
+
+        The bridge watcher decides that, by its own rule; without one nothing keeps the bridge out, so it isn't moved.
+        """
+        if self.bridge_watch is None:
+            raise VerbError(f"{self.name(bridge)} is a bridge. It links itself into its hub")
+        cause = await self.bridge_watch.keeps_out(hub)
+        if cause is not None:
+            via = "" if cause.source == hub else f" is joined to {self.name(cause.source)}, which"
+            raise VerbError(f"{self.name(hub)}{via} is linked out to {self.name(cause.remote)}, "
+                            f"so {self.name(bridge)} can't join it until that link ends")
 
     def check_remove(self, hub: Any, node: Any) -> tuple[str, str]:
         """The hub and node of a Remove, refusing one that could never be made, whatever is linked now."""
@@ -823,7 +903,8 @@ class Verbs:
         if kept is None or (self.clock() > kept[0] if of is None else kept[1] is not of):
             raise VerbError("there is nothing to undo")
         done = kept[1]
-        known = {link.b for link in (*done.made, *done.dropped, *done.kept)}
+        # Fork feature (move a bridge, arakasi1/sm-elite#277): both ends, as a hub that dialed a bridge is a link's first.
+        known = {end for link in (*done.made, *done.dropped, *done.kept) for end in (link.a, link.b)}
         hubs_now = {}
         # A hub that Link to changed isn't in hubs_after: which hubs join it since is no reason to refuse.
         for changed in dict.fromkeys([*done.hubs_after, *([done.node] if done.cleared else [])]):
@@ -833,18 +914,26 @@ class Verbs:
                 hubs = hubs_now[changed] = self._hubs_in(links)
             elsewhere = [other for other in self.dialed_out(changed, links)
                          if done.cleared and changed == done.node and other not in known]
-            if set(hubs) != done.hubs_after.get(changed, set()) or elsewhere:
+            # Fork feature (move a bridge, arakasi1/sm-elite#277): a bridge moved while out of its hub that is now in
+            # none is where its Undo leaves it, which still has its drop to save again.
+            back_out = done.out_of is not None and changed == done.node and not hubs and not elsewhere
+            if (set(hubs) != done.hubs_after.get(changed, set()) or elsewhere) and not back_out:
                 where = ", ".join(self.name(other) for other in dict.fromkeys([*hubs, *elsewhere])) or "no hub"
                 now = "in" if changed in done.hubs_after else "linked to"
                 raise VerbError(f"{self.name(changed)} has changed since (now {now} {where}), so it was not undone")
         linked = await asyncio.gather(*map(self._linked, (*done.dropped, *done.made)))
         add = [link for link, there in zip(done.dropped, linked) if not there]
         drop = [link for link, there in zip(done.made, linked[len(done.dropped):], strict=True) if there]
-        if not add and not drop:
+        if not add and not drop and done.out_of is None:
             raise VerbError("there is nothing left to undo")
         await self._refuse_live_loop(add, drop)
+        # Fork feature (move a bridge, arakasi1/sm-elite#277): a bridge not back into a hub that links out now, whichever
+        # end dials it (a ✕ is undone from the hub). Without a watcher nothing keeps it out, so that Undo is as it was.
+        for join in filter(None, map(self._bridge_join, add)) if self.bridge_watch is not None else ():
+            await self._refuse_linked_out(*join)
         message = f"Undid: {done.message[0].lower()}{done.message[1:]}"
         change = self._change(done.node, done.target, message, add, drop, hubs_before=hubs_now)
+        change.out_of = change.saves_again = done.out_of
         stranded = [repeater for repeater, hubs in hubs_now.items()
                     if repeater in self.repeaters and hubs and not change.hubs_after.get(repeater, hubs)]
         if stranded:
@@ -916,16 +1005,28 @@ class Verbs:
 
     async def _dial_out(self, change: Change, patience: float) -> Outcome:
         """Fork feature (bridges, #229): ``_send_change``, a bridge brought back at once when the new links aren't made.
-        Each link's command drops it first (``Engine.run_command``); one Asterisk took that never came up ends here."""
+        Each link's command drops it first (``Engine.run_command``); one Asterisk took that never came up ends here.
+
+        Fork feature (move a bridge, arakasi1/sm-elite#277): once a change has linked a bridge into a hub, the watcher is
+        told (``BridgeWatch.moved``) to forget its drop for any other hub, and to save ``saves_again``. The links have
+        changed by then, so a failure there is logged and the outcome, with its Undo, stands.
+        """
         dials = [(step.local, step.remote) for step in change.connects]
-        if self.bridge_watch is None or not dials:
+        if self.bridge_watch is None:
             return await self._send_change(change, patience)
         outcome = None
         try:
             outcome = await self._send_change(change, patience)
         finally:
-            if outcome is None or not outcome.connected:
+            if dials and (outcome is None or not outcome.connected):
                 await self.bridge_watch.not_dialed(dials)
+        joins = list(filter(None, (self._bridge_join(Link(*dial)) for dial in dials)))
+        again = change.saves_again if outcome.ok else None
+        if outcome.connected and (joins or again):
+            try:
+                await self.bridge_watch.moved(joins, again)
+            except Exception:
+                log.exception("bridges: could not note the hub a bridge is in after: %s", change.message)
         return outcome
 
     async def _send(self, step: Step, sent: list[str]) -> Reply:

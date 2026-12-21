@@ -1,9 +1,10 @@
 // Fork feature (Link to replaces Add, arakasi1/sm-elite#270): on a site with node roles and the map on (hubTabsOn), a
 // hub has no Add button, since people read it as adding a favorite or a user. Its Link to… lists Our nodes first (our
-// repeaters and other hubs not linked to it, that the person may control), then favorites, then the search. One of our
-// nodes, picked from the list or typed in the search, goes to the server's Add, which works out which side calls (a
-// repeater or partner hub moves into the hub, a club hub dials this one) and asks so: "Ridge Hill will call into Hub.
-// Go ahead?" Any other node goes to the hub's Link to, as before. A site with the map off keeps Add and its pickers.
+// repeaters, bridges and other hubs not linked to it, that the person may control), then favorites, then the search.
+// One of our nodes, picked from the list or typed in the search, goes to the server's Add, which works out which side
+// calls (a repeater, bridge or partner hub moves into the hub, a club hub dials this one) and asks so: "Ridge Hill will
+// call into Hub. Go ahead?" Any other node goes to the hub's Link to, as before. A site with the map off keeps Add and
+// its pickers, which leave bridges out (a bridge moves between hubs since arakasi1/sm-elite#277).
 //
 // Loaded after verbs.js and before app.js; uses its functions, network.js's and app.js's only when called. verbs.js
 // calls these as a hub's buttons are built and as its picker opens, searches and picks.
@@ -13,20 +14,22 @@ function hubLinkTakesOurs() {
   return hubTabsOn(); // js/hub-tabs.js: the map on, with hubs
 }
 
-// One of the nodes Add takes: our repeaters and hubs. A bridge links itself into its hub, so it isn't one.
+// One of the nodes Add takes: our repeaters, bridges and hubs.
 function addTakes(id) {
   const network = state.network || {};
-  return Object.hasOwn(network.repeaters || {}, id) || (network.hubs || []).includes(id);
+  return Object.hasOwn(network.repeaters || {}, id) || Object.hasOwn(network.bridges || {}, id)
+    || (network.hubs || []).includes(id);
 }
 
 // What Our nodes says when it has none to offer.
-const OURS_NONE = "Every repeater and hub you may bring in is already linked here.";
+const OURS_NONE = "Every repeater, bridge and hub you may bring in is already linked here.";
 
-// Our nodes for a hub's Link to, as Add's picker had them: our repeaters, then our other hubs, leaving out those already
-// linked to it and those the person may not control (the server refuses a change on any of our nodes it touches).
+// Our nodes for a hub's Link to, as Add's picker had them: our repeaters, then our bridges, then our other hubs, leaving
+// out those already linked to it and those the person may not control (the server refuses a change on any of our nodes
+// it touches). A bridge that a hub linked out can't take is still listed: the server says why it is refused.
 function ourPicks(hub, linked) {
   const hubs = (state.network?.hubs || []).filter((id) => id !== hub);
-  return [...Object.keys(state.network?.repeaters || {}), ...hubs]
+  return [...Object.keys(state.network?.repeaters || {}), ...Object.keys(state.network?.bridges || {}), ...hubs]
     .filter((id) => !linked.has(id) && canCommand(id))
     .map((id) => ({ id, parts: labeled(id, `${id} · ${ourDesc(id)}`) }));
 }
