@@ -194,8 +194,9 @@ With the map on, each hub box's schedule line (``hub_schedule`` messages, cut by
 ``public_hub_schedule``) goes to the same people by the same rule
 (``may_see_hub_schedule``): the scheduled link on now, from the runs, with its
 end and whether that waits for a pause, and the next start in the week, with its
-end and whether it is one-time, as names and times. Never an id, a node beyond
-the hub, the owner or how its runs went (arakasi1/sm-elite#268).
+end and whether it is one-time, as names and times, and the same for every other
+start in the week, for the agenda behind the line (arakasi1/sm-elite#269). Never
+an id, a node beyond the hub, the owner or how its runs went (arakasi1/sm-elite#268).
 
 What was heard during each run of a scheduled link (``runs`` on the Stats page)
 says what the site had planned and who was linked where, so under every public
@@ -224,7 +225,7 @@ from .netmap import is_on as map_is_on
 from .schedule_flags import KINDS, LINK, MESSAGE
 from .schedule import run_label
 from .scheduled_links import MAX_NAME, BridgeDrop, ScheduledLink, clean_name
-from .hub_schedule import OnNow, Start, clock_label, day_label
+from .hub_schedule import OnNow, Start, agenda_day, clock_label, day_label
 
 # Bootstrap keys about how the site is set up, not about the network.
 SITE_KEYS = ("admin_tools", "needs_setup", "setup_code_file")
@@ -455,17 +456,20 @@ def may_see_hub_schedule(request: web.Request) -> bool:
     return may_see_next_links(request) and map_is_on(request.app["engine"].settings)
 
 
-def public_hub_schedule(under_way: Mapping[str, OnNow], upcoming: Mapping[str, list[Start]],
+def public_hub_schedule(under_way: Mapping[str, OnNow], upcoming: Mapping[str, list[Start]], clock: float,
                         zone: tzinfo | None = None) -> dict[str, dict[str, Any]]:
-    """Each hub's schedule line as everyone gets it: names, times and whether it is one-off; never an id, a node, the
-    owner or how its runs went. The names as ``public_link_name`` leaves them."""
+    """Each hub's schedule line and week as everyone gets them: names, times and whether it is one-off; never an id, a
+    node, the owner or how its runs went. ``clock`` is now, which says which day is Today (arakasi1/sm-elite#269). The
+    names as ``public_link_name`` leaves them."""
     def now_entry(on: OnNow) -> dict[str, Any]:
         return {"name": public_link_name(on.run.name), "ends": on.run.ends, "ends_label": clock_label(on.run.ends, zone),
                 "waiting": on.waiting}
 
     def start_entry(start: Start) -> dict[str, Any]:
         return {"name": public_link_name(start.link.name), "start": start.begins,
-                "start_label": day_label(start.begins, zone), "ends": start.ends, "ends_label": clock_label(start.ends, zone), "once": bool(start.link.date)}
+                "start_label": day_label(start.begins, zone), "day": agenda_day(start.begins, clock, zone),
+                "start_clock": clock_label(start.begins, zone), "ends": start.ends,
+                "ends_label": clock_label(start.ends, zone), "once": bool(start.link.date)}
 
     return {hub: {"now": now_entry(under_way[hub]) if hub in under_way else None,
                   "upcoming": [start_entry(start) for start in upcoming.get(hub, [])]}

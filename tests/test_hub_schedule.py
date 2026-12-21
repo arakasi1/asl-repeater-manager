@@ -2,7 +2,8 @@
 page is told.
 
 Through the same site as test_scheduled_links.py, with the map on: its routes, its live connection and its clock. The
-link runs Sunday 19:45 to 21:00; the 17th of January 2027 is a Sunday.
+link runs Sunday 19:45 to 21:00; the 17th of January 2027 is a Sunday. The week's agenda behind the line
+(arakasi1/sm-elite#269) is the same message's ``upcoming``.
 """
 
 import asyncio
@@ -72,8 +73,8 @@ class NextTests(HubScheduleCase):
         _, told = await self.open()
         [message] = told
         self.assertEqual(message["data"], {EVENT_1: {"now": None, "upcoming": [{
-            "name": "Sunday Net", "start": at("19:45"), "start_label": "Sun 19:45", "ends": at("21:00"),
-            "ends_label": "21:00", "once": False}]}})
+            "name": "Sunday Net", "start": at("19:45"), "start_label": "Sun 19:45", "day": "Today", "start_clock": "19:45",
+            "ends": at("21:00"), "ends_label": "21:00", "once": False}]}})
 
     async def test_adding_editing_pausing_resuming_and_removing(self):
         page, told = await self.open()
@@ -107,6 +108,65 @@ class NextTests(HubScheduleCase):
         self.assertEqual([message["data"] for message in told], [{}])
         await self.clock_at("19:01")
         self.assertEqual(await self.lines(await self.so_far(page)), {EVENT_1: (None, ["Sunday Net"])})
+
+
+class WeekTests(HubScheduleCase):
+    """The week's agenda (arakasi1/sm-elite#269): every start in the next 7 days, soonest first, by day."""
+
+    async def week(self, told, hub=EVENT_1):
+        """The last message's starts on the hub, as (name, day, time, one-off)."""
+        return [(entry["name"], entry["day"], entry["start_clock"], entry["once"]) for entry in told[-1]["data"][hub]["upcoming"]]
+
+    async def test_a_weekly_link_is_on_each_of_its_days_and_a_one_time_link_on_its_date_only(self):
+        await self.save(days=[SUNDAY, 0, 2])  # Sun, Mon and Wed
+        await self.save(name="Special", node=MESA, days=[], date="2027-01-22", start="18:00", end="19:00")
+        await self.save(name="Paused Net", node=RIDGE, days=[1], start="20:00")
+        await self.call("POST", "/3", enabled=False)
+        _, told = await self.open()
+        self.assertEqual(await self.week(told), [
+            ("Sunday Net", "Today", "19:45", False), ("Sunday Net", "Tomorrow", "19:45", False),
+            ("Sunday Net", "Wed Jan 20", "19:45", False), ("Special", "Fri Jan 22", "18:00", True)])  # not the 24th's
+
+    async def test_an_event_of_several_links_is_listed_once_on_each_of_its_days(self):
+        for node in (RIDGE, MESA, CANYON):
+            await self.save(node=node, days=[SUNDAY, 2])
+        await self.save(name="Mesa Net", node=MESA, days=[3], start="19:45")
+        _, told = await self.open()
+        self.assertEqual([entry[:2] for entry in await self.week(told)],
+                         [("Sunday Net", "Today"), ("Sunday Net", "Wed Jan 20"), ("Mesa Net", "Thu Jan 21")])
+
+    async def test_a_hub_to_hub_link_is_in_both_hubs_weeks(self):
+        await self.save(node=PARTNER_HUB, target=HUB, days=[SUNDAY, 4])
+        _, told = await self.open()
+        for hub in (HUB, PARTNER_HUB):
+            self.assertEqual([entry[:2] for entry in await self.week(told, hub)], [("Sunday Net", "Today"), ("Sunday Net", "Fri Jan 22")])
+
+    async def test_a_hubs_week_is_cut_at_its_first_fifty_starts(self):
+        for hour in range(8):  # every day: 56 starts in the week
+            self.schedule(CANYON, EVENT_1, f"{10 + hour}:00", f"{10 + hour}:30", name=f"Net {hour}", days=list(range(7)))
+        await self.engine.publish_next_links()
+        week = await self.week((await self.open())[1])
+        self.assertEqual((len(week), week[0][:2], week[-1][:2]), (50, ("Net 0", "Tomorrow"), ("Net 1", "Sun Jan 24")))
+
+    async def test_it_is_told_again_as_the_day_turns(self):
+        await self.save(days=[0])  # Monday's
+        await self.clock_at("23:59")
+        page, told = await self.open()
+        self.assertEqual([entry[1] for entry in await self.week(told)], ["Tomorrow"])
+        await self.clock_at("23:59:50")
+        self.assertEqual(await self.so_far(page), [])
+        await self.clock_at("00:00:05", day=18)
+        self.assertEqual([entry[1] for entry in await self.week(await self.so_far(page))], ["Today"])
+
+    async def test_the_run_under_way_is_on_now_and_next_weeks_start_up_next(self):
+        await self.save(days=[SUNDAY, 2])
+        page, _ = await self.open()
+        await self.tick("19:45")
+        [message] = await self.so_far(page)
+        self.assertEqual(message["data"][EVENT_1]["now"]["name"], "Sunday Net")
+        self.assertEqual([entry[1] for entry in await self.week([message])], ["Wed Jan 20"])
+        await self.tick("21:00")
+        self.assertEqual([entry[1] for entry in await self.week(await self.so_far(page))], ["Wed Jan 20", "Sun Jan 24"])
 
 
 class HubTests(HubScheduleCase):
@@ -143,7 +203,7 @@ class HubTests(HubScheduleCase):
         await self.save()
         await self.save(name="Early Net", node=RIDGE, start="19:30")
         await self.call("POST", "/3", enabled=False)
-        self.assertEqual(await self.lines((await self.open())[1]), {EVENT_1: (None, ["Sunday Net"])})
+        self.assertEqual(await self.lines((await self.open())[1]), {EVENT_1: (None, ["Sunday Net", "Late Net"])})
 
     async def test_characters_that_hide_or_turn_text_are_taken_out_of_a_restored_name_and_it_is_cut(self):
         self.schedule(EVENT_1, OUTSIDE, name="\u202eNet\n" + "x" * 500)
@@ -166,7 +226,7 @@ class OnNowTests(HubScheduleCase):
                          {"name": "Sunday Net", "ends": at("21:00"), "ends_label": "21:00", "waiting": False})
         self.assertEqual([entry["name"] for entry in message["data"][EVENT_1]["upcoming"]], ["Late Net"])
         await self.tick("21:00")
-        self.assertEqual(await self.lines(await self.so_far(page)), {EVENT_1: (None, ["Late Net"])})
+        self.assertEqual(await self.lines(await self.so_far(page)), {EVENT_1: (None, ["Late Net", "Sunday Net"])})  # next week's
 
     async def test_a_node_that_was_on_the_target_already_is_on_now_too(self):
         self.schedule(CANYON, HUB)

@@ -1661,7 +1661,8 @@ class Engine:
 
     async def publish_hub_schedule(self) -> None:
         """Fork feature (hub schedule, arakasi1/sm-elite#268): tell pages each hub's schedule line, as limited_view cuts
-        it, on a site with the map on: after a change to what is set up, as a run starts, moves on or ends, and each tick."""
+        it, on a site with the map on: after a change to what is set up, as a run starts, moves on or ends, and each tick,
+        which tells them as the day turns and a start comes within the week (arakasi1/sm-elite#269)."""
         if self.scheduled_links is None or not self.settings.has_roles() or not netmap.is_on(self.settings):
             return
         try:
@@ -1669,7 +1670,7 @@ class Engine:
             hubs = self.verbs.hubs
             runs = self.scheduled_links.runs()
             schedule = limited_view.public_hub_schedule(on_now(runs, hubs),
-                                                        up_next(self.scheduled_links.links(), runs, hubs, now))
+                                                        up_next(self.scheduled_links.links(), runs, hubs, now), now)
         except Exception:  # never a reason to hold up the links themselves
             # Each tick tries again: once in the log until it works, not a stack trace every 10 seconds.
             if not self._hub_schedule_failing:

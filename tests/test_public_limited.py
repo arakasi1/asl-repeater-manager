@@ -632,12 +632,13 @@ class NextScheduledLinkTests(HistoryApp, AioHTTPTestCase):
 
 
 class HubScheduleTests(HistoryApp, AioHTTPTestCase):
-    """Each hub box's schedule line (arakasi1/sm-elite#268): what is on now and up next, names and times only, for
-    everyone who may watch the network; never who set it up, its id, its nodes beyond the hub or how its runs went."""
+    """Each hub box's schedule line (arakasi1/sm-elite#268) and its week's agenda (arakasi1/sm-elite#269): what is on now
+    and every start in the week, names and times only, for everyone who may watch the network; never who set it up, its
+    id, its nodes beyond the hub or how its runs went."""
 
     HUB = "1994"
     NOW = {"name", "ends", "ends_label", "waiting"}
-    ENTRY = {"name", "start", "start_label", "ends", "ends_label", "once"}
+    ENTRY = {"name", "start", "start_label", "day", "start_clock", "ends", "ends_label", "once"}
     SECRETS = ("netcontrol", "linked until", "latest", "rule", "owner", "target", "node", "link")
 
     async def get_application(self):
@@ -688,8 +689,11 @@ class HubScheduleTests(HistoryApp, AioHTTPTestCase):
                             self.assertEqual(set(entry), self.ENTRY)
                         for secret in self.SECRETS:
                             self.assertNotIn(secret, json.dumps(line["now"]) + json.dumps(line["upcoming"]))
-                    self.assertEqual([[entry["name"] for entry in message["data"][self.HUB]["upcoming"]] for message in told],
-                                     [["Evening Net"], [], ["Evening Net"]])
+                    # The week's, a day each (7 of them, give or take an hour the clocks change), paused in between.
+                    days = [[entry["day"] for entry in message["data"][self.HUB]["upcoming"]] for message in told]
+                    self.assertEqual([len(week) > 5 and len(set(week)) == len(week) for week in days], [True, False, True])
+                    self.assertEqual({entry["name"] for message in told for entry in message["data"][self.HUB]["upcoming"]},
+                                     {"Evening Net"})
 
     async def test_with_none_it_takes_a_login(self):
         with self.assertRaises(WSServerHandshakeError):

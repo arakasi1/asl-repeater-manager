@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import Any
 
 from .link_alerts import ALERTS, OFF, Say, dump, load
-from .schedule import DATE_RE, TIME_RE, next_run, run_label, when_label
+from .schedule import DATE_RE, TIME_RE, local_minute, next_run, next_runs, run_label, when_label
 from .store import SQLiteStore
 from .verbs import Link, VerbError, Verbs, find_loop
 
@@ -84,6 +84,15 @@ class ScheduledLink:
                 return begins
             after = begins
         return None
+
+    def starts(self, after: float, before: float, zone: tzinfo | None = None) -> list[float]:
+        """Its starts after the minute of ``after`` and before ``before``, soonest first, paused or not: a hub's week
+        (arakasi1/sm-elite#269). As ``next_start`` places them, so a window the clocks skip whole has none."""
+        first, last = (local_minute(stamp, zone).date() for stamp in (after, before))
+        days = [day for day in (first + timedelta(days=ahead) for ahead in range((last - first).days + 1))
+                if (day.isoformat() == self.date if self.date else day.weekday() in self.days)]
+        return [begins for begins in next_runs(days, [self.start], after, zone, len(days))
+                if begins < before and self.ends_after(begins, zone) > begins]
 
     def ends_after(self, begins: float, zone: tzinfo | None = None) -> float:
         """When the window that starts at ``begins`` ends."""

@@ -12,8 +12,19 @@
   color: var(--muted);
   border-radius: 6px;
   contain: inline-size;
+  /* A button that opens the agenda (arakasi1/sm-elite#269), drawn as the line it was: no button's fill, border or size,
+     and as wide as the box with the margins it reaches into, which a button doesn't take by itself. */
+  width: calc(100% + 0.7rem);
+  min-width: 0;
+  min-height: 0;
+  text-align: start;
+  background: none;
+  border: 0;
+  cursor: pointer;
 }
 .hub-schedule[hidden] { display: none; }
+.hub-schedule:hover:not(.on) { background: color-mix(in srgb, var(--text) 7%, transparent); }
+.hub-schedule.on:hover { background: color-mix(in srgb, var(--linked) 22%, transparent); }
 .hub-schedule-row { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .hub-schedule-label { font-weight: 600; color: var(--text); }
 .hub-schedule-soon:not(:empty)::before { content: "·" / ""; margin-inline: 0.3em; }
@@ -34,3 +45,90 @@
 /* On List beside the name, and in the slim Nothing linked row, in the room left. */
 .hub-box[data-where="list"] > .hub-schedule { flex: 1 1 14rem; max-width: 24rem; margin-inline: 0; }
 .hub-box[data-where="row"] > .hub-schedule { flex: none; width: 18rem; max-width: 100%; margin-inline: 0; }
+
+/* The agenda (arakasi1/sm-elite#269): a popover under the line, a sheet from the bottom on a phone. Days under small
+   headings, each entry its time, then its name, and "One time" on one that doesn't repeat; On now first, with the line's
+   dot and tint. */
+dialog.hub-agenda {
+  position: fixed;
+  inset: auto;
+  width: min(23rem, calc(100vw - 16px));
+  min-width: 0;
+  max-height: min(32rem, calc(100dvh - 16px));
+  margin: 0;
+  padding: 0.85rem 0.95rem 0.95rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  box-shadow: var(--shadow);
+}
+@media (min-width: 641px) {
+  dialog.hub-agenda::backdrop { background: transparent; }
+}
+.hub-agenda h2 { margin: 0 0 0.2rem; font-size: 1rem; line-height: 1.3; }
+.hub-agenda-span { font-weight: 400; color: var(--muted); }
+.hub-agenda-day h3 {
+  margin: 0.75rem 0 0.3rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+/* One column of times through every day (subgrid), as wide as the widest, so the names line up whatever the times. */
+/* clear: the ✕ floats (css/popups.css), and a grid beside a float would be only as wide as the room left. */
+.hub-agenda-body { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 0.75rem; clear: both; }
+.hub-agenda-body > *, .hub-agenda-day :is(h3, ul, li) { grid-column: 1 / -1; }
+.hub-agenda-day, .hub-agenda-day :is(ul, li) { display: grid; grid-template-columns: subgrid; }
+.hub-agenda-day ul { row-gap: 0.15rem; margin: 0; padding: 0; list-style: none; }
+.hub-agenda-day li {
+  align-items: baseline;
+  padding: 0.3rem 0.45rem;
+  margin-inline: -0.45rem;
+  font-size: 0.88rem;
+  line-height: 1.35;
+  border-radius: 6px;
+}
+.hub-agenda-time { color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.hub-agenda-name { overflow-wrap: anywhere; }
+.hub-agenda-once {
+  grid-column: 2;
+  justify-self: start;
+  margin-top: 0.15rem;
+  padding: 0 0.4rem;
+  font-size: 0.72rem;
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 99px;
+}
+.hub-agenda-day li.on { background: color-mix(in srgb, var(--linked) 14%, transparent); }
+.hub-agenda-day li.on .hub-agenda-time { color: var(--text); }
+.hub-agenda-day li.on .hub-agenda-time::before {
+  content: "";
+  display: inline-block;
+  width: 0.6em;
+  height: 0.6em;
+  margin-right: 0.4em;
+  vertical-align: 0.05em;
+  background: var(--linked);
+  border-radius: 50%;
+}
+.hub-agenda-none { margin: 0.75rem 0 0; font-size: 0.88rem; color: var(--muted); }
+
+/* On a phone, a sheet from the bottom edge, as Add's picker (css/network.css), with the page dimmed behind as for any
+   dialog. */
+@media (max-width: 640px) {
+  dialog.hub-agenda {
+    inset: auto 0 0;
+    width: 100%;
+    max-width: 100%;
+    max-height: 85dvh;
+    padding: 1.1rem 1rem calc(0.9rem + env(safe-area-inset-bottom));
+    border-width: 1px 0 0;
+    border-radius: 18px 18px 0 0;
+  }
+  dialog.hub-agenda[open] { animation: sheet-up 220ms cubic-bezier(0.16, 1, 0.3, 1); }
+  .hub-agenda-day li { font-size: 0.95rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  dialog.hub-agenda[open] { animation: none; }
+}
