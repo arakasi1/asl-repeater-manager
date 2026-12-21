@@ -21,6 +21,14 @@
 // In a box that scrolls (js/netmap-crowd.js) the spine, rows and stubs are in the scrolling drawing with the pills, so
 // they scroll with them; only the neck from the box's line down to the top of that drawing stays in the map's.
 //
+// Fork feature (bus lines, arakasi1/sm-elite#275): a hub's repeater and bridge cards, on its left, hang off a bus of the
+// same kind down the hub's side, each on a stub of its own, in place of a line each to the hub. The bus runs in the lane of
+// the bracket nearest the hub, so the buses of two joined hubs and the bracket between their hubs line up into one; it
+// runs only between its first card's line and its last, where no bracket ever does, and taps the hub level with the first.
+// An RF talker's stub and the bus back to the hub are lit as an app user's are. Beside it, nearer the cards, the
+// listeners' lane taps the hub a little above it and runs down to a listeners' stub into each card, a little under its
+// talker's stub; the cards' edge leaves no room for it on their other side. A card's talker's stub crosses that lane.
+//
 // A repeater's own links, the band of repeaters in no hub, the phone's form and the section map draw as before.
 //
 // Loaded after netmap-spine.js and before netmap.js; uses their functions, netmap-layout.js's and netmap-crowd.js's only
@@ -36,6 +44,9 @@ const NETMAP_BUS = {
   stub: 16, // from a pill's left edge to its stub, past an app user's round end
   named: 20, // from a box's top to the foot of its name, which a branch's line above the first row stays below
   lit: 3, // how far a lit bus reaches below its level: half its width, rounded up
+  head: { clear: 2.5, long: 6, wide: 8 }, // the arrowhead into a stub's pill or card: tip clear of its edge, length, base
+  ear: 10, // from a card's talker's stub down to its listeners' stub
+  lanes: 8, // from the cards' bus to their listeners' lane, nearer the cards; the lane taps the hub this much above the bus
 };
 
 // ---- Layout ----
@@ -64,6 +75,11 @@ function netmapBusPieces(bus, base, ids) {
     x: Math.min(...line.map(([x]) => x)), y: Math.min(...line.map(([, y]) => y)), ...more,
   });
   return { pieces, piece };
+}
+
+// A stub's mode: dotted while its link is still connecting, as any line is. Its pill or card has the other modes' marks.
+function netmapStubMode(link) {
+  return link?.mode === "connecting" ? "connecting" : "";
 }
 
 // The pieces of the bus of `box`, placed by netmapPlaceBox, in box.bus: the spine from the box's line down to each row,
@@ -96,13 +112,46 @@ function netmapBusLines(out, box) {
       const before = nth ? row[nth - 1][1].x + NETMAP_BUS.stub : spine;
       piece(`row ${index} ${nth}`, [[at, level], [before, level]], row.slice(nth).map(([, other]) => other.id));
       piece(`stub ${name}`, [[at, pill.y + pill.height - 2], [at, level]], [pill.id], {
-        x: pill.x, y: pill.y, stub: { height: pill.height, mode: pill.link.mode === "connecting" ? "connecting" : "" },
+        x: pill.x, y: pill.y, stub: { mode: netmapStubMode(pill.link) },
       });
       piece(`hear ${index} ${nth}`, [[at, ears[index]], [before, ears[index]]], row.slice(nth).map(([, other]) => other.id), { role: "hear" });
-      piece(`ear ${name}`, [[at, pill.y + 2], [at, ears[index]]], [pill.id], { x: pill.x, y: pill.y, role: "hear", stub: { mode: pill.link.mode === "connecting" ? "connecting" : "" } });
+      piece(`ear ${name}`, [[at, pill.y + 2], [at, ears[index]]], [pill.id], { x: pill.x, y: pill.y, role: "hear", stub: { mode: netmapStubMode(pill.link) } });
     });
   });
   box.bus = { pieces };
+}
+
+// Fork feature (bus lines, arakasi1/sm-elite#275): the bus of hub `hub`'s cards, for its rail's `bus`: `cards` are the
+// [id, card] of those with a line to it, top first, and `rail` is the hub's left edge. The bus taps the hub level with the
+// first card's line, runs down to the last, and has a stub from it to each card, in place of the card's own line. The
+// listeners' lane, NETMAP_BUS.lanes nearer the cards, taps the hub that much higher and runs down to a listeners' stub
+// into each card. The pieces are keyed by card, so a card coming or going re-keys none of the others'.
+function netmapCardBus(hub, cards, rail) {
+  if (!cards.length) return null;
+  const { lanes, ear } = NETMAP_BUS;
+  const x = rail - NETMAP_JOIN.reach;
+  const lane = x - lanes;
+  const ids = cards.map(([id]) => id);
+  const levels = cards.map(([, card]) => netmapCardLine(card));
+  const ears = levels.map((level) => level + ear);
+  const { pieces, piece } = netmapBusPieces(`${hub}:cards`, { band: hub, hub }, ids);
+  // Every link on it still connecting: so is each tap, as a box's line is.
+  const link = cards.every(([, card]) => netmapStubMode(card.link)) ? { mode: "connecting" } : null;
+  piece("tap", [[x, levels[0]], [rail, levels[0]]], ids, { tap: { link } });
+  piece("hear tap", [[lane, levels[0] - lanes], [rail, levels[0] - lanes]], ids, { tap: { link }, role: "hear" });
+  cards.forEach(([id, card], index) => {
+    const mode = netmapStubMode(card.link);
+    if (index) piece(`run ${id}`, [[x, levels[index]], [x, levels[index - 1]]], ids.slice(index), { arrow: NETMAP_SPINE.arrow });
+    piece(`hear run ${id}`, [[lane, ears[index]], [lane, index ? ears[index - 1] : levels[0] - lanes]], ids.slice(index), {
+      arrow: NETMAP_SPINE.arrow, role: "hear",
+    });
+    piece(`stub ${id}`, [[card.x + card.width, levels[index]], [x, levels[index]]], [id], {
+      x: card.x, y: card.y, arrow: NETMAP_SPINE.arrow, stub: { mode, link: card.link, id },
+    });
+    piece(`ear ${id}`, [[card.x + card.width, ears[index]], [lane, ears[index]]], [id], { x: card.x, y: card.y, role: "hear", stub: { mode } });
+    card.line = null;
+  });
+  return { pieces };
 }
 
 // ---- Drawing ----
@@ -121,6 +170,7 @@ function netmapAddBus(add, put, at, live) {
 
 // A piece of the listeners' way out: shown, and lit in the listeners' color, only while it carries the hub's audio out to
 // one beyond it; a stub then has its arrowhead into its pill or card, which says so without motion.
+// Fork feature (bus lines, arakasi1/sm-elite#275): the cards' listeners' lane taps the hub with a joint, as their bus does.
 function netmapDrawHear(element, at, live) {
   const flow = netmapBusSides(at, live).outward ? "out" : "";
   element.setAttribute("class", `netmap-bus ear-line${at.stub ? " stub" : ""}${at.tap ? " tap" : ""}${flow ? "" : " idle"}`);
@@ -147,26 +197,45 @@ function netmapDrawHear(element, at, live) {
   const length = Math.hypot(bx - ax, by - ay);
   const [ux, uy] = [(bx - ax) / length, (by - ay) / length];
   const point = (along, aside) => `${ax + ux * along - uy * aside} ${ay + uy * along + ux * aside}`;
-  head.setAttribute("d", `M${point(8.5, 4)}L${point(2.5, 0)}L${point(8.5, -4)}z`);
+  const { clear, long, wide } = NETMAP_BUS.head;
+  head.setAttribute("d", `M${point(clear + long, wide / 2)}L${point(clear, 0)}L${point(clear + long, -wide / 2)}z`);
 }
 
 // A piece of a bus: lit while it carries a talker's audio toward the hub; a stub that gets the audio has its arrowhead.
+// Fork feature (bus lines, arakasi1/sm-elite#275): the cards' bus taps the hub as a box's line does, lit both ways, with
+// its joint; its pieces have an arrowhead the way the audio goes where they are long enough, as there is no room for one
+// on the tap; and a card's stub keeps the arrowhead of a listen-only link at the end that listens.
 function netmapDrawBus(element, at, live) {
-  element.setAttribute("class", `netmap-bus${at.stub ? " stub" : ""}`);
+  element.setAttribute("class", `netmap-bus${at.stub ? " stub" : ""}${at.tap ? " tap" : ""}`);
   const wire = element.querySelector(":scope > .wire");
   const flow = netmapSpineFlow(at, live);
+  if (at.tap) {
+    netmapWire(live.map, element, at, at.line, { link: at.tap.link, flow });
+    return;
+  }
   const lit = flow === "in" || flow === "both" ? flow : "";
-  const way = at.line.map(([x, y]) => [x - at.x, y - at.y]);
-  netmapDrawWire(live.map, wire, netmapPath(way), { mode: at.stub?.mode, flow: lit, arrow: false });
+  const hears = Boolean(at.stub) && flow === "out";
+  const { link, id } = at.stub || {};
+  const listener = link?.mode === "monitor" && link.listener ? (link.listener === id ? "item" : "hub") : "";
+  const line = at.line.map(([x, y]) => [x - at.x, y - at.y]);
+  const way = listener === "item" ? [...line].reverse() : line;
+  const arrow = Boolean(listener) && !(hears && listener === "item"); // the arrowhead in says that already
+  netmapDrawWire(live.map, wire, netmapPath(way, arrow && lit ? NETMAP_TIP : 0), { mode: at.stub?.mode, flow: lit, arrow });
+  if (at.arrow) netmapSpineArrow(wire, line, lit, NETMAP_SPINE.arrow);
   if (!at.stub) return;
-  element.classList.toggle("hears", flow === "out");
+  element.classList.toggle("hears", hears);
   let head = element.querySelector(":scope > .bus-in");
   if (!head) {
     head = netmapSvg("path", { class: "bus-in" });
     element.append(head);
   }
-  const [x, y] = [NETMAP_BUS.stub, at.stub.height];
-  head.setAttribute("d", `M${x - 4} ${y + 6.5}L${x} ${y + 0.5}L${x + 4} ${y + 6.5}z`);
+  // Pointing into its pill or card, just clear of its edge, from the stub's end there.
+  const [[ax, ay], [bx, by]] = line;
+  const length = Math.hypot(bx - ax, by - ay);
+  const [ux, uy] = [(bx - ax) / length, (by - ay) / length];
+  const point = (along, aside) => `${ax + ux * along - uy * aside} ${ay + uy * along + ux * aside}`;
+  const { clear, long, wide } = NETMAP_BUS.head;
+  head.setAttribute("d", `M${point(clear + long, wide / 2)}L${point(clear, 0)}L${point(clear + long, -wide / 2)}z`);
 }
 
 // The key's entries (js/netmap-key.js): the bus with a stub to each; the talker's way in; the listeners' line, with its

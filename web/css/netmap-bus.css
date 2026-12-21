@@ -1,7 +1,7 @@
 /* Fork feature (bus lines, arakasi1/sm-elite#274): a hub box's bus on a map with cards (js/netmap-bus.js). Its pieces
-   meet without joints, and look like any line: quiet at rest, the audio's path while it carries a talker's audio. */
-.netmap-bus .joint { display: none; }
-/* A stub that gets the audio: in the talking edge color, with an arrowhead into its pill, which says so without motion. */
+   meet without joints, and look like any line: quiet at rest, the audio's path while it carries a talker's audio. The bus
+   of a hub's cards (#275) has its joint where it taps the hub, as a card's line had, and so has their listeners' lane. */
+.netmap-bus:not(.tap) .joint { display: none; }
 /* The audio going out to the listeners: in a color of its own, --hear-edge, which falls back to the theme's Network color,
    cool beside the talking colors in every built-in theme. A listeners' line is thinner than a talker's way in, and shows
    only while it carries the audio; its room is kept at rest. A listeners' stub that gets the audio has an arrowhead into its

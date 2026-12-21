@@ -9,7 +9,8 @@
 // a box of app users. Every line is horizontal and meets the rail at the height
 // of its own card or box, so a line belongs to that card or box and moves with
 // it. A talker in a box has one of its own beside the box's (js/netmap-traffic.js), except in a hub's boxes on a map
-// with cards, whose pills hang off a bus, each on a stub of its own (js/netmap-bus.js, arakasi1/sm-elite#274).
+// with cards, whose pills hang off a bus, each on a stub of its own (js/netmap-bus.js, arakasi1/sm-elite#274). There the
+// hub's cards hang off one too, down its left side, which meets the rail level with the first card (#275).
 // A hub joined to another of our hubs sits below it, with a bracket between
 // their rails (arakasi1/sm-elite#161). Our repeaters that are in no hub come
 // last, in a group without a rail. A stage too narrow for the columns gets a form that reads down instead:
@@ -19,7 +20,7 @@
 // so a station linked to two of our hubs has a pill on each.
 //
 // Loaded before netmap.js; uses its netmapKind and netmapCall, netmap-phone.js's
-// netmapPhoneBelow and netmapPhoneLayout, netmap-traffic.js's netmapTalkerLines and netmapTurn, netmap-crowd.js's netmapCrowd, netmap-timer.js's NETMAP_TX, netmap-far.js's netmapPlaceBranches and netmap-dialed.js's netmapHubKinds, netmapPlaceHubBox and netmapBoxWire and netmap-bus.js's netmapBusSpine and netmapBusLines, only when called. It changes
+// netmapPhoneBelow and netmapPhoneLayout, netmap-traffic.js's netmapTalkerLines and netmapTurn, netmap-crowd.js's netmapCrowd, netmap-timer.js's NETMAP_TX, netmap-far.js's netmapPlaceBranches and netmap-dialed.js's netmapHubKinds, netmapPlaceHubBox and netmapBoxWire and netmap-bus.js's netmapBusSpine, netmapBusLines and netmapCardBus, only when called. It changes
 // neither the page nor netmapState. Besides its arguments it reads only what holds for every map on the page: whether
 // the site crawls AllStarLink (state.boot.network_map), whether the page's maps have cards (netmap-dialed.js's
 // netmapCardsPage, through netmap-far.js's netmapMoreApart: arakasi1/sm-elite#255), and since #258 how wide a branch's
@@ -341,12 +342,15 @@ function netmapHubBand(out, band, top, columns, size, hidden) {
   const edge = { left: columns.railX, right: columns.railX + columns.rail };
   let left = top;
   let last = top; // the last card's line
+  const bus = Boolean(size.railBounds); // Fork feature (bus lines, arakasi1/sm-elite#274): on a map with cards
+  const on = []; // the cards with a line to the hub, top first
   for (const item of band.repeaters) {
     const card = netmapPlaceCard(out, item, id, left, columns, hidden, size);
     const mid = netmapCardLine(card);
     if (!item.out) { // Fork feature (bridges, arakasi1/sm-elite#230): a bridge out of the hub has no line to it
       card.line = [[card.x + card.width, mid], [edge.left, mid]];
       last = mid;
+      on.push([item.node.id, card]);
     }
     left += card.height + NETMAP_STACK;
     left = netmapHangBox(out, item, card, left, columns, size, hidden);
@@ -355,7 +359,7 @@ function netmapHubBand(out, band, top, columns, size, hidden) {
   // Fork feature (map while talking, arakasi1/sm-elite#256): on a map with cards the nodes it dialed come first, one alone.
   for (const [kind, list] of netmapHubKinds(band.stations, hidden, Boolean(size.railBounds))) {
     // Fork feature (bus lines, arakasi1/sm-elite#274): on a map with cards a box's pills hang off a bus (js/netmap-bus.js).
-    const box = netmapPlaceHubBox(out, { owner: id, band: id, kind, list, x: columns.boxX, y: right, room: columns.room, bus: Boolean(size.railBounds) }, size);
+    const box = netmapPlaceHubBox(out, { owner: id, band: id, kind, list, x: columns.boxX, y: right, room: columns.room, bus }, size);
     const wire = right + netmapBoxWire(box);
     box.line = [[box.onBus ? netmapBusSpine(box) : box.x, wire], [edge.right, wire]];
     if (box.onBus) netmapBusLines(out, box);
@@ -379,6 +383,8 @@ function netmapHubBand(out, band, top, columns, size, hidden) {
     // Where "No links" goes, level with a box's line.
     idle: band.linked ? null : { x: columns.boxX - columns.wire / 2, y: top + NETMAP_BOX.title / 2 }, slim,
     joins: [], // netmapPlaceJoins fills it
+    // Fork feature (bus lines, arakasi1/sm-elite#275): its cards hang off a bus down its left side (js/netmap-bus.js).
+    ...(bus ? { bus: netmapCardBus(id, on, edge.left) } : {}),
   });
   return height;
 }

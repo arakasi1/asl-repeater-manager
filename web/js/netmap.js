@@ -23,7 +23,7 @@
 // what receives it is outlined in it (js/netmap-traffic.js, arakasi1/sm-elite#187); a listen-only link
 // gets an arrowhead at the end that listens. With prefers-reduced-motion the path
 // is a solid line and nothing moves (css/netmap.css). On a map with cards a hub's boxes draw the audio as a bus, with a
-// stub to each pill (js/netmap-bus.js, arakasi1/sm-elite#274).
+// stub to each pill (js/netmap-bus.js, arakasi1/sm-elite#274), and so do its cards, on its left (#275).
 //
 // With network_map = asl the server adds nodes from AllStarLink's stats
 // ("far": true, arakasi1/sm-elite#100). js/netmap-far.js draws them, in branches
@@ -519,6 +519,8 @@ function netmapDrawBands(host, data, layout, live) {
   const boxes = (owner) => [...layout.boxes].filter(([, at]) => at.owner === owner).map(([key]) => key);
   // Fork feature (map while talking, arakasi1/sm-elite#259): the pieces of the phone's spines, under what they join.
   for (const [key, at] of layout.spines || []) add(at.band, `line ${key}`, at, (element) => netmapDrawSpine(element, at, live));
+  // Fork feature (bus lines, arakasi1/sm-elite#275): the bus of a hub's cards, under them (js/netmap-bus.js).
+  for (const at of layout.rails.values()) netmapAddBus(add, add, at, live);
   for (const [items, draw] of [[layout.cards, netmapDrawCard], [layout.rails, netmapDrawRail]]) {
     for (const [id, at] of items) {
       const first = layout.phone && !layout.spine && items === layout.cards; // on a phone a repeater's own links are above its card (#259: under it on a spine)
