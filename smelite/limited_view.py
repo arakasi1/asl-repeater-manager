@@ -113,6 +113,10 @@ Analog_Bridge answers (``online``) is about running the site, so only where
 lasts, and with ``read`` someone who isn't logged in, as the host facts. Its status beyond that (errors, version,
 when it last changed) and every control stay in the DVSwitch panel, for
 operators and admins (arakasi1/sm-elite#228).
+What the site writes about a bridge in nodes.ini (``network_name``, ``carries``
+and ``bridged_to`` in the startup data: the network it links to, what it carries
+and what that network bridges onto it) says where digital users hear the
+network, like its label, so it goes to everyone too (arakasi1/sm-elite#285).
 Why the dashboard keeps a bridge out of its hub (``out`` on its ``bridges``
 entry, cut by ``bridge_out``) goes to everyone who may watch the network too:
 its hub, and the hub that linked out and the outside node, which the map shows

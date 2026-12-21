@@ -52,6 +52,36 @@ class BridgeConfigTests(unittest.TestCase):
         self.assertEqual(settings.node_info("1988").role, "bridge")
         self.assertFalse(settings.has_roles())
 
+    # arakasi1/sm-elite#285: what a bridge carries, the network it links to and what that network bridges onto it.
+    def test_a_bridge_says_what_it_carries_and_where(self):
+        settings, logged = load_logged(BRIDGED.replace("multinodes = 1994,1995", "multinodes = 1994,1995,1988,1980")
+                                       .replace("label = DMR Bridge", """label = DMR Bridge
+network =  Example   Net
+carries = DMR TG 64999,, YSF DG-ID 20 ,
+bridged_to = XLX-999 Module B, YSF 01234""", 1))
+        self.assertEqual(logged, [])
+        ours = settings.node_info("1988")
+        self.assertEqual(ours.network_name, "Example Net")
+        self.assertEqual(ours.carries, ("DMR TG 64999", "YSF DG-ID 20"))
+        self.assertEqual(ours.bridged_to, ("XLX-999 Module B", "YSF 01234"))
+        theirs = settings.node_info("1980")
+        self.assertEqual((theirs.network_name, theirs.carries, theirs.bridged_to), ("", (), ()))
+
+    def test_only_a_bridge_says_what_it_carries(self):
+        settings, logged = load_logged("""\
+            [1993]
+            host = hub.example
+            role = hub
+            label = Hub
+            network = Example Net
+            carries = DMR TG 64999
+            bridged_to = YSF 01234
+            """)
+        info = settings.node_info("1993")
+        self.assertEqual((info.network_name, info.carries, info.bridged_to), ("", (), ()))
+        self.assertEqual(logged, [f"nodes.ini [1993]: ignoring {key} (only a bridge's section has it)"
+                                  for key in ("network", "carries", "bridged_to")])
+
 
 def with_tagged_bridge(settings):
     """The hub demo with a partner's bridge (tag VRA) on the hub's host too."""

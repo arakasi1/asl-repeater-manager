@@ -1627,6 +1627,19 @@ class BridgeTests(SiteApp, AioHTTPTestCase):
         self.engine.settings.public = "read"
         self.assertEqual(await self.bridges(), limited_network)
 
+    async def test_not_logged_in_gets_what_a_bridge_carries_and_where_with_limited(self):
+        # arakasi1/sm-elite#285: site-written words about what digital users hear, as public as the bridge's label.
+        _, limited = await self.ask("/api/bootstrap", "limited")
+        _, read = await self.ask("/api/bootstrap", "read")
+        about = ("network_name", "carries", "bridged_to")
+        for reply in (limited, read):
+            entry = {node["id"]: node for node in reply["nodes"]}
+            self.assertEqual([entry[self.BRIDGE][key] for key in about],
+                             ["Demo Net", ["DMR TG 64999"], ["YSF DG-ID 20"]])
+            # Only a bridge that sets them carries the keys: not one without them, nor a hub or repeater.
+            for node in (self.TAGGED, self.HUB, "1990"):
+                self.assertFalse(set(about) & set(entry[node]), node)
+
 
 class BridgeTuneTests(SiteApp, AioHTTPTestCase):
     """A bridge's mode and talkgroup (arakasi1/sm-elite#228) are what digital users hear, as public as its place: limited
@@ -2048,6 +2061,8 @@ class NoRolesSiteTests(SiteApp, AioHTTPTestCase):
         self.assertEqual([(node["id"], "operator" in node) for node in limited["nodes"]], [("1998", False), ("1999", False)])
         self.assertNotIn("host", (await self.ask("/api/health", "limited"))[1])
         self.assertFalse({"login_expires"} & (set(read) | set(limited)))  # arakasi1/sm-elite#107
+        # arakasi1/sm-elite#285: no node of a site without bridges carries what a bridge carries.
+        self.assertFalse({"network_name", "carries", "bridged_to"} & {key for node in read["nodes"] for key in node})
 
     async def test_a_custom_site_theme_is_served_with_the_colors_it_was_saved_with(self):
         # Fork feature (link class colors, arakasi1/sm-elite#101): the class colors are filled in the browser, so a

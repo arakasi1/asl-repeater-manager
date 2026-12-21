@@ -58,6 +58,10 @@ class NodeInfo:
     max_behind: int | None = None
     # Fork feature (open hubs, #250): far ends a hub with max_behind never drops. Kept off the page too.
     behind_exempt: tuple[str, ...] = ()
+    # Fork feature (what a bridge carries, arakasi1/sm-elite#285): a bridge's own, shown on its card; "" and () = none.
+    network_name: str = ""  # nodes.ini's network: the network its talk goes to
+    carries: tuple[str, ...] = ()  # its own leg, each starting with its mode: "DMR TG 64999"
+    bridged_to: tuple[str, ...] = ()  # what that network bridges onto it: "YSF 01234"
 
 
 @dataclass
@@ -257,9 +261,10 @@ def _node_info(entry: configparser.SectionProxy) -> NodeInfo:
     if exclusive and exclusive.lower() not in {"yes", "true", "1"}:
         log.warning("nodes.ini [%s]: ignoring exclusive = %s (the setting was removed: a node sits in one hub)",
                     entry.name, exclusive)
+    role = _choice(entry, "role", ROLES, "")
     return NodeInfo(
         label=entry.get("label", "").strip(),
-        role=_choice(entry, "role", ROLES, ""),
+        role=role,
         operator=entry.get("operator", "").strip(),
         control=_choice(entry, "control", CONTROL_MODES, "direct"),
         key_events=_yes_no(entry, "key_events", True),
@@ -269,7 +274,26 @@ def _node_info(entry: configparser.SectionProxy) -> NodeInfo:
         timeout=_timeout(entry),  # Fork feature (network map)
         max_behind=_max_behind(entry),  # Fork feature (open hubs, #245)
         behind_exempt=_behind_exempt(entry),  # Fork feature (open hubs, #250)
+        **_bridge_about(entry, role),  # Fork feature (what a bridge carries, arakasi1/sm-elite#285)
     )
+
+
+# Fork feature (what a bridge carries, arakasi1/sm-elite#285): display text, each entry on one line; only a bridge has it.
+BRIDGE_ABOUT = {"network": "network_name", "carries": "carries", "bridged_to": "bridged_to"}
+
+
+def _bridge_about(entry: configparser.SectionProxy, role: str) -> dict[str, str | tuple[str, ...]]:
+    found: dict[str, str | tuple[str, ...]] = {}
+    for key, name in BRIDGE_ABOUT.items():
+        value = entry.get(key, "")
+        if not value.strip():
+            continue
+        if role != "bridge":
+            log.warning("nodes.ini [%s]: ignoring %s (only a bridge's section has it)", entry.name, key)
+            continue
+        parts = tuple(text for part in value.split(",") if (text := " ".join(part.split())))
+        found[name] = " ".join(value.split()) if key == "network" else parts
+    return found
 
 
 # Fork feature (network map): a positive whole number of seconds; anything else is a warning and no time-out.

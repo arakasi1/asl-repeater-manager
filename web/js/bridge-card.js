@@ -13,9 +13,16 @@
 //   onBridgeTunes(tunes)        the socket's bridge_tunes message: each bridge's mode and talkgroup.
 //   paintBridgeLines()          every card's talkgroup line again; network.js calls it as the hubs' talkers change.
 //
-// Its slots: the header's .tile-name (its name and tag) and .tile-number ("Bridge · 1988"); .bcard-lines, for what the
-// bridge carries (arakasi1/sm-elite#228) and why it is out; and .bcard-note, one line: its hub in the strip, the links
-// the map has no line for, offline.
+// Its slots: the header's .tile-name (its name and tag) and .tile-number ("Bridge · 1988"); .bcard-about, what the site
+// says it carries (arakasi1/sm-elite#285); .bcard-lines, for the talkgroup it is on (arakasi1/sm-elite#228) and why it
+// is out; and .bcard-note, one line: its hub in the strip, the links the map has no line for, offline.
+//
+// What it carries (arakasi1/sm-elite#285): nodes.ini's network, carries and bridged_to on the bridge, from the startup
+// data. A line naming the modes it carries and the network, "DMR link to Demo Net" ("DMR/YSF link" with no network,
+// "Link to Demo Net" with no carries), then a line per carries entry, "DMR TG 64999", and one per bridged_to entry,
+// "Bridged to YSF DG-ID 20". They never change, so the card is built with them and its map sample measures them; they
+// wrap rather than widen the column. On the map, the List tab, Pop out and phones, not in the strip with the map off;
+// a bridge without the keys has no such lines.
 //
 // Why it is out (arakasi1/sm-elite#230): while the dashboard keeps the bridge out of its hub, a line after the
 // talkgroup's says so, from the network message's out: "Out while Hub is linked to 1986", "Out of Hub while Event 1 is
@@ -50,12 +57,17 @@ function bridgeCard(id, { where = "strip", controls = true } = {}) {
   card.dataset.where = where;
   card.innerHTML = `
     <header><div class="tile-title"><h3 class="tile-name"></h3><p class="tile-number"></p></div></header>
+    <div class="bcard-about"></div>
     <div class="bcard-lines"></div>
     <p class="bcard-note" hidden></p>`;
   const name = nameParts(id); // js/network.js
   const badge = siteTag(id);
   card.querySelector(".tile-name").replaceChildren(...(name.length ? name : [id]), ...(badge ? [" ", badge] : []));
   card.querySelector(".tile-number").textContent = `Bridge · ${id}`;
+  if (where !== "strip") {
+    card.querySelector(".bcard-about").replaceChildren(...bridgeAbout(id).map(({ text, kind }) =>
+      Object.assign(document.createElement("p"), { className: kind, textContent: text })));
+  }
   if (bridgeDvswitch(id)) {
     card.querySelector(".bcard-lines").innerHTML = `
       <p class="bcard-tune"><span class="lamp lamp-rx" title="Someone on the talkgroup is talking">RX</span><span class="bcard-tg"></span></p>`;
@@ -68,6 +80,18 @@ function bridgeCard(id, { where = "strip", controls = true } = {}) {
     }
   }
   return card;
+}
+
+// What the site says it carries, one entry per line ({ text, kind }, kind its class), or [] where it says nothing.
+function bridgeAbout(id) {
+  const { network_name: network = "", carries = [], bridged_to: bridged = [] } = networkNode(id) || {}; // js/app.js
+  const modes = [...new Set(carries.map((entry) => entry.split(" ")[0]))];
+  const kind = modes.length ? `${modes.join("/")} link` : network ? "Link" : "";
+  return [
+    ...(kind ? [{ text: network ? `${kind} to ${network}` : kind, kind: "bcard-kind" }] : []),
+    ...carries.map((text) => ({ text, kind: "bcard-carries" })),
+    ...bridged.map((text) => ({ text: `Bridged to ${text}`, kind: "bcard-bridged" })),
+  ];
 }
 
 function bridgeDvswitch(id) {
@@ -249,7 +273,8 @@ function netmapBridgePaint(card, node, at, live) {
   card.classList.toggle("connecting", at.link?.mode === "connecting");
   card.classList.toggle("out", Boolean(at.out));
   const label = live.map.items.get(`node ${id}`)?.getAttribute("aria-label");
-  if (label) card.setAttribute("aria-label", label);
+  // What it carries is on the card only, so its spoken name says it too (arakasi1/sm-elite#285).
+  if (label) card.setAttribute("aria-label", [label, ...bridgeAbout(id).map((line) => line.text)].join(", "));
 }
 
 function bridgeCardShape(card) {
@@ -284,6 +309,7 @@ NETMAP_SAMPLES.bridge = {
     paintBridgeLine(sample); // its talkgroup, for its width, and why it is out
     const out = sample.querySelector(".bcard-out");
     if (out) out.hidden = !width; // a long reason never widens the column: it is cut short
+    sample.querySelector(".bcard-about").hidden = !width; // nor what it carries: that wraps (arakasi1/sm-elite#285)
     return bridgeCardShape(sample);
   },
   shape: bridgeCardShape,

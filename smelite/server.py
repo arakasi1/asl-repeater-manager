@@ -545,6 +545,9 @@ async def bootstrap(request: web.Request) -> web.Response:
         del item["timeout"]  # Fork feature (network map): it goes with the map, which alone uses it
         del item["max_behind"]  # Fork feature (open hubs, #245): it would show how to stay under it
         del item["behind_exempt"]  # Fork feature (open hubs, #250): nor whom it never drops
+        for key in ("network_name", "carries", "bridged_to"):  # Fork feature (what a bridge carries, #285)
+            if not item[key]:
+                del item[key]  # only a bridge that sets one carries the key
         # Fork feature (site tag): our own hubs, repeaters and bridges (a role, no operator tag) carry the site's tag.
         if settings.site_tag and item["role"] and not item["operator"]:
             item["site_tag"] = settings.site_tag
