@@ -4,7 +4,7 @@
 // one it opens, by node, for every copy of that card or box. The lamps, the timer and the meter always show.
 //
 // "A phone" is where the maps take their stacked form, so a card folds where its map stacks and nowhere else: on a map,
-// the form the layout gave it (at.phone); on the List tab and in the standalone section, the form a map there has, or
+// the form the layout gave it (at.phone); on the List tab, the form a map there has, or
 // would have at that width (statsPhone). Wider, there is no arrow and the stats always show, whatever was remembered.
 //
 // A folded card is its own form for the map's measuring ("folded", beside "wide" and "phone"; js/netmap-cards.js), so a
@@ -62,7 +62,7 @@ function statsPageForm(id) {
 }
 
 // Whether the maps are stacked: what a map on the screen did at its last draw, or, with none on the screen (every hub on
-// List, or only standalone repeaters), whether a stage in the maps' column would be narrower than the width they stack at.
+// List), whether a stage in the maps' column would be narrower than the width they stack at.
 // Before any wide layout has said that width, the widest the cards' and boxes' columns can make it.
 function statsPhone() {
   if (!hubTabsOn()) return false; // js/hub-tabs.js
@@ -75,7 +75,7 @@ function statsPhone() {
 // The width a map's stage has in the maps' column: the column's, less a panel's padding and borders and the stage's own.
 function statsStageWidth() {
   const column = $("network");
-  const panel = document.querySelector("#network-map, #standalone"); // the Network card: js/hub-tabs.js (arakasi1/sm-elite#271)
+  const panel = $("network-map"); // the Network card: js/hub-tabs.js (arakasi1/sm-elite#271)
   if (!column?.clientWidth || !panel) return Infinity;
   const style = getComputedStyle(panel);
   const chrome = ["paddingLeft", "paddingRight", "borderLeftWidth", "borderRightWidth"].reduce((sum, side) => sum + parseFloat(style[side]), 0);

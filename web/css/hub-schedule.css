@@ -42,9 +42,8 @@
   border-radius: 50%;
 }
 
-/* On List beside the name, and in the slim Nothing linked row, in the room left. */
+/* On List beside the name, in the room left. */
 .hub-box[data-where="list"] > .hub-schedule { flex: 1 1 14rem; max-width: 24rem; margin-inline: 0; }
-.hub-box[data-where="row"] > .hub-schedule { flex: none; width: 18rem; max-width: 100%; margin-inline: 0; }
 
 /* The agenda (arakasi1/sm-elite#269): a popover under the line, a sheet from the bottom on a phone. Days under small
    headings, each entry its time, then its name, and "One time" on one that doesn't repeat; On now first, with the line's

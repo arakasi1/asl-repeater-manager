@@ -2,7 +2,7 @@
    itself is css/netmap.css's. Fork feature (a slimmer panel, arakasi1/sm-elite#212): the tabs end the card's header row,
    and the key is the map's footer. Fork feature (map while talking, arakasi1/sm-elite#261): the filters and Pop out come
    before the tabs while Map is open. Fork feature (one Network map, arakasi1/sm-elite#271): one card, "Network", for every
-   hub with something linked; the hub cards stay on the page for what finds a hub by its card, never shown. */
+   hub (idle ones slim, since #272); the hub cards stay on the page for what finds a hub by its card, never shown. */
 .hub-card, .network-map { scroll-margin-top: 0.6rem; }
 .hub-card .hub-meta:empty { display: none; }
 body.map-main #hub-cards { display: none; }

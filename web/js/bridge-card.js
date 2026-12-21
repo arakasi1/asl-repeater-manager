@@ -1,6 +1,6 @@
 // Fork feature (bridges, arakasi1/sm-elite#223): a bridge (role = bridge, a DVSwitch node that carries a talkgroup into
 // a hub) is drawn in the hub it is in, as a card of its own: on the hub's map beside its repeaters, in its List tab, in
-// the standalone section while it is in no hub, and in the strip with the map off. One function builds it wherever it
+// the map's "Not on a hub" band while it is in no hub (arakasi1/sm-elite#272), and in the strip with the map off. One function builds it wherever it
 // shows and one paints it, so the places can't differ. Like a repeater's card it is built once and patched in place,
 // never rebuilt.
 //
@@ -23,7 +23,7 @@
 // it gets the map that shows those links. It is there only while it says something, on a bridge with no DVSwitch side
 // too, and the map measures the card with it (NETMAP_SAMPLES.bridge). Though in no hub then, it is still drawn as its
 // hub's (bridgeOutOf): in that hub's band on the map, with no line to it and a dashed edge, and in its List tab's row,
-// not in the standalone section; in the strip its note says "Out of Hub". onBridgeNetwork draws the maps again as that
+// not in the "Not on a hub" band; in the strip its note says "Out of Hub". onBridgeNetwork draws the maps again as that
 // changes, since the map's own message comes apart from it.
 //
 // The talkgroup line (arakasi1/sm-elite#228): on a bridge with a DVSwitch side (the startup data's dvswitch), always

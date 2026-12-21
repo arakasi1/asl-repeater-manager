@@ -3,13 +3,14 @@
 // card shows in two more places, built and painted as on the map (js/repeater-card.js):
 //
 //   - the List tab: the cards of the hub's repeaters in a row above its table (where "list").
-//   - the standalone section, below the maps: a repeater this page follows that is on none of the page's maps (where
-//     "alone"). It is in no hub, or no hub it is in has it on this page: the node choice leaves the hub out, or the
-//     hub can't be read. Its note line names its hubs ("In Hub") or its links ("On 1986 N0SWN", "linked to Mesa
-//     Peak"). The section shows only while it has a card.
+//   - Fork feature (idle hubs on the one map, arakasi1/sm-elite#272): the Network map's last band, "Not on a hub"
+//     (js/hub-tabs.js), in place of the standalone section that was below the maps: a repeater this page follows that is
+//     in no hub on the page. It is in no hub, or no hub it is in has it on this page: the node choice leaves the hub out,
+//     or the hub can't be read. Its card there is the map's (where "map"), which names a hub it is in that the page
+//     leaves out ("in Hub"). standaloneNote is what such a card says where it is "alone".
 //
 // A full card for a repeater that is out of the ordinary in a hub on the page stays as before (network_view "cards"),
-// after the section; a repeater in the section has none (standaloneShows).
+// after the maps; a repeater in no hub on the page has none, its card on the map standing for it (standaloneShows).
 // A site with the map off keeps the strip, and this file does nothing there.
 //
 // Their timer counts from Last heard's live row, so it runs with no map on the screen. It only counts up: the node's
@@ -21,8 +22,8 @@
 // only when called. network.js calls placeHubRepeaters for each draw of a hub card and paintStandalone for each
 // repeater's snapshot and node choice; netmap-cards.js asks standaloneNote for an "alone" card's note. css/repeater-sections.css.
 
-// After each draw of a hub card: the cards of its repeaters on its List tab, those its table lists, and the standalone
-// section, which its snapshot can change.
+// After each draw of a hub card: the cards of its repeaters on its List tab, those its table lists, and the repeaters in
+// no hub, which its snapshot can change.
 function placeHubRepeaters(card) {
   paintStandalone();
   const tabs = hubTabsOn() ? hubTabs.get(card.dataset.hub) : null; // js/hub-tabs.js
@@ -35,27 +36,20 @@ function placeHubRepeaters(card) {
   const snap = state.nodes.get(card.dataset.hub);
   // Fork feature (bridges, arakasi1/sm-elite#223): a bridge in the hub has its card here too (js/bridge-card.js), and
   // (#230) one the dashboard keeps out of it.
-  const ids = (snap?.online ? snap.conns || [] : []).map((conn) => String(conn.node)).filter((id) => ["repeater", "bridge"].includes(networkRole(id)));
+  const ids = (snap?.online ? snap.conns || [] : []).map((conn) => String(conn.node)).filter(isRepeaterOrBridge);
   ids.push(...Object.keys(state.network?.bridges || {}).filter((id) => !ids.includes(id) && bridgeOutOf(id) === card.dataset.hub));
   placeRepeaterCards(row, ids, "list", card.dataset.hub);
 }
 
-// The standalone section: every repeater this page follows that no hub card on the page has.
+// The repeaters in no hub: every repeater and bridge this page follows that no hub card on the page has. Fork feature
+// (idle hubs on the one map, arakasi1/sm-elite#272): they are in the Network map's last band, which draws them from the
+// map's message; here the card only has to be on the page for them, where the node choice keeps no hub.
 function paintStandalone() {
-  if (!hubTabsOn()) return;
-  const ids = state.selected.filter((id) => networkRole(id) === "repeater" && repeaterWatched(id) && repeaterStandalone(id));
-  // Fork feature (bridges, arakasi1/sm-elite#223): and every bridge in no hub, its heading saying so only then.
-  // (#230) One the dashboard keeps out of a hub on the page is drawn there instead.
-  const bridges = state.selected.filter((id) => networkRole(id) === "bridge" && repeaterWatched(id) && repeaterStandalone(id)
-    && !state.selected.includes(bridgeOutOf(id)));
-  const section = $("standalone") || standaloneSection();
-  section.querySelector("h2").textContent = bridges.length ? (ids.length ? "Standalone repeaters and bridges" : "Standalone bridges") : "Standalone repeaters";
-  placeRepeaterCards(section.querySelector(".rcard-row"), [...ids, ...bridges], "alone");
-  section.hidden = !ids.length && !bridges.length;
+  hubNetworkSync(); // js/hub-tabs.js
 }
 
-// Whether a repeater this page follows has its card in the standalone section, which then stands for its full card:
-// that is only for a repeater in a hub on the page that is out of the ordinary there (in two hubs, an outside link).
+// Whether a repeater this page follows is in no hub on the page, so that its card on the Network map stands for its full
+// card: that is only for a repeater in a hub on the page that is out of the ordinary there (in two hubs, an outside link).
 function standaloneShows(id) {
   return hubTabsOn() && repeaterStandalone(String(id));
 }
@@ -67,22 +61,11 @@ function repeaterStandalone(id) {
 }
 
 // A hub the node choice keeps whose card lists the repeater, as its table and map do. Until the hub's first snapshot
-// it is taken to, so that nothing passes through the section as the page loads.
+// it is taken to, so that no full card comes and goes as the page loads.
 function hubHasRepeater(hub, id) {
   if (!state.selected.includes(hub)) return false;
   const snap = state.nodes.get(hub);
   return !snap || Boolean(snap.online && snap.conns?.some((conn) => String(conn.node) === id));
-}
-
-function standaloneSection() {
-  const section = document.createElement("section");
-  section.id = "standalone";
-  section.className = "panel standalone";
-  section.setAttribute("aria-labelledby", "standalone-title");
-  section.innerHTML = '<h2 id="standalone-title">Standalone repeaters</h2><div class="rcard-row"></div>';
-  section.hidden = true;
-  $("hub-cards").after(section); // never in #hub-cards, whose children are all hub cards
-  return section;
 }
 
 // Make a row hold these repeaters' cards, in config order: those gone leave (a question open in one is answered Cancel),

@@ -1,5 +1,5 @@
 // Fork feature (hub schedule, arakasi1/sm-elite#268): on a site with node roles and the map on, each hub box (on its map,
-// on List and in the Nothing linked row) has a schedule line under its name, in place of the hub card's "Next:" line:
+// and on List) has a schedule line under its name, in place of the hub card's "Next:" line:
 // "● On now · Sunday Net · until 21:00" while a scheduled link involving the hub is under way, else "Up next · Sun
 // 19:45 · Sunday Net · in 4 h", and none while nothing starts within the week. It comes from the socket's hub_schedule
 // message, {hub: {now, upcoming}}, with the dashboard's clock beside it as `now`, which "in 4 h" counts by; the times

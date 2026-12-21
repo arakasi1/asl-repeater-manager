@@ -1,10 +1,8 @@
 /* Fork feature (the repeater strip goes, arakasi1/sm-elite#210): where the maps are the main view (body.map-main), a
-   row of repeater cards on a hub's List tab and in the standalone section below the maps (js/repeater-sections.js).
+   row of repeater cards on a hub's List tab (js/repeater-sections.js).
    The cards are those of the map (css/repeater-card.css), as wide as a map's at most, and as tall as the row's tallest. */
 .rcard-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 0.6rem; }
 .rcard-row:empty { display: none; }
 .hub-panel-list > .rcard-row { margin-bottom: 0.8rem; }
-.standalone { display: flex; flex-direction: column; gap: 0.6rem; }
-.standalone > h2 { margin: 0; font-size: 1rem; }
 /* The strip's heading, for screen readers, has no strip under it. */
 body.map-main #network > h2.visually-hidden { display: none; }

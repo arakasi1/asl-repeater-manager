@@ -229,10 +229,11 @@ function netmapPhoneBar(out, band, marked, y, { x, room, hidden, size }) {
   const shut = netmapShut(band.stations, hidden);
   const lines = marked + (shut.length ? 1 : 0) + (band.linked ? 0 : 1);
   // Fork feature (hub box, arakasi1/sm-elite#211): a hub's box is as tall as its content.
-  const box = size.railHeight?.(band.hub, { phone: true, width: room, idle: !band.linked, hidden: shut, marked }) || 0;
+  const slim = netmapSlim(band); // Fork feature (idle hubs on the one map, arakasi1/sm-elite#272): js/netmap-layout.js
+  const box = size.railHeight?.(band.hub, { phone: true, width: room, idle: !band.linked, slim, hidden: shut, marked }) || 0;
   const height = box || line + (lines ? more + note * (lines - 1) : 0);
   out.rails.set(band.id, {
-    phone: true, x, y, width: room, height, band: band.id, hidden: shut, idle: band.linked ? null : { x, y },
+    phone: true, x, y, width: room, height, band: band.id, hidden: shut, idle: band.linked ? null : { x, y }, slim,
     joins: [], // netmapPlaceJoins fills it
   });
   return y + height;

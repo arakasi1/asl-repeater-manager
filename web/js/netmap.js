@@ -52,10 +52,10 @@
 // to while it doesn't show, as behind a card's List tab; optional, and yes when left out. around(map, { data, layout,
 // talkers, count }): called after each draw, for what the page shows around the map; optional. cards: our repeaters are
 // their full HTML cards (js/netmap-cards.js, arakasi1/sm-elite#209), with their buttons unless controls is false. hubs():
-// the hubs to draw and the joins that hold them together, { hubs, joins, loose }, for a map of some hubs only
-// (the Network card's, js/hub-tabs.js, arakasi1/sm-elite#271; the map-only page's `hub=`, js/hub-panels.js); optional. Every new message and
-// filter click draws all the maps on the screen; one off it catches up when it comes back. A function that draws an item
-// has its map in `live.map`.
+// the hubs to draw and the joins that hold them together, { hubs, joins, loose }, for a map of some hubs only (the Network
+// card's, js/hub-tabs.js, arakasi1/sm-elite#271, whose `loose` is a set of ids, arakasi1/sm-elite#272; the map-only page's
+// `hub=`, js/hub-panels.js); optional. Every new message and filter click draws all the maps on the screen; one off it
+// catches up when it comes back. A function that draws an item has its map in `live.map`.
 //
 // Hovering a node shows its details beside it, and a click keeps them open: js/netmap-details.js
 // (arakasi1/sm-elite#188).
@@ -159,7 +159,9 @@ function netmapSection() {
   section.id = "netmap-section";
   const map = netmapCreate({
     panel: section, hub: netmapOnlyHub(), shown: () => section.open, around: netmapSectionAround,
-    hubs: netmapOnlyHub() ? () => hubPanelHubs(netmapOnlyHub()) : null, // Fork feature (joined hubs): js/hub-panels.js
+    // Fork feature (joined hubs): js/hub-panels.js. Fork feature (idle hubs on the one map, arakasi1/sm-elite#272): without
+    // `hub=`, the map-only page of a site with hubs draws what the Network card's map does (js/hub-tabs.js).
+    hubs: netmapOnlyHub() ? () => hubPanelHubs(netmapOnlyHub()) : netmapOnlyCards() ? hubNetworkPanel : null,
     cards: netmapOnlyCards(), controls: false, // Fork feature (a slimmer panel, arakasi1/sm-elite#212): js/netmap-only.js
   });
   const summary = netmapEl("summary", "netmap-summary");
@@ -209,10 +211,9 @@ function netmapAfterHubs() {
 }
 
 // app.js inserts a node card that sorts last before this: the section on a site without hubs, so the cards stay
-// above it; nothing (the end of the column) on a site with hubs, or where the maps are the main view, the Nothing linked
-// row (js/idle-hubs.js, arakasi1/sm-elite#214), which comes last.
+// above it; nothing (the end of the column) on a site with hubs.
 function netmapBelowCards() {
-  return netmapState.section && !netmapAfterHubs() ? netmapState.section : $("idle-hubs");
+  return netmapState.section && !netmapAfterHubs() ? netmapState.section : null;
 }
 
 // ---- The maps ----
@@ -454,6 +455,13 @@ function netmapDraw(map, still = false) {
   talkTick();
 }
 
+// The heading of the band of our repeaters in no hub. Fork feature (idle hubs on the one map, arakasi1/sm-elite#272): on
+// a map with hubs(), "Not on a hub": the Network map and Pop out, which have every hub (a map of one hub, `hub=`, has no
+// such band).
+function netmapLooseName(map) {
+  return map.hubs ? "Not on a hub" : "Not in a hub";
+}
+
 function netmapPlural(count, noun) {
   return `${count} ${noun}${count === 1 ? "" : "s"}`;
 }
@@ -519,6 +527,7 @@ function netmapDrawBands(host, data, layout, live) {
   }
   netmapPrune(map.items, keep);
   const bands = [];
+  const loose = netmapLooseName(map);
   for (const [id, { band, items }] of groups) {
     let group = map.bands.get(id);
     if (!group) {
@@ -527,11 +536,11 @@ function netmapDrawBands(host, data, layout, live) {
       if (!id) group.append(netmapSvg("text", { class: "netmap-band-title" }));
       map.bands.set(id, group);
     }
-    group.setAttribute("aria-label", id ? nodeName(id) : "Not in a hub");
+    group.setAttribute("aria-label", id ? nodeName(id) : loose);
     bands.push(group);
     const title = group.querySelector(".netmap-band-title");
     if (title) {
-      title.textContent = "Not in a hub";
+      title.textContent = loose;
       netmapMove(title, band.title);
     }
   }
@@ -800,8 +809,9 @@ function netmapDescribeCard(element, node, at, live) {
 function netmapAlso(band, { id, link }) {
   const name = nodeLabel(id) || id;
   if (link.mode === "connecting") return { said: `connecting to ${name}`, warn: false };
-  // Fork feature (bridges, arakasi1/sm-elite#223): a link to a bridge is no second hub either.
-  return ["repeater", "bridge"].includes(networkRole(id)) ? { said: `linked to ${name}`, warn: false } : { said: `also in ${name}`, warn: Boolean(band) };
+  // Fork feature (bridges, arakasi1/sm-elite#223): a link to a bridge is no second hub either. Fork feature (idle hubs on
+  // the one map, arakasi1/sm-elite#272): one in no hub on the map is in a hub that the page leaves out.
+  return isRepeaterOrBridge(id) ? { said: `linked to ${name}`, warn: false } : { said: `${band ? "also in" : "in"} ${name}`, warn: Boolean(band) };
 }
 
 // A card's third line, in parts: that it is offline, the links its band draws no line for, and the counts of the boxes

@@ -197,7 +197,7 @@ With the network map on, the hub box has a [schedule line](#on-now-and-up-next-i
 
 ## On now and up next, in the hub box
 
-With the [network map](fork-features.md#network-map) on, each [hub box](fork-features.md#network-map-the-hub-box), on its map, on **List** and in the [Nothing linked](fork-features.md#network-map-hubs-with-nothing-linked-share-one-row) row, has a schedule line under its name in place of the card's "Next:" line:
+With the [network map](fork-features.md#network-map) on, each [hub box](fork-features.md#network-map-the-hub-box), on its map (a hub with nothing linked too) and on **List**, has a schedule line under its name in place of the card's "Next:" line:
 
 - **On now:** "● On now · Sunday Evening Net · until 21:00", in the linked color, while a scheduled link involving the hub is under way. It follows the run, not the clock: while the end [waits for a pause](#the-end-waits-for-a-pause) it says "until a pause", then "ending now" while the end goes ahead, and it goes once the end is done. A run whose node was already on the target at the start counts too. A start that failed doesn't.
 - **Up next:** "Up next · Sun 19:45 · Sunday Evening Net · in 4 h" otherwise: the next start on the hub within the next 7 days, with how soon it is ("in 25 min", "in 4 h", "in 3 d") on the dashboard's clock. Past its start time it says "starting" until the node is on the target and On now takes over (a hub that doesn't answer can hold a start for up to 2 minutes); a start that fails or is missed gives way to the next. A start further off isn't shown, and a hub with nothing in the week has no line.

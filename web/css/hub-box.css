@@ -95,6 +95,15 @@
   box-shadow: 0 6px 18px rgb(0 0 0 / 0.2);
 }
 
+/* Fork feature (idle hubs on the one map, arakasi1/sm-elite#272): a hub with nothing linked is a slim band, its box (form
+   "idle", js/hub-box.js) without the day's stats and with ⋯ beside its name; its schedule line and "No links" below. */
+.hub-box[data-where="map"][data-form="idle"] { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: start; column-gap: 0.5rem; }
+.hub-box[data-form="idle"] > * { grid-column: 1 / -1; }
+.hub-box[data-form="idle"] > header { grid-column: 1; grid-row: 1; }
+.hub-box[data-form="idle"] > .hub-actions { grid-column: 2; grid-row: 1; align-self: start; margin-top: 0; }
+.hub-box[data-form="idle"] > .hub-box-stats { display: none; }
+.hub-box[data-form="idle"] > .verb-slot { top: 100%; } /* out of the grid, it would start at the box's top */
+
 @media (prefers-reduced-motion: reduce) {
   .netmap-cards > .hub-box { transition: none; }
 }

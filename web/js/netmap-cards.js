@@ -101,7 +101,7 @@ function netmapOverlayEntries(map, layout, live) {
     const rail = layout.rails.get(band.id);
     if (rail && netmapBoxed(band.id)) {
       entries.push({
-        key: `node ${band.id}`, at: rail, sample: netmapSampleKey("rail", band.id, statsForm(map, band.id, rail), map.controls),
+        key: `node ${band.id}`, at: rail, sample: netmapSampleKey("rail", band.id, hubBoxForm(map, band.id, rail), map.controls), // js/hub-box.js
         make: () => netmapHubBoxMake(map, band.id), paint: (element) => netmapHubBoxPaint(element, live.nodes.get(band.id), rail, live),
       });
     }
@@ -165,7 +165,7 @@ function netmapOverlayHeads(map, layout) {
       head = netmapEl("h3", "visually-hidden netmap-band-head");
       heads.set(id, head);
     }
-    const name = id ? nodeName(id) : "Not in a hub";
+    const name = id ? nodeName(id) : netmapLooseName(map); // js/netmap.js
     if (head.textContent !== name) head.textContent = name;
     return [id, head];
   });
@@ -395,7 +395,7 @@ function netmapCardSizes(map, base) {
     railBounds: NETMAP_HUB_BOX,
     rail: (node) => (networkRole(node.id) === "hub" ? netmapMeasure(samples, look, "rail", node.id, { form: "wide", controls }).width : base.rail(node)),
     railHeight: (node, at) => (networkRole(node.id) !== "hub" ? 0
-      : netmapMeasure(samples, look, "rail", node.id, { form: statsForm(map, node.id, at), width: at.width, noted: netmapHubBoxCount(node, at), controls }).height),
+      : netmapMeasure(samples, look, "rail", node.id, { form: hubBoxForm(map, node.id, at), width: at.width, noted: netmapHubBoxCount(node, at), controls }).height),
   };
 }
 

@@ -410,7 +410,6 @@ ASSETS = (
     "js/stats-heatmap.js", "css/stats-heatmap.css",  # Fork feature (stats redesign, arakasi1/sm-elite#237)
     "js/stats-bands.js", "css/stats-bands.css",  # Fork feature (stats redesign, arakasi1/sm-elite#239)
     "js/stats-timeline-marks.js", "css/stats-timeline-marks.css",  # Fork feature (stats redesign, arakasi1/sm-elite#235)
-    "js/idle-hubs.js", "css/idle-hubs.css",  # Fork feature (hubs with nothing linked share one row, arakasi1/sm-elite#214)
     "js/node-choice.js", "css/node-choice.css",  # Fork feature (node choice in Settings, arakasi1/sm-elite#216)
     "js/hub-panels.js",  # Fork feature (joined hubs share one map, arakasi1/sm-elite#213)
     "js/netmap-watch.js",  # Fork feature (network map)

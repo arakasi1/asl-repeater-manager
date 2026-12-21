@@ -91,7 +91,6 @@ let nextLinks = {};
 function onNextLinks(links) {
   nextLinks = links;
   for (const card of $("hub-cards").querySelectorAll(":scope > .hub-card")) paintNextLink(card);
-  paintIdleHubs(); // Fork feature (hubs with nothing linked share one row, arakasi1/sm-elite#214): js/idle-hubs.js
 }
 
 function paintNextLink(card) {

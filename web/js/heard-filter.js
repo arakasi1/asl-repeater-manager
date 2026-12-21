@@ -32,7 +32,7 @@ function heardFilterChoices() {
   if (!state.boot?.network || netmapOnly) return { hubs: [], repeaters: [] };
   return {
     hubs: state.selected.filter((id) => networkRole(id) === "hub" && !isPartnerHub(id)),
-    repeaters: state.selected.filter((id) => ["repeater", "bridge"].includes(networkRole(id))),
+    repeaters: state.selected.filter(isRepeaterOrBridge),
   };
 }
 

@@ -39,6 +39,11 @@ function networkRole(id) {
   return (state.boot?.network && networkNode(id)?.role) || "";
 }
 
+// A repeater or a bridge: a node that sits in one of our hubs, with a card of its own.
+function isRepeaterOrBridge(id) {
+  return ["repeater", "bridge"].includes(networkRole(id));
+}
+
 // Called first by renderSnapshot: true when this snapshot is fully shown here.
 function renderNetworkSnapshot(snap) {
   const role = networkRole(snap.node);
@@ -81,8 +86,8 @@ function pruneNetwork() {
   }
   hubPanelsSync(); // Fork feature (joined hubs share one map, arakasi1/sm-elite#213): js/hub-panels.js
   paintStandalone(); // Fork feature (the strip goes, arakasi1/sm-elite#210): js/repeater-sections.js
-  paintIdleHubs(); // Fork feature (hubs with nothing linked share one row, arakasi1/sm-elite#214): js/idle-hubs.js
-  $("network").hidden = !$("network").querySelector("[data-repeater], [data-hub], [data-bridge], #standalone :is(.rcard, .bcard)");
+  // Fork feature (idle hubs on the one map, arakasi1/sm-elite#272): the Network card, with repeaters in no hub on it.
+  $("network").hidden = !$("network").querySelector("[data-repeater], [data-hub], [data-bridge], #network-map:not([hidden])");
 }
 
 function insertInOrder(host, element, id, key) {
@@ -397,7 +402,6 @@ function renderHubCard(snap) {
   paintOpenHubUnplaced(card); // Fork feature (open hubs, arakasi1/sm-elite#248): js/open-hub-marks.js
   renderHubTabs(card); // Fork feature (network map): js/hub-tabs.js
   placeHubRepeaters(card); // Fork feature (the strip goes, arakasi1/sm-elite#210): js/repeater-sections.js
-  paintIdleHubs(); // Fork feature (hubs with nothing linked share one row, arakasi1/sm-elite#214): js/idle-hubs.js
 }
 
 function renderOnAir(line, origins) {

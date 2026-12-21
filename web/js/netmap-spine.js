@@ -65,9 +65,10 @@ function netmapSpineBand(out, band, index, joins, top, space) {
   }
   const shut = netmapShut(band.stations, hidden);
   const marked = joins.filter(({ link, lower }) => lower === index && netmapMode(link, id)).length;
-  const height = size.railHeight?.(band.hub, { phone: true, width: room, idle: !band.linked, hidden: shut, marked }) || NETMAP_PHONE.line;
+  const slim = netmapSlim(band); // Fork feature (idle hubs on the one map, arakasi1/sm-elite#272): js/netmap-layout.js
+  const height = size.railHeight?.(band.hub, { phone: true, width: room, idle: !band.linked, slim, hidden: shut, marked }) || NETMAP_PHONE.line;
   out.rails.set(id, {
-    phone: true, spine: true, x, y, width: room, height, band: id, hidden: shut, idle: band.linked ? null : { x, y },
+    phone: true, spine: true, x, y, width: room, height, band: id, hidden: shut, idle: band.linked ? null : { x, y }, slim,
     joins: [], // netmapSpineJoins fills it
   });
   const level = y + height / 2;
