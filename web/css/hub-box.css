@@ -33,7 +33,6 @@
 .hub-box-note .keyed { color: var(--keyed); font-weight: 600; }
 
 .hub-box .hub-actions { display: flex; flex-wrap: nowrap; gap: 0.35rem; }
-.hub-box .hub-actions > button.verb { flex: 1; padding-block: 0.25rem; font-size: 0.85rem; color: var(--accent); border-color: var(--line); }
 .hub-box .hub-menu > summary { height: 100%; padding: 0.2rem 0.6rem; font-size: 0.85rem; font-weight: 700; }
 .hub-box .hub-menu > summary::after { content: none; }
 .hub-box .hub-menu[open] > summary { border-color: var(--accent); }
@@ -99,6 +98,5 @@
 
 /* A phone: touch-sized buttons. */
 @media (max-width: 640px) {
-  .hub-box .hub-actions button.verb { min-height: 44px; }
   .hub-box .hub-menu > summary { display: inline-flex; align-items: center; min-height: 44px; padding-inline: 0.9rem; }
 }

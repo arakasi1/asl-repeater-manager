@@ -659,10 +659,21 @@ class Verbs:
 
     def _ask_to_link(self, node: str, target: str, replaced: Iterable[Link], warning: str = "") -> str:
         """The question before ``node`` is linked to ``target`` (arakasi1/sm-elite#171), naming the links ``replaced``, if any."""
+        return self._ask_replacing(node, replaced, f"Link {self.name(node)} to {self.name(target)}?",
+                                   f"Link it to {self.name(target)} instead?{warning}")
+
+    def _ask_to_call(self, node: str, hub: str, replaced: Iterable[Link]) -> str:
+        """Add's question when the page asks who calls (arakasi1/sm-elite#270): ``node`` calls into ``hub``, naming the
+        links it replaces as Link to does."""
+        call = f"will call into {self.name(hub)}"
+        return self._ask_replacing(node, replaced, f"{self.name(node)} {call}. Go ahead?", f"It {call} instead. Go ahead?")
+
+    def _ask_replacing(self, node: str, replaced: Iterable[Link], alone: str, instead: str) -> str:
+        """``alone`` when ``node`` replaces no link, else the links ``replaced`` named, then ``instead``."""
         names = [self.name(link.b) for link in replaced]
         if not names:
-            return f"Link {self.name(node)} to {self.name(target)}?"
-        return f"{self.name(node)} is linked to {listed(names)}. Link it to {self.name(target)} instead?{warning}"
+            return alone
+        return f"{self.name(node)} is linked to {listed(names)}. {instead}"
 
     def check_move(self, node: Any, target: Any) -> tuple[str, str]:
         """The node and target of a move, refusing one that could never be made, whatever is linked now."""
@@ -725,10 +736,11 @@ class Verbs:
         change.cleared = True
         return change
 
-    async def add(self, hub: Any, node: Any) -> Change:
+    async def add(self, hub: Any, node: Any, *, say_who_calls: bool = False) -> Change:
         """Bring one of our repeaters or hubs into a hub: ``move``, or ``link`` for a club hub, from this hub's side.
 
         With a partner hub and a club hub it is the partner hub that dials, whichever of them it is asked on.
+        ``say_who_calls`` (a hub's Link to where the page has no Add, arakasi1/sm-elite#270) asks which node calls which.
         """
         hub = self._hub(hub)
         node = _number(node, "the node to add")
@@ -744,6 +756,8 @@ class Verbs:
             raise VerbError(f"{self.name(node)} isn't one of our repeaters or hubs. "
                             f"Use Link to… to link {self.name(hub)} to it")
         change.message = f"Added {self.name(change.node)} to {self.name(change.target)}"
+        if say_who_calls:
+            change.confirm = self._ask_to_call(change.node, change.target, change.dropped)
         return change
 
     def check_remove(self, hub: Any, node: Any) -> tuple[str, str]:

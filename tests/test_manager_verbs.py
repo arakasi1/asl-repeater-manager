@@ -1241,6 +1241,62 @@ class AddAClubHubTests(VerbCase):
                 self.assertEqual(set(self.linked(EVENT_1)), {HUB})
 
 
+class CallIntoTests(VerbCase):
+    """Where the page has no Add, a hub's Link to brings in our nodes through Add, asking for the question that says which
+    node calls which (arakasi1/sm-elite#270)."""
+
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        # Out of the demo's part-time links, whatever the clock says.
+        self.links.links = [link for link in self.links.links if link.window is None]
+
+    async def test_a_repeater_in_no_hub_will_call_into_it(self):
+        self.links.links = [link for link in self.links.links if link.caller != RIDGE]
+        status, data = await self.post("add", node=EVENT_2, target=RIDGE, say_who_calls=True)
+        self.assertEqual((status, data), (200, {"ok": False, "confirm": "Ridge Hill will call into Event 2. Go ahead?"}))
+        self.assertEqual(self.sent, [])
+        status, data = await self.post("add", node=EVENT_2, target=RIDGE, say_who_calls=True, confirm=data["confirm"])
+        self.assertEqual((status, data["ok"]), (200, True), data)
+        self.assertEqual(set(self.linked(RIDGE)), {EVENT_2})
+
+    async def test_the_question_names_the_hub_it_leaves(self):
+        status, data = await self.post("add", node=EVENT_2, target=RIDGE, say_who_calls=True)
+        self.assertEqual(data["confirm"], "Ridge Hill is linked to Hub. It will call into Event 2 instead. Go ahead?")
+        status, data = await self.post("add", node=EVENT_2, target=RIDGE, say_who_calls=True, confirm=data["confirm"])
+        self.assertEqual((status, data["message"]), (200, "Added Ridge Hill to Event 2"), data)
+        await self.post("undo")
+        self.assertEqual(set(self.linked(RIDGE)), {HUB})
+
+    async def test_a_club_hub_picked_calls_into_this_one(self):
+        status, data = await self.post("add", node=HUB, target=EVENT_1, say_who_calls=True)
+        self.assertEqual(data["confirm"], "Event 1 is linked to 1983. It will call into Hub instead. Go ahead?")
+        await self.post("add", node=HUB, target=EVENT_1, say_who_calls=True, confirm=data["confirm"])
+        self.assertEqual(self.sent[0], (EVENT_1, f"rpt cmd {EVENT_1} ilink 13 {HUB}"))
+
+    async def test_the_partner_hub_calls_from_either_box(self):
+        for hub, target in ((HUB, PARTNER_HUB), (PARTNER_HUB, HUB)):
+            with self.subTest((hub, target)):
+                status, data = await self.post("add", node=hub, target=target, say_who_calls=True)
+                self.assertEqual(data["confirm"], "Valley Hub will call into Hub. Go ahead?")
+        self.assertEqual(self.sent, [])
+
+    async def test_without_asking_add_keeps_its_question_with_the_map_on_or_off(self):
+        self.links.links = []
+        for network_map in ("local", "no"):
+            with self.subTest(network_map):
+                self.engine.settings.network_map = network_map
+                status, data = await self.post("add", node=HUB, target=EVENT_2)
+                self.assertEqual((status, data), (200, {"ok": False, "confirm": "Link Event 2 to Hub?"}))
+        self.assertEqual(self.sent, [])
+
+    async def test_link_to_keeps_its_question(self):
+        self.links.links = []
+        status, data = await self.post("link", node=EVENT_2, target=OUTSIDE)
+        self.assertEqual(data["confirm"], f"Link Event 2 to {OUTSIDE}?")
+        status, data = await self.post("move", node=RIDGE, target=EVENT_2)
+        self.assertEqual(data["confirm"], "Link Ridge Hill to Event 2?")
+
+
 class MeanwhileTests(VerbCase):
     """Two people at once: what is sent is planned from the links as they are when it is sent."""
 
@@ -1421,6 +1477,11 @@ class NoRolesTests(VerbCase):
         for verb in ("move", "link", "add", "remove", "disconnect", "undo"):
             status, _ = await self.post(verb, node="1998", target="2000", confirm=True)
             self.assertEqual(status, 404, verb)
+        self.assertEqual(self.sent, [])
+
+    async def test_add_asking_who_calls_is_missing_too(self):
+        status, data = await self.post("add", node="1998", target="1999", say_who_calls=True, confirm=True)
+        self.assertEqual((status, data), (404, {"error": "no hub network is configured"}))
         self.assertEqual(self.sent, [])
 
 

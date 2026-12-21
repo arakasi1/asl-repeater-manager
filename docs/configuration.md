@@ -50,7 +50,7 @@ Once any node is a hub or a repeater:
 - Repeaters are polled every 0.4 s whatever their `pollinterval`. Their local key-ups come from [key events](fork-features.md#exact-key-ups-from-key-events), and polls fill in while those aren't coming. Nodes are polled in one cycle, so the other nodes go at 0.4 s too.
 - With `site_tag` set in `[site]`, every node with a role and no `operator` shows that tag after its label, wherever a partner's operator tag shows ([site tag](fork-features.md#site-tag)). It is only a label: the nodes stay your own (class Club) and don't become partners.
 - Last heard reads by origin, with a **Via** column: "Ridge Hill RF" via "Hub" (see [Last heard](last-heard.md)).
-- Operators and admins get Link to, Add, ✕ (remove) and Disconnect on the tiles (in each tile's menu) and hub cards, with Undo ([manager verbs](fork-features.md#manager-verbs-link-to-add-remove-disconnect-undo)).
+- Operators and admins get Link to, Add, ✕ (remove) and Disconnect on the tiles (in each tile's menu) and hub cards, with Undo ([manager verbs](fork-features.md#manager-verbs-link-to-add-remove-disconnect-undo)). With the map on there is no Add: a hub's Link to brings in our nodes ([more](fork-features.md#network-map-link-to-brings-in-our-nodes)).
 
 Nodes listed in `multinodes` share their stanza's AMI login and have no section of their own. To give one a role or label, add a section named after its number with no `host`; it keeps using the login of the stanza that lists it, so there is still one AMI connection per host for polling (a host with repeaters opens a second one for [air time](fork-features.md#air-time-from-app_rpt) and a third for [key events](fork-features.md#exact-key-ups-from-key-events)):
 

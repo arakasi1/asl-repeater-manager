@@ -1,11 +1,11 @@
 // Fork feature (stats and buttons in the hub box, arakasi1/sm-elite#211): on a site with hubs and the map on, a hub's
-// box holds its name, tag and number, Add, a ⋯ menu (Link to…, Announce, Who can connect, Scheduled links, Schedule) and
+// box holds its name, tag and number, a ⋯ menu (Link to…, Announce, Who can connect, Scheduled links, Schedule) and
 // the day's stats: QSOs, Longest, Typical, Unanswered, Key-ups, Kerchunks, Talk. It stands for the hub on its map, over the
 // rail (js/netmap-cards.js lays it out and measures it), on the hub card above the List tab's table, and while nothing is
 // linked in the Nothing linked row (js/idle-hubs.js). A verb's question shows in the box of the hub it is about.
 //
 //   hubBox(id, { where, controls })   build a box. where: "map" (over a rail), "list" (on the hub card) or "row" (the
-//                                     Nothing linked row). controls: false leaves out Add, ⋯ and the question slot.
+//                                     Nothing linked row). controls: false leaves out ⋯ and the question slot.
 //   hubBoxes(id)                      every live box of a hub (never a measuring sample).
 //   paintHubBox(box)                  the day's stats, from networkLive.today; onToday calls it for every box.
 //   hubAskSlot(id)                    the question slot of the hub's box on the screen, or null.
@@ -54,7 +54,7 @@ function hubBox(id, { where = "list", controls = true } = {}) {
   box.setAttribute("aria-label", nodeName(id));
   hubScheduleSlot(box); // js/hub-schedule.js (arakasi1/sm-elite#268): On now / Up next, under the name
   if (controls) {
-    fillHubVerbs(box, id); // js/verbs.js: Add, and Link to… in ⋯
+    fillHubVerbs(box, id); // js/verbs.js: Link to… in ⋯, which brings in our nodes too (arakasi1/sm-elite#270)
     fillHubMenu(box, id); // js/advanced.js: Announce, Who can connect, Schedule
     scheduledLinksMenu(box, id, "hub"); // js/scheduled-links.js
     statsFoldAdd(box, id, box.querySelector("header")); // js/stats-fold.js (arakasi1/sm-elite#215): the arrow on a phone

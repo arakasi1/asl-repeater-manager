@@ -1,7 +1,8 @@
 // Fork feature (manager verbs). With node roles configured, people who may
 // control a node get Link to…, Disconnect and Schedule in a menu on each repeater tile,
 // Add (our repeaters and other hubs) and Link to… (an outside node or another hub)
-// on each hub card (with the map on, in the hub's box, Link to… in its ⋯), and a ✕
+// on each hub card (with the map on, in the hub's box, Link to… in its ⋯, which also
+// brings in our nodes there in place of Add: js/hub-link-ours.js), and a ✕
 // on each hub connection.
 // The server plans every verb, asks a question back for Link to, Add, Remove and
 // Disconnect, and for an Undo that would leave a repeater in no hub (answered
@@ -112,17 +113,21 @@ function actionsMenu(host, id, kind, title) {
 }
 
 // Fork feature (stats and buttons in the hub box, arakasi1/sm-elite#211): a hub box (js/hub-box.js) has its own question
-// slot, and Link to… in its ⋯ menu beside Add.
+// slot, and Link to… in its ⋯ menu (and no Add, arakasi1/sm-elite#270).
 function fillHubVerbs(card, id) {
   const box = card.matches(".hub-box");
   const ask = verbSlot(box && card.querySelector(".verb-slot"), (slot) => card.querySelector(".on-air").before(slot));
   if (!canCommand(id)) return;
   const name = nodeLabel(id) || id;
-  const linkTitle = `Link ${name} to an outside node or another hub, replacing every link it dialed`;
-  const link = () => openPicker({ kind: "link", node: id, title: `Link ${nodeName(id)} to…`, host: ask });
+  // Fork feature (Link to replaces Add, arakasi1/sm-elite#270): with the map on, Link to… brings in our nodes too
+  // (js/hub-link-ours.js), and there is no Add.
+  const ours = hubLinkTakesOurs();
+  const linkTitle = ours ? `Bring one of our repeaters or hubs into ${name}, or link it to an outside node`
+    : `Link ${name} to an outside node or another hub, replacing every link it dialed`;
+  const link = () => openPicker({ kind: "link", node: id, title: `Link ${nodeName(id)} to…`, host: ask, ours });
   card.querySelector(".hub-actions").append(
-    verbButton("Add", `Bring a repeater or another hub into ${name}`,
-      () => openPicker({ kind: "add", node: id, title: `Add to ${nodeName(id)}…`, host: ask })),
+    ...(ours ? [] : [verbButton("Add", `Bring a repeater or another hub into ${name}`,
+      () => openPicker({ kind: "add", node: id, title: `Add to ${nodeName(id)}…`, host: ask }))]),
     ...(box ? [] : [verbButton("Link to…", linkTitle, link)]),
   );
   if (box) {
@@ -341,13 +346,16 @@ function openPicker(job) {
   const hubs = (state.network?.hubs || []).filter((hub) => hub !== job.node);
   // Between two club hubs the one picked dials this one, so it's offered only to those who may use its own Link to….
   const joinable = (hub) => isPartnerHub(hub) || isPartnerHub(job.node) || canCommand(hub);
-  const ours = job.kind !== "add"
+  const ours = job.ours ? ourPicks(job.node, linked) // Fork feature (Link to replaces Add): js/hub-link-ours.js
+    : job.kind !== "add"
     ? hubs.filter((hub) => !linked.has(hub))
     : [...Object.keys(state.network?.repeaters || {}), ...hubs.filter(joinable)].filter((id) => !linked.has(id));
-  listOurs(dialog, job, ours.map((id) => ({ id, parts: labeled(id, `${id} · ${ourDesc(id)}`) })));
+  listOurs(dialog, job, job.ours ? ours : ours.map((id) => ({ id, parts: labeled(id, `${id} · ${ourDesc(id)}`) })));
+  pickGroups(dialog, Boolean(job.ours));
   const note = dialog.querySelector(".pick-note");
   note.textContent = fromHubs ? "Its links are made from the hubs, so it can only be linked to a hub."
-    : job.kind === "add" && !ours.length ? "Every repeater and hub you may add is already linked here." : "";
+    : job.kind === "add" && !ours.length ? "Every repeater and hub you may add is already linked here."
+    : job.ours && !ours.length ? OURS_NONE : ""; // Fork feature (Link to replaces Add): js/hub-link-ours.js
   note.hidden = !note.textContent;
   dialog.querySelector(".pick-more").hidden = fromHubs;
   // Fork feature (per-node favorites, arakasi1/sm-elite#134): [general] entries, plus this node's own section only.
@@ -369,9 +377,9 @@ function openPicker(job) {
 function listOurs(dialog, job, items) {
   const host = dialog.querySelector(".pick-ours");
   const more = dialog.querySelector(".pick-more");
-  if (job.kind !== "link" || !items.length) {
+  if (job.kind !== "link" || job.ours || !items.length) {
     more.before(host);
-    pickList(host, items);
+    pickList(host, items, job.ours ? "Our nodes" : ""); // Fork feature (Link to replaces Add): first, and named
     return;
   }
   more.after(host);
@@ -463,8 +471,11 @@ async function searchPicker(dialog, query) {
   try {
     const data = await api(`/api/directory?q=${encodeURIComponent(query)}&limit=15`);
     const linked = linkedTo(dialog.job.node);
-    const items = (data.items || []).filter((item) => !linked.has(item.node) && item.node !== dialog.job.node);
-    pickList(host, items.map((item) => ({ id: item.node, parts: [pickLine(item.node, item.call, item.desc)] })));
+    const found = (data.items || []).filter((item) => !linked.has(item.node) && item.node !== dialog.job.node)
+      .map((item) => ({ id: item.node, parts: [pickLine(item.node, item.call, item.desc)] }));
+    // Fork feature (Link to replaces Add): our nodes that match first, for Add (js/hub-link-ours.js).
+    const items = dialog.job.ours ? ourFound(dialog.job, query, found) : found;
+    pickList(host, items);
     if (!items.length) host.textContent = `No nodes match "${query}".`;
   } catch (error) {
     host.textContent = error.message;
@@ -474,14 +485,15 @@ async function searchPicker(dialog, query) {
 async function pick(target, button) {
   const dialog = verbPicker();
   const job = dialog.job;
+  const { verb, body } = pickRequest(job, target); // Fork feature (Link to replaces Add): Add for one of ours, js/hub-link-ours.js
   // Fork feature (stats and buttons in the hub box, arakasi1/sm-elite#211): a hub's Add and Link to ask in its box, so
   // the picker closes as soon as a node is picked.
   const slot = hubPickSlot(job); // js/hub-box.js
   if (slot) {
     dialog.close();
-    await runVerb(job.kind, { node: job.node, target }, slot);
+    await runVerb(verb, body, slot);
     return;
   }
-  const data = await runVerb(job.kind, { node: job.node, target }, dialog.querySelector(".pick-ask"), button);
+  const data = await runVerb(verb, body, dialog.querySelector(".pick-ask"), button);
   if (data?.ok || data?.error) dialog.close();
 }

@@ -1,7 +1,7 @@
 // Fork feature (hubs with nothing linked share one row, arakasi1/sm-elite#214): on a site whose maps are the main view
 // (hubs and the map on, hubTabsOn), a hub with nothing linked has no card of its own. One row at the foot of the left
 // column, after the maps, the standalone repeaters and the full node cards, holds every such hub: its box (js/hub-box.js) in a slim form, with its name, tag and number,
-// Add and ⋯ for those who may use them, its ⚠, its schedule line (js/hub-schedule.js), and the error or "offline" while it can't be read. The
+// ⋯ for those who may use it, its ⚠, its schedule line (js/hub-schedule.js), and the error or "offline" while it can't be read. The
 // stats are left out. The row shows only while it has a hub.
 //
 // A hub's card comes back with its first link and its entry here goes, and the other way round when the last link

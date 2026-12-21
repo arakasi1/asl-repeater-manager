@@ -398,6 +398,7 @@ ASSETS = (
     "js/talk-time.js",  # Fork feature (one talk timer, arakasi1/sm-elite#204)
     "js/heard-panel.js", "css/heard-panel.css",  # Fork feature (Last heard scrolls back, arakasi1/sm-elite#205)
     "js/heard-filter.js",  # Fork feature (Last heard filter, arakasi1/sm-elite#267)
+    "js/hub-link-ours.js",  # Fork feature (Link to replaces Add, arakasi1/sm-elite#270)
     "js/repeater-card.js", "css/repeater-card.css", "js/netmap-cards.js", "css/netmap-cards.css",  # Fork feature (full repeater cards on the map, arakasi1/sm-elite#209)
     "js/repeater-sections.js", "css/repeater-sections.css",  # Fork feature (the repeater strip goes, arakasi1/sm-elite#210)
     "js/hub-box.js", "css/hub-box.css",  # Fork feature (stats and buttons in the hub box, arakasi1/sm-elite#211)
@@ -2377,7 +2378,9 @@ async def network_undo(request: web.Request) -> web.Response:
 VERBS: dict[str, tuple[str, Callable[[Verbs, dict], Awaitable[Change]]]] = {
     "move": ("link to", lambda verbs, body: verbs.move(body.get("node"), body.get("target"))),
     "link": ("link to", lambda verbs, body: verbs.link(body.get("node"), body.get("target"))),
-    "add": ("add to hub", lambda verbs, body: verbs.add(body.get("node"), body.get("target"))),
+    # Fork feature (Link to replaces Add, arakasi1/sm-elite#270): a hub's Link to asks for the question that says who calls.
+    "add": ("add to hub", lambda verbs, body: verbs.add(body.get("node"), body.get("target"),
+                                                       say_who_calls=body.get("say_who_calls") is True)),
     "remove": ("remove from hub", lambda verbs, body: verbs.remove(body.get("node"), body.get("target"))),
     "disconnect": ("disconnect repeater", lambda verbs, body: verbs.disconnect(body.get("node"))),
 }
