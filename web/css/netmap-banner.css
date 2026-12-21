@@ -26,7 +26,18 @@
 .netmap-banner-name { color: var(--text); }
 .netmap-banner-path { color: var(--muted); }
 .netmap-banner-hop { white-space: nowrap; }
-.netmap-banner-far { flex-basis: 100%; color: var(--muted); font-size: 0.8rem; font-style: italic; }
+/* Fork fix (banner room, arakasi1/sm-elite#282): who is keyed beyond the link, on one line of its own, cut short rather
+   than wrapped, in the room the strip keeps for it. */
+.netmap-banner-far {
+  flex-basis: 100%;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-style: italic;
+}
 .netmap-banner .netmap-tx { font-weight: 700; color: var(--text); white-space: nowrap; }
 .netmap-banner .netmap-tx.warn { color: var(--warn); }
 .netmap-banner .netmap-tx.over { color: var(--danger); }

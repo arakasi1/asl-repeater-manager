@@ -9,7 +9,9 @@
 // time-out and says "timed out?" with it.
 //
 // The map keeps an empty strip at its top for it (NETMAP_BANNER.strip, which js/netmap-spine.js leaves above the first
-// card), so the banner covers no card there, and a key-up moves nothing; scrolled, it lies over the map. It goes when
+// card), so the banner covers no card there, and a key-up moves nothing; scrolled, it lies over the map. Fork fix (banner
+// room, arakasi1/sm-elite#282): where a link can name who is keyed beyond it (network_map = asl) the strip has room for
+// that second line too, so it never covers the first card and coming or going moves nothing. It goes when
 // nobody talks, and the strip stays. Fork fix (one Network map, arakasi1/sm-elite#271): it shows one talker, the first,
 // on one line, ending in how many others talk ("+2"), since one map now has the talkers of hubs that aren't joined, and
 // a second row would cover the first card; all of them are read out. Its rows are made again only when who talks, or
@@ -18,7 +20,14 @@
 //
 // Loaded after netmap-timer.js and before netmap.js; uses their functions, netmap-via.js's and app.js's only when called.
 
-const NETMAP_BANNER = { strip: 40 }; // the room above the first card: one line of banner and a gap
+// strip: the room above the first card, one line of banner and a gap; far: the second line's (#282).
+const NETMAP_BANNER = { strip: 40, far: 18 };
+
+// The room js/netmap-spine.js keeps above the first card: with the second line where the site crawls AllStarLink, the
+// only place a link's `far_talker` comes from (smelite/netmap_far.py).
+function netmapBannerStrip() {
+  return NETMAP_BANNER.strip + (state.boot?.network_map === "asl" ? NETMAP_BANNER.far : 0);
+}
 
 // After each draw of a map: its banner, made empty at the first draw of the phone's form, so its live region is on the
 // page before anything is read out of it (one made and filled at once is often not read).
