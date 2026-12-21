@@ -22,7 +22,8 @@
 // thick dashes in that color run along the audio's path from the talker outward, and
 // what receives it is outlined in it (js/netmap-traffic.js, arakasi1/sm-elite#187); a listen-only link
 // gets an arrowhead at the end that listens. With prefers-reduced-motion the path
-// is a solid line and nothing moves (css/netmap.css).
+// is a solid line and nothing moves (css/netmap.css). On a map with cards a hub's boxes draw the audio as a bus, with a
+// stub to each pill (js/netmap-bus.js, arakasi1/sm-elite#274).
 //
 // With network_map = asl the server adds nodes from AllStarLink's stats
 // ("far": true, arakasi1/sm-elite#100). js/netmap-far.js draws them, in branches
@@ -60,7 +61,7 @@
 // Hovering a node shows its details beside it, and a click keeps them open: js/netmap-details.js
 // (arakasi1/sm-elite#188).
 //
-// Loaded after netmap-layout.js, netmap-phone.js, netmap-traffic.js, netmap-crowd.js and netmap-timer.js and before netmap-far.js and app.js; uses app.js's globals
+// Loaded after netmap-layout.js, netmap-phone.js, netmap-traffic.js, netmap-crowd.js, netmap-timer.js and netmap-bus.js and before netmap-far.js and app.js; uses app.js's globals
 // (state, $, networkNode, nodeLabel, nodeName, nodeTag, endsInNumber,
 // allNodeIds) and network.js's (outsideName, tintSiteTag, networkRole),
 // netmap-details.js's, hub-tabs.js's, and verbs.js's menuItem and actionsMenu, only when
@@ -507,6 +508,7 @@ function netmapDrawBands(host, data, layout, live) {
       keep.add(item);
       inside.push({ key: item, at: netmapCrowdSpot(at, spot), draw });
     };
+    netmapAddBus(add, put, at, live); // Fork feature (bus lines, arakasi1/sm-elite#274): js/netmap-bus.js, under the pills
     for (const pill of at.pills) {
       const spot = layout.pills.get(pill);
       put(at.band, `pill ${pill}`, spot, (element) => netmapDrawPill(element, nodes.get(spot.id), spot, live));
@@ -698,6 +700,7 @@ function netmapWire(map, element, at, line, { link = null, flow = "", moved: [dx
   netmapDrawWire(map, wire, d, { mode: link?.mode, flow, arrow: Boolean(listener) });
   netmapAttrs(joint, { cx: hub[0], cy: hub[1] });
   if (at.spine) netmapSpineArrow(wire, way, flow, NETMAP_SPINE.stubArrow); // Fork feature (map while talking, arakasi1/sm-elite#259)
+  else if (at.onBus) netmapSpineArrow(wire, way, flow, NETMAP_SPINE.arrow); // Fork feature (bus lines, arakasi1/sm-elite#274)
 }
 
 // A line and the dashes over it, both along `d`, with an arrowhead at its end on a listen-only link.
@@ -1054,14 +1057,20 @@ const NETMAP_BOX_NAMES = { nodes: "Linked nodes", apps: "App users", own: "Its o
 
 function netmapDrawBox(element, at, layout, live) {
   element.classList.toggle("alone", Boolean(at.alone)); // Fork feature (map while talking, arakasi1/sm-elite#256)
+  // Fork feature (bus lines, arakasi1/sm-elite#274): a bus box's line comes in over its frame to the spine, and its name
+  // starts past the spine (js/netmap-bus.js); any other box's line, a pill alone's too, stays under its frame.
+  const plate = element.querySelector(":scope > .plate");
+  const wire = element.querySelector(":scope > .wire");
+  if ((wire.nextElementSibling === plate) === Boolean(at.onBus)) element.insertBefore(wire, at.onBus ? plate.nextSibling : plate);
   if (at.alone) return netmapDrawDialed(element, at, layout, live);
   const count = at.pills.length;
   const room = at.width - 20 - NETMAP_FACE.part - netmapWidth("count", String(count));
   const title = at.phone ? netmapPhoneBoxTitle(at, room) : NETMAP_BOX_NAMES[at.kind];
-  netmapAttrs(element.querySelector(":scope > .plate"), { x: 0, y: 0, width: at.width, height: at.height });
-  netmapBody(element, `${title} ${count}`, () => [
-    netmapText("title", title, 10, 17),
-    netmapText("count", count, 10 + netmapWidth("title", title) + NETMAP_FACE.part, 17),
+  netmapAttrs(plate, { x: 0, y: 0, width: at.width, height: at.height });
+  const left = 10 + (at.onBus ? NETMAP_BUS.lane : 0);
+  netmapBody(element, `${title} ${count}${at.onBus ? " bus" : ""}`, () => [
+    netmapText("title", title, left, 17),
+    netmapText("count", count, left + netmapWidth("title", title) + NETMAP_FACE.part, 17),
   ]);
   const pills = at.pills.map((pill) => layout.pills.get(pill));
   const hears = pills.some((pill) => live.audio.has(`${at.owner}>${pill.id}`));
@@ -1069,9 +1078,13 @@ function netmapDrawBox(element, at, layout, live) {
   // Every link in it still connecting: so is the line.
   const link = pills.every((pill) => pill.link.mode === "connecting") ? { mode: "connecting" } : null;
   // A talker in it has a line of its own, except on the phone's spine, where the box's carries its audio in (Fork feature
-  // (map while talking, arakasi1/sm-elite#259)).
+  // (map while talking, arakasi1/sm-elite#259)), and on a bus, whose line carries it on from the spine (Fork feature (bus
+  // lines, arakasi1/sm-elite#274): both ways at once with a talker elsewhere too, as on its spine, js/netmap-bus.js).
   const sends = at.spine && pills.some((pill) => live.audio.has(`${pill.id}>${at.owner}`));
-  netmapWire(live.map, element, at, at.line, { link, flow: sends ? "in" : hears ? "out" : "" });
+  const sides = at.onBus ? netmapBusSides({ hub: at.owner, beyond: pills.map((pill) => pill.id) }, live) : null;
+  const flow = sides ? (sides.inward ? "in" : sides.outward ? "out" : "") : sends ? "in" : hears ? "out" : "";
+  netmapWire(live.map, element, at, at.line, { link, flow });
+  element.querySelector(":scope > .wire").classList.toggle("hear", Boolean(sides) && flow === "out"); // the listeners' color
 }
 
 // ---- Measuring ----

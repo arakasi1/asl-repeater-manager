@@ -9,7 +9,8 @@
 // it, beside the box's line, which is for the audio going out to the box. It is the pill's `line` in the layout, and
 // netmapTalkerLines is the only place that works one out; on the map it is an item of its own, under the pills, since
 // nothing that cuts off a pill may cut off its line (js/netmap-crowd.js). A box a filter hides has no pills: the count on its
-// rail or card names the talker, and the path starts there.
+// rail or card names the talker, and the path starts there. Fork feature (bus lines, arakasi1/sm-elite#274): a hub's
+// boxes on a map with cards have none; the talker's stub on the box's bus carries it (js/netmap-bus.js).
 //
 // Loaded after netmap-phone.js and before netmap-crowd.js, netmap-timer.js and netmap.js, whose functions it uses only when called. The
 // layout half changes neither the page nor netmapState, and reads only what netmap-layout.js's does.

@@ -16,6 +16,9 @@ const NETMAP_KEY_SHOWS = {
   talker: ".talker",
   path: ".netmap-svg .wire.live:not(.none)",
   hears: ".hears",
+  bus: ".netmap-svg .netmap-bus", // Fork feature (bus lines, arakasi1/sm-elite#274), and the next two
+  send: ".netmap-svg .netmap-bus .wire.live:not(.hear)",
+  hear: ".netmap-svg .wire.live.hear",
   listens: ".netmap-svg .listens",
   leads: ".netmap-svg .leads",
   connecting: ".connecting",
@@ -38,6 +41,7 @@ function netmapKeyFits(key, item) {
     key.querySelector(".netmap-key-far")?.before(item("More beyond it: opens its branch", "chip", chip)); // first of AllStarLink's
     item("Keyed last, named on its link", "far-talker", plate("key-far-talker", 3));
   }
+  key.querySelector('[data-shows="hears"]').after(...netmapBusKey(item)); // Fork feature (bus lines): js/netmap-bus.js
   netmapKeyFits.made = (netmapKeyFits.made || 0) + 1;
   key.id = `netmap-key-${netmapKeyFits.made}`;
   key.classList.add("fits");
@@ -73,7 +77,7 @@ function netmapKeyShown(map) {
 }
 
 // The entries that come and go with every key-up: the key keeps room for them from the start.
-const NETMAP_KEY_TALK = ["talker", "path", "hears"];
+const NETMAP_KEY_TALK = ["talker", "path", "hears", "send", "hear"]; // send, hear: Fork feature (bus lines, #274)
 
 // Every entry while the button is pressed, else what the map shows. Short, it keeps the tallest it has been, and room
 // for a key-up's entries, measured with them in before they are taken out again (nothing is painted in between).

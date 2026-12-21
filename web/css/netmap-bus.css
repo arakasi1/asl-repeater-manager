@@ -1,0 +1,27 @@
+/* Fork feature (bus lines, arakasi1/sm-elite#274): a hub box's bus on a map with cards (js/netmap-bus.js). Its pieces
+   meet without joints, and look like any line: quiet at rest, the audio's path while it carries a talker's audio. */
+.netmap-bus .joint { display: none; }
+/* A stub that gets the audio: in the talking edge color, with an arrowhead into its pill, which says so without motion. */
+/* The audio going out to the listeners: in a color of its own, --hear-edge, which falls back to the theme's Network color,
+   cool beside the talking colors in every built-in theme. A listeners' line is thinner than a talker's way in, and shows
+   only while it carries the audio; its room is kept at rest. A listeners' stub that gets the audio has an arrowhead into its
+   pill or card, which says so without motion. */
+.netmap-bus.ear-line.idle { display: none; }
+.netmap-band .netmap-bus.ear-line .wire.live :is(.link, .flow) { stroke-width: 3.5; }
+.netmap-band .wire.live.hear .link { stroke: color-mix(in srgb, var(--hear-edge, var(--network)) 35%, var(--bg)); }
+.netmap-band .wire.hear .flow:is(.in, .out, .both) { stroke: var(--hear-edge, var(--network)); }
+.netmap-band .wire.live.hear .joint { fill: var(--hear-edge, var(--network)); stroke: var(--hear-edge, var(--network)); }
+.netmap-band .wire.live.hear .spine-arrow.on { fill: var(--hear-edge, var(--network)); }
+.netmap-bus .bus-in { display: none; }
+.netmap-bus.ear-line.hears .bus-in { display: inline; fill: var(--hear-edge, var(--network)); }
+/* Whatever gets the audio is outlined in the listeners' color too, on these maps. */
+body.map-cards .netmap-stage.has-cards .netmap-svg :is(.netmap-card, .netmap-box, .netmap-rail, .netmap-pill.alone).hears > .plate { stroke: var(--hear-edge, var(--network)); }
+body.map-cards .netmap-stage .netmap-cards > :is(.tile.rcard, .bcard).hears { border-color: var(--hear-edge, var(--network)); }
+body.map-cards .netmap-stage .netmap-cards > .hub-box.hears {
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--text) 9%, var(--bg-raise)), inset 0 0 0 3.5px var(--hear-edge, var(--network));
+}
+body.map-cards .netmap-swatch .key-hears { stroke: var(--hear-edge, var(--network)); }
+.netmap-swatch .key-bus { fill: none; stroke: var(--muted); stroke-width: 2; }
+.netmap-swatch .key-send { fill: none; stroke: var(--talk-edge, var(--keyed)); stroke-width: 3; }
+.netmap-swatch .key-hear { fill: none; stroke: var(--hear-edge, var(--network)); stroke-width: 2.5; }
+.netmap-swatch .key-bus-in { fill: var(--hear-edge, var(--network)); }

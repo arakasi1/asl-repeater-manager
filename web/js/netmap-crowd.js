@@ -45,8 +45,10 @@ function netmapCrowdSpot(box, at) {
 }
 
 // Between which heights a line can leave such a box level with its pill. The rest of its sides is for the pills out of sight.
-function netmapCrowdSight({ y, height }) {
-  return { top: y + NETMAP_BOX.title, bottom: y + height - NETMAP_BOX.pad };
+// Fork feature (bus lines, arakasi1/sm-elite#274): in a bus box a branch's line leaves its first row above it
+// (netmapBranchExit), so the top is higher there, up to the foot of the box's name, which no line crosses.
+function netmapCrowdSight({ y, height, onBus }) {
+  return { top: y + (onBus ? NETMAP_BUS.named : NETMAP_BOX.title), bottom: y + height - NETMAP_BOX.pad };
 }
 
 // The start of a talker's line (netmapTalkerExit's `exit`), as its box is scrolled. With the pill out of sight it is a
@@ -149,7 +151,8 @@ function netmapCrowdFollow(map, layout, data, still) {
       return !map.talking.has(`${pill} ${since.get(id)}`);
     }).map((pill) => layout.pills.get(pill));
     if (!fresh.length) continue;
-    const lowest = Math.max(...fresh.map((pill) => pill.y + pill.height));
+    // Fork feature (bus lines, arakasi1/sm-elite#274): with a talker's stub and bus under its pill (js/netmap-bus.js).
+    const lowest = Math.max(...fresh.map((pill) => pill.y + pill.height + (pill.onBus ? NETMAP_BUS.drop + NETMAP_BUS.lit : 0)));
     crowd.scrollTo({ top: Math.max(0, lowest - netmapCrowdSight(box).bottom), behavior: still || netmapStill() ? "auto" : "smooth" });
   }
   map.talking = talking;

@@ -437,6 +437,7 @@ ASSETS = (
     "css/netmap-talk.css",  # Fork feature (map while talking, arakasi1/sm-elite#255)
     "js/netmap-via.js", "css/netmap-via.css",  # Fork feature (map while talking, arakasi1/sm-elite#254)
     "js/netmap-spine.js", "css/netmap-spine.css",  # Fork feature (map while talking, arakasi1/sm-elite#259)
+    "js/netmap-bus.js", "css/netmap-bus.css",  # Fork feature (bus lines, arakasi1/sm-elite#274)
     "js/netmap-banner.js", "css/netmap-banner.css",  # Fork feature (map while talking, arakasi1/sm-elite#260)
     "js/netmap-chips.js", "css/netmap-chips.css",  # Fork feature (map while talking, arakasi1/sm-elite#258)
     "js/netmap-key.js", "css/netmap-key.css",  # Fork feature (map while talking, arakasi1/sm-elite#261)

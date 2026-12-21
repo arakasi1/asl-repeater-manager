@@ -83,6 +83,9 @@ function netmapDrawDialed(element, at, layout, live) {
   element.classList.remove("hears"); // the pill has it (netmapDialedPill)
   const flow = live.audio.has(`${pill.id}>${at.owner}`) ? "in" : live.audio.has(`${at.owner}>${pill.id}`) ? "out" : "";
   netmapWire(live.map, element, at, at.line, { link: pill.link, flow, id: pill.id });
+  // Fork feature (bus lines, arakasi1/sm-elite#274): a Linked out box of two or more has an arrowhead on its line, which
+  // has no place on a pill alone's (js/netmap-bus.js), except on the phone's spine, whose lines all have one (#259).
+  if (!at.spine) element.querySelector(":scope > .wire > .spine-arrow")?.classList.remove("on");
 }
 
 // A pill's classes for being alone, after netmapDescribe has set the rest: with no box round it, it has the box's mark
