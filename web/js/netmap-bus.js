@@ -292,11 +292,14 @@ function netmapDrawBus(element, at, live) {
 }
 
 // The key's entries (js/netmap-key.js): the bus with a stub to each; the talker's way in; the listeners' line, with its
-// arrowhead into what gets the audio.
+// arrowhead into what gets the audio. Fork fix (bus key, arakasi1/sm-elite#281): the talker's way in is that bus with one
+// stub and the bus from it toward the hub (on the left) lit as the map lights them, so it can't be taken for the audio's
+// path.
 function netmapBusKey(item) {
+  const lit = ["key-path", "key-audio"].map((name) => netmapSvg("path", { class: `${name} key-send`, d: "M20 3V12H2" }));
   return [
     item("Bus: a stub to each", "bus", netmapSvg("path", { class: "key-bus", d: "M2 12H26M9 12V3M20 12V3" })),
-    item("Talker's way to the hub", "send", netmapSvg("path", { class: "key-send", d: "M7 2V9H27" })),
+    item("Talker's way to the hub", "send", netmapSvg("path", { class: "key-bus", d: "M2 12H26M9 12V3" }), ...lit),
     item("Out to who gets it", "hear", netmapSvg("path", { class: "key-hear", d: "M2 4H20V9" }), netmapSvg("path", { class: "key-bus-in", d: "M16.5 9L20 13L23.5 9z" })),
   ];
 }

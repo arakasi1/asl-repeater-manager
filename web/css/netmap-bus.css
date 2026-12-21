@@ -24,6 +24,8 @@ body.map-cards .netmap-stage .netmap-cards > .hub-box.hears {
 }
 body.map-cards .netmap-swatch .key-hears { stroke: var(--hear-edge, var(--network)); }
 .netmap-swatch .key-bus { fill: none; stroke: var(--muted); stroke-width: 2; }
-.netmap-swatch .key-send { fill: none; stroke: var(--talk-edge, var(--keyed)); stroke-width: 3; }
+/* Fork fix (bus key, arakasi1/sm-elite#281): the talker's way in, lit on a quiet bus as the audio's path is, thinner. */
+.netmap-swatch .key-send.key-path, .netmap-swatch .key-send.key-audio { fill: none; stroke-width: 3.5; }
+.netmap-swatch .key-send.key-audio { stroke-dasharray: 6 3; }
 .netmap-swatch .key-hear { fill: none; stroke: var(--hear-edge, var(--network)); stroke-width: 2.5; }
 .netmap-swatch .key-bus-in { fill: var(--hear-edge, var(--network)); }
