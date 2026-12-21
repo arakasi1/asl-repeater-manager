@@ -14,12 +14,13 @@
 //   hubScheduleOn()           whether this page has the line: the map is the main view (hubTabsOn), never the map-only page.
 //   hubScheduleSlot(box)      add the line to a box as hubBox builds it, hidden until there is something to say.
 //   paintHubSchedule(box)     the line as the last message has it; patched only where its words change.
-//   hubScheduleShape(box)     what of the line changes a box's height (whether it shows), for its map's redraw signature.
+//   hubScheduleShape(box)     what of the line changes a box's height (whether it shows, and its name), for its map's redraw signature.
 //   openHubAgenda(id, line)   open the hub's agenda, under its line.
 //
-// The line is three rows of one line each, the same in either state, so its words never change the box's size: "Up next ·
-// in 4 h" or "● On now", the name, cut short where it doesn't fit, then the start ("Sun 19:45") or "until 21:00". The
-// sample (NETMAP_SAMPLES.rail) shows it while the hub has one. Loaded after hub-box.js and before app.js, which hands it
+// The line is three rows, the same in either state: "Up next · in 4 h" or "● On now", the name, then the start ("Sun
+// 19:45") or "until 21:00". Fork fix (schedule name wraps, arakasi1/sm-elite#283): the name wraps, up to three lines,
+// and is cut short only past them; the other rows are one line each, so only the name changes the box's height. The
+// sample (NETMAP_SAMPLES.rail) shows it while the hub has one, with the hub's name, which is in the box's shape. Loaded after hub-box.js and before app.js, which hands it
 // each hub_schedule message; uses hub-box.js's, hub-tabs.js's and the netmap files' functions only when called.
 // css/hub-schedule.css styles it.
 
@@ -118,7 +119,8 @@ function paintHubSchedule(box) {
 
 function hubScheduleShape(box) {
   const line = box.querySelector(":scope > .hub-schedule");
-  return line && !line.hidden ? "|schedule" : "";
+  // #283: with its name, which takes one to three lines.
+  return line && !line.hidden ? `|schedule|${line.querySelector(".hub-schedule-name").textContent}` : "";
 }
 
 // ---- The agenda (arakasi1/sm-elite#269) ----

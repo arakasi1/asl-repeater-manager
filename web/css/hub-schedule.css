@@ -1,8 +1,9 @@
 /* Fork feature (hub schedule, arakasi1/sm-elite#268): a hub box's schedule line (js/hub-schedule.js), under its name.
-   Three rows that never wrap, the same height in either state: "Up next · in 4 h" or "● On now", the name, cut short
-   with its whole on hover, then "Sun 19:45" or "until 21:00". It never makes the box wider (contain), so the map's
-   measure of the box holds whatever the words. "On now" has a dot in the linked color and a tint of it behind, where its
-   words are in the text color. */
+   Three rows, the same in either state: "Up next · in 4 h" or "● On now", the name, then "Sun 19:45" or "until 21:00".
+   Fork fix (schedule name wraps, arakasi1/sm-elite#283): the name wraps, up to three lines, cut short only past them with
+   its whole on hover; the other two rows never wrap. It never makes the box wider (contain), so the map's measure of the
+   box's width holds whatever the words. "On now" has a dot in the linked color and a tint of it behind, where its words
+   are in the text color. */
 .hub-schedule {
   display: grid;
   margin: 0 -0.35rem;
@@ -26,6 +27,14 @@
 .hub-schedule:hover:not(.on) { background: color-mix(in srgb, var(--text) 7%, transparent); }
 .hub-schedule.on:hover { background: color-mix(in srgb, var(--linked) 22%, transparent); }
 .hub-schedule-row { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.hub-schedule-row:has(> .hub-schedule-name) {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .hub-schedule-label { font-weight: 600; color: var(--text); }
 .hub-schedule-soon:not(:empty)::before { content: "·" / ""; margin-inline: 0.3em; }
 .hub-schedule-name { color: var(--text); }

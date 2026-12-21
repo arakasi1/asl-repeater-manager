@@ -219,8 +219,8 @@ function netmapHubBoxCheck(box) {
   netmapDrawSoon(box.netmapMap);
 }
 
-// What of a box can change its height: its note lines, whether its schedule line shows (arakasi1/sm-elite#268), and
-// whether it is slim (arakasi1/sm-elite#272). The redraw signature of a box on a map, and its sample's.
+// What of a box can change its height: its note lines, whether its schedule line shows and its name (arakasi1/sm-elite#268,
+// #283), and whether it is slim (arakasi1/sm-elite#272). The redraw signature of a box on a map, and its sample's.
 function hubBoxShape(box) {
   return `${Number(box.dataset.lines) || 0}${hubScheduleShape(box)}${box.dataset.form === "idle" ? "i" : ""}`;
 }
@@ -255,7 +255,7 @@ NETMAP_SAMPLES.rail = {
     note.replaceChildren(...Array.from({ length: Number(noted) || 0 }, () => Object.assign(document.createElement("span"), { className: "hub-box-line", textContent: "offline" })));
     note.hidden = !noted;
     sample.dataset.lines = Number(noted) || 0;
-    paintHubSchedule(sample); // js/hub-schedule.js: its rows are one line each, so its words never change the height
+    paintHubSchedule(sample); // js/hub-schedule.js: only its name, in the shape, changes the height (#283)
     return hubBoxShape(sample);
   },
   shape: hubBoxShape,
