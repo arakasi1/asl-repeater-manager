@@ -72,6 +72,8 @@ const NETMAP_JOIN = { reach: 16, lane: 9, end: 8, clear: 6 };
 // Fork feature (joined hubs share one map, arakasi1/sm-elite#213): stage.panel, where given, says which: { hubs, joins },
 // the hubs of the panel the map is on, first hub first, and the joins that hold them together (js/hub-panels.js). Then
 // exactly those hubs are drawn, each though it has no link left, in an order the joins' coming and going doesn't change.
+// Fork feature (one Network map, arakasi1/sm-elite#271): a panel with `loose: false` leaves out the band of the repeaters
+// in no hub, which the page shows in a section of its own.
 // stage.scrolled is how far each crowded box is scrolled, by its key, or null where every box shows all its pills
 // (js/netmap-crowd.js, arakasi1/sm-elite#190).
 function netmapLayout(data, stage, center, size) {
@@ -142,10 +144,14 @@ function netmapGroups(data, center, only = "", panel = null) {
   const stations = (id) => links.get(id).filter(({ node }) => node && !node.ours)
     .map((item) => ({ ...item, talking: talkers.has(item.node.id), sends: audio.has(`${item.node.id}>${id}`) }));
   const home = new Map();
+  // Fork feature (one Network map, arakasi1/sm-elite#271): on a panel's map, a hub of the panel before any other, so a
+  // repeater moving from a hub that has just left the map to one on it stays on the map, rather than leaving it for a
+  // moment and coming back as a new card.
+  const away = (item) => Number(Boolean(panel) && !panel.hubs.includes(item.node.id));
   for (const node of repeaters) {
     // Established links first: a repeater still calling one hub while it sits in another is in the one it has.
-    const found = links.get(node.id).filter((item) => order.has(item.node?.id)).sort((a, b) => (
-      (a.link.mode === "connecting") - (b.link.mode === "connecting") || order.get(a.node.id) - order.get(b.node.id)));
+    const found = links.get(node.id).filter((item) => order.has(item.node?.id)).sort((a, b) => away(a) - away(b)
+      || (a.link.mode === "connecting") - (b.link.mode === "connecting") || order.get(a.node.id) - order.get(b.node.id));
     const peers = links.get(node.id).filter((item) => isRepeater.has(item.node?.id));
     // Fork feature (bridges, arakasi1/sm-elite#230): a bridge the dashboard keeps out of its hub stays in that hub's band,
     // with no line to it (js/bridge-card.js).
@@ -174,7 +180,7 @@ function netmapGroups(data, center, only = "", panel = null) {
     });
   }
   const loose = repeaters.map((node) => home.get(node.id)).filter((item) => !item.hub);
-  if (loose.length && !only) bands.push({ id: "", hub: null, repeaters: loose });
+  if (loose.length && !only && panel?.loose !== false) bands.push({ id: "", hub: null, repeaters: loose });
   if (panel) return { repeaters, hubs, bands, joins: joins.filter((link) => listed.has(link.a) && listed.has(link.b)) };
   return { repeaters, hubs, bands, joins: only ? joins.filter((link) => sorted.some((hub) => hub.id === link.a)) : joins };
 }

@@ -1,8 +1,9 @@
 // Fork feature (stats and buttons in the hub box, arakasi1/sm-elite#211): on a site with hubs and the map on, a hub's
 // box holds its name, tag and number, a ⋯ menu (Link to…, Announce, Who can connect, Scheduled links, Schedule) and
 // the day's stats: QSOs, Longest, Typical, Unanswered, Key-ups, Kerchunks, Talk. It stands for the hub on its map, over the
-// rail (js/netmap-cards.js lays it out and measures it), on the hub card above the List tab's table, and while nothing is
-// linked in the Nothing linked row (js/idle-hubs.js). A verb's question shows in the box of the hub it is about.
+// rail (js/netmap-cards.js lays it out and measures it), above its table on the Network card's List (arakasi1/sm-elite#271),
+// and while nothing is linked in the Nothing linked row (js/idle-hubs.js). A verb's question shows in the box of the hub
+// it is about.
 //
 //   hubBox(id, { where, controls })   build a box. where: "map" (over a rail), "list" (on the hub card) or "row" (the
 //                                     Nothing linked row). controls: false leaves out ⋯ and the question slot.
@@ -51,6 +52,9 @@ function hubBox(id, { where = "list", controls = true } = {}) {
   const badge = siteTag(id); // js/network.js
   const number = !label || endsInNumber(label, id) ? "" : id;
   box.querySelector(".hub-box-id").replaceChildren(...(badge ? [badge, " "] : []), netmapEl("span", "hub-box-number", number));
+  // Fork feature (one Network map, arakasi1/sm-elite#271): the hub's ⚠, which its card's title had, after its number.
+  // The Nothing linked row puts its own in the box's header (js/idle-hubs.js).
+  if (controls && where !== "row") box.querySelector(".hub-box-id").append(scheduleFlag(id)); // js/schedule-flags.js
   box.setAttribute("aria-label", nodeName(id));
   hubScheduleSlot(box); // js/hub-schedule.js (arakasi1/sm-elite#268): On now / Up next, under the name
   if (controls) {
@@ -119,9 +123,9 @@ function paintHubBox(box) {
 
 // ---- On a hub card ----
 
-// The card's box, while the card is the hub's on a site where the boxes are: at the top of the List tab while something is
-// linked, else after the card's header and "Next:" line, where it is out of sight with its card, which hides while the
-// hub is in the Nothing linked row (placeHubBox; js/idle-hubs.js).
+// The card's box, while the card is the hub's on a site where the boxes are: at the top of its part of the Network card's
+// List while something is linked (js/hub-tabs.js), else after the card's header and "Next:" line, where it is out of sight
+// with its card, which never shows there (placeHubBox; js/idle-hubs.js).
 function hubCardBox(card, id) {
   const box = hubBox(id, { where: "list" });
   card.querySelector(".hub-next").after(box);
@@ -130,7 +134,7 @@ function hubCardBox(card, id) {
 
 // Where the card's box goes as its tabs come and go. Moved, never rebuilt.
 function placeHubBox(tabs) {
-  // Fork feature (joined hubs share one map, arakasi1/sm-elite#213): its List part may be in another hub's panel.
+  // Fork feature (one Network map, arakasi1/sm-elite#271): its List part may be in the Network card.
   const box = tabs.panels.list.querySelector(":scope > .hub-box") || tabs.card.querySelector(":scope > .hub-box");
   if (!box) return;
   if (tabs.linked && box.parentElement !== tabs.panels.list) tabs.panels.list.prepend(box); // then the cards' row, then the table

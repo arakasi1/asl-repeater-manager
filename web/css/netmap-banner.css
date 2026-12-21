@@ -18,12 +18,15 @@
   font-size: 0.88rem;
   line-height: 1.35;
 }
-.netmap-banner-row { margin: 0; }
-.netmap-banner-row + .netmap-banner-row { margin-top: 0.15rem; }
+.netmap-banner-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.4rem; margin: 0; }
+/* Fork fix (one Network map, arakasi1/sm-elite#271): one line, cut short rather than wrapped, so the banner stays in its
+   strip; how many others talk ("+2") stays in sight at its end. */
+.netmap-banner-text { flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.netmap-banner-more { flex: none; font-weight: 700; color: var(--text); }
 .netmap-banner-name { color: var(--text); }
 .netmap-banner-path { color: var(--muted); }
 .netmap-banner-hop { white-space: nowrap; }
-.netmap-banner-far { display: block; color: var(--muted); font-size: 0.8rem; font-style: italic; }
+.netmap-banner-far { flex-basis: 100%; color: var(--muted); font-size: 0.8rem; font-style: italic; }
 .netmap-banner .netmap-tx { font-weight: 700; color: var(--text); white-space: nowrap; }
 .netmap-banner .netmap-tx.warn { color: var(--warn); }
 .netmap-banner .netmap-tx.over { color: var(--danger); }

@@ -140,7 +140,9 @@ function netmapPlaceOverlay(map, layout, live) {
     Object.assign(element.style, { width: `${at.width}px`, height: `${at.height}px` });
   };
   fresh.forEach(place);
-  netmapOrder(overlay.layer, entries.map(({ key }) => overlay.items.get(key)));
+  netmapOrder(overlay.layer, netmapOverlayHeads(map, layout).flatMap(([band, head]) => [
+    head, ...entries.filter(({ at }) => at.band === band).map(({ key }) => overlay.items.get(key)),
+  ]));
   entries.filter((entry) => !fresh.includes(entry)).forEach(place);
   for (const { key, sample: measured, paint } of entries) {
     const element = overlay.items.get(key);
@@ -150,6 +152,25 @@ function netmapPlaceOverlay(map, layout, live) {
     paint(element);
   }
   statsFoldDrawn(map, layout); // Fork feature (stats fold on phones, arakasi1/sm-elite#215): js/stats-fold.js
+}
+
+// Fork feature (one Network map, arakasi1/sm-elite#271): before each band's cards and box, a heading out of sight that
+// names its hub, so a screen reader can go through the map hub by hub, as it went card by card. Kept by band, never in
+// the Tab order (it has no data-band). Returns each band's id and heading, in the layout's order.
+function netmapOverlayHeads(map, layout) {
+  const heads = map.overlay.heads || (map.overlay.heads = new Map());
+  const out = layout.bands.map(({ id }) => {
+    let head = heads.get(id);
+    if (!head) {
+      head = netmapEl("h3", "visually-hidden netmap-band-head");
+      heads.set(id, head);
+    }
+    const name = id ? nodeName(id) : "Not in a hub";
+    if (head.textContent !== name) head.textContent = name;
+    return [id, head];
+  });
+  netmapPrune(heads, new Set(layout.bands.map(({ id }) => id))); // js/netmap.js
+  return out;
 }
 
 // An element leaving the map: a question still open in it is answered Cancel, so its verb doesn't wait for ever.

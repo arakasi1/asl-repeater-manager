@@ -24,6 +24,9 @@
 .hub-box-name { margin: 0; font-size: 1rem; line-height: 1.25; overflow-wrap: anywhere; }
 .hub-box-id { margin: 0.1rem 0 0; min-height: 1.2rem; font-size: 0.8rem; color: var(--muted); }
 .hub-box-number { font-family: var(--mono); }
+/* Fork feature (one Network map, arakasi1/sm-elite#271): the hub's ⚠ after its number, within the line's height, so a flag
+   that comes or goes never changes the box's. */
+.hub-box-id .schedule-flag { min-height: 0; margin: 0 0 0 0.3rem; font-size: 0.95rem; line-height: 1; vertical-align: baseline; }
 
 /* What the rail said in words: offline, a hidden box's count (a talker in it in the talking color), a join that isn't a
    plain one. One line each. */

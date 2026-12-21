@@ -97,13 +97,10 @@ function onNextLinks(links) {
 function paintNextLink(card) {
   const hub = card.dataset.hub;
   const next = nextLinks[hub];
-  // Fork feature (joined hubs share one map, arakasi1/sm-elite#213): the line may be in another hub's panel, and there it
-  // names its hub (js/hub-panels.js).
-  const line = hub && hubParts(card).next;
+  const line = hub && hubParts(card).next; // js/hub-panels.js
   if (!line) return;
   line.hidden = !next || hubScheduleOn(); // Fork feature (hub schedule, arakasi1/sm-elite#268): the box's line says it there
-  const on = hubPanelShared(hub) ? ` on ${nodeLabel(hub) || hub}` : "";
-  line.textContent = next ? `Next${on}: ${next.name}, ${next.start}` : "";
+  line.textContent = next ? `Next: ${next.name}, ${next.start}` : "";
 }
 
 // ---- The dialog ----

@@ -10,9 +10,11 @@
 //
 // The map keeps an empty strip at its top for it (NETMAP_BANNER.strip, which js/netmap-spine.js leaves above the first
 // card), so the banner covers no card there, and a key-up moves nothing; scrolled, it lies over the map. It goes when
-// nobody talks, and the strip stays. Its rows are made again only when who talks, or their way in, changes; the seconds are talkTick's. Who keys up
-// is already read out (hub-tabs.js's sayHubAir, and the map-only page's hidden On the air line), so the banner reads out
-// only where the audio comes in from, once per change.
+// nobody talks, and the strip stays. Fork fix (one Network map, arakasi1/sm-elite#271): it shows one talker, the first,
+// on one line, ending in how many others talk ("+2"), since one map now has the talkers of hubs that aren't joined, and
+// a second row would cover the first card; all of them are read out. Its rows are made again only when who talks, or
+// their way in, changes; the seconds are talkTick's. Who keys up is already read out (hub-tabs.js's sayHubAir, and the
+// map-only page's hidden On the air line), so the banner reads out only where the audio comes in from, once per change.
 //
 // Loaded after netmap-timer.js and before netmap.js; uses their functions, netmap-via.js's and app.js's only when called.
 
@@ -31,7 +33,7 @@ function netmapBanner(map, data, talkers) {
   const sign = JSON.stringify(rows.map(({ tx, ...row }) => ({ ...row, tx: tx && [tx.since, tx.limit] })));
   if (banner.dataset.sign === sign) return;
   banner.dataset.sign = sign;
-  banner.box.replaceChildren(...rows.map(netmapBannerLine));
+  banner.box.replaceChildren(...rows.slice(0, 1).map((row) => netmapBannerLine(row, rows.length - 1)));
   // Only what wasn't said at the last change: a second talker keying up doesn't have the first read out again.
   const lines = rows.filter((row) => row.path || row.far).map(netmapBannerSaid);
   const said = lines.filter((line) => !banner.heard.has(line)).join(" ");
@@ -70,18 +72,21 @@ function netmapBannerRow(data, id) {
   return { id, name, tx: node.tx || null, path: path || null, ...far };
 }
 
-function netmapBannerLine({ name, tx, path, far }) {
+// `more`: how many others talk, said as one "+N" at the line's end, which a long way in never pushes out of sight.
+function netmapBannerLine({ name, tx, path, far }, more = 0) {
   const line = netmapEl("p", "netmap-banner-row");
-  line.append(netmapEl("strong", "netmap-banner-name", name));
-  if (tx) line.append(" · ", netmapTxLine(tx));
+  const text = netmapEl("span", "netmap-banner-text");
+  text.append(netmapEl("strong", "netmap-banner-name", name));
+  if (tx) text.append(" · ", netmapTxLine(tx));
   if (path) {
-    // A name breaks from the next, never inside itself.
     const way = netmapEl("span", "netmap-banner-path", "via ");
     path.forEach((step, index) => step.forEach((hop, at) => {
       way.append(index && !at ? " → " : at ? ", " : "", netmapEl("span", "netmap-banner-hop", hop));
     }));
-    line.append(" · ", way);
+    text.append(" · ", way);
   }
+  line.append(text);
+  if (more) line.append(netmapEl("span", "netmap-banner-more", `+${more}`));
   if (far) line.append(netmapEl("span", "netmap-banner-far", far));
   return line;
 }

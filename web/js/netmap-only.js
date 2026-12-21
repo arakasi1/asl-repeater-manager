@@ -40,25 +40,24 @@ function netmapOnlyCards() {
   return netmapOnly && netmapAfterHubs(); // js/netmap.js
 }
 
-// Pop out, under a hub card's map (that `hub`'s map) or in the section's heading (the whole map): the map alone in a
+// Pop out, in the Network card's header (arakasi1/sm-elite#271) or in the section's heading: the whole map alone in a
 // window of its own, with the filters as they are now. They are always stated, an empty `hide=` when nothing is hidden,
 // so the new window doesn't fall back to a stored choice that may differ from what this page shows. Not on the map-only
 // page itself.
-function netmapPopOutButton(hub = "") {
+function netmapPopOutButton() {
   if (netmapOnly) return null;
   const button = document.createElement("button");
   button.type = "button";
   button.className = "ghost netmap-popout";
   button.textContent = "Pop out";
-  button.title = `Open ${hub ? "this hub's" : "the"} map alone in its own window`;
+  button.title = "Open the map alone in its own window";
   button.addEventListener("click", (event) => {
     // In the section the button sits in the heading, which opens and closes it.
     event.preventDefault();
     event.stopPropagation();
     const hide = NETMAP_KINDS.filter((kind) => netmapHidden().has(kind)).join(",");
     // Nothing in the new window needs this one, so it gets no handle to it.
-    const only = hub ? `&hub=${encodeURIComponent(hub)}` : "";
-    window.open(`${BASE}/?view=map${only}&hide=${hide}`, "_blank", "popup,noopener,width=1100,height=760");
+    window.open(`${BASE}/?view=map&hide=${hide}`, "_blank", "popup,noopener,width=1100,height=760");
   });
   return button;
 }

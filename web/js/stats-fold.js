@@ -75,7 +75,7 @@ function statsPhone() {
 // The width a map's stage has in the maps' column: the column's, less a panel's padding and borders and the stage's own.
 function statsStageWidth() {
   const column = $("network");
-  const panel = document.querySelector("#hub-cards > .panel, #standalone");
+  const panel = document.querySelector("#network-map, #standalone"); // the Network card: js/hub-tabs.js (arakasi1/sm-elite#271)
   if (!column?.clientWidth || !panel) return Infinity;
   const style = getComputedStyle(panel);
   const chrome = ["paddingLeft", "paddingRight", "borderLeftWidth", "borderRightWidth"].reduce((sum, side) => sum + parseFloat(style[side]), 0);

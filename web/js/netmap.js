@@ -1,5 +1,5 @@
 // Fork feature (network map, arakasi1/sm-elite#99). With [site] network_map set,
-// a map on each hub card's Map tab (js/hub-tabs.js, arakasi1/sm-elite#183), or on
+// a map on the Network card's Map tab (js/hub-tabs.js, arakasi1/sm-elite#183, #271), or on
 // a site without hubs a "Network map" section after the node cards, draws our nodes and their direct
 // links, live, in bands (arakasi1/sm-elite#160): for each hub a rail, with the
 // repeaters in it as cards on its left and the stations linked to it as pills in
@@ -40,21 +40,20 @@
 // A box with too many rows of pills scrolls inside itself, except on the map-only page: js/netmap-crowd.js
 // (arakasi1/sm-elite#190).
 //
-// The page can hold several maps (arakasi1/sm-elite#182): one on each hub card, or the section's. They share the last message,
+// The page can hold several maps (arakasi1/sm-elite#182): the Network card's, or the section's. They share the last message,
 // the filters and, in the message, the open branches. Each map keeps its own drawing, width, form, selected node and
 // pending scrolls, in the object netmapCreate returns:
 //   const map = netmapCreate({ panel, hub, shown, here, around });  then put map.stage on the page, inside `panel`
 //   netmapDraw(map, true);   once it shows, and netmapSync() whenever what shown() answers may have changed
 //   netmapCenter(map, id);   go to a node: select it, scroll to it and mark it
-//   netmapRemove(map);       take it off the page for good
 // panel: the element the map stands in, with its heading: what a scroll to the map goes to. hub: draw this hub's part of
 // the network only, that hub first (js/netmap-layout.js), or "" for all of it. shown(): whether the map has its place on
 // the page now, on the screen or scrolled off it; one that hasn't isn't drawn. here(): whether it is there to come back
 // to while it doesn't show, as behind a card's List tab; optional, and yes when left out. around(map, { data, layout,
 // talkers, count }): called after each draw, for what the page shows around the map; optional. cards: our repeaters are
 // their full HTML cards (js/netmap-cards.js, arakasi1/sm-elite#209), with their buttons unless controls is false. hubs():
-// the hubs to draw and the joins that hold them together, { hubs, joins }, for a map of joined hubs that share a panel
-// (js/hub-panels.js, arakasi1/sm-elite#213); optional. Every new message and
+// the hubs to draw and the joins that hold them together, { hubs, joins, loose }, for a map of some hubs only
+// (the Network card's, js/hub-tabs.js, arakasi1/sm-elite#271; the map-only page's `hub=`, js/hub-panels.js); optional. Every new message and
 // filter click draws all the maps on the screen; one off it catches up when it comes back. A function that draws an item
 // has its map in `live.map`.
 //
@@ -83,7 +82,7 @@ function wireNetmap() {
   if (!state.boot?.network_map) return;
   netmapCardsWire(); // Fork feature (full repeater cards on the map): js/netmap-cards.js
   netmapState.hidden = netmapOnlyHidden() || netmapStoredHidden();
-  if (hubTabsOn()) return; // each hub card brings its own map
+  if (hubTabsOn()) return; // the Network card brings its own map (js/hub-tabs.js)
   const section = netmapSection();
   section.open = netmapOnly || localStorage.getItem(NETMAP_OPEN_KEY) === "yes"; // Fork feature (map-only page): always open
   section.addEventListener("toggle", () => {
@@ -255,17 +254,6 @@ function netmapCreate({ panel, hub = "", shown, here = () => true, around = null
   netmapDetailsWatch(map); // js/netmap-details.js
   netmapState.maps.add(map);
   return map;
-}
-
-function netmapRemove(map) {
-  netmapState.maps.delete(map);
-  map.observer.disconnect();
-  map.screen.disconnect();
-  map.stage.remove();
-  map.items.clear(); // a scroll that follows one of them stops
-  map.overlay?.items.clear();
-  netmapDetailsDrawn(map);
-  netmapSync();
 }
 
 function netmapShown() {
@@ -444,8 +432,9 @@ function netmapDraw(map, still = false) {
   const links = data.links.filter((link) => drawn.has(link.a) && drawn.has(link.b)); // one hub's map hasn't all of them
   const count = `${netmapPlural(drawn.size, "node")}, ${netmapPlural(links.length, "link")}`;
   svg.setAttribute("aria-label", `Network map${map.hub ? ` of ${nodeName(map.hub)}` : ""}: ${count}`);
-  // One hub's map names only who is on it.
-  const talkers = new Map((data.talkers || []).filter((item) => !map.hub || drawn.has(item.node)).map((item) => [item.node, item.kind]));
+  // One hub's map names only who is on it. Fork feature (one Network map, arakasi1/sm-elite#271): so does a map of some
+  // hubs, which leaves out those with nothing linked and the repeaters in no hub.
+  const talkers = new Map((data.talkers || []).filter((item) => (!map.hub && !map.hubs) || drawn.has(item.node)).map((item) => [item.node, item.kind]));
   const audio = data.audio || [];
   const live = {
     map, nodes: new Map(data.nodes.map((node) => [node.id, node])), branches: data.branches, talkers,
