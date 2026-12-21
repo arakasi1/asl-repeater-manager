@@ -1,3 +1,33 @@
+sm-elite (0.2.24+fork44) unstable; urgency=medium
+
+  * Last heard, on sites with node roles: a filter in its heading narrows
+    it to one hub (everything heard through it) or to some repeaters and
+    bridges (what started on them). Only Last heard narrows; each browser
+    remembers the choice. /api/heard takes origin=yes for it.
+  * Network map, on sites with node roles and the map on: one "Network"
+    map holds every hub, in nodes.ini order, with one set of Linked nodes,
+    App users, Pop out and Map/List controls. Hubs no longer merge and
+    split into cards as they join; idle hubs are slim boxes at the end, and
+    repeaters in no hub sit in a "Not on a hub" band. List is one list per
+    hub in the same order, then "Not on a hub".
+  * Each hub box shows "● On now · <name> · until 21:00" while a scheduled
+    link is under way, or "Up next · Sun 19:45 · <name> · in 4 h", in
+    place of the "Next:" line. Click it for the hub's next 7 days. Visitors
+    see names and times only. A site with the map off keeps "Next:".
+  * The hub box's Add button is gone: a hub's Link to… lists your own
+    repeaters, bridges and hubs first, and asks which node will call into
+    which. A site with the map off keeps Add.
+  * A bridge can be moved to another hub, a partner's too, from Link to…
+    or the API's add. A hub that is linked out to an outside node can't
+    take one, and says why.
+  * Audio on the map is drawn as a bus: a line under each row of nodes and
+    down the repeaters' side, with a stub to each. The talker's way to the
+    hub is in the talking color; a thinner line in a new "hears" color
+    (--hear-edge, falling back to --network) runs above each row to those
+    who get the audio. The phone's spine works the same way.
+
+ -- Cody Anderson <cody@arakasi.net>  Mon, 21 Dec 2026 10:11:17 -0700
+
 sm-elite (0.2.24+fork43) unstable; urgency=medium
 
   * Network map, on sites with node roles and the map on: only the talker is
