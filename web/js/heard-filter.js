@@ -1,7 +1,7 @@
 // Fork feature (Last heard filter, arakasi1/sm-elite#267): on a site with node roles, a dropdown and a button in Last
 // heard's heading narrow it alone, to one of our hubs or to some repeaters and bridges; the map, the stats and Settings →
 // Nodes are unchanged. Its choices are nodes on the page (state.selected), so it never widens what the page follows.
-// Partner hubs aren't offered, nor outside nodes; a partner's repeaters are.
+// Hubs include a partner's (it lists what its own repeater and bridge carry); outside nodes aren't offered.
 //
 // A hub lists everything heard through it: history asks /api/heard for it, which lists every transmission it heard, its
 // repeaters' RF included (ADR 0001), and socket rows are kept when it is in their heard_on. Repeaters list what started
@@ -27,11 +27,11 @@ function heardFilterLabel(id) {
   return nodeLabel(id) || id;
 }
 
-// What can be chosen: our hubs on the page, and the repeaters and bridges on it, in the page's order.
+// What can be chosen: the hubs on the page, a partner's included, and the repeaters and bridges on it, in the page's order.
 function heardFilterChoices() {
   if (!state.boot?.network || netmapOnly) return { hubs: [], repeaters: [] };
   return {
-    hubs: state.selected.filter((id) => networkRole(id) === "hub" && !isPartnerHub(id)),
+    hubs: state.selected.filter((id) => networkRole(id) === "hub"),
     repeaters: state.selected.filter(isRepeaterOrBridge),
   };
 }
