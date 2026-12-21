@@ -790,15 +790,14 @@ class Verbs:
         own, (held, silent) = await asyncio.gather(self.answering(bridge), self._held_by_hubs(bridge))
         # Whichever end dialed it: a hub that dialed the bridge would otherwise keep it, in two hubs.
         links = self._both_ends(own, held)
-        # So a hub that isn't answering is a reason not to: unless the bridge dialed it, or it hadn't the bridge when
-        # last read, it may be redialing it unseen (only the end that dialed shows that), or be the one to drop it.
+        # So a hub that isn't answering is a reason not to, unless the bridge dialed it: it may be redialing the bridge
+        # unseen (only the end that dialed shows that), even one last read without it (#279), or be the one to drop it.
         for other in self.hubs:
             if other in silent and _direction(links.get(other, {})) != OUTGOING:
                 if other in links:
                     raise Unread(f"{self.name(other)} isn't answering, so it can't drop {self.name(bridge)}")
-                if self.had(other, bridge) is not False:
-                    raise Unread(f"{self.name(other)} isn't answering, so it can't be told whether {self.name(bridge)} "
-                                 "is linked to it")
+                raise Unread(f"{self.name(other)} isn't answering, so it can't be told whether {self.name(bridge)} "
+                             "is linked to it")
         if hub in links:
             raise VerbError(f"{self.name(bridge)} is already linked to {self.name(hub)}")
         hubs = self._hubs_in(links)

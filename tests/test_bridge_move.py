@@ -139,9 +139,15 @@ class SilentHubTests(HttpCase):
         self.silence(HUB)
         self.assertEqual(await self.refused(), "Hub isn't answering, so it can't drop DMR Bridge")
 
-    async def test_one_last_read_without_it_and_one_the_bridge_dialed_are_no_reason(self):
+    async def test_one_last_read_without_it_is_still_a_reason(self):
+        # arakasi1/sm-elite#279: it may have dialed the bridge since, and only the end that dialed shows a redial.
         await self.watch()
-        self.silence(EVENT_1, HUB)
+        self.silence(EVENT_1)
+        self.assertEqual(await self.refused(), "Event 1 isn't answering, so it can't be told whether DMR Bridge is "
+                                               "linked to it")
+
+    async def test_one_the_bridge_dialed_is_no_reason(self):
+        self.silence(HUB)
         await self.verb("add", node=EVENT_2, target=BRIDGE, say_who_calls=True)
         self.assertEqual(self.sent, [f"{BRIDGE} ilink 13 {EVENT_2}", f"{BRIDGE} ilink 11 {HUB}"])
 
