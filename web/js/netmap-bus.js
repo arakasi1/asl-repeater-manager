@@ -20,6 +20,9 @@
 //
 // In a box that scrolls (js/netmap-crowd.js) the spine, rows and stubs are in the scrolling drawing with the pills, so
 // they scroll with them; only the neck from the box's line down to the top of that drawing stays in the map's.
+// Fork fix (crowded bus boxes, arakasi1/sm-elite#280): there only the rows wholly in view have their bus, stubs and
+// listeners' line, and the spine ends at the last of them, so the box's edge cuts no part of the bus and no stub leads to
+// a row out of view; the half row at its foot still says there is more. Above the view the spine runs on to the neck.
 //
 // Fork feature (bus lines, arakasi1/sm-elite#275): a hub's repeater and bridge cards, on its left, hang off a bus of the
 // same kind down the hub's side, each on a stub of its own, in place of a line each to the hub. The bus runs in the lane of
@@ -111,21 +114,47 @@ function netmapBusLines(out, box) {
     const level = levels[index];
     const here = row.map(([, pill]) => pill.id);
     const after = rows.slice(index + 1).flat().map(([, pill]) => pill.id);
+    // #280: what of the row must be in view for its pieces to show; the spine needs only its foot.
+    const bottom = level + NETMAP_BUS.lit;
+    const [whole, foot] = inside ? [{ crop: { top: ears[index] - NETMAP_BUS.lit, bottom } }, { crop: { bottom } }] : [{}, {}];
     // The spine down to the row's listeners' line, then on to its bus: the row's listeners are beyond only the first.
-    piece(`spine ${index}`, [[spine, ears[index]], [spine, index ? levels[index - 1] : top]], [...here, ...after], { role: "trunk" });
-    piece(`spine ${index} on`, [[spine, level], [spine, ears[index]]], [...here, ...after], { role: "trunk", hearing: after });
+    piece(`spine ${index}`, [[spine, ears[index]], [spine, index ? levels[index - 1] : top]], [...here, ...after], { role: "trunk", ...foot });
+    piece(`spine ${index} on`, [[spine, level], [spine, ears[index]]], [...here, ...after], { role: "trunk", hearing: after, ...foot });
     row.forEach(([name, pill], nth) => {
       const at = pill.x + NETMAP_BUS.stub;
       const before = nth ? row[nth - 1][1].x + NETMAP_BUS.stub : spine;
-      piece(`row ${index} ${nth}`, [[at, level], [before, level]], row.slice(nth).map(([, other]) => other.id));
+      piece(`row ${index} ${nth}`, [[at, level], [before, level]], row.slice(nth).map(([, other]) => other.id), whole);
       piece(`stub ${name}`, [[at, pill.y + pill.height - 2], [at, level]], [pill.id], {
-        x: pill.x, y: pill.y, stub: { mode: netmapStubMode(pill.link) },
+        x: pill.x, y: pill.y, stub: { mode: netmapStubMode(pill.link) }, ...whole,
       });
-      piece(`hear ${index} ${nth}`, [[at, ears[index]], [before, ears[index]]], row.slice(nth).map(([, other]) => other.id), { role: "hear" });
-      piece(`ear ${name}`, [[at, pill.y + 2], [at, ears[index]]], [pill.id], { x: pill.x, y: pill.y, role: "hear", stub: { mode: netmapStubMode(pill.link) } });
+      piece(`hear ${index} ${nth}`, [[at, ears[index]], [before, ears[index]]], row.slice(nth).map(([, other]) => other.id), { role: "hear", ...whole });
+      piece(`ear ${name}`, [[at, pill.y + 2], [at, ears[index]]], [pill.id], { x: pill.x, y: pill.y, role: "hear", stub: { mode: netmapStubMode(pill.link) }, ...whole });
     });
   });
+  if (inside) for (const at of pieces) at.cut = netmapBusCut(box, at, box.scroll.by);
   box.bus = { pieces };
+}
+
+// Fork fix (crowded bus boxes, arakasi1/sm-elite#280): whether a piece of the bus of `box`, a box that scrolls, is left
+// out with the box scrolled `by`: its `crop`, the heights of the row it belongs to, isn't all in view. A piece of the spine
+// has no `top`, as it runs on up to the neck.
+function netmapBusCut(box, { crop }, by) {
+  if (!crop) return false;
+  const view = netmapCrowdView(box);
+  return (crop.top !== undefined && crop.top < view.y + by) || crop.bottom > view.y + view.height + by;
+}
+
+// The same as such a box scrolls (js/netmap-crowd.js's netmapCrowdScrolled), for the boxes of the map's last `layout`:
+// only the pieces' class changes, as nothing else about them does.
+function netmapBusScrolled(map, layout) {
+  for (const [key, crowd] of map.crowds) {
+    const box = layout.boxes.get(key);
+    for (const at of box?.bus?.pieces || []) {
+      if (!at.crop) continue;
+      at.cut = netmapBusCut(box, at, crowd.scrollTop);
+      map.items.get(at.key)?.classList.toggle("cut", at.cut);
+    }
+  }
 }
 
 // Fork feature (bus lines, arakasi1/sm-elite#275): the bus of hub `hub`'s cards, for its rail's `bus`: `cards` are the
@@ -210,7 +239,7 @@ function netmapAddBus(add, put, at, live) {
 // Fork feature (bus lines, arakasi1/sm-elite#275): the cards' listeners' lane taps the hub with a joint, as their bus does.
 function netmapDrawHear(element, at, live) {
   const flow = netmapBusSides(at, live).outward ? "out" : "";
-  element.setAttribute("class", `netmap-bus ear-line${at.stub ? " stub" : ""}${at.tap ? " tap" : ""}${flow ? "" : " idle"}`);
+  element.setAttribute("class", `netmap-bus ear-line${at.stub ? " stub" : ""}${at.tap ? " tap" : ""}${flow ? "" : " idle"}${at.cut ? " cut" : ""}`);
   const wire = element.querySelector(":scope > .wire");
   if (at.tap) {
     netmapWire(live.map, element, at, at.line, { link: at.tap.link, flow });
@@ -244,7 +273,7 @@ function netmapDrawHear(element, at, live) {
 // pieces have an arrowhead the way the audio goes where they are long enough, as there is no room for one on the tap; and
 // a card's stub keeps the arrowhead of a listen-only link at the end that listens.
 function netmapDrawBus(element, at, live) {
-  element.setAttribute("class", `netmap-bus${at.stub ? " stub" : ""}${at.tap ? " tap" : ""}`);
+  element.setAttribute("class", `netmap-bus${at.stub ? " stub" : ""}${at.tap ? " tap" : ""}${at.cut ? " cut" : ""}`);
   const wire = element.querySelector(":scope > .wire");
   const { inward, outward } = netmapBusSides(at, live);
   const flow = inward ? "in" : at.role === "trunk" && outward ? "out" : "";

@@ -162,6 +162,7 @@ function netmapCrowdFollow(map, layout, data, still) {
 function netmapCrowdScrolled(map) {
   if (!map.drawn || !map.shown()) return;
   const { data, layout: last } = map.drawn;
+  netmapBusScrolled(map, last); // Fork fix (crowded bus boxes, arakasi1/sm-elite#280): js/netmap-bus.js
   const lined = (pill) => last.pills.get(pill).line || last.branches.has(pill);
   if (![...last.boxes.values()].some((box) => box.scroll && box.pills.some(lined))) return;
   const layout = netmapPlan(map, data, map.width);

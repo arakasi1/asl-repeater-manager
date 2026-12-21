@@ -2,6 +2,8 @@
    meet without joints, and look like any line: quiet at rest, the audio's path while it carries a talker's audio. The bus
    of a hub's cards (#275) has its joint where it taps the hub, as a card's line had, and so has their listeners' lane. */
 .netmap-bus:not(.tap) .joint { display: none; }
+/* Fork fix (crowded bus boxes, arakasi1/sm-elite#280): in a box that scrolls, the pieces of a row not wholly in view. */
+.netmap-bus.cut { display: none; }
 /* The audio going out to the listeners: in a color of its own, --hear-edge, which falls back to the theme's Network color,
    cool beside the talking colors in every built-in theme. A listeners' line is thinner than a talker's way in, and shows
    only while it carries the audio; its room is kept at rest. A listeners' stub that gets the audio has an arrowhead into its
