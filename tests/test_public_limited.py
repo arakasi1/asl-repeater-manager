@@ -650,6 +650,8 @@ class HubScheduleTests(HistoryApp, AioHTTPTestCase):
         joining = store.add(ScheduledLink("Ridge Net", "1990", self.HUB, "00:00", "23:59", list(range(7)), "netcontrol"), now)
         store.begin(joining, Run(joining.id, "Ridge Net", "1990", self.HUB, "netcontrol", now, now + 3600, phase=LINKED))
         store.set_enabled(joining.id, False, now)  # its run goes on; only Evening Net is up next, whatever the time
+        # A repeater's own line (arakasi1/sm-elite#284) to an outside node, which the store takes as a restore would.
+        store.add(ScheduledLink("Mesa Net", "1991", "1981", "06:00", "06:30", list(range(7)), "netcontrol"), now)
         await self.engine.publish_next_links()
         return app
 
@@ -694,6 +696,25 @@ class HubScheduleTests(HistoryApp, AioHTTPTestCase):
                     self.assertEqual([len(week) > 5 and len(set(week)) == len(week) for week in days], [True, False, True])
                     self.assertEqual({entry["name"] for message in told for entry in message["data"][self.HUB]["upcoming"]},
                                      {"Evening Net"})
+
+    async def test_a_repeaters_own_line_tells_names_times_and_the_hub_it_goes_into_never_an_outside_node(self):
+        tokens = {"": None, "viewer": self.log_in("viewer")}
+        for public in ("read", "limited"):
+            for role, token in tokens.items():
+                with self.subTest(public=public, role=role):
+                    told = await self.told(public, token)
+                    self.assertEqual(len(told), 3)
+                    for message in told:
+                        nodes = message["nodes"]
+                        self.assertEqual(sorted(nodes), ["1990", "1991"])  # the nodes each link moves, never the hub's
+                        self.assertEqual(set(nodes["1990"]["now"]), {"name", "into", "ends", "ends_label", "waiting"})
+                        self.assertEqual((nodes["1990"]["now"]["name"], nodes["1990"]["now"]["into"], nodes["1990"]["next"]),
+                                         ("Ridge Net", self.HUB, None))
+                        self.assertEqual((nodes["1991"]["now"], set(nodes["1991"]["next"])),
+                                         (None, {"name", "into", "start", "start_label"}))
+                        self.assertEqual((nodes["1991"]["next"]["name"], nodes["1991"]["next"]["into"]), ("Mesa Net", None))
+                        for secret in (*self.SECRETS, "1981"):
+                            self.assertNotIn(secret, json.dumps(nodes))
 
     async def test_with_none_it_takes_a_login(self):
         with self.assertRaises(WSServerHandshakeError):

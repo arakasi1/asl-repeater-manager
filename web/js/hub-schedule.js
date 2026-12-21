@@ -34,6 +34,7 @@ function hubScheduleOn() {
 
 function onHubSchedule(message) {
   hubSchedule = message.data || {};
+  nodeSchedule = message.nodes || {}; // each repeater's own line (arakasi1/sm-elite#284)
   if (typeof message.now === "number") hubScheduleSkew = message.now - Date.now() / 1000;
   hubSchedulePaintAll();
   // "in 4 h" counts down between messages, which come only when something changes.
@@ -44,6 +45,10 @@ function hubSchedulePaintAll() {
   for (const box of document.querySelectorAll(".hub-box[data-hub-box]")) {
     paintHubSchedule(box);
     netmapHubBoxCheck(box); // js/hub-box.js: a line that came or went changes the box's height on its map
+  }
+  for (const card of document.querySelectorAll(".rcard[data-card]")) { // arakasi1/sm-elite#284
+    paintCardSchedule(card);
+    netmapCardCheck(card); // js/netmap-cards.js: its words change the card's height on its map
   }
   paintHubAgenda(); // the open agenda too, "ending now" included
 }
@@ -254,4 +259,73 @@ function hubAgendaEntry(time, name, once, on) {
   item.append(netmapEl("span", "hub-agenda-time", time), netmapEl("span", "hub-agenda-name", name));
   if (once) item.append(netmapEl("span", "hub-agenda-once", "One time"));
   return item;
+}
+
+// ---- A repeater's own line (arakasi1/sm-elite#284) ----
+//
+// A repeater's card (on the map, on List and in its own section) has a line of its own under its name for the scheduled
+// link that moves it: "Up next · into Hub · Sun 19:45", or "● On now · in Hub · until 21:15" while its run is on, from
+// the message's `nodes`. It names the hub of ours it goes into, which opens that hub's agenda as the hub's own line does;
+// for an outside node, which the message never names, it says the link's name instead, with no agenda to open. Its
+// words wrap rather than being cut short, so they change the card's height: they are in the card's redraw signature
+// (netmapCardShape) and painted on its sample too. It has no "in 4 h", which would change it every half minute.
+//
+//   cardScheduleSlot(card)    add the line to a card as repeaterCard builds it (js/repeater-card.js), hidden until it has one.
+//   paintCardSchedule(card)   the line as the last message has it; patched only where its words change.
+//   cardScheduleShape(card)   its words, for the card's redraw signature.
+
+let nodeSchedule = {};
+
+function cardScheduleSlot(card) {
+  if (!hubScheduleOn()) return;
+  const line = netmapEl("p", "rcard-schedule");
+  line.hidden = true;
+  card.querySelector(":scope > header").after(line);
+}
+
+// The line's parts, or null for none: what it is, where it goes, when, and the whole sentence.
+function cardScheduleParts(id) {
+  const line = nodeSchedule[id];
+  const entry = line?.now || line?.next;
+  if (!entry) return null;
+  const hub = entry.into ? nodeLabel(entry.into) || entry.into : "";
+  const where = hub ? `${line.now ? "in" : "into"} ${hub}` : entry.name;
+  const time = line.now ? hubScheduleUntil(line.now) : entry.start_label;
+  const label = line.now ? "On now" : "Up next";
+  return { on: Boolean(line.now), label, where, time, into: entry.into, said: [label, entry.name, ...(hub ? [where] : []), time].join(" · ") };
+}
+
+function paintCardSchedule(card) {
+  const line = card.querySelector(":scope > .rcard-schedule");
+  if (!line) return;
+  const parts = cardScheduleParts(repeaterCardId(card)); // js/repeater-card.js
+  line.hidden = !parts;
+  if (!parts) return;
+  line.classList.toggle("on", parts.on);
+  // A button where there is a hub's agenda to open, else words.
+  const kind = parts.into ? "button" : "span";
+  let words = line.firstElementChild;
+  if (words?.localName !== kind) {
+    words = netmapEl(kind, "rcard-schedule-words");
+    if (kind === "button") {
+      words.type = "button";
+      words.setAttribute("aria-haspopup", "dialog");
+      words.addEventListener("click", () => openHubAgenda(words.dataset.into, words));
+    }
+    line.replaceChildren(words);
+  }
+  if (parts.into) words.dataset.into = parts.into;
+  const shown = `${parts.label}|${parts.where}|${parts.time}`;
+  if (words.dataset.shown !== shown) {
+    words.dataset.shown = shown;
+    words.replaceChildren(netmapEl("span", "rcard-schedule-label", parts.label), " · ", parts.where, " · ",
+      netmapEl("span", "rcard-schedule-time", parts.time));
+  }
+  if (words.title !== parts.said) words.title = parts.said; // the link's name, which the line leaves out
+  if (hubAgendaHub !== null) hubAgendaPlaceSoon(); // the card may have moved as it was painted
+}
+
+function cardScheduleShape(card) {
+  const line = card.querySelector(":scope > .rcard-schedule");
+  return line && !line.hidden ? `|${line.textContent}` : "";
 }

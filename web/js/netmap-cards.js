@@ -13,9 +13,10 @@
 // renderTile (paintRepeaterCard), what the map knows (the note, the outline, the selection) from each draw here.
 //
 // Sizes. A card's width is the widest any of the site's repeaters needs, between NETMAP_HTML_CARD's bounds, as the SVG
-// card's was; its height is a sample's at that width in that form. Only the labels, the form, the note line and the
-// Unanswered figure change it, never a key-up: those are the measure's key, and a card that gains or loses one has its
-// map drawn again (netmapCardCheck). Measured sizes are kept until the fonts, the theme or Touch change.
+// card's was; its height is a sample's at that width in that form. Only the labels, the form, the note line, the
+// Unanswered figure and the words of its schedule line (js/hub-schedule.js, arakasi1/sm-elite#284) change it, never a
+// key-up: those are the measure's key, and a card that gains or loses one has its map drawn again (netmapCardCheck).
+// Measured sizes are kept until the fonts, the theme or Touch change.
 //
 // The details box (js/netmap-details.js) treats a card as the node: hover or click it, but not its buttons, menus, health
 // dot or question (netmapControl). netmapKeyOf, netmapTarget, netmapFrame and netmapRing find what it and netmapReveal
@@ -325,7 +326,8 @@ function netmapCardNote(card) {
   netmapCardCheck(card);
 }
 
-// A card whose note line or Unanswered figure came or went since its map was laid out: draw that map again.
+// A card whose note line or Unanswered figure came or went, or whose schedule line's words changed, since its map was
+// laid out: draw that map again.
 function netmapCardCheck(card) {
   if (!card.netmapMap || card.dataset.shape === undefined) return;
   const shape = netmapCardShape(card);
@@ -338,7 +340,7 @@ function netmapCardCheck(card) {
 function netmapCardShape(card) {
   const note = card.querySelector(".rcard-note");
   const unanswered = card.querySelector('[data-figure="unanswered"]');
-  return `${note.hidden ? 0 : 1}${unanswered.hidden ? 0 : 1}`;
+  return `${note.hidden ? 0 : 1}${unanswered.hidden ? 0 : 1}${cardScheduleShape(card)}`; // js/hub-schedule.js (arakasi1/sm-elite#284)
 }
 
 // Whether an event's target is one of a card's own controls, which never open the details. One that its own click took
@@ -429,7 +431,7 @@ function netmapSampleKey(kind, id, form, controls) {
 }
 
 // card: a repeater's. For its width the longest TX reason, the ⚠ and the health dot show, so neither moves anything
-// when it comes; for its height, the note line and the Unanswered figure as the real card will have them.
+// when it comes; for its height, the note line, the Unanswered figure and the schedule line as the real card will have them.
 const NETMAP_SAMPLES = {
   card: {
     build: (id, { controls }) => {
@@ -450,6 +452,7 @@ const NETMAP_SAMPLES = {
       paintTileCounts(sample);
       // Unanswered makes a card taller, not wider: the column keeps its width when it comes.
       if (!width) for (const part of sample.querySelectorAll('[data-label="unanswered"], [data-figure="unanswered"]')) part.hidden = true;
+      paintCardSchedule(sample); // js/hub-schedule.js (arakasi1/sm-elite#284): its words wrap, so they are measured as the card's are
       return netmapCardShape(sample);
     },
     shape: netmapCardShape,

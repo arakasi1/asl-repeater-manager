@@ -201,6 +201,10 @@ end and whether that waits for a pause, and the next start in the week, with its
 end and whether it is one-time, as names and times, and the same for every other
 start in the week, for the agenda behind the line (arakasi1/sm-elite#269). Never
 an id, a node beyond the hub, the owner or how its runs went (arakasi1/sm-elite#268).
+The same message's ``nodes`` (cut by ``public_node_schedule``) give each repeater's
+card its own line (arakasi1/sm-elite#284): the scheduled link that moves it, on now
+or next, as a name and times, and the hub of ours it goes into, which the map names
+anyway. An outside node it goes to is never named, nor is anything else.
 
 What was heard during each run of a scheduled link (``runs`` on the Stats page)
 says what the site had planned and who was linked where, so under every public
@@ -478,6 +482,27 @@ def public_hub_schedule(under_way: Mapping[str, OnNow], upcoming: Mapping[str, l
     return {hub: {"now": now_entry(under_way[hub]) if hub in under_way else None,
                   "upcoming": [start_entry(start) for start in upcoming.get(hub, [])]}
             for hub in sorted({*under_way, *upcoming})}
+
+
+def public_node_schedule(under_way: Mapping[str, OnNow], upcoming: Mapping[str, list[Start]], hubs: Collection[str],
+                         zone: tzinfo | None = None) -> dict[str, dict[str, Any]]:
+    """Each repeater's own line (arakasi1/sm-elite#284) as everyone gets it: what moves it on now, or next, as a name,
+    times and the hub it goes into, which is one of ``hubs``, or None for an outside node, which isn't told. The node
+    itself is the key: one of ours, on the map. The names as ``public_link_name`` leaves them."""
+    def into(target: str) -> str | None:
+        return target if target in hubs else None
+
+    def now_entry(on: OnNow) -> dict[str, Any]:
+        return {"name": public_link_name(on.run.name), "into": into(on.run.target), "ends": on.run.ends,
+                "ends_label": clock_label(on.run.ends, zone), "waiting": on.waiting}
+
+    def next_entry(start: Start) -> dict[str, Any]:
+        return {"name": public_link_name(start.link.name), "into": into(start.link.target), "start": start.begins,
+                "start_label": day_label(start.begins, zone)}
+
+    return {node: {"now": now_entry(under_way[node]) if node in under_way else None,
+                   "next": next_entry(upcoming[node][0]) if upcoming.get(node) else None}
+            for node in sorted({*under_way, *upcoming})}
 
 
 def may_see_runs(request: web.Request) -> bool:

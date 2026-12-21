@@ -140,3 +140,49 @@ dialog.hub-agenda {
 @media (prefers-reduced-motion: reduce) {
   dialog.hub-agenda[open] { animation: none; }
 }
+
+/* A repeater's own line (arakasi1/sm-elite#284, js/hub-schedule.js), under its card's name: "Up next · into Hub · Sun
+   19:45", or "● On now · in Hub · until 21:15" with the hub line's dot and tint. Its words wrap where a name is long, and
+   the map measures the card with them; it never makes the cards' column wider (contain). Where it goes into one of our
+   hubs it is a button that opens that hub's agenda, drawn as the words it is. */
+.rcard-schedule {
+  margin: 0 -0.35rem;
+  font-size: 0.78rem;
+  line-height: 1.3;
+  color: var(--muted);
+  contain: inline-size;
+  overflow-wrap: anywhere;
+}
+.rcard-schedule[hidden] { display: none; }
+.rcard-schedule-words {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding: 0.1rem 0.35rem;
+  font: inherit;
+  color: inherit;
+  text-align: start;
+  background: none;
+  border: 0;
+  border-radius: 6px;
+}
+button.rcard-schedule-words { cursor: pointer; }
+/* With Touch, a finger's height (css/app.css), but the card's size of words. */
+body.touch button.rcard-schedule-words { font-size: inherit; }
+button.rcard-schedule-words:hover { background: color-mix(in srgb, var(--text) 7%, transparent); }
+.rcard-schedule-label { font-weight: 600; color: var(--text); white-space: nowrap; }
+.rcard-schedule-time { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rcard-schedule.on { color: var(--text); }
+.rcard-schedule.on .rcard-schedule-words { background: color-mix(in srgb, var(--linked) 14%, transparent); }
+.rcard-schedule.on button.rcard-schedule-words:hover { background: color-mix(in srgb, var(--linked) 22%, transparent); }
+.rcard-schedule.on .rcard-schedule-label::before {
+  content: "";
+  display: inline-block;
+  width: 0.6em;
+  height: 0.6em;
+  margin-right: 0.35em;
+  vertical-align: 0.05em;
+  background: var(--linked);
+  border-radius: 50%;
+}

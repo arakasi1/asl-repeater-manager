@@ -194,7 +194,7 @@ class HubTests(HubScheduleCase):
         page, told = await self.open()
         self.assertEqual(await self.lines(told), {EVENT_1: (None, ["Sunday Net"])})
         await self.tick("19:45")
-        [message] = await self.so_far(page)
+        message = (await self.so_far(page))[-1]  # each repeater's own line changes as it links (arakasi1/sm-elite#284)
         self.assertEqual(list(message["data"]), [EVENT_1])
         self.assertEqual(message["data"][EVENT_1]["now"]["name"], "Sunday Net")
 
@@ -324,6 +324,71 @@ class WaitTests(EndCase, HubScheduleCase):
         self.assertIn(EVENT_1, self.linked(CANYON))
         await self.until("21:08")
         self.assertEqual(await self.lines(await self.so_far(page)), {EVENT_1: (None, ["Sunday Net"])})
+
+
+class NodeTests(HubScheduleCase):
+    """A repeater's own line on its card (arakasi1/sm-elite#284): the message's ``nodes``, by the node a scheduled link
+    moves, with the hub it goes into, on now from its run and else its next start."""
+
+    async def node_lines(self, told):
+        """What the last of these messages said of the moving nodes, as {node: (on now, next), each (name, into)}."""
+        def said(entry):
+            return entry and (entry["name"], entry["into"])
+        return {node: (said(item["now"]), said(item["next"])) for node, item in told[-1]["nodes"].items()}
+
+    async def test_a_repeaters_next_start_is_on_its_line_with_the_hub_it_goes_into(self):
+        await self.save()
+        _, [message] = await self.open()
+        self.assertEqual(message["nodes"], {CANYON: {"now": None, "next": {
+            "name": "Sunday Net", "into": EVENT_1, "start": at("19:45"), "start_label": "Sun 19:45"}}})
+
+    async def test_while_its_run_is_on_the_line_says_so_until_it_ends_then_its_next_start(self):
+        await self.save(days=[SUNDAY, 2])
+        page, _ = await self.open()
+        await self.tick("19:45")
+        [message] = await self.so_far(page)
+        self.assertEqual(message["nodes"][CANYON], {
+            "now": {"name": "Sunday Net", "into": EVENT_1, "ends": at("21:00"), "ends_label": "21:00", "waiting": False},
+            "next": {"name": "Sunday Net", "into": EVENT_1, "start": at("19:45", 20), "start_label": "Wed 19:45"}})
+        await self.tick("21:00")
+        self.assertEqual(await self.node_lines(await self.so_far(page)), {CANYON: (None, ("Sunday Net", EVENT_1))})
+
+    async def test_of_two_the_soonest_is_next_and_a_paused_one_is_not(self):
+        await self.save(name="Late Net", start="21:00", end="21:30", target=EVENT_2)
+        await self.save(start="20:00", end="20:30")
+        await self.save(name="Early Net", start="19:30", end="19:45")
+        await self.call("POST", "/3", enabled=False)
+        self.assertEqual(await self.node_lines((await self.open())[1]), {CANYON: (None, ("Sunday Net", EVENT_1))})
+
+    async def test_a_hub_has_its_box_so_neither_end_of_a_hubs_link_is_in_nodes(self):
+        await self.save(node=PARTNER_HUB, target=HUB)  # a partner's hub moves, but its box has the hub's line
+        await self.save(name="State Net", node=EVENT_2, target=OUTSIDE, start="20:00")
+        _, told = await self.open()
+        self.assertEqual(told[-1]["nodes"], {})
+
+    async def test_an_outside_node_is_not_named(self):
+        self.schedule(RIDGE, OUTSIDE)  # with control = hub only the store takes it
+        await self.engine.publish_next_links()
+        self.assertEqual(await self.node_lines((await self.open())[1]), {RIDGE: (None, ("Sunday Net", None))})
+
+    async def test_a_start_being_made_stays_next_and_one_that_fails_is_neither(self):
+        self.on_send = lambda command, local: "Error: refused"
+        await self.save(target=EVENT_2)
+        self.now = at("19:45")
+        await self.engine.publish_next_links()  # the engine's tick, before its runner has made the run
+        _, told = await self.open()
+        self.assertEqual(told[-1]["nodes"][CANYON]["next"]["start"], at("19:45"))
+        await self.tick("19:45:20")
+        _, told = await self.open()
+        self.assertEqual(told[-1]["nodes"][CANYON], {"now": None, "next": {
+            "name": "Sunday Net", "into": EVENT_2, "start": at("19:45", 24), "start_label": "Sun 19:45"}})
+
+    async def test_a_change_to_a_repeaters_line_alone_is_told(self):
+        await self.save(target=EVENT_1)
+        await self.save(node=RIDGE, target=EVENT_1)
+        page, _ = await self.open()
+        await self.call("PUT", "/2", **{**self.NET, "node": MESA, "target": EVENT_1})  # the hub's line stays the same
+        self.assertEqual(sorted((await self.so_far(page))[-1]["nodes"]), sorted([CANYON, MESA]))
 
 
 class TroubleTests(HubScheduleCase):

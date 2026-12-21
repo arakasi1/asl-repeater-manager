@@ -149,6 +149,7 @@ class Hub:
         self.next_link_viewers: dict[Any, Callable[[], bool]] = {}
         # Fork feature (hub schedule, arakasi1/sm-elite#268): each hub box's schedule line, and the sockets that may get it.
         self.hub_schedule: dict[str, dict[str, Any]] = {}
+        self.node_schedule: dict[str, dict[str, Any]] = {}  # Fork feature (a repeater's own line, arakasi1/sm-elite#284)
         self.hub_schedule_viewers: dict[Any, Callable[[], bool]] = {}
         # Fork feature (bridges, #228): each bridge's mode and talkgroup, as everyone gets them and with whether it
         # answers, for the sockets that may know that.
@@ -402,17 +403,18 @@ class Hub:
         self.next_links = links
         await self._publish_to(self.next_link_viewers, {"type": "next_links", "data": links})
 
-    async def publish_hub_schedule(self, schedule: dict[str, dict[str, Any]]) -> None:
+    async def publish_hub_schedule(self, schedule: dict[str, dict[str, Any]], nodes: dict[str, dict[str, Any]]) -> None:
         """Fork feature (hub schedule, arakasi1/sm-elite#268): each hub's schedule line to the sockets that may see it,
-        on change only."""
-        if schedule == self.hub_schedule:
+        with each repeater's own (``nodes``, arakasi1/sm-elite#284), on change only."""
+        if (schedule, nodes) == (self.hub_schedule, self.node_schedule):
             return
         self.hub_schedule = schedule
+        self.node_schedule = nodes
         await self._publish_to(self.hub_schedule_viewers, self._hub_schedule_message())
 
     def _hub_schedule_message(self) -> dict:
         # ``now`` is beside the data, which would never stay the same with it: a page counts "in 4 h" by it.
-        return {"type": "hub_schedule", "data": self.hub_schedule, "now": self.clock()}
+        return {"type": "hub_schedule", "data": self.hub_schedule, "nodes": self.node_schedule, "now": self.clock()}
 
     async def publish_bridge_tunes(self, tunes: dict, public: dict) -> None:
         """Fork feature (bridges, #228): each bridge's card line, on change only; ``public`` to the sockets that may not
@@ -1669,8 +1671,11 @@ class Engine:
             now = self.clock()
             hubs = self.verbs.hubs
             runs = self.scheduled_links.runs()
-            schedule = limited_view.public_hub_schedule(on_now(runs, hubs),
-                                                        up_next(self.scheduled_links.links(), runs, hubs, now), now)
+            links = self.scheduled_links.links()
+            schedule = limited_view.public_hub_schedule(on_now(runs, hubs), up_next(links, runs, hubs, now), now)
+            # Fork feature (a repeater's own line, arakasi1/sm-elite#284): by the node each link moves.
+            nodes = limited_view.public_node_schedule(on_now(runs, hubs, moving=True),
+                                                      up_next(links, runs, hubs, now, moving=True), hubs)
         except Exception:  # never a reason to hold up the links themselves
             # Each tick tries again: once in the log until it works, not a stack trace every 10 seconds.
             if not self._hub_schedule_failing:
@@ -1678,7 +1683,7 @@ class Engine:
             self._hub_schedule_failing = True
             return
         self._hub_schedule_failing = False
-        await self.hub.publish_hub_schedule(schedule)
+        await self.hub.publish_hub_schedule(schedule, nodes)
 
     async def run_due(self, moment: datetime) -> None:
         """Run every job set for this minute; a one-time job turns itself off."""

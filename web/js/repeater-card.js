@@ -77,6 +77,7 @@ function repeaterCard(id, { where = "strip", controls = true } = {}) {
     header.prepend(repeaterTower());
     card.querySelector(".rx-meter").hidden = false;
     card.querySelector(".rx-meter").classList.add("rest");
+    cardScheduleSlot(card); // Fork feature (a repeater's own line, arakasi1/sm-elite#284): js/hub-schedule.js
   }
   header.append(...(controls ? [scheduleFlag(id)] : []), healthDot(id, { bare: !controls })); // scheduleFlag: js/schedule-flags.js
   if (controls) {
@@ -88,6 +89,7 @@ function repeaterCard(id, { where = "strip", controls = true } = {}) {
     if (strip || loggedIn()) tileStatsMenu(card, id);
     if (!strip) statsFoldAdd(card, id, card.querySelector(".lamps")); // Fork feature (stats fold on phones, arakasi1/sm-elite#215): js/stats-fold.js
   }
+  if (!strip) paintCardSchedule(card); // js/hub-schedule.js (arakasi1/sm-elite#284)
   return card;
 }
 

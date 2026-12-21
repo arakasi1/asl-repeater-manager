@@ -1532,6 +1532,18 @@ On a phone the hub's map was a tree with a [spine](#network-map-a-spine-on-a-pho
 - **Turn it on:** it comes with the map (`network_map = local` or `asl`) on a site with hubs; there's no setting. A site with the map off and a site with no roles are unchanged.
 - **Hub demo:** at 390 px Ridge Hill, Mesa Peak, Canyon Point and DMR Bridge hang off Hub's spine on stubs, and Hub's **Linked nodes** and **App users** have their bus. While Ridge Hill keys up, its stub and the spine down to Hub light up in the talking color, and the listeners' lane up from Hub lights up with a stub and an arrowhead into each other card.
 
+## Network map: a repeater's own next scheduled link
+
+A scheduled link that moves a repeater into a hub showed only in the box of the hub it goes into, so a repeater's card said nothing of the net it would be in on Sunday (#284, after #268).
+
+- **What changes:** with the map on, a repeater's card, on its map and on **List**, has a line under its name: "Up next · into Hub · Sun 19:45" for its next start within 7 days, or "● On now · in Hub · until 21:15", on a tint of the linked color, while its run is under way. The hub's own line stays. The times are the hub line's, on the dashboard's clock and its 24-hour labels, and On now follows the run as there ("until a pause", "ending now"; a start stays up next until the repeater is on the hub, and one that fails gives way to the next).
+- **The agenda:** the line is a button that opens the 7-day [agenda](#network-map-on-now-and-up-next-in-the-hub-box) of the hub it goes into. Hover it for the link's name.
+- **Long names wrap** onto a second line rather than being cut short, and the map makes the card taller for them. A link to an outside node (where a repeater dials its own links) shows the link's name in place of the hub, as plain words.
+- **Which nodes:** the node a scheduled link moves, where that isn't a hub. A partner's hub has a [hub box](#network-map-the-hub-box), whose line already shows its links, so it gets no second line.
+- **Who sees it:** everyone who gets the hub's line, by the same rule, people who aren't logged in under `public = read` or `limited` included: the link's name, its start and end times, whether it is on now and waiting for a pause, and the hub of ours it goes into, which the map shows them anyway. An outside node is never named. It rides the `hub_schedule` message, as `nodes`, cut by `limited_view.public_node_schedule` ([more](scheduled-links.md#on-a-repeaters-card)).
+- **Turn it on:** it comes with the map on a site with node roles, like the hub's line; there's no setting. A site with the map off and a site with no roles are unchanged, and the map-only page and **Pop out** have no line.
+- **Hub demo:** add a scheduled link that brings Canyon Point into Event 1 in a minute or two: Canyon Point's card says "Up next · into Event 1 · Mon 12:11", then "● On now · in Event 1 · until …". Click the line for Event 1's week.
+
 ## What a bridge carries
 
 A bridge's card said only its name, "Bridge" and its number ("Bridge · 1988"), so nobody could tell from it which digital network the hub reached, or in which modes (#285).

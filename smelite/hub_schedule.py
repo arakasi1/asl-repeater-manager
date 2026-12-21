@@ -6,8 +6,11 @@ days, by day (arakasi1/sm-elite#269). Which hubs a scheduled link is on follows 
 (``next_on_hubs``): the hub a node is brought into and the hub that dials out, so a hub-to-hub link is on both. What is
 on now comes from the runs, never the clock, so a run that waits for a pause before it ends is on until it has ended.
 
-``limited_view.public_hub_schedule`` makes the ``hub_schedule`` message from what these find, with only what everyone
-may know.
+A repeater's card has a line of its own (arakasi1/sm-elite#284): what is on now and next for the node a scheduled link
+moves, where that isn't a hub (``moving``), since a hub has its box.
+
+``limited_view.public_hub_schedule`` and ``public_node_schedule`` make the ``hub_schedule`` message from what these find,
+with only what everyone may know.
 """
 
 from __future__ import annotations
@@ -44,8 +47,15 @@ class Start(NamedTuple):
     link: ScheduledLink
 
 
-def on_now(runs: Iterable[Run], hubs: Collection[str]) -> dict[str, OnNow]:
-    """The run under way on each hub, and whether its end waits for a pause; hubs with none left out.
+def lines_of(node: str, target: str, hubs: Collection[str], moving: bool = False) -> set[str]:
+    """Whose lines a link between these is on: the hubs at either end, or with ``moving`` the node it moves, where that
+    isn't a hub (arakasi1/sm-elite#284)."""
+    return {node} - set(hubs) if moving else {node, target} & set(hubs)
+
+
+def on_now(runs: Iterable[Run], hubs: Collection[str], moving: bool = False) -> dict[str, OnNow]:
+    """The run under way on each hub, and whether its end waits for a pause; hubs with none left out. With ``moving``,
+    on each node a run moves that isn't a hub (``lines_of``).
 
     Of several (an event of several links), the one that ends last, then the first by name: the hub is in use until
     then. It waits while any run of that name on the hub does.
@@ -53,7 +63,7 @@ def on_now(runs: Iterable[Run], hubs: Collection[str]) -> dict[str, OnNow]:
     by_hub: dict[str, list[Run]] = {}
     for run in runs:
         if run.phase in UNDER_WAY:
-            for hub in {run.node, run.target} & set(hubs):
+            for hub in lines_of(run.node, run.target, hubs, moving):
                 by_hub.setdefault(hub, []).append(run)
     chosen = {}
     for hub, under_way in by_hub.items():
@@ -64,8 +74,9 @@ def on_now(runs: Iterable[Run], hubs: Collection[str]) -> dict[str, OnNow]:
 
 
 def up_next(links: Iterable[ScheduledLink], runs: Iterable[Run], hubs: Collection[str], now: float,
-            zone: tzinfo | None = None) -> dict[str, list[Start]]:
-    """Each start on each hub within the week, soonest first; hubs with none left out.
+            zone: tzinfo | None = None, moving: bool = False) -> dict[str, list[Start]]:
+    """Each start on each hub within the week, soonest first; hubs with none left out. With ``moving``, on each node a
+    link moves that isn't a hub (``lines_of``).
 
     Which hubs follows the Next line's rule (``next_on_hubs``), paused ones left out, for every start, not just the
     first. A start stays up next until its run is on the target (``on_now``), so the line says it is starting rather
@@ -84,7 +95,7 @@ def up_next(links: Iterable[ScheduledLink], runs: Iterable[Run], hubs: Collectio
 
     def add(begins: float, link: ScheduledLink) -> None:
         ends = link.ends_after(begins, zone)
-        for hub in {link.node, link.target} & hubs:
+        for hub in lines_of(link.node, link.target, hubs, moving):
             if (hub, link.name, begins) not in on_already:
                 by_hub.setdefault(hub, []).append(Start(begins, ends, link))
 

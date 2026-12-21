@@ -209,6 +209,17 @@ With the [network map](fork-features.md#network-map) on, each [hub box](fork-fea
 - It changes by itself on open pages: at once when someone adds, edits, pauses, resumes or removes one, as a run starts, starts to wait and ends, within 10 seconds of a start passing, and as the day turns, so Today and Tomorrow move on.
 - **Turn it on:** it comes with the map (`network_map = local` or `asl`) on a site with node roles. A site with the map off keeps the "Next:" line, and the map-only page and **Pop out** have no schedule line.
 
+### On a repeater's card
+
+A repeater's card, wherever the map's main view shows it (on the map and on **List**), has a line of its own under its name for the scheduled link that moves it, beside the line in the box of the hub it goes into:
+
+- **Up next:** "Up next · into Hub · Sun 19:45": the hub it goes into and its next start within the next 7 days. As on the hub's line, past its start time it stays up next until the repeater is on the hub; a start that fails or is missed gives way to the next.
+- **On now:** "● On now · in Hub · until 21:15" while its run is under way, with "until a pause" and "ending now" as on the hub's line.
+- **The week:** click or tap the line for the [agenda](#on-now-and-up-next-in-the-hub-box) of the hub it goes into. Hover it for the link's name.
+- A long hub name wraps onto a second line rather than being cut short. A link to an outside node (only where the repeater dials its own links) says the link's name in place of the hub, and opens no agenda.
+- A partner's hub has a hub box, so its links are on the box's line, as before.
+- **Visitors see it too,** as the hub's line: the name, the start and end times, whether it is on now and waiting for a pause, and the hub of ours it goes into. An outside node is never named.
+
 ## Times
 
 - Times use the clock and time zone of the machine the dashboard runs on, shown at the top of the dialog. Each scheduled link shows its next run, and the hub cards use the same clock.
