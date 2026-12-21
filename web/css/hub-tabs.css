@@ -34,8 +34,11 @@ body.map-main #hub-cards { display: none; }
 .hub-map-tools { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 0.35rem 0.45rem; }
 .hub-map-tools .netmap-popout { margin-left: 0; }
 .hub-panel-map .netmap-asof { margin: 0.35rem 0 0; font-size: 0.85rem; }
-/* On List each hub's box, cards and table come under the one before. */
-.network-list > .hub-panel-list + .hub-panel-list { margin-top: 1rem; padding-top: 0.8rem; border-top: 1px solid var(--line); }
+/* On List each hub's box, cards and table come under the one before. Fork feature (one Map/List switch,
+   arakasi1/sm-elite#273): so does "Not on a hub", and a hub with no rows says why where its table would be. */
+.network-list > :is(.hub-panel-list, .network-loose) + :is(.hub-panel-list, .network-loose) { margin-top: 1rem; padding-top: 0.8rem; border-top: 1px solid var(--line); }
+.hub-list-none { margin: 0; font-size: 0.9rem; }
+.network-loose-title { margin: 0 0 0.6rem; font-size: 1rem; }
 
 /* A phone: touch-sized, and the map runs to the card's edges. */
 @media (max-width: 640px) {

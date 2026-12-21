@@ -125,21 +125,17 @@ function paintHubBox(box) {
 // ---- On a hub card ----
 
 // The card's box, while the card is the hub's on a site where the boxes are: at the top of its part of the Network card's
-// List while something is linked (js/hub-tabs.js), else after the card's header and "Next:" line, where it is out of sight
-// with its card, which never shows there (placeHubBox).
+// List (js/hub-tabs.js; arakasi1/sm-elite#273: linked or not), where placeHubBox moves it from the card as the part is built.
 function hubCardBox(card, id) {
   const box = hubBox(id, { where: "list" });
   card.querySelector(".hub-next").after(box);
   return box;
 }
 
-// Where the card's box goes as its tabs come and go. Moved, never rebuilt.
+// The card's box goes to the top of its part of List, before the cards' row and the table. Moved, never rebuilt.
 function placeHubBox(tabs) {
-  // Fork feature (one Network map, arakasi1/sm-elite#271): its List part may be in the Network card.
-  const box = tabs.panels.list.querySelector(":scope > .hub-box") || tabs.card.querySelector(":scope > .hub-box");
-  if (!box) return;
-  if (tabs.linked && box.parentElement !== tabs.panels.list) tabs.panels.list.prepend(box); // then the cards' row, then the table
-  else if (!tabs.linked && box.parentElement !== tabs.card) hubParts(tabs.card).next.after(box); // js/hub-panels.js
+  const box = tabs.card.querySelector(":scope > .hub-box");
+  if (box) tabs.panels.list.prepend(box);
 }
 
 // ---- On a map (js/netmap-cards.js) ----

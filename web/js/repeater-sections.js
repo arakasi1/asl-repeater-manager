@@ -7,7 +7,8 @@
 //     (js/hub-tabs.js), in place of the standalone section that was below the maps: a repeater this page follows that is
 //     in no hub on the page. It is in no hub, or no hub it is in has it on this page: the node choice leaves the hub out,
 //     or the hub can't be read. Its card there is the map's (where "map"), which names a hub it is in that the page
-//     leaves out ("in Hub"). standaloneNote is what such a card says where it is "alone".
+//     leaves out ("in Hub"). Fork feature (one Map/List switch, arakasi1/sm-elite#273): List's "Not on a hub" has a card
+//     for each too (where "alone"), whose note is standaloneNote: its hubs ("In Hub") or its links ("On 1986 N0SWN").
 //
 // A full card for a repeater that is out of the ordinary in a hub on the page stays as before (network_view "cards"),
 // after the maps; a repeater in no hub on the page has none, its card on the map standing for it (standaloneShows).
@@ -31,7 +32,7 @@ function placeHubRepeaters(card) {
   let row = tabs.panels.list.querySelector(":scope > .rcard-row");
   if (!row) {
     row = netmapEl("div", "rcard-row");
-    tabs.panels.list.querySelector(":scope > .hub-conns").before(row); // after the hub's box (js/hub-box.js, #211)
+    tabs.panels.list.querySelector(":scope > .hub-list-none").before(row); // after the hub's box (js/hub-box.js, #211), before "No links" and the table (#273)
   }
   const snap = state.nodes.get(card.dataset.hub);
   // Fork feature (bridges, arakasi1/sm-elite#223): a bridge in the hub has its card here too (js/bridge-card.js), and
@@ -43,9 +44,20 @@ function placeHubRepeaters(card) {
 
 // The repeaters in no hub: every repeater and bridge this page follows that no hub card on the page has. Fork feature
 // (idle hubs on the one map, arakasi1/sm-elite#272): they are in the Network map's last band, which draws them from the
-// map's message; here the card only has to be on the page for them, where the node choice keeps no hub.
+// map's message; here the card only has to be on the page for them, where the node choice keeps no hub. Fork feature (one
+// Map/List switch, arakasi1/sm-elite#273): and List's "Not on a hub" has their cards (where "alone"), which say what hub
+// they are in that the page leaves out, or what they are linked to.
 function paintStandalone() {
   hubNetworkSync(); // js/hub-tabs.js
+  const loose = hubNetwork.loose;
+  if (!loose) return;
+  const ids = state.selected.filter((id) => networkRole(id) === "repeater" && repeaterWatched(id) && repeaterStandalone(id));
+  // Fork feature (bridges, arakasi1/sm-elite#223): and every bridge in no hub, after them. (#230) One the dashboard keeps
+  // out of a hub on the page is in that hub's part instead (placeHubRepeaters).
+  const bridges = state.selected.filter((id) => networkRole(id) === "bridge" && repeaterWatched(id) && repeaterStandalone(id)
+    && !state.selected.includes(bridgeOutOf(id)));
+  placeRepeaterCards(loose.querySelector(".rcard-row"), [...ids, ...bridges], "alone");
+  loose.hidden = !ids.length && !bridges.length;
 }
 
 // Whether a repeater this page follows is in no hub on the page, so that its card on the Network map stands for its full
