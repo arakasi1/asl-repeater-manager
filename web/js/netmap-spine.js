@@ -12,8 +12,12 @@
 // from one below. A stub carries its card's or box's audio onto the spine or off it; a talker in a box has no line of
 // its own. Direction shows in arrowheads, with the moving dashes under them (css/netmap-spine.css).
 //
-// Loaded after netmap-phone.js and before netmap.js; uses their functions, netmap-layout.js's and netmap-dialed.js's only
-// when called. The layout half changes neither the page nor netmapState, and reads only what netmap-layout.js's does.
+// Fork feature (bus lines, arakasi1/sm-elite#276): the spine is a bus, as on the desktop (js/netmap-bus.js). The cards'
+// stubs are bus stubs, and the spine between two cards is lit only where it carries a talker's audio to the hub; a card
+// that gets the audio has an arrowhead into it. The hub's boxes have a bus in them, with a stub to each pill.
+//
+// Loaded after netmap-phone.js and before netmap.js; uses their functions, netmap-layout.js's, netmap-dialed.js's and
+// netmap-bus.js's only when called. The layout half changes neither the page nor netmapState, and reads only what netmap-layout.js's does.
 
 const NETMAP_SPINE = {
   spine: 4, // from the joins' lanes, or the stage's padding, to the first spine
@@ -53,12 +57,13 @@ function netmapSpineBand(out, band, index, joins, top, space) {
   const { gap, under, indent, stub } = NETMAP_SPINE;
   const { id } = band;
   const stops = []; // on the spine, top to bottom
+  const on = []; // Fork feature (bus lines, arakasi1/sm-elite#276): the cards with a stub, for netmapSpineStubs
   let y = top;
   for (const item of band.repeaters) {
     const card = netmapSpineCard(out, item, id, y, space);
     if (!item.out) { // Fork feature (bridges, arakasi1/sm-elite#230): no line to a bridge out of the hub
       const level = card.y + card.height / 2;
-      card.line = [[x, level], [spine - 5, level]]; // to the spine, where its joint is
+      on.push([item.node.id, card]);
       stops.push({ key: item.node.id, ids: [item.node.id], y: level });
     }
     y = netmapSpineOwn(out, item, card, space) + gap;
@@ -72,7 +77,8 @@ function netmapSpineBand(out, band, index, joins, top, space) {
     joins: [], // netmapSpineJoins fills it
   });
   const level = y + height / 2;
-  netmapSpineRun(out, { band: id, hub: id, name: `${id}:up`, x: spine, stops, end: [[spine, level], [x, level]] });
+  out.rails.get(id).bus = netmapSpineStubs(id, on, spine, [x, level]); // Fork feature (bus lines, arakasi1/sm-elite#276): js/netmap-bus.js
+  netmapSpineRun(out, { band: id, hub: id, name: `${id}:up`, x: spine, stops, end: [[spine, level], [x, level]], cards: true });
   const foot = y + height;
   // The hub's boxes, one step in.
   const lane = x + indent;
@@ -82,10 +88,12 @@ function netmapSpineBand(out, band, index, joins, top, space) {
   y = foot;
   netmapHubKinds(band.stations, hidden, true).forEach(([kind, list], nth) => {
     y += nth ? gap : under;
-    const box = netmapPlaceHubBox(out, { owner: id, band: id, kind, list, x: left, y, room: wide, shape: NETMAP_PHONE.pill, fill: true }, size);
+    // Fork feature (bus lines, arakasi1/sm-elite#276): a box's pills hang off a bus, as on the desktop (js/netmap-bus.js).
+    const box = netmapPlaceHubBox(out, { owner: id, band: id, kind, list, x: left, y, room: wide, shape: NETMAP_PHONE.pill, fill: true, bus: true }, size);
     Object.assign(box, { phone: true, spine: true }, box.alone ? {} : { width: wide });
     const wire = y + netmapBoxWire(box);
-    box.line = [[left, wire], [lane - 5, wire]];
+    box.line = [[box.onBus ? netmapBusSpine(box) : left, wire], [lane - 5, wire]];
+    if (box.onBus) netmapBusLines(out, box);
     below.push({ key: `${id}:${kind}`, ids: box.pills.map((key) => out.pills.get(key).id), y: wire });
     y = netmapPhoneBranches(out, box, { band: id, on: "", x: left, y: y + box.height, room: wide }, { size, data });
   });
@@ -132,15 +140,16 @@ function netmapSpineOwn(out, item, card, { x, room, hidden, size, data }) {
 }
 
 // A spine at `x`, cut at each of its `stops` (outermost first), the innermost piece going on along `end` to the hub.
-// Each piece knows who gets onto the spine beyond it and who nearer the hub, which is all its direction needs.
-function netmapSpineRun(out, { band, hub, name, x, stops, end }) {
+// Each piece knows who gets onto the spine beyond it, which is all its direction needs. `cards`: the cards' spine, lit only
+// toward the hub (Fork feature (bus lines, arakasi1/sm-elite#276)).
+function netmapSpineRun(out, { band, hub, name, x, stops, end, cards = false }) {
   stops.forEach((stop, index) => {
     const next = stops[index + 1];
     const line = [[x, stop.y], ...(next ? [[x, next.y]] : end)];
     out.spines.set(`spine ${name}:${stop.key}`, {
-      band, hub, line, last: !next,
+      band, hub, line, last: !next, cards,
       x: Math.min(...line.map(([px]) => px)), y: Math.min(...line.map(([, py]) => py)),
-      beyond: stops.slice(0, index + 1).flatMap(({ ids }) => ids), nearer: stops.slice(index + 1).flatMap(({ ids }) => ids),
+      beyond: stops.slice(0, index + 1).flatMap(({ ids }) => ids),
     });
   });
 }
@@ -165,25 +174,17 @@ function netmapSpineJoins(out, joins, spine) {
 
 // ---- Drawing ----
 
-// Which way the audio goes along a piece of spine: "in" toward the hub where someone beyond it sends, "out" away from it
-// where someone beyond it hears audio that got onto the spine nearer the hub or came to the hub from elsewhere.
-function netmapSpineFlow({ hub, beyond, nearer }, { audio, talkers }) {
-  const on = new Set([...beyond, ...nearer]);
-  const sends = (id) => audio.has(`${id}>${hub}`);
-  const inward = beyond.some(sends);
-  const elsewhere = talkers.has(hub) || nearer.some(sends) || [...audio].some((pair) => {
-    const [from, to] = pair.split(">");
-    return to === hub && !on.has(from);
-  });
-  const outward = elsewhere && beyond.some((id) => audio.has(`${hub}>${id}`));
-  return inward && outward ? "both" : inward ? "in" : outward ? "out" : "";
-}
-
-// A piece of spine. Only the innermost has a joint, against the hub.
+// A piece of spine. Only the innermost has a joint, against the hub. Fork feature (bus lines, arakasi1/sm-elite#276): which
+// way the audio goes along it is netmapBusSides's (js/netmap-bus.js). The cards' spine is their talkers' way to the hub,
+// lit only toward it, as the desktop's cards' bus is; their listeners have a lane of their own. The spine down to the
+// hub's boxes carries both, as the desktop's lines to the boxes do: a talker's way in, else the listeners' way out, in
+// their color.
 function netmapDrawSpine(element, at, live) {
   element.setAttribute("class", "netmap-spine");
   const wire = element.querySelector(":scope > .wire");
-  const flow = netmapSpineFlow(at, live);
+  const { inward, outward } = netmapBusSides(at, live);
+  const flow = inward ? "in" : !at.cards && outward ? "out" : "";
+  wire.classList.toggle("hear", flow === "out");
   const points = at.line.map(([x, y]) => [x - at.x, y - at.y]);
   const line = at.last ? netmapShort(points, 5) : points;
   const way = flow === "out" ? [...line].reverse() : line;
