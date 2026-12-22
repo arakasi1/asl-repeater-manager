@@ -218,15 +218,13 @@ function netmapBranchExit(pill, pills, open) {
   const last = Math.max(...row);
   const words = netmapChipRow(pill); // Fork feature (#258): its words' row, above a far talker's line
   if (pill.x === last) return [[right, pill.y + words / 2]];
+  // Fork feature (traffic lines, arakasi1/sm-elite#288): under a lined row are its neighbors' stubs (js/netmap-lines.js).
+  if (pill.lined) return netmapLinedBranch(pill, pills, open);
   const sharing = open.filter(([, other]) => other.box === pill.box && other.y === pill.y && other.x < last);
   const place = sharing.filter(([, other]) => other.x >= pill.x).length;
   const more = netmapMoreSpot(pill); // Fork feature (map while talking, arakasi1/sm-elite#255): from under it, wherever it is
   const x = pill.x + more.x + more.width / 2;
   const bottom = pill.y + pill.height;
-  // Fork feature (bus lines, arakasi1/sm-elite#274): a bus runs under a bus box's rows, with its neighbors' stubs up from
-  // it, so there the line goes up from the chip's top, across the row's listeners' line, into the room above that, which
-  // in the first row is only what the box's name leaves (js/netmap-bus.js).
-  if (pill.onBus) return [[x, pill.y + NETMAP_MORE.inset], [x, pill.y - NETMAP_BUS.hear - (netmapBusAbove(pill, pills) * place) / (sharing.length + 1)]];
   const start = netmapMoreApart(pill) ? pill.y + words - NETMAP_MORE.inset : bottom; // from the chip's foot
   return [[x, start], [x, bottom + (NETMAP_PILL.gap * place) / (sharing.length + 1)]];
 }

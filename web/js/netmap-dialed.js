@@ -46,7 +46,7 @@ function netmapPlaceHubBox(out, spec, size) {
 // The one node a hub dialed out to, as a pill at (x, y) in a box that is only that pill. It is as wide as its words, and
 // its timer while it talks; `most` is that, so a key-up doesn't move a branch open beside it (js/netmap-far.js).
 function netmapPlaceDialed(out, { owner, band, station, x, y, room }, size) {
-  const { node, link, sends = false } = station;
+  const { node, link, sends = false, talking = false } = station;
   const quiet = node.tx ? { ...node, tx: null } : node;
   const wider = netmapChipWider(node); // Fork feature (#258): its chip has a keyed count (js/netmap-chips.js)
   const silent = Math.min(Math.ceil(size.pill(quiet, link, false)) + wider, netmapChipMax(node) + wider, room);
@@ -56,8 +56,10 @@ function netmapPlaceDialed(out, { owner, band, station, x, y, room }, size) {
   const height = NETMAP_DIALED.height + via;
   const key = `${owner}:dialed`;
   const pill = `${owner}|${node.id}`;
-  out.pills.set(pill, { id: node.id, owner, link, box: key, compact: false, under: false, sends, line: null, width, height, x, y, alone: true, via: Boolean(via), wide: Boolean(wider) });
-  const box = { x, y, owner, band, kind: "dialed", pills: [pill], gap: NETMAP_PILL.gap, line: null, width, height, most, alone: true, via };
+  out.pills.set(pill, { id: node.id, owner, link, box: key, compact: false, under: false, sends, talks: talking, line: null, width, height, x, y, alone: true, via: Boolean(via), wide: Boolean(wider) });
+  // Fork feature (traffic lines, arakasi1/sm-elite#288): talking, but on another hub, it has no line to this one.
+  const unheard = talking && !sends;
+  const box = { x, y, owner, band, kind: "dialed", pills: [pill], gap: NETMAP_PILL.gap, line: null, width, height, most, alone: true, via, unheard };
   out.boxes.set(key, box);
   return box;
 }
@@ -81,11 +83,12 @@ function netmapDrawDialed(element, at, layout, live) {
   const pill = layout.pills.get(at.pills[0]);
   netmapBody(element, "", () => []);
   element.classList.remove("hears"); // the pill has it (netmapDialedPill)
+  if (!at.spine) { // Fork feature (traffic lines, arakasi1/sm-elite#288): as a card's (js/netmap-lines.js)
+    if (at.line) netmapDrawCardTraffic(element, pill.id, at, live, pill.link);
+    return;
+  }
   const flow = live.audio.has(`${pill.id}>${at.owner}`) ? "in" : live.audio.has(`${at.owner}>${pill.id}`) ? "out" : "";
   netmapWire(live.map, element, at, at.line, { link: pill.link, flow, id: pill.id });
-  // Fork feature (bus lines, arakasi1/sm-elite#274): a Linked out box of two or more has an arrowhead on its line, which
-  // has no place on a pill alone's (js/netmap-bus.js), except on the phone's spine, whose lines all have one (#259).
-  if (!at.spine) element.querySelector(":scope > .wire > .spine-arrow")?.classList.remove("on");
 }
 
 // A pill's classes for being alone, after netmapDescribe has set the rest: with no box round it, it has the box's mark

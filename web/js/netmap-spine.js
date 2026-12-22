@@ -12,7 +12,7 @@
 // from one below. A stub carries its card's or box's audio onto the spine or off it; a talker in a box has no line of
 // its own. Direction shows in arrowheads, with the moving dashes under them (css/netmap-spine.css).
 //
-// Fork feature (bus lines, arakasi1/sm-elite#276): the spine is a bus, as on the desktop (js/netmap-bus.js). The cards'
+// Fork feature (bus lines, arakasi1/sm-elite#276): the spine is a bus (js/netmap-bus.js). The cards'
 // stubs are bus stubs, and the spine between two cards is lit only where it carries a talker's audio to the hub; a card
 // that gets the audio has an arrowhead into it. The hub's boxes have a bus in them, with a stub to each pill.
 //
@@ -88,7 +88,7 @@ function netmapSpineBand(out, band, index, joins, top, space) {
   y = foot;
   netmapHubKinds(band.stations, hidden, true).forEach(([kind, list], nth) => {
     y += nth ? gap : under;
-    // Fork feature (bus lines, arakasi1/sm-elite#276): a box's pills hang off a bus, as on the desktop (js/netmap-bus.js).
+    // Fork feature (bus lines, arakasi1/sm-elite#276): a box's pills hang off a bus too (js/netmap-bus.js).
     const box = netmapPlaceHubBox(out, { owner: id, band: id, kind, list, x: left, y, room: wide, shape: NETMAP_PHONE.pill, fill: true, bus: true }, size);
     Object.assign(box, { phone: true, spine: true }, box.alone ? {} : { width: wide });
     const wire = y + netmapBoxWire(box);

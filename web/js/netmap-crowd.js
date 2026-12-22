@@ -26,7 +26,7 @@ const NETMAP_CROWD = { rows: 5, lead: 5, bar: 5 };
 // Cut a box that is too tall, and note how far it is scrolled (`by`) and how tall all of it is (`full`).
 function netmapCrowd(box, shape, scrolled) {
   const { title } = NETMAP_BOX;
-  const height = title + NETMAP_CROWD.rows * (shape.height + shape.gap) + shape.height / 2;
+  const height = title + (shape.lead || 0) + NETMAP_CROWD.rows * (shape.height + shape.gap) + shape.height / 2;
   const full = box.height - title + NETMAP_CROWD.lead;
   Object.assign(box, { height, scroll: { by: 0, full } });
   box.scroll.by = Math.min(Math.max(scrolled, 0), full - netmapCrowdView(box).height);
@@ -45,8 +45,7 @@ function netmapCrowdSpot(box, at) {
 }
 
 // Between which heights a line can leave such a box level with its pill. The rest of its sides is for the pills out of sight.
-// Fork feature (bus lines, arakasi1/sm-elite#274): in a bus box a branch's line leaves its first row above it
-// (netmapBranchExit), so the top is higher there, up to the foot of the box's name, which no line crosses.
+// Fork feature (bus lines, arakasi1/sm-elite#274): in a phone's bus box the top is higher, up to the foot of the box's name.
 function netmapCrowdSight({ y, height, onBus }) {
   return { top: y + (onBus ? NETMAP_BUS.named : NETMAP_BOX.title), bottom: y + height - NETMAP_BOX.pad };
 }
@@ -163,6 +162,7 @@ function netmapCrowdScrolled(map) {
   if (!map.drawn || !map.shown()) return;
   const { data, layout: last } = map.drawn;
   netmapBusScrolled(map, last); // Fork fix (crowded bus boxes, arakasi1/sm-elite#280): js/netmap-bus.js
+  netmapLinedScrolled(map, last); // Fork feature (traffic lines, arakasi1/sm-elite#288): js/netmap-lines.js
   const lined = (pill) => last.pills.get(pill).line || last.branches.has(pill);
   if (![...last.boxes.values()].some((box) => box.scroll && box.pills.some(lined))) return;
   const layout = netmapPlan(map, data, map.width);

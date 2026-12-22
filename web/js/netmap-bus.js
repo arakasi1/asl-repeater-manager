@@ -1,10 +1,11 @@
-// Fork feature (bus lines, arakasi1/sm-elite#274): on a map with cards (body.map-main, and the map-only page of a site
-// with hubs), a hub's boxes of pills (Linked nodes, App users, and Linked out with two or more) draw the audio as a bus,
-// like a wiring diagram, so each station has a line of its own and no line crosses another however many rows there are.
-// The hub's line comes into the box level with its name, as before, and turns down a spine in the box's left padding;
-// from the spine a bus runs along under each row of pills, with a short stub up into each pill: the talkers' way to the
-// hub. The audio going out to the listeners has a line of its own on the other side of each row, above it, with a short
-// stub down into each pill, so both show at once.
+// Fork feature (bus lines, arakasi1/sm-elite#274): in the phone's form of a map with cards (js/netmap-spine.js), a hub's
+// boxes of pills (Linked nodes, App users, and Linked out with two or more) draw the audio as a bus, like a wiring
+// diagram, so each station has a line of its own and no line crosses another however many rows there are. The wide form has
+// js/netmap-lines.js's lines in its place (arakasi1/sm-elite#287, arakasi1/sm-elite#288), which also has what the two share.
+// The hub's line comes into the box level with its name and turns down a spine in the box's left padding; from the spine a
+// bus runs along under each row of pills, with a short stub up into each pill: the talkers' way to the hub. The audio going
+// out to the listeners has a line of its own on the other side of each row, above it, with a short stub down into each
+// pill, so both show at once.
 //
 // The bus is cut at each stub and at each row, and each piece is an item of its own, as the phone's spines are
 // (js/netmap-spine.js), so each knows who is beyond it and which way the audio goes along it (netmapLineSides). A talker's
@@ -16,7 +17,7 @@
 // (with an arrowhead the way the audio goes). The rest of the bus stays quiet. A talker in such a box has no line of its
 // own (js/netmap-traffic.js), and chips don't move for it beyond what a key-up did before: a talker's pill still goes to
 // the front of its box, and its stubs, placed at the pill's place, slide with it. Whatever gets the audio is outlined in
-// the listeners' color (css/netmap-bus.css).
+// the listeners' color (css/netmap-lines.css).
 //
 // In a box that scrolls (js/netmap-crowd.js) the spine, rows and stubs are in the scrolling drawing with the pills, so
 // they scroll with them; only the neck from the box's line down to the top of that drawing stays in the map's.
@@ -24,14 +25,10 @@
 // listeners' line, and the spine ends at the last of them, so the box's edge cuts no part of the bus and no stub leads to
 // a row out of view; the half row at its foot still says there is more. Above the view the spine runs on to the neck.
 //
-// Fork feature (bus lines, arakasi1/sm-elite#276): in the phone's form (js/netmap-spine.js) the spine down a band's left is
-// the cards' bus: a card's line to it is a stub of the same kind, and the spine is lit only on a talker's way to the hub.
-// The listeners' lane runs beside it, nearer the cards, from the hub up to a listeners' stub into each card. The spine down
-// to the hub's boxes and each box's line from it carry both, as the desktop's lines to the boxes do. The hub's boxes have
-// their bus as on the desktop.
-//
-// Fork feature (traffic lines, arakasi1/sm-elite#287): on the desktop a hub's cards have no bus; each has a line straight to
-// the hub (js/netmap-lines.js), which also has what the two drawings share.
+// Fork feature (bus lines, arakasi1/sm-elite#276): the spine down a band's left is the cards' bus: a card's line to it is a
+// stub of the same kind, and the spine is lit only on a talker's way to the hub. The listeners' lane runs beside it, nearer
+// the cards, from the hub up to a listeners' stub into each card. The spine down to the hub's boxes and each box's line from
+// it carry both.
 //
 // A repeater's own links, the band of repeaters in no hub and the section map draw as before.
 //
@@ -47,7 +44,7 @@ const NETMAP_BUS = {
   hear: 5, // from a row's top up to its listeners' line
   foot: 14, // from the last row's foot to the box's, in NETMAP_BOX.pad's place
   stub: 16, // from a pill's left edge to its stub, past an app user's round end
-  named: 20, // from a box's top to the foot of its name, which a branch's line above the first row stays below
+  named: 20, // from a box's top to the foot of its name
   lit: 3, // how far a lit bus reaches below its level: half its width, rounded up
   head: { clear: 2.5, long: 6, wide: 8 }, // the arrowhead into a stub's pill or card: tip clear of its edge, length, base
   ear: 10, // from a card's talker's stub down to its listeners' stub
@@ -59,15 +56,6 @@ const NETMAP_BUS = {
 // Where a bus box's spine runs: down the middle of its left padding.
 function netmapBusSpine(box) {
   return box.x + (NETMAP_BOX.pad + NETMAP_BUS.lane) / 2;
-}
-
-// How much room a branch's line has above the listeners' line of `pill`'s row in a bus box, of all `pills` ([key, pill]),
-// for js/netmap-far.js's netmapBranchExit: up to the bus of the row above, and in the first row up to the foot of the box's
-// name. The line crosses the listeners' line once, and runs between the two.
-function netmapBusAbove(pill, pills) {
-  const first = Math.min(...pills.filter(([, other]) => other.box === pill.box).map(([, other]) => other.y));
-  const { rows, drop, hear, lead, named } = NETMAP_BUS;
-  return pill.y > first ? rows - drop - hear : NETMAP_BOX.title + lead - named - hear;
 }
 
 // A bus's pieces, and a function that adds one, keyed "line bus <bus> <name>", with `base`'s fields. A piece's `line`
@@ -127,27 +115,19 @@ function netmapBusLines(out, box) {
       piece(`ear ${name}`, [[at, pill.y + 2], [at, ears[index]]], [pill.id], { x: pill.x, y: pill.y, role: "hear", stub: { mode: netmapStubMode(pill.link) }, ...whole });
     });
   });
-  if (inside) for (const at of pieces) at.cut = netmapBusCut(box, at, box.scroll.by);
+  if (inside) for (const at of pieces) at.cut = Boolean(at.crop) && netmapRowCut(box, at.crop, box.scroll.by); // js/netmap-lines.js
   box.bus = { pieces };
 }
 
-// Fork fix (crowded bus boxes, arakasi1/sm-elite#280): whether a piece of the bus of `box`, a box that scrolls, is left
-// out with the box scrolled `by`: its `crop`, the heights of the row it belongs to, isn't all in view. A piece of the spine
-// has no `top`, as it runs on up to the neck.
-function netmapBusCut(box, { crop }, by) {
-  if (!crop) return false;
-  const view = netmapCrowdView(box);
-  return (crop.top !== undefined && crop.top < view.y + by) || crop.bottom > view.y + view.height + by;
-}
-
-// The same as such a box scrolls (js/netmap-crowd.js's netmapCrowdScrolled), for the boxes of the map's last `layout`:
-// only the pieces' class changes, as nothing else about them does.
+// Which pieces are left out as such a box scrolls (js/netmap-crowd.js's netmapCrowdScrolled), for the boxes of the map's
+// last `layout`: only the pieces' class changes, as nothing else about them does. A piece of the spine has no `top` in its
+// `crop`, as it runs on up to the neck.
 function netmapBusScrolled(map, layout) {
   for (const [key, crowd] of map.crowds) {
     const box = layout.boxes.get(key);
     for (const at of box?.bus?.pieces || []) {
       if (!at.crop) continue;
-      at.cut = netmapBusCut(box, at, crowd.scrollTop);
+      at.cut = netmapRowCut(box, at.crop, crowd.scrollTop);
       map.items.get(at.key)?.classList.toggle("cut", at.cut);
     }
   }
@@ -235,17 +215,4 @@ function netmapDrawBus(element, at, live) {
   netmapDrawWire(live.map, wire, netmapPath(way, listener && flow ? NETMAP_TIP : 0), { mode: at.stub?.mode, flow, arrow: Boolean(listener) });
   wire.classList.toggle("hear", flow === "out");
   if (at.arrow) netmapSpineArrow(wire, out, flow, at.arrow); // `arrow`: how long a piece needs to be for one
-}
-
-// The key's entries (js/netmap-key.js): the bus with a stub to each; the talker's way in; the listeners' line, with its
-// arrowhead into what gets the audio. Fork fix (bus key, arakasi1/sm-elite#281): the talker's way in is that bus with one
-// stub and the bus from it toward the hub (on the left) lit as the map lights them, so it can't be taken for the audio's
-// path.
-function netmapBusKey(item) {
-  const lit = ["key-path", "key-audio"].map((name) => netmapSvg("path", { class: `${name} key-send`, d: "M20 3V12H2" }));
-  return [
-    item("Bus: a stub to each", "bus", netmapSvg("path", { class: "key-bus", d: "M2 12H26M9 12V3M20 12V3" })),
-    item("Talker's way to the hub", "send", netmapSvg("path", { class: "key-bus", d: "M2 12H26M9 12V3" }), ...lit),
-    item("Out to who gets it", "hear", netmapSvg("path", { class: "key-hear", d: "M2 4H20V9" }), netmapSvg("path", { class: "key-bus-in", d: "M16.5 9L20 13L23.5 9z" })),
-  ];
 }

@@ -8,9 +8,8 @@
 // cards, the hub as a rail as tall as its band, then a box of linked nodes and
 // a box of app users. Every line is horizontal and meets the rail at the height
 // of its own card or box, so a line belongs to that card or box and moves with
-// it. A talker in a box has one of its own beside the box's (js/netmap-traffic.js), except in a hub's boxes on a map
-// with cards, whose pills hang off a bus, each on a stub of its own (js/netmap-bus.js, arakasi1/sm-elite#274). How a
-// card's line is drawn there is js/netmap-lines.js's (#287).
+// it. A talker in a box has one of its own beside the box's (js/netmap-traffic.js). On a map with cards how a card's line
+// is drawn, and the lines of a hub's boxes, are js/netmap-lines.js's (arakasi1/sm-elite#287, arakasi1/sm-elite#288).
 // A hub joined to another of our hubs sits below it, with a bracket between
 // their rails (arakasi1/sm-elite#161). Our repeaters that are in no hub come
 // last, in a group without a rail. A stage too narrow for the columns gets a form that reads down instead:
@@ -20,7 +19,7 @@
 // so a station linked to two of our hubs has a pill on each.
 //
 // Loaded before netmap.js; uses its netmapKind and netmapCall, netmap-phone.js's
-// netmapPhoneBelow and netmapPhoneLayout, netmap-traffic.js's netmapTalkerLines and netmapTurn, netmap-crowd.js's netmapCrowd, netmap-timer.js's NETMAP_TX, netmap-far.js's netmapPlaceBranches and netmap-dialed.js's netmapHubKinds, netmapPlaceHubBox and netmapBoxWire and netmap-bus.js's netmapBusSpine and netmapBusLines, only when called. It changes
+// netmapPhoneBelow and netmapPhoneLayout, netmap-traffic.js's netmapTalkerLines and netmapTurn, netmap-crowd.js's netmapCrowd, netmap-timer.js's NETMAP_TX, netmap-far.js's netmapPlaceBranches and netmap-dialed.js's netmapHubKinds, netmapPlaceHubBox and netmapBoxWire and netmap-lines.js's netmapGroupLines and netmapLinedRoom, only when called. It changes
 // neither the page nor netmapState. Besides its arguments it reads only what holds for every map on the page: whether
 // the site crawls AllStarLink (state.boot.network_map), whether the page's maps have cards (netmap-dialed.js's
 // netmapCardsPage, through netmap-far.js's netmapMoreApart: arakasi1/sm-elite#255), and since #258 how wide a branch's
@@ -144,7 +143,7 @@ function netmapGroups(data, center, only = "", panel = null) {
   const talkers = new Set((data.talkers || []).map((item) => item.node));
   const audio = new Set((data.audio || []).map(([from, to]) => `${from}>${to}`));
   // A node's own pills: its links to nodes that aren't ours. `sends`: the node hears this one, which then has a line of
-  // its own to it (js/netmap-traffic.js).
+  // its own to it (js/netmap-traffic.js). One can be `talking` and not be heard here, but on another of our nodes.
   const stations = (id) => links.get(id).filter(({ node }) => node && !node.ours)
     .map((item) => ({ ...item, talking: talkers.has(item.node.id), sends: audio.has(`${item.node.id}>${id}`) }));
   const home = new Map();
@@ -355,12 +354,13 @@ function netmapHubBand(out, band, top, columns, size, hidden) {
   let right = top;
   // Fork feature (map while talking, arakasi1/sm-elite#256): on a map with cards the nodes it dialed come first, one alone.
   for (const [kind, list] of netmapHubKinds(band.stations, hidden, Boolean(size.railBounds))) {
-    // Fork feature (bus lines, arakasi1/sm-elite#274): on a map with cards a box's pills hang off a bus (js/netmap-bus.js).
-    const box = netmapPlaceHubBox(out, { owner: id, band: id, kind, list, x: columns.boxX, y: right, room: columns.room, bus: Boolean(size.railBounds) }, size);
+    // Fork feature (traffic lines, arakasi1/sm-elite#288): on a map with cards a box of pills has a listeners' line under
+    // each row in place of the box's one line (js/netmap-lines.js).
+    const box = netmapPlaceHubBox(out, { owner: id, band: id, kind, list, x: columns.boxX, y: right, room: columns.room, lined: Boolean(size.railBounds) }, size);
     const wire = right + netmapBoxWire(box);
-    box.line = [[box.onBus ? netmapBusSpine(box) : box.x, wire], [edge.right, wire]];
-    if (box.onBus) netmapBusLines(out, box);
-    else if (!box.alone) netmapTalkerLines(out, box, (leave) => {
+    if (box.lined) netmapGroupLines(out, box, edge.right);
+    else if (!box.unheard) box.line = [[box.x, wire], [edge.right, wire]];
+    if (!box.alone) netmapTalkerLines(out, box, (leave) => {
       const exit = leave("left");
       return [...exit, [edge.right, exit.at(-1)[1]]];
     });
@@ -502,14 +502,17 @@ function netmapShut(stations, hidden) {
 // are compact, and once they wrap its columns share all of `room`, as they always do with `fill`. `shape` is the pills'.
 // One with too many rows is placed again with room for its scroll `bar`, and cut (js/netmap-crowd.js).
 // Fork feature (bus lines, arakasi1/sm-elite#274): with `bus` it has room for a spine left of its pills and a bus under
-// each row of them (js/netmap-bus.js), the same at rest and while someone talks.
+// each row of them (js/netmap-bus.js), the same at rest and while someone talks. Fork feature (traffic lines,
+// arakasi1/sm-elite#288): with `lined` it has room for its listeners' lines and its talkers' (js/netmap-lines.js), and those
+// it hears come first, so their lines are above the others'.
 function netmapPlaceBox(out, spec, size) {
-  const { owner, band, kind, list, x, y, room, shape = NETMAP_PILL, fill = false, bar = 0, bus = false } = spec;
+  const { owner, band, kind, list, x, y, room, shape = NETMAP_PILL, fill = false, bar = 0, bus = false, lined = false } = spec;
   const { pad, title } = NETMAP_BOX;
   const { gap, height, under = false } = shape;
-  const [lane, rows, foot, lead] = bus ? [NETMAP_BUS.lane, NETMAP_BUS.rows, NETMAP_BUS.foot, NETMAP_BUS.lead] : [0, gap, pad, 0];
+  const { lane, rows, foot, lead } = bus ? NETMAP_BUS : lined ? NETMAP_LINE : { lane: 0, rows: gap, foot: pad, lead: 0 };
   const inner = room - 2 * pad - lane - bar;
   const sorted = [...list].sort(netmapPillOrder);
+  if (lined) sorted.sort((a, b) => Boolean(b.sends) - Boolean(a.sends)); // one talking on another hub isn't heard here
   const compact = list.length > NETMAP_COMPACT;
   const measure = (node, link) => Math.min(Math.ceil(size.pill(node, link, compact)), netmapChipMax(node), inner); // #258
   // A talker's timer comes on top, and only its own pill pays for it: the columns stay as wide as they were.
@@ -531,24 +534,25 @@ function netmapPlaceBox(out, spec, size) {
   const key = `${owner}:${kind}`;
   const pills = [];
   let [row, left, used] = [0, 0, 0];
-  sorted.forEach(({ node, link, sends = false }, index) => {
+  sorted.forEach(({ node, link, sends = false, talking = false }, index) => {
     const width = Math.min(placed[index], inner);
     if (left + width > inner) [row, left] = [row + 1, 0];
     const pill = `${owner}|${node.id}`;
-    out.pills.set(pill, { id: node.id, owner, link, box: key, compact, under, sends, line: null, width, height, x: x + pad + lane + left, y: y + title + lead + row * (height + rows), onBus: bus });
+    out.pills.set(pill, { id: node.id, owner, link, box: key, compact, under, sends, talks: talking, line: null, width, height, x: x + pad + lane + left, y: y + title + lead + row * (height + rows), onBus: bus, lined });
     pills.push(pill);
     left += width + gap;
     used = Math.max(used, left - gap);
   });
   const box = {
-    x, y, owner, band, kind, pills, gap, line: null, onBus: bus,
+    x, y, owner, band, kind, pills, gap, line: null, onBus: bus, lined,
     width: Math.max(used, Math.min(Math.ceil(size.title(kind, list.length)), inner)) + 2 * pad + lane + bar,
     height: title + lead + (row + 1) * (height + rows) - rows + foot,
     most: netmapBoxMost(silent, timed, { column, fit, gap, inner }) + 2 * pad + lane,
   };
+  if (lined) netmapLinedRoom(out, box);
   const crowded = out.scrolled && kind !== "own" && row >= NETMAP_CROWD.rows;
   if (crowded && !bar) return netmapPlaceBox(out, { ...spec, bar: NETMAP_CROWD.bar }, size);
-  if (crowded) netmapCrowd(box, { ...shape, gap: rows }, out.scrolled.get(key) || 0);
+  if (crowded) netmapCrowd(box, { ...shape, gap: rows, lead: lined ? lead : 0 }, out.scrolled.get(key) || 0);
   out.boxes.set(key, box);
   return box;
 }

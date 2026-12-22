@@ -22,9 +22,9 @@
 // thick dashes in that color run along the audio's path from the talker outward, and
 // what receives it is outlined in it (js/netmap-traffic.js, arakasi1/sm-elite#187); a listen-only link
 // gets an arrowhead at the end that listens. With prefers-reduced-motion the path
-// is a solid line and nothing moves (css/netmap.css). On a map with cards a hub's boxes draw the audio as a bus, with a
-// stub to each pill (js/netmap-bus.js, arakasi1/sm-elite#274), and each of its cards has a line straight to it, in the
-// listeners' color while the card gets the audio (js/netmap-lines.js, arakasi1/sm-elite#287).
+// is a solid line and nothing moves (css/netmap.css). On a map with cards a card and a box of pills have a
+// listeners' line from the hub, in a color of its own while it carries the audio, and whoever talks a talker's line to it
+// (js/netmap-lines.js, arakasi1/sm-elite#286); on a phone they are on a bus (js/netmap-bus.js, arakasi1/sm-elite#274).
 //
 // With network_map = asl the server adds nodes from AllStarLink's stats
 // ("far": true, arakasi1/sm-elite#100). js/netmap-far.js draws them, in branches
@@ -510,6 +510,7 @@ function netmapDrawBands(host, data, layout, live) {
       inside.push({ key: item, at: netmapCrowdSpot(at, spot), draw });
     };
     netmapAddBus(add, put, at, live); // Fork feature (bus lines, arakasi1/sm-elite#274): js/netmap-bus.js, under the pills
+    netmapAddGroupLines(add, put, at, live); // Fork feature (traffic lines, arakasi1/sm-elite#288): js/netmap-lines.js, there too
     for (const pill of at.pills) {
       const spot = layout.pills.get(pill);
       put(at.band, `pill ${pill}`, spot, (element) => netmapDrawPill(element, nodes.get(spot.id), spot, live));
@@ -703,7 +704,7 @@ function netmapWire(map, element, at, line, { link = null, flow = "", moved: [dx
   netmapDrawWire(map, wire, d, { mode: link?.mode, flow, arrow: Boolean(listener) });
   netmapAttrs(joint, { cx: hub[0], cy: hub[1] });
   if (at.spine) netmapSpineArrow(wire, way, flow, NETMAP_SPINE.stubArrow); // Fork feature (map while talking, arakasi1/sm-elite#259)
-  else if (at.onBus) netmapSpineArrow(wire, way, flow, NETMAP_SPINE.arrow); // Fork feature (bus lines, arakasi1/sm-elite#274)
+  else if (at.lined) netmapSpineArrow(wire, way, flow, NETMAP_SPINE.arrow); // Fork feature (traffic lines, arakasi1/sm-elite#288)
 }
 
 // A line and the dashes over it, both along `d`, with an arrowhead at its end on a listen-only link.
@@ -1062,24 +1063,31 @@ const NETMAP_BOX_NAMES = { nodes: "Linked nodes", apps: "App users", own: "Its o
 
 function netmapDrawBox(element, at, layout, live) {
   element.classList.toggle("alone", Boolean(at.alone)); // Fork feature (map while talking, arakasi1/sm-elite#256)
-  // Fork feature (bus lines, arakasi1/sm-elite#274): a bus box's line comes in over its frame to the spine, and its name
-  // starts past the spine (js/netmap-bus.js); any other box's line, a pill alone's too, stays under its frame.
+  // Fork feature (bus lines, arakasi1/sm-elite#274): a phone's bus box has its line come in over its frame to the spine, and
+  // its name starts past the spine (js/netmap-bus.js); any other box's line, a pill alone's too, stays under its frame. Fork
+  // feature (traffic lines, arakasi1/sm-elite#288): a lined box has none, but its listeners' (js/netmap-lines.js), nor has a
+  // pill alone that talks on another hub only.
   const plate = element.querySelector(":scope > .plate");
   const wire = element.querySelector(":scope > .wire");
   if ((wire.nextElementSibling === plate) === Boolean(at.onBus)) element.insertBefore(wire, at.onBus ? plate.nextSibling : plate);
+  wire.classList.toggle("none", !at.line);
+  if (!at.alone || at.spine) wire.classList.remove("card-line", "pointed", "hear"); // what it had as the line of a pill alone
   if (at.alone) return netmapDrawDialed(element, at, layout, live);
   const count = at.pills.length;
   const room = at.width - 20 - NETMAP_FACE.part - netmapWidth("count", String(count));
   const title = at.phone ? netmapPhoneBoxTitle(at, room) : NETMAP_BOX_NAMES[at.kind];
   netmapAttrs(plate, { x: 0, y: 0, width: at.width, height: at.height });
-  const left = 10 + (at.onBus ? NETMAP_BUS.lane : 0);
-  netmapBody(element, `${title} ${count}${at.onBus ? " bus" : ""}`, () => [
+  const left = 10 + (at.onBus ? NETMAP_BUS.lane : at.lined ? NETMAP_LINE.lane : 0);
+  netmapBody(element, `${title} ${count} ${left}`, () => [
     netmapText("title", title, left, 17),
     netmapText("count", count, left + netmapWidth("title", title) + NETMAP_FACE.part, 17),
   ]);
   const pills = at.pills.map((pill) => layout.pills.get(pill));
-  const hears = pills.some((pill) => live.audio.has(`${at.owner}>${pill.id}`));
+  // In a lined box, which has no line of its own, whoever talks is no listener, though another hub that hears them may send
+  // their audio back out to them through this one.
+  const hears = pills.some((pill) => (at.line || !pill.talks) && live.audio.has(`${at.owner}>${pill.id}`));
   element.classList.toggle("hears", hears);
+  if (!at.line) return;
   // Every link in it still connecting: so is the line.
   const link = pills.every((pill) => pill.link.mode === "connecting") ? { mode: "connecting" } : null;
   // A talker in it has a line of its own, except on the phone's spine, where the box's carries its audio in (Fork feature

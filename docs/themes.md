@@ -75,13 +75,14 @@ The stylesheet and fonts come from the dashboard's own address, with its usual s
 
 ### A talking color
 
-**Transmitting** is a text color too, so on a light theme it has to be dark, and a talker on the [network map](fork-features.md#network-map) is filled with that dark color. The stylesheet can give "someone is talking" a brighter color of its own, with three variables:
+**Transmitting** is a text color too, so on a light theme it has to be dark, and a talker on the [network map](fork-features.md#network-map) is filled with that dark color. The stylesheet can give "someone is talking" a brighter color of its own, with these variables, and the audio going out to listeners a color of its own:
 
 | Variable | What it colors | When it isn't set |
 | --- | --- | --- |
 | `--talk-fill` | The fill: a talker on the map, the top of a talking repeater's [full card](fork-features.md#network-map-full-repeater-cards), the pale line under the moving dashes, and Last heard's **Now** row | **Transmitting** (the **Now** row keeps its faint tint of it) |
 | `--talk-ink` | The words, icons and tag outlines on that fill | On the map the panels' color, in the **Now** row **Transmitting** (its tags keep their own colors) |
-| `--talk-edge` | The outlines and lines: round a talker and what gets the audio, the audio's dashes, and the line under the **Now** row | **Transmitting** (the line under the **Now** row stays the color of **Borders**) |
+| `--talk-edge` | The outlines and lines: round a talker, the dashes of a talker's line, and the line under the **Now** row. On the map of a site without hubs also round what gets the audio | **Transmitting** (the line under the **Now** row stays the color of **Borders**) |
+| `--hear-edge` | On the map of a site with hubs, the [listeners' lines](fork-features.md#network-map-lines-for-linked-nodes-and-app-users): the audio going out from a hub, and the outline of what gets it | **Network** |
 
 ```css
 :root[data-theme-label="light"] {
@@ -91,4 +92,4 @@ The stylesheet and fonts come from the dashboard's own address, with its usual s
 }
 ```
 
-Set all three together, on `:root`, for one theme or for all of them. The map's key and the **?** explainer follow. What you set isn't checked: for text that reads, give the ink at least 4.5:1 contrast on the fill, and the edge at least 3:1 on the page background and on panels, since it has to show where there is no fill. A bright fill can't be its own edge on a light theme, but it can on a dark one. Words beside the map and the rows in a hub's list stay in **Transmitting**. The **Now** row takes the color only on a site with [node roles](configuration.md#node-roles-labels-and-operators).
+Set the three `--talk-` variables together, on `:root`, for one theme or for all of them. The map's key and the **?** explainer follow. What you set isn't checked: for text that reads, give the ink at least 4.5:1 contrast on the fill, and the edge at least 3:1 on the page background and on panels, since it has to show where there is no fill; `--hear-edge` needs the same 3:1, and should look unlike the edge. A bright fill can't be its own edge on a light theme, but it can on a dark one. Words beside the map and the rows in a hub's list stay in **Transmitting**. The **Now** row takes the color only on a site with [node roles](configuration.md#node-roles-labels-and-operators).

@@ -5,16 +5,29 @@
 .netmap-band .wire.hear .flow:is(.in, .out, .both) { stroke: var(--hear-edge, var(--network)); }
 .netmap-band .wire.live.hear .joint { fill: var(--hear-edge, var(--network)); stroke: var(--hear-edge, var(--network)); }
 .netmap-band .wire.live.hear .spine-arrow.on { fill: var(--hear-edge, var(--network)); }
-/* A card's line to its hub (arakasi1/sm-elite#287): thinner while it is a listeners' line than while it is a talker's.
-   Its arrowhead into the card says who gets the audio without motion, and at rest which end of a listen-only link does. */
-.netmap-band .wire.card-line.hear :is(.link, .flow) { stroke-width: 3.5; }
-.card-line .line-in { display: none; }
-.card-line.pointed .line-in { display: inline; fill: var(--muted); }
-.card-line.pointed.hear .line-in { fill: var(--hear-edge, var(--network)); }
+/* A card's line to its hub (arakasi1/sm-elite#287), and the listeners' line of a hub's box of pills (arakasi1/sm-elite#288):
+   thinner while it is a listeners' line than while it is a talker's. The arrowhead into a card or pill says who gets the
+   audio without motion, and at rest which end of a listen-only link does. */
+.netmap-band :is(.wire.card-line, .group-line > .wire).hear :is(.link, .flow) { stroke-width: 3.5; }
+.wire > .line-in { display: none; }
+.wire.pointed > .line-in { display: inline; fill: var(--muted); }
+.wire.pointed.hear > .line-in { fill: var(--hear-edge, var(--network)); }
+/* The pieces of a box's line meet square, so its corners are whole, and only the piece from the hub has a joint, there. */
+.group-line .link:not(.mode-connecting) { stroke-linecap: square; }
+/* Solid with reduced motion, so over the next piece's end too. */
+@media (prefers-reduced-motion: reduce) { .group-line .flow { stroke-linecap: square; } }
+.group-line:not(.from-hub) .joint { display: none; }
+/* In a box that scrolls, the pieces of a row not wholly in view (arakasi1/sm-elite#280). */
+.group-line.cut { display: none; }
 /* Whatever gets the audio is outlined in the listeners' color too, on these maps. */
 body.map-cards .netmap-stage.has-cards .netmap-svg :is(.netmap-card, .netmap-box, .netmap-rail, .netmap-pill.alone).hears > .plate { stroke: var(--hear-edge, var(--network)); }
 body.map-cards .netmap-stage .netmap-cards > :is(.tile.rcard, .bcard).hears { border-color: var(--hear-edge, var(--network)); }
 body.map-cards .netmap-stage .netmap-cards > .hub-box.hears {
   box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--text) 9%, var(--bg-raise)), inset 0 0 0 3.5px var(--hear-edge, var(--network));
 }
+/* The key's lines (js/netmap-key.js). */
+.netmap-swatch .key-line { stroke-dasharray: 8 10; } /* the arrowhead stands between two dashes */
+.netmap-swatch .key-way { fill: var(--talk-edge, var(--keyed)); stroke: var(--bg-raise); stroke-width: 1.25; stroke-linejoin: round; }
+.netmap-swatch .key-hear { fill: none; stroke: var(--hear-edge, var(--network)); stroke-width: 3.5; }
+.netmap-swatch .key-in { fill: var(--hear-edge, var(--network)); }
 body.map-cards .netmap-swatch .key-hears { stroke: var(--hear-edge, var(--network)); }

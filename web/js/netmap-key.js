@@ -14,11 +14,13 @@
 // Each entry's state, and what on a map shows it. Samples of the cards, only measured, are never in it.
 const NETMAP_KEY_SHOWS = {
   talker: ".talker",
-  path: ".netmap-svg .wire.live:not(.none)",
   hears: ".hears",
-  bus: ".netmap-svg .netmap-bus", // Fork feature (bus lines, arakasi1/sm-elite#274), and the next two
-  send: ".netmap-svg .netmap-bus .wire.live:not(.hear)",
-  hear: ".netmap-svg .wire.live.hear:not(.none)",
+  // Fork feature (traffic lines, arakasi1/sm-elite#288), these three. A lit line that isn't a listeners' line is a talker's,
+  // but for the line of a box still drawn the old way while it carries the audio out: a repeater's own links', and a phone's
+  // pill alone's.
+  send: ".netmap-svg .netmap-join.live, .netmap-svg :not(.cut) > .wire.live:not(.hear, .none) > .flow.in",
+  path: ".netmap-svg .netmap-box > .wire.live:not(.hear, .none) > .flow.out",
+  hear: ".netmap-svg :not(.cut) > .wire.live.hear:not(.none)",
   listens: ".netmap-svg .listens",
   leads: ".netmap-svg .leads",
   connecting: ".connecting",
@@ -41,7 +43,9 @@ function netmapKeyFits(key, item) {
     key.querySelector(".netmap-key-far")?.before(item("More beyond it: opens its branch", "chip", chip)); // first of AllStarLink's
     item("Keyed last, named on its link", "far-talker", plate("key-far-talker", 3));
   }
-  key.querySelector('[data-shows="hears"]').after(...netmapBusKey(item)); // Fork feature (bus lines): js/netmap-bus.js
+  // Fork feature (traffic lines, arakasi1/sm-elite#288): the talker's line and the listeners' (js/netmap-lines.js), before
+  // "The audio's path", which here is only for the line of a repeater's own links.
+  key.querySelector('[data-shows="path"]').before(...netmapLineKey(item));
   netmapKeyFits.made = (netmapKeyFits.made || 0) + 1;
   key.id = `netmap-key-${netmapKeyFits.made}`;
   key.classList.add("fits");
@@ -57,6 +61,7 @@ function netmapKeyFits(key, item) {
     netmapKeyPaint(box);
   });
   box.on = new Set();
+  box.talk = NETMAP_KEY_TALK;
   box.append(all, key);
   return box;
 }
@@ -68,6 +73,7 @@ function netmapKeyShown(map) {
   const root = map.stage;
   const drawn = (selector) => [...root.querySelectorAll(selector)].some((element) => !element.closest("[data-sample], [data-sample-of]"));
   box.on = new Set(Object.keys(NETMAP_KEY_SHOWS).filter((shows) => drawn(NETMAP_KEY_SHOWS[shows])));
+  box.talk = drawn(".netmap-svg .netmap-box > .wire:not(.card-line, .none)") ? [...NETMAP_KEY_TALK, "path"] : NETMAP_KEY_TALK;
   if (box.width !== map.width || box.phone !== map.phone) { // a new width wraps it anew
     box.width = map.width;
     box.phone = map.phone;
@@ -76,8 +82,9 @@ function netmapKeyShown(map) {
   netmapKeyPaint(box);
 }
 
-// The entries that come and go with every key-up: the key keeps room for them from the start.
-const NETMAP_KEY_TALK = ["talker", "path", "hears", "send", "hear"]; // send, hear: Fork feature (bus lines, #274)
+// The entries that come and go with every key-up: the key keeps room for them from the start. "The audio's path" is one too
+// while the map has a line it is for.
+const NETMAP_KEY_TALK = ["talker", "send", "hear", "hears"];
 
 // Every entry while the button is pressed, else what the map shows. Short, it keeps the tallest it has been, and room
 // for a key-up's entries, measured with them in before they are taken out again (nothing is painted in between).
@@ -86,7 +93,7 @@ function netmapKeyPaint(box) {
   const entries = [...box.querySelectorAll(".netmap-key-item")];
   const show = (on) => entries.forEach((entry) => { entry.hidden = !all && !on.has(entry.dataset.shows); });
   if (!all && box.isConnected) {
-    show(new Set([...box.on, ...NETMAP_KEY_TALK]));
+    show(new Set([...box.on, ...box.talk]));
     const height = box.getBoundingClientRect().height;
     if (height > (parseFloat(box.style.minHeight) || 0)) box.style.minHeight = `${height}px`;
   }

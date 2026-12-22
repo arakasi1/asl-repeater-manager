@@ -1,6 +1,6 @@
-/* Fork feature (bus lines, arakasi1/sm-elite#274): a hub box's bus on a map with cards (js/netmap-bus.js). Its pieces
-   meet without joints, and look like any line: quiet at rest, the audio's path while it carries a talker's audio. On a
-   phone the listeners' lane of a hub's cards (#276) has its joint where it taps the hub. */
+/* Fork feature (bus lines, arakasi1/sm-elite#274): a hub box's bus in the phone's form of a map with cards
+   (js/netmap-bus.js). Its pieces meet without joints, and look like any line: quiet at rest, the audio's path while it
+   carries a talker's audio. The listeners' lane of a hub's cards (#276) has its joint where it taps the hub. */
 .netmap-bus:not(.tap) .joint { display: none; }
 /* Fork fix (crowded bus boxes, arakasi1/sm-elite#280): in a box that scrolls, the pieces of a row not wholly in view. */
 .netmap-bus.cut { display: none; }
@@ -11,9 +11,3 @@
 .netmap-band .netmap-bus.ear-line .wire.live :is(.link, .flow) { stroke-width: 3.5; }
 .netmap-bus .bus-in { display: none; }
 .netmap-bus.ear-line.hears .bus-in { display: inline; fill: var(--hear-edge, var(--network)); }
-.netmap-swatch .key-bus { fill: none; stroke: var(--muted); stroke-width: 2; }
-/* Fork fix (bus key, arakasi1/sm-elite#281): the talker's way in, lit on a quiet bus as the audio's path is, thinner. */
-.netmap-swatch .key-send.key-path, .netmap-swatch .key-send.key-audio { fill: none; stroke-width: 3.5; }
-.netmap-swatch .key-send.key-audio { stroke-dasharray: 6 3; }
-.netmap-swatch .key-hear { fill: none; stroke: var(--hear-edge, var(--network)); stroke-width: 2.5; }
-.netmap-swatch .key-bus-in { fill: var(--hear-edge, var(--network)); }
