@@ -188,6 +188,7 @@ class ScheduledSoundTests(PlayCase):
         await self.engine.run_due(DUE)
         self.assertIn("skipped", await self.result(saved))
         self.assertIn("skipped", await self.result(once))
+        await self.until(lambda: not self.engine._plays)  # a finished play leaves a moment after its result is saved
         self.hang_up(EVENT_1, EVENT_GUEST)
         await self.engine.run_due(DUE + timedelta(minutes=1))
         self.assertEqual((self.heard(), self.engine._plays), ([], {}))
