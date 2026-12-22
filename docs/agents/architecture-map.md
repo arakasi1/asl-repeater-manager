@@ -25,6 +25,7 @@ One fact per line: keep it so, and add a fact under the module that a reader cha
 
 - `smelite/netmap.py` builds the `netmap` message from the settings, the polled snapshots and the previous message, so `since` and `heard` hold still between polls.
 - On a site with roles, a talker whose audio crosses two or more of our nodes on its way in gets `path` (`_stamp_path`): steps of node ids along the drawn audio.
+- A talker that is a bridge whose digital talker is known gets `digital` (`current`, from `NetworkTracker.talkers`, #227), which the banner, the hidden talker line and the details box name.
 - `smelite/netmap_far.py` adds AllStarLink's far branches with `network_map = asl`.
 - In demo mode its `fetch` hook is the hub demo's made-up stats (`demo_network.allstar_answer`, from the links up and `BEHIND`) in place of the HTTP request, with `private_below` as the public floor.
 - Everything after that answer (budget, limiter, cache) is shared with a live site.

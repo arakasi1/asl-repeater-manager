@@ -41,6 +41,12 @@
 // public = limited is told the mode and talkgroup only, so a bridge that doesn't answer says nothing to them. Operators
 // and admins who may control it get its DVSwitch panel from the ⋯; a bridge kept for admins shows operators its status.
 //
+// Who talks (arakasi1/sm-elite#227): on a bridge that names its talkers (the startup data's names_talkers, from nodes.ini's
+// talkers), that line says who instead of the talkgroup while they talk: "N0CALL via DMR". The name comes with the hubs'
+// talkers (network_view's talkers) and goes with the lamp. Such a bridge has the line without a DVSwitch side too, and its
+// map sample keeps room for a name in it, so a key-up neither resizes nor moves the card. digitalTalker makes the words for
+// every place that names a talker: Last heard, a hub's on-the-air line, the map's, and an alert.
+//
 // A strip card carries data-bridge (pruneNetwork goes by it, as by a tile's data-repeater); the others data-card, which
 // the rows of repeater cards order and prune by (js/repeater-sections.js). It is never an .rcard, so nothing that paints
 // a repeater's lamps, meter or counts reaches it. In the strip and the rows of cards, bridges come after the repeaters
@@ -68,11 +74,11 @@ function bridgeCard(id, { where = "strip", controls = true } = {}) {
     card.querySelector(".bcard-about").replaceChildren(...bridgeAbout(id).map(({ text, kind }) =>
       Object.assign(document.createElement("p"), { className: kind, textContent: text })));
   }
-  if (bridgeDvswitch(id)) {
+  if (bridgeDvswitch(id) || networkNode(id)?.names_talkers) {
     card.querySelector(".bcard-lines").innerHTML = `
       <p class="bcard-tune"><span class="lamp lamp-rx" title="Someone on the talkgroup is talking">RX</span><span class="bcard-tg"></span></p>`;
     paintBridgeLine(card);
-    if (controls && canCommand(id)) {
+    if (bridgeDvswitch(id) && controls && canCommand(id)) {
       const label = nodeLabel(id) || id;
       const menu = actionsMenu(card, id, "tile", `DVSwitch on ${label}`); // js/verbs.js
       menu.querySelector(".menu-panel").append(menuItem("DVSwitch…", `The mode, talkgroup and status of ${label}`, menu,
@@ -102,6 +108,28 @@ function bridgeDvswitch(id) {
 // Last heard, a hub's on-the-air line and the map's talker line ask (js/network.js, js/netmap.js).
 function onRadio(id) {
   return networkRole(id) !== "bridge";
+}
+
+// Who talks on a bridge's digital side, "N0CALL via DMR", from what the server says of them ({ talker, talker_mode }: a
+// Last heard row, or an entry of network_view's talkers): "" where it names nobody. It comes from the bridge's log, so it
+// goes on the page as text only.
+function digitalTalker(entry) {
+  return entry?.talker ? `${entry.talker}${entry.talker_mode ? ` via ${entry.talker_mode}` : ""}` : "";
+}
+
+function digitalTalkerOn(id) {
+  return digitalTalker(networkLive.view?.talkers?.[String(id)]);
+}
+
+// The same as a part of a line, after the bridge's name: " · N0CALL via DMR", kept on one line; [] for nobody.
+function digitalTalkerParts(entry) {
+  const text = digitalTalker(entry);
+  if (!text) return [];
+  const who = document.createElement("span");
+  who.className = "digital-talker";
+  who.textContent = text;
+  who.title = "Talking on the bridge's digital side";
+  return [" · ", who];
 }
 
 // {bridge: {online, mode, talkgroup}}, from the websocket's bridge_tunes message; limited_view leaves only mode and
@@ -139,12 +167,16 @@ function paintBridgeLine(card) {
   const line = card.querySelector(".bcard-tune");
   if (!line) return;
   const id = card.dataset.card || card.dataset.bridge || card.dataset.sampleOf;
-  const { text, offline } = bridgeTuneText(id);
+  const talking = bridgeTalking(id);
+  // A map sample measures the room for the longest usual name, a seven-digit ID.
+  const talker = networkNode(id)?.names_talkers && card.dataset.sampleOf ? digitalTalker({ talker: "0000000", talker_mode: "DMR" })
+    : talking ? digitalTalkerOn(id) : "";
+  const { text, offline } = talker ? { text: talker, offline: false } : bridgeTuneText(id);
   const tg = line.querySelector(".bcard-tg");
   tg.textContent = text;
   tg.title = text;
   line.classList.toggle("offline", offline);
-  line.querySelector(".lamp").classList.toggle("on", bridgeTalking(id));
+  line.querySelector(".lamp").classList.toggle("on", talking);
 }
 
 // The hub the dashboard keeps a bridge out of, from the network message: "" while it isn't.

@@ -35,6 +35,10 @@ class Keyup:
     link_class: str = ""
     # Fork feature (linked wording): for a Linked link, the nodes behind it when it started; None for any other.
     linked: int | None = None
+    # Fork feature (digital talkers): on a bridge's own receiver, the callsign or ID of who talked and the mode they came
+    # by (digital_talkers.py); "" while nobody can say.
+    talker: str = ""
+    talker_mode: str = ""
 
     def as_dict(self, now: float | None = None) -> dict[str, Any]:
         now = time.time() if now is None else now
@@ -55,15 +59,18 @@ class Keyup:
             row["class"] = self.link_class
         if self.linked is not None:
             row["linked"] = self.linked
+        if self.talker:
+            row["talker"], row["talker_mode"] = self.talker, self.talker_mode
         return row
 
 
 def _keyups(rows: list[Any]) -> list[dict[str, Any]]:
     """Stored rows as ``Keyup.as_dict`` rows."""
     return [
-        # Fork feature (link classes, linked wording): with the class and linked count stored on the row.
+        # Fork feature (link classes, linked wording, digital talkers): with the class, linked count and talker stored on the row.
         Keyup(node=row["node"], source=row["source"], desc=row["desc"], started=row["started"], ended=row["ended"],
-              id=row["id"], link_class=row["class"], linked=row["linked"]).as_dict()
+              id=row["id"], link_class=row["class"], linked=row["linked"],
+              talker=row["talker"], talker_mode=row["talker_mode"]).as_dict()
         for row in rows
     ]
 
@@ -181,19 +188,32 @@ class HistoryStore(SQLiteStore):
         # Fork feature (linked wording): nor, from before it, a linked column.
         if "linked" not in columns:
             self._db.execute("ALTER TABLE heard ADD COLUMN linked INTEGER")
+        # Fork feature (digital talkers): nor, from before it, who talked and by which mode. Neither is a node number, so a
+        # rename (archive.RENAMED) leaves them.
+        for column in ("talker", "talker_mode"):
+            if column not in columns:
+                self._db.execute(f"ALTER TABLE heard ADD COLUMN {column} TEXT NOT NULL DEFAULT ''")
         self._db.commit()
 
     def add(self, keyup: Keyup) -> Keyup:
         if keyup.ended is None:
             raise ValueError("only finished key-ups are stored")
-        # Fork feature (link classes, linked wording): with the link's class and linked count.
+        # Fork feature (link classes, linked wording, digital talkers): with the link's class and linked count, and the talker.
         cur = self._db.execute(
-            "INSERT INTO heard (node, source, desc, started, ended, class, linked) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (keyup.node, keyup.source, keyup.desc, keyup.started, keyup.ended, keyup.link_class, keyup.linked),
+            "INSERT INTO heard (node, source, desc, started, ended, class, linked, talker, talker_mode)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (keyup.node, keyup.source, keyup.desc, keyup.started, keyup.ended, keyup.link_class, keyup.linked,
+             keyup.talker, keyup.talker_mode),
         )
         self._db.commit()
         keyup.id = cur.lastrowid
         return keyup
+
+    # Fork feature (digital talkers): the log said who it was, or that it can't tell, after the key-up was stored.
+    def set_talker(self, keyup: Keyup) -> None:
+        self._db.execute("UPDATE heard SET talker = ?, talker_mode = ? WHERE id = ?",
+                         (keyup.talker, keyup.talker_mode, keyup.id))
+        self._db.commit()
 
     # Fork feature (import-archive): finished key-ups from app_rpt's logs, in one go.
     def add_many(self, keyups: list[Keyup]) -> None:

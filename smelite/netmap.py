@@ -302,6 +302,9 @@ def current(engine: Any) -> dict[str, Any]:
     # With no page looking, the last map sent can be from any time ago: a talker in it may have keyed up again since.
     previous = hub.netmap if hub.map_viewers else None
     data = build(engine.settings, _read_lately(engine), hub.polled, previous, _rx_since(engine))
+    for talker in data["talkers"]:  # Fork feature (digital talkers, #227): who that is on a bridge, where known
+        if digital := engine.network.talkers.get(talker["node"]):
+            talker["digital"] = digital
     # Fork feature (network map far rings): with asl, the network beyond our links from AllStarLink's stats.
     return engine.far.extend(data) if engine.far is not None else data
 

@@ -15,6 +15,9 @@ Terms for the fork's network view (issue #25). The DARC network is the first it 
 : A node with no radio that carries one digital-mode talkgroup (DMR, say, through DVSwitch) into one of our hubs, so the analog repeaters in that hub hear it. It sits in that one hub and leaves it while the hub, or a hub joined to it, has a Linked session: an outside node it dialed. It returns when that link ends. Digital that links out does it in digital, never through the hub. Its hub is whichever of our hubs it dials: it can be moved to another, a partner's included, with **Link to** on that hub, but not into one that links out, or is joined to one that does. It can carry an operator tag like a hub or repeater. Not DVSwitch itself, which is the software behind it.
 _Avoid_: gateway, digital node
 
+**Digital talker**
+: Whoever is talking on a bridge's digital side: a callsign, or an ID where the bridge knows no callsign for it, with the mode they came by ("N0CALL via DMR"). It comes from the bridge's MMDVM_Bridge log, never from AllStar, which hears only the bridge's own node, and is set on that node's key-up, the origin. Not a node: it can't be linked to, dialed or allowed.
+
 **Joined hubs**
 : Two or more of our hubs linked to each other, directly or through another of them, so that they carry the same audio. Each is still a hub of its own, with its own repeaters, links and counts.
 

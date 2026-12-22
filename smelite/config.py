@@ -62,6 +62,9 @@ class NodeInfo:
     network_name: str = ""  # nodes.ini's network: the network its talk goes to
     carries: tuple[str, ...] = ()  # its own leg, each starting with its mode: "DMR TG 64999"
     bridged_to: tuple[str, ...] = ()  # what that network bridges onto it: "YSF 01234"
+    # Fork feature (digital talkers): the folder of a bridge's MMDVM_Bridge log, which says who talks; "" = off. Kept off
+    # the page's startup data (server.bootstrap), which says only whether it is set.
+    talkers: str = ""
 
 
 @dataclass
@@ -275,6 +278,7 @@ def _node_info(entry: configparser.SectionProxy) -> NodeInfo:
         max_behind=_max_behind(entry),  # Fork feature (open hubs, #245)
         behind_exempt=_behind_exempt(entry),  # Fork feature (open hubs, #250)
         **_bridge_about(entry, role),  # Fork feature (what a bridge carries, arakasi1/sm-elite#285)
+        talkers=_talkers(entry, role),  # Fork feature (digital talkers, arakasi1/sm-elite#227)
     )
 
 
@@ -285,15 +289,31 @@ BRIDGE_ABOUT = {"network": "network_name", "carries": "carries", "bridged_to": "
 def _bridge_about(entry: configparser.SectionProxy, role: str) -> dict[str, str | tuple[str, ...]]:
     found: dict[str, str | tuple[str, ...]] = {}
     for key, name in BRIDGE_ABOUT.items():
-        value = entry.get(key, "")
-        if not value.strip():
-            continue
-        if role != "bridge":
-            log.warning("nodes.ini [%s]: ignoring %s (only a bridge's section has it)", entry.name, key)
+        value = _bridges_own(entry, role, key)
+        if not value:
             continue
         parts = tuple(text for part in value.split(",") if (text := " ".join(part.split())))
         found[name] = " ".join(value.split()) if key == "network" else parts
     return found
+
+
+def _bridges_own(entry: configparser.SectionProxy, role: str, key: str) -> str:
+    """A key only a bridge's section has; "" elsewhere, with a warning."""
+    value = entry.get(key, "").strip()
+    if value and role != "bridge":
+        log.warning("nodes.ini [%s]: ignoring %s (only a bridge's section has it)", entry.name, key)
+        return ""
+    return value
+
+
+# Fork feature (digital talkers, arakasi1/sm-elite#227): a folder by its full path; anything else is a warning and off.
+def _talkers(entry: configparser.SectionProxy, role: str) -> str:
+    value = _bridges_own(entry, role, "talkers")
+    if value and not Path(value).is_absolute():
+        log.warning("nodes.ini [%s]: ignoring talkers = %s (expected the full path of MMDVM_Bridge's log folder)",
+                    entry.name, value)
+        return ""
+    return value
 
 
 # Fork feature (network map): a positive whole number of seconds; anything else is a warning and no time-out.

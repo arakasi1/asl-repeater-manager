@@ -117,6 +117,13 @@ What the site writes about a bridge in nodes.ini (``network_name``, ``carries``
 and ``bridged_to`` in the startup data: the network it links to, what it carries
 and what that network bridges onto it) says where digital users hear the
 network, like its label, so it goes to everyone too (arakasi1/sm-elite#285).
+Who talks on a bridge's digital side goes to everyone who may watch the network too:
+``talker`` and ``talker_mode`` on its key-ups in Last heard, and the same two, cut by
+``digital_talker``, in the ``network_view`` message's ``talkers`` and as ``digital`` on
+a talker of the map. The callsign, or the ID, is public on the air, where every digital radio shows
+it (the maintainer's decision, arakasi1/sm-elite#227). Where the bridge's log is
+(``talkers`` in nodes.ini) goes to nobody, logged in or not; the startup data says
+only that a bridge names its talkers (``names_talkers``).
 Why the dashboard keeps a bridge out of its hub (``out`` on its ``bridges``
 entry, cut by ``bridge_out``) goes to everyone who may watch the network too:
 its hub, and the hub that linked out and the outside node, which the map shows
@@ -335,6 +342,12 @@ def public_bridge_tunes(tunes: Mapping[str, Mapping[str, Any]]) -> dict[str, dic
     """Each bridge's ``bridge_tunes`` entry as everyone gets it: its mode and talkgroup, and nothing else. One that
     doesn't answer has neither (arakasi1/sm-elite#228)."""
     return {node: {key: entry[key] for key in ("mode", "talkgroup") if key in entry} for node, entry in tunes.items()}
+
+
+def digital_talker(talker: str, mode: str) -> dict[str, str]:
+    """Who talks on a bridge's digital side as everyone gets it (arakasi1/sm-elite#227): a callsign or an ID, and the mode
+    it came by; never when it was logged, its talkgroup, or anything else the log says."""
+    return {"talker": talker, "talker_mode": mode} if talker else {}
 
 
 def bridge_out(drop: BridgeDrop, held: bool) -> dict[str, str]:

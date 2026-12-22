@@ -62,6 +62,8 @@ class NetworkTracker:
             node: None for node, info in roles.items() if info.role == "bridge" and self.active}
         # Fork feature (bridges, #230): why each bridge the dashboard keeps out of its hub is out (bridge_watch.py).
         self.bridges_out: dict[str, dict[str, str]] = {}
+        # Fork feature (digital talkers, #227): who talks on each bridge's digital side now, where known (digital_talkers.py).
+        self.talkers: dict[str, dict[str, str]] = {}
 
     def observe(self, snapshot: dict[str, Any], now: float) -> bool:
         """Take one node's snapshot; True when any repeater's or bridge's hubs changed."""
@@ -175,6 +177,8 @@ class NetworkTracker:
         }
         if last_keyup is not None:
             view["last_keyup"] = {hub: self._quiet_links(hub, now, last_keyup) for hub in self.hubs}
+        if self.talkers:  # Fork feature (digital talkers, #227)
+            view["talkers"] = dict(self.talkers)
         return view
 
     def _quiet_links(self, hub: str, now: float, last_keyup: Callable[[str, str], float | None]) -> dict[str, float]:

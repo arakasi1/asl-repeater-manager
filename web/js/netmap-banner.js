@@ -75,10 +75,11 @@ function netmapBannerRow(data, id) {
   const node = data.nodes.find((item) => item.id === id) || { id };
   const name = node.ours ? nodeLabel(id) || id : node.app ? id : outsideName(id, node.desc).join(" ");
   const talker = (data.talkers || []).find((item) => item.node === id);
+  const digital = digitalTalker(talker?.digital); // Fork feature (digital talkers, arakasi1/sm-elite#227): js/bridge-card.js
   const path = talker?.path?.map((step) => step.map((hop) => nodeLabel(hop) || hop));
   const link = data.links.find((item) => item.b === id && item.far_talker);
   const far = link ? { far: netmapViaText(netmapViaParts(link)), beyond: netmapViaSaid(link) } : {};
-  return { id, name, tx: node.tx || null, path: path || null, ...far };
+  return { id, name: digital ? `${name} · ${digital}` : name, tx: node.tx || null, path: path || null, ...far };
 }
 
 // `more`: how many others talk, said as one "+N" at the line's end, which a long way in never pushes out of sight.

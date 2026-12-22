@@ -418,10 +418,12 @@ function renderOnAir(line, origins) {
 
 function originParts(origin) {
   // Fork feature (bridges, arakasi1/sm-elite#228): a bridge's talk didn't come in on a radio (js/bridge-card.js).
-  const rf = onRadio(origin.node) ? [" ", rfInTag()] : [];
+  // Fork feature (digital talkers, arakasi1/sm-elite#227): who that is, where the bridge's log says.
+  const digital = digitalTalkerParts(networkLive.view?.talkers?.[String(origin.node)]);
+  const rf = onRadio(origin.node) ? [" ", rfInTag()] : digital;
   if (origin.kind === "rf") return [labelBesideFrequency(origin.node) || origin.node, ...frequencyParts(origin.node), ...rf];
   const label = nodeLabel(origin.node);
-  if (label) return [label];
+  if (label) return [label, ...digital];
   const [name, extra] = outsideName(origin.node, origin.desc);
   return extra === "app" ? [name, " ", tag("app", "app-tag")] : [extra ? `${name} ${extra}` : name];
 }
@@ -557,17 +559,18 @@ function siteTag(id) {
 
 // A Last heard row for a repeater's own receiver, also the key's sample of one: "[HDC] 1990 · Ridge Hill 147.300 RF in".
 // RF in stays on the frequency's line in a narrow column.
-function rfOriginParts(id) {
+function rfOriginParts(id, digital = []) {
   const label = labelBesideFrequency(id, nodeTag(id), id);
   // Fork feature (stacked rows; bridges, arakasi1/sm-elite#228: no RF in on a bridge's, js/bridge-card.js)
-  const name = whoGroups([whoDot(), ...nameParts(id, "", label), ...frequencyParts(id)], [], onRadio(id) ? ["\u00a0", rfInTag()] : []);
+  const name = whoGroups([whoDot(), ...nameParts(id, "", label), ...frequencyParts(id)], [], onRadio(id) ? ["\u00a0", rfInTag()] : digital);
   return [whoColumns(tagsFirst(siteTag(id)), [id], name)]; // Fork feature (name columns)
 }
 
 // Fork feature (tags first, arakasi1/sm-elite#109, #112): Last heard's From cell with roles is who it is, its number
 // and name, the rest, then how the audio came in (RF in, app). Called by app.js's heardOriginCells.
 function heardWho(entry) {
-  if (entry.kind === "local") return rfOriginParts(entry.node); // Fork feature (site tag, frequency in Last heard, RF in tag)
+  // Fork feature (site tag, frequency in Last heard, RF in tag; digital talkers, arakasi1/sm-elite#227: js/bridge-card.js)
+  if (entry.kind === "local") return rfOriginParts(entry.node, digitalTalkerParts(entry));
   const source = String(entry.source);
   // Fork feature (app and RF in tags): an app user wears the hub table's "app" tag, not "Direct client".
   const app = outsideName(source, entry.desc)[1] === "app";

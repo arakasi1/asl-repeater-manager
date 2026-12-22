@@ -1191,7 +1191,9 @@ function netmapHead({ panel, root, hub, overlay }, data, talkers, count) {
     const node = data.nodes.find((item) => item.id === id) || { id };
     const name = node.ours ? nodeLabel(id) || id : node.app ? id : outsideName(id, node.desc).join(" ");
     // Fork feature (bridges, arakasi1/sm-elite#228): a bridge's talk didn't come in on a radio (js/bridge-card.js).
-    return [kind === "rf" && onRadio(id) ? `${name} RF in` : name, overlay ? null : node.tx];
+    // Fork feature (digital talkers, arakasi1/sm-elite#227): who that is, where the bridge's log says.
+    const digital = digitalTalker(data.talkers.find((item) => item.node === id)?.digital);
+    return [digital ? `${name} · ${digital}` : kind === "rf" && onRadio(id) ? `${name} RF in` : name, overlay ? null : node.tx];
   });
   const sign = JSON.stringify(names);
   if (air.dataset.names !== sign) {

@@ -1306,7 +1306,8 @@ function toast(text) {
 }
 
 function alertText(entry) {
-  const who = entry.kind === "local" ? "Local radio" : `${entry.source}${entry.desc ? ` ${entry.desc}` : ""}`;
+  // Fork feature (digital talkers, arakasi1/sm-elite#227): who that is on a bridge, where its log says (js/bridge-card.js).
+  const who = entry.kind === "local" ? digitalTalker(entry) || "Local radio" : `${entry.source}${entry.desc ? ` ${entry.desc}` : ""}`;
   return `${who} keyed up on ${entry.node}`;
 }
 

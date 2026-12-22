@@ -1662,6 +1662,90 @@ class BridgeTests(SiteApp, AioHTTPTestCase):
                 self.assertFalse(set(about) & set(entry[node]), node)
 
 
+class DigitalTalkerTests(SiteApp, AioHTTPTestCase):
+    """Who talks on a bridge's digital side (arakasi1/sm-elite#227) is public on the air: limited sends the callsign, or the
+    ID, and the mode to everyone, live and in Last heard, and never where the bridge's log is."""
+
+    HUB, BRIDGE = "1993", "1988"
+    WHO = {"talker": "N0CALL", "talker_mode": "DMR"}
+
+    def settings(self):
+        settings = load_settings(HUB_DEMO)
+        settings.nodes[0].extra_info[self.BRIDGE].talkers = str(Path(self.tmp.name) / "mmdvm")
+        return settings
+
+    async def get_application(self):
+        app = await super().get_application()
+        self.engine.history = HistoryStore(Path(self.tmp.name) / "history.db")
+        self.addCleanup(self.engine.history.close)
+        folder = Path(self.tmp.name) / "mmdvm"
+        folder.mkdir()
+        self.log = folder / f"MMDVM_Bridge-{time.strftime('%Y-%m-%d', time.gmtime())}.log"
+        self.keyed = False
+
+        async def answer(node_id):
+            other = {self.HUB: self.BRIDGE, self.BRIDGE: self.HUB}[node_id]
+            return {"node": node_id, "online": True, "rx_keyed": self.keyed and node_id == self.BRIDGE, "conns": [
+                {"node": other, "desc": "", "state": "ESTABLISHED", "direction": "OUT" if node_id == self.BRIDGE else "IN",
+                 "mode": "Transceive", "ptt": self.keyed and node_id == self.HUB, "since_key": 0, "since_unkey": -1}]}
+
+        self.engine._poll_node = answer
+        app.router.add_get("/ws", websocket)
+        return app
+
+    async def poll(self, keyed, said):
+        now = time.time()
+        with self.log.open("a", encoding="utf-8") as file:
+            file.write(f"M: {time.strftime('%Y-%m-%d %H:%M:%S', time.gmtime(now))}.{int(now % 1 * 1000):03d} DMR Slot 2, {said}\n")
+        self.keyed = keyed
+        for node in (self.BRIDGE, self.HUB):
+            await self.engine._poll_group([node], {node})
+
+    async def replay(self):
+        """What a page of someone not logged in, watching the hub with the map open, is sent as it opens, by type."""
+        socket = await self.client.ws_connect("/ws")
+        await socket.send_json({"action": "subscribe", "nodes": [self.HUB]})
+        await socket.send_json({"action": "netmap", "open": True})
+        await socket.send_json({"action": "ping"})
+        told = {}
+        try:
+            while (message := await socket.receive_json(timeout=5))["type"] != "pong":
+                told[message["type"]] = message
+        finally:
+            await socket.close()
+        return told
+
+    async def test_not_logged_in_gets_who_talks_and_how_they_came_with_limited(self):
+        await self.poll(False, "received network end of voice transmission, 2.0 seconds, 0% packet loss, BER: 0.0%")
+        await self.poll(True, "received network voice header from N0CALL to TG 64999")
+        for public in ("limited", "read"):
+            self.engine.settings.public = public
+            told = await self.replay()
+            self.assertEqual(told["network_view"]["data"]["talkers"], {self.BRIDGE: self.WHO}, public)
+            [live] = told["heard"]["live"]
+            self.assertEqual({key: live[key] for key in self.WHO}, self.WHO, public)
+            [talker] = [talker for talker in told["netmap"]["data"]["talkers"] if talker["node"] == self.BRIDGE]
+            self.assertEqual(talker["digital"], self.WHO, public)
+            self.assertNotIn(self.tmp.name, json.dumps(told), public)
+        await self.poll(False, "received network end of voice transmission, 2.0 seconds, 0% packet loss, BER: 0.0%")
+        for public in ("limited", "read"):
+            status, data = await self.ask("/api/heard", public)
+            self.assertEqual(status, 200)
+            [row] = data["items"]
+            self.assertEqual((row["node"], {key: row[key] for key in self.WHO}), (self.BRIDGE, self.WHO), public)
+        status, _ = await self.ask("/api/heard", "none")
+        self.assertEqual(status, 401)
+
+    async def test_nobody_is_told_where_the_log_is(self):
+        for role in (None, "viewer", "operator", "admin"):
+            _, reply = await self.ask("/api/bootstrap", "limited", self.log_in(role) if role else None)
+            entry = {node["id"]: node for node in reply["nodes"]}
+            self.assertIs(entry[self.BRIDGE]["names_talkers"], True, role)
+            self.assertFalse([node for node in entry.values() if "talkers" in node], role)
+            self.assertEqual([node for node in entry if "names_talkers" in entry[node]], [self.BRIDGE], role)
+            self.assertNotIn("mmdvm", json.dumps(reply), role)
+
+
 class BridgeTuneTests(SiteApp, AioHTTPTestCase):
     """A bridge's mode and talkgroup (arakasi1/sm-elite#228) are what digital users hear, as public as its place: limited
     sends them to everyone, but not whether Analog_Bridge answers, nor anything else about it."""
@@ -2083,7 +2167,7 @@ class NoRolesSiteTests(SiteApp, AioHTTPTestCase):
         self.assertNotIn("host", (await self.ask("/api/health", "limited"))[1])
         self.assertFalse({"login_expires"} & (set(read) | set(limited)))  # arakasi1/sm-elite#107
         # arakasi1/sm-elite#285: no node of a site without bridges carries what a bridge carries.
-        self.assertFalse({"network_name", "carries", "bridged_to"} & {key for node in read["nodes"] for key in node})
+        self.assertFalse({"network_name", "carries", "bridged_to", "talkers", "names_talkers"} & {key for node in read["nodes"] for key in node})
 
     async def test_a_custom_site_theme_is_served_with_the_colors_it_was_saved_with(self):
         # Fork feature (link class colors, arakasi1/sm-elite#101): the class colors are filled in the browser, so a

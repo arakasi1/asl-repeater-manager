@@ -548,6 +548,9 @@ async def bootstrap(request: web.Request) -> web.Response:
         for key in ("network_name", "carries", "bridged_to"):  # Fork feature (what a bridge carries, #285)
             if not item[key]:
                 del item[key]  # only a bridge that sets one carries the key
+        # Fork feature (digital talkers, #227): whether a bridge names its talkers, never where their log is.
+        if item.pop("talkers"):
+            item["names_talkers"] = True
         # Fork feature (site tag): our own hubs, repeaters and bridges (a role, no operator tag) carry the site's tag.
         if settings.site_tag and item["role"] and not item["operator"]:
             item["site_tag"] = settings.site_tag

@@ -221,7 +221,9 @@ function netmapDetailsPaint() {
   netmapDetailsFill(parts.times, ...(conn ? netmapDetailsTimes(hubRowTimes(hub, conn)) : []));
   const talking = (data.talkers || []).find((talker) => talker.node === id);
   netmapDetailsFill(parts.facts, [
-    talking?.kind === "rf" ? "Talking on its own receiver" : talking && !conn ? "Talking" : "", node.ours && !node.online ? "Offline" : "",
+    talking?.digital ? `${digitalTalker(talking.digital)} is talking` // Fork feature (digital talkers): js/bridge-card.js
+      : talking?.kind === "rf" ? "Talking on its own receiver" : talking && !conn ? "Talking" : "",
+    node.ours && !node.online ? "Offline" : "",
     ...netmapFarFacts(node),
   ].filter(Boolean).join(" · "));
   netmapDetailsFill(parts.links, netmapDetailsLinks(node, hub));

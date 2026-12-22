@@ -58,6 +58,7 @@ from .astdb import NodeDirectory
 from .auth import AuthStore
 from .config import Settings
 from .favorites import load_file
+from .digital_talkers import DigitalTalkers  # Fork feature (digital talkers, #227)
 from .history import LOCAL, HistoryStore, KeyTracker, Keyup  # Fork feature (link classes): LOCAL
 from .keyevents import KeyEvents, KeyListener, event_hosts  # Fork feature (exact key-ups)
 from .last_keyup import LastKeyups  # Fork feature (not since joining)
@@ -609,6 +610,7 @@ class Engine:
         # Fork feature (not since joining): each hub link's last key-up, for its row on the hub card.
         self.last_keyups = LastKeyups(history)
         self.network = NetworkTracker({node: settings.node_info(node) for node in settings.monitored_ids()})
+        self.talkers = DigitalTalkers.for_engine(self)  # Fork feature (digital talkers, #227): None unless a bridge asks
         self._pruned_at = 0.0
         # Fork feature (daily totals): counts per day, kept forever.
         self.totals = totals
@@ -1011,14 +1013,37 @@ class Engine:
         if not self._recording():
             return
         now = time.time()
+        if self.talkers is not None:  # Fork feature (digital talkers, #227): a bridge's log, up to this poll
+            await self.talkers.read(str(snapshot["node"]), now)
         # Fork feature (exact key-ups): handovers between the key event listener and polls come first.
         early = self.key_listener.events.before_poll(snapshot, now)
         finished, changed = self.keys.observe(snapshot, now)
         self._stamp_classes([*self.keys.open.values(), *finished])  # Fork feature (link classes)
+        # Fork feature (digital talkers, #227): who it is, before the key-up is stored or sent.
+        corrected: list[Keyup] = []
+        if self.talkers is not None:
+            named, corrected = self.talkers.name(snapshot, now)
+            changed = changed or named
+            self.network.talkers = self.talkers.now()
         # Fork feature (daily totals): TX time from every poll.
         if self.daily is not None:
             self.daily.observe_tx(snapshot, now)
         await self._keyups_done([*early, *finished], changed or bool(early), now)
+        await self._talkers_corrected(corrected, now)
+
+    async def _talkers_corrected(self, keyups: list[Keyup], now: float) -> None:
+        """Fork feature (digital talkers, #227): stored key-ups whose talker the log named late, saved and sent again."""
+        rows = {keyup.id: keyup.as_dict(now) for keyup in keyups}
+        if not rows:
+            return
+        try:
+            for keyup in keyups:
+                self.history.set_talker(keyup)
+        except sqlite3.Error as exc:
+            log.warning("last heard: could not save who talked on %s: %s", keyup.node, exc)
+        self._heard_recent = [rows.get(row["id"], row) for row in self._heard_recent]
+        merged = self._transmissions([*self._heard_recent, *self._live_rows(now)], now)
+        await self.hub.publish_heard([item for item in merged if item["id"] in rows], [item for item in merged if item["live"]])
 
     def _stamp_classes(self, keyups: list[Keyup]) -> None:
         """Fork feature (link classes): a link key-up keeps the class its link had when it started."""

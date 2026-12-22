@@ -34,7 +34,7 @@ import time
 from collections import deque
 from collections.abc import Awaitable, Callable, Collection
 from dataclasses import dataclass
-from datetime import datetime, tzinfo
+from datetime import datetime, timezone, tzinfo
 from functools import cache
 from typing import Any
 
@@ -601,6 +601,33 @@ def key_events(nodes: set[str] | frozenset[str], after: float, until: float) -> 
                 found += [(start, burst.node, "RPT_TXKEYED", 1), (end, burst.node, "RPT_TXKEYED", 0)]
         base += TRAFFIC_CYCLE
     return sorted(event for event in found if after < event[0] <= until)
+
+
+# Fork feature (digital talkers, #227): who talks on the bridge's digital side, one each traffic cycle in turn, all made up;
+# the last is an ID the bridge has no callsign for.
+DIGITAL_TALKERS = ("N0CALL", "N0XDM", "1234567")
+
+
+class TalkerLines:
+    """What the bridge's MMDVM_Bridge would log for the script's key-ups, a line as each starts and ends, in place of
+    its file. ``read`` is digital_talkers.TalkerLog's."""
+
+    def __init__(self, node: str) -> None:
+        self.node = node
+        self.after: float | None = None
+
+    def read(self, now: float) -> list[str]:
+        """The lines since the last call; at first, those of the last cycle."""
+        after, self.after = now - TRAFFIC_CYCLE if self.after is None else self.after, now
+        found = []
+        for start, end, burst in _bursts(now):
+            if burst.node != self.node or burst.kind != "rf":
+                continue
+            talker = DIGITAL_TALKERS[int(start // TRAFFIC_CYCLE) % len(DIGITAL_TALKERS)]
+            found += [(start, f"received network voice header from {talker} to TG 64999"),
+                      (end, f"received network end of voice transmission, {end - start:.1f} seconds, 0% packet loss, BER: 0.0%")]
+        return [f"M: {datetime.fromtimestamp(at, timezone.utc):%Y-%m-%d %H:%M:%S.%f}"[:-3] + f" DMR Slot 2, {said}"
+                for at, said in sorted(found) if after < at <= now]
 
 
 def event_frame(node: str, event: str, value: int) -> str:

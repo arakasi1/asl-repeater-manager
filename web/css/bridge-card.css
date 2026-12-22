@@ -33,6 +33,8 @@
 /* Fork feature (bridges, arakasi1/sm-elite#228): the talkgroup line, an RX lamp and "DMR 64999", on one line. */
 .bcard-tune { display: flex; align-items: center; gap: 0.45rem; min-width: 0; }
 .bcard-tg { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+/* Fork feature (digital talkers, arakasi1/sm-elite#227): "N0CALL via DMR" stays on one line in Last heard and on the air. */
+.digital-talker { white-space: nowrap; font-weight: 650; }
 .bcard-tune.offline .bcard-tg { color: var(--danger); }
 /* Fork feature (bridges, arakasi1/sm-elite#230): why the dashboard keeps it out of its hub. On one line where the card is
    measured or sits in a row; a strip tile, narrow and as tall as it needs, wraps it. */
