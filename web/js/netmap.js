@@ -23,7 +23,8 @@
 // what receives it is outlined in it (js/netmap-traffic.js, arakasi1/sm-elite#187); a listen-only link
 // gets an arrowhead at the end that listens. With prefers-reduced-motion the path
 // is a solid line and nothing moves (css/netmap.css). On a map with cards a hub's boxes draw the audio as a bus, with a
-// stub to each pill (js/netmap-bus.js, arakasi1/sm-elite#274), and so do its cards, on its left (#275).
+// stub to each pill (js/netmap-bus.js, arakasi1/sm-elite#274), and each of its cards has a line straight to it, in the
+// listeners' color while the card gets the audio (js/netmap-lines.js, arakasi1/sm-elite#287).
 //
 // With network_map = asl the server adds nodes from AllStarLink's stats
 // ("far": true, arakasi1/sm-elite#100). js/netmap-far.js draws them, in branches
@@ -61,7 +62,7 @@
 // Hovering a node shows its details beside it, and a click keeps them open: js/netmap-details.js
 // (arakasi1/sm-elite#188).
 //
-// Loaded after netmap-layout.js, netmap-phone.js, netmap-traffic.js, netmap-crowd.js, netmap-timer.js and netmap-bus.js and before netmap-far.js and app.js; uses app.js's globals
+// Loaded after netmap-layout.js, netmap-phone.js, netmap-traffic.js, netmap-crowd.js, netmap-timer.js, netmap-bus.js and netmap-lines.js and before netmap-far.js and app.js; uses app.js's globals
 // (state, $, networkNode, nodeLabel, nodeName, nodeTag, endsInNumber,
 // allNodeIds) and network.js's (outsideName, tintSiteTag, networkRole),
 // netmap-details.js's, hub-tabs.js's, and verbs.js's menuItem and actionsMenu, only when
@@ -519,7 +520,7 @@ function netmapDrawBands(host, data, layout, live) {
   const boxes = (owner) => [...layout.boxes].filter(([, at]) => at.owner === owner).map(([key]) => key);
   // Fork feature (map while talking, arakasi1/sm-elite#259): the pieces of the phone's spines, under what they join.
   for (const [key, at] of layout.spines || []) add(at.band, `line ${key}`, at, (element) => netmapDrawSpine(element, at, live));
-  // Fork feature (bus lines, arakasi1/sm-elite#275): the bus of a hub's cards, under them (js/netmap-bus.js).
+  // Fork feature (bus lines, arakasi1/sm-elite#276): on a phone, the stubs of a hub's cards, under them (js/netmap-bus.js).
   for (const at of layout.rails.values()) netmapAddBus(add, add, at, live);
   for (const [items, draw] of [[layout.cards, netmapDrawCard], [layout.rails, netmapDrawRail]]) {
     for (const [id, at] of items) {
@@ -800,7 +801,9 @@ function netmapDrawCard(element, node, at, live) {
 function netmapDrawCardLine(element, node, at, live) {
   netmapDescribeCard(element, node, at, live);
   element.querySelector(":scope > .wire").classList.toggle("none", !at.line);
-  if (at.line) netmapWire(live.map, element, at, at.line, { link: at.link, flow: netmapFlow(live.audio, at.band, node.id) });
+  if (!at.line) return;
+  if (live.map.overlay) netmapDrawCardTraffic(element, node.id, at, live); // Fork feature (traffic lines, arakasi1/sm-elite#287): js/netmap-lines.js
+  else netmapWire(live.map, element, at, at.line, { link: at.link, flow: netmapFlow(live.audio, at.band, node.id) });
 }
 
 function netmapDescribeCard(element, node, at, live) {
@@ -1083,7 +1086,7 @@ function netmapDrawBox(element, at, layout, live) {
   // (map while talking, arakasi1/sm-elite#259)), and on a bus, whose line carries it on from the spine (Fork feature (bus
   // lines, arakasi1/sm-elite#274): both ways at once with a talker elsewhere too, as on its spine, js/netmap-bus.js).
   const sends = at.spine && pills.some((pill) => live.audio.has(`${pill.id}>${at.owner}`));
-  const sides = at.onBus ? netmapBusSides({ hub: at.owner, beyond: pills.map((pill) => pill.id) }, live) : null;
+  const sides = at.onBus ? netmapLineSides({ hub: at.owner, beyond: pills.map((pill) => pill.id) }, live) : null;
   const flow = sides ? (sides.inward ? "in" : sides.outward ? "out" : "") : sends ? "in" : hears ? "out" : "";
   netmapWire(live.map, element, at, at.line, { link, flow });
   element.querySelector(":scope > .wire").classList.toggle("hear", Boolean(sides) && flow === "out"); // the listeners' color

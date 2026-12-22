@@ -18,7 +18,7 @@ const NETMAP_KEY_SHOWS = {
   hears: ".hears",
   bus: ".netmap-svg .netmap-bus", // Fork feature (bus lines, arakasi1/sm-elite#274), and the next two
   send: ".netmap-svg .netmap-bus .wire.live:not(.hear)",
-  hear: ".netmap-svg .wire.live.hear",
+  hear: ".netmap-svg .wire.live.hear:not(.none)",
   listens: ".netmap-svg .listens",
   leads: ".netmap-svg .leads",
   connecting: ".connecting",

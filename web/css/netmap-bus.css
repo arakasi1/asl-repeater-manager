@@ -1,28 +1,16 @@
 /* Fork feature (bus lines, arakasi1/sm-elite#274): a hub box's bus on a map with cards (js/netmap-bus.js). Its pieces
-   meet without joints, and look like any line: quiet at rest, the audio's path while it carries a talker's audio. The bus
-   of a hub's cards (#275) has its joint where it taps the hub, as a card's line had, and so has their listeners' lane. */
+   meet without joints, and look like any line: quiet at rest, the audio's path while it carries a talker's audio. On a
+   phone the listeners' lane of a hub's cards (#276) has its joint where it taps the hub. */
 .netmap-bus:not(.tap) .joint { display: none; }
 /* Fork fix (crowded bus boxes, arakasi1/sm-elite#280): in a box that scrolls, the pieces of a row not wholly in view. */
 .netmap-bus.cut { display: none; }
-/* The audio going out to the listeners: in a color of its own, --hear-edge, which falls back to the theme's Network color,
-   cool beside the talking colors in every built-in theme. A listeners' line is thinner than a talker's way in, and shows
-   only while it carries the audio; its room is kept at rest. A listeners' stub that gets the audio has an arrowhead into its
-   pill or card, which says so without motion. */
+/* The audio going out to the listeners, in the listeners' color (css/netmap-lines.css): thinner than the talkers' bus, and
+   shown only while it carries the audio; its room is kept at rest. A listeners' stub that gets the audio has an arrowhead
+   into its pill or card, which says so without motion. */
 .netmap-bus.ear-line.idle { display: none; }
 .netmap-band .netmap-bus.ear-line .wire.live :is(.link, .flow) { stroke-width: 3.5; }
-.netmap-band .wire.live.hear .link { stroke: color-mix(in srgb, var(--hear-edge, var(--network)) 35%, var(--bg)); }
-.netmap-band .wire.hear .flow:is(.in, .out, .both) { stroke: var(--hear-edge, var(--network)); }
-.netmap-band .wire.live.hear .joint { fill: var(--hear-edge, var(--network)); stroke: var(--hear-edge, var(--network)); }
-.netmap-band .wire.live.hear .spine-arrow.on { fill: var(--hear-edge, var(--network)); }
 .netmap-bus .bus-in { display: none; }
 .netmap-bus.ear-line.hears .bus-in { display: inline; fill: var(--hear-edge, var(--network)); }
-/* Whatever gets the audio is outlined in the listeners' color too, on these maps. */
-body.map-cards .netmap-stage.has-cards .netmap-svg :is(.netmap-card, .netmap-box, .netmap-rail, .netmap-pill.alone).hears > .plate { stroke: var(--hear-edge, var(--network)); }
-body.map-cards .netmap-stage .netmap-cards > :is(.tile.rcard, .bcard).hears { border-color: var(--hear-edge, var(--network)); }
-body.map-cards .netmap-stage .netmap-cards > .hub-box.hears {
-  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--text) 9%, var(--bg-raise)), inset 0 0 0 3.5px var(--hear-edge, var(--network));
-}
-body.map-cards .netmap-swatch .key-hears { stroke: var(--hear-edge, var(--network)); }
 .netmap-swatch .key-bus { fill: none; stroke: var(--muted); stroke-width: 2; }
 /* Fork fix (bus key, arakasi1/sm-elite#281): the talker's way in, lit on a quiet bus as the audio's path is, thinner. */
 .netmap-swatch .key-send.key-path, .netmap-swatch .key-send.key-audio { fill: none; stroke-width: 3.5; }

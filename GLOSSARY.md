@@ -67,6 +67,14 @@ _Avoid_: over
 **Keyed**
 : In the favorites table, how long ago a node's own receiver last keyed, as the node reports it to AllStarLink's stats. It covers whatever receiver the node has (a repeater's RF, a hotspot's radio, or software on that channel, such as a parrot or a bridge), never audio arriving over links, so a hub with no radio, or a node nobody has keyed since app_rpt last started, has no Keyed time. Not a Key-up: we don't watch these nodes, so we can't say it was a user on RF.
 
+**Talker's line**
+: On the map, the line from whoever is talking (a repeater, a linked node or an app user) to the hub that hears them. It shows only while they talk, and never shares a line with audio going the other way.
+_Avoid_: way in, bus, stub
+
+**Listeners' line**
+: On the map, the line from a hub out to a repeater or to a group of linked nodes or app users that gets the hub's audio. It is lit only while someone there gets that audio.
+_Avoid_: bus, lane, way out
+
 **Kerchunk**
 : A transmission on a repeater's receiver shorter than the kerchunk threshold (1.5 s by default): someone checking the repeater is up. Counted and tagged, never a key-up, and ignored when QSOs and unanswered key-ups are worked out. Not app_rpt's "kerchunks" (`KerchunksToday`), which counts local transmissions of any length that reach a courtesy tone.
 

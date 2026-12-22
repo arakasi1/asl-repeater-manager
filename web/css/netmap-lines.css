@@ -1,0 +1,20 @@
+/* Fork feature (traffic lines, arakasi1/sm-elite#286): the lines of a map with cards (js/netmap-lines.js). A talker's line
+   is the audio's path in css/netmap.css, in the talking colors. The audio going out to the listeners has a color of its
+   own, --hear-edge, which falls back to the theme's Network color, cool beside the talking colors in every built-in theme. */
+.netmap-band .wire.live.hear .link { stroke: color-mix(in srgb, var(--hear-edge, var(--network)) 35%, var(--bg)); }
+.netmap-band .wire.hear .flow:is(.in, .out, .both) { stroke: var(--hear-edge, var(--network)); }
+.netmap-band .wire.live.hear .joint { fill: var(--hear-edge, var(--network)); stroke: var(--hear-edge, var(--network)); }
+.netmap-band .wire.live.hear .spine-arrow.on { fill: var(--hear-edge, var(--network)); }
+/* A card's line to its hub (arakasi1/sm-elite#287): thinner while it is a listeners' line than while it is a talker's.
+   Its arrowhead into the card says who gets the audio without motion, and at rest which end of a listen-only link does. */
+.netmap-band .wire.card-line.hear :is(.link, .flow) { stroke-width: 3.5; }
+.card-line .line-in { display: none; }
+.card-line.pointed .line-in { display: inline; fill: var(--muted); }
+.card-line.pointed.hear .line-in { fill: var(--hear-edge, var(--network)); }
+/* Whatever gets the audio is outlined in the listeners' color too, on these maps. */
+body.map-cards .netmap-stage.has-cards .netmap-svg :is(.netmap-card, .netmap-box, .netmap-rail, .netmap-pill.alone).hears > .plate { stroke: var(--hear-edge, var(--network)); }
+body.map-cards .netmap-stage .netmap-cards > :is(.tile.rcard, .bcard).hears { border-color: var(--hear-edge, var(--network)); }
+body.map-cards .netmap-stage .netmap-cards > .hub-box.hears {
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--text) 9%, var(--bg-raise)), inset 0 0 0 3.5px var(--hear-edge, var(--network));
+}
+body.map-cards .netmap-swatch .key-hears { stroke: var(--hear-edge, var(--network)); }

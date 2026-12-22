@@ -16,8 +16,8 @@
 // stubs are bus stubs, and the spine between two cards is lit only where it carries a talker's audio to the hub; a card
 // that gets the audio has an arrowhead into it. The hub's boxes have a bus in them, with a stub to each pill.
 //
-// Loaded after netmap-phone.js and before netmap.js; uses their functions, netmap-layout.js's, netmap-dialed.js's and
-// netmap-bus.js's only when called. The layout half changes neither the page nor netmapState, and reads only what netmap-layout.js's does.
+// Loaded after netmap-phone.js and before netmap.js; uses their functions, netmap-layout.js's, netmap-dialed.js's,
+// netmap-bus.js's and netmap-lines.js's only when called. The layout half changes neither the page nor netmapState, and reads only what netmap-layout.js's does.
 
 const NETMAP_SPINE = {
   spine: 4, // from the joins' lanes, or the stage's padding, to the first spine
@@ -175,14 +175,13 @@ function netmapSpineJoins(out, joins, spine) {
 // ---- Drawing ----
 
 // A piece of spine. Only the innermost has a joint, against the hub. Fork feature (bus lines, arakasi1/sm-elite#276): which
-// way the audio goes along it is netmapBusSides's (js/netmap-bus.js). The cards' spine is their talkers' way to the hub,
-// lit only toward it, as the desktop's cards' bus is; their listeners have a lane of their own. The spine down to the
-// hub's boxes carries both, as the desktop's lines to the boxes do: a talker's way in, else the listeners' way out, in
-// their color.
+// way the audio goes along it is netmapLineSides's (js/netmap-lines.js). The cards' spine is their talkers' way to the hub,
+// lit only toward it; their listeners have a lane of their own. The spine down to the hub's boxes carries both, as the
+// desktop's lines to the boxes do: toward the hub with a talker beyond it, else out to the listeners, in their color.
 function netmapDrawSpine(element, at, live) {
   element.setAttribute("class", "netmap-spine");
   const wire = element.querySelector(":scope > .wire");
-  const { inward, outward } = netmapBusSides(at, live);
+  const { inward, outward } = netmapLineSides(at, live);
   const flow = inward ? "in" : !at.cards && outward ? "out" : "";
   wire.classList.toggle("hear", flow === "out");
   const points = at.line.map(([x, y]) => [x - at.x, y - at.y]);
