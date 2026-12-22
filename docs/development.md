@@ -75,6 +75,26 @@ It prints each failure with its width, state, rule and lines, and exits 1 if the
 
 To add a state, name who is on which hub in `tools/map-check/states.js`; to add a rule, write a function in `tools/map-check/rules.js`. Look at the `--shots` picture of a new state: the rules can't tell that it shows what you meant. Widths far over 1920 px leave nothing to wrap or scroll, so those states fail there.
 
+### What a change did to the page
+
+`tools/page-diff.sh` compares the page of a base commit with the working tree's, uncommitted changes included. Use it wherever the stock demo, or the hub demo with the map off, must look unchanged. It needs `git`, `curl`, `node` and `playwright-cli`.
+
+```bash
+tools/page-diff.sh main stock                                    # at 360, 768 and 1280 px, about half a minute
+tools/page-diff.sh main hub --set site.network_map=no --role operator
+tools/page-diff.sh main hub --widths 390,1440                    # with the map, about half a minute a width
+```
+
+It starts a demo of each on a free port, with the same `--set` settings, loads both pages in Chromium and compares every element: its tag, attributes (classes and `hidden` among them), text, size and computed style (`display`, colors and spacing among them), its `::before`, `::after`, `::marker`, `::placeholder`, `::backdrop` and file button, what a script set that no attribute shows (`live`: an input's value, a ticked box, a chosen option, the focus, how far a box is scrolled), and how far the page runs over sideways. For each width it prints "same", or the first 40 differences with their paths, and it exits 0 if all are the same, 1 if any differ, or 2 if it couldn't check. Then it stops both demos and the browser, on Ctrl-C too. Without `--role` nobody is logged in. Where an element only moved, it says so if nothing else differs, since any other change moves what comes after it.
+
+The demo's traffic never shows as a difference: both pages get the same recording of the working tree's demo, once it has sent a snapshot of every node, and the same clock. So it doesn't see:
+
+- a change in what the server sends over the socket or answers to a request, since the base's page gets it too. Only the startup data (`/api/bootstrap`) is each demo's own. A last line says so when `smelite/` or `config/` differs from the base;
+- anything that takes a click, the mouse or the keyboard (an open dialog or menu, hover and focus styles), or another theme than the default. It reads the page as it loads, in whatever state the demo's traffic is in just then;
+- movement (an animation is read as it comes to rest, though a changed `transition` or `animation` setting shows), so not what its `@keyframes` say either;
+- the styles of `::selection`, `::first-line`, `::first-letter` and the `::-webkit-` parts, such as a slider's thumb or a scrollbar;
+- what is inside an image or font file, what a script draws on a canvas, and what is in the page's `<head>` apart from its title.
+
 ## Tests
 
 ```bash
@@ -84,7 +104,7 @@ tests/run.sh                            # the same tests, one process per file, 
 
 `tests/run.sh` finishes in about a fifth of the time and prints only the failing files' output. It also lowers scrypt's work factor for its own processes (`tests/run_file.py`), since creating and logging in test accounts at full strength was a third of the suite's CPU time; the plain `unittest` command runs at full strength. `TEST_JOBS` sets how many files run at once.
 
-This fork's Actions are turned off, so a pre-commit hook runs the checks instead: the spelling check (below), the pyflakes checks (`python3 -m flake8 --select=F`), `node --check` on every script in `web/js/` and `tools/map-check/`, and the test suite through `tests/run.sh`. Turn it on once per clone with `git config core.hooksPath .githooks`. `tests/test_registries.py` checks the lists that are easy to forget: every database is in the settings backup, every script and stylesheet is in `ASSETS`, and every write route has an action-log name.
+This fork's Actions are turned off, so a pre-commit hook runs the checks instead: the spelling check (below), the pyflakes checks (`python3 -m flake8 --select=F`), `node --check` on every script in `web/js/` and the folders of `tools/`, and the test suite through `tests/run.sh`. Turn it on once per clone with `git config core.hooksPath .githooks`. `tests/test_registries.py` checks the lists that are easy to forget: every database is in the settings backup, every script and stylesheet is in `ASSETS`, and every write route has an action-log name.
 
 **Spelling:** the same setting turns on a `commit-msg` hook, and both hooks run `.githooks/spelling.py`, which stops a commit that adds a common British spelling, in a line or in the message, and prints the file, the line and the American form. Lines that were already there, only moved with a renamed file or only indented again, don't count, nor do URLs and the comments git strips from a message. Git runs neither hook for the commits a rebase rewrites or a cherry-pick makes, and a `git merge` without conflicts doesn't run `pre-commit`, so check those before a push, or in the rebase itself:
 
@@ -139,7 +159,7 @@ It sets `__version__`, adds the entry on top of `debian/changelog` with the prev
 - `debian/` Debian packaging
 - `deploy/` package build script, config generator, Apache snippet, root helper, node status updater
 - `docs/` the documentation pages linked from the README
-- `tools/` development helpers: `demo.sh` for throwaway demos, `map-check.sh` for the network map's drawing, `release.sh` for a fork release's version and changelog entry
+- `tools/` development helpers: `demo.sh` for throwaway demos, `map-check.sh` for the network map's drawing, `page-diff.sh` for what a change did to the page, `release.sh` for a fork release's version and changelog entry
 - `data/` SQLite users and login sessions, last heard, daily totals, connection history, the action log, scheduled actions, scheduled links, saved messages, and the node directory cache for the demo
 - `images/` screenshots for the README
 
