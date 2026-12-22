@@ -75,7 +75,7 @@ sudo apt install debhelper python3-aiohttp python3-maxminddb
 ./deploy/build-deb.sh trixie       # Debian 13 only → dist/sm-elite_<ver>-1.deb13_all.deb
 ```
 
-The `.deb` files land in `dist/`. The build runs the test suite first. Bump the upstream version in both `debian/changelog` (`dch -v <version>`) and `smelite/__init__.py`; the script refuses to build when they differ. At build time it rewrites the package version to `<ver>-1.deb12` or `<ver>-1.deb13` so the hardenedpenguin apt repo can put each build in the matching suite (`bookworm` or `trixie`).
+The `.deb` files land in `dist/`. The build runs the test suite first, through `tests/run.sh`. Bump the upstream version in both `debian/changelog` (`dch -v <version>`) and `smelite/__init__.py`; the script refuses to build when they differ. At build time it rewrites the package version to `<ver>-1.deb12` or `<ver>-1.deb13` so the hardenedpenguin apt repo can put each build in the matching suite (`bookworm` or `trixie`).
 
 ## Releasing
 

@@ -7,7 +7,8 @@ PKG := debian/sm-elite
 
 override_dh_auto_test:
 ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
-	PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests
+	# Fork fix (package build's tests): one process per file, in parallel; one after another they took over 7 minutes.
+	tests/run.sh
 endif
 
 override_dh_install:
