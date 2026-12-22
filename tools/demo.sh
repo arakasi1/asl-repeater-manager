@@ -5,10 +5,13 @@
 # never touch the repo. Stops go by saved PID only: a pattern kill would take
 # down other agents' demos too.
 #
-#   tools/demo.sh start <stock|hub> <port> [--public none|read|limited] [--data DIR] [--for HOURS]
+#   tools/demo.sh start <stock|hub> <port> [--set SECTION.KEY=VALUE]... [--public none|read|limited] [--data DIR] [--for HOURS]
 #   tools/demo.sh login <port> <viewer|operator|admin>   # prints the session cookie
 #   tools/demo.sh stop <port>
 #   tools/demo.sh list
+#
+# --set writes a setting into the demo's copy of smelite.ini, adding the key or section if it isn't there
+# (--set site.network_map=no). --public X is --set server.public=X.
 #
 # A demo stops by itself after 4 hours, or after --for HOURS (fractions too; 0: never).
 # State lives in $SMELITE_DEMO_STATE (default ${TMPDIR:-/tmp}/smelite-demos)/<port>/.
@@ -19,7 +22,7 @@ STATE="${SMELITE_DEMO_STATE:-${TMPDIR:-/tmp}/smelite-demos}"
 PASSWORD="demo-password"
 
 usage() {
-  sed -n '8,14p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '8,17p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
   exit 2
 }
 
@@ -32,13 +35,73 @@ running() {
   [[ "$args" == *"smelite "*"--port $(basename "$1") "* ]]
 }
 
+# A section holds no dot or ], a key no = or : (configparser splits at either) and can't begin like a comment or header.
+SETTING='^[^].=]*[^].=[:space:]][^].=]*\.[[:space:]]*[^=:#;[:space:][][^=:]*='
+
+# Adds a SECTION.KEY=VALUE to the caller's settings array, or exits with the usage.
+add_setting() {
+  [[ "$1" != *[$'\n\r']* && "$1" =~ $SETTING ]] || usage
+  settings+=("$1")
+}
+
+# Writes SECTION.KEY=VALUE settings into an ini the way the dashboard's configparser reads it, keeping its comments.
+write_settings() {
+  python3 -I - "$@" <<'EOF'
+import re
+import sys
+
+
+def put(lines: list[str], section: str, key: str, value: str) -> list[str]:
+    """The ini's lines with one key of one section set."""
+    kept: list[str] = []
+    here = indent = end = None  # the section and option indent we are in; where the section's last value ends
+    found = replacing = False
+    for line in lines:
+        text = line.strip()
+        if text and not text.startswith(("#", ";")):
+            depth = len(line) - len(line.lstrip())
+            if indent is not None and depth > indent:  # more of the value above
+                if replacing:
+                    continue
+            elif header := re.match(r"\[(.+)\]", text):
+                here, indent, replacing = header[1], None, False
+            else:
+                indent = depth
+                replacing = here == section and re.split("[=:]", text)[0].rstrip().lower() == key.lower()
+                if replacing:
+                    line, found = f"{line[:depth]}{key} = {value}".rstrip(), True
+            if here == section:
+                end = len(kept) + 1
+        kept.append(line)
+    if not found:
+        added = f"{key} = {value}".rstrip()
+        if end is None:
+            kept += [f"[{section}]", added, ""]
+        else:
+            kept.insert(end, added)
+    return kept
+
+
+path = sys.argv[1]
+with open(path, encoding="utf-8") as ini:
+    lines = ini.read().split("\n")
+for setting in sys.argv[2:]:
+    section, rest = setting.split(".", 1)
+    key, value = rest.split("=", 1)
+    lines = put(lines, section.strip(), key.strip(), value.strip())
+with open(path, "w", encoding="utf-8") as ini:
+    ini.write("\n".join(lines))
+EOF
+}
+
 start() {
   [[ $# -ge 2 ]] || usage
-  local kind="$1" port="$2" public="" data="" hours="4"
+  local kind="$1" port="$2" data="" hours="4" settings=()
   shift 2
   while [[ $# -gt 0 ]]; do
     case "$1" in
-      --public) public="$2"; shift 2 ;;
+      --set) [[ $# -ge 2 ]] || usage; add_setting "$2"; shift 2 ;;
+      --public) [[ $# -ge 2 ]] || usage; add_setting "server.public=$2"; shift 2 ;;
       --data) data="$2"; shift 2 ;;
       --for) [[ $# -ge 2 ]] || usage; hours="$2"; shift 2 ;;
       *) usage ;;
@@ -71,8 +134,8 @@ start() {
   cp -r "$REPO/config" "$dir/config"
   # Seed from existing data (for example the main checkout's data/hub-demo, which has history).
   [[ -n "$data" ]] && cp -r "$data/." "$data_dir/"
-  if [[ -n "$public" ]]; then
-    sed -i "s/^public = .*/public = $public/" "$ini"
+  if [[ ${#settings[@]} -gt 0 ]]; then
+    write_settings "$ini" "${settings[@]}"
   fi
   echo "$kind" > "$dir/kind"
   # The & covers only python, so the saved PID is the server's own. The timer outlives the exec and ends the

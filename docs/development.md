@@ -48,10 +48,13 @@ It keeps its users and history in `data/hub-demo/`, apart from the stock demo's.
 
 ```bash
 tools/demo.sh start hub 8701 --public none    # or: start stock 8700; --data data/hub-demo seeds users and history
+tools/demo.sh start hub 8702 --set site.network_map=no --set server.public=limited
 tools/demo.sh login 8701 operator             # creates demo-operator if needed, prints the session cookie
 tools/demo.sh list
 tools/demo.sh stop 8701
 ```
+
+`--set SECTION.KEY=VALUE`, as often as needed, writes a setting into the demo's copy of `smelite.ini` before it starts: it replaces the key in that section, or adds the key or the section if the ini lacks it, and keeps the comments. `site.network_map=no` turns the map off, `site.network_map=asl` shows **+N** branches from made-up AllStarLink stats, and `--public X` is short for `--set server.public=X`.
 
 A demo stops by itself after 4 hours, so a forgotten one doesn't run for days; `start` prints when. `--for HOURS` changes that (`--for 0.5`, or `--for 0` to keep it until `stop`).
 
