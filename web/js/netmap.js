@@ -7,7 +7,7 @@
 // hide those boxes on every band (arakasi1/sm-elite#164): each box shrinks to a
 // count on its rail, or on its repeater's card for a repeater's own links.
 // A hub joined to another of our hubs is drawn below it, a bracket between the
-// two rails (arakasi1/sm-elite#161).
+// two rails (arakasi1/sm-elite#161) or a line (js/netmap-lines.js).
 // The section opens and closes in place, closed at first, and each browser keeps its
 // choice (arakasi1/sm-elite#117). Pop out, in its heading or beside a card's tabs, opens the map alone in
 // a window of its own, /?view=map (js/netmap-only.js, arakasi1/sm-elite#165).
@@ -36,7 +36,7 @@
 // are kept per card, rail, box and pill and moved in place, so a repeater that
 // changes hub slides there and a running animation isn't restarted. A card and a
 // box each carry their own line to the rail, so it can't come apart from them,
-// and the lower of two joined rails carries their bracket. On a phone the same elements and lines run from top to
+// and the lower of two joined rails carries their bracket or line. On a phone the same elements and lines run from top to
 // bottom, and what differs in drawing them is in js/netmap-phone.js (arakasi1/sm-elite#186).
 //
 // A box with too many rows of pills scrolls inside itself, except on the map-only page: js/netmap-crowd.js
@@ -953,22 +953,27 @@ function netmapDrawJoins(element, at, live) {
   gone.forEach((wire) => wire.remove());
 }
 
-// One bracket: a joint against each rail, or an arrowhead at the one that only listens.
-function netmapDrawJoin(wire, id, at, { link, to, line }, { map, audio }) {
+// One bracket: a joint against each rail, or an arrowhead at the one that only listens. Fork feature (traffic lines,
+// arakasi1/sm-elite#289): or, on a map with cards (`lined`), a traffic line (js/netmap-lines.js).
+function netmapDrawJoin(wire, id, at, join, { map, audio }) {
+  const { link, to, line, lined = false } = join;
   const [, , ...joints] = wire.children;
-  const points = line.map(([x, y]) => [x - at.x, y - at.y]);
   const listener = link.mode === "monitor" ? link.listener : "";
+  // Clear of the rail's edge, as on a card's line.
+  const clear = (hub) => (hub !== listener ? 5 : lined ? NETMAP_LINE.clear : 2);
+  const points = netmapShort(netmapShort(line.map(([x, y]) => [x - at.x, y - at.y]).reverse(), clear(id)).reverse(), clear(to));
   const both = audio.has(`${id}>${to}`) && audio.has(`${to}>${id}`); // a talker on each side
   const flow = both ? "both" : netmapFlow(audio, to, id);
   for (const [end, hub] of [[0, id], [points.length - 1, to]]) {
     const joint = joints[end ? 1 : 0];
-    points[end][0] -= hub === listener ? 2 : 5; // clear of the rail's edge, as on a card's line
     netmapAttrs(joint, { cx: points[end][0], cy: points[end][1] });
     joint.classList.toggle("none", hub === listener);
   }
   if (listener ? listener === id : flow !== "in") points.reverse(); // the way the audio goes
   netmapDrawWire(map, wire, netmapPath(points, listener && flow ? NETMAP_TIP : 0), { mode: link.mode, flow, arrow: Boolean(listener) });
   if (at.spine) netmapSpineArrow(wire, points, flow, NETMAP_SPINE.arrow); // Fork feature (map while talking, arakasi1/sm-elite#259)
+  wire.classList.toggle("lined", lined);
+  netmapDrawJoinWay(wire, points, listener ? "" : flow, join);
 }
 
 function netmapJoinSaid(id, { link, to }, name = nodeLabel(to) || to) {

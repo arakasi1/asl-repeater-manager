@@ -11,7 +11,8 @@
 // it. A talker in a box has one of its own beside the box's (js/netmap-traffic.js). On a map with cards how a card's line
 // is drawn, and the lines of a hub's boxes, are js/netmap-lines.js's (arakasi1/sm-elite#287, arakasi1/sm-elite#288).
 // A hub joined to another of our hubs sits below it, with a bracket between
-// their rails (arakasi1/sm-elite#161). Our repeaters that are in no hub come
+// their rails (arakasi1/sm-elite#161), or on a map with cards a straight line
+// where they are neighbors (arakasi1/sm-elite#289). Our repeaters that are in no hub come
 // last, in a group without a rail. A stage too narrow for the columns gets a form that reads down instead:
 // js/netmap-phone.js (arakasi1/sm-elite#167).
 //
@@ -19,7 +20,7 @@
 // so a station linked to two of our hubs has a pill on each.
 //
 // Loaded before netmap.js; uses its netmapKind and netmapCall, netmap-phone.js's
-// netmapPhoneBelow and netmapPhoneLayout, netmap-traffic.js's netmapTalkerLines and netmapTurn, netmap-crowd.js's netmapCrowd, netmap-timer.js's NETMAP_TX, netmap-far.js's netmapPlaceBranches and netmap-dialed.js's netmapHubKinds, netmapPlaceHubBox and netmapBoxWire and netmap-lines.js's netmapGroupLines and netmapLinedRoom, only when called. It changes
+// netmapPhoneBelow and netmapPhoneLayout, netmap-traffic.js's netmapTalkerLines and netmapTurn, netmap-crowd.js's netmapCrowd, netmap-timer.js's NETMAP_TX, netmap-far.js's netmapPlaceBranches and netmap-dialed.js's netmapHubKinds, netmapPlaceHubBox and netmapBoxWire and netmap-lines.js's netmapGroupLines, netmapLinedRoom and netmapPlaceStraightJoins, only when called. It changes
 // neither the page nor netmapState. Besides its arguments it reads only what holds for every map on the page: whether
 // the site crawls AllStarLink (state.boot.network_map), whether the page's maps have cards (netmap-dialed.js's
 // netmapCardsPage, through netmap-far.js's netmapMoreApart: arakasi1/sm-elite#255), and since #258 how wide a branch's
@@ -82,13 +83,18 @@ const NETMAP_JOIN = { reach: 16, lane: 9, end: 8, clear: 6 };
 function netmapLayout(data, stage, center, size) {
   const hidden = netmapHiding(stage);
   const net = netmapGroups(data, center, stage.hub, stage.panel);
-  const joins = netmapPlanJoins(net);
+  // Fork feature (traffic lines, arakasi1/sm-elite#289): on a map with cards two joined neighbors have a straight line
+  // between them, and any other join a bracket spaced as those lines are (js/netmap-lines.js).
+  const lines = Boolean(size.railBounds);
+  const joins = netmapPlanJoins(net, lines);
+  const brackets = joins.filter((join) => !join.straight);
+  const spacing = lines ? NETMAP_JOIN_LINE : NETMAP_JOIN;
   const rails = net.hubs.map((hub) => size.rail(hub));
   const cards = net.repeaters.map((node) => size.card(node));
   // Every hub and repeater counts, shown or not, so the columns stay put when a hub gets its first link or a repeater moves.
   const card = cards.length ? netmapClamp(Math.max(...cards), size.cardBounds || NETMAP_CARD) : 0;
   const rail = rails.length ? netmapClamp(Math.max(...rails), size.railBounds || NETMAP_RAIL) : 0;
-  const { left, reach } = netmapJoinRoom(joins);
+  const { left, reach } = netmapJoinRoom(brackets, spacing);
   const cardX = NETMAP_PAD + left;
   const wire = size.wire || NETMAP_WIRE; // Fork feature (map while talking, arakasi1/sm-elite#257): longer with cards
   const railX = card ? cardX + card + Math.max(wire, reach) : Math.max(NETMAP_PAD, reach);
@@ -96,17 +102,20 @@ function netmapLayout(data, stage, center, size) {
   const room = stage.width - NETMAP_PAD - boxX;
   // The form goes by the site's nodes and not by who is joined, so every card's map changes at the same width. Brackets
   // side by side take their room from the boxes; only with more than those can spare does a map change sooner.
-  if (stage.width < netmapPhoneBelow(card, rail, wire) || room < NETMAP_BOX.least) return netmapPhoneLayout(net, joins, data, stage, size);
-  const columns = { card, rail, cardX, railX, boxX, room, wire };
+  if (stage.width < netmapPhoneBelow(card, rail, wire) || room < NETMAP_BOX.least) return netmapPhoneLayout(net, lines ? netmapPlanJoins(net) : joins, data, stage, size);
+  const columns = { card, rail, cardX, railX, boxX, room, wire, spacing };
   const out = netmapBlank(stage, stage.width);
   let y = NETMAP_PAD;
-  for (const band of net.bands) {
+  net.bands.forEach((band, index) => {
     const live = band.hub ? netmapHubBand(out, band, y, columns, size, hidden) : netmapLooseBand(out, band, y, columns, size, hidden);
     const placed = Math.max(live, netmapPlaceBranches(out, band.id, y, columns, data, size));
     out.bands.push({ id: band.id, y, height: placed, ...(band.hub ? {} : { title: { x: cardX, y: y + 12 } }) });
-    y += placed + NETMAP_BAND_GAP;
-  }
-  netmapPlaceJoins(out, joins, columns);
+    // Open branches can reach below the hub's box, and then there is already room for the line between the two boxes.
+    const beside = joins.some((join) => join.straight && join.upper === index);
+    y += Math.max(placed + NETMAP_BAND_GAP, beside ? live + wire : 0);
+  });
+  netmapPlaceStraightJoins(out, joins, columns);
+  netmapPlaceJoins(out, brackets, columns, spacing);
   out.height = out.bands.length ? y - NETMAP_BAND_GAP + NETMAP_PAD : 0;
   return out;
 }
@@ -262,40 +271,42 @@ function netmapJoined(only, hubs, joins, order) {
 
 // Each join as a bracket from its upper band to its lower, and how many leave each band's foot. One that would cross
 // the card lines of a band in between goes `round`, left of the cards. `lane` counts outward from the rail, and `side`
-// outward from the cards: a bracket round others lies outside them.
-function netmapPlanJoins({ bands, joins }) {
+// outward from the cards: a bracket round others lies outside them. With `lines` one between neighbors is `straight` and
+// takes none of the brackets' room (Fork feature (traffic lines, arakasi1/sm-elite#289)).
+function netmapPlanJoins({ bands, joins }, lines = false) {
   const place = new Map(bands.map((band, index) => [band.id, index]));
   const plan = joins.map((link) => {
     const [upper, lower] = [place.get(link.a), place.get(link.b)].sort((a, b) => a - b);
-    bands[upper].feet += 1;
-    return { link, upper, lower, round: bands.slice(upper + 1, lower).some((band) => band.repeaters.length > 0), lane: 0, side: 0 };
+    const straight = lines && lower - upper === 1;
+    if (!straight) bands[upper].feet += 1;
+    return { link, upper, lower, straight, round: bands.slice(upper + 1, lower).some((band) => band.repeaters.length > 0), lane: 0, side: 0 };
   }).sort((a, b) => a.lower - a.upper - (b.lower - b.upper) || a.upper - b.upper);
   const spread = (list, key) => list.forEach((join, index) => {
     const beside = list.slice(0, index).filter((other) => other.upper < join.lower && join.upper < other.lower);
     join[key] = Math.max(-1, ...beside.map((other) => other[key])) + 1;
   });
-  spread(plan, "lane");
+  spread(plan.filter((join) => !join.straight), "lane");
   spread(plan.filter((join) => join.round), "side");
   return plan;
 }
 
 // What the brackets need: `reach` left of the rails, and `left` of the cards beyond the edge's own padding, which has
-// room for one.
-function netmapJoinRoom(joins) {
+// room for one. `spacing` is NETMAP_JOIN or, on a map with cards, NETMAP_JOIN_LINE (js/netmap-lines.js), here and below.
+function netmapJoinRoom(joins, spacing) {
   if (!joins.length) return { left: 0, reach: 0 };
-  const { reach, lane, clear } = NETMAP_JOIN;
+  const { reach, lane, clear } = spacing;
   return { left: lane * Math.max(0, ...joins.map((join) => join.side)), reach: reach + lane * Math.max(...joins.map((join) => join.lane)) + clear };
 }
 
 // From a rail's last card line to its end, for this many brackets to leave below it.
-function netmapFoot(count) {
-  return count ? NETMAP_JOIN.clear + (count - 1) * NETMAP_JOIN.lane + NETMAP_JOIN.end : 0;
+function netmapFoot(count, { clear, lane, end }) {
+  return count ? clear + (count - 1) * lane + end : 0;
 }
 
 // Each bracket's line, from its lower rail's head to its upper rail's foot, kept with the lower rail so it slides along.
-// `spacing` is the phone's where it isn't NETMAP_JOIN (js/netmap-phone.js).
-function netmapPlaceJoins(out, joins, columns, spacing = NETMAP_JOIN) {
-  const { reach, lane, end, clear } = spacing;
+// `spacing` can also be the phone's (js/netmap-phone.js). On a map with cards it is `lined` (js/netmap-lines.js).
+function netmapPlaceJoins(out, joins, columns, spacing) {
+  const { reach, lane, end, clear, lined = false, head: above = NETMAP_CARD.height / 2 - clear - end } = spacing;
   const rail = (index) => out.rails.get(out.bands[index].id);
   const heads = new Map();
   const feet = new Map();
@@ -307,7 +318,7 @@ function netmapPlaceJoins(out, joins, columns, spacing = NETMAP_JOIN) {
   for (const join of joins) {
     const coming = joins.filter((other) => other.lower === join.lower).length;
     // Above a rail's first card line there is room for two, or more closer together.
-    const step = Math.min(lane, (NETMAP_CARD.height / 2 - clear - end) / Math.max(1, coming - 1));
+    const step = Math.min(lane, above / Math.max(1, coming - 1));
     const [lower, upper] = [rail(join.lower), rail(join.upper)];
     const head = lower.y + spot(heads, join.lower, step);
     const foot = upper.y + upper.height - spot(feet, join.upper, lane);
@@ -319,7 +330,7 @@ function netmapPlaceJoins(out, joins, columns, spacing = NETMAP_JOIN) {
       middle = [[x, back], [past, back], [past, down], [x, down]];
     }
     lower.joins.push({
-      link: join.link, to: out.bands[join.upper].id,
+      link: join.link, to: out.bands[join.upper].id, lined, round: join.round,
       line: [[columns.railX, head], [x, head], ...middle, [x, foot], [columns.railX, foot]],
     });
   }
@@ -332,7 +343,7 @@ function netmapJoinGap(out, joins, join, index) {
   const rank = ({ upper, side }) => (upper === index ? -side - 1 : side + 1);
   through.sort((a, b) => rank(a) - rank(b));
   const { y, height } = out.bands[index];
-  return y + height + ((through.indexOf(join) + 1) * NETMAP_BAND_GAP) / (through.length + 1);
+  return y + height + ((through.indexOf(join) + 1) * (out.bands[index + 1].y - y - height)) / (through.length + 1);
 }
 
 // A hub's band, from `top`; returns its height.
@@ -374,7 +385,7 @@ function netmapHubBand(out, band, top, columns, size, hidden) {
   // Fork feature (hub box, arakasi1/sm-elite#211): a hub's box is at least as tall as its content, and runs the band's height.
   const slim = netmapSlim(band); // Fork feature (idle hubs on the one map, arakasi1/sm-elite#272)
   const box = size.railHeight?.(band.hub, { width: columns.rail, idle: !band.linked, slim, hidden: shut }) || 0;
-  const height = Math.max(least, box, counts, left - top - NETMAP_STACK, right - top - NETMAP_STACK, last - top + netmapFoot(band.feet));
+  const height = Math.max(least, box, counts, left - top - NETMAP_STACK, right - top - NETMAP_STACK, last - top + netmapFoot(band.feet, columns.spacing));
   out.rails.set(id, {
     x: columns.railX, y: top, width: columns.rail, height, band: id, hidden: shut,
     // Where "No links" goes, level with a box's line.

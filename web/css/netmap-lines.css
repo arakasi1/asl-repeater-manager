@@ -19,6 +19,10 @@
 .group-line:not(.from-hub) .joint { display: none; }
 /* In a box that scrolls, the pieces of a row not wholly in view (arakasi1/sm-elite#280). */
 .group-line.cut { display: none; }
+/* A join of two hubs (arakasi1/sm-elite#289) is a talker's line too, as thin and gray at rest as any other. Its arrowhead
+   looks as one on the way of a card's line does (css/netmap-spine.css). */
+.netmap-join.lined:not(.live) .link { stroke: var(--muted); stroke-width: 2; }
+.netmap-join > .join-way { fill: var(--talk-edge, var(--keyed)); stroke: var(--bg); stroke-width: 1.25; stroke-linejoin: round; }
 /* Whatever gets the audio is outlined in the listeners' color too, on these maps. */
 body.map-cards .netmap-stage.has-cards .netmap-svg :is(.netmap-card, .netmap-box, .netmap-rail, .netmap-pill.alone).hears > .plate { stroke: var(--hear-edge, var(--network)); }
 body.map-cards .netmap-stage .netmap-cards > :is(.tile.rcard, .bcard).hears { border-color: var(--hear-edge, var(--network)); }

@@ -1,7 +1,8 @@
 // Fork feature (traffic lines, arakasi1/sm-elite#286): on a map with cards (body.map-main, and the map-only page of a site
-// with hubs) every node has a line of its own to its hub, and no line ever carries audio both ways. A talker's line runs
-// from whoever is talking to the hub that hears them, in the talking colors; a listeners' line runs from the hub out to
-// who gets its audio, in the listeners' color, --hear-edge, which falls back to the theme's Network color (GLOSSARY.md).
+// with hubs) every node has a line of its own to its hub, and no line carries audio both ways, but one between two joined hubs
+// with a talker on each side. A talker's line runs from whoever is talking to the hub that hears them, in the talking
+// colors; a listeners' line runs from the hub out to who gets its audio, in the listeners' color, --hear-edge, which falls back
+// to the theme's Network color (GLOSSARY.md).
 // Color, width and arrowheads are css/netmap-lines.css's. The arrowheads say the way with reduced motion too.
 //
 // Fork feature (traffic lines, arakasi1/sm-elite#287): a hub's repeater and bridge cards, on its left, each have one
@@ -25,6 +26,12 @@
 // only the rows wholly in view have theirs (arakasi1/sm-elite#280), so there the top-most is the first such row; the way on
 // to the hub is in the map's drawing, and follows it as the box scrolls.
 //
+// Fork feature (traffic lines, arakasi1/sm-elite#289): two joined hubs next to each other have a straight line between
+// their boxes, as long as a card's, so the gap between the two is wider than between other bands. It is thin and gray at
+// rest, and a talker's line, in the talking colors, while audio passes between the two. A join of two that aren't next to
+// each other is a bracket round the side (js/netmap-layout.js's netmapPlaceJoins) that looks the same. Both are drawn in the
+// lower hub's item, so they slide with it.
+//
 // The phone's form still draws a bus (js/netmap-bus.js), which uses the shared parts here.
 //
 // Loaded after netmap-bus.js and before netmap.js; uses netmap.js's, netmap-layout.js's, netmap-crowd.js's, netmap-far.js's
@@ -45,7 +52,23 @@ const NETMAP_LINE = {
   branch: 16, // the room for branches' lines over a row, all there is under the line above it, and under a row's talkers
 };
 
+// NETMAP_JOIN (js/netmap-layout.js) for the brackets here. clear: also from one to a card beside it; end: past the round
+// corner of a hub's box; head: above a hub's first card line, from the first of the brackets that meet it there to the last.
+const NETMAP_JOIN_LINE = { reach: 16, lane: 12, end: 14, clear: 8, head: 36, lined: true };
+// The arrowheads on a join's line. apart: between the two of them with a talker on each side.
+const NETMAP_JOIN_WAY = { long: 11, wide: 15, apart: 6 };
+
 // ---- Layout ----
+
+// The straight line of each join of two neighbors, down the middle of the hubs' column, where none of their cards, boxes,
+// branches or lines are: from the lower one's head to the upper one's foot, kept with the lower one as a bracket is.
+function netmapPlaceStraightJoins(out, joins, { railX, rail }) {
+  const x = railX + rail / 2;
+  for (const { link, lower, upper } of joins.filter(({ straight }) => straight)) {
+    const [below, above] = [lower, upper].map((index) => out.rails.get(out.bands[index].id));
+    below.joins.push({ link, to: above.band, lined: true, line: [[x, below.y], [x, above.y + above.height]] });
+  }
+}
 
 // These pills by row, from the top.
 function netmapPillRows(pills) {
@@ -213,6 +236,30 @@ function netmapDrawCardTraffic(element, id, at, live, link = at.link) {
   // listeners' line has the one into the card.
   const way = line.map(([px, py]) => [px - at.x, py - at.y]);
   netmapSpineArrow(wire, way, flow === "in" && !listener ? "in" : "", NETMAP_SPINE.arrow);
+}
+
+// The arrowhead of a join's line, along `points` the way the audio goes: halfway, and one each way with a talker on each
+// side. On a bracket it is on the longest piece, or on one `round` some cards on the piece in the gap below its upper hub,
+// as there is less room beside the cards. None on a join that isn't a traffic line (the phone's), or with a listen-only
+// join's own arrowhead (`flow` is "" for it).
+function netmapDrawJoinWay(wire, points, flow, { lined, round }) {
+  let way = wire.querySelector(":scope > .join-way");
+  if (lined) wire.querySelector(":scope > .spine-arrow")?.remove(); // the phone's, from before the map got its wide form
+  if (!lined || !flow) {
+    way?.remove();
+    return;
+  }
+  if (!way) {
+    way = netmapSvg("path", { class: "join-way" });
+    wire.append(way);
+  }
+  const from = round ? (flow === "in" ? 4 : 2) : points.length / 2 - 1;
+  const [start, end] = points.slice(from, from + 2);
+  const { long, wide, apart } = NETMAP_JOIN_WAY;
+  const half = netmapSpineLength([start, end]) / 2;
+  const heads = flow === "both" ? [[start, end], [end, start]] : [[end, start]];
+  const clear = flow === "both" ? half - long - apart / 2 : half - long / 2;
+  way.setAttribute("d", heads.map((piece) => netmapLineHead(piece, { clear, long, wide })).join(""));
 }
 
 // Add the listeners' line of a lined box to the map before its pills, so it is under them: add for the map's drawing, put

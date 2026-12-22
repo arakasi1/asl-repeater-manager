@@ -68,7 +68,7 @@ _Avoid_: over
 : In the favorites table, how long ago a node's own receiver last keyed, as the node reports it to AllStarLink's stats. It covers whatever receiver the node has (a repeater's RF, a hotspot's radio, or software on that channel, such as a parrot or a bridge), never audio arriving over links, so a hub with no radio, or a node nobody has keyed since app_rpt last started, has no Keyed time. Not a Key-up: we don't watch these nodes, so we can't say it was a user on RF.
 
 **Talker's line**
-: On the map, the line from whoever is talking (a repeater, a linked node or an app user) to the hub that hears them. It shows only while they talk, and never shares a line with audio going the other way.
+: On the map, the line from whoever is talking (a repeater, a linked node or an app user) to the hub that hears them. It shows only while they talk, and never shares a line with audio going the other way. The line between two joined hubs is a talker's line too: it carries the talker's audio from the hub that hears them to the other, both ways with a talker on each side, and it is there at rest, thin and gray.
 _Avoid_: way in, bus, stub
 
 **Listeners' line**
