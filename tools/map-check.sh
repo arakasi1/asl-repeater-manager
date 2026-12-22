@@ -101,7 +101,8 @@ for width in "${sizes[@]}"; do
   code=0
   node -e 'const text = require("fs").readFileSync(process.argv[1], "utf8");
     let result;
-    try { result = JSON.parse(JSON.parse(text)); } catch { console.error(`map-check: the browser gave up:\n${text.slice(0, 2000)}`); process.exit(2); }
+    // Among other lines at times: playwright-cli also says here that there is a newer one.
+    try { result = JSON.parse(JSON.parse(text.split("\n").find((line) => line.startsWith("\"{")))); } catch { console.error(`map-check: the browser gave up:\n${text.slice(0, 2000)}`); process.exit(2); }
     console.log(result.lines.join("\n"));
     process.exit(result.code)' "$work/result.txt" || code=$?
   [[ "$code" -le 1 ]] || exit 2
