@@ -62,7 +62,7 @@ It runs the code of the checkout it lives in, keeps its files under `$SMELITE_DE
 
 ### Checking the network map's drawing
 
-`tools/map-check.sh` puts the network map of a running hub demo in states the demo doesn't show (each kind of talker, crowded and wrapped boxes, joined hubs, open branches) and holds rules to the lines on the page: none cross or run too near a card, everyone has one line to their hub, and colors and arrowheads match the audio. Run it after any change to the map; it needs `node` and `playwright-cli`.
+`tools/map-check.sh` puts the network map of a running hub demo in states the demo doesn't show (each kind of talker, crowded and wrapped boxes, joined hubs, open branches) and holds rules to the lines on the page: none cross or run too near a card, everyone has one line to their hub, with its joint on its end, and colors and arrowheads match the audio. Run it after any change to the map; it needs `node` and `playwright-cli`.
 
 ```bash
 tools/demo.sh start hub 8701

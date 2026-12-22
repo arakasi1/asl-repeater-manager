@@ -3,7 +3,7 @@
 // It goes by what is on the page: the elements that show, their paths, colors and places, in the window's pixels. The
 // page's own layout isn't asked, since a fault can be between that and the drawing; only the names of the lines are its.
 //
-//   lines: { name, role, hub, tree, merges, points, pieces, lit, color, under, moving, way, heads }
+//   lines: { name, role, hub, tree, merges, points, pieces, lit, color, under, moving, way, heads, joints }
 //     role:   "node" (a card's or pill's own line), "listeners" (a piece of the listeners' line), "join" or "branch"
 //     hub:    the hub whose band it is in
 //     tree:   for a piece of a listeners' line, which one: only pieces of one tree may meet
@@ -12,6 +12,7 @@
 //     lit:    it carries audio; `color` is the dashes' then, `under` that of the solid line below them ("" for none), and `way`
 //             their corners in the order they run
 //     heads:  its arrowheads, { tip, dir, color }, `dir` the unit vector it points along
+//     joints: the middles of its round joints that show
 //   nodes: { id, hub, box, talking, edge, rect, reach, shows, view }, the repeaters' and bridges' cards and the pills; hub is
 //   "" for a card not on a hub.
 //     reach: where its lines end, which is past a pill's +N; edge: the color of its frame
@@ -126,6 +127,11 @@ function readDrawing() {
     return [...triangles, ...markers].filter(({ side }) => side >= SEEN.side);
   };
 
+  const jointsOf = (wire) => all(":scope > .joint", wire).filter((joint) => isPainted(joint, "fill") || isPainted(joint, "stroke")).map((joint) => {
+    const { l, r, t, b } = rectOf(joint);
+    return [(l + r) / 2, (t + b) / 2];
+  });
+
   const names = new Map([...map.items].map(([key, element]) => [element, key]));
   const nameOf = (element) => {
     let at = element;
@@ -142,6 +148,7 @@ function readDrawing() {
     const [link, flow] = [".link", ".flow"].map((part) => all(`:scope > ${part}[d]`, wire).find((path) => isPainted(path, "stroke")));
     const drawn = [link, flow].filter(Boolean);
     const heads = headsOf(wire, drawn);
+    const joints = jointsOf(wire);
     // The dashes lie on their line. Where they don't, that is a second line, and is reported as one.
     const apart = link && flow && link.getAttribute("d") !== flow.getAttribute("d");
     return (apart ? [[link], [flow]] : [drawn]).filter((paths) => paths.length).map((paths, index) => {
@@ -153,7 +160,8 @@ function readDrawing() {
         name: index ? `${name} (its dashes)` : name, role, tree: role === "listeners" ? key.split(" ").slice(0, 3).join(" ") : "",
         merges: wire.classList.contains("merges"), hub: wire.closest(".netmap-band").dataset.band || "", points, lit, color: style.stroke,
         under: lit && paths[0] !== flow ? getComputedStyle(paths[0]).stroke : "",
-        moving: style.animationName !== "none", way: lit ? points : [], heads: index || !apart ? heads : [],
+        moving: style.animationName !== "none", way: lit ? points : [],
+        heads: index || !apart ? heads : [], joints: index || !apart ? joints : [],
         pieces: points.slice(1).map((point, at) => clip([points[at], point], view)).filter(Boolean),
       };
     });

@@ -681,9 +681,12 @@ function netmapPath(points, by = 0) {
   return `M${netmapShort(points, by).map((point) => point.join(" ")).join("L")}`;
 }
 
+// By the last piece's own direction, which is askew while a talker's pill slides (js/netmap-traffic.js), so the new end stays
+// on the line.
 function netmapShort(points, by) {
   const [[px, py], [x, y]] = points.slice(-2);
-  return [...points.slice(0, -1), [x + Math.sign(px - x) * by, y + Math.sign(py - y) * by]];
+  const length = Math.hypot(px - x, py - y) || 1;
+  return [...points.slice(0, -1), [x + ((px - x) / length) * by, y + ((py - y) / length) * by]];
 }
 
 // A line from a card, a box or a talker's pill to what it is linked to, drawn in `element`, whose place is `at`. `line` runs
@@ -693,8 +696,9 @@ function netmapShort(points, by) {
 function netmapWire(map, element, at, line, { link = null, flow = "", moved: [dx, dy] = [0, 0], id = element.dataset.id } = {}) {
   const wire = element.querySelector(":scope > .wire");
   const joint = wire.children[2];
-  // The joint sits against the rail's edge, not under it, and an arrowhead's tip stops short of the joint.
-  const points = netmapShort(line.map(([x, y], index) => [x - at.x + (index ? 0 : dx), y - at.y + (index ? 0 : dy)]), 5);
+  // The joint sits against the rail's edge, not under it, and an arrowhead's tip stops short of the joint. It goes by the
+  // line's place, so it stays put while the first point moves.
+  const points = netmapShort(line.map(([x, y]) => [x - at.x, y - at.y]), 5).map(([x, y], index) => (index ? [x, y] : [x + dx, y + dy]));
   const hub = points.at(-1);
   const listener = link?.mode === "monitor" && link.listener ? (link.listener === id ? "item" : "hub") : "";
   const way = flow === "in" || (!flow && listener === "hub") ? netmapShort(points, 4) : [...points].reverse();

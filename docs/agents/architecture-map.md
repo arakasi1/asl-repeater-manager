@@ -120,6 +120,7 @@ Entered from `netmapPhoneLayout` when `size.railBounds` is set. `css/netmap-spin
 - Two kinds of pill get none from it: a pill alone, whose box's line carries it (`netmapHubBand`), and a hub's pills on a phone with cards (`netmapSpineLines`).
 - On the map it is an item of its own (`line <pill>`), so the box does not clip it.
 - While a pill slides to its place, `netmapDrawTalkerLine` redraws its line each frame.
+- Meanwhile only the line's start moves: `netmapWire` places the joint by the line's own place, and the last redraw is in that place, with nothing left of the slide (#296).
 
 ## `netmap-crowd.js` (crowded boxes, #190)
 

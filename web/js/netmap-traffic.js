@@ -63,13 +63,16 @@ const netmapTethers = new WeakMap(); // a talker's line to the frame it is drawn
 
 // The line of the pill `key`, an item in its box's place, so it goes with it when the whole band slides. A talker's pill
 // slides to the front of its box, and its line belongs to both ends: until the pill is in its place, the line is drawn
-// again each frame, from where the pill is now to the same spot at the hub.
+// again each frame, from where the pill is now to the same spot at the hub. The last drawing is of the line in its own
+// place, with nothing left of the slide in it.
 function netmapDrawTalkerLine(map, element, key, layout) {
   cancelAnimationFrame(netmapTethers.get(element));
   const at = layout.pills.get(key);
   const box = layout.boxes.get(at.box);
   const draw = () => {
-    const [dx, dy] = netmapStray(map, element, key, at, box);
+    const stray = netmapStray(map, element, key, at, box);
+    const sliding = Math.max(...stray.map(Math.abs)) > 0.5;
+    const [dx, dy] = sliding ? stray : [0, 0];
     let start = at.line[0][1] + dy;
     if (box.scroll) { // no further than the box shows its pill
       const { top, bottom } = netmapCrowdSight(box);
@@ -78,7 +81,7 @@ function netmapDrawTalkerLine(map, element, key, layout) {
     // Fork feature (traffic lines, arakasi1/sm-elite#290): on a phone it goes straight across to its lane from where the pill is.
     if (box.sided) netmapDrawSpineTalker(map, element, box, at, at.away ? at.line : at.line.map(([x, y], index) => (index < 2 ? [x + (index ? 0 : dx), y + dy] : [x, y])));
     else netmapWire(map, element, box, at.line, { flow: "in", moved: at.away ? [0, 0] : [dx, start - at.line[0][1]] });
-    if (Math.max(Math.abs(dx), Math.abs(dy)) > 0.5) netmapTethers.set(element, requestAnimationFrame(() => element.isConnected && draw()));
+    if (sliding) netmapTethers.set(element, requestAnimationFrame(() => element.isConnected && draw()));
   };
   draw();
 }

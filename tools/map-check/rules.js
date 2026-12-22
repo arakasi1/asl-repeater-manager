@@ -13,8 +13,9 @@ const LEAST = {
   end: [3, 5], // from a line's end, or its arrowhead's tip, to the card or pill it is for
 };
 // How close counts as at a card or pill, at a hub's box, as two pieces meeting, and as straight. A line without the arrowhead
-// it should have stops 11 px short, and is still that node's.
-const NEAR = { node: 12, hub: 10, meet: 4.5, askew: 2, slack: 0.1 };
+// it should have stops 11 px short, and is still that node's. A joint is up to `joint` past its line's end, or `tip` with an
+// arrowhead between them, and no more than `aside` off its line.
+const NEAR = { node: 12, hub: 10, meet: 4.5, askew: 2, slack: 0.1, joint: 4.5, tip: 9.5, aside: 0.5 };
 // Under a pill in the wide form, its line and arrowhead need this much of a scrolling box in view; else the row has no line.
 const ROW_FOOT = 27;
 
@@ -209,6 +210,34 @@ const RULES = {
     }
   },
 
+  // Where a line meets a hub's box it has a round joint, on the line's end: straight on from it, and no further than the gap
+  // there or its arrowhead. A join has one at each hub, but none at the one that only listens. No joint shows anywhere else, as
+  // where a talker's line ends on another's.
+  joint(drawing, expected, fail) {
+    const met = [
+      ...waysToHub(drawing, expected).filter(({ chain }) => chain).map(({ node, chain }) => [chain.at(-1), node.hub]),
+      ...joinsOf(drawing, expected).flatMap(({ line, a, b, listener }) => [a, b].filter((hub) => hub !== listener).map((hub) => [line, hub])),
+    ];
+    const missing = new Set(); // everyone in a box has the same line to the hub
+    for (const [line, hub] of met) {
+      if (missing.has(line) || line.joints.some((joint) => distanceTo(joint, hubRect(drawing, hub)) <= NEAR.hub)) continue;
+      missing.add(line);
+      fail(`has no joint at ${hub}`, line);
+    }
+    for (const line of drawing.lines) {
+      for (const joint of line.joints) {
+        if (!drawing.hubs.some(({ rect }) => distanceTo(joint, rect) <= NEAR.hub)) {
+          fail("has a joint away from any hub", line);
+          continue;
+        }
+        const { ahead, aside } = pastEnd(joint, line);
+        const most = line.heads.some(({ tip }) => Math.hypot(tip[0] - joint[0], tip[1] - joint[1]) <= NEAR.joint) ? NEAR.tip : NEAR.joint;
+        if (aside > NEAR.aside) fail(`has its joint ${round(aside)} px beside its end`, line);
+        else if (ahead < -NEAR.aside || ahead > most) fail(`has its joint ${round(Math.abs(ahead))} px ${ahead < 0 ? "before" : "past"} its end`, line);
+      }
+    }
+  },
+
   // With reduced motion nothing runs along a line, and without it a lit line's dashes do.
   motion({ lines }, { reduced, joins, audio }, fail) {
     const both = joins.filter(({ a, b }) => audio.includes(`${a}>${b}`) && audio.includes(`${b}>${a}`)).map(({ a, b }) => `join ${a}-${b}`);
@@ -367,6 +396,15 @@ function meetingPoint(one, other) {
 
 function nearestEnd(line, rect) {
   return ends(line).sort((a, b) => distanceTo(a, rect) - distanceTo(b, rect))[0];
+}
+
+// Where a point is from the end of a line nearest to it: how far `ahead` of it, the way the line runs there, and `aside`.
+function pastEnd([x, y], { points }) {
+  const [end, before] = [points.slice(0, 2), points.slice(-2).reverse()]
+    .sort(([a], [b]) => Math.hypot(a[0] - x, a[1] - y) - Math.hypot(b[0] - x, b[1] - y))[0];
+  const length = Math.hypot(end[0] - before[0], end[1] - before[1]) || 1;
+  const [ux, uy] = [(end[0] - before[0]) / length, (end[1] - before[1]) / length];
+  return { ahead: (x - end[0]) * ux + (y - end[1]) * uy, aside: Math.abs((x - end[0]) * uy - (y - end[1]) * ux) };
 }
 
 // A line's corners from its end at `rect` on.
