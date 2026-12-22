@@ -53,7 +53,9 @@ tools/demo.sh list
 tools/demo.sh stop 8701
 ```
 
-It runs the code of the checkout it lives in, keeps its files under `$SMELITE_DEMO_STATE` (default `/tmp/smelite-demos/<port>/`), and stops a demo only by the PID it saved.
+A demo stops by itself after 4 hours, so a forgotten one doesn't run for days; `start` prints when. `--for HOURS` changes that (`--for 0.5`, or `--for 0` to keep it until `stop`).
+
+It runs the code of the checkout it lives in, keeps its files under `$SMELITE_DEMO_STATE` (default `/tmp/smelite-demos/<port>/`), and stops a demo only by the PID it saved, once it has checked that the PID is still a demo on that port.
 
 ## Tests
 

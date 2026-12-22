@@ -5,11 +5,12 @@
 # never touch the repo. Stops go by saved PID only: a pattern kill would take
 # down other agents' demos too.
 #
-#   tools/demo.sh start <stock|hub> <port> [--public none|read|limited] [--data DIR]
+#   tools/demo.sh start <stock|hub> <port> [--public none|read|limited] [--data DIR] [--for HOURS]
 #   tools/demo.sh login <port> <viewer|operator|admin>   # prints the session cookie
 #   tools/demo.sh stop <port>
 #   tools/demo.sh list
 #
+# A demo stops by itself after 4 hours, or after --for HOURS (fractions too; 0: never).
 # State lives in $SMELITE_DEMO_STATE (default ${TMPDIR:-/tmp}/smelite-demos)/<port>/.
 set -euo pipefail
 
@@ -18,26 +19,43 @@ STATE="${SMELITE_DEMO_STATE:-${TMPDIR:-/tmp}/smelite-demos}"
 PASSWORD="demo-password"
 
 usage() {
-  sed -n '8,13p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '8,14p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
   exit 2
 }
 
+# A demo that stopped by itself leaves its demo.pid behind, and that number can be another process's by now,
+# so the PID counts only while its command line is a dashboard on this port.
 running() {
-  local pid_file="$1/demo.pid"
-  [[ -f "$pid_file" ]] && kill -0 "$(cat "$pid_file")" 2>/dev/null
+  local pid_file="$1/demo.pid" args
+  [[ -f "$pid_file" ]] || return 1
+  args="$(tr '\0' ' ' 2>/dev/null < "/proc/$(cat "$pid_file")/cmdline")"
+  [[ "$args" == *"smelite "*"--port $(basename "$1") "* ]]
 }
 
 start() {
   [[ $# -ge 2 ]] || usage
-  local kind="$1" port="$2" public="" data=""
+  local kind="$1" port="$2" public="" data="" hours="4"
   shift 2
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --public) public="$2"; shift 2 ;;
       --data) data="$2"; shift 2 ;;
+      --for) [[ $# -ge 2 ]] || usage; hours="$2"; shift 2 ;;
       *) usage ;;
     esac
   done
+  local seconds=""
+  if [[ "$hours" =~ ^([0-9]+\.?[0-9]*|\.[0-9]+)$ ]]; then
+    # Under a second can round to no timer at all, and a huge number is a mistake for 0.
+    seconds="$(LC_ALL=C awk -v hours="$hours" 'BEGIN {
+      seconds = hours * 3600
+      if (seconds == 0 || (seconds >= 1 && hours <= 8760)) printf "%.3f", seconds
+    }')"
+  fi
+  if [[ -z "$seconds" ]]; then
+    echo "--for takes a number of hours: from 0.0003 (a second) to 8760 (a year), or 0 for never; got '$hours'" >&2
+    exit 2
+  fi
   local dir="$STATE/$port" ini data_dir
   case "$kind" in
     stock) ini="$dir/config/smelite.ini"; data_dir="$dir/data" ;;
@@ -57,15 +75,30 @@ start() {
     sed -i "s/^public = .*/public = $public/" "$ini"
   fi
   echo "$kind" > "$dir/kind"
-  # The & covers only python, so the saved PID is the server's own.
-  (cd "$REPO"; nohup python3 -m smelite --config "$ini" --port "$port" --listen 127.0.0.1 \
+  # The & covers only python, so the saved PID is the server's own. The timer outlives the exec and ends the
+  # server by SIGALRM: no watchdog for stop to clean up, or to kill whatever has this PID hours later.
+  local launch='import os, signal, sys
+signal.setitimer(signal.ITIMER_REAL, float(sys.argv[1]))
+os.execvp("python3", ["python3", "-m", "smelite", *sys.argv[2:]])'
+  local started="$EPOCHSECONDS"
+  (cd "$REPO"; nohup python3 -c "$launch" "$seconds" --config "$ini" --port "$port" --listen 127.0.0.1 \
     > "$dir/demo.log" 2>&1 & echo $! > "$dir/demo.pid")
   for _ in $(seq 1 100); do
     if curl -sf "http://127.0.0.1:$port/api/health" > /dev/null; then
       echo "$kind demo on http://127.0.0.1:$port/ (pid $(cat "$dir/demo.pid"), dir $dir)"
+      if [[ "${seconds%.*}" -gt 0 ]]; then
+        printf 'it stops by itself at %(%Y-%m-%d %H:%M:%S)T\n' "$((started + ${seconds%.*}))"
+      else
+        echo "it never stops by itself; stop it with: tools/demo.sh stop $port"
+      fi
       return 0
     fi
-    if ! running "$dir"; then
+    # Not running(): for a moment the new PID is still this script's own copy, on its way to Python.
+    if ! kill -0 "$(cat "$dir/demo.pid")" 2>/dev/null; then
+      if [[ "${seconds%.*}" -gt 0 && $((EPOCHSECONDS - started)) -ge "${seconds%.*}" ]]; then
+        echo "the demo reached its --for limit before it answered; give it longer" >&2
+        exit 1
+      fi
       echo "demo exited; last log lines:" >&2
       tail -20 "$dir/demo.log" >&2
       exit 1
@@ -79,7 +112,7 @@ start() {
 login() {
   [[ $# -eq 2 ]] || usage
   local port="$1" role="$2" dir="$STATE/$1"
-  [[ -f "$dir/kind" ]] || { echo "no demo started on port $port" >&2; exit 1; }
+  running "$dir" || { echo "no running demo on port $port" >&2; exit 1; }
   local data_dir="$dir/data"
   [[ "$(cat "$dir/kind")" == "hub" ]] && data_dir="$dir/data/hub-demo"
   # Write the user straight into the store: /api/setup only works on an empty one.
