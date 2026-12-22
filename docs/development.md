@@ -77,6 +77,18 @@ GIT_SEQUENCE_EDITOR=: git rebase -i --autosquash --exec 'python3 .githooks/spell
 
 `commit-msg` runs after the test suite, so try a long message first: `.githooks/commit-msg message.txt`. A name that has to keep its spelling (a library's, or one of ours that already ships) goes in `ALLOWED` in the script, in the same commit. The script and `tests/test_spelling.py` are the only files not checked.
 
+**Landing a ticket:** when several tickets are built side by side, each on its own branch, land each one on the integration branch like this, so both hooks run on the combined code. A fast-forward or a clean `git cherry-pick` runs neither. The working tree must be clean first, and the ticket must be one commit, since only the branch's last commit is taken:
+
+```bash
+git cherry-pick -n <ticket-branch> && git commit -C <ticket-branch>
+```
+
+- The commit keeps the ticket's message and author, and costs one suite run, even where a fast-forward was possible.
+- If a hook stops it, the branch hasn't moved and the change is still staged. `git reset --hard` drops it, along with any other uncommitted change to tracked files.
+- On a conflict nothing is committed: resolve it, `git add` the files and run the `git commit -C` half, or drop it with `git reset --hard`.
+- The ticket branch needn't be rebased and tested again before it lands. A page change that lands on a moved tip still needs its browser check there.
+- The landed commit has a new hash, so deleting the ticket branch takes `git branch -D`.
+
 ## Building the package
 
 ```bash
