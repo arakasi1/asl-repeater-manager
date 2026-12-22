@@ -119,6 +119,15 @@ The `.deb` files land in `dist/`. The build runs the test suite first, through `
 
 Push a tag that matches the changelog upstream version, for example `git tag v0.2.8 && git push origin v0.2.8`. The Release workflow tests and builds on Debian 12 and 13, attaches both suite `.deb` files to a GitHub release, and asks the hardenedpenguin apt repository to publish them. That last step needs the `APT_REPO_DISPATCH_TOKEN` repository secret; without it the release still succeeds and the apt repository picks the packages up on its daily run.
 
+A fork release (`X.Y.Z+forkN`) has no tag. `tools/release.sh` writes its version and changelog entry, since `dch` needn't be installed:
+
+```bash
+tools/release.sh 0.2.24+fork3 < notes.txt   # bullets: "* text" or "- text", wrapped lines indented
+tools/release.sh 0.2.24+fork3               # or type them in $EDITOR
+```
+
+It sets `__version__`, adds the entry on top of `debian/changelog` with the previous entry's name and today's date, and leaves the commit (`Release X.Y.Z+forkN`) to you. It refuses a version that isn't `X.Y.Z+forkN` (no leading zeros) or isn't above the current one, and an entry that is empty, doesn't start with a bullet or has an empty bullet. Then neither file changes.
+
 ## Layout
 
 - `smelite/` the Python service: AMI, snapshots, stats cache, auth, history, admin, sounds, system info, DVSwitch, schedule, action log, settings backup, themes, connection history (`sessions.py`), the Stats page (`statspage.py`), the activity log import (`archive.py`), scheduled links (`scheduled_links.py`, `scheduled_links_runner.py`, which carries them out, `end_wait.py`, which decides when one may end, `link_alerts.py`, the words of its alerts, `link_alert_player.py`, which plays them, and `gate_speaker.py`, which has an AMI gate play them on a repeater elsewhere, and `link_ends.py`, when one ends as pages show it), saved messages (`messages.py`, `wording.py`, which fills in a node's club name and callsign, and `message_audio.py`, which keeps the speech made for each node) and what is scheduled of them (`message_schedule.py`)
@@ -127,7 +136,7 @@ Push a tag that matches the changelog upstream version, for example `git tag v0.
 - `debian/` Debian packaging
 - `deploy/` package build script, config generator, Apache snippet, root helper, node status updater
 - `docs/` the documentation pages linked from the README
-- `tools/` development helpers: `demo.sh` for throwaway demos, `map-check.sh` for the network map's drawing
+- `tools/` development helpers: `demo.sh` for throwaway demos, `map-check.sh` for the network map's drawing, `release.sh` for a fork release's version and changelog entry
 - `data/` SQLite users and login sessions, last heard, daily totals, connection history, the action log, scheduled actions, scheduled links, saved messages, and the node directory cache for the demo
 - `images/` screenshots for the README
 
