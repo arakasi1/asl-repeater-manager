@@ -29,6 +29,9 @@
 // when called.
 
 const NETMAP_HTML_CARD = { min: 240, max: 290 }; // the cards' column, as NETMAP_CARD is the SVG card's
+// Fork feature (traffic lines, arakasi1/sm-elite#290): a repeater's card narrower than this in the phone's form, as beside
+// the lines of a 360 px phone (js/netmap-spine.js), hasn't room for its words, so it is `snug` (netmapCardSnug).
+const NETMAP_SNUG = 272;
 const NETMAP_HUB_BOX = { min: 190, max: 212 }; // the hub boxes' column, as NETMAP_RAIL is the SVG rail's (arakasi1/sm-elite#211)
 // Fork feature (map while talking, arakasi1/sm-elite#257): the line between two columns, as NETMAP_WIRE is the SVG map's,
 // long enough for its moving dashes to show which way the audio goes. Changing it moves PAGE_COLUMNS_AT, and the numbers
@@ -263,6 +266,18 @@ function netmapCardMake(map, id) {
   return card;
 }
 
+// Fork feature (traffic lines, arakasi1/sm-elite#290): a card of this `width` in the phone's form, or with 0 in any other:
+// a snug one has its number at the start of the meter's row, where a number of any length fits beside the lamps' longest
+// words, and a tighter top with its tag always whole (css/netmap-cards.css). Its height and buttons stay as they were.
+function netmapCardSnug(card, width) {
+  const snug = width > 0 && width < NETMAP_SNUG;
+  if (card.hasAttribute("data-snug") === snug) return;
+  card.toggleAttribute("data-snug", snug);
+  const number = card.querySelector(".tile-number");
+  if (snug) card.querySelector(".rcard-meter").prepend(number);
+  else card.querySelector(".lamps > .lamp-tx").after(number);
+}
+
 // What a draw says about a card: the snapshot's, or the map's for one this page doesn't follow, then what only the map
 // knows. "Talking" is its own receiver keyed, from the same place as its lamps.
 function netmapCardPaint(card, node, at, live) {
@@ -273,6 +288,7 @@ function netmapCardPaint(card, node, at, live) {
   if (watched) paintRepeaterCard(card, state.nodes.get(id));
   else paintRepeaterUnwatched(card, node);
   statsFoldMark(card, statsForm(live.map, id, at)); // js/stats-fold.js (arakasi1/sm-elite#215)
+  netmapCardSnug(card, at.phone ? at.width : 0);
   const keyed = watched ? card.querySelector(".lamp-rx").classList.contains("on") : live.talkers.get(id) === "rf";
   paintRepeaterTalking(card, keyed, node.tx || null);
   const talking = live.talkers.has(id);
@@ -443,6 +459,7 @@ const NETMAP_SAMPLES = {
     prepare: (sample, id, { form, width, noted }) => {
       sample.dataset.form = form;
       statsFoldMark(sample, form); // js/stats-fold.js (arakasi1/sm-elite#215)
+      netmapCardSnug(sample, form === "wide" ? 0 : width);
       for (const part of sample.querySelectorAll(".schedule-flag, .health-dot-menu")) part.hidden = false;
       const longest = Object.values(TX_REASON).reduce((a, b) => (b.length > a.length ? b : a));
       sample.querySelector(".lamp-tx .reason").textContent = width ? "" : longest;

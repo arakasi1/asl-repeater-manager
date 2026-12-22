@@ -75,7 +75,9 @@ function netmapDrawTalkerLine(map, element, key, layout) {
       const { top, bottom } = netmapCrowdSight(box);
       start = Math.min(Math.max(start, top - box.gap / 2), bottom + box.gap / 2);
     }
-    netmapWire(map, element, box, at.line, { flow: "in", moved: at.away ? [0, 0] : [dx, start - at.line[0][1]] });
+    // Fork feature (traffic lines, arakasi1/sm-elite#290): on a phone it goes straight across to its lane from where the pill is.
+    if (box.sided) netmapDrawSpineTalker(map, element, box, at, at.away ? at.line : at.line.map(([x, y], index) => (index < 2 ? [x + (index ? 0 : dx), y + dy] : [x, y])));
+    else netmapWire(map, element, box, at.line, { flow: "in", moved: at.away ? [0, 0] : [dx, start - at.line[0][1]] });
     if (Math.max(Math.abs(dx), Math.abs(dy)) > 0.5) netmapTethers.set(element, requestAnimationFrame(() => element.isConnected && draw()));
   };
   draw();

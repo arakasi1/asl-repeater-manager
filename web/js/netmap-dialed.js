@@ -83,12 +83,9 @@ function netmapDrawDialed(element, at, layout, live) {
   const pill = layout.pills.get(at.pills[0]);
   netmapBody(element, "", () => []);
   element.classList.remove("hears"); // the pill has it (netmapDialedPill)
-  if (!at.spine) { // Fork feature (traffic lines, arakasi1/sm-elite#288): as a card's (js/netmap-lines.js)
-    if (at.line) netmapDrawCardTraffic(element, pill.id, at, live, pill.link);
-    return;
-  }
-  const flow = live.audio.has(`${pill.id}>${at.owner}`) ? "in" : live.audio.has(`${at.owner}>${pill.id}`) ? "out" : "";
-  netmapWire(live.map, element, at, at.line, { link: pill.link, flow, id: pill.id });
+  // Fork feature (traffic lines, arakasi1/sm-elite#288): as a card's (js/netmap-lines.js). On a phone its lines are items of
+  // their own (arakasi1/sm-elite#290, js/netmap-spine.js).
+  if (at.line) netmapDrawCardTraffic(element, pill.id, at, live, pill.link);
 }
 
 // A pill's classes for being alone, after netmapDescribe has set the rest: with no box round it, it has the box's mark

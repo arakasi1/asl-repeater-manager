@@ -137,16 +137,12 @@ function netmapChipRows(out, { key, of, x, y, width, list, columns, cell }, data
   return { nodes, lists, count: list.length, keyed: list.filter(({ node }) => node.keyed).length, height: bottom - gap + pad - y };
 }
 
-// A branch's line in the phone's spine form (js/netmap-spine.js), from the chip of the pill `at` in `box` to the top of
-// the branch under the box: straight down from a pill alone; else out of the chip's end into the box's right padding,
-// the `place`th of `count` lanes there, the last one's the outermost, and down that.
+// The line of a branch in a repeater's own links on a map with cards on a phone (js/netmap-spine.js), from the chip of the
+// pill `at` in `box` to the top of the branch under the box: out of the chip's end into the box's right padding, the
+// `place`th of `count` lanes there, the last one's the outermost, and down that.
 function netmapChipPhoneLine(box, at, branch, place, count) {
   const more = netmapMoreSpot(at);
   const middle = at.y + netmapChipRow(at) / 2;
-  if (box.alone) {
-    const x = at.x + more.x + more.width / 2;
-    return [[x, at.y + netmapChipRow(at) - NETMAP_MORE.inset], [x, branch.y]];
-  }
   const lane = box.x + box.width - (NETMAP_BOX.pad * (place + 1)) / (count + 1);
   const exit = netmapCrowdPhoneExit(box, [[at.x + more.x + more.width, middle], [lane, middle]], lane);
   return [...exit, [lane, branch.y]];

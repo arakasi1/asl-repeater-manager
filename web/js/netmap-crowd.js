@@ -29,7 +29,12 @@ function netmapCrowd(box, shape, scrolled) {
   const height = title + (shape.lead || 0) + NETMAP_CROWD.rows * (shape.height + shape.gap) + shape.height / 2;
   const full = box.height - title + NETMAP_CROWD.lead;
   Object.assign(box, { height, scroll: { by: 0, full } });
-  box.scroll.by = Math.min(Math.max(scrolled, 0), full - netmapCrowdView(box).height);
+  box.scroll.by = netmapCrowdBy(box, scrolled);
+}
+
+// How far such a box can be scrolled, up to `scrolled`.
+function netmapCrowdBy(box, scrolled) {
+  return Math.min(Math.max(scrolled, 0), box.scroll.full - netmapCrowdView(box).height);
 }
 
 // Where the scrolling element goes: under the box's name, inside its frame.
@@ -45,9 +50,8 @@ function netmapCrowdSpot(box, at) {
 }
 
 // Between which heights a line can leave such a box level with its pill. The rest of its sides is for the pills out of sight.
-// Fork feature (bus lines, arakasi1/sm-elite#274): in a phone's bus box the top is higher, up to the foot of the box's name.
-function netmapCrowdSight({ y, height, onBus }) {
-  return { top: y + (onBus ? NETMAP_BUS.named : NETMAP_BOX.title), bottom: y + height - NETMAP_BOX.pad };
+function netmapCrowdSight({ y, height }) {
+  return { top: y + NETMAP_BOX.title, bottom: y + height - NETMAP_BOX.pad };
 }
 
 // The start of a talker's line (netmapTalkerExit's `exit`), as its box is scrolled. With the pill out of sight it is a
@@ -150,8 +154,7 @@ function netmapCrowdFollow(map, layout, data, still) {
       return !map.talking.has(`${pill} ${since.get(id)}`);
     }).map((pill) => layout.pills.get(pill));
     if (!fresh.length) continue;
-    // Fork feature (bus lines, arakasi1/sm-elite#274): with a talker's stub and bus under its pill (js/netmap-bus.js).
-    const lowest = Math.max(...fresh.map((pill) => pill.y + pill.height + (pill.onBus ? NETMAP_BUS.drop + NETMAP_BUS.lit : 0)));
+    const lowest = Math.max(...fresh.map((pill) => pill.y + pill.height));
     crowd.scrollTo({ top: Math.max(0, lowest - netmapCrowdSight(box).bottom), behavior: still || netmapStill() ? "auto" : "smooth" });
   }
   map.talking = talking;
@@ -161,7 +164,10 @@ function netmapCrowdFollow(map, layout, data, still) {
 function netmapCrowdScrolled(map) {
   if (!map.drawn || !map.shown()) return;
   const { data, layout: last } = map.drawn;
-  netmapBusScrolled(map, last); // Fork fix (crowded bus boxes, arakasi1/sm-elite#280): js/netmap-bus.js
+  if (last.spine) { // Fork feature (traffic lines, arakasi1/sm-elite#290): js/netmap-spine.js
+    netmapSpineScrolled(map);
+    return;
+  }
   netmapLinedScrolled(map, last); // Fork feature (traffic lines, arakasi1/sm-elite#288): js/netmap-lines.js
   const lined = (pill) => last.pills.get(pill).line || last.branches.has(pill);
   if (![...last.boxes.values()].some((box) => box.scroll && box.pills.some(lined))) return;

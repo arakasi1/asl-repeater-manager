@@ -32,9 +32,10 @@
 // each other is a bracket round the side (js/netmap-layout.js's netmapPlaceJoins) that looks the same. Both are drawn in the
 // lower hub's item, so they slide with it.
 //
-// The phone's form still draws a bus (js/netmap-bus.js), which uses the shared parts here.
+// The phone's form has them down both sides of a hub's band instead (js/netmap-spine.js, arakasi1/sm-elite#290), where
+// netmapDrawGroupLine draws the listeners' line too.
 //
-// Loaded after netmap-bus.js and before netmap.js; uses netmap.js's, netmap-layout.js's, netmap-crowd.js's, netmap-far.js's
+// Loaded after netmap-spine.js and before netmap.js; uses netmap.js's, netmap-layout.js's, netmap-crowd.js's, netmap-far.js's
 // and netmap-spine.js's functions only when called. The layout half changes neither the page nor netmapState.
 
 const NETMAP_LINE = {
@@ -55,8 +56,9 @@ const NETMAP_LINE = {
 // NETMAP_JOIN (js/netmap-layout.js) for the brackets here. clear: also from one to a card beside it; end: past the round
 // corner of a hub's box; head: above a hub's first card line, from the first of the brackets that meet it there to the last.
 const NETMAP_JOIN_LINE = { reach: 16, lane: 12, end: 14, clear: 8, head: 36, lined: true };
-// The arrowheads on a join's line. apart: between the two of them with a talker on each side.
-const NETMAP_JOIN_WAY = { long: 11, wide: 15, apart: 6 };
+// The arrowheads on a join's line. phone: how wide on a phone, beside another lane, and slim: with the lanes closest;
+// apart: between the two of them with a talker on each side.
+const NETMAP_JOIN_WAY = { long: 11, wide: 15, phone: 13, slim: 11, apart: 6 };
 
 // ---- Layout ----
 
@@ -135,15 +137,22 @@ function netmapLinedView(box, by) {
 }
 
 // Fork fix (crowded boxes, arakasi1/sm-elite#280): whether these heights aren't all in view in `box`, which scrolls, with it
-// scrolled `by`. The phone's spine has no `top`, as it runs on up (js/netmap-bus.js).
-function netmapRowCut(box, { top = Infinity, bottom }, by) {
+// scrolled `by`.
+function netmapRowCut(box, { top, bottom }, by) {
   const view = netmapCrowdView(box);
   return top < view.y + by || bottom > view.y + view.height + by;
 }
 
+// The nearest height to `level` where a talker's line can leave a `box` that scrolls, the `nth` from the top of `count`, which
+// keep their order and their distance there. `spare`: how far it may be past where the pills show.
+function netmapHeldLevel(box, level, nth, count, spare = 0) {
+  const { apart } = NETMAP_LINE;
+  const { top, bottom } = netmapCrowdSight(box);
+  return Math.min(Math.max(level, top - spare + apart * nth), bottom + spare - apart * (count - 1 - nth));
+}
+
 // Where the line of a talker in a lined `box`, of all its `pills`, starts (netmapTalkerExit for the other boxes). In a box
-// that scrolls it stays with its pill, and with that out of view is at the box's edge, at the nearest height: the lines of
-// several keep their order and their distance there.
+// that scrolls it stays with its pill, and with that out of view is at the box's edge (netmapHeldLevel).
 function netmapLinedExit(pill, box, pills) {
   const { clear, over, apart } = NETMAP_LINE;
   const talking = pills.filter(({ sends }) => sends);
@@ -153,10 +162,9 @@ function netmapLinedExit(pill, box, pills) {
   const exit = nth ? [[x, pill.y - clear], [x, pill.y - over - apart * (nth - 1)]] : [[pill.x - clear, pill.y + pill.height / 2]];
   if (!box.scroll) return exit;
   const { by } = box.scroll;
-  const { top, bottom } = netmapCrowdSight(box);
   const higher = talking.filter(({ y }) => y < pill.y).length + row.length - 1 - nth; // how many have their line above it
   const level = exit.at(-1)[1] - by;
-  const held = Math.min(Math.max(level, top - box.gap / 2 + apart * higher), bottom + box.gap / 2 - apart * (talking.length - 1 - higher));
+  const held = netmapHeldLevel(box, level, higher, talking.length, box.gap / 2);
   const beside = held - (pill.y - by);
   pill.away = nth ? held !== level : beside < clear || beside > pill.height - clear;
   return pill.away ? [[box.x, held]] : exit.map(([px, py]) => [px, nth ? py - by : held]);
@@ -190,9 +198,9 @@ function netmapLinedBranch(pill, pills, open) {
 // ---- Drawing ----
 
 // Which ways the audio goes along a line: `inward`, one of those beyond it sends to the hub; `outward`, one of those it
-// carries the hub's audio out to (`hearing`, where that isn't `beyond`) gets it.
-function netmapLineSides({ hub, beyond, hearing = beyond }, { audio }) {
-  return { inward: beyond.some((id) => audio.has(`${id}>${hub}`)), outward: hearing.some((id) => audio.has(`${hub}>${id}`)) };
+// carries the hub's audio out to gets it.
+function netmapLineSides({ hub, beyond }, { audio }) {
+  return { inward: beyond.some((id) => audio.has(`${id}>${hub}`)), outward: beyond.some((id) => audio.has(`${hub}>${id}`)) };
 }
 
 // An arrowhead's shape, pointing at the start of the straight piece [[ax, ay], [bx, by]], its tip `clear` short of it.
@@ -214,6 +222,11 @@ function netmapLineTip(wire, piece) {
   tip.setAttribute("d", netmapLineHead(piece, { clear, ...head }));
 }
 
+// Which of its two nodes only listens, on a listen-only `link`, or "".
+function netmapListener(link) {
+  return (link?.mode === "monitor" && link.listener) || "";
+}
+
 // The line to its hub of a card, or of a pill alone in its box (js/netmap-dialed.js), in that item. A listen-only link has
 // an arrowhead at the end that listens, at rest too: at the card's end it is the one the listeners' line has there, so a
 // line never has two.
@@ -221,7 +234,7 @@ function netmapDrawCardTraffic(element, id, at, live, link = at.link) {
   const wire = element.querySelector(":scope > .wire");
   const { inward, outward } = netmapLineSides({ hub: at.band, beyond: [id] }, live);
   const flow = inward ? "in" : outward ? "out" : "";
-  const listener = link?.mode === "monitor" ? link.listener || "" : "";
+  const listener = netmapListener(link);
   const pointed = flow === "out" || (listener === id && !flow);
   const { clear, head } = NETMAP_LINE;
   const [[x, y], hub] = at.line;
@@ -240,11 +253,10 @@ function netmapDrawCardTraffic(element, id, at, live, link = at.link) {
 
 // The arrowhead of a join's line, along `points` the way the audio goes: halfway, and one each way with a talker on each
 // side. On a bracket it is on the longest piece, or on one `round` some cards on the piece in the gap below its upper hub,
-// as there is less room beside the cards. None on a join that isn't a traffic line (the phone's), or with a listen-only
+// as there is less room beside the cards. None on a join that isn't a traffic line (the section map's), or with a listen-only
 // join's own arrowhead (`flow` is "" for it).
-function netmapDrawJoinWay(wire, points, flow, { lined, round }) {
+function netmapDrawJoinWay(wire, points, flow, { lined, round, gap, slim }) {
   let way = wire.querySelector(":scope > .join-way");
-  if (lined) wire.querySelector(":scope > .spine-arrow")?.remove(); // the phone's, from before the map got its wide form
   if (!lined || !flow) {
     way?.remove();
     return;
@@ -254,8 +266,10 @@ function netmapDrawJoinWay(wire, points, flow, { lined, round }) {
     wire.append(way);
   }
   const from = round ? (flow === "in" ? 4 : 2) : points.length / 2 - 1;
-  const [start, end] = points.slice(from, from + 2);
-  const { long, wide, apart } = NETMAP_JOIN_WAY;
+  let [start, end] = points.slice(from, from + 2);
+  const { long, apart } = NETMAP_JOIN_WAY;
+  const wide = NETMAP_JOIN_WAY[slim ? "slim" : gap ? "phone" : "wide"];
+  if (gap) [start, end] = (end[1] > start[1] ? gap : [...gap].reverse()).map((y) => [start[0], y]);
   const half = netmapSpineLength([start, end]) / 2;
   const heads = flow === "both" ? [[start, end], [end, start]] : [[end, start]];
   const clear = flow === "both" ? half - long - apart / 2 : half - long / 2;
@@ -275,19 +289,29 @@ function netmapDrawGroupLine(element, at, live) {
   const wire = element.querySelector(":scope > .wire");
   element.setAttribute("class", `group-line${at.out ? " from-hub" : ""}${at.cut ? " cut" : ""}`);
   wire.classList.toggle("hear", Boolean(flow));
-  wire.classList.toggle("pointed", Boolean(at.stub && flow));
+  const pointed = Boolean(at.stub && (flow || at.points)); // points: at rest, a listen-only link's (js/netmap-spine.js)
+  wire.classList.toggle("pointed", pointed);
   if (at.out) {
     netmapAttrs(wire, { transform: netmapLinedDown(at) });
-    netmapWire(live.map, element, at, at.line, { link: { mode: at.mode }, flow });
+    netmapWire(live.map, element, at, netmapLaneEnd(at, flow, 0), { link: { mode: at.mode }, flow });
     return;
   }
-  const line = at.line.map(([x, y]) => [x - at.x, y - at.y]);
+  const line = netmapLaneEnd(at, flow, 1).map(([x, y]) => [x - at.x, y - at.y]);
   if (at.stub) {
-    netmapLineTip(wire, line);
+    const [[ax, ay], [bx, by]] = line;
+    netmapLineTip(wire, at.points === "out" && !flow ? [line[1], line[0]] : line);
     const { clear, head } = NETMAP_LINE;
-    line[0][1] += clear + (flow ? head.long - 1 : 0); // under an arrowhead it stops inside its base, as a card's does
+    const short = clear + (pointed && at.points !== "out" ? head.long - 1 : 0); // under an arrowhead it stops inside its base, as a card's does
+    line[0] = [ax + Math.sign(bx - ax) * short, ay + Math.sign(by - ay) * short];
   }
   netmapDrawWire(live.map, wire, netmapPath(line.reverse()), { mode: at.mode, flow, arrow: false });
+}
+
+// Its line, which on a phone ends against the one down the side at its `end`th point (js/netmap-spine.js), not over that one's
+// dashes: by half its width, and as much for its own square end.
+function netmapLaneEnd({ line, lane }, flow, end) {
+  if (!lane) return line;
+  return line.map((point, index) => (index === end ? [point[0] - (flow ? 3.5 : 2), point[1]] : point));
 }
 
 function netmapLinedDown({ spots, down }) {

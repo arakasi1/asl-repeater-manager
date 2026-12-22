@@ -27,6 +27,19 @@
   .netmap-cards > .tile.rcard { transition: none; }
 }
 
+/* Fork feature (traffic lines, arakasi1/sm-elite#290): a card too narrow for its words, between the lines of a small phone
+   (netmapCardSnug in js/netmap-cards.js). Its number is in the meter's row. A name too long is cut, never its site tag. The
+   buttons keep their size. */
+.tile.rcard[data-snug] > header { gap: 0.25rem; }
+.tile.rcard[data-snug] > header .health-dot-menu { margin-inline: 0; }
+.tile.rcard[data-snug] .rcard-tower { width: 1.2rem; height: 1.2rem; }
+.tile.rcard[data-snug] .tile-name:has(> .op-tag) { display: flex; align-items: baseline; gap: 0.25rem; }
+.tile.rcard[data-snug] .tile-name > strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tile.rcard[data-snug] .tile-name > .op-tag { flex: none; padding-inline: 0.25rem; }
+.tile.rcard[data-snug] .tile-frequency { font-size: 0.75rem; }
+.tile.rcard[data-snug] .stats-fold { margin-left: auto; }
+.tile.rcard[data-snug] .rcard-meter .tile-number { flex: none; min-height: 0; white-space: nowrap; }
+
 /* The page's columns. Last heard narrows first, as the maps keep the room their cards, the hub's box (arakasi1/sm-elite#211)
    and the boxes of linked nodes need, then goes below them (PAGE_COLUMNS_AT in js/netmap-cards.js) before a map has to
    take its stacked form. The left column's least: a stage of 28 + 290 + 64 + 212 + 64 + 190 px, in a hub card. Fork

@@ -512,19 +512,18 @@ function netmapShut(stations, hidden) {
 // much wider (a long app user name) takes two or more, so it doesn't cost every other pill its place. A busy box's pills
 // are compact, and once they wrap its columns share all of `room`, as they always do with `fill`. `shape` is the pills'.
 // One with too many rows is placed again with room for its scroll `bar`, and cut (js/netmap-crowd.js).
-// Fork feature (bus lines, arakasi1/sm-elite#274): with `bus` it has room for a spine left of its pills and a bus under
-// each row of them (js/netmap-bus.js), the same at rest and while someone talks. Fork feature (traffic lines,
-// arakasi1/sm-elite#288): with `lined` it has room for its listeners' lines and its talkers' (js/netmap-lines.js), and those
-// it hears come first, so their lines are above the others'.
+// Fork feature (traffic lines, arakasi1/sm-elite#288): with `lined` it has room for its listeners' lines and its talkers'
+// (js/netmap-lines.js), the same at rest and while someone talks, and those it hears come first, so their lines are above
+// the others'. Fork feature (traffic lines, arakasi1/sm-elite#290): with `single` each pill has a row of its own.
 function netmapPlaceBox(out, spec, size) {
-  const { owner, band, kind, list, x, y, room, shape = NETMAP_PILL, fill = false, bar = 0, bus = false, lined = false } = spec;
+  const { owner, band, kind, list, x, y, room, shape = NETMAP_PILL, fill = false, bar = 0, lined = false, single = false } = spec;
   const { pad, title } = NETMAP_BOX;
   const { gap, height, under = false } = shape;
-  const { lane, rows, foot, lead } = bus ? NETMAP_BUS : lined ? NETMAP_LINE : { lane: 0, rows: gap, foot: pad, lead: 0 };
+  const { lane, rows, foot, lead } = lined ? NETMAP_LINE : { lane: 0, rows: gap, foot: pad, lead: 0 };
   const inner = room - 2 * pad - lane - bar;
   const sorted = [...list].sort(netmapPillOrder);
   if (lined) sorted.sort((a, b) => Boolean(b.sends) - Boolean(a.sends)); // one talking on another hub isn't heard here
-  const compact = list.length > NETMAP_COMPACT;
+  const compact = !single && list.length > NETMAP_COMPACT; // one to a row has room for its number
   const measure = (node, link) => Math.min(Math.ceil(size.pill(node, link, compact)), netmapChipMax(node), inner); // #258
   // A talker's timer comes on top, and only its own pill pays for it: the columns stay as wide as they were.
   const quiet = sorted.map(({ node, link }) => ({ node: node.tx ? { ...node, tx: null } : node, link }));
@@ -535,7 +534,7 @@ function netmapPlaceBox(out, spec, size) {
   const bare = quiet.map(({ node, link }) => measure(node, compact ? {} : link));
   const middle = [...bare].sort((a, b) => a - b)[bare.length >> 1];
   const usual = Math.max(...bare.filter((width) => width <= middle * NETMAP_PILL.usual)) + gap;
-  const fit = Math.max(1, Math.floor((inner + gap) / usual));
+  const fit = single ? 1 : Math.max(1, Math.floor((inner + gap) / usual));
   const column = fill || (compact && fit < list.length) ? Math.floor((inner + gap) / fit) : usual;
   const grid = widths.map((width) => Math.min(Math.ceil((width + gap) / column), fit) * column - gap);
   // With one column, or room for everyone in one row, a talker's pill takes just what it needs, so a key-up doesn't
@@ -549,13 +548,13 @@ function netmapPlaceBox(out, spec, size) {
     const width = Math.min(placed[index], inner);
     if (left + width > inner) [row, left] = [row + 1, 0];
     const pill = `${owner}|${node.id}`;
-    out.pills.set(pill, { id: node.id, owner, link, box: key, compact, under, sends, talks: talking, line: null, width, height, x: x + pad + lane + left, y: y + title + lead + row * (height + rows), onBus: bus, lined });
+    out.pills.set(pill, { id: node.id, owner, link, box: key, compact, under, sends, talks: talking, line: null, width, height, x: x + pad + lane + left, y: y + title + lead + row * (height + rows), lined });
     pills.push(pill);
     left += width + gap;
     used = Math.max(used, left - gap);
   });
   const box = {
-    x, y, owner, band, kind, pills, gap, line: null, onBus: bus, lined,
+    x, y, owner, band, kind, pills, gap, line: null, lined,
     width: Math.max(used, Math.min(Math.ceil(size.title(kind, list.length)), inner)) + 2 * pad + lane + bar,
     height: title + lead + (row + 1) * (height + rows) - rows + foot,
     most: netmapBoxMost(silent, timed, { column, fit, gap, inner }) + 2 * pad + lane,

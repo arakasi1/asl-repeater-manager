@@ -16,8 +16,7 @@ const NETMAP_KEY_SHOWS = {
   talker: ".talker",
   hears: ".hears",
   // Fork feature (traffic lines, arakasi1/sm-elite#288), these three. A lit line that isn't a listeners' line is a talker's,
-  // but for the line of a box still drawn the old way while it carries the audio out: a repeater's own links', and a phone's
-  // pill alone's.
+  // but for the line of a box still drawn the old way, a repeater's own links', while it carries the audio out.
   send: ".netmap-svg .netmap-join.live, .netmap-svg :not(.cut) > .wire.live:not(.hear, .none) > .flow.in",
   path: ".netmap-svg .netmap-box > .wire.live:not(.hear, .none) > .flow.out",
   hear: ".netmap-svg :not(.cut) > .wire.live.hear:not(.none)",
