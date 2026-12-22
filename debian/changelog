@@ -1,3 +1,27 @@
+sm-elite (0.2.24+fork46) unstable; urgency=medium
+
+  * Network map, on sites with node roles and the map on: every node has a
+    line of its own to its hub, in place of the shared bus. A talker's line
+    runs from whoever is talking to the hub, in the talking color. A
+    listeners' line runs from the hub to whoever gets the audio, in the
+    listeners' color, with an arrowhead into each. No line crosses another,
+    and at rest the lines are thin and gray.
+  * Each repeater's and bridge's card has one line straight to its hub.
+    Linked nodes and App users have the listeners' line under each row,
+    with more room between rows, and a talker there has a line of their
+    own. Whoever talks is never shown as a listener too.
+  * Two joined hubs next to each other have a straight line between their
+    boxes, with a wider gap, lit the way the audio goes.
+  * On a phone, talkers' lines run down the left and listeners' lines down
+    the right, one station to a row, and an open +N branch is right under
+    its station. On a narrow phone a repeater's card shows its whole node
+    number and site tag.
+  * The map's key has "Talker's line" and "Listeners' line" in place of the
+    bus's entries. A custom theme's --hear-edge and --talk-* colors work as
+    before.
+
+ -- Cody Anderson <cody@arakasi.net>  Mon, 21 Dec 2026 21:30:35 -0700
+
 sm-elite (0.2.24+fork45) unstable; urgency=medium
 
   * Last heard's filter offers a partner's hubs too, beside your own.
