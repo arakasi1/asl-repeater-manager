@@ -1,3 +1,19 @@
+sm-elite (0.2.24+fork47) unstable; urgency=medium
+
+  * Digital talkers: a bridge can say who is talking on its digital side,
+    "N0CALL via DMR", or their ID where it has no callsign for them. The
+    name shows in Last heard, on the bridge's card and a hub's on-the-air
+    line while they talk, on the map and in key-up alerts. Everyone who can
+    see the page sees it, logged in or not.
+  * It is off until you set talkers in the bridge's section of nodes.ini to
+    the folder of MMDVM_Bridge's log (talkers = /var/log/mmdvm). The
+    dashboard's user must be able to read that folder. When it can't be
+    sure who talked, it shows no name.
+  * Last heard's database gains two columns the first time this version
+    starts.
+
+ -- Cody Anderson <cody@arakasi.net>  Tue, 22 Dec 2026 10:28:35 -0700
+
 sm-elite (0.2.24+fork46) unstable; urgency=medium
 
   * Network map, on sites with node roles and the map on: every node has a
