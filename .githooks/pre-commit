@@ -15,7 +15,7 @@ echo "pre-commit: pyflakes checks"
 python3 -m flake8 --select=F smelite deploy/*.py tests .githooks/*.py
 
 echo "pre-commit: node --check"
-for file in web/js/*.js; do
+for file in web/js/*.js tools/map-check/*.js; do
   node --check "$file"
 done
 

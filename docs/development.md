@@ -57,6 +57,21 @@ A demo stops by itself after 4 hours, so a forgotten one doesn't run for days; `
 
 It runs the code of the checkout it lives in, keeps its files under `$SMELITE_DEMO_STATE` (default `/tmp/smelite-demos/<port>/`), and stops a demo only by the PID it saved, once it has checked that the PID is still a demo on that port.
 
+### Checking the network map's drawing
+
+`tools/map-check.sh` puts the network map of a running hub demo in states the demo doesn't show (each kind of talker, crowded and wrapped boxes, joined hubs, open branches) and holds rules to the lines on the page: none cross or run too near a card, everyone has one line to their hub, and colors and arrowheads match the audio. Run it after any change to the map; it needs `node` and `playwright-cli`.
+
+```bash
+tools/demo.sh start hub 8701
+tools/map-check.sh 8701                                    # every state at 1440, 390 and 360 px, under a minute each
+tools/map-check.sh 8701 --cases linked,star --widths 1440  # --list names the states
+tools/map-check.sh 8701 --theme light --reduced --shots /tmp/map   # a theme, reduced motion, a picture of each state
+```
+
+It prints each failure with its width, state, rule and lines, and exits 1 if there are any, or 2 if it couldn't check: wrong usage, or a demo or browser it can't use. A state that can't be set up on the page is a failure too. A line starting with `known` is a fault we know of, with the reason, and doesn't count; one that got worse, or is on other lines, does. The demo's own traffic doesn't matter, since the page gets the made-up messages in its place.
+
+To add a state, name who is on which hub in `tools/map-check/states.js`; to add a rule, write a function in `tools/map-check/rules.js`. Look at the `--shots` picture of a new state: the rules can't tell that it shows what you meant. Widths far over 1920 px leave nothing to wrap or scroll, so those states fail there.
+
 ## Tests
 
 ```bash
@@ -66,7 +81,7 @@ tests/run.sh                            # the same tests, one process per file, 
 
 `tests/run.sh` finishes in about a fifth of the time and prints only the failing files' output. It also lowers scrypt's work factor for its own processes (`tests/run_file.py`), since creating and logging in test accounts at full strength was a third of the suite's CPU time; the plain `unittest` command runs at full strength. `TEST_JOBS` sets how many files run at once.
 
-This fork's Actions are turned off, so a pre-commit hook runs the checks instead: the spelling check (below), the pyflakes checks (`python3 -m flake8 --select=F`), `node --check` on every script in `web/js/`, and the test suite through `tests/run.sh`. Turn it on once per clone with `git config core.hooksPath .githooks`. `tests/test_registries.py` checks the lists that are easy to forget: every database is in the settings backup, every script and stylesheet is in `ASSETS`, and every write route has an action-log name.
+This fork's Actions are turned off, so a pre-commit hook runs the checks instead: the spelling check (below), the pyflakes checks (`python3 -m flake8 --select=F`), `node --check` on every script in `web/js/` and `tools/map-check/`, and the test suite through `tests/run.sh`. Turn it on once per clone with `git config core.hooksPath .githooks`. `tests/test_registries.py` checks the lists that are easy to forget: every database is in the settings backup, every script and stylesheet is in `ASSETS`, and every write route has an action-log name.
 
 **Spelling:** the same setting turns on a `commit-msg` hook, and both hooks run `.githooks/spelling.py`, which stops a commit that adds a common British spelling, in a line or in the message, and prints the file, the line and the American form. Lines that were already there, only moved with a renamed file or only indented again, don't count, nor do URLs and the comments git strips from a message. Git runs neither hook for the commits a rebase rewrites or a cherry-pick makes, and a `git merge` without conflicts doesn't run `pre-commit`, so check those before a push, or in the rebase itself:
 
@@ -112,7 +127,7 @@ Push a tag that matches the changelog upstream version, for example `git tag v0.
 - `debian/` Debian packaging
 - `deploy/` package build script, config generator, Apache snippet, root helper, node status updater
 - `docs/` the documentation pages linked from the README
-- `tools/` development helpers: `demo.sh` for throwaway demos
+- `tools/` development helpers: `demo.sh` for throwaway demos, `map-check.sh` for the network map's drawing
 - `data/` SQLite users and login sessions, last heard, daily totals, connection history, the action log, scheduled actions, scheduled links, saved messages, and the node directory cache for the demo
 - `images/` screenshots for the README
 
