@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Fork guardrail: the commit message is in American English too (see pre-commit).
+set -euo pipefail
+
+# The branch's own copy, so a commit can change the word list; an older branch has none.
+checker=.githooks/spelling.py
+[[ -f "$checker" ]] || checker="$(dirname "$0")/spelling.py"
+python3 "$checker" message "$1"

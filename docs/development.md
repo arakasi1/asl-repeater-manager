@@ -64,7 +64,16 @@ tests/run.sh                            # the same tests, one process per file, 
 
 `tests/run.sh` finishes in about a fifth of the time and prints only the failing files' output. It also lowers scrypt's work factor for its own processes (`tests/run_file.py`), since creating and logging in test accounts at full strength was a third of the suite's CPU time; the plain `unittest` command runs at full strength. `TEST_JOBS` sets how many files run at once.
 
-This fork's Actions are turned off, so a pre-commit hook runs the checks instead: the pyflakes checks (`python3 -m flake8 --select=F`), `node --check` on every script in `web/js/`, and the test suite through `tests/run.sh`. Turn it on once per clone with `git config core.hooksPath .githooks`. `tests/test_registries.py` checks the lists that are easy to forget: every database is in the settings backup, every script and stylesheet is in `ASSETS`, and every write route has an action-log name.
+This fork's Actions are turned off, so a pre-commit hook runs the checks instead: the spelling check (below), the pyflakes checks (`python3 -m flake8 --select=F`), `node --check` on every script in `web/js/`, and the test suite through `tests/run.sh`. Turn it on once per clone with `git config core.hooksPath .githooks`. `tests/test_registries.py` checks the lists that are easy to forget: every database is in the settings backup, every script and stylesheet is in `ASSETS`, and every write route has an action-log name.
+
+**Spelling:** the same setting turns on a `commit-msg` hook, and both hooks run `.githooks/spelling.py`, which stops a commit that adds a common British spelling, in a line or in the message, and prints the file, the line and the American form. Lines that were already there, only moved with a renamed file or only indented again, don't count, nor do URLs and the comments git strips from a message. Git runs neither hook for the commits a rebase rewrites or a cherry-pick makes, and a `git merge` without conflicts doesn't run `pre-commit`, so check those before a push, or in the rebase itself:
+
+```bash
+python3 .githooks/spelling.py since github/main     # lines and messages of every commit after github/main
+GIT_SEQUENCE_EDITOR=: git rebase -i --autosquash --exec 'python3 .githooks/spelling.py since HEAD~1' --exec tests/run.sh <base>
+```
+
+`commit-msg` runs after the test suite, so try a long message first: `.githooks/commit-msg message.txt`. A name that has to keep its spelling (a library's, or one of ours that already ships) goes in `ALLOWED` in the script, in the same commit. The script and `tests/test_spelling.py` are the only files not checked.
 
 ## Building the package
 

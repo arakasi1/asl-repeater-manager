@@ -1,6 +1,6 @@
 # Coding standards
 
-Read at review time. Mechanical rules are enforced by the pre-commit hook and `tests/test_registries.py` (see `docs/development.md`), so they aren't repeated here. These are the judgment calls a reviewer checks by reading the diff. Fork-wide rules (opt-in and general, no site names in code) are in `docs/adr/0003-fork-features-are-opt-in-and-general.md`.
+Read at review time. Mechanical rules are enforced by the hooks in `.githooks/` and `tests/test_registries.py` (see `docs/development.md`), so they aren't repeated here. These are the judgment calls a reviewer checks by reading the diff. Fork-wide rules (opt-in and general, no site names in code) are in `docs/adr/0003-fork-features-are-opt-in-and-general.md`.
 
 ## Gate parity
 
@@ -33,3 +33,5 @@ Each ticket's commit message describes the change as it finally stands, fixups i
 ## American spelling
 
 Everything the fork writes is in American English: page text, docs, the glossary, ADRs, comments, docstrings, and function, variable, class and test names (color, labeled, center, neighbor, behavior, license, canceled, gray). A heading that changes spelling changes its anchor, so update the links to it. Exceptions: upstream's own lines, names set by a standard or library (`aria-labelledby`, asyncio's `cancelled()` and `CancelledError`), released changelog entries, closed issues, and any setting, stored browser key, API field or socket message that already ships under another spelling.
+
+The hooks stop a commit whose added lines or message hold a common British form, also inside an identifier (`.githooks/spelling.py`, see `docs/development.md`). The word list is short, so a reviewer still reads for the rest: a word it lacks, or a British name the diff builds on. A name covered by the exceptions above goes in the check's `ALLOWED` list, by its exact spelling, in the commit that first needs it; the asyncio and ARIA names are there already, and so far no name of ours needs it. Only the check itself and its test may hold the British words.
