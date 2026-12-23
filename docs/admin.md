@@ -4,6 +4,17 @@
 
 Admins pick **Admin** in their menu, under their name in the header. It is a full page with a list of tabs on the left (a dropdown on a phone), and **← Dashboard** goes back, to the nodes you had chosen there.
 
+### Site
+
+What you set here changes the site for everyone; what changes only your own browser is in **Settings**.
+
+- **Default theme**, with **Reset everyone to the site default**: see [The site default](themes.md#the-site-default).
+- **Site themes**: custom themes everyone can pick. See [Site themes](themes.md#site-themes).
+- **Site logo**: shown beside the site's name. See [Site logo](themes.md#site-logo).
+- **Disconnect first**: how the control bar's **Disconnect first** box starts each time someone loads the dashboard. With the box on, linking a node drops the local node's other links first. Whoever uses the bar can change the box until they load the page again. On a site with [node roles](fork-features.md#advanced-controls-announce-and-schedule-on-hub-menus) only admins have that box, in Advanced controls.
+
+Each change is saved as you make it, and is in the [action log](action-log.md).
+
 ### Status
 
 The computer the dashboard runs on: OS, CPU, memory, disks, temperature, addresses, AllStar packages, Asterisk's version, and the services named in `[system] services`. Operators and viewers keep the [figures in the header](node-status.md).

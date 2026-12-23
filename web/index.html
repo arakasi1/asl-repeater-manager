@@ -45,6 +45,7 @@
   <link rel="stylesheet" href="css/key.css"> <!-- Fork feature (grouped key) -->
   <link rel="stylesheet" href="css/scheduled-links.css"> <!-- Fork feature (scheduled links) -->
   <link rel="stylesheet" href="css/site-logo.css"> <!-- Fork feature (site logo) -->
+  <link rel="stylesheet" href="css/admin-site.css"> <!-- Fork feature (Admin page, arakasi1/sm-elite#299) -->
   <link rel="stylesheet" href="css/access-hubs.css"> <!-- Fork feature (Who can connect on several hubs) -->
   <link rel="stylesheet" href="css/messages.css"> <!-- Fork feature (saved messages) -->
   <link rel="stylesheet" href="css/message-schedule.css"> <!-- Fork feature (scheduled messages) -->
@@ -85,7 +86,6 @@
           <button id="display-btn" type="button" class="menu-item" role="menuitem">Display</button>
           <button id="touch-btn" type="button" class="menu-item" role="menuitem">Touch</button>
           <button id="alerts-btn" type="button" class="menu-item" role="menuitem">Alerts</button>
-          <button id="disconnect-first-btn" type="button" class="menu-item" role="menuitem" hidden>Disconnect first: off</button>
           <!-- Fork feature (Advanced controls): js/advanced.js -->
           <button id="advanced-btn" type="button" class="menu-item" role="menuitem" hidden>Advanced controls…</button>
         </div>
@@ -415,40 +415,6 @@
         <button type="submit">Save theme</button>
       </div>
     </form>
-    <section id="theme-site" hidden>
-      <h3>Site default</h3>
-      <p id="theme-site-now" class="hint"></p>
-      <div class="theme-tools">
-        <button type="button" id="theme-site-set">Use my current theme for everyone</button>
-        <button type="button" id="theme-site-clear" class="ghost">Go back to the stock dark theme</button>
-        <button type="button" id="theme-reset" class="ghost" aria-expanded="false" aria-controls="theme-reset-ask">Reset everyone to the site default</button> <!-- Fork feature (theme reset) -->
-      </div>
-      <!-- Fork feature (theme reset): js/theme-reset.js -->
-      <fieldset id="theme-reset-ask" class="scope" aria-describedby="theme-reset-what" hidden>
-        <legend>Reset everyone?</legend>
-        <p id="theme-reset-what"></p>
-        <div class="theme-tools">
-          <button type="button" id="theme-reset-yes" class="danger">Reset everyone</button>
-          <button type="button" id="theme-reset-no" class="ghost">Cancel</button>
-        </div>
-      </fieldset>
-      <!-- Fork feature (site themes): js/site-themes.js -->
-      <h3>Site themes</h3>
-      <p class="hint">The site's themes are listed in everyone's Theme menu, after the built-in ones. Add one of your own custom themes with its Add to site button, or import a theme file. Making another theme the default keeps them.</p>
-      <div class="theme-tools">
-        <button type="button" id="site-theme-import" class="ghost">Import a theme file to the site</button>
-        <input type="file" id="site-theme-import-file" accept=".json,application/json" hidden>
-      </div>
-      <!-- Fork feature (site logo): js/site-logo.js -->
-      <h3>Site logo</h3>
-      <p class="hint">Shown beside the site's name on every theme, to everyone. A PNG, JPEG or WebP image of at most 1 MB; one with a clear background and colors that read on both light and dark suits every theme.</p>
-      <div id="site-logo-now"></div>
-      <div class="theme-tools">
-        <button type="button" id="site-logo-upload" class="ghost">Upload a logo</button>
-        <button type="button" id="site-logo-remove" class="ghost" hidden>Remove the logo</button>
-        <input type="file" id="site-logo-file" accept="image/png,image/jpeg,image/webp" hidden>
-      </div>
-    </section>
     <p id="theme-status" class="hint"></p>
     <!-- Fork feature (popup close): no Done button; js/popups.js closes the dialog. -->
   </dialog>
@@ -631,6 +597,7 @@
   <script src="js/site-themes.js"></script> <!-- Fork feature (site themes) -->
   <script src="js/theme-reset.js"></script> <!-- Fork feature (theme reset) -->
   <script src="js/site-logo.js"></script> <!-- Fork feature (site logo) -->
+  <script src="js/admin-site.js"></script> <!-- Fork feature (Admin page, arakasi1/sm-elite#299) -->
   <script src="js/expiry.js"></script> <!-- Fork fix (login expiry) -->
   <script src="js/favorites-shown.js"></script> <!-- Fork fix (favorites on demand) -->
   <script src="js/favorites-change.js"></script> <!-- Fork feature (favorites version check) -->

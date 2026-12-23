@@ -139,7 +139,7 @@ Generic branding hooks ([ADR 0003](adr/0003-fork-features-are-opt-in-and-general
 - **Theme label hook:** the page's `<html>` carries `data-theme-label`, the theme's name as a slug (`Club Night` gives `club-night`), so a site stylesheet can style one theme only, such as a club theme's header band. Nothing changes without a stylesheet that uses it.
 - **Theme fonts:** a custom theme can name a font family (**Font** in the theme editor). It goes with the theme when exported, imported or made the site default. Only plain family names (letters, digits, spaces, hyphens) are accepted.
 - **Phone layout** (sites with node roles): below 640 px the page runs repeater strip (two tiles wide), hub cards, then Last heard (10 rows and **Show more**, see [Last heard scrolls back](#last-heard-scrolls-back)); with the map on, the maps, the [standalone repeaters](#network-map-full-repeater-cards) and the [**Nothing linked** row](#network-map-hubs-with-nothing-linked-share-one-row) (since #272 [all on the map](#network-map-idle-hubs-and-not-on-a-hub-on-the-one-map)) take the place of the strip and hub cards. Find a node and Favorites are in their drawer (see [Find & favorites drawer](#find--favorites-drawer)), which fills the screen. Every control in them is at least 44 px tall (a tile's menu button and its Link to and Disconnect, Add, Link to, More, ✕, the Yes/Cancel questions, Undo, and the drawer's fields and buttons), and Add and Link to open their picker as a sheet from the bottom of the screen. A site with no roles keeps today's phone page.
-- **Turn it on:** pick Daylight in **Theme** (admins can make it the site default); create `custom.css`; type a font name in a custom theme. The phone layout comes with node roles.
+- **Turn it on:** pick Daylight in **Theme** (admins can make it the site default on the [Admin page](admin.md#site)); create `custom.css`; type a font name in a custom theme. The phone layout comes with node roles.
 - **Settings:** `stylesheet` in `[site]` (default `custom.css` beside `smelite.ini`). See [Themes](themes.md#site-stylesheet-and-fonts).
 
 ## Stats page
@@ -691,13 +691,13 @@ The key at the foot of the page listed seven colors in one small line, and nothi
 
 ## Site themes (general fix)
 
-A site had one stored theme, the site default, and a custom theme existed only there or in one browser's own list. When an admin made another theme the default, a custom theme that was only the default vanished from every browser's Theme menu. The site now keeps a list of custom themes on the server, beside the default.
+A site had one stored theme, the site default, and a custom theme existed only there or in one browser's own list. When an admin made another theme the default, a custom theme that was only the default vanished from every browser's Theme popup. The site now keeps a list of custom themes on the server, beside the default.
 
-- **Theme menu:** every visitor's lists the site's themes after the built-in ones, including people who aren't logged in under any `public` value (the site default already reaches them). Anyone can pick one in their own browser, and the pick survives a rename.
-- **Admins:** **Add to site** on a browser's own custom theme, **Import a theme file to the site**, and **Rename** and **Remove** on each site theme. Making a browser's custom theme the default adds it to the list. Making another theme the default, built-in or not, leaves the list alone. Removing the default asks first, then puts the stock theme back as the default. Each change is in the action log (`add site theme`, `rename site theme`, `remove site theme`).
+- **Theme popup:** every visitor's lists the site's themes after the built-in ones, including people who aren't logged in under any `public` value (the site default already reaches them). Anyone can pick one in their own browser, and the pick survives a rename.
+- **Admins:** on the [Admin page](#the-admin-page-general-change), under **Site** (in the Theme popup until #299), **Add to site** on a browser's own custom theme, **Import a theme file to the site**, and **Rename** and **Remove** on each site theme. Making a browser's custom theme the default adds it to the list. Making another theme the default, built-in or not, leaves the list alone. Removing the default asks first, then puts the stock theme back as the default. Each change is in the action log (`add site theme`, `rename site theme`, `remove site theme`).
 - **Upgrade:** a custom theme that is the site default today becomes the list's first entry, so nothing is lost. A default written straight into `smelite.db` (`AuthStore.set_setting("theme", ...)`) is kept the same way. Beside a full list it isn't listed, and changing the default is refused until a theme is removed to make room.
 - **Limits:** at most 20 themes; each is cleaned like the site default (colors as `#rrggbb`, a name of up to 40 characters, a plain font family name). The startup data carries each one's key, name, colors and font, and nothing else.
-- **Turn it on:** nothing to set. This is a general fix (see [ADR 0003](adr/0003-fork-features-are-opt-in-and-general.md), "Exceptions"): admins on every site see the Site themes heading. A site whose admin adds no theme, and whose default isn't a custom theme, sees no change otherwise. See [Themes](themes.md#site-themes).
+- **Turn it on:** nothing to set. This is a general fix (see [ADR 0003](adr/0003-fork-features-are-opt-in-and-general.md), "Exceptions"): admins on every site see the Site themes heading there. A site whose admin adds no theme, and whose default isn't a custom theme, sees no change otherwise. See [Themes](themes.md#site-themes).
 - **Settings:** none. The list is the `site_themes` setting in `smelite.db`, in the users group of a [settings backup](backup.md).
 
 ## Expired logins (general fix)
@@ -989,11 +989,11 @@ Asterisk's allow and deny lists hold node numbers, and the callsigns of people w
 
 A site had only its name in the header; a logo needed a site stylesheet written on the server.
 
-- **What changes:** an admin uploads a logo in **Settings**, then **Theme**, and it shows left of the on-air dot and the site name on every theme. It is 56 px high (36 px on a phone) and keeps its proportions. One wider than four times its height is shown smaller. Where the logo, the name and the header buttons don't fit side by side, the buttons move below; in a desktop window a wide logo gets smaller first.
+- **What changes:** an admin uploads a logo on the [Admin page](#the-admin-page-general-change), under **Site** (in the Theme popup until #299), and it shows left of the on-air dot and the site name on every theme. It is 56 px high (36 px on a phone) and keeps its proportions. One wider than four times its height is shown smaller. Where the logo, the name and the header buttons don't fit side by side, the buttons move below; in a desktop window a wide logo gets smaller first.
 - **Who sees it:** everyone, under any `public` value, and the login screen. The startup data carries only its version, as `site_logo`, and only when there is one; the image comes from `/site/logo`.
 - **Files:** PNG, JPEG or WebP by content, at most 1 MB. A file that only starts like an image, or is cut short, is refused, and the page refuses an image the browser can't open. SVG is refused, since it can carry scripts. The browser tab and touch icons don't change.
 - **Action log:** `upload site logo`, `replace site logo` and `remove site logo`.
-- **Turn it on:** upload one. This is a general fix (see [ADR 0003](adr/0003-fork-features-are-opt-in-and-general.md), "Exceptions"): admins on every site see the **Site logo** heading under Theme. A site without a logo sees the stock header. See [Themes](themes.md#site-logo).
+- **Turn it on:** upload one. This is a general fix (see [ADR 0003](adr/0003-fork-features-are-opt-in-and-general.md), "Exceptions"): admins on every site see the **Site logo** heading there. A site without a logo sees the stock header. See [Themes](themes.md#site-logo).
 - **Settings:** none. The logo is kept in `smelite.db`, in the users group of a [settings backup](backup.md), so restoring an older backup without one removes it.
 
 ## Usernames in any case (general fix)
@@ -1024,7 +1024,7 @@ Two repeaters on one hill often have the same label, ours and a partner's for ex
 
 A theme pick is kept in each browser and beats the site default, so after an admin changed the default, everyone who had ever picked a theme kept the old look.
 
-- **What changes:** **Reset everyone to the site default**, under **Site default** in the Theme dialog, has every browser drop its pick once, the next time it loads the page. It asks first. The admin's own browser changes right away. After that a new pick stays, until another reset.
+- **What changes:** **Reset everyone to the site default**, on the [Admin page](#the-admin-page-general-change) under **Site**, then **Default theme** (in the Theme popup until #299), has every browser drop its pick once, the next time it loads the page. It asks first. The admin's own browser changes right away. After that a new pick stays, until another reset.
 - **What stays:** custom themes made in a browser, and the site's themes. Changing the site default never resets anyone by itself.
 - **Who may:** admins only. It reaches everyone, logged in or not, under any `public` value.
 - **How it works:** the startup data carries when the last reset was, as `theme_reset`, and only once there has been one. Each browser remembers the last one it applied and acts only on a newer one. `POST /api/site/theme/reset` makes one.
@@ -1590,7 +1590,8 @@ Someone talking on a bridge's digital side showed in Last heard as the bridge's 
 
 Menus mixed what changes one browser with what runs the site, and the server's details, its database and the action log were tabs of a popup called System. Running the site gets a page of its own (#297, #298; [ADR 0009](adr/0009-menu-items-go-by-who-they-affect.md)).
 
-- **What changes:** admins have **Admin** in their menu in place of **System**. It opens a full page with a list of tabs in groups, a dropdown on a phone: **Status** (System's Server tab), **AllStar database** and, for now, the [Action log](action-log.md). See [Admin](admin.md).
+- **What changes:** admins have **Admin** in their menu in place of **System**. It opens a full page with a list of tabs in groups, a dropdown on a phone: **Site** (below), **Status** (System's Server tab), **AllStar database** and, for now, the [Action log](action-log.md). See [Admin](admin.md).
+- **Site** (#299) has what an admin sets for everyone: the default theme and resetting everyone to it, the [site's themes](#site-themes-general-fix), the [logo](#site-logo-general-fix), and how **Disconnect first** starts. They were in the Theme popup and the Settings menu, which now hold only what changes one browser, so an admin's Theme popup is everyone's. The default is picked from a list, so making a theme everyone's no longer takes using it yourself first. Who may, and what the action log says, are as before.
 - **Addresses:** `/?view=admin&tab=status`, and so on, so Back, reload, bookmarks and a middle click work. The database's node is kept in the address too. Logged out, an address gives the login and then the tab.
 - **Admins only:** operators had the server's details in System. They lose them, and `GET /api/system` now refuses them; the figures in the header and their panel stay. An operator or viewer who opens the address is told "Admins only."
 - **Refresh** is beside the time a tab was loaded, no longer among the tabs. Nothing refreshes by itself, but a filter that changes loads the tab again.

@@ -1,9 +1,6 @@
 // Fork feature (site logo, arakasi1/sm-elite#156): the site's own logo, left of the on-air dot and the site name on
-// every theme. A site without one has no image in its header at all. Admins upload, replace and remove it under
-// Settings > Theme. Uses $, api, BASE and state from app.js and themeStatus from theme.js.
-
-const SITE_LOGO_MAX = 1024 * 1024;
-const SITE_LOGO_ALLOWED = "use a PNG, JPEG or WebP image of at most 1 MB";
+// every theme. A site without one has no image in its header at all. Admins upload, replace and remove it in
+// js/admin-site.js. Uses BASE and state from app.js.
 
 function siteLogoImage(version, className, alt) {
   const image = document.createElement("img");
@@ -25,37 +22,6 @@ function renderSiteLogo() {
     logo.addEventListener("load", () => logo.style.setProperty("--logo-ratio", logo.naturalWidth / logo.naturalHeight));
     brand.prepend(logo);
   }
-  $("site-logo-now").replaceChildren(...(version ? [siteLogoImage(version, "site-logo-preview", "The site logo")] : []));
-  $("site-logo-upload").textContent = version ? "Replace the logo" : "Upload a logo";
-  $("site-logo-remove").hidden = !version;
-}
-
-async function changeSiteLogo(options, done) {
-  try {
-    state.boot.site_logo = (await api("/api/site/logo", options)).site_logo;
-    renderSiteLogo();
-    themeStatus(done);
-  } catch (error) {
-    themeStatus(error.message, true);
-  }
-}
-
-async function uploadSiteLogo(file) {
-  // The server checks again. Asked here first, since a browser still sending a large file may show a refusal as a
-  // lost connection, and only a browser can tell that a damaged image won't show.
-  if (file.size > SITE_LOGO_MAX) {
-    themeStatus(`That file is too large: ${SITE_LOGO_ALLOWED}.`, true);
-    return;
-  }
-  try {
-    (await createImageBitmap(file)).close();
-  } catch {
-    themeStatus(`That file can't be the site logo: ${SITE_LOGO_ALLOWED}.`, true);
-    return;
-  }
-  const body = new FormData();
-  body.append("file", file);
-  await changeSiteLogo({ method: "POST", body }, state.boot.site_logo ? "Replaced the site logo." : "Uploaded the site logo. Everyone sees it on their next page load.");
 }
 
 // A header menu hangs from its button's right edge (app.css). With a logo the buttons can sit at the page's left edge,
@@ -73,15 +39,4 @@ function wireSiteLogo() {
   for (const menu of document.querySelectorAll(".top-actions > .menu")) {
     menu.addEventListener("toggle", () => keepMenuOnScreen(menu));
   }
-  $("site-logo-upload").addEventListener("click", () => $("site-logo-file").click());
-  $("site-logo-file").addEventListener("change", (event) => {
-    const [file] = event.target.files;
-    event.target.value = "";
-    if (file) uploadSiteLogo(file);
-  });
-  $("site-logo-remove").addEventListener("click", () => {
-    if (confirm("Remove the site logo? The header goes back to the site name alone, for everyone.")) {
-      changeSiteLogo({ method: "DELETE" }, "Removed the site logo.");
-    }
-  });
 }

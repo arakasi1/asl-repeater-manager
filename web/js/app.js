@@ -227,11 +227,6 @@ function renderChrome() {
   $("users-btn").hidden = boot.user?.role !== "admin";
   $("admin-link").hidden = !admin(); // Fork feature (Admin page, arakasi1/sm-elite#298): js/pages.js
   $("admin-btn").hidden = boot.user?.role !== "admin" || !boot.admin_tools;
-  const dropDefault = Boolean(boot.disconnect_first_default);
-  const dropBtn = $("disconnect-first-btn");
-  dropBtn.hidden = boot.user?.role !== "admin";
-  dropBtn.textContent = `Disconnect first: ${dropDefault ? "on" : "off"}`;
-  dropBtn.title = "Site default for the control bar checkbox. Operators can still change it for their session.";
   $("setup-code-wrap").hidden = !boot.setup_code_file;
   $("setup-code").required = Boolean(boot.setup_code_file);
   $("setup-code-cmd").textContent = boot.setup_code_file ? `sudo cat ${boot.setup_code_file}` : "";
@@ -1958,22 +1953,6 @@ function wireDialogs() {
   $("touch-btn").addEventListener("click", () => {
     document.body.classList.toggle("touch");
     localStorage.setItem("smelite-touch", document.body.classList.contains("touch") ? "1" : "0");
-  });
-  $("disconnect-first-btn").addEventListener("click", async () => {
-    const next = !state.boot.disconnect_first_default;
-    try {
-      const data = await api("/api/site/disconnect-first", { method: "POST", body: { enabled: next } });
-      state.boot.disconnect_first_default = Boolean(data.disconnect_first_default);
-      state.dropFirst = state.boot.disconnect_first_default;
-      renderChrome();
-      renderControl();
-      showResult(
-        "Settings",
-        `Disconnect first default is now ${state.boot.disconnect_first_default ? "on" : "off"}.`,
-      );
-    } catch (error) {
-      showResult("Settings", error.message);
-    }
   });
   $("users-btn").addEventListener("click", async () => {
     try {

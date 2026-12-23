@@ -24,5 +24,5 @@
   .site-logo ~ div { flex: 0 1000 auto; min-width: 10.5rem; } /* room for two words of the name before a wide logo's height */
 }
 
-/* Settings > Theme, for admins. */
+/* The Admin page's Site tab. */
 .site-logo-preview { display: block; max-width: 100%; max-height: 7rem; margin: 0.4rem 0; }

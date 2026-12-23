@@ -417,6 +417,7 @@ ASSETS = (
     "js/site-themes.js",  # Fork feature (site themes)
     "js/theme-reset.js",  # Fork feature (theme reset)
     "js/site-logo.js", "css/site-logo.css",  # Fork feature (site logo)
+    "js/admin-site.js", "css/admin-site.css",  # Fork feature (Admin page, arakasi1/sm-elite#299)
     "js/expiry.js",  # Fork fix (login expiry)
     "js/favorites-shown.js",  # Fork fix (favorites on demand)
     "js/favorites-change.js",  # Fork feature (favorites version check)

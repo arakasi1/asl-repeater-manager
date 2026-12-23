@@ -165,6 +165,7 @@ function customThemes() {
 
 function saveCustomThemes(list) {
   localStorage.setItem(CUSTOM_THEMES_KEY, JSON.stringify(list.map(({ id, label, colors, font }) => ({ id, label, colors, ...(font ? { font } : {}) })))); // font: Fork feature (theme fonts)
+  renderSiteTab(); // Fork feature (Admin page, arakasi1/sm-elite#299): js/admin-site.js, when it is open behind the dialog
 }
 
 // Fork feature (site themes): picked as "site:<key>", so a rename on the server keeps the pick.
@@ -231,7 +232,8 @@ function applyTheme(theme) {
 
 applyTheme(chosenTheme());
 
-// The Theme dialog. Uses $, api, and state from app.js.
+// The Theme dialog, for this browser only; what an admin sets for everyone is in js/admin-site.js. Uses $ and state from
+// app.js.
 
 const theme_state = { editing: null, draft: null, font: "" }; // font: Fork feature (theme fonts)
 
@@ -295,11 +297,9 @@ function themeCard(theme, choice, label) {
       smallButton("Edit", () => editTheme(theme)),
       smallButton("Export", () => exportTheme(theme)),
       smallButton("Delete", () => deleteTheme(theme)),
-      ...siteThemeAddButton(theme), // Fork feature (site themes): admins only
     );
     card.append(tools);
   }
-  if (theme.site) card.append(...siteThemeTools(theme)); // Fork feature (site themes): admins only
   return card;
 }
 
@@ -312,14 +312,6 @@ function renderThemes() {
     ...siteThemes().map((theme) => themeCard(theme, theme.id, theme.label)), // Fork feature (site themes)
     ...customThemes().map((theme) => themeCard(theme, theme.id, theme.label)),
   );
-  const admin = state.boot?.user?.role === "admin";
-  $("theme-site").hidden = !admin;
-  if (admin) {
-    const current = state.boot.site_theme;
-    $("theme-site-now").textContent = `Everyone who has not picked a theme sees ${current ? siteTheme(current).label : "Dark (the stock theme)"}.`;
-    $("theme-site-clear").disabled = !current;
-    renderThemeReset(); // Fork feature (theme reset): js/theme-reset.js
-  }
 }
 
 function themeInputs(group) {
@@ -418,7 +410,7 @@ function exportTheme(theme) {
 
 async function importTheme(file) {
   try {
-    const data = await readThemeFile(file); // Fork feature (site themes): js/site-themes.js, shared with importSiteTheme
+    const data = await readThemeFile(file); // Fork feature (site themes): js/site-themes.js, shared with importSiteTheme (js/admin-site.js)
     if (!data) throw new Error("bad colors");
     const theme = addCustomTheme(data.label, data.colors, null, data.font); // Fork feature (theme fonts)
     applyTheme(theme);
@@ -426,25 +418,6 @@ async function importTheme(file) {
     themeStatus(`Imported ${theme.label} and switched to it.`);
   } catch {
     themeStatus("That file is not an SM-Elite theme.", true);
-  }
-}
-
-async function setSiteTheme(theme) {
-  let body = null;
-  if (theme) {
-    body = theme.custom || theme.site || theme.id === "site" ? { id: "custom", label: theme.label, colors: theme.colors } : { id: theme.id }; // site: Fork feature (site themes)
-    if (body.id === "custom" && theme.font) body.font = theme.font; // Fork feature (theme fonts)
-    if (body.id === "custom" && theme.key) body.key = theme.key; // Fork feature (site themes): which of the site's themes
-  }
-  try {
-    const result = await api("/api/site/theme", { method: "POST", body: { theme: body } });
-    state.boot.site_theme = result.site_theme;
-    rememberSiteTheme(result.site_theme);
-    rememberSiteThemes(result.site_themes); // Fork feature (site themes): a custom default joins the site's themes
-    renderThemes();
-    themeStatus(result.site_theme ? `${siteTheme(result.site_theme).label} is now the site default.` : "The site default is the stock dark theme again.");
-  } catch (error) {
-    themeStatus(error.message, true);
   }
 }
 
@@ -456,9 +429,9 @@ function openThemes() {
 }
 
 function wireThemes() {
-  wireThemeReset(); // Fork feature (theme reset): first, so a pick it drops isn't painted again below
+  applyThemeReset(state.boot?.theme_reset); // Fork feature (theme reset): first, so a pick it drops isn't painted again below
   rememberSiteTheme(state.boot?.site_theme || null);
-  wireSiteThemes(); // Fork feature (site themes)
+  rememberSiteThemes(state.boot?.site_themes); // Fork feature (site themes)
   $("theme-colors-page").replaceChildren(...themeInputs("page"));
   $("theme-colors-status").replaceChildren(...themeInputs("status"));
   // Fork feature (link class colors): every theme has them, but only a site with node roles shows class tags.
@@ -482,9 +455,5 @@ function wireThemes() {
     const [file] = event.target.files;
     event.target.value = "";
     if (file) importTheme(file);
-  });
-  $("theme-site-set").addEventListener("click", () => setSiteTheme(chosenTheme()));
-  $("theme-site-clear").addEventListener("click", () => {
-    if (confirm("Go back to the stock dark theme as the site default?")) setSiteTheme(null);
   });
 }

@@ -239,16 +239,16 @@ class NoLogoHubTests(NoLogoTests):
 
 
 class LogoRulesTests(unittest.TestCase):
-    """What a logo may be is written in the server, the script and the page: the three say the same."""
+    """What a logo may be is written in the server and in the page's script: the two say the same."""
 
     def test_the_page_names_the_servers_limit_and_types(self):
-        script, page = ((ROOT / "web" / name).read_text(encoding="utf-8") for name in ("js/site-logo.js", "index.html"))
+        page = (ROOT / "web" / "js" / "admin-site.js").read_text(encoding="utf-8")
         self.assertEqual(site_logo.MAX_BYTES, MEGABYTE)
-        self.assertIn("const SITE_LOGO_MAX = 1024 * 1024;", script)
-        self.assertIn(f'const SITE_LOGO_ALLOWED = "{site_logo.ALLOWED}";', script)
+        self.assertIn("const SITE_LOGO_MAX = 1024 * 1024;", page)
+        self.assertIn(f'const SITE_LOGO_ALLOWED = "{site_logo.ALLOWED}";', page)
         self.assertEqual(site_logo.ALLOWED, "use a PNG, JPEG or WebP image of at most 1 MB")
         self.assertIn("A PNG, JPEG or WebP image of at most 1 MB", page)
-        self.assertIn(f'id="site-logo-file" accept="{",".join(TYPES)}"', page)
+        self.assertIn(f'"site-logo-upload", "Upload a logo", "{",".join(TYPES)}"', page)
 
 
 if __name__ == "__main__":
