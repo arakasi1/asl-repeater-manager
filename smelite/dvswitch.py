@@ -235,9 +235,9 @@ class DVSwitch:
         found = sorted(self.tmp.glob(ABINFO_GLOB), key=lambda p: p.stat().st_mtime, reverse=True)
         return found[0] if found else None
 
-    def status(self, node: str, talkgroup: bool = False) -> dict:
+    def status(self, node: str, talkgroup: bool = False, started: bool = True) -> dict:
         """Fork feature (bridges, #228): ``talkgroup`` adds what a bridge's card names it tuned to (bridge_tunes.py); the
-        panel's is as before."""
+        panel's is as before. Fork fix (#309): ``started`` names the talkgroup an untuned DMR bridge started on."""
         bridge, layout = self._bridge(node)
         if self.demo:
             state = self._demo_state.setdefault(node, bridge_tunes.demo_start(bridge, layout))  # Fork feature (bridges, #228)
@@ -255,6 +255,8 @@ class DVSwitch:
             ab = info.get("ab") if isinstance(info.get("ab"), dict) else {}
             mode = base_mode(str(tlv.get("ambe_mode") or ""))
             tune = str(info.get("last_tune") or "")
+            if started and not tune:  # Fork fix (arakasi1/sm-elite#309)
+                tune = bridge_tunes.started_on(info, mode)
             version = str(ab.get("version") or "")
         status = {
             "online": True,
@@ -339,7 +341,7 @@ class DVSwitch:
             await self.set_mode(node, mode, actor)
         log.info("dvswitch: %s tuned node %s to %s (%s)", actor, node, label, mode)
         await self._send(bridge, [f"txTg={target}", "info"])
-        return self.status(node)
+        return self.status(node, started=False)  # Fork fix (#309): else a tune not in the file yet reads as the old talkgroup
 
     async def _send(self, bridge: Bridge, commands: list[str]) -> None:
         path = self._abinfo_path(bridge)

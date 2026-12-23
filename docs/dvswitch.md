@@ -22,6 +22,8 @@ America Link = americalink.hamfm.com:42000
 
 A DVSwitch button then appears in the control bar for that node. SM-Elite talks to Analog_Bridge directly on the control port listed in its ABInfo file, the same messages `dvswitch.sh` sends, so it needs no shell scripts. Hotspot passwords stay in `dvswitch.ini` (readable only by root and the dashboard's group); the browser sees talkgroup names only, and talkgroups typed by hand cannot contain a password. Operators can switch modes and talkgroups; admins can also restart the `mmdvm_bridge*` and `analog_bridge*` services (second instances such as `analog_bridge2` included).
 
+The panel names the talkgroup the bridge was last tuned to. A DMR bridge that nothing has tuned since Analog_Bridge started is on the `txTg` in its `Analog_Bridge.ini`, and the panel names that. In the other modes it says "not tuned" until something tunes the bridge.
+
 ## Tuning for admins only
 
 A bridge that should stay on one talkgroup, such as one that carries a talkgroup into a hub, can keep mode and talkgroup changes for admins:

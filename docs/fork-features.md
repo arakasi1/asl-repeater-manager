@@ -1271,6 +1271,14 @@ A bridge's card said where it was, but not what it carried, so nobody could tell
 - **Turn it on:** a `[node N]` section for the bridge in `dvswitch.ini`. A bridge without one has its card without the line, and a site without a bridge sees no change. See [DVSwitch](dvswitch.md#a-bridges-card).
 - **The hub demo:** its bridge has a DVSwitch side (`config/hub-demo/dvswitch.ini`, made-up DMR talkgroups), starting on talkgroup 64999, and someone talks on it for two seconds of each minute.
 
+## The talkgroup a DMR bridge starts on (general fix)
+
+A DMR bridge read "not tuned" until someone tuned it, and again after every restart of Analog_Bridge, though it was on the talkgroup its `Analog_Bridge.ini` starts it on (#309).
+
+- **What changes:** the DVSwitch panel and [a bridge's card](#a-bridges-talkgroup-on-its-card) name that talkgroup: the panel by the name of its row in `dvswitch.ini` when the row is a plain number, else by the number, since Analog_Bridge's status doesn't say which network it is on. One the bridge was tuned to since still comes first.
+- **DMR only:** in the other modes an untuned bridge still says so.
+- **Turn it on:** nothing to set. Every site with a DMR bridge in `dvswitch.ini` gets it (see [ADR 0003](adr/0003-fork-features-are-opt-in-and-general.md), "Exceptions").
+
 ## Why a bridge is out
 
 A bridge the dashboard dropped from its hub showed up in the standalone section as "Not in a hub", with nothing to say why, so it looked broken. And a bridge that should have come back but didn't was seen only by someone reading the action log.

@@ -114,8 +114,9 @@ class BridgeTests(unittest.IsolatedAsyncioTestCase):
         self.sock.close()
         self.tmp.cleanup()
 
-    def write_abinfo(self, mode, tune, port):
-        self.abinfo.write_text(json.dumps({"ab": {"version": "1.6"}, "tlv": {"rx_port": port, "ambe_mode": mode}, "last_tune": tune}))
+    def write_abinfo(self, mode, tune, port, **more):
+        self.abinfo.write_text(json.dumps({"ab": {"version": "1.6"}, "tlv": {"rx_port": port, "ambe_mode": mode},
+                                           "last_tune": tune, **more}))
 
     def received(self, count):
         return [self.sock.recv(300)[2:].decode() for _ in range(count)]
@@ -149,6 +150,41 @@ class BridgeTests(unittest.IsolatedAsyncioTestCase):
             await self.dvs.tune("1999", "DMR", "tester", index=5)
         with self.assertRaises(DVSwitchError):
             self.dvs.view("2000")
+
+    # Fork fix (arakasi1/sm-elite#309): a bridge on the talkgroup it started with has no last_tune.
+    async def test_a_dmr_bridge_nobody_has_retuned_is_on_the_talkgroup_it_started_with(self):
+        for tg, named in ((9, "Local 9"), ("9", "Local 9"), (64999, "64999")):
+            with self.subTest(tg=tg):
+                self.write_abinfo("DMR", "", 1, digital={"tg": tg, "ts": 2})
+                self.assertEqual(self.dvs.status("1999")["tune"], named)
+
+    async def test_a_retune_wins_over_the_talkgroup_it_started_with(self):
+        self.write_abinfo("DMR", "9", 1, digital={"tg": 64999})
+        self.assertEqual(self.dvs.status("1999")["tune"], "Local 9")
+
+    async def test_a_tune_not_in_the_file_yet_isnt_answered_with_the_talkgroup_it_started_with(self):
+        # The action log records the answer's tune, or else what was asked for.
+        self.write_abinfo("DMR", "", self.sock.getsockname()[1], digital={"tg": 64999})
+        status = await self.dvs.tune("1999", "DMR", "tester", custom="3100")
+        self.assertEqual((status["online"], status["tune"]), (True, ""))
+
+    async def test_the_started_talkgroup_doesnt_name_a_network_it_may_not_be_on(self):
+        # "BM Texas = @bm 3148" is that number on one network; the file doesn't say which network the bridge is on.
+        self.write_abinfo("DMR", "", 1, digital={"tg": 3148})
+        self.assertEqual(self.dvs.status("1999")["tune"], "3148")
+
+    async def test_the_started_talkgroup_counts_in_dmr_only(self):
+        for mode in ("YSFN", "P25", ""):
+            with self.subTest(mode=mode):
+                self.write_abinfo(mode, "", 1, digital={"tg": 64999})
+                self.assertEqual(self.dvs.status("1999")["tune"], "")
+
+    async def test_an_odd_started_talkgroup_is_no_talkgroup(self):
+        for digital in (None, [], "64999", {}, *({"tg": tg} for tg in (None, 0, "0", -1, True, 9.5, "", "pw@host!9", [9], {}))):
+            with self.subTest(digital=digital):
+                self.write_abinfo("DMR", "", 1, digital=digital)
+                status = self.dvs.status("1999", talkgroup=True)
+                self.assertEqual((status["online"], status["tune"], status["talkgroup"]), (True, "", ""))
 
     async def test_missing_abinfo_reports_offline(self):
         self.abinfo.unlink()

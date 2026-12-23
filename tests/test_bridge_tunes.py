@@ -226,8 +226,13 @@ class AnalogBridgeTests(BridgeApp, AioHTTPTestCase):
         self.engine.dvswitch = DVSwitch(conf, tmp=root)
         return app
 
-    def tuned(self, mode, tune):
-        self.abinfo.write_text(json.dumps({"ab": {"version": "1.6"}, "tlv": {"rx_port": 1, "ambe_mode": mode}, "last_tune": tune}))
+    def tuned(self, mode, tune, **more):
+        self.abinfo.write_text(json.dumps({"ab": {"version": "1.6"}, "tlv": {"rx_port": 1, "ambe_mode": mode},
+                                           "last_tune": tune, **more}))
+
+    async def test_the_card_names_the_talkgroup_a_bridge_started_on_before_anyone_retunes_it(self):
+        self.tuned("DMR", "", digital={"tg": 64999, "ts": 2})
+        self.assertEqual(await self.told(), {BRIDGE: {"online": True, "mode": "DMR", "talkgroup": "64999"}})
 
     async def test_the_card_names_the_talkgroup_of_the_row_it_is_tuned_to_and_never_its_password(self):
         self.tuned("DMR", "n0t-for-pages@master.example.invalid:62031!64999")

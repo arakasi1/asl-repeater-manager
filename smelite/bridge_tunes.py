@@ -6,8 +6,8 @@ that to every page as the socket's ``bridge_tunes`` message, on change only: eac
 retuned or stop answering outside the dashboard, and at once after the panel retunes it. ``limited_view`` cuts it for
 someone who isn't logged in. A site with no bridge, or none set up in DVSwitch, is never sent one.
 
-``dvswitch.py`` calls two of these: ``talkgroup`` for what the card names (never the raw tune), and ``demo_start`` for
-where a demo bridge starts.
+``dvswitch.py`` calls three of these: ``talkgroup`` for what the card names (never the raw tune), ``started_on`` for a
+bridge nobody has retuned (the panel's too), and ``demo_start`` for where a demo bridge starts.
 """
 
 from __future__ import annotations
@@ -20,6 +20,8 @@ from . import dvswitch, limited_view
 
 # A talkgroup typed by hand that a card may name as it is: anything else may hold a password or a host.
 PLAIN_TALKGROUP = re.compile(r"[0-9#*A-Za-z]{1,16}")
+# A DMR talkgroup number: IDs are 24 bits, so at most 8 digits.
+DMR_TALKGROUP = re.compile(r"[1-9][0-9]{0,7}")
 
 
 def bridges(engine: Any) -> list[str]:
@@ -46,6 +48,19 @@ def talkgroup(layout: dvswitch.Layout, mode: str, tune: str) -> str:
     if PLAIN_TALKGROUP.fullmatch(tune) and not any(password in tune for password in layout.passwords):
         return tune
     return "(custom)"
+
+
+def started_on(info: dict[str, Any], mode: str) -> str:
+    """The talkgroup a DMR bridge started on (``txTg`` in Analog_Bridge.ini), from Analog_Bridge's status, or "".
+
+    ``last_tune`` is empty until something tunes the bridge, and again after each restart; ``digital.tg`` isn't. It comes
+    second because it may not follow a retune, and counts in DMR only: what it holds in other modes isn't known.
+    """
+    digital = info.get("digital")
+    if mode != "DMR" or not isinstance(digital, dict):
+        return ""
+    number = str(digital.get("tg"))
+    return number if DMR_TALKGROUP.fullmatch(number) else ""
 
 
 def demo_start(bridge: dvswitch.Bridge, layout: dvswitch.Layout) -> dict[str, Any]:
