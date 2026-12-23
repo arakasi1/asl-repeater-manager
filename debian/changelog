@@ -1,3 +1,9 @@
+sm-elite (0.2.24+fork52) unstable; urgency=medium
+
+  * Announce: [sounds] default_voice in smelite.ini chooses the voice for scheduled link alerts and for messages whose voice is gone, and comes first in the Voice menu. Without it, that is the first installed voice by name, as before.
+
+ -- Cody Anderson <cody@arakasi.net>  Wed, 23 Dec 2026 15:32:53 -0700
+
 sm-elite (0.2.24+fork51) unstable; urgency=medium
 
   * Announce: speech is now made with asl3-tts 3.0 or later. Version 2.0 no longer works: upgrade asl3-tts along with this package, or Announce only plays saved sounds. [sounds] asl_tts replaces [sounds] piper.
