@@ -1,3 +1,39 @@
+sm-elite (0.2.24+fork49) unstable; urgency=medium
+
+  * The menus are sorted by who an item affects, on every site. Settings
+    changes only your own browser, Admin runs the site and is for admins only,
+    and History shows what happened.
+  * Admin, in the menu under an admin's name, is a full page with a list of
+    tabs, each with its own address: Users, Schedule, Site, Status and AllStar
+    database, and with the admin tools on also Restart, Config files, Asterisk
+    log and Backup. It replaces the Users, System and Admin popups. Operators
+    no longer have System; the figures in the header stay.
+  * Users shows each account's nodes by name and its last login, as far back as
+    the action log goes. A user's nodes are ticked from a list.
+  * Site has the default theme, the site's themes, the logo and Disconnect
+    first, which were in Settings.
+  * Schedule (advanced) has left the node menus on sites with node roles: it is
+    Admin's Schedule tab, with a filter by node. Scheduled links are still in
+    each node's menu. A target typed in Advanced controls no longer carries
+    over to it.
+  * History, in the header, replaces Connections. It has two tabs, Connections
+    and Action log, whose filters are in the address, so you can bookmark or
+    share a view. The Action log says what was done in words with node names,
+    and a row opens for the rest.
+  * Operators can read the Action log and download it, entries from before this
+    version included. Logins, accounts, site settings, config files, restarts,
+    backups and addresses stay with admins. Operators do see the digits sent by
+    DTMF and the commands sent from Advanced controls.
+  * Settings is one popup with tabs for Display, Theme, Alerts and Nodes. Touch
+    is a checkbox in Display, and a bell on the button shows that alerts are
+    on. Advanced controls is in an admin's own menu now.
+  * Alerts don't sound from an Admin or History page, only from an open
+    dashboard.
+  * A click on a node's warning sign clears the warnings of that node only.
+    Error messages in popups are red.
+
+ -- Cody Anderson <cody@arakasi.net>  Tue, 22 Dec 2026 21:08:57 -0700
+
 sm-elite (0.2.24+fork48) unstable; urgency=medium
 
   * Network map: the round joint where a talker's line meets its hub's box
