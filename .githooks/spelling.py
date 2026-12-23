@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Find British spellings in what a commit adds.
 
-Fork guardrail for the American spelling rule in CODING_STANDARDS.md. The hooks
+For the American spelling rule in CODING_STANDARDS.md. The hooks
 run the first two; git runs neither hook for the commits a rebase rewrites or a
 cherry-pick makes, which is what the third is for.
 

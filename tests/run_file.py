@@ -1,6 +1,6 @@
 """Run one test file the way tests/run.sh does: with cheap password hashing.
 
-Fork tooling. Every account a test creates or logs in costs a full-strength
+Every account a test creates or logs in costs a full-strength
 scrypt hash (about 23 ms), which was a third of the suite's CPU time. No test
 depends on the hash's strength, so the runner lowers scrypt's work factor for
 its own process only; asl_rm/auth.py is unchanged and the plain unittest

@@ -10,16 +10,16 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 SCRIPT = REPO / "tools" / "release.sh"
 
-INIT = '"""A package."""\n\n__version__ = "0.2.24+fork9"\n'
+INIT = '"""A package."""\n\n__version__ = "1.2.9"\n'
 # A second entry and another maintainer, so the newest trailer is the one that has to be picked.
-OLD = """asl-repeater-manager (0.2.24+fork9) unstable; urgency=medium
+OLD = """asl-repeater-manager (1.2.9) unstable; urgency=medium
 
   * The newest change, wrapped onto
     a second line.
 
  -- N0XXX Releaser <n0xxx@example.org>  Tue, 22 Dec 2026 10:28:35 -0700
 
-asl-repeater-manager (0.2.24) unstable; urgency=medium
+asl-repeater-manager (1.2.8) unstable; urgency=medium
 
   * An older change.
 
@@ -71,18 +71,18 @@ class ReleaseTests(unittest.TestCase):
 
     def test_writes_the_version_and_the_entry(self) -> None:
         self.changelog.chmod(0o644)
-        result = self.release("0.2.24+fork10", entry="* First change.\n* Second change.\n")
+        result = self.release("1.2.10", entry="* First change.\n* Second change.\n")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.init.read_text(), '"""A package."""\n\n__version__ = "0.2.24+fork10"\n')
+        self.assertEqual(self.init.read_text(), '"""A package."""\n\n__version__ = "1.2.10"\n')
         entry = self.new_entry()
         head, trailer = entry.split("\n -- ")
-        self.assertEqual(head, "asl-repeater-manager (0.2.24+fork10) unstable; urgency=medium\n\n"
+        self.assertEqual(head, "asl-repeater-manager (1.2.10) unstable; urgency=medium\n\n"
                                "  * First change.\n  * Second change.\n")
         self.assertRegex(trailer, r"^N0XXX Releaser <n0xxx@example\.org>  "
                                   r"\w{3}, \d\d \w{3} \d{4} \d\d:\d\d:\d\d [+-]\d{4}\n\n$")
-        self.assertEqual(self.parsed("Version"), "0.2.24+fork10")
+        self.assertEqual(self.parsed("Version"), "1.2.10")
         self.assertEqual(self.changelog.stat().st_mode & 0o777, 0o644)
-        self.assertIn("Release 0.2.24+fork10", result.stdout)
+        self.assertIn("Release 1.2.10", result.stdout)
         self.assertEqual(sorted(p.name for p in (self.tree / "debian").iterdir()), ["changelog"])
 
     def test_takes_bullets_in_any_of_the_three_forms(self) -> None:
@@ -94,7 +94,7 @@ class ReleaseTests(unittest.TestCase):
             with self.subTest(given=given):
                 self.changelog.write_text(OLD)
                 self.init.write_text(INIT)
-                result = self.release("0.2.24+fork10", entry=given)
+                result = self.release("1.2.10", entry=given)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertIn("\n\n  * One,\n    wrapped.\n  * Two:\n    - a part,\n      wrapped.\n\n -- ",
                               self.new_entry())
@@ -103,24 +103,23 @@ class ReleaseTests(unittest.TestCase):
         shutil.copy2(REPO / "debian" / "changelog", self.changelog)
         shutil.copy2(REPO / "asl_rm" / "__init__.py", self.init)
         old = self.changelog.read_bytes()
-        result = self.release("99.0.0+fork1")
+        result = self.release("99.0.0")
         self.assertEqual(result.returncode, 0, result.stderr)
         new = self.changelog.read_bytes()
         self.assertGreater(len(new), len(old))
         self.assertEqual(new[-len(old):], old)
-        self.assertEqual(self.parsed("Version"), "99.0.0+fork1")
+        self.assertEqual(self.parsed("Version"), "99.0.0")
 
     def test_refuses_a_version_not_above_the_current_one(self) -> None:
-        for version in ("0.2.24+fork9", "0.2.24+fork8", "0.2.23+fork50"):
+        for version in ("1.2.9", "1.2.8", "1.1.50", "0.9.0"):
             with self.subTest(version=version):
                 result = self.release(version)
                 self.assertEqual(result.returncode, 1)
                 self.assertIn("not above", result.stderr)
                 self.assert_untouched()
 
-    def test_refuses_a_version_that_is_not_a_fork_release(self) -> None:
-        for version in ("0.2.25", "0.2.24+fork", "0.2.24+fork10-1.deb12", '0.2.24+fork10"',
-                        "0.2.24+fork010", "0.2.024+fork10", "0.02.24+fork10", "00.2.24+fork10"):
+    def test_refuses_a_version_that_is_not_three_plain_numbers(self) -> None:
+        for version in ("1.3", "1.2.10+fork1", "1.2.10-1.deb12", "v1.2.10", '1.2.10"', "1.2.010", "1.02.10", "01.2.10"):
             with self.subTest(version=version):
                 result = self.release(version)
                 self.assertEqual(result.returncode, 1)
@@ -131,7 +130,7 @@ class ReleaseTests(unittest.TestCase):
     def test_refuses_an_empty_entry_or_a_line_outside_a_bullet(self) -> None:
         for given in ("", "\n  \n", "* \n", "  * One.\n  - \n", "No marker.\n"):
             with self.subTest(given=given):
-                result = self.release("0.2.24+fork10", entry=given)
+                result = self.release("1.2.10", entry=given)
                 self.assertEqual(result.returncode, 1, result.stdout)
                 self.assert_untouched()
 
@@ -143,7 +142,7 @@ class ReleaseTests(unittest.TestCase):
         self.addCleanup(os.close, controller)
         self.addCleanup(os.close, terminal)
         return subprocess.run(
-            ["bash", str(self.tree / "tools" / "release.sh"), "0.2.24+fork10"],
+            ["bash", str(self.tree / "tools" / "release.sh"), "1.2.10"],
             stdin=terminal, capture_output=True, text=True, env={**os.environ, "EDITOR": f"sh '{fake}'"},
         )
 
@@ -176,7 +175,7 @@ class ReleaseTests(unittest.TestCase):
             ("mv", '[[ "$2" == */changelog ]] && exit 1\nexec "$real" "$@"\n'),
         ):
             with self.subTest(failing=name):
-                result = self.release("0.2.24+fork10", env=self.with_fake(name, script))
+                result = self.release("1.2.10", env=self.with_fake(name, script))
                 self.assertEqual(result.returncode, 1, result.stdout)
                 self.assert_untouched()
                 (self.tree / "bin" / name).unlink()

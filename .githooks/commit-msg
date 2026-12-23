@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fork guardrail: the commit message is in American English too (see pre-commit).
+# The commit message is in American English too (see pre-commit).
 set -euo pipefail
 
 # The branch's own copy, so a commit can change the word list; an older branch has none.

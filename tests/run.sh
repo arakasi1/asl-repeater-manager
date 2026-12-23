@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fork tooling: the full suite, one process per test file, run in parallel.
+# The full suite, one process per test file, run in parallel.
 # The tests mostly wait on sockets and demo timers, so a serial run leaves the
 # CPU idle. Prints only the failing files' output and a total.
 # TEST_JOBS sets how many files run at once (default: the CPU count).

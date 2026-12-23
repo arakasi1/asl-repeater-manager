@@ -4,9 +4,10 @@ on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch: # a trial run: it tests and builds, and publishes nothing
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
@@ -30,24 +31,22 @@ jobs:
         run: |
           apt-get update
           apt-get install -y --no-install-recommends \
-            build-essential debhelper dpkg-dev python3 python3-aiohttp python3-maxminddb python3-yaml
+            build-essential debhelper dpkg-dev python3 python3-aiohttp python3-maxminddb \
+            python3-yaml python3-requests
 
       - name: Verify tag matches debian/changelog
         id: version
         run: |
           tag="${GITHUB_REF_NAME#v}"
           deb_version="$(dpkg-parsechangelog -S Version)"
-          if [ "$tag" != "$deb_version" ]; then
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$tag" != "$deb_version" ]; then
             echo "::error::Tag ${GITHUB_REF_NAME} must match debian/changelog version ${deb_version}"
             exit 1
           fi
           echo "deb_version=${deb_version}" >> "$GITHUB_OUTPUT"
           echo "pkg_version=${deb_version}-1.${{ matrix.deb_tag }}" >> "$GITHUB_OUTPUT"
 
-      - name: Run tests on ${{ matrix.suite }}
-        run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests
-
-      - name: Build ${{ matrix.suite }} package
+      - name: Test and build the ${{ matrix.suite }} package # the build runs tests/run.sh first
         run: ./deploy/build-deb.sh ${{ matrix.suite }}
 
       - name: Upload ${{ matrix.suite }} package
@@ -59,6 +58,9 @@ jobs:
 
   release:
     needs: build
+    if: github.ref_type == 'tag' && github.event_name == 'push'
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     container: debian:trixie
     steps:
@@ -70,7 +72,7 @@ jobs:
           apt-get update
           apt-get install -y --no-install-recommends dpkg-dev
 
-      - name: Read upstream version
+      - name: Read the version
         id: version
         run: |
           deb_version="$(dpkg-parsechangelog -S Version)"
@@ -90,9 +92,7 @@ jobs:
             echo 'body<<EOF'
             dpkg-parsechangelog -c1 -S Changes | tail -n +4
             echo
-            echo 'Install from the hardenedpenguin apt repo: `sudo apt install asl-repeater-manager`'
-            echo
-            echo 'Manual install from this release:'
+            echo 'Download the package for your Debian version, then install it:'
             echo '- Debian 12 (bookworm): `sudo apt install ./asl-repeater-manager_*-1.deb12_all.deb`'
             echo '- Debian 13 (trixie): `sudo apt install ./asl-repeater-manager_*-1.deb13_all.deb`'
             echo EOF
@@ -107,9 +107,3 @@ jobs:
             dist/asl-repeater-manager_${{ steps.version.outputs.deb_version }}-1.deb12_all.deb
             dist/asl-repeater-manager_${{ steps.version.outputs.deb_version }}-1.deb13_all.deb
           generate_release_notes: false
-
-  publish-apt-repo:
-    needs: release
-    uses: hardenedpenguin/hardenedpenguin-apt/.github/workflows/dispatch-apt-publish.yml@main
-    secrets:
-      APT_REPO_DISPATCH_TOKEN: ${{ secrets.APT_REPO_DISPATCH_TOKEN }}

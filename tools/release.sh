@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Write a fork release's version and changelog entry. The commit is left to you.
+# Write a release's version and changelog entry. The commit is left to you.
 #
-#   tools/release.sh X.Y.Z+forkN < bullets     # "* text" or "- text", wrapped lines indented
-#   tools/release.sh X.Y.Z+forkN               # on a terminal, opens $EDITOR
+#   tools/release.sh X.Y.Z < bullets     # "* text" or "- text", wrapped lines indented
+#   tools/release.sh X.Y.Z               # on a terminal, opens $EDITOR
 #
 # It works on the checkout it lives in. The entry gets the previous entry's name
 # and email and today's date. If anything is refused, no file changes.
@@ -20,7 +20,7 @@ die() {
 [[ $# -eq 1 && "$1" != -* ]] || { sed -n '2,8p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 version="$1"
 number='(0|[1-9][0-9]*)'  # dpkg reads 048 as 48, so a leading zero would pass as a newer version
-[[ "$version" =~ ^$number\.$number\.$number\+fork$number$ ]] || die "the version must look like X.Y.Z+forkN, with no leading zeros, got '$version'"
+[[ "$version" =~ ^$number\.$number\.$number$ ]] || die "the version must look like X.Y.Z, with no leading zeros, got '$version'"
 
 code_version="$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' "$INIT")"
 [[ -n "$code_version" && "$code_version" != *$'\n'* ]] || die "expected one __version__ line in $INIT"

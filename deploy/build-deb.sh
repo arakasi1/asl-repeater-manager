@@ -7,9 +7,8 @@
 #   ./deploy/build-deb.sh bookworm     # asl-repeater-manager_<ver>-1.deb12_all.deb
 #   ./deploy/build-deb.sh trixie       # asl-repeater-manager_<ver>-1.deb13_all.deb
 #
-# debian/changelog and asl_rm/__init__.py hold the upstream version (X.Y.Z).
-# The built package version is X.Y.Z-1.deb12 or X.Y.Z-1.deb13 so the
-# hardenedpenguin apt repo can put each build in the matching suite.
+# debian/changelog and asl_rm/__init__.py hold the plain version (X.Y.Z). The
+# built package's is X.Y.Z-1.deb12 or X.Y.Z-1.deb13, so its name says which Debian it is for.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 

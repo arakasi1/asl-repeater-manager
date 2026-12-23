@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fork guardrail: Actions are off on the fork, so these checks run before every commit.
+# These checks run before every commit; Actions runs the tests again on what is pushed.
 # Enable once per clone: git config core.hooksPath .githooks
 set -euo pipefail
 hooks="$(cd "$(dirname "$0")" && pwd)"

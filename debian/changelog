@@ -1,3 +1,11 @@
+asl-repeater-manager (1.0.0) unstable; urgency=medium
+
+  * First release under the project's own name, ASL Repeater Manager. It is a fork of SM-Elite by Jory A. Pratt, based on 0.2.24, with everything this fork added up to 0.2.24+fork52. The entries below are from before the new name.
+  * New names: the package is asl-repeater-manager; the service, system user, folders (/etc/asl-rm, /var/lib/asl-rm), config file (asl-rm.ini) and web path (/asl-rm/) are asl-rm. It doesn't take over an SM-Elite install, and the two can't run at once, since both use port 8420.
+  * A settings backup made under the old name restores, and each browser keeps its theme, display and alert choices where the page keeps its address.
+
+ -- Cody Anderson <70287898+arakasi1@users.noreply.github.com>  Wed, 23 Dec 2026 16:26:31 -0700
+
 sm-elite (0.2.24+fork52) unstable; urgency=medium
 
   * Announce: [sounds] default_voice in smelite.ini chooses the voice for scheduled link alerts and for messages whose voice is gone, and comes first in the Voice menu. Without it, that is the first installed voice by name, as before.

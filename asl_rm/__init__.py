@@ -1,3 +1,3 @@
-"""ASL Repeater Manager: one AllStar dashboard from the strongest parts of Allmon3, AllScan, and supermon-ng."""
+"""ASL Repeater Manager: a hub and repeater dashboard for AllStarLink 3."""
 
-__version__ = "0.2.24+fork52"
+__version__ = "1.0.0"
