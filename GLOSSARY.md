@@ -122,6 +122,21 @@ _Avoid_: net, event (a Net is what people use scheduled links for; Event 1 and 2
 **Session**
 : One link from connect to disconnect, with its IP, ISP, class, key-ups and talk time.
 
+**Action**
+: Something a person or the dashboard itself did, or tried to do: a link made or dropped by hand, a scheduled link starting, a login, a changed setting. It has who, when and a result (done, refused or failed). Not a Session, which is what a link did, whoever caused it: one Link to is an action, and the link it makes is a session, while a Visitor who dials in makes a session and no action.
+_Avoid_: event, log entry
+
+**History**
+: The record of what happened, in two lists: Connections, which holds sessions, and the Action log, which holds actions. Not Stats, which counts and compares.
+
+**Settings**
+: What a person chooses for their own browser: theme, display, alerts, which nodes to follow. Nobody else sees a difference.
+_Avoid_: preferences
+
+**Site settings**
+: What an admin chooses for everyone, such as the default theme and the logo.
+_Avoid_: settings, alone, for these
+
 **Class**
 : Who is at the far end of a link, decided when it opens by the direction rule and kept until it drops: Club (our own nodes), Partner (a node with an operator tag, hub or repeater), Linked (an outside node a hub or repeater dialed), Member (in a club hub's allowlist; read only with connection history on), Visitor (everyone else). Sessions, hub rows and Last heard all carry it.
 
