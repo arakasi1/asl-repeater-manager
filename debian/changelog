@@ -1,3 +1,14 @@
+sm-elite (0.2.24+fork48) unstable; urgency=medium
+
+  * Network map: the round joint where a talker's line meets its hub's box
+    sits on the line again. It was often 4 or 5 pixels above or below it on a
+    wide screen, with the line bent to reach it, after the talker had moved
+    to the front of their box.
+  * Nothing else changes on the page or in the settings. The rest of this
+    version is tools for working on the dashboard.
+
+ -- Cody Anderson <cody@arakasi.net>  Tue, 22 Dec 2026 17:46:41 -0700
+
 sm-elite (0.2.24+fork47) unstable; urgency=medium
 
   * Digital talkers: a bridge can say who is talking on its digital side,
