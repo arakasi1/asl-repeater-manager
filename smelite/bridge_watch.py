@@ -187,8 +187,8 @@ class BridgeWatch:
         if not (engine.verbs.bridges and engine.verbs.hubs and engine.network.active) or engine.scheduled_links is None:
             return None
         watch = cls(engine.verbs, engine.scheduled_links,
-                    lambda hub, remote: engine.class_rule.classify(hub, remote, OUTGOING) == LINKED, engine.record,
-                    lambda: engine.clock(), told_overdue=lambda: engine.hub.publish_flags())
+                    lambda hub, remote: engine.class_rule.classify(hub, remote, OUTGOING) == LINKED,
+                    record=engine.record, clock=lambda: engine.clock(), told_overdue=lambda: engine.hub.publish_flags())
 
         async def told_out() -> None:
             engine.network.bridges_out = watch.out

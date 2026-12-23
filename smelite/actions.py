@@ -2,8 +2,8 @@
 
 Every control action, admin change, and login is one row, with its result:
 done, refused (the dashboard said no), or failed (it tried and the node or
-server did not do it). Only admins can read it. Passwords and file contents
-are never stored.
+server did not do it). Admins read all of it, operators what action_kinds.py
+allows. Passwords and file contents are never stored.
 """
 
 from __future__ import annotations
@@ -14,6 +14,7 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
+from .action_kinds import for_operators  # Fork feature (operators' Action log)
 from .store import SQLiteStore
 
 MAX_FIELD = 200
@@ -25,6 +26,10 @@ RESULTS = (DONE, REFUSED, FAILED)
 # The detail of a failed login whose typed name matches no account; such names stay out of the user choices.
 UNKNOWN_USERNAME = "unknown username"
 SEARCHED = ("user", "peer", "action", "node", "target", "detail", "result")
+# Fork feature (operators' Action log): what an entry is read from, as SQL and its parameters. ``action_kinds.view_for``
+# gives an operator's, which holds only what they may see; an admin reads the table.
+View = tuple[str, list[Any]]
+EVERYTHING: View = ("actions", [])
 
 
 def _clip(value: Any, limit: int = MAX_FIELD) -> str:
@@ -40,8 +45,9 @@ def _where(
     node: str | None = None,
     result: str | None = None,
     query: str = "",
+    searched: tuple[str, ...] = SEARCHED,
 ) -> tuple[list[str], list[Any]]:
-    """SQL conditions for the filters; each word of ``query`` must appear in some column."""
+    """SQL conditions for the filters; each word of ``query`` must appear in some column of ``searched``."""
     where: list[str] = []
     params: list[Any] = []
     if since is not None:
@@ -54,8 +60,8 @@ def _where(
             params.append(value)
     for word in query.split()[:10]:
         pattern = "%" + word.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
-        where.append("(" + " OR ".join(f"{column} LIKE ? ESCAPE '\\'" for column in SEARCHED) + ")")
-        params += [pattern] * len(SEARCHED)
+        where.append("(" + " OR ".join(f"{column} LIKE ? ESCAPE '\\'" for column in searched) + ")")
+        params += [pattern] * len(searched)
     return where, params
 
 
@@ -63,7 +69,14 @@ def _clause(where: list[str]) -> str:
     return f"WHERE {' AND '.join(where)}" if where else ""
 
 
+def _searched(view: View | None) -> tuple[str, ...]:
+    """Fork feature (operators' Action log): the columns a search looks in; only an admin's entries have an address."""
+    return SEARCHED if view is None else tuple(column for column in SEARCHED if column != "peer")
+
+
 def _entry(row: sqlite3.Row) -> dict[str, Any]:
+    if "peer" not in row.keys():  # Fork feature (operators' Action log): the field is left out, not blanked.
+        return dict(row)
     return {
         "id": row["id"],
         "at": row["at"],
@@ -86,6 +99,8 @@ class ActionLog(SQLiteStore):
         super().__init__(path)
 
     def _init(self) -> None:
+        # Fork feature (operators' Action log): for action_kinds.view_for's SQL.
+        self._db.create_function("for_operators", 1, for_operators, deterministic=True)
         self._db.executescript(
             """
             CREATE TABLE IF NOT EXISTS actions (
@@ -138,14 +153,18 @@ class ActionLog(SQLiteStore):
         limit: int = 200,
         before: float | None = None,
         before_id: int | None = None,
+        *,
+        view: View | None = None,
         **filters: Any,
     ) -> list[dict[str, Any]]:
         """Newest first. Page with the last row's exact ``at`` and ``id``, so equal times are neither repeated nor skipped.
 
         Fork feature (action log): ``filters`` are those of ``_where``: since, user, action, node, result, query.
+        ``view`` is what the reader may see (``action_kinds.view_for``); None is everything, for an admin.
         """
         limit = max(1, min(limit, 1000))
-        where, params = _where(**filters)
+        source, given = view or EVERYTHING
+        where, params = _where(searched=_searched(view), **filters)
         if before is not None and before_id is None:
             where.append("at < ?")
             params.append(before)
@@ -153,18 +172,20 @@ class ActionLog(SQLiteStore):
             where.append("(at < ? OR (at = ? AND id < ?))")
             params += [before, before, before_id]
         rows = self._db.execute(
-            f"SELECT * FROM actions {_clause(where)} ORDER BY at DESC, id DESC LIMIT ?", (*params, limit),
+            f"SELECT * FROM {source} {_clause(where)} ORDER BY at DESC, id DESC LIMIT ?", (*given, *params, limit),
         )
         return [_entry(row) for row in rows.fetchall()]
 
-    def export(self, **filters: Any) -> Iterator[dict[str, Any]]:
+    def export(self, *, view: View | None = None, **filters: Any) -> Iterator[dict[str, Any]]:
         """Every matching entry, newest first, for a download."""
-        where, params = _where(**filters)
-        for row in self._db.execute(f"SELECT * FROM actions {_clause(where)} ORDER BY at DESC, id DESC", params):
+        source, given = view or EVERYTHING
+        where, params = _where(searched=_searched(view), **filters)
+        for row in self._db.execute(f"SELECT * FROM {source} {_clause(where)} ORDER BY at DESC, id DESC", (*given, *params)):
             yield _entry(row)
 
-    def choices(self, since: float | None = None) -> dict[str, list[str]]:
+    def choices(self, since: float | None = None, *, view: View | None = None) -> dict[str, list[str]]:
         """The users, actions and nodes seen since ``since``, for the page's filter lists."""
+        source, given = view or EVERYTHING
         where, params = _where(since=since)
         found = {}
         for key, column in (("users", "user"), ("actions", "action"), ("nodes", "node")):
@@ -173,12 +194,12 @@ class ActionLog(SQLiteStore):
                 # A name typed at a failed login that matches no account may be a password, so it is not offered.
                 extra.append(f"NOT (action = 'login failed' AND detail = '{UNKNOWN_USERNAME}')")
             clause = _clause([*where, *extra])
-            select = f"SELECT DISTINCT {column} FROM actions {clause}"
+            select = f"SELECT DISTINCT {column} FROM {source} {clause}"
             if column == "user":
                 # Fork feature (usernames in any case): one entry per user. With MAX, SQLite takes the name from the
                 # row that has it, so a name as typed at a failed login gives way to the account's own.
-                select = f"SELECT user, MAX(action != 'login failed') FROM actions {clause} GROUP BY user COLLATE NOCASE"
-            rows = self._db.execute(f"{select} ORDER BY {column}", params)
+                select = f"SELECT user, MAX(action != 'login failed') FROM {source} {clause} GROUP BY user COLLATE NOCASE"
+            rows = self._db.execute(f"{select} ORDER BY {column}", (*given, *params))
             found[key] = [row[0] for row in rows]
         return found
 

@@ -63,11 +63,11 @@ class HistoryPage(HistoryApp):
             _, boot = await self.ask("/api/bootstrap", public, self.tokens[role])
             self.assertIs(boot["sessions"], False, (public, role))
 
-    async def test_the_action_log_is_for_admins_only(self):
+    async def test_the_action_log_is_for_operators_and_admins_and_its_addresses_for_admins(self):
         for public, role in self.everyone():
             for path in ("/api/actions?hours=24", "/api/actions.csv?hours=24"):
                 status, text = await self.call("GET", path, None, public, self.tokens[role])
-                self.assertEqual(status, 200 if role == "admin" else 401, (public, role, path))
+                self.assertEqual(status, 200 if role in ("operator", "admin") else 401, (public, role, path))
                 self.assertEqual(ADDRESS in text, role == "admin", (public, role, path))
 
     async def test_both_csvs_have_the_columns_spreadsheets_know(self):

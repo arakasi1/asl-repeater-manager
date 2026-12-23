@@ -50,7 +50,7 @@ Everything is original code, apart from the node status updater, which comes fro
 - **[Admin tools](docs/admin.md#admin-tools)**: more tabs on the Admin page to reload or restart Asterisk, reboot or power off the server, edit `rpt.conf`, `iax.conf`, `extensions.conf`, and SM-Elite's own `asdb.txt` and `node_info.ini` with automatic backups, compare and restore backups, read the Asterisk log, and download or restore a [settings backup](docs/backup.md).
 - **[Stats](docs/stats.md)** (with node roles, or when turned on): a day, week, month or year of key-ups, kerchunks, talk and air time per repeater, and QSOs, key-ups, kerchunks, sessions and busiest talkers per hub, beside the period before.
 - **[Connection history](docs/connection-history.md)** (off by default): every link's session, with its class (Club, Partner, Member, Visitor), key-ups and talk time, filters, search and CSV; IP addresses, and ISPs from an offline database, for operators and admins only.
-- **[Action log](docs/action-log.md)**: admins see who connected, disconnected, announced, scheduled, edited a file, or logged in, when, from where, and whether it was done, refused, or failed, with filters, search and CSV export.
+- **[Action log](docs/action-log.md)**: admins see who connected, disconnected, announced, scheduled, edited a file, or logged in, when, from where, and whether it was done, refused, or failed, with filters, search and CSV export. Operators see it without logins, site changes or addresses.
 - **[Users](docs/users.md)**: viewers watch, operators control nodes (optionally limited to certain node numbers), and admins also manage users and the admin tools. Everyone can change their own password under **Account**.
 
 ## Documentation

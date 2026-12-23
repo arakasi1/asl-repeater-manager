@@ -460,12 +460,13 @@ class AuditHttpTests(AioHTTPTestCase):
         self.assertEqual(rows[1][6], "'=HYPERLINK(\"http://x\")")
         self.assertEqual(rows[2][3], "refused")
 
-    async def test_non_admins_never_read_the_log(self):
+    async def test_only_admins_read_the_addresses_and_only_operators_the_rest(self):
+        # What an operator gets is in test_operator_action_log.py.
         self.fill()
-        for name in ("op", "vic", None):
+        for name, status in (("op", 200), ("vic", 401), (None, 401)):
             for path in ("/api/actions", "/api/actions.csv"):
                 response = await self.client.get(path, headers=self.as_user(name))
-                self.assertIn(response.status, (401, 403), (name, path))
+                self.assertEqual(response.status, status, (name, path))
                 self.assertNotIn("10.0.0.5", await response.text())
 
 

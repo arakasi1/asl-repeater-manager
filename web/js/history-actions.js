@@ -1,7 +1,8 @@
 // Fork feature (History page, arakasi1/sm-elite#302): the Action log tab, who changed what and when. It was a tab of the
-// System popup, then of the Admin page (#298). The server decides who may read it; `role` only hides what it refuses.
+// System popup, then of the Admin page (#298). The server decides who may read it, and gives operators only the actions they
+// may see, with no address (#303); `role` only hides what it refuses.
 //
-// Loaded after js/history.js, whose addHistoryTab lists it. Uses app.js's globals ($, api) and js/history-rows.js's
+// Loaded after js/history.js, whose addHistoryTab lists it. Uses app.js's globals ($, api, admin) and js/history-rows.js's
 // actionRows only when called.
 
 const ACTIONS_PAGE = 200;
@@ -10,9 +11,9 @@ const actionsShown = { items: [], more: false };
 addHistoryTab({
   id: "actions",
   label: "Action log",
-  role: "admin",
+  role: "operator",
   what: "What people and the dashboard did or tried to do, and how it went.",
-  search: "user, action, node, detail, or address",
+  search: () => (admin() ? "user, action, node, detail, or address" : "user, action, node, or detail"),
   longest: [HISTORY_EVERYTHING, "Everything kept"],
   filters: {
     user: { label: "User", any: "Any user" },

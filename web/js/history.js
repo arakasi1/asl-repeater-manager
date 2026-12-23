@@ -17,7 +17,7 @@ const HISTORY_EVERYTHING = "all"; // a range without an end: "hours" isn't asked
 
 // Adds a tab. Besides what js/pages.js takes (id, label, role, available, load):
 //   what      the line that says what it records.
-//   search    what its search looks in.
+//   search    () => what its search looks in.
 //   longest   the last choice of the time range, [hours or HISTORY_EVERYTHING, label].
 //   filters   { name: { label, any, options } }, by name in the address and for the server. any is the choice that leaves
 //             it out. options () => [[value, label], ...]; without it, they come with each answer (setHistoryChoices).
@@ -43,7 +43,7 @@ function buildHistory(panel, { what, search, longest, filters, csv, foot }) {
   const range = { label: "Time range", any: "", options: () => [...HISTORY_RANGES, longest] };
   const selects = Object.entries({ hours: range, ...filters }).map(([name, filter]) => historySelect(name, filter));
 
-  const words = pageEl("input", { id: "history-q", type: "search", placeholder: `Search ${search}`, value: pageParam("q") });
+  const words = pageEl("input", { id: "history-q", type: "search", placeholder: `Search ${search()}`, value: pageParam("q") });
   words.setAttribute("aria-label", `Search ${tab.label}`);
   let typing = 0;
   const searched = () => {

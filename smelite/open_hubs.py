@@ -522,7 +522,7 @@ class OpenHubWatch:
             if engine.session_store is not None and engine.sessions is not None:
                 engine.session_store.set_drop_reason(hub, remote, why)
 
-        return cls(engine.verbs, rules, engine.record, lambda: engine.clock(), reason,
+        return cls(engine.verbs, rules, record=engine.record, clock=lambda: engine.clock(), reason=reason,
                    told_warnings=lambda: engine.hub.publish_flags(), told_marks=engine.hub.publish_open_hub_marks)
 
     async def run(self, stop: asyncio.Event, clock: Callable[[], float]) -> None:

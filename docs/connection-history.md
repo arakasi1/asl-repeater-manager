@@ -98,13 +98,13 @@ The data is [IP to ASN data by DB-IP](https://db-ip.com), under [CC BY 4.0](http
 
 ## The History page
 
-**History** at the top of the page opens a full page about what happened, with two tabs: **Connections**, what links did, and the [Action log](action-log.md), what people and the dashboard did (admins only). **← Dashboard** goes back.
+**History** at the top of the page opens a full page about what happened, with two tabs: **Connections**, what links did, and the [Action log](action-log.md), what people and the dashboard did (operators and admins; [operators](action-log.md#what-operators-see) see no logins, site changes or addresses). **← Dashboard** goes back.
 
 - **The address holds the tab and its filters**, such as `/?view=history&tab=connections&hours=168&node=1993`, so a view can be bookmarked, or shared with someone who may see it. Back goes to the tab before, not through each filter you tried. A filter for something the site doesn't have, such as a node since removed, is left out.
 - **It stays still** while you read: rows load when you open a tab, change a filter or press **Refresh**, which is beside the time they were loaded.
 - **On a phone**, search stays in view and the other filters are behind **Filters**, which says the time range and how many more are set.
 - **No live view:** as on the [Admin page](admin.md), an open History page doesn't count as someone watching your nodes.
-- **History shows only where there's a tab for you.** With connection history off, only admins have one.
+- **History shows only where there's a tab for you.** With connection history off, only operators and admins have one.
 
 ### Connections
 

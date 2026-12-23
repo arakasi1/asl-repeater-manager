@@ -19,7 +19,7 @@ addHistoryTab({
   label: "Connections",
   available: () => Boolean(state.boot.sessions),
   what: "What links did: who was connected to which node, when and for how long.",
-  search: "node, callsign or description",
+  search: () => "node, callsign or description",
   longest: ["2160", "Past 90 days"],
   filters: {
     node: {

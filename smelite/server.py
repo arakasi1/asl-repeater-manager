@@ -42,6 +42,7 @@ from .sessions import Private as SessionPrivate
 from .statspage import stats_on, stats_page
 from .verbs import UNDO_SECONDS, Change, Verbs, refused
 from . import access  # Fork fix (callsigns in the lists)
+from . import action_kinds  # Fork feature (operators' Action log)
 from .bridge_watch import cut_first  # Fork feature (bridges, #229)
 from . import sysinfo
 from . import limited_view  # Fork feature (public limited)
@@ -355,10 +356,14 @@ async def _record_unfinished(request: web.Request, status: int, reply: web.Strea
     label = AUDIT_LABELS.get(match.handler) or getattr(match.handler, "__name__", "request").replace("_", " ")
     if callable(label):
         label = label(body)
+    node = body.get("node") or ""
     target = body.get("target") or match.get("name") or (f"#{match['id']}" if "id" in match else "")
+    # Fork fix (operators' Action log, arakasi1/sm-elite#303): a favorite isn't the node something was done on.
+    if match.handler in {favorites_add, favorites_delete, favorites_edit}:
+        node, target = "", node
     _log(
         request, label,
-        node=str(body.get("node") or ""),
+        node=str(node),
         target=str(target),
         detail=_error_text(reply) or ("server error" if reply is None else f"HTTP {status}"),
         result=FAILED if status >= 500 else REFUSED,
@@ -915,8 +920,10 @@ def _action_filters(request: web.Request) -> dict:
 
 
 async def actions_list(request: web.Request) -> web.Response:
-    if _require(request, "admin") is None:
-        return web.json_response({"error": "admin required"}, status=401)
+    # Fork feature (operators' Action log, arakasi1/sm-elite#303): operators read it too, as action_kinds.py lets them.
+    user = _require(request, "operator")
+    if user is None:
+        return web.json_response({"error": "operator required"}, status=401)
     engine: Engine = request.app["engine"]
     if engine.actions is None:
         return web.json_response({"items": [], "keep_days": 0, "choices": {"users": [], "actions": [], "nodes": []}})
@@ -927,12 +934,15 @@ async def actions_list(request: web.Request) -> web.Response:
         before_id = int(request.query["before_id"]) if request.query.get("before_id") else None
     except ValueError as exc:
         raise ValueError("limit, before and before_id must be numbers") from exc
+    if before_id is not None and not 0 <= before_id < 2**63:  # Fork fix (arakasi1/sm-elite#303): more than SQLite can hold
+        raise ValueError("before_id must be an entry's id")
     filters = _action_filters(request)
-    items = engine.actions.recent(limit, before, before_id, **filters)
+    view = action_kinds.view_for(user)
+    items = engine.actions.recent(limit, before, before_id, view=view, **filters)
     return web.json_response({
         "items": items,
         "keep_days": engine.actions.keep_days,
-        "choices": engine.actions.choices(filters.get("since")),
+        "choices": engine.actions.choices(filters.get("since"), view=view),
     })
 
 
@@ -945,17 +955,21 @@ def _csv_cell(value: str) -> str:
 
 
 async def actions_csv(request: web.Request) -> web.Response:
-    """The action log entries matching the page's filters, as CSV (admins only)."""
-    if _require(request, "admin") is None:
-        return web.json_response({"error": "admin required"}, status=401)
+    """The action log entries matching the page's filters, as CSV; an operator's as ``actions_list`` gives them."""
+    user = _require(request, "operator")
+    if user is None:
+        return web.json_response({"error": "operator required"}, status=401)
     engine: Engine = request.app["engine"]
     filters = _action_filters(request)
     out = io.StringIO()
     writer = csv.writer(out)
-    writer.writerow(CSV_COLUMNS)
-    for row in engine.actions.export(**filters) if engine.actions is not None else []:
+    view = action_kinds.view_for(user)
+    # Fork feature (operators' Action log): "from", the address, is the last column, and only an admin's.
+    writer.writerow(CSV_COLUMNS if view is None else CSV_COLUMNS[:-1])
+    for row in engine.actions.export(view=view, **filters) if engine.actions is not None else []:
         when = datetime.fromtimestamp(row["at"]).astimezone().isoformat(timespec="seconds")
-        fields = (row["user"], row["action"], row["result"], row["node"], row["target"], row["detail"], row["peer"])
+        fields = (row["user"], row["action"], row["result"], row["node"], row["target"], row["detail"],
+                  *([row["peer"]] if view is None else []))
         writer.writerow([when, *(_csv_cell(value) for value in fields)])
     name = f"sm-elite-action-log-{time.strftime('%Y%m%d-%H%M')}.csv"
     return web.Response(
@@ -2507,9 +2521,13 @@ def _access_label(body: dict) -> str:
     return f"{list_name} {'add' if str(body.get('action') or 'add') == 'add' else 'remove'}"
 
 
+COMMAND_LABELS = {name: name.replace("_", " ") for name in ("connect", "monitor", "local_monitor", "disconnect", "disconnect_all", "dtmf")}
+
+
 def _command_label(body: dict) -> str:
-    action = str(body.get("action") or "").strip().lower()
-    return "command" if action == "custom" else action.replace("_", " ") or "command"
+    # Fork fix (operators' Action log, arakasi1/sm-elite#303): only the control bar's own actions go by name, or a refused
+    # one could pass for any kind.
+    return COMMAND_LABELS.get(str(body.get("action") or "").strip().lower(), "command")
 
 
 def _favorites_add_label(body: dict) -> str:
