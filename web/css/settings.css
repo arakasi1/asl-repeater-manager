@@ -1,0 +1,73 @@
+/* Fork feature (Settings as one popup, arakasi1/sm-elite#304): js/settings.js. The popup keeps to the right, below the
+   header, and hardly dims the page, so a theme or a display choice shows there as it is tried. */
+#settings-alerts-on svg { width: 0.95rem; height: 0.95rem; margin-left: 0.4rem; vertical-align: -0.12rem; fill: currentColor; }
+
+#settings-dialog {
+  width: min(42rem, 94vw);
+  /* From the top, not centered: tabs of different heights would move the tabs under the pointer. */
+  margin: 4.2rem 1.2rem auto auto;
+  max-height: calc(100dvh - 5.4rem);
+  padding-top: 0; /* what scrolls would show above the tabs, which stay at the top */
+  overflow-y: auto;
+  scroll-padding-top: 3.8rem; /* what is scrolled to, or focused, stops below the tabs */
+  overscroll-behavior: contain;
+  box-shadow: var(--shadow);
+}
+#settings-dialog::backdrop { background: rgb(0 0 0 / 0.1); }
+#settings-title { padding-top: 0.9rem; }
+#settings-tabs {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  gap: 0.2rem;
+  margin: 0.4rem -1rem 0.7rem; /* the whole width, so what scrolls under them doesn't show beside them */
+  padding: 0.3rem 4rem 0 1rem; /* clear of the ✕, once they are beside it */
+  background: var(--bg-raise);
+  border-bottom: 1px solid var(--line);
+}
+#settings-tabs button {
+  padding: 0.5rem 0.8rem;
+  color: var(--muted);
+  background: transparent;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: 6px 6px 0 0;
+}
+#settings-tabs button:hover { color: var(--text); }
+#settings-tabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
+#settings-tabs button:focus-visible { outline-offset: -2px; }
+/* The ✕ takes no room of its own: it is at the title's right, then at the tabs' as they scroll up to it. */
+#settings-dialog > .popup-x { float: none; display: block; top: 0.4rem; z-index: 2; margin: 0.6rem -0.4rem -2.6rem auto; background: transparent; }
+/* An expired login's note is what has to stay in view. */
+#settings-dialog:has(> .login-expired-note) #settings-tabs { position: static; }
+#settings-dialog > .login-expired-note { margin-inline: -1rem; padding: 0.9rem 3.5rem 0.4rem 1rem; }
+#display-temp-unit { width: auto; }
+/* An alert, or Alerts' Test, is said at the bottom right, where the popup can be. */
+body:has(#settings-dialog[open]) .toasts { top: 0.6rem; bottom: auto; }
+
+body.touch #settings-dialog > .popup-x { margin-bottom: -3.4rem; }
+@media (pointer: coarse), (max-width: 640px) {
+  #settings-tabs button { min-height: 2.75rem; }
+  #settings-dialog > .popup-x { margin-bottom: -3.4rem; }
+}
+/* A phone: a sheet from the bottom, always as tall, with the page above it. */
+@media (max-width: 640px) {
+  #settings-dialog {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    height: 62dvh;
+    max-height: 62dvh;
+    margin: auto 0 0;
+    padding-bottom: calc(1rem + env(safe-area-inset-bottom));
+    border-width: 1px 0 0;
+    border-radius: 18px 18px 0 0;
+  }
+  /* The tabs say what it is; the title stays for screen readers. */
+  #settings-title { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
+  #settings-dialog > .popup-x { margin-top: 0; margin-bottom: -2.8rem; }
+  body.touch #settings-dialog > .popup-x { margin-bottom: -2.8rem; }
+  #settings-tabs { margin-top: 0; }
+  #settings-tabs button { flex: 1; padding-inline: 0.2rem; }
+}

@@ -2,7 +2,7 @@
 // top right corner, Escape, or a click outside it, and focus goes back to
 // whatever opened it. A dialog holding typed but unsaved input ignores the
 // click outside, so a stray click doesn't lose work; ✕ and Escape still close
-// it. Escape also closes an open dropdown menu (Settings, Account, ...), which
+// it. Escape also closes an open dropdown menu (Account, ...), which
 // already closed on a click outside.
 //
 // Loaded before the other page scripts. It adopts every <dialog> in the page

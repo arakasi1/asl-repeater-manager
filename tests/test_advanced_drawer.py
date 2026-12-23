@@ -134,6 +134,10 @@ class HubNetworkCommandTests(CommandCase):
         self.assertEqual(self.sent, [])
         self.assertEqual(self.entries(), [("op", "disconnect all", HUB, "refused")])
 
+    async def test_a_refusal_says_where_admins_do_it(self):
+        _, data = await self.post("op", node=HUB, action="disconnect_all")
+        self.assertEqual(data["error"], "admin required: this is under Advanced controls…, in an admin's menu")
+
     async def test_dtmf_is_refused_to_an_operator(self):
         status, _ = await self.post("op", node=HUB, action="dtmf", digits="*73")
         self.assertEqual(status, 403)

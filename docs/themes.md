@@ -19,13 +19,13 @@ The stock theme is still dark; an admin can make any of these the site default (
 
 ## The site default
 
-What changes the site for everyone is on the [Admin page](admin.md), under **Site**; the Theme popup changes only your own browser, an admin's too. There, **Default theme** sets what every browser shows that has not picked a theme, including people who are not logged in: pick a built-in theme, one of the site's themes or one of this browser's own custom themes, then **Make it the default**. **Dark (the stock theme)** goes back to the stock look. The site default is kept in `smelite.db`, so it is part of the users group in a [settings backup](backup.md).
+What changes the site for everyone is on the [Admin page](admin.md), under **Site**; Settings changes only your own browser, an admin's too. There, **Default theme** sets what every browser shows that has not picked a theme, including people who are not logged in: pick a built-in theme, one of the site's themes or one of this browser's own custom themes, then **Make it the default**. **Dark (the stock theme)** goes back to the stock look. The site default is kept in `smelite.db`, so it is part of the users group in a [settings backup](backup.md).
 
 Changing the site default leaves every browser that has picked a theme on its pick. **Reset everyone to the site default** puts those back too. It asks first, naming the site default. Your own browser changes right away, and every other browser, logged in or not, drops its pick the next time it loads the page. That happens once per reset: a theme picked after that stays. Custom themes made in a browser stay in its list, and so do the site's themes. The reset is in the [action log](action-log.md).
 
 ## Site themes
 
-A site keeps its own list of custom themes beside the default, so a custom theme isn't lost when another theme becomes the default. Every visitor's **Theme** popup lists the site's themes after the built-in ones, including for people who are not logged in, and anyone can pick one in their own browser. A pick follows the theme when an admin renames it; if an admin removes it, that browser goes back to the site default.
+A site keeps its own list of custom themes beside the default, so a custom theme isn't lost when another theme becomes the default. For every visitor, **Settings**, then **Theme**, lists the site's themes after the built-in ones, including for people who are not logged in, and anyone can pick one in their own browser. A pick follows the theme when an admin renames it; if an admin removes it, that browser goes back to the site default.
 
 Admins add, rename and remove them on the Admin page, under **Site**, then **Site themes**:
 

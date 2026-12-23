@@ -16,8 +16,8 @@ The dashboard's own outgoing links (arakasi1/sm-elite#229) go through ``dialing`
 first, which drops the bridge before the hub dials, so none goes out at all:
 ``Engine.run_command`` calls it for every ``rpt cmd N ilink`` connect the
 dashboard sends, from the verbs (Link to, Add, a scheduled link's start, Undo
-and a scheduled link's end putting a link back), Advanced controls and the
-Schedule page alike. Advanced controls' Disconnect first, whose ``ilink 6`` on
+and a scheduled link's end putting a link back), Advanced controls and
+Admin's Schedule tab alike. Advanced controls' Disconnect first, whose ``ilink 6`` on
 the hub would cut the bridge too, goes through ``cutting`` before that.
 
 - **Outside** is what the class rule calls Linked on the hub's side: a node that

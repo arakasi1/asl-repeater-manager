@@ -1228,7 +1228,12 @@ function loadAlertSettings() {
   } catch {
     localStorage.removeItem(ALERTS_KEY);
   }
-  $("alerts-btn").textContent = alerts.settings.on ? "Alerts on" : "Alerts";
+  paintAlertsOn();
+}
+
+// Fork feature (Settings as one popup, arakasi1/sm-elite#304): the bell on the Settings button.
+function paintAlertsOn() {
+  $("settings-alerts-on").hidden = !alerts.settings.on;
 }
 
 function saveAlertSettings() {
@@ -1240,14 +1245,17 @@ function saveAlertSettings() {
   s.desktop = $("alerts-desktop").checked && desktopAlertsUsable();
   s.quiet = Math.max(0, Math.min(3600, Number($("alerts-quiet").value) || 0));
   localStorage.setItem(ALERTS_KEY, JSON.stringify(s));
-  $("alerts-btn").textContent = s.on ? "Alerts on" : "Alerts";
+  paintAlertsOn();
 }
 
 function desktopAlertsUsable() {
   return window.isSecureContext && "Notification" in window && Notification.permission !== "denied";
 }
 
-function openAlerts() {
+// Fork feature (Settings as one popup, arakasi1/sm-elite#304): Settings' Alerts tab opens (js/settings.js).
+function fillAlerts() {
+  loadAlertSettings(); // another browser tab may have changed them, and a save here writes them all
+  $("alerts-page-note").hidden = !pageView; // js/pages.js: a full page has no live connection
   const s = alerts.settings;
   $("alerts-on").checked = s.on;
   document.querySelector(`input[name=alerts-who][value=${s.who === "list" ? "list" : "any"}]`).checked = true;
@@ -1262,7 +1270,6 @@ function openAlerts() {
   if (!window.isSecureContext) note.textContent = "Desktop notifications need the page on HTTPS (or localhost). The chime and on-page pop-up still work.";
   else if (!("Notification" in window)) note.textContent = "This browser does not support desktop notifications.";
   else note.textContent = "Notifications are blocked for this site in the browser settings.";
-  $("alerts-dialog").showModal();
 }
 
 function unlockAudio() {
@@ -1338,15 +1345,14 @@ function checkAlerts(message) {
 
 function wireAlerts() {
   loadAlertSettings();
-  $("alerts-btn").addEventListener("click", openAlerts);
-  // Fork feature (popup close): every close saves, so a click outside loses nothing.
-  popup($("alerts-dialog"), { unsaved: () => false });
-  $("alerts-dialog").addEventListener("close", saveAlertSettings);
+  // Fork feature (Settings as one popup, arakasi1/sm-elite#304): saved as they change, so no way out loses anything.
+  $("settings-alerts").addEventListener("input", saveAlertSettings);
   $("alerts-on").addEventListener("change", unlockAudio);
   $("alerts-desktop").addEventListener("change", async (event) => {
     if (event.target.checked && Notification.permission === "default") {
       const answer = await Notification.requestPermission();
       if (answer !== "granted") event.target.checked = false;
+      saveAlertSettings();
     }
   });
   $("alerts-test").addEventListener("click", () => {
@@ -1630,7 +1636,8 @@ function applyDisplay() {
   sendFavoritesShown(); // Fork fix (favorites on demand): js/favorites-shown.js
 }
 
-function openDisplay() {
+// Fork feature (Settings as one popup, arakasi1/sm-elite#304): Settings' Display tab opens (js/settings.js).
+function fillDisplay() {
   const host = $("display-groups");
   host.replaceChildren();
   for (const [group, parts] of DISPLAY_PARTS) {
@@ -1661,12 +1668,10 @@ function openDisplay() {
   $("display-heard-rows").value = String(heardRows());
   $("display-temp-unit").value = display.tempUnit;
   $("display-hide-kerchunks").checked = display.hideKerchunks; // Fork feature (last heard by origin)
-  $("display-dialog").showModal();
+  $("display-touch").checked = document.body.classList.contains("touch");
 }
 
 function wireDisplay() {
-  $("display-btn").addEventListener("click", openDisplay);
-  // Fork feature (popup close): no Done button; js/popups.js closes the dialog.
   $("display-heard-rows").addEventListener("change", (event) => {
     const value = event.target.value;
     display.heardRows = value === "fit" ? "fit" : Number(value) || 5; // Fork feature (heard fit)
@@ -1685,6 +1690,11 @@ function wireDisplay() {
     // The server fills the row count with what's left once kerchunks are out.
     loadHeard();
   });
+  // Fork feature (Settings as one popup, arakasi1/sm-elite#304): Touch, which was a button of the Settings menu.
+  $("display-touch").addEventListener("change", (event) => {
+    document.body.classList.toggle("touch", event.target.checked);
+    localStorage.setItem("smelite-touch", event.target.checked ? "1" : "0");
+  });
   $("display-reset").addEventListener("click", () => {
     display.hidden.clear();
     if (display.hideKerchunks) {
@@ -1692,7 +1702,7 @@ function wireDisplay() {
       loadHeard();
     }
     saveDisplay();
-    openDisplay();
+    fillDisplay();
   });
 }
 
@@ -1947,10 +1957,6 @@ function wireDialogs() {
     } catch (error) {
       $("setup-error").textContent = error.message;
     }
-  });
-  $("touch-btn").addEventListener("click", () => {
-    document.body.classList.toggle("touch");
-    localStorage.setItem("smelite-touch", document.body.classList.contains("touch") ? "1" : "0");
   });
   $("account-btn").addEventListener("click", () => {
     $("account-form").reset();
@@ -2856,6 +2862,7 @@ async function boot() {
   wireSchedule();
   wireDvswitch();
   wireAlerts();
+  wireSettings(); // Fork feature (Settings as one popup, arakasi1/sm-elite#304): js/settings.js
   wireHistory(); // Fork feature (History page, arakasi1/sm-elite#302): js/history.js
   wireStatsPage(); // Fork feature (stats page)
   wireDrawer(); // Fork feature (Find & favorites drawer): js/drawer.js

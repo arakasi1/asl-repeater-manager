@@ -411,6 +411,7 @@ ASSETS = (
     "js/stats-heatmap.js", "css/stats-heatmap.css",  # Fork feature (stats redesign, arakasi1/sm-elite#237)
     "js/stats-bands.js", "css/stats-bands.css",  # Fork feature (stats redesign, arakasi1/sm-elite#239)
     "js/stats-timeline-marks.js", "css/stats-timeline-marks.css",  # Fork feature (stats redesign, arakasi1/sm-elite#235)
+    "js/settings.js", "css/settings.css",  # Fork feature (Settings as one popup, arakasi1/sm-elite#304)
     "js/node-choice.js", "css/node-choice.css",  # Fork feature (node choice in Settings, arakasi1/sm-elite#216)
     "js/hub-panels.js",  # Fork feature (joined hubs share one map, arakasi1/sm-elite#213)
     "js/netmap-watch.js",  # Fork feature (network map)
@@ -2302,7 +2303,7 @@ async def command(request: web.Request) -> web.Response:
 
 
 # Fork feature (Advanced controls): commands.refuses_advanced decides; this is what a refusal says.
-ADVANCED_REFUSED = "admin required: this is under Settings ▾ → Advanced controls…"
+ADVANCED_REFUSED = "admin required: this is under Advanced controls…, in an admin's menu"
 
 # Fork feature (scheduled links): commands.refuses_schedule decides; this is what a refusal says.
 SCHEDULE_REFUSED = "admin required: this is under Admin → Schedule. Use Scheduled links…, or Schedule… on a message in Announce"

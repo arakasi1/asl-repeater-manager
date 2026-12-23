@@ -1,5 +1,5 @@
 // Themes: a set of colors written into the page's CSS variables.
-// Loaded in <head> so the saved theme is on before the page paints; the dialog is wired by app.js.
+// Loaded in <head> so the saved theme is on before the page paints; Settings' Theme tab is wired by app.js.
 
 const THEME_COLORS = [
   { key: "bg", label: "Page background", group: "page" },
@@ -232,10 +232,11 @@ function applyTheme(theme) {
 
 applyTheme(chosenTheme());
 
-// The Theme dialog, for this browser only; what an admin sets for everyone is in js/admin-site.js. Uses $ and state from
-// app.js.
+// Settings' Theme tab (js/settings.js), for this browser only; what an admin sets for everyone is in js/admin-site.js.
+// Uses $ and state from app.js.
 
-const theme_state = { editing: null, draft: null, font: "" }; // font: Fork feature (theme fonts)
+// font: Fork feature (theme fonts). before: the editor's fields as it opened, to tell whether there is work to lose.
+const theme_state = { editing: null, draft: null, font: "", before: "" };
 
 function rememberSiteTheme(site) {
   if (site) localStorage.setItem(SITE_THEME_KEY, JSON.stringify(site));
@@ -356,8 +357,17 @@ function editTheme(theme) {
   form.hidden = false;
   applyTheme({ colors: theme_state.draft, font: theme_state.font });
   checkContrast();
+  theme_state.before = themeFields();
   themeStatus("");
   form.scrollIntoView({ block: "nearest" });
+}
+
+function themeFields() {
+  return JSON.stringify([...new FormData($("theme-editor"))]);
+}
+
+function themeUnsaved() {
+  return Boolean(theme_state.draft) && themeFields() !== theme_state.before;
 }
 
 function closeEditor() {
@@ -421,11 +431,23 @@ async function importTheme(file) {
   }
 }
 
-function openThemes() {
-  closeEditor();
+// Fork feature (Settings as one popup, arakasi1/sm-elite#304): the Theme tab opens, another takes its place, and the popup
+// closes (js/settings.js). A theme being edited waits while another tab is open, and the page shows this browser's own.
+function showThemes() {
+  if (theme_state.draft) {
+    applyTheme({ colors: theme_state.draft, font: theme_state.font });
+    return;
+  }
   renderThemes();
   themeStatus("");
-  $("theme-dialog").showModal();
+}
+
+function leaveThemes() {
+  if (theme_state.draft) applyTheme(chosenTheme());
+}
+
+function closeThemes() {
+  if (theme_state.draft) closeEditor();
 }
 
 function wireThemes() {
@@ -437,11 +459,6 @@ function wireThemes() {
   // Fork feature (link class colors): every theme has them, but only a site with node roles shows class tags.
   $("theme-colors-links").replaceChildren(...themeInputs("links"));
   $("theme-links").hidden = !state.boot?.network;
-  $("theme-btn").addEventListener("click", openThemes);
-  // Fork feature (popup close): no Done button; js/popups.js closes the dialog.
-  $("theme-dialog").addEventListener("close", () => {
-    if (theme_state.draft) closeEditor();
-  });
   $("theme-new").addEventListener("click", () => editTheme(null));
   $("theme-editor").addEventListener("submit", saveTheme);
   // Fork feature (theme fonts)

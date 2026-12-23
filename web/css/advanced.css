@@ -1,5 +1,5 @@
 /* Fork feature (Advanced controls): only used when nodes have roles (js/advanced.js). */
-/* The control bar's rows in the Settings ▾ popup. Its .control rules don't reach in here, and the dialogs' own
+/* The control bar's rows in their popup. Its .control rules don't reach in here, and the dialogs' own
    label and field rules (stacked labels, full-width fields) would undo the bar's layout. */
 .advanced-controls { display: grid; gap: 0.75rem; }
 .advanced-controls label { margin: 0; }

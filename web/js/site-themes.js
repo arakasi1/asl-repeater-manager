@@ -1,6 +1,6 @@
 // Fork feature (site themes, arakasi1/sm-elite#108): the site's own custom themes, kept on the server beside the
-// site default, so every browser's Theme dialog lists them after the built-in ones. theme.js lists and picks them, this
-// file keeps the browser's copy, and admin-site.js has the admins' tools.
+// site default, so every browser lists them after the built-in ones, in Settings under Theme. theme.js lists and picks
+// them, this file keeps the browser's copy, and admin-site.js has the admins' tools.
 
 function rememberSiteThemes(list) {
   if (Array.isArray(list) && list.length) localStorage.setItem(SITE_THEMES_KEY, JSON.stringify(list));

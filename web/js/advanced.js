@@ -1,6 +1,6 @@
 // Fork feature (Advanced controls). With node roles configured, managers act
 // through the verbs (js/verbs.js) and never see the old control bar. Admins
-// open it from Settings ▾ → Advanced controls…, a popup holding the bar
+// open Advanced controls… from their own menu, a popup holding the bar
 // (Connect, Monitor, Local monitor, Disconnect, Disconnect all, DTMF, More
 // commands, Who can connect), so it takes no row on the page. Announce moves
 // to a menu on each hub card, with that hub as the node, and Schedule to the

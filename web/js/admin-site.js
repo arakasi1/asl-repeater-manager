@@ -1,6 +1,6 @@
 // Fork feature (Admin page, arakasi1/sm-elite#299): the Site tab, what an admin sets for everyone: the default theme and
 // putting every browser back on it, the site's own themes, the logo, and how Disconnect first starts. They were in the
-// Theme popup and the Settings menu, which now hold only what changes this browser.
+// Theme popup and the Settings menu; Settings (js/settings.js) now holds only what changes this browser.
 //
 // Every change is saved as it is made, so there is nothing to load and nothing unsaved. What a page needs of these
 // without this tab stays where it was: theme.js, site-themes.js, theme-reset.js and site-logo.js.
@@ -61,8 +61,8 @@ function siteFileButton(id, label, accept, onFile) {
   return [siteButton(id, label, () => input.click()), input];
 }
 
-// What the site's themes and default are now. Also for js/theme.js, when this browser's custom themes change in the
-// Theme popup over this tab.
+// What the site's themes and default are now. Also for js/theme.js, when this browser's custom themes change in
+// Settings' Theme tab, open over this one.
 function renderSiteTab() {
   if (!$("site-default")) return;
   renderSiteDefault();
@@ -163,7 +163,7 @@ function takeSiteThemes(result) {
   }
   rememberSiteThemes(result.site_themes);
   rememberSiteTheme(result.site_theme);
-  // The Theme popup may have been opened since, with a theme being edited on show.
+  // Settings' Theme tab may have been opened since, with a theme being edited on show.
   applyTheme(theme_state.draft ? { colors: theme_state.draft, font: theme_state.font } : chosenTheme());
   renderSiteTab();
 }

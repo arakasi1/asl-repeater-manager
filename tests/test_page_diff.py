@@ -172,7 +172,7 @@ class PageDiffTests(PageDiffCase):
             #turned, #plain { transform-origin: 3px 4px; }
             #turned::before { width: 14px; }
             #finder-q::placeholder { color: rgb(1, 2, 3); }
-            #settings-menu > summary::marker { color: rgb(1, 2, 3); }
+            #health-menu > summary::marker { color: rgb(1, 2, 3); }
             #login-dialog::backdrop { background: rgb(1, 2, 3); }
         """)
         self.edit("web/js/app.js", "", """
@@ -186,7 +186,7 @@ class PageDiffTests(PageDiffCase):
             r"p#turned: transform-origin \S+ \S+ -> 3px 4px",
             r"p#turned: ::before width 9px -> 14px",
             r"input#finder-q: ::placeholder color rgb\(.+\) -> rgb\(1, 2, 3\)",
-            r"summary: ::marker color rgb\(.+\) -> rgb\(1, 2, 3\)",
+            r"summary#health\S*: ::marker color rgb\(.+\) -> rgb\(1, 2, 3\)",
             r"dialog#login-dialog: ::backdrop background-color \S.+ -> rgb\(1, 2, 3\)",
             r'textarea#tts-text: live value "" -> "Hello"',
             r"input#alerts-desktop: live checked false -> true",
