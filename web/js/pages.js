@@ -34,6 +34,7 @@ const PAGE_VIEWS = {
   },
 };
 const PAGE_ROLES = ["", "viewer", "operator", "admin"];
+const PAGE_DISCARD = "Discard your unsaved changes?"; // for a tab's `unsaved` with no better words of its own
 
 const pageAsked = new URLSearchParams(location.search).get("view");
 // The view this page is, or "" for the dashboard and the map-only page.
@@ -118,6 +119,13 @@ function pageEl(tag, props = {}, ...children) {
   const element = Object.assign(document.createElement(tag), props);
   element.append(...children);
   return element;
+}
+
+// A table with its head, whose labels are text or elements.
+function pageTable(...labels) {
+  const table = pageEl("table");
+  table.createTHead().insertRow().append(...labels.map((label) => pageEl("th", {}, label)));
+  return table;
 }
 
 // Called by boot once the rest is wired.

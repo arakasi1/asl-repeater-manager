@@ -32,7 +32,6 @@ const FILE_HINTS = {
   "node_info.ini": "Settings for the node status block: the nodes to update, weather code and location, temperature unit, and the alert source. A status update runs as soon as you save.",
 };
 
-const FILE_DISCARD = "Discard your unsaved changes?";
 let configFiles = null; // the open Config files tab: load() and edited()
 
 function addMaintenanceTab(tab) {
@@ -46,7 +45,7 @@ addMaintenanceTab({
   params: ["file"],
   build(panel) { configFiles = buildConfigFiles(panel); },
   load: (stale) => configFiles.load(stale),
-  unsaved: () => (configFiles.edited() ? FILE_DISCARD : ""),
+  unsaved: () => (configFiles.edited() ? PAGE_DISCARD : ""),
 });
 addMaintenanceTab({
   id: "log",
@@ -206,7 +205,7 @@ function buildConfigFiles(panel) {
   };
 
   pick.addEventListener("change", () => {
-    if (writing || (edited() && !confirm(FILE_DISCARD))) {
+    if (writing || (edited() && !confirm(PAGE_DISCARD))) {
       pick.value = file.name;
       return;
     }

@@ -1,0 +1,25 @@
+/* Fork feature (Admin page's Users tab, arakasi1/sm-elite#307): the accounts' table and the form (js/admin-users.js). */
+#user-add { margin: 0.4rem 0 0.6rem; }
+#users-table td { vertical-align: middle; }
+/* A name can be one long word. It breaks only when it has to, not to make room for the other columns. */
+#users-table .user-name { font-weight: 600; overflow-wrap: break-word; }
+#users-table .user-login { white-space: nowrap; }
+
+#user-dialog { width: min(28rem, 94vw); }
+#user-dialog fieldset { min-width: 0; margin-top: 0.8rem; }
+#user-nodes { margin: 0.2rem 0 0.3rem 1.5rem; }
+@media (pointer: coarse), (max-width: 640px) {
+  #user-dialog label.check { min-height: 2.2rem; }
+  #users-table button { min-height: 44px; min-width: 44px; padding-inline: 0.8rem; font-size: 0.9rem; }
+}
+
+@media (max-width: 900px) {
+  /* An account in lines: its name over its role with the buttons beside them, then its nodes and its last login. */
+  #users-table thead { display: none; }
+  #users-table tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.1rem 0.7rem; padding: 0.6rem 0; border-bottom: 1px solid var(--line); }
+  #users-table td { grid-column: 1 / -1; padding: 0; border: 0; }
+  #users-table :is(.user-name, .user-role) { grid-column: 1; }
+  #users-table .row-actions { grid-area: 1 / 2 / span 2; align-self: center; }
+  #users-table .user-nodes::before { content: "Nodes: "; color: var(--muted); }
+  #users-table .user-login::before { content: "Last login: "; color: var(--muted); }
+}

@@ -14,7 +14,14 @@ The username can be typed in capitals or lower case when logging in, so a callsi
 
 Anyone logged in can change their own password with **Account** in the header. It asks for the current password, and logs out every other browser signed in as that user.
 
-Admins open **Users** to add, edit, or remove accounts. Edit changes the role and the node limit, and can set a new password (leave it blank to keep the current one); a new password logs that user out everywhere. The last admin cannot be removed or turned into an operator or viewer.
+## Managing accounts
+
+Admins manage the accounts in the [Admin page](admin.md)'s **Users** tab, the first one. Its table has each account's name, role, nodes and last login, with **Edit** and **Remove**.
+
+- **Add user** and **Edit** each open a small form. Edit changes the role and the nodes, and can set a new password (leave it blank to keep the current one); a new password asks first and logs that user out everywhere.
+- **Nodes they may control** is **All nodes**, or **Only these nodes** with at least one ticked. A node in someone's limit that isn't on the site any more says so and stays in the limit until you untick it.
+- **Last login** comes from the successful logins in the [action log](action-log.md), so an account with none there says how far back that goes, "none in 90 days". A login lasts 12 hours and counts once, when it was made. The first admin account is logged in as it is created, which isn't in the log as a login.
+- **Remove** asks first; that user's scheduled actions stop running. The last admin cannot be removed or turned into an operator or viewer.
 
 ## Who sees what
 

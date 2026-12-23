@@ -45,7 +45,7 @@ Everything is original code, apart from the node status updater, which comes fro
 - **[Announce](docs/announce.md)**: type text and play it with Piper text-to-speech, or upload your own MP3 or WAV, on this node only or on every connected link. Polite mode waits until nobody is talking. Save announcements and replay them later.
 - **[DVSwitch](docs/dvswitch.md)**: switch a bridged node between DMR, YSF, P25, NXDN, D-STAR, and the other DVSwitch modes, pick a talkgroup from your list or type one, and restart the bridge services.
 - **Keyup alerts**: a chime, an on-page notice, and (over HTTPS) a desktop notification when someone keys up on the nodes you pick.
-- **[Admin page](docs/admin.md)**: for admins, the site's default theme, themes, logo and Disconnect first default; OS, CPU, memory, disks, temperature, addresses, service status, AllStar packages, the Asterisk database, and the action log.
+- **[Admin page](docs/admin.md)**: for admins, the users; the site's default theme, themes, logo and Disconnect first default; OS, CPU, memory, disks, temperature, addresses, service status, AllStar packages, the Asterisk database, and the action log.
 - **[Schedule](docs/schedule.md)**: connect, monitor, or disconnect a link, play a saved announcement, or run a command from `commands.ini` at a set time on chosen days of the week, or once on a date. Handy for linking to a net and dropping it afterwards.
 - **[Admin tools](docs/admin.md#admin-tools)**: more tabs on the Admin page to reload or restart Asterisk, reboot or power off the server, edit `rpt.conf`, `iax.conf`, `extensions.conf`, and SM-Elite's own `asdb.txt` and `node_info.ini` with automatic backups, compare and restore backups, read the Asterisk log, and download or restore a [settings backup](docs/backup.md).
 - **[Stats](docs/stats.md)** (with node roles, or when turned on): a day, week, month or year of key-ups, kerchunks, talk and air time per repeater, and QSOs, key-ups, kerchunks, sessions and busiest talkers per hub, beside the period before.
@@ -59,7 +59,7 @@ Everything is original code, apart from the node status updater, which comes fro
 | --- | --- |
 | [Install on a node](docs/install.md) | the Debian package, what it sets up, updating, removing, file locations, HTTPS |
 | [Configuration](docs/configuration.md) | every section of `smelite.ini` |
-| [Users and accounts](docs/users.md) | roles, node limits, passwords |
+| [Users and accounts](docs/users.md) | roles, node limits, passwords, last logins |
 | [Private node names](docs/node-names.md) | naming private, IRLP, and EchoLink nodes in `asdb.txt` |
 | [Node status block](docs/node-status.md) | weather and alerts on each node card, and the header health pill |
 | [Announce](docs/announce.md) | text-to-speech, uploaded MP3 and WAV sounds, polite and priority playback |

@@ -47,9 +47,7 @@ function renderDatabase() {
     return words.every((word) => hay.includes(word));
   });
   $("db-count").textContent = `${rows.length} of ${databaseRows.length} entries. Read-only.`;
-  const table = document.createElement("table");
-  const head = table.createTHead().insertRow();
-  for (const label of ["Key", "Value"]) head.append(pageEl("th", { textContent: label }));
+  const table = pageTable("Key", "Value");
   const body = table.createTBody();
   for (const row of rows.slice(0, DATABASE_SHOWN)) {
     const line = body.insertRow();

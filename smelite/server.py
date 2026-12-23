@@ -420,6 +420,7 @@ ASSETS = (
     "js/admin-site.js", "css/admin-site.css",  # Fork feature (Admin page, arakasi1/sm-elite#299)
     "js/admin-maintenance.js", "css/admin-maintenance.css",  # Fork feature (Admin page: Maintenance, arakasi1/sm-elite#301)
     "js/expiry.js",  # Fork fix (login expiry)
+    "js/admin-users.js", "css/admin-users.css",  # Fork feature (Admin page's Users tab, arakasi1/sm-elite#307)
     "js/favorites-shown.js",  # Fork fix (favorites on demand)
     "js/favorites-change.js",  # Fork feature (favorites version check)
     "js/keyed.js",  # Fork feature (Keyed column)
@@ -965,7 +966,16 @@ async def actions_csv(request: web.Request) -> web.Response:
 async def users_list(request: web.Request) -> web.Response:
     if _require(request, "admin") is None:
         return web.json_response({"error": "admin required"}, status=401)
-    return web.json_response({"users": request.app["engine"].auth.list_users()})
+    engine: Engine = request.app["engine"]
+    # Fork feature (Users tab, arakasi1/sm-elite#307): the nodes to limit an account to, and each one's last login, when
+    # there is an action log to read it from.
+    reply = {"users": engine.auth.list_users(), "nodes": engine.settings.display_order()}
+    if engine.actions is not None:
+        logins = engine.actions.last_logins()
+        for user in reply["users"]:
+            user["last_login"] = logins.get(user["name"])
+        reply["login_days"] = engine.actions.keep_days
+    return web.json_response(reply)
 
 
 async def users_create(request: web.Request) -> web.Response:

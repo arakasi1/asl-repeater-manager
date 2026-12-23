@@ -4,6 +4,10 @@
 
 Admins pick **Admin** in their menu, under their name in the header. It is a full page with a list of tabs on the left (a dropdown on a phone), and **← Dashboard** goes back, to the nodes you had chosen there.
 
+### Users
+
+The accounts, with each one's role, nodes and last login, and where you add, edit and remove them. See [Managing accounts](users.md#managing-accounts).
+
 ### Schedule
 
 Every [scheduled action](schedule.md) of the site, with a filter by node. [Scheduled links](scheduled-links.md) are in each node's menu instead.

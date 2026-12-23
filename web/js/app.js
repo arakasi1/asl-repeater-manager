@@ -224,7 +224,6 @@ function renderChrome() {
   if (signedIn) {
     $("account-menu-label").textContent = boot.user.name;
   }
-  $("users-btn").hidden = boot.user?.role !== "admin";
   $("admin-link").hidden = !admin(); // Fork feature (Admin page, arakasi1/sm-elite#298): js/pages.js
   $("setup-code-wrap").hidden = !boot.setup_code_file;
   $("setup-code").required = Boolean(boot.setup_code_file);
@@ -1953,48 +1952,6 @@ function wireDialogs() {
     document.body.classList.toggle("touch");
     localStorage.setItem("smelite-touch", document.body.classList.contains("touch") ? "1" : "0");
   });
-  $("users-btn").addEventListener("click", async () => {
-    try {
-      await openUsers();
-    } catch (error) {
-      showResult("Users", error.message);
-    }
-  });
-  // Fork feature (popup close): no Close button; js/popups.js closes the dialog.
-  $("users-cancel-edit").addEventListener("click", () => editUser(null));
-  $("users-form").addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const form = new FormData(event.target);
-    const editing = users_state.editing;
-    try {
-      if (editing) {
-        const password = form.get("password");
-        if (password && !confirm(`Set a new password for ${editing}? They are logged out everywhere.`)) return;
-        await api(`/api/users/${encodeURIComponent(editing)}`, {
-          method: "POST",
-          body: { role: form.get("role"), nodes: form.get("nodes"), password },
-        });
-      } else {
-        await api("/api/users", {
-          method: "POST",
-          body: {
-            username: form.get("username"),
-            password: form.get("password"),
-            role: form.get("role"),
-            nodes: form.get("nodes"),
-          },
-        });
-      }
-      editUser(null);
-      await openUsers();
-      if (editing === state.boot.user?.name) {
-        state.boot = await api("/api/bootstrap");
-        renderChrome();
-      }
-    } catch (error) {
-      $("users-error").textContent = error.message;
-    }
-  });
   $("account-btn").addEventListener("click", () => {
     $("account-form").reset();
     $("account-error").textContent = "";
@@ -2018,27 +1975,6 @@ function wireDialogs() {
       $("account-error").textContent = error.message;
     }
   });
-}
-
-const users_state = { editing: null, users: [] };
-
-function editUser(user) {
-  users_state.editing = user ? user.name : null;
-  const form = $("users-form");
-  form.reset();
-  form.username.disabled = Boolean(user);
-  form.password.required = !user;
-  form.password.placeholder = user ? "leave blank to keep the current one" : "";
-  if (user) {
-    form.username.value = user.name;
-    form.role.value = user.role;
-    form.nodes.value = (user.nodes || []).join(", ");
-  }
-  $("users-form-title").textContent = user ? `Edit ${user.name}` : "Add a user";
-  $("users-submit").textContent = user ? "Save changes" : "Add user";
-  $("users-cancel-edit").hidden = !user;
-  $("users-error").textContent = "";
-  if (user) form.role.focus();
 }
 
 function admin() {
@@ -2894,41 +2830,6 @@ async function reloadIfSessionKept(errorId) {
     return;
   }
   $(errorId).textContent = `The password was accepted, but this browser did not keep the login cookie. Allow cookies for ${location.host} (in Brave, turn Shields off for this site) and try again.`;
-}
-
-async function openUsers() {
-  const data = await api("/api/users");
-  const list = $("user-list");
-  list.replaceChildren();
-  users_state.users = data.users;
-  for (const user of data.users) {
-    const row = document.createElement("div");
-    row.className = "user-row";
-    const label = document.createElement("span");
-    const limit = user.nodes ? user.nodes.join(", ") : "all nodes";
-    label.textContent = `${user.name} · ${user.role} · ${limit}`;
-    const buttons = document.createElement("span");
-    buttons.className = "row-actions";
-    buttons.append(
-      smallButton("Edit", () => editUser(user)),
-      smallButton("Remove", async () => {
-        if (!confirm(`Remove ${user.name}? Their scheduled actions stop running.`)) return;
-        try {
-          await api(`/api/users/${encodeURIComponent(user.name)}`, { method: "DELETE" });
-          if (users_state.editing === user.name) editUser(null);
-          await openUsers();
-        } catch (error) {
-          $("users-error").textContent = error.message;
-        }
-      }),
-    );
-    row.append(label, buttons);
-    list.append(row);
-  }
-  if (!$("users-dialog").open) {
-    editUser(null);
-    $("users-dialog").showModal();
-  }
 }
 
 async function boot() {

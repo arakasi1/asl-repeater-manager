@@ -178,7 +178,7 @@ class PageDiffTests(PageDiffCase):
         self.edit("web/js/app.js", "", """
             document.getElementById("tts-text").value = "Hello";
             document.getElementById("alerts-desktop").checked = true;
-            document.querySelector("#users-form [name=role]").value = "viewer";
+            document.querySelector("#access-form [name=list]").value = "allow";
         """)
         result = self.diff("HEAD", "stock", "--widths", "1280")
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
@@ -190,7 +190,7 @@ class PageDiffTests(PageDiffCase):
             r"dialog#login-dialog: ::backdrop background-color \S.+ -> rgb\(1, 2, 3\)",
             r'textarea#tts-text: live value "" -> "Hello"',
             r"input#alerts-desktop: live checked false -> true",
-            r'select: live value "operator" -> "viewer"',
+            r'select: live value "deny" -> "allow"',
         ):
             self.assertRegex(result.stdout, line)
         # An origin does nothing to an element that isn't transformed.

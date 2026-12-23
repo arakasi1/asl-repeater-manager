@@ -52,6 +52,7 @@
   <link rel="stylesheet" href="css/message-schedule.css"> <!-- Fork feature (scheduled messages) -->
   <link rel="stylesheet" href="css/heard-panel.css"> <!-- Fork feature (Last heard scrolls back, arakasi1/sm-elite#205) -->
   <link rel="stylesheet" href="css/open-hub-marks.css"> <!-- Fork feature (open hubs, arakasi1/sm-elite#248) -->
+  <link rel="stylesheet" href="css/admin-users.css"> <!-- Fork feature (Admin page's Users tab, arakasi1/sm-elite#307) -->
   <link rel="stylesheet" href="css/pages.css"> <!-- Fork feature (Admin page, arakasi1/sm-elite#298) -->
   <link rel="stylesheet" href="css/admin-database.css"> <!-- Fork feature (Admin page, arakasi1/sm-elite#298) -->
   <link rel="stylesheet" href="css/admin-maintenance.css"> <!-- Fork feature (Admin page: Maintenance, arakasi1/sm-elite#301) -->
@@ -96,7 +97,6 @@
         <summary id="account-menu-label">Account</summary>
         <div class="menu-panel" role="menu">
           <button id="account-btn" type="button" class="menu-item" role="menuitem">Password</button>
-          <button id="users-btn" type="button" class="menu-item" role="menuitem" hidden>Users</button>
           <!-- Fork feature (Admin page, arakasi1/sm-elite#298): js/pages.js. A link, so a middle click opens it in a new tab. -->
           <a id="admin-link" class="menu-item" role="menuitem" href="?view=admin" hidden>Admin</a>
           <button id="logout-btn" type="button" class="menu-item" role="menuitem">Log out</button>
@@ -196,30 +196,6 @@
       <div class="dialog-actions">
         <button id="setup-later" type="button" class="ghost">Watch first</button>
         <button type="submit">Create admin</button>
-      </div>
-    </form>
-  </dialog>
-
-  <dialog id="users-dialog">
-    <form id="users-form">
-      <h2>Users</h2>
-      <div id="user-list"></div>
-      <h3 id="users-form-title">Add a user</h3>
-      <label>Username <input name="username" required></label>
-      <label>Password <input name="password" type="password" minlength="8" autocomplete="new-password" required></label>
-      <label>Role
-        <select name="role">
-          <option value="operator">Operator</option>
-          <option value="viewer">Viewer</option>
-          <option value="admin">Admin</option>
-        </select>
-      </label>
-      <label>Node limit <input name="nodes" placeholder="blank = all nodes"></label>
-      <p id="users-error" class="form-error"></p>
-      <div class="dialog-actions">
-        <!-- Fork feature (popup close): no Close button; js/popups.js closes the dialog. -->
-        <button type="button" id="users-cancel-edit" class="ghost" hidden>Cancel edit</button>
-        <button type="submit" id="users-submit">Add user</button>
       </div>
     </form>
   </dialog>
@@ -534,6 +510,7 @@
   <script src="js/admin-site.js"></script> <!-- Fork feature (Admin page, arakasi1/sm-elite#299) -->
   <script src="js/admin-maintenance.js"></script> <!-- Fork feature (Admin page: Maintenance, arakasi1/sm-elite#301) -->
   <script src="js/expiry.js"></script> <!-- Fork fix (login expiry) -->
+  <script src="js/admin-users.js"></script> <!-- Fork feature (Admin page's Users tab, arakasi1/sm-elite#307) -->
   <script src="js/favorites-shown.js"></script> <!-- Fork fix (favorites on demand) -->
   <script src="js/favorites-change.js"></script> <!-- Fork feature (favorites version check) -->
   <script src="js/keyed.js"></script> <!-- Fork feature (Keyed column) -->

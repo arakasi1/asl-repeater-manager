@@ -182,6 +182,23 @@ class ActionLog(SQLiteStore):
             found[key] = [row[0] for row in rows]
         return found
 
+    def last_logins(self) -> dict[str, float]:
+        """Each account's last successful login, by its username.
+
+        Fork feature (Users tab, arakasi1/sm-elite#307). Logins from before the account was last added are those of an
+        older account of that name, so they don't count.
+        """
+        rows = self._db.execute(
+            """
+            SELECT user, MAX(at) FROM actions LEFT JOIN (
+                SELECT target AS name, MAX(id) AS added FROM actions WHERE action = 'add user' AND result = ? GROUP BY target
+            ) ON name = user
+            WHERE action = 'log in' AND result = ? AND id > COALESCE(added, 0) GROUP BY user
+            """,
+            (DONE, DONE),
+        )
+        return {row[0]: row[1] for row in rows}
+
     def prune(self, now: float | None = None) -> int:
         now = time.time() if now is None else now
         if now - self._pruned_at < 3600:
