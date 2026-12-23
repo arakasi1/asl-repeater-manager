@@ -20,9 +20,13 @@ from smelite.server import sounds_upload
 from smelite.sounds import SoundError, Sounds, clean_text, ensure_tts_dir, tts_dir
 from test_admin import load_helper
 
-FAKE_PIPER = """#!/bin/sh
-while [ "$1" ]; do [ "$1" = --output_file ] && out=$2; shift; done
-cat > "$out"
+FAKE_ASL_TTS = """#!/bin/sh
+echo "$@" > "$0.args"
+echo "$ORT_DISABLE_TELEMETRY" > "$0.telemetry"
+while [ "$1" ]; do [ "$1" = -f ] && out=$2; shift; done
+cat > "$0.text"
+[ -e "$0.fails" ] && { echo "asl-tts: voice not found" >&2; exit 1; }
+head -c 16000 /dev/zero > "$out.ul"
 """
 FAKE_SOX = """#!/bin/sh
 [ -n "$SOX_ARGS" ] && echo "$@" > "$SOX_ARGS"
@@ -56,10 +60,11 @@ class SoundsTests(unittest.TestCase):
         settings = SimpleNamespace(
             sounds_dir=self.dir,
             voices_dir=voices,
-            piper=script(root / "piper", FAKE_PIPER),
+            asl_tts=script(root / "asl-tts", FAKE_ASL_TTS),
             sox=script(root / "sox", FAKE_SOX),
             tts_max_chars=50,
         )
+        script(root / "asl-tts-voice", "")
         self.helper_calls = []
 
         async def helper(args, data):
@@ -108,10 +113,30 @@ class SoundsTests(unittest.TestCase):
         base, seconds = asyncio.run(run())
         self.assertEqual(seconds, 2.0)
         self.assertTrue(os.path.exists(base + ".ul"))
-        self.assertFalse(os.path.exists(base + ".wav"))
         self.assertEqual(os.stat(base + ".ul").st_mode & 0o777, 0o644)
         with self.assertRaises(SoundError):
             asyncio.run(self.sounds.speak("hi", "orphan"))
+
+    def test_speech_is_made_by_asl_tts_with_the_voice_in_our_folder(self):
+        program = Path(self.sounds.asl_tts)
+        base, _ = asyncio.run(self.sounds.speak("-n is no option here", "en_US-amy-low"))
+        model = self.sounds.voices_dir / "en_US-amy-low.onnx"
+        self.assertEqual(Path(f"{program}.args").read_text().strip(), f"-i - -f {base} -F ul -v {model}")
+        self.assertEqual(Path(f"{program}.text").read_text(), "-n is no option here")
+        self.assertEqual(Path(f"{program}.telemetry").read_text(), "1\n")
+        Path(f"{program}.fails").touch()
+        with self.assertRaisesRegex(SoundError, "^asl-tts: voice not found$"):
+            asyncio.run(self.sounds.speak("Hello", "en_US-amy-low"))
+
+    def test_asl3_tts_2_counts_as_no_speech(self):
+        Path(self.sounds.asl_tts).with_name("asl-tts-voice").unlink()
+        self.assertFalse(self.sounds.tts_ready())
+
+    def test_a_voice_that_is_gone_gives_way_to_the_first_installed_one(self):
+        self.assertEqual(self.sounds.voice_for("en_US-gone-low"), "en_US-amy-low")
+        self.assertEqual(self.sounds.voice_for("en_US-amy-low"), "en_US-amy-low")
+        (self.sounds.voices_dir / "en_US-amy-low.onnx").unlink()
+        self.assertEqual(self.sounds.voice_for("en_US-gone-low"), "en_US-gone-low")
 
     def test_tts_dir_prefers_runtime_directory(self):
         runtime = Path(self.tmp.name) / "run"
@@ -217,7 +242,7 @@ class UploadEndpointTests(AioHTTPTestCase):
         auth.create_user("op", "long-password", "operator")
         self.recorded = []
         settings = SimpleNamespace(sounds_dir=Path(self.tmp.name), voices_dir=Path(self.tmp.name),
-                                   piper="/bin/false", sox="/bin/false", tts_max_chars=50)
+                                   asl_tts="/bin/false", sox="/bin/false", tts_max_chars=50)
         self.engine = SimpleNamespace(
             auth=auth,
             settings=Settings(demo=True),

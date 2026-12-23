@@ -33,7 +33,8 @@ On a site with [node roles](fork-features.md#node-roles-labels-and-hub-membershi
 - **The wording in the list** is what the message says on the node Announce is open on, with [that node's club name and callsign](#opener-closer-and-callsign) filled in.
 - **Saving or uploading under a title that is already there** asks whether to replace that message, and names where it is scheduled.
 - **Who may:** operators and admins, for any message and not only their own. An account limited to certain nodes can play only on those, but messages are shared by the whole site: when it edits, replaces or deletes one, that also reaches the schedules and scheduled link alerts that play it on other nodes. The question before a delete names those schedules too.
-- **If the audio and the wording don't belong together,** the list says so: the audio is missing after a [settings backup](backup.md) was restored on another machine, which brings back the wording but no audio, or someone changed the file by hand. The message still plays: it is spoken from its wording, in its voice, with **Play**, on its schedule and in the alert of a [scheduled link](scheduled-links.md#what-it-says-on-the-air) alike, and never from the old audio. The first play after that takes a moment longer. **Edit**, then **Save**, makes the file again. Without text-to-speech, or with the message's voice gone, it is refused with that reason. A recording has no wording, so one whose file is missing can't play until it is uploaded again.
+- **If the audio and the wording don't belong together,** the list says so: the audio is missing after a [settings backup](backup.md) was restored on another machine, which brings back the wording but no audio, or someone changed the file by hand. The message still plays: it is spoken from its wording, in its voice, with **Play**, on its schedule and in the alert of a [scheduled link](scheduled-links.md#what-it-says-on-the-air) alike, and never from the old audio. The first play after that takes a moment longer. **Edit**, then **Save**, makes the file again. Without text-to-speech it is refused with that reason. A recording has no wording, so one whose file is missing can't play until it is uploaded again.
+- **If a message's voice is no longer installed,** the audio it already has still plays. Speech that has to be made anew uses the first installed voice by name, and the list says so. Changing the wording takes picking an installed voice, or [installing the old one again](#voices).
 
 The audio is a file in the sounds folder, named after the title the message was first saved with ("Club meeting" is `announcements/club-meeting`). The name stays when the title changes, and the [schedule](schedule.md) lists the message by it. The `/usr/local/share/asterisk/sounds` folder's own sounds are listed after the messages and can only be played.
 
@@ -139,6 +140,18 @@ Check it with `visudo -c`, then restart SM-Elite to load the setting.
 ## Requirements
 
 - Uploads need `sox` and `libsox-fmt-mp3` (for MP3). The package recommends both, so a normal `apt install` brings them in.
-- Text-to-speech needs `piper` and `sox` and at least one voice in `/var/lib/piper-tts`. Without them the Announce dialog still plays and uploads sounds.
+- Text-to-speech needs AllStarLink's [`asl3-tts`](https://github.com/AllStarLink/asl3-tts) 3.0 or later, `sox`, and at least one voice in `/var/lib/piper-tts`. Without them the Announce dialog still plays and uploads sounds. Version 2.0 and older don't work: speech is made by the new version's `asl-tts`.
+
+### Voices
+
+`asl3-tts` brings one voice, `en_US-kristin-medium`; `sudo apt install asl3-tts-voice-john` adds a male one. More come with `asl-tts-voice`. For example, this brings back the voice of version 2.0, which 3.0 no longer includes:
+
+```bash
+sudo asl-tts-voice install en_US-amy-low
+```
+
+The speed, speaker and default voice in `/etc/asl3-tts/asl3-tts.conf` aren't used: Announce always names the voice. Its volume and the pause between sentences are.
+
+Speech is made on the node itself. The library `asl3-tts` uses for it can collect usage data for Microsoft; Announce turns that off.
 
 The paths, voices folder, and the longest text allowed are in the `[sounds]` section of [`smelite.ini`](configuration.md).

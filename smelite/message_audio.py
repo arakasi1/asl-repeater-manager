@@ -22,7 +22,7 @@ import logging
 import os
 import tempfile
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from .sounds import POLITE_WAIT, SoundError, Sounds, ensure_tts_dir, tts_dir
@@ -56,14 +56,16 @@ class MessageAudio:
         """Whether ``speech`` can play without being made first. The demo makes none."""
         return self.sounds.demo or (self.folder / speech.file).is_file()
 
+    def makeable(self, speech: Speech) -> Speech:
+        """``speech``, in the first installed voice when it isn't kept and its own voice is gone."""
+        return speech if self.kept(speech) else replace(speech, voice=self.sounds.voice_for(speech.voice))
+
     def refuse_unmakeable(self, speech: Speech) -> None:
         """Raise SoundError when ``speech`` isn't kept and can't be made here."""
         if self.kept(speech):
             return
         if not self.sounds.tts_ready():
             raise SoundError("text-to-speech isn't installed, so it can't be spoken")
-        if speech.voice not in self.sounds.voices():
-            raise SoundError(f"its voice {speech.voice} isn't installed, so it can't be spoken")
 
     def keep(self, speech: Speech, audio: bytes) -> None:
         """Keep speech for the next time. Without room for it, it is made again then."""

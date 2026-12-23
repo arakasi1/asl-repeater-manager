@@ -40,6 +40,13 @@ function messageAudio(item) {
   return `${gone}, so it is spoken from this wording when it plays.${saves ? " Press Edit, then Save, to make it again." : ""}`;
 }
 
+// A voice that was removed: what already has audio keeps it, and the rest is spoken in the first installed voice.
+function messageVoice(item) {
+  const { tts, voices } = sounds_state.info;
+  if (!tts || !item.voice || voices.includes(item.voice)) return "";
+  return `Its voice, ${voiceLabel(item.voice)}, isn't installed. New speech for it uses ${voiceLabel(voices[0])}.`;
+}
+
 function messageRow(item) {
   const row = messageText("div", "message", "");
   const { words, blanks, asks, problem, stranger } = wordsHere(item.text); // as Announce's node says it: js/message-words.js
@@ -54,6 +61,8 @@ function messageRow(item) {
   // Wording with no blanks in it plays from its own file, however long, while that is there.
   const stopped = (blanks || item.audio !== "ok") && problem;
   if (stopped || stranger) about.append(messageText("p", "message-audio small", stopped || stranger));
+  // One that plays from its own file needs no new speech.
+  if ((blanks || item.audio !== "ok") && messageVoice(item)) about.append(messageText("p", "message-audio small", messageVoice(item)));
   const buttons = messageText("div", "message-buttons", "");
   const button = (label, onClick, disabled) => {
     const made = smallButton(label, onClick, disabled);

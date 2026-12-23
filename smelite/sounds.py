@@ -1,4 +1,4 @@
-"""Announcements: speak typed text with piper, play saved sound files.
+"""Announcements: speak typed text with asl3-tts 3.x, play saved sound files.
 
 Speech is rendered as the service user into a temp folder Asterisk can read,
 then played with ``rpt localplay`` (this node only) or ``rpt playback``
@@ -139,7 +139,7 @@ class Sounds:
         self.dir = settings.sounds_dir
         self.check_folder = check_folder
         self.voices_dir = settings.voices_dir
-        self.piper = settings.piper
+        self.asl_tts = settings.asl_tts  # Fork feature (asl3-tts 3.x, arakasi1/sm-elite#310)
         self.sox = settings.sox
         self.max_chars = settings.tts_max_chars
         self.helper = helper
@@ -150,7 +150,9 @@ class Sounds:
     def tts_ready(self) -> bool:
         if self.demo:
             return True
-        return os.access(self.piper, os.X_OK) and os.access(self.sox, os.X_OK) and bool(self.voices())
+        # Fork feature (asl3-tts 3.x): 2.0's asl-tts can't do this. asl-tts-voice, which came with 3.0, tells them apart.
+        programs = (self.asl_tts, Path(self.asl_tts).with_name("asl-tts-voice"), self.sox)
+        return all(os.access(program, os.X_OK) for program in programs) and bool(self.voices())
 
     def voices(self) -> list[str]:
         if self.demo:
@@ -160,6 +162,11 @@ class Sounds:
         except OSError:
             return []
         return [model.stem for model in models if model.with_name(model.name + ".json").exists()]
+
+    def voice_for(self, voice: str) -> str:
+        """Fork feature (asl3-tts 3.x): ``voice``, or the first installed one when it is gone."""
+        voices = self.voices()
+        return voice if voice in voices or not voices else voices[0]
 
     def library(self) -> list[dict]:
         if self.demo:
@@ -209,11 +216,11 @@ class Sounds:
             fd, base = tempfile.mkstemp(prefix="tts-", dir=folder)
             os.close(fd)
             os.unlink(base)
-            wav, ulaw = base + ".wav", base + ".ul"
+            ulaw = base + ".ul"
             try:
                 model = self.voices_dir / f"{voice}.onnx"
-                await self._run([self.piper, "--model", str(model), "--output_file", wav], (said or text).encode())
-                await self._run([self.sox, wav, "-r", "8000", "-c", "1", "-t", "ul", ulaw])
+                # Fork feature (asl3-tts 3.x): the voice goes as a path, so [sounds] voices counts, not asl3-tts.conf's folder.
+                await self._run([self.asl_tts, "-i", "-", "-f", base, "-F", "ul", "-v", str(model)], (said or text).encode())
                 # Asterisk must read this; fchmod the real file (UMask would leave 0600).
                 try:
                     ul_fd = os.open(ulaw, os.O_RDONLY | os.O_NOFOLLOW)
@@ -227,9 +234,6 @@ class Sounds:
                 if os.path.exists(ulaw):
                     os.unlink(ulaw)
                 raise
-            finally:
-                if os.path.exists(wav):
-                    os.unlink(wav)
         seconds = round(os.path.getsize(ulaw) / 8000, 1)
         asyncio.get_running_loop().call_later(seconds + 120 + POLITE_WAIT, _remove, ulaw)
         return base, seconds
@@ -316,6 +320,8 @@ class Sounds:
                 stdin=asyncio.subprocess.PIPE,
                 stdout=asyncio.subprocess.DEVNULL,
                 stderr=asyncio.subprocess.PIPE,
+                # Fork feature (asl3-tts 3.x): its speech library otherwise collects usage data for Microsoft.
+                env={**os.environ, "ORT_DISABLE_TELEMETRY": "1"},
             )
         except OSError as exc:
             raise SoundError(f"{label} could not start: {exc.strerror}") from exc
@@ -327,7 +333,7 @@ class Sounds:
             raise SoundError(f"{label} took too long") from exc
         if proc.returncode != 0:
             tail = err.decode(errors="replace").strip().splitlines()[-1:] or ["failed"]
-            raise SoundError(f"{label}: {tail[0][:200]}")
+            raise SoundError(f"{label}: {tail[0].removeprefix(f'{label}: ')[:200]}")
 
 
 def _remove(path: str) -> None:

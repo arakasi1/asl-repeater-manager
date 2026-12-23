@@ -27,11 +27,11 @@ HUB, EVENT_1 = "1993", "1994"
 AMY, RYAN = "en_US-amy-low", "en_US-ryan-low"
 NET = "announcements/net-tonight"
 # The "audio" is the voice and the text themselves, so a test can read what a file says.
-PIPER = """#!/bin/sh
+ASL_TTS = """#!/bin/sh
 echo run >> "$RENDERS"
-[ -n "$PIPER_FAILS" ] && { echo "no such model" >&2; exit 1; }
-while [ "$1" ]; do [ "$1" = --output_file ] && out=$2; [ "$1" = --model ] && model=$2; shift; done
-{ basename "$model" .onnx; cat; } > "$out"
+[ -n "$TTS_FAILS" ] && { echo "no such model" >&2; exit 1; }
+while [ "$1" ]; do [ "$1" = -f ] && out=$2; [ "$1" = -v ] && model=$2; shift; done
+{ basename "$model" .onnx; cat; } > "$out.ul"
 """
 SOX = """#!/bin/sh
 prev=
@@ -49,7 +49,7 @@ def node(number, role="", label=""):
 
 
 class AnnounceCase(AioHTTPTestCase):
-    """The sound routes on a real (not demo) engine, with stand-ins for piper, sox, the root helper and Asterisk."""
+    """The sound routes on a real (not demo) engine, with stand-ins for asl-tts, sox, the root helper and Asterisk."""
 
     on_air = {}  # what nodes.ini says of each node's club name, callsign and template
 
@@ -70,11 +70,12 @@ class AnnounceCase(AioHTTPTestCase):
             (data / "voices" / f"{voice}.onnx.json").write_text("{}")
         self.renders = data / "renders"
         for patch in (mock.patch.object(sounds, "TEMP_DIR", data / "tts"),
-                      mock.patch.dict(os.environ, {"RUNTIME_DIRECTORY": "", "RENDERS": str(self.renders), "PIPER_FAILS": ""})):
+                      mock.patch.dict(os.environ, {"RUNTIME_DIRECTORY": "", "RENDERS": str(self.renders), "TTS_FAILS": ""})):
             patch.start()
             self.addCleanup(patch.stop)
         settings = Settings(demo=False, data_dir=data, sounds_dir=self.library, voices_dir=data / "voices",
-                            piper=self.script("piper", PIPER), sox=self.script("sox", SOX), sounds_uploads=True)
+                            asl_tts=self.script("asl-tts", ASL_TTS), sox=self.script("sox", SOX), sounds_uploads=True)
+        self.script("asl-tts-voice", "")
         settings.nodes = self.nodes()
         settings.on_air = dict(self.on_air)
         self.auth = AuthStore(data / "smelite.db")
@@ -215,9 +216,9 @@ class SavedMessageTests(AnnounceCase):
     async def test_a_failed_rendering_or_helper_leaves_the_old_wording_and_audio(self):
         before = await self.save()
         body = {"name": NET, "title": "Other", "text": "Something else.", "voice": RYAN}
-        with mock.patch.dict(os.environ, {"PIPER_FAILS": "yes"}):
+        with mock.patch.dict(os.environ, {"TTS_FAILS": "yes"}):
             status, reply = await self.call("op", "edit", body)
-            self.assertEqual((status, reply["error"]), (400, "piper: no such model"))
+            self.assertEqual((status, reply["error"]), (400, "asl-tts: no such model"))
         self.helper_fails = True
         for action, sent in (("edit", body), ("save", body), ("delete", {"name": NET})):
             status, reply = await self.call("op", action, sent)
@@ -300,11 +301,11 @@ class SavedMessageTests(AnnounceCase):
         await self.call("op", "edit", same)
         self.assertEqual(((await self.listed())["audio"], self.audio()), ("ok", f"{AMY}\nThe net is at eight."))
         path.write_text("something else")
-        self.engine.sounds.piper = "/nowhere/piper"  # without speech the title can still be changed
+        self.engine.sounds.asl_tts = "/nowhere/asl-tts"  # without speech the title can still be changed
         status, reply = await self.call("op", "edit", {**same, "title": "Net"})
         listed = await self.listed()
         self.assertEqual((status, listed["title"], listed["audio"]), (200, "Net", "changed"), reply)
-        self.engine.sounds.piper = str(self.root / "piper")
+        self.engine.sounds.asl_tts = str(self.root / "asl-tts")
         path.unlink()  # as after a settings restore on a new machine: it brings the wording, not the audio
         self.assertEqual((await self.listed())["audio"], "missing")
         await self.call("op", "edit", same)

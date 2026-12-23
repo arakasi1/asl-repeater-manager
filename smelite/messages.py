@@ -189,7 +189,8 @@ class Messages:
         """What the message ``name`` says on ``node`` when that depends on the node or on the ``words`` someone filled in,
         or when its file isn't the audio of its wording, else None: its file is what plays.
 
-        Raises SoundError when it can't be said there: a blank is left empty, say, or its voice is gone.
+        Raises SoundError when it can't be said there: a blank is left empty, say. In place of a voice that is gone,
+        the first installed one says it.
         """
         message = self.store.get(name)
         if message is None or not (has_blanks(message.text) or self._lost(message, self._files())):
@@ -227,7 +228,7 @@ class Messages:
 
     def _speech(self, message: Message, node: str, words: object = None) -> Speech:
         finished = self.words.finish(message.text, node, self.sounds.max_chars, words)
-        return Speech(finished, self.words.said(finished), message.voice)
+        return self.speeches.makeable(Speech(finished, self.words.said(finished), message.voice))
 
     def tidy(self) -> None:
         """Remove the speech that no message says any more, on any node or on the schedule."""

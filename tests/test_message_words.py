@@ -197,11 +197,14 @@ class PlayedPerNodeTests(NodeWordingCase):
         path = Path(self.sent[0].split()[3] + ".ul")
         self.assertEqual(path.stat().st_mode & 0o777, 0o644)
 
-    async def test_speech_that_cannot_be_made_is_told_plainly(self):
+    async def test_another_voice_steps_in_for_one_that_is_gone(self):
         await self.save(voice=RYAN)
         (self.root / "voices" / f"{RYAN}.onnx").unlink()
         self.assertEqual((await self.play(HUB))[0], 200)  # made when it was saved
-        self.assertEqual(await self.play(EVENT_1), (400, {"error": f"its voice {RYAN} isn't installed, so it can't be spoken"}))
+        self.assertEqual(self.spoken()[-1], (HUB, ON_HUB.replace(AMY, RYAN)))
+        self.assertEqual((await self.play(EVENT_1))[0], 200)  # not made before, so the first installed voice says it
+        self.assertEqual(self.spoken()[-1], (EVENT_1, ON_EVENT_1))
+        self.assertEqual((await self.listed())["voice"], RYAN)  # it is back once its voice is
 
     async def test_typed_speech_is_filled_in_the_same_way(self):
         status, _ = await self.call("op", "speak", {"node": EVENT_1, "text": WORDING, "voice": AMY, "scope": "links"})
@@ -269,8 +272,7 @@ class LostAudioTests(NodeWordingCase):
         self.assertEqual(await self.play(HUB), (400, {"error": "keep it under 10 characters"}))
         self.engine.sounds.max_chars = 300
         (self.root / "voices" / f"{RYAN}.onnx").unlink()
-        self.assertEqual(await self.play(HUB), (400, {"error": f"its voice {RYAN} isn't installed, so it can't be spoken"}))
-        self.engine.sounds.piper = "/nowhere/piper"
+        self.engine.sounds.asl_tts = "/nowhere/asl-tts"
         why = "text-to-speech isn't installed, so it can't be spoken"
         self.assertEqual(await self.play(HUB), (400, {"error": why}))
         self.assertEqual(await self.engine.run_scheduled(self.job(HUB)), f"failed: {why}")

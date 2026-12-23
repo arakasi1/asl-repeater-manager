@@ -181,7 +181,7 @@ class Settings:
     sounds_dir: Path = Path("/usr/local/share/asterisk/sounds")
     sounds_uploads: bool = False  # Fork feature (sound uploads without the admin tools)
     voices_dir: Path = Path("/var/lib/piper-tts")
-    piper: str = "/usr/bin/piper"
+    asl_tts: str = "/usr/bin/asl-tts"  # Fork feature (asl3-tts 3.x)
     sox: str = "/usr/bin/sox"
     tts_max_chars: int = 300
     system_services: list[str] = field(default_factory=lambda: ["asterisk"])
@@ -607,7 +607,7 @@ def load_settings(path: Path) -> Settings:
     # Fork feature (sound uploads without the admin tools)
     settings.sounds_uploads = sounds.get("uploads", "no").strip().lower() in {"yes", "true", "1"}
     settings.voices_dir = Path(sounds.get("voices", str(settings.voices_dir)))
-    settings.piper = sounds.get("piper", settings.piper).strip()
+    settings.asl_tts = sounds.get("asl_tts", settings.asl_tts).strip()  # Fork feature (asl3-tts 3.x)
     settings.sox = sounds.get("sox", settings.sox).strip()
     settings.tts_max_chars = max(20, min(int(sounds.get("max_chars", settings.tts_max_chars)), 1000))
 

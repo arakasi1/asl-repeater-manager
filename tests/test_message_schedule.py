@@ -468,7 +468,7 @@ class ScheduleMessageTests(MessageScheduleCase):
         advanced = {"node": HUB, "action": "play", "sound": NET, "scope": "links", "at": "20:00", "days": [1]}
         self.assertIn(NET, (await self.ask("GET", "/api/schedule", "ada"))[1]["sounds"])
         self.assertEqual((await self.ask("POST", "/api/schedule", "ada", advanced))[0], 200)
-        self.engine.sounds.piper = "/nowhere/piper"
+        self.engine.sounds.asl_tts = "/nowhere/asl-tts"
         self.engine.messages.store.put(replace(self.store.get(NET), text="Never spoken yet."))
         for user, path, body in (("op", "/api/message-schedules", self.body()), ("ada", "/api/schedule", advanced)):
             status, reply = await self.ask("POST", path, user, body)

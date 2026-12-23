@@ -1162,6 +1162,14 @@ A club's announcement usually names the club first and ends with the callsign, a
 - **Turn it on:** set `club` and `callsign` for each hub in `nodes.ini`, and for each repeater whose [scheduled links](scheduled-links.md#your-own-words) should name them, and `message_template` in the `[sounds]` section of `smelite.ini`. The preview, the reminder and the spelling come with node roles. A site with no roles sees no change: its text is spoken as typed.
 - **Settings:** `message_template` in `[sounds]`; `club`, `callsign` and `message_template` per node, all [unset by default](configuration.md#node-roles-labels-and-operators).
 
+## Speech from asl3-tts 3 (general change)
+
+asl3-tts 3.0 dropped the `piper` program that Announce ran, and the voice it came with.
+
+- **Announce makes speech with `asl-tts`** from asl3-tts 3.0 or later, on every site. It no longer works with 2.0: upgrade that package along with the dashboard. Until then Announce plays and uploads sounds but doesn't speak.
+- **A message whose voice is gone still plays.** Audio it already has is used as it is. New speech for it is made in the first installed voice, and the list says so.
+- **Setting:** `[sounds] asl_tts` is the program's path, in place of `piper`. See [Voices](announce.md#voices).
+
 ## Scheduled messages in Announce
 
 Scheduling a saved message took an admin, a second dialog and a form with one time, and nobody could see from Announce what was due to play. Operators now do it all in Announce.
