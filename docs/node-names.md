@@ -17,5 +17,5 @@ For example:
 - Lines starting with `;` or `#` are comments. The package installs the file with a commented example.
 - Entries here win over the AllStar directory, so you can also rename a public node.
 - The names appear in node cards, favorites, Find a node, the Who can connect lists, and last heard (from the next keyup on; earlier entries keep the name they were saved with).
-- Edit it in **Maintenance…** (Config files, then `asdb.txt`); the names apply as soon as you save, and the previous version is backed up. From a shell, edit it as root (`sudo nano /etc/sm-elite/asdb.txt`); SM-Elite reads it again on the next directory refresh (every 15 minutes, `refresh_minutes` in `[database]`), or right away after `sudo systemctl restart sm-elite`.
+- Edit it on the [Admin page](admin.md#admin-tools) (**Config files**, then `asdb.txt`); the names apply as soon as you save, and the previous version is backed up. From a shell, edit it as root (`sudo nano /etc/sm-elite/asdb.txt`); SM-Elite reads it again on the next directory refresh (every 15 minutes, `refresh_minutes` in `[database]`), or right away after `sudo systemctl restart sm-elite`.
 - Coming from Supermon or supermon-ng: `privatenodes.txt` uses the same format, so its lines can be copied in as they are.

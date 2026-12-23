@@ -54,6 +54,7 @@
   <link rel="stylesheet" href="css/open-hub-marks.css"> <!-- Fork feature (open hubs, arakasi1/sm-elite#248) -->
   <link rel="stylesheet" href="css/pages.css"> <!-- Fork feature (Admin page, arakasi1/sm-elite#298) -->
   <link rel="stylesheet" href="css/admin-database.css"> <!-- Fork feature (Admin page, arakasi1/sm-elite#298) -->
+  <link rel="stylesheet" href="css/admin-maintenance.css"> <!-- Fork feature (Admin page: Maintenance, arakasi1/sm-elite#301) -->
   <script src="js/theme.js"></script>
   <script src="js/netmap-only.js"></script> <!-- Fork feature (map-only page) -->
   <script src="js/pages.js"></script> <!-- Fork feature (Admin page, arakasi1/sm-elite#298) -->
@@ -98,7 +99,6 @@
           <button id="users-btn" type="button" class="menu-item" role="menuitem" hidden>Users</button>
           <!-- Fork feature (Admin page, arakasi1/sm-elite#298): js/pages.js. A link, so a middle click opens it in a new tab. -->
           <a id="admin-link" class="menu-item" role="menuitem" href="?view=admin" hidden>Admin</a>
-          <button id="admin-btn" type="button" class="menu-item" role="menuitem" hidden>Maintenance…</button>
           <button id="logout-btn" type="button" class="menu-item" role="menuitem">Log out</button>
         </div>
       </details>
@@ -475,76 +475,6 @@
 
   <div id="toasts" class="toasts" aria-live="polite"></div>
 
-  <dialog id="admin-dialog" class="wider">
-    <h2>Maintenance</h2>
-    <nav class="tabs" aria-label="Maintenance sections">
-      <button type="button" data-tab="system" class="on">Node &amp; server</button>
-      <button type="button" data-tab="files">Config files</button>
-      <button type="button" data-tab="log">Asterisk log</button>
-      <button type="button" data-tab="backup">Backup</button>
-    </nav>
-    <label class="admin-pass">Your password (needed for anything that changes the node)
-      <input id="admin-password" type="password" autocomplete="current-password">
-    </label>
-    <p id="admin-helper" class="form-error" hidden></p>
-
-    <section data-panel="system">
-      <label>Node <select id="admin-node"></select></label>
-      <div class="admin-actions">
-        <div><button type="button" data-action="reload">Reload Asterisk config</button>
-          <p class="hint">Re-reads the config files. Links stay up.</p></div>
-        <div><button type="button" data-action="rpt_restart">Restart app_rpt</button>
-          <p class="hint">Applies rpt.conf changes. All links drop and reconnect in a few seconds.</p></div>
-        <div><button type="button" data-action="asterisk_restart">Restart Asterisk</button>
-          <p class="hint">Full restart. Links are down for about 20 seconds.</p></div>
-        <div><button type="button" data-action="reboot" class="danger">Reboot the server</button>
-          <p class="hint">The dashboard goes offline for a minute or two.</p></div>
-        <div><button type="button" data-action="poweroff" class="danger">Shut down the server</button>
-          <p class="hint">It stays off until someone powers it back on by hand.</p></div>
-      </div>
-    </section>
-
-    <section data-panel="files" hidden>
-      <div class="file-bar">
-        <select id="admin-file"></select>
-        <button type="button" id="admin-file-reload" class="ghost">Reload from disk</button>
-        <button type="button" id="admin-file-backups" class="ghost">Backups</button>
-        <button type="button" id="admin-file-save">Save</button>
-      </div>
-      <div id="admin-backups" hidden>
-        <div id="admin-backup-list"></div>
-        <pre id="admin-diff" class="log diff" hidden></pre>
-      </div>
-      <textarea id="admin-text" spellcheck="false" wrap="off" rows="24"></textarea>
-      <p id="admin-file-hint" class="hint"></p>
-    </section>
-
-    <section data-panel="log" hidden>
-      <div class="file-bar">
-        <span id="admin-log-file" class="muted"></span>
-        <button type="button" id="admin-log-refresh" class="ghost">Refresh</button>
-      </div>
-      <pre id="admin-log" class="log"></pre>
-    </section>
-
-    <section data-panel="backup" hidden>
-      <h3>Download a backup</h3>
-      <p class="hint">One file with SM-Elite's config folder (nodes, favorites, DVSwitch, node names), the users and scheduled actions, and the last heard list and action log. It holds the AMI and hotspot passwords and the login password hashes, so keep it somewhere private.</p>
-      <button type="button" id="settings-download">Download backup</button>
-      <h3>Restore from a backup</h3>
-      <input id="settings-file" type="file" accept=".gz,.tgz,application/gzip" aria-label="Backup file">
-      <div id="settings-preview" hidden>
-        <p id="settings-summary"></p>
-        <div id="settings-parts" class="settings-parts"></div>
-        <p class="hint">Restoring config files restarts SM-Elite. Restoring users logs everyone out, you included. Every config file it replaces is copied to /var/backups/smelite first.</p>
-        <button type="button" id="settings-restore" class="danger">Restore</button>
-      </div>
-    </section>
-
-    <p id="admin-status" class="hint"></p>
-    <!-- Fork feature (popup close): no Close button; js/popups.js closes the dialog. -->
-  </dialog>
-
   <dialog id="result-dialog">
     <h2 id="result-title">Command</h2>
     <!-- Fork feature (popup close): no Close button; js/popups.js closes the dialog. -->
@@ -602,6 +532,7 @@
   <script src="js/theme-reset.js"></script> <!-- Fork feature (theme reset) -->
   <script src="js/site-logo.js"></script> <!-- Fork feature (site logo) -->
   <script src="js/admin-site.js"></script> <!-- Fork feature (Admin page, arakasi1/sm-elite#299) -->
+  <script src="js/admin-maintenance.js"></script> <!-- Fork feature (Admin page: Maintenance, arakasi1/sm-elite#301) -->
   <script src="js/expiry.js"></script> <!-- Fork fix (login expiry) -->
   <script src="js/favorites-shown.js"></script> <!-- Fork fix (favorites on demand) -->
   <script src="js/favorites-change.js"></script> <!-- Fork feature (favorites version check) -->

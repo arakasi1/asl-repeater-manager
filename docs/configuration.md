@@ -87,7 +87,7 @@ Only `role`, `label`, `operator`, `control`, `key_events`, `rx_meter`, `frequenc
 
 The `exclusive` key was removed: a repeater or partner hub sits in at most one of the site's hubs ([ADR 0006](adr/0006-a-node-sits-in-one-hub-hubs-join-hub-to-hub.md)). An old `exclusive = no` still loads and is ignored, with a warning in the log.
 
-The root helper that saves files works only in fixed folders: `/etc/asterisk`, `/etc/sm-elite`, and `/usr/local/share/asterisk/sounds`. You can point `[admin] config_dir`, `[sounds] directory`, or the config file itself (`--config`, `SMELITE_CONFIG`) somewhere else, and SM-Elite will read from there, but the Maintenance popup then refuses to save those files, restore them from a settings backup, or save and delete announcements. Playing existing sounds still works. See [Admin](admin.md).
+The root helper that saves files works only in fixed folders: `/etc/asterisk`, `/etc/sm-elite`, and `/usr/local/share/asterisk/sounds`. You can point `[admin] config_dir`, `[sounds] directory`, or the config file itself (`--config`, `SMELITE_CONFIG`) somewhere else, and SM-Elite will read from there, but the dashboard then refuses to save those files, restore them from a settings backup, or save and delete announcements. Playing existing sounds still works. See [Admin](admin.md).
 
 ## Callsign names
 
