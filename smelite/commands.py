@@ -133,7 +133,7 @@ def refuses_advanced(settings: Settings, user: User, action: str, *, disconnect_
 
 
 def refuses_schedule(settings: Settings, user: User) -> bool:
-    """Fork feature (scheduled links): whether ``user`` may not use the Schedule dialog, which is for admins on a hub network.
+    """Fork feature (scheduled links): whether ``user`` may not use the schedule, which is for admins on a hub network.
 
     Operators have scheduled links there, which put the node back, and schedule
     messages from Announce (``message_schedule.may_schedule``). Not asked when an

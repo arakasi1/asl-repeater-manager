@@ -4,7 +4,7 @@ Each is a Play sound action in the one schedule (schedule.py), where admins see
 it too, and runs like any other: after a quiet moment, and not into an outside
 link. What makes it a scheduled message is that it plays a saved message on a
 hub (``is_message_schedule``). Nothing marks one, so an action an admin added in
-Schedule (advanced), or an operator before that was for admins, counts as well.
+the schedule, or an operator before that was for admins, counts as well.
 Operators keep these, whoever added them, and no other scheduled action.
 
 ``may_schedule`` is the one rule for who may. The routes ask it before every

@@ -503,6 +503,24 @@ class StockScheduleTests(drawer.CommandCase):
             status, data = await self.call("POST", "/api/schedule", "ada", {**self.body, "action": action})
             self.assertEqual((status, data["error"]), (400, "pick an action"))
 
+    async def test_an_operator_keeps_the_whole_schedule(self):
+        # The control bar's Schedule button is theirs too here, and they can't open Admin, where it is on a hub network.
+        status, data = await self.call("POST", "/api/schedule", "op", {**self.body, "action": "connect"})
+        self.assertEqual((status, data["job"]["owner"]), (200, "op"))
+        path = f"/api/schedule/{data['job']['id']}"
+        status, info = await self.call("GET", "/api/schedule", "op")
+        self.assertEqual((status, [job["at"] for job in info["jobs"]], info["nodes"]), (200, ["20:00"], self.ours))
+        self.assertNotIn("flags_upto", info)
+        status, data = await self.call("PUT", path, "op", {**self.body, "action": "connect", "at": "21:00"})
+        self.assertEqual((status, data["job"]["at"]), (200, "21:00"))
+        for enabled in (False, True):
+            status, data = await self.call("POST", path, "op", {"enabled": enabled})
+            self.assertEqual((status, data["job"]["enabled"]), (200, enabled))
+        status, data = await self.call("POST", f"{path}/run", "op", {})
+        self.assertEqual((status, self.sent), (200, [("1998", "rpt cmd 1998 ilink 3 2000")]), data)
+        status, _ = await self.call("DELETE", path, "op")
+        self.assertEqual((status, self.store.jobs()), (200, []))
+
     async def test_a_link_action_is_sent_every_time_and_reports_the_reply(self):
         async def poll(_node):
             raise AssertionError("the links were read")

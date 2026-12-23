@@ -382,7 +382,7 @@ def flagged_nodes(engine: Any, user: Any) -> list[str]:
 
 
 def flagged_kinds(user: Any) -> tuple[str, ...]:
-    """What may have failed for this user to get its flag: only admins have the Schedule dialog on a site with node roles,
+    """What may have failed for this user to get its flag: only admins have the schedule on a site with node roles,
     which are the only sites with flags (``commands.refuses_schedule``), and operators schedule messages and links there."""
     return KINDS if user.allows("admin") else (LINK, MESSAGE)
 

@@ -2,13 +2,13 @@
 // through the verbs (js/verbs.js) and never see the old control bar. Admins
 // open it from Settings ▾ → Advanced controls…, a popup holding the bar
 // (Connect, Monitor, Local monitor, Disconnect, Disconnect all, DTMF, More
-// commands, Who can connect), so it takes no row on the page. Announce and
-// Schedule move to a menu on each hub card, with that hub as the node, and
-// Schedule also to each repeater tile's menu (js/verbs.js). The
-// server refuses Disconnect all and DTMF to non-admins.
+// commands, Who can connect), so it takes no row on the page. Announce moves
+// to a menu on each hub card, with that hub as the node, and Schedule to the
+// Admin page (js/admin-schedule.js). The server refuses Disconnect all and
+// DTMF to non-admins.
 //
 // Loaded after verbs.js and before app.js; uses app.js globals (state, $, api,
-// canCommand, setLocalNode, openSounds, openSchedule, ...) and verbs.js's
+// canCommand, setLocalNode, openSounds, ...) and verbs.js's
 // menuItem only when called.
 // renderControl calls clearAdvanced and foldAdvanced; network.js calls fillHubMenu once per hub card.
 
@@ -31,7 +31,7 @@ function foldAdvanced(bar) {
   $("advanced-btn").hidden = false;
 }
 
-// ---- The hub card menu: Announce and Schedule on this hub ----
+// ---- The hub card menu: Announce and Who can connect on this hub ----
 
 // Fork feature (stats and buttons in the hub box, arakasi1/sm-elite#211): in a hub box the items join its ⋯, after
 // Link to… (js/verbs.js's actionsMenu, which makes the More menu as it was where there is none yet).
@@ -41,7 +41,6 @@ function fillHubMenu(card, id) {
   menu.querySelector(".menu-panel").append(
     menuItem("Announce", "", menu, () => announceOn(id)),
     menuItem("Who can connect…", "", menu, () => accessOn(id)),
-    ...(admin() ? [menuItem("Schedule (advanced)…", "", menu, () => scheduleOn(id))] : []), // operators have Scheduled links…, and Schedule… in Announce
   );
 }
 
@@ -120,11 +119,4 @@ function helperNote(show) {
     $("sound-upload").before(note);
   }
   note.hidden = !show;
-}
-
-// Opens the schedule with this node picked: from a hub card's More, a repeater tile's ⋯ (js/verbs.js) or a ⚠.
-async function scheduleOn(id) {
-  if (!setLocalNode(id)) return;
-  $("schedule-dialog").querySelector("h2").textContent = "Schedule (advanced)"; // as its menu item, on a site with roles
-  await openSchedule();
 }

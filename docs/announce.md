@@ -2,7 +2,7 @@
 
 Operators open **Announce** in the control bar to type text and play it with Piper text-to-speech, or to play a saved sound, on this node's radio only or on this node and every connected link. When the account can control more than one node, a **Node** menu picks which local node to announce on (it starts on the control bar's local node). A saved sound can also be played by a [scheduled action](schedule.md); on a site with node roles operators [schedule messages](#scheduling-a-message) right here, and those wait for a quiet moment too.
 
-On a site with [node roles](fork-features.md#advanced-controls-announce-and-schedule-on-hub-menus), Announce is in each hub card's **More** menu (with the network map on, the **⋯** of its [hub box](fork-features.md#network-map-the-hub-box)) and plays on that hub and every node linked to it. A hub often has no radio of its own, so "This node's radio only" isn't offered there, nor for a hub's **Play sound** in the [schedule](schedule.md); a repeater's starts on its own radio and offers its links too. There operators also write, upload, edit, delete and [schedule](#scheduling-a-message) the [saved messages](#saved-messages). When the root helper isn't usable (`[admin] enabled = no` without [`[sounds] uploads = yes`](#uploads-with-the-admin-tools-off), or no sudoers rule), the dialog says why saving and uploading are unavailable instead of showing their controls; typed speech and saved messages still play.
+On a site with [node roles](fork-features.md#advanced-controls-and-announce-on-hub-menus), Announce is in each hub card's **More** menu (with the network map on, the **⋯** of its [hub box](fork-features.md#network-map-the-hub-box)) and plays on that hub and every node linked to it. A hub often has no radio of its own, so "This node's radio only" isn't offered there, nor for a hub's **Play sound** in the [schedule](schedule.md); a repeater's starts on its own radio and offers its links too. There operators also write, upload, edit, delete and [schedule](#scheduling-a-message) the [saved messages](#saved-messages). When the root helper isn't usable (`[admin] enabled = no` without [`[sounds] uploads = yes`](#uploads-with-the-admin-tools-off), or no sudoers rule), the dialog says why saving and uploading are unavailable instead of showing their controls; typed speech and saved messages still play.
 
 **When** picks how it plays:
 
@@ -79,7 +79,7 @@ On a site with node roles, a message can have blanks for what changes each time,
 - **The length limit** counts the finished words. Saving refuses only a text that would be too long whatever is filled in.
 - **A brace that isn't part of a blank,** such as `{event` or `{}`, can't be saved or spoken; the page says how to write one.
 - **Editing a message that is scheduled:** each schedule keeps its words, and they go into the new wording. The editor shows what each one will say. A new blank is refused while something scheduled has nothing filled in for it: remove that from the schedule first, save, and schedule it again.
-- **Where nobody can be asked,** it isn't offered: in [Schedule (advanced)](schedule.md) and in the alerts of [scheduled links](scheduled-links.md#what-it-says-on-the-air), whose own words have [blanks the link fills in](scheduled-links.md#your-own-words) instead. An alert set to a message that gets a blank later doesn't play, and raises a **⚠** that names the blank.
+- **Where nobody can be asked,** it isn't offered: in [Schedule in Admin](schedule.md) and in the alerts of [scheduled links](scheduled-links.md#what-it-says-on-the-air), whose own words have [blanks the link fills in](scheduled-links.md#your-own-words) instead. An alert set to a message that gets a blank later doesn't play, and raises a **⚠** that names the blank.
 - **A message saved before blanks were added** with a name in braces has a blank now. If it is scheduled, it fails with that reason and a **⚠** until you remove it and schedule it again. One with a stray brace plays as before until its wording is changed.
 
 The speech for a schedule is made the first time it plays, and kept until nothing scheduled says it any more. The speech for a single play isn't kept. Such a message has no file in the sounds folder.
@@ -116,7 +116,7 @@ A scheduled message plays with the permissions of the person who added it. If th
 
 If one fails, the hub's card shows a **⚠** to operators and admins who may control that hub. Click it to open Announce at Coming up, which clears it for you. One that someone pauses or removes while it waits for a quiet moment doesn't play, and raises none; the [action log](action-log.md) says so.
 
-Admins see the same schedules in [Schedule (advanced)](schedule.md), beside every other scheduled action. A saved message an admin set to play on a hub there is listed in Coming up too.
+Admins see the same schedules in [Schedule in Admin](schedule.md), beside every other scheduled action. A saved message an admin set to play on a hub there is listed in Coming up too.
 
 ## Saving and uploading sounds
 

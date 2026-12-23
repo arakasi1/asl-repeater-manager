@@ -1,0 +1,34 @@
+/* Fork feature (Admin page, arakasi1/sm-elite#300): the Schedule tab (js/admin-schedule.js). The list and the form are the
+   Schedule dialog's. What app.css gives every dialog's form is given to this one here. */
+#page #schedule-form { margin-top: 1.4rem; }
+#page #schedule-form h3 { margin: 0 0 0.3rem; }
+#page #schedule-form label { display: flex; flex-direction: column; gap: 0.25rem; margin: 0.55rem 0; }
+#page #schedule-form label.check { flex-direction: row; align-items: center; gap: 0.45rem; }
+#page #schedule-form fieldset label { margin: 0.25rem 0; }
+#page #schedule-form :is(input, select) { width: 100%; }
+#page #schedule-form label.check input { width: auto; }
+#page #schedule-count { margin: 0; }
+#page #schedule-node { flex: none; }
+/* The list can be longer than the screen, so what a button in it did shows at the bottom edge until the end is reached. */
+#page #schedule-status { position: sticky; bottom: 0; margin: 0; padding: 0.5rem 0; border-top: 1px solid var(--line); background: var(--bg-raise); }
+#page #schedule-status.form-error { color: var(--danger); }
+#page #schedule-parts button { scroll-margin-bottom: 3rem; } /* so the keyboard never lands on a button behind it */
+#page #schedule-status:empty { display: none; }
+#page #schedule-list :is(th, td) { cursor: default; }
+@media (min-width: 1281px) {
+  #page #schedule-list :is(th, td:nth-child(5), td.row-actions) { white-space: nowrap; }
+}
+@media (max-width: 1280px) {
+  /* Seven columns, in lines: when, node and action; the note, who added it and the last run; the buttons. */
+  #page #schedule-list thead { display: none; }
+  #page #schedule-list tr { display: flex; flex-wrap: wrap; gap: 0.15rem 0.8rem; padding: 0.6rem 0; border-bottom: 1px solid var(--line); }
+  #page #schedule-list td { padding: 0; border: 0; white-space: normal; overflow-wrap: anywhere; }
+  #page #schedule-list td:empty { display: none; }
+  #page #schedule-list td:nth-child(1) { flex-basis: 100%; }
+  #page #schedule-list td:nth-child(3) { font-weight: 600; }
+  #page #schedule-list td:is(:nth-child(5), :nth-child(6)) { color: var(--muted); }
+  #page #schedule-list td:nth-child(5)::before { content: "by "; }
+  #page #schedule-list td:nth-child(6)::before { content: "last run: "; }
+  #page #schedule-list td.row-actions { flex-basis: 100%; text-align: left; }
+  #page #schedule-list td.row-actions button { margin: 0.2rem 0.3rem 0.1rem 0; }
+}

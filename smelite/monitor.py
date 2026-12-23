@@ -1812,7 +1812,7 @@ class Engine:
     async def flag_failure(self, node: str, reason: str, when: float | None = None, kind: str = ACTION) -> None:
         """Fork feature (failure flags): something scheduled on ``node`` failed or was skipped, with the reason to show.
 
-        ``kind`` is what: an action of the Schedule dialog, a scheduled message or a scheduled link. Any scheduler may call it. Only sites with node roles have a card or tile to flag.
+        ``kind`` is what: an action of the schedule, a scheduled message or a scheduled link. Any scheduler may call it. Only sites with node roles have a card or tile to flag.
         """
         if self.schedule is None or not self.settings.has_roles():
             return

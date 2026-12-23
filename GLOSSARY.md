@@ -106,7 +106,7 @@ _Avoid_: placeholder, variable, template (a Message template is what a new messa
 : What a message or an alert says on one node: its wording with every blank filled in. It is what the preview shows, the length limit counts and the voice speaks. Only the voice gets QST and callsigns letter by letter, and a gate's own limit counts them that way.
 
 **Scheduled message**
-: A message set to play on a hub, and on to its links, at one or more times: once on a date, every week on chosen days, or every month on a weekday such as the 3rd Wednesday or on a date, perhaps some days before it and perhaps until a last date. It belongs to its message: it plays whatever wording the message has by then, and goes when the message is deleted. Any operator who may control the hub keeps it, whoever added it. It is also one of the actions in Schedule (advanced), where admins keep every kind.
+: A message set to play on a hub, and on to its links, at one or more times: once on a date, every week on chosen days, or every month on a weekday such as the 3rd Wednesday or on a date, perhaps some days before it and perhaps until a last date. It belongs to its message: it plays whatever wording the message has by then, and goes when the message is deleted. Any operator who may control the hub keeps it, whoever added it. It is also one of the actions in Admin's Schedule tab, where admins keep every kind.
 _Avoid_: scheduled announcement, scheduled sound (a sound in the schedule that isn't a message, or plays on a repeater, is an admin's)
 
 **Scheduled link**

@@ -4,6 +4,10 @@
 
 Admins pick **Admin** in their menu, under their name in the header. It is a full page with a list of tabs on the left (a dropdown on a phone), and **← Dashboard** goes back, to the nodes you had chosen there.
 
+### Schedule
+
+Every [scheduled action](schedule.md) of the site, with a filter by node. [Scheduled links](scheduled-links.md) are in each node's menu instead.
+
 ### Site
 
 What you set here changes the site for everyone; what changes only your own browser is in **Settings**.
@@ -11,7 +15,7 @@ What you set here changes the site for everyone; what changes only your own brow
 - **Default theme**, with **Reset everyone to the site default**: see [The site default](themes.md#the-site-default).
 - **Site themes**: custom themes everyone can pick. See [Site themes](themes.md#site-themes).
 - **Site logo**: shown beside the site's name. See [Site logo](themes.md#site-logo).
-- **Disconnect first**: how the control bar's **Disconnect first** box starts each time someone loads the dashboard. With the box on, linking a node drops the local node's other links first. Whoever uses the bar can change the box until they load the page again. On a site with [node roles](fork-features.md#advanced-controls-announce-and-schedule-on-hub-menus) only admins have that box, in Advanced controls.
+- **Disconnect first**: how the control bar's **Disconnect first** box starts each time someone loads the dashboard. With the box on, linking a node drops the local node's other links first. Whoever uses the bar can change the box until they load the page again. On a site with [node roles](fork-features.md#advanced-controls-and-announce-on-hub-menus) only admins have that box, in Advanced controls.
 
 Each change is saved as you make it, and is in the [action log](action-log.md).
 
@@ -30,7 +34,7 @@ Who changed what, and when. See [Action log](action-log.md).
 ### Addresses, Refresh and logins
 
 - **Each tab has its own address**, such as `/?view=admin&tab=status`, so Back, reload, bookmarks and a middle click work. An address with a tab it doesn't know opens the first one.
-- **Refresh** at a tab's top right loads it again, beside when that was last done. Nothing on the page refreshes by itself.
+- **Refresh** at a tab's top right loads it again, beside when that was last done. Nothing on the page refreshes by itself. A tab with a half-filled form asks before you leave or refresh it.
 - **Logged out**, an address asks for the login and then opens the tab you asked for. An operator or viewer is told it is for admins only, and the server refuses them what the tabs show.
 - **It doesn't watch your nodes:** the page has no live view, so an open one doesn't count as someone watching, and key-up alerts come only from an open dashboard.
 

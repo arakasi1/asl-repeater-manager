@@ -225,7 +225,7 @@ A repeater's card, wherever the map's main view shows it (on the map and on **Li
 - Times use the clock and time zone of the machine the dashboard runs on, shown at the top of the dialog. Each scheduled link shows its next run, and the hub cards use the same clock.
 - The dashboard looks every 10 seconds, so a start can be up to 10 seconds late, and an end up to 10 seconds after its pause has come.
 - An end earlier than the start is on the next day. The days are the days it starts: Sunday 23:00 to 01:00 ends on Monday.
-- When the clocks change, starts and ends follow the [Schedule](schedule.md) dialog's rules. A window that lies wholly inside the skipped hour doesn't run that day.
+- When the clocks change, starts and ends follow the [schedule](schedule.md)'s rules. A window that lies wholly inside the skipped hour doesn't run that day.
 - If the dashboard isn't running at the start, the start is skipped, unless it is back within 2 minutes. If it stops during the window, it carries on when it is back, and does the end even if that time has passed, after [a pause](#the-end-waits-for-a-pause).
 - A one-time link turns itself off as it starts. Edit it to give it a new date.
 

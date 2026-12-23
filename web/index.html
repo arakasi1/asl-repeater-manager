@@ -44,6 +44,7 @@
   <link rel="stylesheet" href="css/netmap-details.css"> <!-- Fork feature (network map details) -->
   <link rel="stylesheet" href="css/key.css"> <!-- Fork feature (grouped key) -->
   <link rel="stylesheet" href="css/scheduled-links.css"> <!-- Fork feature (scheduled links) -->
+  <link rel="stylesheet" href="css/admin-schedule.css"> <!-- Fork feature (Admin page, arakasi1/sm-elite#300) -->
   <link rel="stylesheet" href="css/site-logo.css"> <!-- Fork feature (site logo) -->
   <link rel="stylesheet" href="css/admin-site.css"> <!-- Fork feature (Admin page, arakasi1/sm-elite#299) -->
   <link rel="stylesheet" href="css/access-hubs.css"> <!-- Fork feature (Who can connect on several hubs) -->
@@ -321,6 +322,8 @@
 
   <dialog id="schedule-dialog" class="wider">
     <h2>Schedule</h2>
+    <!-- Fork feature (Admin page, arakasi1/sm-elite#300): js/admin-schedule.js moves this part to the Schedule tab. -->
+    <div id="schedule-parts">
     <p id="schedule-clock" class="hint"></p>
     <div id="schedule-list"></div>
     <form id="schedule-form">
@@ -354,6 +357,7 @@
     </form>
     <p class="hint">A scheduled action runs with the permissions of the user who added or last edited it. Removing that user, or taking away their access to the node, stops it. A one-time action turns itself off after it runs.</p>
     <p id="schedule-status" class="hint"></p>
+    </div>
     <!-- Fork feature (popup close): no Close button; js/popups.js closes the dialog. -->
   </dialog>
 
@@ -605,6 +609,7 @@
   <script src="js/favorites-edit.js"></script> <!-- Fork feature (favorites Edit list) -->
   <script src="js/schedule-flags.js"></script> <!-- Fork feature (failure flags) -->
   <script src="js/schedule-verbs.js"></script> <!-- Fork feature (scheduled verbs) -->
+  <script src="js/admin-schedule.js"></script> <!-- Fork feature (Admin page, arakasi1/sm-elite#300) -->
   <script src="js/link-alerts.js"></script> <!-- Fork feature (scheduled link alerts) -->
   <script src="js/scheduled-links.js"></script> <!-- Fork feature (scheduled links) -->
   <script src="js/access-hubs.js"></script> <!-- Fork feature (Who can connect on several hubs) -->

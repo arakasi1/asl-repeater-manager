@@ -1,5 +1,5 @@
 // Fork feature (stats and buttons in the hub box, arakasi1/sm-elite#211): on a site with hubs and the map on, a hub's
-// box holds its name, tag and number, a ⋯ menu (Link to…, Announce, Who can connect, Scheduled links, Schedule) and
+// box holds its name, tag and number, a ⋯ menu (Link to…, Announce, Who can connect, Scheduled links) and
 // the day's stats: QSOs, Longest, Typical, Unanswered, Key-ups, Kerchunks, Talk. It stands for the hub on its map, over the
 // rail (js/netmap-cards.js lays it out and measures it), and above its table on the Network card's List
 // (arakasi1/sm-elite#271). A verb's question shows in the box of the hub it is about. Fork feature (idle hubs on the one
@@ -60,7 +60,7 @@ function hubBox(id, { where = "list", controls = true } = {}) {
   hubScheduleSlot(box); // js/hub-schedule.js (arakasi1/sm-elite#268): On now / Up next, under the name
   if (controls) {
     fillHubVerbs(box, id); // js/verbs.js: Link to… in ⋯, which brings in our nodes too (arakasi1/sm-elite#270)
-    fillHubMenu(box, id); // js/advanced.js: Announce, Who can connect, Schedule
+    fillHubMenu(box, id); // js/advanced.js: Announce, Who can connect
     scheduledLinksMenu(box, id, "hub"); // js/scheduled-links.js
     statsFoldAdd(box, id, box.querySelector("header")); // js/stats-fold.js (arakasi1/sm-elite#215): the arrow on a phone
   }

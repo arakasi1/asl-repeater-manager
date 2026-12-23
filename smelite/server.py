@@ -36,7 +36,7 @@ from .message_schedule import AskToDelete  # Fork feature (scheduled messages)
 from .monitor import Engine
 from . import schedule_verbs  # Fork feature (scheduled verbs)
 from .schedule import ACTIONS as SCHEDULE_ACTIONS, VERB_ACTIONS, Job, validate
-from .schedule_flags import LINK, MESSAGE  # Fork feature (failure flags)
+from .schedule_flags import ACTION, LINK, MESSAGE  # Fork feature (failure flags)
 from .sessions import CLASSES as SESSION_CLASSES, PRIVATE as SESSION_PRIVATE, STATES as SESSION_STATES, public_view
 from .sessions import Private as SessionPrivate
 from .statspage import stats_on, stats_page
@@ -425,6 +425,7 @@ ASSETS = (
     "js/favorites-edit.js",  # Fork feature (favorites Edit list)
     "js/schedule-flags.js",  # Fork feature (failure flags)
     "js/schedule-verbs.js",  # Fork feature (scheduled verbs)
+    "js/admin-schedule.js", "css/admin-schedule.css",  # Fork feature (Admin page, arakasi1/sm-elite#300)
     "js/link-alerts.js",  # Fork feature (scheduled link alerts)
     "js/scheduled-links.js", "css/scheduled-links.css",  # Fork feature (scheduled links)
     "js/access-hubs.js", "css/access-hubs.css",  # Fork feature (Who can connect on several hubs)
@@ -2083,10 +2084,12 @@ async def schedule_seen(request: web.Request) -> web.Response:
     if type(upto) is not int or not 0 <= upto < 2**63:
         raise ValueError("upto must be a flag number from the schedule")
     # Fork feature (scheduled messages): Announce shows those of one node, and says which. Scheduled links shows none of
-    # them, so an operator's stay flagged then. An admin's whole schedule shows everything.
+    # them, so an operator's stay flagged then. An admin's whole schedule shows everything. Fork feature (Admin page,
+    # arakasi1/sm-elite#300): with a node picked it shows that node's messages and other actions, and says so by "actions".
     nodes, kinds = limited_view.flagged_nodes(engine, user), limited_view.flagged_kinds(user)
     if node is not None:
-        nodes, kinds = [item for item in nodes if item == node], (MESSAGE,)
+        listed = (ACTION, MESSAGE) if body.get("actions") is True else (MESSAGE,)
+        nodes, kinds = [item for item in nodes if item == node], [kind for kind in kinds if kind in listed]
     elif not user.allows("admin"):
         kinds = (LINK,)
     _schedule(engine).flags.see(user.name, nodes, upto, kinds)
@@ -2290,11 +2293,11 @@ async def command(request: web.Request) -> web.Response:
 ADVANCED_REFUSED = "admin required: this is under Settings ▾ → Advanced controls…"
 
 # Fork feature (scheduled links): commands.refuses_schedule decides; this is what a refusal says.
-SCHEDULE_REFUSED = "admin required: only admins may use Schedule (advanced). Use Scheduled links…, or Schedule… on a message in Announce"
+SCHEDULE_REFUSED = "admin required: this is under Admin → Schedule. Use Scheduled links…, or Schedule… on a message in Announce"
 
 
 def _refuse_schedule(request: web.Request) -> None:
-    """Answer 403 to an operator on a hub network, where the Schedule dialog is for admins."""
+    """Answer 403 to an operator on a hub network, where the schedule is for admins."""
     user = _require(request, "operator")
     if user is not None and refuses_schedule(request.app["engine"].settings, user):
         raise web.HTTPForbidden(text=json.dumps({"error": SCHEDULE_REFUSED}), content_type="application/json")

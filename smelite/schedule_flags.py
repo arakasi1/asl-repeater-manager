@@ -1,7 +1,7 @@
 """Fork feature (failure flags, arakasi1/sm-elite#143): the ⚠ on a node whose scheduled change went wrong.
 
 A flag says that something scheduled on a node failed or was skipped: which
-node, when, why, and whether an action of the Schedule dialog, a scheduled message
+node, when, why, and whether an action of the schedule, a scheduled message
 or a scheduled link failed, since each is listed in a place of its own. It comes from ``Engine.flag_failure``, whatever scheduled
 the change, and knows nothing about the jobs table. A node keeps the newest
 failure of each kind, since an operator is told only of scheduled messages and
@@ -65,13 +65,14 @@ class ScheduleFlags:
 
     def unseen(self, username: str, nodes: Collection[str], kinds: Collection[str] = KINDS) -> dict[str, dict[str, Any]]:
         """Each of ``nodes`` with a flag of these ``kinds`` this user hasn't seen: when it failed, why, and what it was."""
-        # Newest last, so it wins over one of another kind, and where a rename (import-archive) has joined two
-        # numbers' flags.
+        # Newest last, so it wins over one of another kind, once those seen are out, and where a rename (import-archive)
+        # has joined two numbers' flags of a kind.
         rows = self._db.execute(
-            "SELECT node, at, reason, kind, EXISTS (SELECT 1 FROM flags_seen WHERE flag = id AND username = ?) AS seen"
+            "SELECT id, node, at, reason, kind, EXISTS (SELECT 1 FROM flags_seen WHERE flag = id AND username = ?) AS seen"
             " FROM flags ORDER BY id", (username,))
-        newest = {row["node"]: row for row in rows if row["node"] in nodes and row["kind"] in kinds}
-        return {node: {key: row[key] for key in ("at", "reason", "kind")} for node, row in newest.items() if not row["seen"]}
+        newest = {(row["node"], row["kind"]): row for row in rows if row["node"] in nodes and row["kind"] in kinds}
+        unseen = sorted((row for row in newest.values() if not row["seen"]), key=lambda row: row["id"])
+        return {row["node"]: {key: row[key] for key in ("at", "reason", "kind")} for row in unseen}
 
     def see(self, username: str, nodes: Collection[str], upto: int, kinds: Collection[str] = KINDS) -> None:
         """This user has seen the flags of these ``kinds`` on ``nodes`` up to id ``upto``; a later failure stays flagged."""

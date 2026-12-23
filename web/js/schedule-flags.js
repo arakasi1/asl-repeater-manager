@@ -2,7 +2,7 @@
 // or node card shows a ⚠ when something scheduled on its node failed or was
 // skipped. The server sends flags only to people who may control the node, and
 // keeps who has seen them, so the ⚠ stays across reloads until this user opens
-// the schedule. Clicking the ⚠ opens it with that node picked.
+// the schedule. Clicking the ⚠ opens it at that node, in Admin (js/admin-schedule.js).
 //
 // Fork feature (bridges, arakasi1/sm-elite#230): a hub whose bridge should be
 // back but isn't gets one too (kind "bridge", naming the bridge). That one is
@@ -21,7 +21,7 @@
 // "loop", arakasi1/sm-elite#250), sent until the loop is gone.
 //
 // Loaded before app.js; uses app.js globals (api, nodeLabel, whenLabel)
-// and advanced.js's scheduleOn only when called.
+// and pages.js's pageHref only when called.
 
 // Each flagged node's {at, reason, kind}: the newest failure this user hasn't seen.
 let scheduleFlags = {};
@@ -55,7 +55,7 @@ function scheduleFlag(id) {
     if (scheduleFlags[id]?.kind === "link") openScheduledLinks(id);
     // Scheduled messages are in Announce (js/message-schedule.js).
     else if (scheduleFlags[id]?.kind === "message") openComingUp(id);
-    else scheduleOn(id);
+    else location.assign(pageHref("admin", "schedule", { node: id }));
   });
   paintScheduleFlag(button);
   return button;
@@ -100,11 +100,12 @@ function openHubFlagText(flag) {
 }
 
 // The schedule list is on screen: the server drops the flags on every failure it shows. Sites with no roles have none.
-// Coming up in Announce names the one node it shows.
-async function scheduleSeen(info, node) {
+// Coming up in Announce names the one node it shows, and so does Admin's Schedule tab when it is filtered by one, where
+// `actions` says that the node's other actions are listed too, not only its messages.
+async function scheduleSeen(info, node, actions) {
   if (info.flags_upto === undefined) return;
   try {
-    await api("/api/schedule/seen", { method: "POST", body: { upto: info.flags_upto, node } });
+    await api("/api/schedule/seen", { method: "POST", body: { upto: info.flags_upto, node, actions } });
   } catch {
     // The ⚠ stays, and opening the schedule again retries.
   }

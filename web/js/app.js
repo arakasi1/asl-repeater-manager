@@ -2414,7 +2414,15 @@ function wireSounds() {
   });
 }
 
-const schedule_state = { info: null, editing: null };
+// Fork feature (Admin page, arakasi1/sm-elite#300): parts is the list and the form, in the dialog or in Admin's Schedule
+// tab, and node the one that tab is filtered to (js/admin-schedule.js).
+const schedule_state = { info: null, editing: null, node: "", parts: $("schedule-parts") };
+
+// One of the parts by its id, also while a tab that was left has taken them off the page.
+function schedulePart(id) {
+  return schedule_state.parts.querySelector(`#${id}`);
+}
+
 const DAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const SCHEDULE_FIELDS = {
   connect: ["target", "permanent"],
@@ -2429,12 +2437,13 @@ const SCHEDULE_FIELDS = {
 };
 
 function scheduleStatus(text, isError = false) {
-  const line = $("schedule-status");
+  const line = schedulePart("schedule-status");
   line.textContent = text;
   line.classList.toggle("form-error", isError);
 }
 
 async function loadSchedule() {
+  if (pageView) return reloadScheduleTab(); // Fork feature (Admin page): js/admin-schedule.js
   try {
     schedule_state.info = await api("/api/schedule");
   } catch (error) {
@@ -2442,13 +2451,18 @@ async function loadSchedule() {
     else showResult("Schedule", error.message);
     return false;
   }
+  showSchedule();
+  return true;
+}
+
+function showSchedule() {
   const info = schedule_state.info;
   const zone = info.timezone ? ` (${info.timezone})` : "";
   // Fork fix (schedule clock): actions run on the clock of the machine the dashboard runs on, not the node's.
-  $("schedule-clock").textContent = `Times use the dashboard's clock${zone}. It is ${DAY_LABELS[info.weekday]} ${info.now} there now. An action repeats every week on the days you pick, or runs once on a date.`;
+  schedulePart("schedule-clock").textContent = `Times use the dashboard's clock${zone}. It is ${DAY_LABELS[info.weekday]} ${info.now} there now. An action repeats every week on the days you pick, or runs once on a date.`;
   renderScheduleList();
-  scheduleSeen(info); // Fork feature (failure flags): js/schedule-flags.js
-  return true;
+  // Fork feature (failure flags): js/schedule-flags.js. Another node's failure isn't on show with one picked.
+  scheduleSeen(info, schedule_state.node || undefined, true);
 }
 
 // Fork feature (scheduled messages): in the server's words when its days and one time can't say it all.
@@ -2471,10 +2485,12 @@ function scheduleWhat(job) {
 }
 
 function renderScheduleList() {
-  const list = $("schedule-list");
-  const jobs = schedule_state.info?.jobs || [];
+  const list = schedulePart("schedule-list");
+  const only = schedule_state.node; // Fork feature (Admin page)
+  const jobs = (schedule_state.info?.jobs || []).filter((job) => !only || job.node === only);
   if (!jobs.length) {
-    list.replaceChildren(Object.assign(document.createElement("p"), { className: "muted small", textContent: "Nothing is scheduled yet." }));
+    const none = only ? `Nothing is scheduled on ${nodeName(only)}.` : "Nothing is scheduled yet.";
+    list.replaceChildren(Object.assign(document.createElement("p"), { className: "muted small", textContent: none }));
     return;
   }
   const table = document.createElement("table");
@@ -2493,7 +2509,7 @@ function renderScheduleList() {
     if (job.when) when.className = "when-words"; // Fork feature (monthly messages): long, so it wraps.
     // Fork feature (next run): worked out and worded by the server, on its own clock.
     if (job.next_run_label) when.append(Object.assign(document.createElement("div"), { className: "next-run muted small", textContent: `next: ${job.next_run_label}` }));
-    row.insertCell().textContent = job.node;
+    row.insertCell().textContent = nodeName(job.node); // Fork feature (node roles)
     row.insertCell().textContent = scheduleWhat(job);
     row.insertCell().textContent = job.note;
     row.insertCell().textContent = job.owner;
@@ -2553,7 +2569,7 @@ async function removeJob(job) {
 }
 
 function updateScheduleForm() {
-  const form = $("schedule-form");
+  const form = schedulePart("schedule-form");
   fitPlayScope(form, "scope", form.node.value); // Fork feature (Advanced drawer): js/advanced.js
   const fields = [...(SCHEDULE_FIELDS[form.kind.value] || [])];
   if (form.kind.value === "command" && form.template.value.includes("%")) fields.push("target");
@@ -2568,9 +2584,9 @@ function updateScheduleForm() {
 
 function resetScheduleForm() {
   const info = schedule_state.info;
-  const form = $("schedule-form");
+  const form = schedulePart("schedule-form");
   form.reset();
-  form.node.replaceChildren(...info.nodes.map((id) => new Option(nodeName(id), id, false, id === state.local))); // Fork feature (node roles)
+  form.node.replaceChildren(...info.nodes.map((id) => new Option(nodeName(id), id, false, id === (schedule_state.node || state.local)))); // Fork feature (node roles)
   form.kind.replaceChildren();
   fillScheduleKinds(form); // Fork feature (scheduled verbs): js/schedule-verbs.js
   form.sound.replaceChildren(...info.sounds.map((name) => new Option(name, name)));
@@ -2584,7 +2600,7 @@ function resetScheduleForm() {
 function editJob(job) {
   schedule_state.editing = job ? job.id : null;
   resetScheduleForm();
-  const form = $("schedule-form");
+  const form = schedulePart("schedule-form");
   if (job) {
     if (![...form.node.options].some((option) => option.value === job.node)) form.node.append(new Option(nodeName(job.node), job.node)); // Fork feature (node roles)
     form.node.value = job.node;
@@ -2602,10 +2618,10 @@ function editJob(job) {
     if (job.date) form.date.value = job.date;
     for (const box of form.querySelectorAll("input[name=day]")) box.checked = job.days.includes(Number(box.value));
   }
-  $("schedule-form-title").textContent = job ? `Edit: ${scheduleWhat(job)} on ${job.node}` : "Add a scheduled action";
-  $("schedule-submit").textContent = job ? "Save changes" : "Add";
-  $("schedule-cancel-edit").hidden = !job;
-  $("schedule-error").textContent = "";
+  schedulePart("schedule-form-title").textContent = job ? `Edit: ${scheduleWhat(job)} on ${job.node}` : "Add a scheduled action";
+  schedulePart("schedule-submit").textContent = job ? "Save changes" : "Add";
+  schedulePart("schedule-cancel-edit").hidden = !job;
+  schedulePart("schedule-error").textContent = "";
   updateScheduleForm();
   if (job) form.scrollIntoView({ block: "nearest" });
 }
@@ -2644,12 +2660,12 @@ async function addJob(event) {
     editJob(null);
     scheduleStatus(`${editing ? "Saved" : "Added"}: ${scheduleWhat(result.job)} on ${result.job.node}, ${result.job.days_label} at ${result.job.at}.`);
   } catch (error) {
-    $("schedule-error").textContent = error.message;
+    schedulePart("schedule-error").textContent = error.message;
   }
 }
 
 function wireSchedule() {
-  const days = $("schedule-days");
+  const days = schedulePart("schedule-days");
   days.replaceChildren(...DAY_LABELS.map((label, index) => {
     const wrap = document.createElement("label");
     wrap.className = "check";
@@ -2657,7 +2673,7 @@ function wireSchedule() {
     wrap.append(box, document.createTextNode(label));
     return wrap;
   }));
-  const form = $("schedule-form");
+  const form = schedulePart("schedule-form");
   form.node.addEventListener("change", () => { // Fork feature (scheduled verbs): js/schedule-verbs.js
     fillScheduleKinds(form);
     updateScheduleForm();
@@ -2666,7 +2682,7 @@ function wireSchedule() {
   form.template.addEventListener("change", updateScheduleForm);
   for (const radio of form.querySelectorAll("input[name=repeat]")) radio.addEventListener("change", updateScheduleForm);
   form.addEventListener("submit", addJob);
-  $("schedule-cancel-edit").addEventListener("click", () => editJob(null));
+  schedulePart("schedule-cancel-edit").addEventListener("click", () => editJob(null));
   // Fork feature (popup close): no Close button; js/popups.js closes the dialog.
 }
 

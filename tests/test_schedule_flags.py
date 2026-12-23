@@ -16,7 +16,7 @@ from smelite.auth import AuthStore
 from smelite.config import NodeConfig, Settings, load_settings
 from smelite.monitor import Engine
 from smelite.schedule import Job, ScheduleStore
-from smelite.schedule_flags import LINK
+from smelite.schedule_flags import ACTION, LINK, MESSAGE
 from smelite.server import guard, schedule_delete, schedule_get, schedule_run, schedule_seen, websocket
 
 HUB_DEMO = Path(__file__).resolve().parent.parent / "config" / "hub-demo" / "smelite.ini"
@@ -198,6 +198,30 @@ class FailureFlagTests(FlagApp, AioHTTPTestCase):
         await self.engine.run_due(DUE)
         await self.call("POST", "/api/schedule/seen", "bea", {"upto": info["flags_upto"]})
         self.assertEqual((await self.open_page("bea"))[1], [{REPEATER: self.REFUSED}])
+
+    async def test_the_schedule_of_one_node_clears_only_what_it_lists(self):
+        """Admin's Schedule tab with a node picked, which is how a ⚠ opens it (arakasi1/sm-elite#300)."""
+        for node, kind in ((HUB, LINK), (HUB, ACTION), (REPEATER, ACTION), (EVENT, MESSAGE)):
+            await self.engine.flag_failure(node, f"{kind} failed", kind=kind)
+        _, info = await self.call("GET", "/api/schedule", "ada")
+        for node, left in (
+            # Scheduled links aren't in the schedule, so the older failure of one shows again.
+            (HUB, {HUB: "link failed", REPEATER: "action failed", EVENT: "message failed"}),
+            (EVENT, {HUB: "link failed", REPEATER: "action failed"}),
+            (REPEATER, {HUB: "link failed"}),
+        ):
+            reply = await self.call("POST", "/api/schedule/seen", "ada", {"upto": info["flags_upto"], "node": node, "actions": True})
+            self.assertEqual(reply, (200, {"ok": True}))
+            self.assertEqual((await self.open_page("ada"))[1], [left], node)
+        self.assertEqual(len((await self.open_page("bea"))[1][0]), 3)
+
+    async def test_an_operator_cannot_clear_an_admins_failure_that_way(self):
+        await self.engine.flag_failure(HUB, "action failed", kind=ACTION)
+        await self.engine.flag_failure(HUB, "message failed", kind=MESSAGE)
+        await self.call("POST", "/api/schedule/seen", "op", {"upto": 99, "node": HUB, "actions": True})
+        self.assertEqual((await self.open_page("op"))[1], [{}])
+        self.auth.update_user("op", "admin", None)
+        self.assertEqual(self.store.flags.unseen("op", [HUB], [ACTION])[HUB]["reason"], "action failed")
 
     async def test_a_user_gets_flags_only_on_nodes_they_may_control(self):
         self.refuse()

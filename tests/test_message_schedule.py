@@ -760,7 +760,7 @@ class FailedMessageTests(MessageScheduleCase):
 
 
 class AdvancedScheduleTests(MessageScheduleCase):
-    """What Schedule (advanced) shows of one, and may do with it."""
+    """What the schedule in Admin shows of one, and may do with it."""
 
     def form(self, **fields):
         return {"node": HUB, "action": "play", "sound": NET, "scope": "links", "at": "19:00", "days": [2], "date": "", "note": "", **fields}

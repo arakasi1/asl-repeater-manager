@@ -447,7 +447,7 @@ class HubNetworkScheduleTests(CommandCase):
                             ("DELETE", path, None)):
                         status, data = await self.call(method, where, "op", sent)
                         self.assertEqual((status, data["error"]), (
-                            403, "admin required: only admins may use Schedule (advanced). Use Scheduled links…, or Schedule… on a message in Announce"), (method, where))
+                            403, "admin required: this is under Admin → Schedule. Use Scheduled links…, or Schedule… on a message in Announce"), (method, where))
                     left = self.store.get(saved.id)
                     self.assertEqual((left.at, left.enabled, left.owner), ("20:00", True, owner))
                     self.assertEqual([row[1::2] for row in self.entries()[-6:]], [
