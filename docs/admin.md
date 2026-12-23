@@ -19,7 +19,7 @@ What you set here changes the site for everyone; what changes only your own brow
 - **Default theme**, with **Reset everyone to the site default**: see [The site default](themes.md#the-site-default).
 - **Site themes**: custom themes everyone can pick. See [Site themes](themes.md#site-themes).
 - **Site logo**: shown beside the site's name. See [Site logo](themes.md#site-logo).
-- **Disconnect first**: how the control bar's **Disconnect first** box starts each time someone loads the dashboard. With the box on, linking a node drops the local node's other links first. Whoever uses the bar can change the box until they load the page again. On a site with [node roles](fork-features.md#advanced-controls-and-announce-on-hub-menus) only admins have that box, in Advanced controls.
+- **Disconnect first**: how the control bar's **Disconnect first** box starts each time someone loads the dashboard. With the box on, linking a node drops the local node's other links first. Whoever uses the bar can change the box until they load the page again. On a site with [node roles](features.md#advanced-controls-and-announce-on-hub-menus) only admins have that box, in Advanced controls.
 
 Each change is saved as you make it, and is in the [action log](action-log.md).
 

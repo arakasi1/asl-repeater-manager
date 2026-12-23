@@ -1,6 +1,6 @@
 # Connection history
 
-Connection history records a **session** for every link on the nodes ASL Repeater Manager watches: who linked in or out, on which node, when the link came up and when it dropped, how often they keyed up and for how long, their IP address, and a class. It is a [fork feature](fork-features.md#connection-history) and is **off** unless you turn it on, because it stores the IP address of everyone who connects.
+Connection history records a **session** for every link on the nodes ASL Repeater Manager watches: who linked in or out, on which node, when the link came up and when it dropped, how often they keyed up and for how long, their IP address, and a class. It is a [feature](features.md#connection-history) and is **off** unless you turn it on, because it stores the IP address of everyone who connects.
 
 ## Turning it on
 
@@ -40,7 +40,7 @@ Each session gets its class when it starts, from the far end and the link's dire
 4. **Member**: the far end's node number or callsign is in an allowlist (`allowlist/<node>` in the Asterisk database, as the **Who can connect** dialog edits). With node roles, the allowlists of the nodes with `role = hub` and no `operator` tag are read (with roles but no hubs, every node's but a partner's); with no roles, every configured node's. So a partner's allowlist makes no Members, and a club member is a Member on the partner's nodes too. Matches are exact (a callsign is compared without regard to case). The lists are read at startup and every 5 minutes; a list that can't be read keeps its last contents. With no allowlist there are simply no Members.
 5. **Visitor**: everyone else.
 
-With node roles the same classes also show live, as small tags on each hub card's rows and in Last heard (see [Fork features](fork-features.md#link-classes-by-direction)); there a site or partner tag stands in for Club or Partner. The allowlists are read only while connection history is on, so with it off nobody is a Member there: someone who dialed in and isn't ours or a partner's reads Visitor.
+With node roles the same classes also show live, as small tags on each hub card's rows and in Last heard (see [Features](features.md#link-classes-by-direction)); there a site or partner tag stands in for Club or Partner. The allowlists are read only while connection history is on, so with it off nobody is a Member there: someone who dialed in and isn't ours or a partner's reads Visitor.
 
 ### Restarts and lost nodes
 
@@ -118,7 +118,7 @@ Since this feature, link addresses are no longer sent over the page's live conne
 
 ### Why a session was dropped
 
-When an [open hub](fork-features.md#open-hubs) drops a session, the Disconnected column adds the reason after the time, such as "(dropped: 4 behind)". It is kept with the session (`drop_reason` in `GET /api/sessions`, blank for every other session), is only recorded for a drop Asterisk accepted, and travels in a [settings backup](backup.md). Only logged-in users receive it, in the list and as the CSV's `drop_reason` column (which a site without an open hub doesn't add): with `public = read`, someone who isn't logged in gets the history and its CSV without it. `import-archive --rename` moves the session but doesn't rewrite a node number inside its reason, such as "loop via 1993", just as it leaves the action log's details alone. With connection history off nothing is stored.
+When an [open hub](features.md#open-hubs) drops a session, the Disconnected column adds the reason after the time, such as "(dropped: 4 behind)". It is kept with the session (`drop_reason` in `GET /api/sessions`, blank for every other session), is only recorded for a drop Asterisk accepted, and travels in a [settings backup](backup.md). Only logged-in users receive it, in the list and as the CSV's `drop_reason` column (which a site without an open hub doesn't add): with `public = read`, someone who isn't logged in gets the history and its CSV without it. `import-archive --rename` moves the session but doesn't rewrite a node number inside its reason, such as "loop via 1993", just as it leaves the action log's details alone. With connection history off nothing is stored.
 
 ## Daily totals
 

@@ -1,9 +1,11 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: asl-repeater-manager
-Upstream-Contact: Jory A. Pratt <geekypenguin@gmail.com>
+Upstream-Contact: Cody Anderson <70287898+arakasi1@users.noreply.github.com>
+Comment: A fork of SM-Elite (https://github.com/hardenedpenguin/sm-elite) by Jory A. Pratt.
 
 Files: *
 Copyright: 2026 Jory A. Pratt <geekypenguin@gmail.com>
+           2026 Cody Anderson
 License: MIT
 
 License: MIT

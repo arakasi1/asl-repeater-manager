@@ -1,7 +1,7 @@
 Source: asl-repeater-manager
 Section: web
 Priority: optional
-Maintainer: Jory A. Pratt <geekypenguin@gmail.com>
+Maintainer: Cody Anderson <70287898+arakasi1@users.noreply.github.com>
 Build-Depends: debhelper-compat (= 13),
                python3 (>= 3.11),
                python3-aiohttp,

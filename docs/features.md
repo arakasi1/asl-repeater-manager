@@ -1,8 +1,8 @@
-# Fork features
+# Features
 
-This fork (`arakasi1/asl-repeater-manager`) adds the features below to upstream SM-Elite. Each one is general and opt-in where it changes what a site sees (see [ADR 0003](adr/0003-fork-features-are-opt-in-and-general.md)): a site that configures nothing sees the stock page, apart from the general fixes marked as such. Each feature lands as one self-contained commit with its setting, docs and tests.
+Each section says what a feature does, how to turn it on, and its settings, in the order they were added since the project began from SM-Elite 0.2.24 ([what's different](different-from-sm-elite.md)). For how to use the dashboard, start with the other pages in the [README's table](../README.md#documentation).
 
-Each section names the feature, what it does, how to turn it on, and its settings.
+A feature that changes what a site sees is off until you configure it ([ADR 0003](adr/0003-fork-features-are-opt-in-and-general.md)). The few that reach every site are marked *general fix* or *general change*.
 
 <!-- One "## Feature name" section per feature, in the order they landed. Keep every entry when merging. -->
 

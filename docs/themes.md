@@ -15,7 +15,7 @@ Each of the others commits to one look:
 
 The stock theme is still dark; an admin can make any of these the site default (below).
 
-**New custom theme** starts from the theme in use, has an optional **Font** (a font family name, such as `Club Sans`; blank keeps the stock font), and opens a color picker for the page colors (background, panels, borders, text, buttons) and the status colors (local, network, telemetry, playback, connected, transmitting, favorite activity, idle, errors, warnings). On a site with node roles it also has **Link classes**: the colors of the Club, Member, Partner, Linked and Visitor tags ([color with meaning](fork-features.md#color-with-meaning-on-tags-and-rows)). A custom theme saved before **Warnings** or the link class colors existed gets the stock ones, or darker ones on a light background. **Transmitting** is the keyed connection row on a node card and the live last-heard row, so you can make the talking node stand out. The page changes as you pick, and a note appears when text would be hard to read. Custom themes have **Edit**, **Export**, and **Delete** buttons. Export saves a small `.json` file that anyone can bring into their own browser with **Import a theme file**.
+**New custom theme** starts from the theme in use, has an optional **Font** (a font family name, such as `Club Sans`; blank keeps the stock font), and opens a color picker for the page colors (background, panels, borders, text, buttons) and the status colors (local, network, telemetry, playback, connected, transmitting, favorite activity, idle, errors, warnings). On a site with node roles it also has **Link classes**: the colors of the Club, Member, Partner, Linked and Visitor tags ([color with meaning](features.md#color-with-meaning-on-tags-and-rows)). A custom theme saved before **Warnings** or the link class colors existed gets the stock ones, or darker ones on a light background. **Transmitting** is the keyed connection row on a node card and the live last-heard row, so you can make the talking node stand out. The page changes as you pick, and a note appears when text would be hard to read. Custom themes have **Edit**, **Export**, and **Delete** buttons. Export saves a small `.json` file that anyone can bring into their own browser with **Import a theme file**.
 
 ## The site default
 
@@ -77,14 +77,14 @@ The stylesheet and fonts come from the dashboard's own address, with its usual s
 
 ### A talking color
 
-**Transmitting** is a text color too, so on a light theme it has to be dark, and a talker on the [network map](fork-features.md#network-map) is filled with that dark color. The stylesheet can give "someone is talking" a brighter color of its own, with these variables, and the audio going out to listeners a color of its own:
+**Transmitting** is a text color too, so on a light theme it has to be dark, and a talker on the [network map](features.md#network-map) is filled with that dark color. The stylesheet can give "someone is talking" a brighter color of its own, with these variables, and the audio going out to listeners a color of its own:
 
 | Variable | What it colors | When it isn't set |
 | --- | --- | --- |
-| `--talk-fill` | The fill: a talker on the map, the top of a talking repeater's [full card](fork-features.md#network-map-full-repeater-cards), the pale line under the moving dashes, and Last heard's **Now** row | **Transmitting** (the **Now** row keeps its faint tint of it) |
+| `--talk-fill` | The fill: a talker on the map, the top of a talking repeater's [full card](features.md#network-map-full-repeater-cards), the pale line under the moving dashes, and Last heard's **Now** row | **Transmitting** (the **Now** row keeps its faint tint of it) |
 | `--talk-ink` | The words, icons and tag outlines on that fill | On the map the panels' color, in the **Now** row **Transmitting** (its tags keep their own colors) |
 | `--talk-edge` | The outlines and lines: round a talker, the dashes of a talker's line, and the line under the **Now** row. On the map of a site without hubs also round what gets the audio | **Transmitting** (the line under the **Now** row stays the color of **Borders**) |
-| `--hear-edge` | On the map of a site with hubs, the [listeners' lines](fork-features.md#network-map-lines-for-linked-nodes-and-app-users): the audio going out from a hub, and the outline of what gets it | **Network** |
+| `--hear-edge` | On the map of a site with hubs, the [listeners' lines](features.md#network-map-lines-for-linked-nodes-and-app-users): the audio going out from a hub, and the outline of what gets it | **Network** |
 
 ```css
 :root[data-theme-label="light"] {

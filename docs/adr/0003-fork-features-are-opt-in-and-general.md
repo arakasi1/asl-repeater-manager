@@ -1,6 +1,6 @@
 # 3. Fork features are opt-in and general
 
-Date: 2026-12-09. Status: accepted. Issue: #25.
+Date: 2026-12-09. Status: accepted; ADR 0010 ended its rule on pickable commits. Issue: #25.
 
 ## Context
 
@@ -123,3 +123,4 @@ These also reach every site, and are marked as general fixes on the Fork feature
 - Every site with a DMR bridge in `dvswitch.ini` gets the talkgroup the bridge started on in the DVSwitch panel, and on a bridge's card, while nothing has tuned it since Analog_Bridge started (#309), by decision on 2026-12-22: both said "not tuned" though the bridge was on a talkgroup. A talkgroup it was tuned to comes first, as before, and the other modes don't change.
 - Every site makes speech with asl3-tts 3.0 or later (#310), as decided on 2026-12-23: 3.0 dropped the `piper` program Announce ran. Support for 2.0 was dropped in the same change, not kept beside it.
 - Every site with text-to-speech gets a Speed choice next to Voice in Announce (#311), as decided on 2026-12-23: Slower, Normal and Faster, starting at Normal, which sounds as before.
+- Every site without a `title` of its own shows the project's new name, ASL Repeater Manager (#313), and the package's service, folders and web path carry it too, as decided on 2026-12-23 (ADR 0010).

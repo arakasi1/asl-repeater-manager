@@ -1,22 +1,12 @@
 # Install on a node
 
-On an AllStarLink 3 node (Debian 12 or 13), add the [hardenedpenguin apt repository](https://hardenedpenguin.github.io/hardenedpenguin-apt/) once, then install:
+You need an AllStarLink 3 node on Debian 12 or 13. Download the `.deb` for your version from the [latest release](https://github.com/arakasi1/asl-repeater-manager/releases/latest), then install it from the folder it is in:
 
 ```bash
-cd /tmp
-curl -fsSLO https://hardenedpenguin.github.io/hardenedpenguin-apt/pool/main/h/hardenedpenguin-archive-keyring/hardenedpenguin-archive-keyring_1.2_all.deb
-sudo apt install ./hardenedpenguin-archive-keyring_1.2_all.deb
-sudo apt update
-sudo apt install asl-repeater-manager
-```
-
-The `.deb` is also attached to each [GitHub release](https://github.com/hardenedpenguin/sm-elite/releases). Use the **`.deb12`** build on Debian 12 Bookworm and the **`.deb13`** build on Debian 13 Trixie:
-
-```bash
-# Bookworm (Debian 12):
+# Debian 12 (Bookworm):
 sudo apt install ./asl-repeater-manager_*.deb12_all.deb
 
-# Trixie (Debian 13):
+# Debian 13 (Trixie):
 sudo apt install ./asl-repeater-manager_*.deb13_all.deb
 ```
 
@@ -33,7 +23,7 @@ The package:
 7. writes `/etc/asl-rm/node_info.ini` (copied from supermon-ng when it is there) and starts `asl-rm-node-status.timer`, which fills in the [node status block](node-status.md)
 8. installs `asl-rm-isp-update.timer` turned **off**: it downloads the database that gives [connection history](connection-history.md#isp) sessions their ISP, and fetches from the internet only once you enable it
 
-**Updating**: `sudo apt update && sudo apt upgrade`, or install the newer release file the same way. Your config, users, and history are kept and the service restarts on the new version.
+**Updating**: download the newer release and install it the same way. There is no apt repository, so `apt upgrade` doesn't update it. Your config, users, and history are kept and the service restarts on the new version.
 
 **Removing**: `sudo apt remove asl-repeater-manager` keeps `/etc/asl-rm` and `/var/lib/asl-rm`; `sudo apt purge asl-repeater-manager` deletes them too, along with the admin edit history in `/var/backups/asl-rm`.
 

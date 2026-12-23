@@ -1,105 +1,109 @@
-# SM-Elite
+# ASL Repeater Manager
 
-[![Release](https://img.shields.io/github/v/release/hardenedpenguin/sm-elite?style=flat-square&label=release)](https://github.com/hardenedpenguin/sm-elite/releases)
-[![Downloads](https://img.shields.io/github/downloads/hardenedpenguin/sm-elite/total?style=flat-square)](https://github.com/hardenedpenguin/sm-elite/releases)
-[![Build](https://img.shields.io/github/actions/workflow/status/hardenedpenguin/sm-elite/release.yml?style=flat-square&label=build)](https://github.com/hardenedpenguin/sm-elite/actions/workflows/release.yml)
-[![Last commit](https://img.shields.io/github/last-commit/hardenedpenguin/sm-elite?style=flat-square)](https://github.com/hardenedpenguin/sm-elite/commits/main)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
-[![Install: apt](https://img.shields.io/badge/install-apt-A81D33?style=flat-square&logo=debian&logoColor=white)](https://hardenedpenguin.github.io/hardenedpenguin-apt/)
+**A hub and repeater dashboard for AllStarLink 3.** See who is talking, on which repeater and through which hub, and link, unlink and schedule nodes from a browser.
 
-![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)
-![aiohttp](https://img.shields.io/badge/aiohttp-asyncio-2C5BB4?style=flat-square&logo=aiohttp&logoColor=white)
-![Platform](https://img.shields.io/badge/platform-Debian%20%2F%20ASL3-A81D33?style=flat-square&logo=debian&logoColor=white)
-
-> **Install and upgrades:** SM-Elite installs and updates through the **Debian `.deb` package**. Use the [hardenedpenguin APT repository](https://hardenedpenguin.github.io/hardenedpenguin-apt/) (`sudo apt install sm-elite`) or download a `.deb` from [Releases](https://github.com/hardenedpenguin/sm-elite/releases). See [Install on a node](#install-on-a-node).
-
-One AllStar dashboard that keeps the part of each existing monitor that is actually good at its job.
-
-| From | What SM-Elite keeps |
-| --- | --- |
-| Allmon3 | One process owns AMI and pushes full JSON snapshots. Monitoring is open, control requires a login. Transmit state is local, network, telemetry, playback, or idle. Voters are data, not HTML. |
-| AllScan | Favorites use the Supermon `label[]` / `cmd[]` file. Activity (transmit percent, Rx%, link count, how long ago it was last keyed) comes from the AllStar stats service, paced once on the server, without connecting to those nodes. |
-| supermon-ng | Connect, monitor, local monitor, disconnect, permanent links, DTMF, and command templates on one bar. The node status block shows weather and SkywarnPlus alerts as the node reports them; machine stats move to the header pill. One websocket carries every node. |
-
-Everything is original code, apart from the node status updater, which comes from supermon-ng (see [Node status block](docs/node-status.md)). The pieces that age badly stay out: per-button PHP permission files, HTML built inside the poller, a websocket port per node, one AMI session per browser, and shell commands as the control path.
+A fork of [SM-Elite](https://github.com/hardenedpenguin/sm-elite) by Jory A. Pratt, developed on its own since version 0.2.24. [What's different](docs/different-from-sm-elite.md)
 
 <p align="center">
-  <a href="images/main.png" title="Click to enlarge">
-    <img src="images/main.png" alt="SM-Elite dashboard with the control bar, live node cards, last heard, and favorites" width="640">
+  <a href="images/network-map.png" title="Click to enlarge">
+    <img src="images/network-map.png" alt="The network map: a repeater keyed up in orange, its audio flowing through a hub to the other repeaters, a DMR bridge and a partner hub, with Last heard beside it" width="800">
   </a>
   <br>
-  <sub>Click the screenshot to see it full size.</sub>
+  <sub>The demo network: Ridge Hill is keyed up, and the lines show where its audio goes.</sub>
 </p>
 
-## Features
+## Who it's for
 
-- **Live node cards** with every connected link, direction, mode, and transmit state, plus the Supermon-style [status block](docs/node-status.md).
-- **Control bar**: connect, monitor, local monitor, disconnect, disconnect all, DTMF, and command templates from `commands.ini`. It shows only for operators and admins, and only lists the nodes their account may control. Click a connected node on a card to select that card's local node and put the peer in Target; double-click disconnects it. Connect, Monitor and Local monitor ask before they link; DTMF and the command templates are sent at once.
-- **[Last heard](docs/last-heard.md)**: who keyed up, on which node, and for how long, kept for 90 days, one row per transmission with short key-ups tagged as kerchunks, plus daily totals kept for good. The panel shows the latest 5 by default.
-- **Display**: each browser picks which panels, node-card lines, and connection columns it shows, plus how many last heard rows. Handy for a kiosk screen that only needs the node cards.
-- **[Themes](docs/themes.md)**: dark, light, blue, green, seafoam, and neon purple, plus custom themes you build, share as a file, or set as the site default.
-- **Find a node**: for operators and admins, search the AllStar node directory by callsign, city, hub name, or number, with your own [private node names](docs/node-names.md) mixed in. Display (with Touch, for bigger buttons), Theme, and Alerts live under **Settings**, which shows a bell while alerts are on; account tools under your name.
-- **Favorites** (operators and admins) from a Supermon `favorites.ini`, with live activity for each favorite, including how long ago its receiver last keyed. Click one to put it in Target, or double-click to connect, which asks first; on a site with node roles the drawer only watches, and a favorite can be shown on one hub or repeater only ([Favorites on sites with roles](docs/fork-features.md#favorites-on-sites-with-roles)). **[Edit list](docs/fork-features.md#edit-list-in-favorites-general-change)** renames, moves and removes entries and adds Headings, in the same file format, and on a site with node roles changes which hub or repeater an entry is shown on.
-- **Link map**: a diagram of each node's connections, folded into its card.
-- **Who can connect**: edit the node's allow and deny lists, by node number or callsign, and drop a denied node that is linked right now.
-- **[Announce](docs/announce.md)**: type text and play it with Piper text-to-speech, or upload your own MP3 or WAV, on this node only or on every connected link. Polite mode waits until nobody is talking. Save announcements and replay them later.
-- **[DVSwitch](docs/dvswitch.md)**: switch a bridged node between DMR, YSF, P25, NXDN, D-STAR, and the other DVSwitch modes, pick a talkgroup from your list or type one, and restart the bridge services.
-- **Keyup alerts**: a chime, an on-page notice, and (over HTTPS) a desktop notification when someone keys up on the nodes you pick.
-- **[Admin page](docs/admin.md)**: for admins, the users; the site's default theme, themes, logo and Disconnect first default; OS, CPU, memory, disks, temperature, addresses, service status, AllStar packages, and the Asterisk database.
-- **[Schedule](docs/schedule.md)**: connect, monitor, or disconnect a link, play a saved announcement, or run a command from `commands.ini` at a set time on chosen days of the week, or once on a date. Handy for linking to a net and dropping it afterwards.
-- **[Admin tools](docs/admin.md#admin-tools)**: more tabs on the Admin page to reload or restart Asterisk, reboot or power off the server, edit `rpt.conf`, `iax.conf`, `extensions.conf`, and SM-Elite's own `asdb.txt` and `node_info.ini` with automatic backups, compare and restore backups, read the Asterisk log, and download or restore a [settings backup](docs/backup.md).
-- **[Stats](docs/stats.md)** (with node roles, or when turned on): a day, week, month or year of key-ups, kerchunks, talk and air time per repeater, and QSOs, key-ups, kerchunks, sessions and busiest talkers per hub, beside the period before.
-- **[Connection history](docs/connection-history.md)** (off by default): every link's session, with its class (Club, Partner, Member, Visitor), key-ups and talk time, filters, search and CSV; IP addresses, and ISPs from an offline database, for operators and admins only.
-- **[Action log](docs/action-log.md)**: admins see who connected, disconnected, announced, scheduled, edited a file, or logged in, when, from where, and whether it was done, refused, or failed, with filters, search and CSV export. Operators see it without logins, site changes or addresses.
-- **[Users](docs/users.md)**: viewers watch, operators control nodes (optionally limited to certain node numbers), and admins also manage users and the admin tools. Everyone can change their own password under **Account**.
+- **Clubs with several repeaters.** Give each node a role, and the page draws your hubs, the repeaters in them, your partners' hubs and everyone who has dialed in. Operators move repeaters between hubs in a few clicks.
+- **Owners of a single node.** Without roles, you get a card for each node, its links, and one bar to control them.
+- **Members and visitors.** They can watch without logging in. A limited view hides private details on a page open to the internet.
+
+## What it does
+
+- **Live network map.** Every link, who is keyed up, and which way the audio flows, on a desk or a phone. [Network map](docs/features.md#network-map)
+- **Control.** Link, unlink and move nodes, send DTMF, run your own commands, and undo a move. You choose which nodes each operator may control. [Users](docs/users.md)
+- **Schedules.** Join a net at a set time and leave when it ends, with every repeater put back where it was. [Scheduled links](docs/scheduled-links.md), [Schedule](docs/schedule.md)
+- **Announcements.** Type a message or upload a recording, then play it now or on a schedule. Polite mode waits for a quiet channel. [Announce](docs/announce.md)
+- **History and stats.** Who talked, for how long and through which node; how busy each repeater and hub is; who linked what. [Last heard](docs/last-heard.md), [Stats](docs/stats.md), [Connection history](docs/connection-history.md), [Action log](docs/action-log.md)
+- **Digital bridges.** Show a DMR talkgroup's callers by callsign, and keep the bridge out of links to other systems. [Bridges](docs/features.md#bridges-in-their-hub), [DVSwitch](docs/dvswitch.md)
+- **Access lists.** Allow or deny nodes and callsigns, on one hub or several at once. [Who can connect](docs/features.md#who-can-connect-on-several-hubs-at-once)
+- **Your club's look.** Built-in themes, your own colors, and your logo. [Themes](docs/themes.md)
+
+Connection history stays off until you turn it on, and so do lookups of callers' callsigns and internet providers. [All features](docs/features.md)
+
+## Install
+
+You need an AllStarLink 3 node on Debian 12 or 13. Download the `.deb` for your version from [Releases](https://github.com/arakasi1/asl-repeater-manager/releases), then install it:
+
+```bash
+sudo apt install ./asl-repeater-manager_*.deb12_all.deb   # Debian 12
+sudo apt install ./asl-repeater-manager_*.deb13_all.deb   # Debian 13
+```
+
+The package reads your node numbers and Asterisk login from the node's own config. Open `http://<node>/asl-rm/` and create the admin account with the setup code the install prints. [Install on a node](docs/install.md) covers HTTPS, updating and removing.
+
+To draw your network as a map, give your nodes [roles and labels](docs/configuration.md#node-roles-labels-and-operators).
+
+### Try it first
+
+The demo needs Python 3.11 and aiohttp (`sudo apt install python3-aiohttp`), but no node:
+
+```bash
+git clone https://github.com/arakasi1/asl-repeater-manager.git
+cd asl-repeater-manager
+python3 -m asl_rm --config config/hub-demo/asl-rm.ini   # a network of hubs and repeaters
+python3 -m asl_rm                                       # or a single site
+```
+
+Open <http://127.0.0.1:8420/>.
 
 ## Documentation
 
 | Page | Covers |
 | --- | --- |
-| [Install on a node](docs/install.md) | the Debian package, what it sets up, updating, removing, file locations, HTTPS |
-| [Configuration](docs/configuration.md) | every section of `smelite.ini` |
-| [Users and accounts](docs/users.md) | roles, node limits, passwords, last logins |
-| [Private node names](docs/node-names.md) | naming private, IRLP, and EchoLink nodes in `asdb.txt` |
-| [Node status block](docs/node-status.md) | weather and alerts on each node card, and the header health pill |
-| [Announce](docs/announce.md) | text-to-speech, uploaded MP3 and WAV sounds, polite and priority playback |
-| [DVSwitch](docs/dvswitch.md) | bridges, networks, talkgroups, and the supermon-ng import |
-| [Schedule](docs/schedule.md) | timed and one-time actions |
-| [Scheduled links](docs/scheduled-links.md) | link a hub or repeater somewhere for a set time, then put it back (sites with node roles) |
-| [Last heard](docs/last-heard.md) | one row per transmission, echoes, kerchunks, the heard API |
-| [Stats](docs/stats.md) | a day, week, month or year of the daily totals, compared with the period before |
-| [Import activity logs](docs/import-archive.md) | bringing app_rpt's activity logs from before the dashboard into the daily totals, connection history and Last heard, and moving a renumbered node's history to its new number |
-| [Themes](docs/themes.md) | built-in and custom themes, the site default, the site logo |
-| [Connection history](docs/connection-history.md) | sessions per link, classes, who sees IP addresses, the sessions API |
-| [Action log](docs/action-log.md) | what is recorded, results, filters and CSV, and for how long |
-| [Admin](docs/admin.md) | the Admin page, the admin tools and how SM-Elite gets root access |
-| [Settings backup](docs/backup.md) | downloading and restoring config, users, and history |
-| [Fork features](docs/fork-features.md) | what this fork adds to upstream SM-Elite and how to turn each feature on |
-| [Development](docs/development.md) | demo mode, tests, building the package, releasing, code layout |
+| **Set up** | |
+| [Install on a node](docs/install.md) | the package, HTTPS, updating, removing, where files go |
+| [Configuration](docs/configuration.md) | every setting |
+| [Users and accounts](docs/users.md) | roles, node limits, passwords |
+| [Private node names](docs/node-names.md) | naming private, IRLP and EchoLink nodes |
+| [Node status block](docs/node-status.md) | weather and alerts on each node card |
+| [Themes](docs/themes.md) | built-in and custom themes, the site's default and logo |
+| **Run it** | |
+| [Announce](docs/announce.md) | speech, recordings, saved and scheduled messages |
+| [Schedule](docs/schedule.md) | actions at a set time |
+| [Scheduled links](docs/scheduled-links.md) | link somewhere for a set time, then put everything back |
+| [DVSwitch](docs/dvswitch.md) | digital modes, networks and talkgroups |
+| [Admin](docs/admin.md) | the Admin page, config files, restarts, root access |
+| [Settings backup](docs/backup.md) | saving and restoring settings, users and history |
+| **Look back** | |
+| [Last heard](docs/last-heard.md) | who talked, kerchunks, echoes |
+| [Stats](docs/stats.md) | a day, week, month or year, beside the one before |
+| [Connection history](docs/connection-history.md) | who was linked, when and for how long |
+| [Action log](docs/action-log.md) | who did what on the dashboard |
+| [Import activity logs](docs/import-archive.md) | history from before the dashboard |
+| **Reference** | |
+| [Features](docs/features.md) | each feature in detail, and how to turn it on |
+| [What's different from SM-Elite](docs/different-from-sm-elite.md) | what this project adds and changes |
+| [Development](docs/development.md) | demos, tests, building, releasing |
 
-## Install on a node
+## Help and contributing
 
-On an AllStarLink 3 node (Debian 12 or 13), add the [hardenedpenguin apt repository](https://hardenedpenguin.github.io/hardenedpenguin-apt/) once, then install:
-
-```bash
-cd /tmp
-curl -fsSLO https://hardenedpenguin.github.io/hardenedpenguin-apt/pool/main/h/hardenedpenguin-archive-keyring/hardenedpenguin-archive-keyring_1.2_all.deb
-sudo apt install ./hardenedpenguin-archive-keyring_1.2_all.deb
-sudo apt update
-sudo apt install sm-elite
-```
-
-Then open `http://<node>/sm-elite/` and create the admin account with the one-time setup code the install prints. [Install on a node](docs/install.md) covers what the package sets up, HTTPS, updating, and removing.
+Report bugs and suggest features in [Issues](https://github.com/arakasi1/asl-repeater-manager/issues); pull requests are welcome. Volunteers run this project in their spare time, so nobody can promise support.
 
 ## Thanks
 
-SM-Elite exists because these projects showed what a good AllStar dashboard looks like. Thank you to their developers:
+- **[SM-Elite](https://github.com/hardenedpenguin/sm-elite)** by Jory A. Pratt, which this project is built on.
+- **[Allmon3](https://github.com/AllStarLink/Allmon3)** by Jason McCormick, N8EI, and the AllStarLink team, for the single poller and the split between watching a node and controlling it.
+- **[AllScan](https://github.com/davidgsd/AllScan)** by David Gleason, NR9V, for favorites with live activity.
+- **Supermon** by Tim Sawyer, WD6AWP, and later Paul Aidukas, KN2R, for the control bar, the `favorites.ini` format and the node status block.
+- **[supermon-ng](https://github.com/hardenedpenguin/supermon-ng)**, for the node status updater and the DVSwitch layout.
+- **[dvswitch_mode_switcher](https://github.com/firealarmss/dvswitch_mode_switcher)** by firealarmss, for the way to switch modes and talkgroups.
+- **[Piper](https://github.com/rhasspy/piper)** by Michael Hansen and the Rhasspy project, for the voices.
+- **[announcement-manager](https://github.com/n5ad/announcement-manager)** by N5AD, for ideas behind Announce.
+- **[AllStarLink](https://www.allstarlink.org/)** and its volunteers, for the network and the platform.
 
-- **[Allmon3](https://github.com/AllStarLink/Allmon3)** by Jason McCormick, N8EI, and the AllStarLink team, for the single-poller design, JSON snapshots, and the clear split between watching and controlling a node.
-- **[AllScan](https://github.com/davidgsd/AllScan)** by David Gleason, NR9V, for favorites with live activity from the AllStar stats service.
-- **Supermon** by Tim Sawyer, WD6AWP, and later Paul Aidukas, KN2R, for the control bar, the `favorites.ini` format, and the node status block that every AllStar operator knows.
-- **[supermon-ng](https://github.com/hardenedpenguin/supermon-ng)** for carrying Supermon forward, and for the DVSwitch mode and talkgroup layout SM-Elite imports.
-- **[dvswitch_mode_switcher](https://github.com/firealarmss/dvswitch_mode_switcher)** by firealarmss, for the mode and talkgroup switching approach SM-Elite follows on a bridged node.
-- **[Piper](https://github.com/rhasspy/piper)** by Michael Hansen and the Rhasspy project, for the text-to-speech voices behind Announce.
-- **[announcement-manager](https://github.com/n5ad/announcement-manager)** by N5AD, for the announcement upload, polite playback, and scheduling ideas behind Announce.
-- **[AllStarLink](https://www.allstarlink.org/)** and its volunteers, for the network and the ASL3 platform this runs on.
+## License
+
+[MIT](LICENSE). Copyright 2026 Jory A. Pratt and Cody Anderson.
+
+This project is not affiliated with or endorsed by AllStarLink, Inc. or SM-Elite. AllStarLink is a trademark of AllStarLink, Inc.

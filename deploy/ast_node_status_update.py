@@ -506,7 +506,7 @@ def _reverse_geocode_place_name(lat, lon, max_age_seconds=30 * 24 * 3600):
         f"?lat={lat}&lon={lon}&format=json&zoom=12&addressdetails=1"
     )
     headers = {
-        "User-Agent": "ASL Repeater Manager/1.0 (AllStar node status; amateur radio dashboard)",
+        "User-Agent": "asl-repeater-manager/1.0 (AllStar node status; amateur radio dashboard)",
     }
     try:
         response = requests.get(url, timeout=10, headers=headers)

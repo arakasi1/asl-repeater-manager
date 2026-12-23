@@ -55,7 +55,7 @@ const NETMAP_JOIN = { reach: 16, lane: 9, end: 8, clear: 6 };
 // apart from the rest, in `branches` (netmapNear): everything live is placed without them, then the open branches go
 // beside it or below (js/netmap-far.js, #189), never past `stage.width`; `stage` the width to fill; `center` the node the page was asked for, or "". `size` measures without drawing:
 // card(node), rail(node) and pill(node, link, compact) give the width each needs, title(kind, count) the width
-// of a box's name, timed(node, width, under) what a talker's pill needs with its timer; far(node, link) and branch(node, on, count) do the same for a branch. docs/fork-features.md says what each case does.
+// of a box's name, timed(node, width, under) what a talker's pill needs with its timer; far(node, link) and branch(node, on, count) do the same for a branch. docs/features.md says what each case does.
 // Fork feature (full repeater cards on the map, #209): where the cards are HTML (js/netmap-cards.js), size
 // also has cardBounds, the least and most a card's column may be, and cardHeight(node, card), the height of a card placed
 // at card.width in its form (card.phone), with its links (also) and hidden boxes (hidden). Its line meets it halfway down.

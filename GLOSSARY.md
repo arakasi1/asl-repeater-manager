@@ -1,6 +1,6 @@
 # Glossary
 
-Terms for the fork's network view (issue #25). The DARC network is the first it models, but the terms are general (ADR 0003).
+Terms for the network view (issue #25). The DARC network is the first it models, but the terms are general (ADR 0003).
 
 **Hub**
 : A node that others join, often with no radio of its own. On the DARC network: the club hub (603210), Event 1 (603214) and Event 2 (603215), which the club calls *rooms*; the page shows each hub's label, so managers never see the word. Set with `role = hub` in `nodes.ini`.

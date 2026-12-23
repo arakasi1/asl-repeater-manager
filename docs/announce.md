@@ -2,7 +2,7 @@
 
 Operators open **Announce** in the control bar to type text and play it with Piper text-to-speech, or to play a saved sound, on this node's radio only or on this node and every connected link. When the account can control more than one node, a **Node** menu picks which local node to announce on (it starts on the control bar's local node). A saved sound can also be played by a [scheduled action](schedule.md); on a site with node roles operators [schedule messages](#scheduling-a-message) right here, and those wait for a quiet moment too.
 
-On a site with [node roles](fork-features.md#advanced-controls-and-announce-on-hub-menus), Announce is in each hub card's **More** menu (with the network map on, the **⋯** of its [hub box](fork-features.md#network-map-the-hub-box)) and plays on that hub and every node linked to it. A hub often has no radio of its own, so "This node's radio only" isn't offered there, nor for a hub's **Play sound** in the [schedule](schedule.md); a repeater's starts on its own radio and offers its links too. There operators also write, upload, edit, delete and [schedule](#scheduling-a-message) the [saved messages](#saved-messages). When the root helper isn't usable (`[admin] enabled = no` without [`[sounds] uploads = yes`](#uploads-with-the-admin-tools-off), or no sudoers rule), the dialog says why saving and uploading are unavailable instead of showing their controls; typed speech and saved messages still play.
+On a site with [node roles](features.md#advanced-controls-and-announce-on-hub-menus), Announce is in each hub card's **More** menu (with the network map on, the **⋯** of its [hub box](features.md#network-map-the-hub-box)) and plays on that hub and every node linked to it. A hub often has no radio of its own, so "This node's radio only" isn't offered there, nor for a hub's **Play sound** in the [schedule](schedule.md); a repeater's starts on its own radio and offers its links too. There operators also write, upload, edit, delete and [schedule](#scheduling-a-message) the [saved messages](#saved-messages). When the root helper isn't usable (`[admin] enabled = no` without [`[sounds] uploads = yes`](#uploads-with-the-admin-tools-off), or no sudoers rule), the dialog says why saving and uploading are unavailable instead of showing their controls; typed speech and saved messages still play.
 
 **When** picks how it plays:
 
@@ -15,7 +15,7 @@ On a site with [node roles](fork-features.md#advanced-controls-and-announce-on-h
 
 ## When an outside node would hear it
 
-What a hub plays goes to everything linked to it, through your other hubs too. On a site with [node roles](fork-features.md#hub-sounds-stay-out-of-outside-links), **Play** and **Speak** read the links first and ask before an outside node that one of your nodes dialed, such as another club's net, hears it: "1981 would hear it: Event 1 is linked to it. Play it anyway?"
+What a hub plays goes to everything linked to it, through your other hubs too. On a site with [node roles](features.md#hub-sounds-stay-out-of-outside-links), **Play** and **Speak** read the links first and ask before an outside node that one of your nodes dialed, such as another club's net, hears it: "1981 would hear it: Event 1 is linked to it. Play it anyway?"
 
 - **Who doesn't count:** whoever dialed in to you. Visitors, members and your own repeaters hear it, and nothing is asked. Nor does a link still connecting, since nobody hears you over it yet.
 - **Also asked about:** a link to an outside node where it can't be told who dialed, and one of your nodes that isn't answering, since who hears it there isn't known.
@@ -26,7 +26,7 @@ An outside node linked while a sound is already playing, or whose link comes up 
 
 ## Saved messages
 
-On a site with [node roles](fork-features.md#node-roles-labels-and-hub-membership), Announce lists **Saved messages**, each with its title, wording and length:
+On a site with [node roles](features.md#node-roles-labels-and-hub-membership), Announce lists **Saved messages**, each with its title, wording and length:
 
 - **Save as message** keeps the typed text under a title, with its voice, its speed and its audio. The audio is made once, when you save. **Play** uses it and makes nothing new.
 - **Edit** changes the title, the wording, the voice or the speed. Anything but a new title makes the audio again. If that fails, the old wording and audio both stay. Anything set to play the message plays the new wording from then on, and the editor lists where it is [scheduled](#scheduling-a-message). It says so when a hub there can't say the new wording, naming the missing setting, for the hubs your account may control.
@@ -89,7 +89,7 @@ The speech for a schedule is made the first time it plays, and kept until nothin
 
 ## Scheduling a message
 
-On a site with [node roles](fork-features.md#node-roles-labels-and-hub-membership), operators and admins press **Schedule…** on a saved message to set when it plays:
+On a site with [node roles](features.md#node-roles-labels-and-hub-membership), operators and admins press **Schedule…** on a saved message to set when it plays:
 
 - **Fill in:** one field for each of the message's [blanks](#blanks-to-fill-in), when it has any.
 - **Play on:** the hub Announce was opened on, or another one your account may control. It plays on the hub and every connected link. Repeaters aren't offered yet.
