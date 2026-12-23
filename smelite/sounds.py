@@ -148,6 +148,7 @@ class Sounds:
         self.dir = settings.sounds_dir
         self.check_folder = check_folder
         self.voices_dir = settings.voices_dir
+        self.default_voice = settings.default_voice  # Fork feature (default voice)
         self.asl_tts = settings.asl_tts  # Fork feature (asl3-tts 3.x, arakasi1/sm-elite#310)
         self.sox = settings.sox
         self.max_chars = settings.tts_max_chars
@@ -164,16 +165,18 @@ class Sounds:
         return all(os.access(program, os.X_OK) for program in programs) and bool(self.voices())
 
     def voices(self) -> list[str]:
+        """The installed voices by name, with [sounds] default_voice first: the first one speaks where nobody picks."""
         if self.demo:
             return ["en_US-amy-low", "en_US-ryan-low"]
         try:
             models = sorted(self.voices_dir.glob("*.onnx"))
         except OSError:
             return []
-        return [model.stem for model in models if model.with_name(model.name + ".json").exists()]
+        found = [model.stem for model in models if model.with_name(model.name + ".json").exists()]
+        return sorted(found, key=lambda voice: voice != self.default_voice)  # Fork feature (default voice)
 
     def voice_for(self, voice: str) -> str:
-        """Fork feature (asl3-tts 3.x): ``voice``, or the first installed one when it is gone."""
+        """Fork feature (asl3-tts 3.x): ``voice``, or the first of ``voices`` when it is gone."""
         voices = self.voices()
         return voice if voice in voices or not voices else voices[0]
 

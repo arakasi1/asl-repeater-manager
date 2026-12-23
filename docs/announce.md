@@ -36,7 +36,7 @@ On a site with [node roles](fork-features.md#node-roles-labels-and-hub-membershi
 - **Saving or uploading under a title that is already there** asks whether to replace that message, and names where it is scheduled.
 - **Who may:** operators and admins, for any message and not only their own. An account limited to certain nodes can play only on those, but messages are shared by the whole site: when it edits, replaces or deletes one, that also reaches the schedules and scheduled link alerts that play it on other nodes. The question before a delete names those schedules too.
 - **If the audio and the wording don't belong together,** the list says so: the audio is missing after a [settings backup](backup.md) was restored on another machine, which brings back the wording but no audio, or someone changed the file by hand. The message still plays: it is spoken from its wording, in its voice, with **Play**, on its schedule and in the alert of a [scheduled link](scheduled-links.md#what-it-says-on-the-air) alike, and never from the old audio. The first play after that takes a moment longer. **Edit**, then **Save**, makes the file again. Without text-to-speech it is refused with that reason. A recording has no wording, so one whose file is missing can't play until it is uploaded again.
-- **If a message's voice is no longer installed,** the audio it already has still plays. Speech that has to be made anew uses the first installed voice by name, and the list says so. Changing the wording takes picking an installed voice, or [installing the old one again](#voices).
+- **If a message's voice is no longer installed,** the audio it already has still plays. Speech that has to be made anew uses the [default voice](#voices), and the list says so. Changing the wording takes picking an installed voice, or [installing the old one again](#voices).
 
 The audio is a file in the sounds folder, named after the title the message was first saved with ("Club meeting" is `announcements/club-meeting`). The name stays when the title changes, and the [schedule](schedule.md) lists the message by it. The `/usr/local/share/asterisk/sounds` folder's own sounds are listed after the messages and can only be played.
 
@@ -150,6 +150,13 @@ Check it with `visudo -c`, then restart SM-Elite to load the setting.
 
 ```bash
 sudo asl-tts-voice install en_US-amy-low
+```
+
+**The default voice** is the one Announce starts with, and the one that speaks where nobody picks a voice: the alerts of [scheduled links](scheduled-links.md#what-it-says-on-the-air) on the dashboard's own machine, and a message whose voice is gone. It is the first installed voice by name, so a new voice can take its place. To choose it, set this in `smelite.ini` and restart the dashboard:
+
+```ini
+[sounds]
+default_voice = en_US-kristin-medium
 ```
 
 The speed, speaker and default voice in `/etc/asl3-tts/asl3-tts.conf` aren't used: Announce always names the voice. Its volume and the pause between sentences are.

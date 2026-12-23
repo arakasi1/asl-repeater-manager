@@ -1170,6 +1170,13 @@ asl3-tts 3.0 dropped the `piper` program that Announce ran, and the voice it cam
 - **A message whose voice is gone still plays.** Audio it already has is used as it is. New speech for it is made in the first installed voice, and the list says so.
 - **Setting:** `[sounds] asl_tts` is the program's path, in place of `piper`. See [Voices](announce.md#voices).
 
+## Default voice for speech
+
+With several voices installed, the first by name spoke the alerts of scheduled links, so installing another voice could change who speaks them.
+
+- **The default voice** speaks where nobody picks one: those alerts, on the dashboard's own machine, and messages whose voice is gone. It is also first in Announce's Voice menu.
+- **Turn it on:** `[sounds] default_voice`, such as `en_US-kristin-medium`. Without it, or when that voice isn't installed, it is the first by name, as before. See [Voices](announce.md#voices).
+
 ## Speech speed (general change)
 
 Typed announcements were always spoken at the voice's own speed, which can be hard to follow on the air.

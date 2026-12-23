@@ -14,7 +14,7 @@ from aiohttp.test_utils import AioHTTPTestCase
 from smelite import monitor, sounds
 from smelite.astdb import NodeDirectory
 from smelite.auth import AuthStore
-from smelite.config import Settings
+from smelite.config import Settings, load_settings
 from smelite.monitor import Engine
 from smelite.server import sounds_upload
 from smelite.sounds import SoundError, Sounds, clean_text, ensure_tts_dir, tts_dir
@@ -63,6 +63,7 @@ class SoundsTests(unittest.TestCase):
             asl_tts=script(root / "asl-tts", FAKE_ASL_TTS),
             sox=script(root / "sox", FAKE_SOX),
             tts_max_chars=50,
+            default_voice="",
         )
         script(root / "asl-tts-voice", "")
         self.helper_calls = []
@@ -139,6 +140,22 @@ class SoundsTests(unittest.TestCase):
     def test_asl3_tts_2_counts_as_no_speech(self):
         Path(self.sounds.asl_tts).with_name("asl-tts-voice").unlink()
         self.assertFalse(self.sounds.tts_ready())
+
+    def test_the_default_voice_comes_first_and_the_rest_stay_by_name(self):
+        for name in ("en_GB-alan-low", "en_US-john-medium"):
+            (self.sounds.voices_dir / f"{name}.onnx").write_bytes(b"")
+            (self.sounds.voices_dir / f"{name}.onnx.json").write_text("{}")
+        self.assertEqual(self.sounds.voices(), ["en_GB-alan-low", "en_US-amy-low", "en_US-john-medium"])
+        self.sounds.default_voice = "en_US-john-medium"
+        self.assertEqual(self.sounds.voices(), ["en_US-john-medium", "en_GB-alan-low", "en_US-amy-low"])
+        self.assertEqual(self.sounds.voice_for("en_US-gone-low"), "en_US-john-medium")
+        self.sounds.default_voice = "en_US-gone-low"
+        self.assertEqual(self.sounds.voices()[0], "en_GB-alan-low")
+
+    def test_the_default_voice_is_read_from_the_ini(self):
+        ini = Path(self.tmp.name) / "smelite.ini"
+        ini.write_text("[server]\ndemo = yes\n[sounds]\ndefault_voice = en_US-john-medium\n")
+        self.assertEqual(load_settings(ini).default_voice, "en_US-john-medium")
 
     def test_a_voice_that_is_gone_gives_way_to_the_first_installed_one(self):
         self.assertEqual(self.sounds.voice_for("en_US-gone-low"), "en_US-amy-low")
@@ -250,7 +267,7 @@ class UploadEndpointTests(AioHTTPTestCase):
         auth.create_user("op", "long-password", "operator")
         self.recorded = []
         settings = SimpleNamespace(sounds_dir=Path(self.tmp.name), voices_dir=Path(self.tmp.name),
-                                   asl_tts="/bin/false", sox="/bin/false", tts_max_chars=50)
+                                   asl_tts="/bin/false", sox="/bin/false", tts_max_chars=50, default_voice="")
         self.engine = SimpleNamespace(
             auth=auth,
             settings=Settings(demo=True),
