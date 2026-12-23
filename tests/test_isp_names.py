@@ -5,8 +5,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from smelite.config import Settings, load_settings
-from smelite.isp_names import parse_aliases, short_name
+from asl_rm.config import Settings, load_settings
+from asl_rm.isp_names import parse_aliases, short_name
 
 
 class ShortNameTests(unittest.TestCase):
@@ -120,7 +120,7 @@ class ShortNameTests(unittest.TestCase):
 class AliasConfigTests(unittest.TestCase):
     def load(self, text):
         with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "smelite.ini"
+            path = Path(tmp) / "asl-rm.ini"
             path.write_text(text, encoding="utf-8")
             return load_settings(path)
 
@@ -149,7 +149,7 @@ class AliasConfigTests(unittest.TestCase):
         self.assertEqual(settings.isp_names, {"example valley telephone": "Valley Tel"})
 
     def test_bad_lines_are_skipped_with_a_warning(self):
-        with self.assertLogs("smelite.isp_names", "WARNING") as logs:
+        with self.assertLogs("asl_rm.isp_names", "WARNING") as logs:
             aliases = parse_aliases("Example Valley Telephone\n= Nameless\nExample Fiber =\nExample Mesa Net = Mesa Net\n")
         self.assertEqual(aliases, {"example mesa net": "Mesa Net"})
         self.assertEqual(len(logs.output), 3)

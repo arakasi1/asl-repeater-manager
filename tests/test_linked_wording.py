@@ -1,4 +1,4 @@
-"""Linked wording (fork feature, arakasi1/sm-elite#79), through the HTTP app.
+"""Linked wording (fork feature, #79), through the HTTP app.
 
 For a Linked node, the app serves how many nodes sit behind it (``linked`` on
 its link and on its Last heard rows), which the page shows as "1983 (+113
@@ -11,7 +11,7 @@ import sqlite3
 from pathlib import Path
 
 import test_link_classes
-from smelite.history import HistoryStore
+from asl_rm.history import HistoryStore
 from test_link_classes import HUB, MEMBER_NODE, NET, RIDGE, VISITOR_NODE, ClassApp, conn, snap
 
 

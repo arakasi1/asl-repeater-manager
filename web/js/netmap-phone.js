@@ -1,5 +1,5 @@
-// Fork feature (network map, arakasi1/sm-elite#167): the map where it is too narrow for its columns, on a phone or in
-// a narrow column of the page. A band reads top to bottom, the way the audio flows (arakasi1/sm-elite#186): its repeaters'
+// Fork feature (network map, #167): the map where it is too narrow for its columns, on a phone or in
+// a narrow column of the page. A band reads top to bottom, the way the audio flows (#186): its repeaters'
 // cards across the top, the hub as a bar under them, then its boxes. Nothing scrolls sideways. It is the same map: the
 // same message, bands, boxes, pills and selection, drawn by the same elements, so turning a phone only moves them.
 //
@@ -47,7 +47,7 @@ const NETMAP_PHONE_JOIN = { ...NETMAP_JOIN, reach: 9, lane: 9 };
 // The stage width under which a band is stacked: what its columns need with the box at its narrowest, so anything wider
 // shows the columns without scrolling them sideways. That is 524 to 648, by how long the site's labels are. A site with
 // no repeaters is measured as if it had a card's column: without one its columns would still squeeze onto a phone. `wire`
-// is the line between two columns, longer on a map with cards (NETMAP_HTML_WIRE, arakasi1/sm-elite#257).
+// is the line between two columns, longer on a map with cards (NETMAP_HTML_WIRE, #257).
 function netmapPhoneBelow(card, rail, wire = NETMAP_WIRE) {
   return 2 * NETMAP_PAD + Math.max(card, NETMAP_CARD.min) + rail + 2 * wire + NETMAP_BOX.min;
 }
@@ -56,7 +56,7 @@ function netmapPhoneBelow(card, rail, wire = NETMAP_WIRE) {
 // size.phone.needs(node) is the width a card's words need `beside` its tower and with it `above` them, and
 // size.phone.lines(node, card) how many lines its name and its notes take on that card.
 function netmapPhoneLayout(net, joins, data, stage, size) {
-  if (size.railBounds) return netmapSpineLayout(net, joins, data, stage, size); // Fork feature (map while talking, arakasi1/sm-elite#259)
+  if (size.railBounds) return netmapSpineLayout(net, joins, data, stage, size); // Fork feature (map while talking, #259)
   const { least, pad, edge, wire } = NETMAP_PHONE;
   const hidden = netmapHiding(stage); // Fork feature (a slimmer panel): js/netmap-layout.js
   const width = Math.max(stage.width, least);
@@ -68,7 +68,7 @@ function netmapPhoneLayout(net, joins, data, stage, size) {
     ...band, repeaters: band.repeaters.map((item) => ({ ...item, own: item.stations.filter((station) => netmapShows(station, hidden)) })),
   }));
   const needs = net.repeaters.map((node) => size.phone.needs(node));
-  // Fork feature (full repeater cards on the map, arakasi1/sm-elite#209): an HTML card has a row of its own.
+  // Fork feature (full repeater cards on the map, #209): an HTML card has a row of its own.
   const grid = size.cardHeight ? { ...netmapPhoneFit(bands.filter((band) => band.hub), 0, space.room, 1), above: false }
     : netmapPhoneGrid(bands, { beside: Math.max(0, ...needs.map((need) => need.beside)), above: Math.max(0, ...needs.map((need) => need.above)) }, space.room);
   let y = pad;
@@ -137,7 +137,7 @@ function netmapPhoneCards(out, band, top, { count, width, gap, above }, { x, hid
     const cards = items.map((item, index) => {
       const card = {
         phone: true, above, band: band.id, link: item.link, also: item.also, hidden: netmapShut(item.stations, hidden), line: null,
-        out: item.out, // Fork feature (bridges, arakasi1/sm-elite#230): js/bridge-card.js
+        out: item.out, // Fork feature (bridges, #230): js/bridge-card.js
         x: left + index * (width + gap), y, width, height: 0,
       };
       if (size.cardHeight) { // Fork feature (full repeater cards on the map): measured, its line from its foot
@@ -153,7 +153,7 @@ function netmapPhoneCards(out, band, top, { count, width, gap, above }, { x, hid
     for (const { item, card } of cards) {
       Object.assign(card, { y, height });
       out.cards.set(item.node.id, card);
-      if (!band.hub || item.out) continue; // Fork feature (bridges, arakasi1/sm-elite#230): no line to a bridge out of it
+      if (!band.hub || item.out) continue; // Fork feature (bridges, #230): no line to a bridge out of it
       const middle = card.x + width / 2;
       card.line = [[middle, y + height]];
       down.push(card.line);
@@ -228,8 +228,8 @@ function netmapPhoneBar(out, band, marked, y, { x, room, hidden, size }) {
   const { line, more, note } = NETMAP_PHONE;
   const shut = netmapShut(band.stations, hidden);
   const lines = marked + (shut.length ? 1 : 0) + (band.linked ? 0 : 1);
-  // Fork feature (hub box, arakasi1/sm-elite#211): a hub's box is as tall as its content.
-  const slim = netmapSlim(band); // Fork feature (idle hubs on the one map, arakasi1/sm-elite#272): js/netmap-layout.js
+  // Fork feature (hub box, #211): a hub's box is as tall as its content.
+  const slim = netmapSlim(band); // Fork feature (idle hubs on the one map, #272): js/netmap-layout.js
   const box = size.railHeight?.(band.hub, { phone: true, width: room, idle: !band.linked, slim, hidden: shut, marked }) || 0;
   const height = box || line + (lines ? more + note * (lines - 1) : 0);
   out.rails.set(band.id, {
@@ -280,7 +280,7 @@ function netmapPhoneBranches(out, box, { band, on, x, y, room }, { size, data })
     const exit = netmapCrowdPhoneExit(box, netmapPhoneExit(at, x + inner, open.map(([, other]) => other)), lane);
     branch.line = [...exit, [lane, exit.at(-1)[1]], [lane, level], [branch.x, level]];
     if (out.spine) branch.line = netmapChipPhoneLine(box, at, branch, index, open.length); // Fork feature (#258): js/netmap-chips.js
-    // Fork feature (map while talking, arakasi1/sm-elite#258): where branches are chips, one opened in a branch is in its box.
+    // Fork feature (map while talking, #258): where branches are chips, one opened in a branch is in its box.
     y = netmapChipsLaid(size) ? branch.y + branch.height
       : netmapPhoneBranches(out, branch, { band, on: "", x: branch.x, y: branch.y + branch.height, room: room - indent }, { size, data });
   });
@@ -288,7 +288,7 @@ function netmapPhoneBranches(out, box, { band, on, x, y, room }, { size, data })
 }
 
 // Where a branch's line leaves its node on the way left: straight out of the first in a row, and under any other into the
-// space below the row, the further left the higher. Fork feature (map while talking, arakasi1/sm-elite#255): a pill whose
+// space below the row, the further left the higher. Fork feature (map while talking, #255): a pill whose
 // "+N" is beside it (netmapMoreApart) has its line from under that, the first in a row's too.
 function netmapPhoneExit(at, first, open) {
   const bottom = at.y + at.height;

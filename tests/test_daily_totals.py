@@ -11,11 +11,11 @@ from zoneinfo import ZoneInfo
 from aiohttp import web
 from aiohttp.test_utils import AioHTTPTestCase
 
-from smelite.config import NodeConfig, NodeInfo, Settings, load_settings
-from smelite.history import HistoryStore, Keyup
-from smelite.monitor import Engine
-from smelite.server import totals as totals_api
-from smelite.totals import DailyTotals, TotalsStore, day_bounds, day_of, zone
+from asl_rm.config import NodeConfig, NodeInfo, Settings, load_settings
+from asl_rm.history import HistoryStore, Keyup
+from asl_rm.monitor import Engine
+from asl_rm.server import totals as totals_api
+from asl_rm.totals import DailyTotals, TotalsStore, day_bounds, day_of, zone
 
 DENVER = ZoneInfo("America/Denver")
 HUB, RIDGE, MESA = "1993", "1990", "1991"
@@ -431,11 +431,11 @@ class EngineTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_pages_move_to_the_new_day_at_midnight(self):
         engine, page = self.engine(network_settings())
-        with mock.patch("smelite.monitor.time.time", return_value=at("2026-12-09T23:59:00")):
+        with mock.patch("asl_rm.monitor.time.time", return_value=at("2026-12-09T23:59:00")):
             await self.poll(engine, RIDGE, rx=True)
             await self.poll(engine, RIDGE)
         self.assertEqual((page.today()[-1]["day"], page.today()[-1]["nodes"][RIDGE]["kerchunks"]), ("2026-12-09", 1))
-        with mock.patch("smelite.monitor.time.time", return_value=at("2026-12-10T00:00:30")):
+        with mock.patch("asl_rm.monitor.time.time", return_value=at("2026-12-10T00:00:30")):
             await engine._flush_totals()
         self.assertEqual((page.today()[-1]["day"], page.today()[-1]["nodes"][RIDGE]["kerchunks"]), ("2026-12-10", 0))
 
@@ -539,7 +539,7 @@ class StockRangeApiTests(RangeApiTests):
 class SettingsTests(unittest.TestCase):
     def load(self, history):
         with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "smelite.ini"
+            path = Path(tmp) / "asl-rm.ini"
             path.write_text(f"[server]\ndemo = yes\n[history]\n{history}\n")
             return load_settings(path)
 
@@ -552,7 +552,7 @@ class SettingsTests(unittest.TestCase):
         self.assertEqual(self.load("timezone = America/Denver").timezone, "America/Denver")
 
     def test_an_unknown_zone_falls_back_to_the_system_zone(self):
-        with self.assertLogs("smelite", "WARNING"):
+        with self.assertLogs("asl_rm", "WARNING"):
             self.assertEqual(self.load("timezone = Mars/Olympus").timezone, "")
 
 

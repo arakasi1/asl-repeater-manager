@@ -1,9 +1,9 @@
-// Fork feature (stats and buttons in the hub box, arakasi1/sm-elite#211): on a site with hubs and the map on, a hub's
+// Fork feature (stats and buttons in the hub box, #211): on a site with hubs and the map on, a hub's
 // box holds its name, tag and number, a ⋯ menu (Link to…, Announce, Who can connect, Scheduled links) and
 // the day's stats: QSOs, Longest, Typical, Unanswered, Key-ups, Kerchunks, Talk. It stands for the hub on its map, over the
 // rail (js/netmap-cards.js lays it out and measures it), and above its table on the Network card's List
-// (arakasi1/sm-elite#271). A verb's question shows in the box of the hub it is about. Fork feature (idle hubs on the one
-// map, arakasi1/sm-elite#272): on a map, a hub with nothing linked has a slim box, its form "idle": no stats, and ⋯
+// (#271). A verb's question shows in the box of the hub it is about. Fork feature (idle hubs on the one
+// map, #272): on a map, a hub with nothing linked has a slim box, its form "idle": no stats, and ⋯
 // beside its name (hubBoxForm). It is the same box as before, so a menu or question open in it stays as the hub's last
 // link drops or its first comes.
 //
@@ -28,7 +28,7 @@ const HUB_BOX_STATS = [
   ["keyups", "Key-ups"], ["kerchunks", "Kerchunks"], ["talk", "Talk"],
 ];
 const HUB_BOX_NONE = "–";
-// Fork feature (map while talking, arakasi1/sm-elite#257): a hub is where everything meets, so its box has a hub's glyph,
+// Fork feature (map while talking, #257): a hub is where everything meets, so its box has a hub's glyph,
 // spokes round a middle, and corners rounder than a card's. HUB_BOX_ROUND is css/hub-box.css's radius, which the SVG ring
 // and glow under a map's box follow (netmapDrawRail).
 const HUB_BOX_GLYPH = `<svg class="hub-box-glyph" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.5V17.5M3.5 6.25L16.5 13.75M3.5 13.75L16.5 6.25"/>${
@@ -54,15 +54,15 @@ function hubBox(id, { where = "list", controls = true } = {}) {
   const badge = siteTag(id); // js/network.js
   const number = !label || endsInNumber(label, id) ? "" : id;
   box.querySelector(".hub-box-id").replaceChildren(...(badge ? [badge, " "] : []), netmapEl("span", "hub-box-number", number));
-  // Fork feature (one Network map, arakasi1/sm-elite#271): the hub's ⚠, which its card's title had, after its number.
+  // Fork feature (one Network map, #271): the hub's ⚠, which its card's title had, after its number.
   if (controls) box.querySelector(".hub-box-id").append(scheduleFlag(id)); // js/schedule-flags.js
   box.setAttribute("aria-label", nodeName(id));
-  hubScheduleSlot(box); // js/hub-schedule.js (arakasi1/sm-elite#268): On now / Up next, under the name
+  hubScheduleSlot(box); // js/hub-schedule.js (#268): On now / Up next, under the name
   if (controls) {
-    fillHubVerbs(box, id); // js/verbs.js: Link to… in ⋯, which brings in our nodes too (arakasi1/sm-elite#270)
+    fillHubVerbs(box, id); // js/verbs.js: Link to… in ⋯, which brings in our nodes too (#270)
     fillHubMenu(box, id); // js/advanced.js: Announce, Who can connect
     scheduledLinksMenu(box, id, "hub"); // js/scheduled-links.js
-    statsFoldAdd(box, id, box.querySelector("header")); // js/stats-fold.js (arakasi1/sm-elite#215): the arrow on a phone
+    statsFoldAdd(box, id, box.querySelector("header")); // js/stats-fold.js (#215): the arrow on a phone
   }
   paintHubBox(box);
   paintHubSchedule(box);
@@ -125,7 +125,7 @@ function paintHubBox(box) {
 // ---- On a hub card ----
 
 // The card's box, while the card is the hub's on a site where the boxes are: at the top of its part of the Network card's
-// List (js/hub-tabs.js; arakasi1/sm-elite#273: linked or not), where placeHubBox moves it from the card as the part is built.
+// List (js/hub-tabs.js; #273: linked or not), where placeHubBox moves it from the card as the part is built.
 function hubCardBox(card, id) {
   const box = hubBox(id, { where: "list" });
   card.querySelector(".hub-next").after(box);
@@ -174,7 +174,7 @@ function netmapHubBoxPaint(box, node, at, live) {
   }));
   note.hidden = !lines.length;
   box.dataset.lines = lines.length;
-  paintHubSchedule(box); // js/hub-schedule.js (arakasi1/sm-elite#268)
+  paintHubSchedule(box); // js/hub-schedule.js (#268)
   const form = hubBoxForm(live.map, id, at);
   box.dataset.form = form === "idle" ? form : at.phone ? "phone" : "wide";
   hubBoxFold(box, form);
@@ -190,17 +190,17 @@ function netmapHubBoxPaint(box, node, at, live) {
 // The note's lines, each a list of parts. The layout makes room for as many as there are (netmapHubBoxCount).
 function netmapHubBoxLines(node, at, live) {
   const lines = [];
-  // Fork feature (idle hubs on the one map, arakasi1/sm-elite#272): why, where its snapshot says, as the Nothing linked
+  // Fork feature (idle hubs on the one map, #272): why, where its snapshot says, as the Nothing linked
   // row did.
   if (!node.online) lines.push([state.nodes.get(node.id)?.error || "offline"]);
   if (at.idle) lines.push(["No links"]);
   if (at.phone) {
     for (const join of at.joins.filter((item) => netmapMode(item.link, node.id))) lines.push([`↳ ${netmapJoinSaid(node.id, join)}`]);
   }
-  // A hidden box's count. Someone in it who talks has a box of their own beside this one (arakasi1/sm-elite#212), so the
+  // A hidden box's count. Someone in it who talks has a box of their own beside this one (#212), so the
   // line stays as it is and the box keeps its size.
   for (const shut of at.hidden || []) lines.push([`${netmapPlural(shut.ids.length, shut.kind === "apps" ? "app" : "node")} hidden`]);
-  lines.push(...openHubUnplacedLines(node.id)); // arakasi1/sm-elite#248: js/open-hub-marks.js
+  lines.push(...openHubUnplacedLines(node.id)); // #248: js/open-hub-marks.js
   return lines;
 }
 
@@ -219,20 +219,20 @@ function netmapHubBoxCheck(box) {
   netmapDrawSoon(box.netmapMap);
 }
 
-// What of a box can change its height: its note lines, whether its schedule line shows and its name (arakasi1/sm-elite#268,
-// #283), and whether it is slim (arakasi1/sm-elite#272). The redraw signature of a box on a map, and its sample's.
+// What of a box can change its height: its note lines, whether its schedule line shows and its name (#268,
+// #283), and whether it is slim (#272). The redraw signature of a box on a map, and its sample's.
 function hubBoxShape(box) {
   return `${Number(box.dataset.lines) || 0}${hubScheduleShape(box)}${box.dataset.form === "idle" ? "i" : ""}`;
 }
 
-// Fork feature (idle hubs on the one map, arakasi1/sm-elite#272): the form of a box placed at `at` on a map, which its
+// Fork feature (idle hubs on the one map, #272): the form of a box placed at `at` on a map, which its
 // sample is measured in: "idle" for a hub with nothing linked and no card in its band (at.slim, js/netmap-layout.js's
 // netmapSlim), slim at any width, else its stats' (js/stats-fold.js).
 function hubBoxForm(map, id, at) {
   return at.slim ? "idle" : statsForm(map, id, at);
 }
 
-// Show a box in its form's fold (js/stats-fold.js, arakasi1/sm-elite#215). An idle box has no stats to fold, so it is a
+// Show a box in its form's fold (js/stats-fold.js, #215). An idle box has no stats to fold, so it is a
 // wide one there.
 function hubBoxFold(box, form) {
   statsFoldMark(box, form === "idle" ? "wide" : form);
@@ -248,7 +248,7 @@ NETMAP_SAMPLES.rail = {
     return box;
   },
   prepare: (sample, id, { form, noted }) => {
-    sample.dataset.form = form === "folded" ? "phone" : form; // folded: js/stats-fold.js (arakasi1/sm-elite#215)
+    sample.dataset.form = form === "folded" ? "phone" : form; // folded: js/stats-fold.js (#215)
     hubBoxFold(sample, form);
     for (const value of sample.querySelectorAll(".hub-box-stats dd")) value.textContent = "0:00:00"; // the widest a figure gets today
     const note = sample.querySelector(".hub-box-note");

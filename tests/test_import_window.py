@@ -1,4 +1,4 @@
-"""import-archive --window (fork feature, arakasi1/sm-elite#91): a time window filled from the activity logs, part of
+"""import-archive --window (fork feature, #91): a time window filled from the activity logs, part of
 a day included, skipping what the stores already hold; checked through the command line and what an app built on the
 data folder serves."""
 
@@ -7,10 +7,10 @@ import io
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from smelite.__main__ import main
-from smelite.history import LOCAL, LOCAL_DESC, HistoryStore, Keyup
-from smelite.sessions import SessionStore
-from smelite.totals import TotalsStore
+from asl_rm.__main__ import main
+from asl_rm.history import LOCAL, LOCAL_DESC, HistoryStore, Keyup
+from asl_rm.sessions import SessionStore
+from asl_rm.totals import TotalsStore
 from test_import_archive import HUB, NET, OUTSIDER, RIDGE, STOCK_NODES, HistoryImportCase, at, heard_rows
 
 

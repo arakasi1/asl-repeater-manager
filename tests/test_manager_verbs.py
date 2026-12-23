@@ -9,16 +9,16 @@ from pathlib import Path
 from aiohttp import web
 from aiohttp.test_utils import AioHTTPTestCase
 
-from smelite import demo, demo_network
-from smelite.actions import ActionLog
-from smelite.ami import AmiError
-from smelite.astdb import NodeDirectory
-from smelite.auth import AuthStore
-from smelite.config import NodeConfig, NodeInfo, Settings
-from smelite.demo_network import LiveLinks
-from smelite.monitor import Engine
-from smelite.server import VERB_ROUTES, guard
-from smelite.verbs import VerbError, read_permanence
+from asl_rm import demo, demo_network
+from asl_rm.actions import ActionLog
+from asl_rm.ami import AmiError
+from asl_rm.astdb import NodeDirectory
+from asl_rm.auth import AuthStore
+from asl_rm.config import NodeConfig, NodeInfo, Settings
+from asl_rm.demo_network import LiveLinks
+from asl_rm.monitor import Engine
+from asl_rm.server import VERB_ROUTES, guard
+from asl_rm.verbs import VerbError, read_permanence
 
 HUB, EVENT_1, EVENT_2 = "1993", "1994", "1995"
 RIDGE, MESA, CANYON, PARTNER = "1990", "1991", "1992", "1996"
@@ -132,7 +132,7 @@ class VerbCase(AioHTTPTestCase):
         data = Path(self.tmp.name)
         settings = Settings(demo=True, data_dir=data)
         settings.nodes = self.nodes or network(self.control)
-        auth = AuthStore(data / "smelite.db")
+        auth = AuthStore(data / "asl-rm.db")
         auth.create_user("ada", "long-password", "admin")
         auth.create_user("op", "long-password", "operator", [CANYON, EVENT_1])
         auth.create_user("vra", "long-password", "operator", [PARTNER_HUB])
@@ -180,7 +180,7 @@ class VerbCase(AioHTTPTestCase):
         return await self.request(verb, user, body)
 
     async def request(self, verb, user, body):
-        response = await self.client.post(f"/api/network/{verb}", json=body, headers={"Cookie": f"smelite={self.tokens[user]}"})
+        response = await self.client.post(f"/api/network/{verb}", json=body, headers={"Cookie": f"asl-rm={self.tokens[user]}"})
         return response.status, await response.json()
 
     async def until(self, check):
@@ -1243,7 +1243,7 @@ class AddAClubHubTests(VerbCase):
 
 class CallIntoTests(VerbCase):
     """Where the page has no Add, a hub's Link to brings in our nodes through Add, asking for the question that says which
-    node calls which (arakasi1/sm-elite#270)."""
+    node calls which (#270)."""
 
     async def asyncSetUp(self):
         await super().asyncSetUp()

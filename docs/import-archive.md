@@ -6,14 +6,14 @@ app_rpt writes the activity log when `archivedir` is set in `rpt.conf` (with `ar
 
 ## Running it
 
-The import writes to the dashboard's stores, so stop the service first, and run it as the service's user (`smelite` on a package install):
+The import writes to the dashboard's stores, so stop the service first, and run it as the service's user (`asl-rm` on a package install):
 
 ```bash
-sudo systemctl stop sm-elite
-cd /usr/share/sm-elite
-sudo -u smelite python3 -m smelite import-archive /var/spool/asterisk/monitor --config /etc/sm-elite/smelite.ini --dry-run
-sudo -u smelite python3 -m smelite import-archive /var/spool/asterisk/monitor --config /etc/sm-elite/smelite.ini
-sudo systemctl start sm-elite
+sudo systemctl stop asl-rm
+cd /usr/share/asl-rm
+sudo -u asl-rm python3 -m asl_rm import-archive /var/spool/asterisk/monitor --config /etc/asl-rm/asl-rm.ini --dry-run
+sudo -u asl-rm python3 -m asl_rm import-archive /var/spool/asterisk/monitor --config /etc/asl-rm/asl-rm.ini
+sudo systemctl start asl-rm
 ```
 
 - **Dry run first:** `--dry-run` reads everything and prints what it would import, node by node, and writes nothing. It only reads the stores, so it may run while the service is up.
@@ -40,12 +40,12 @@ A live session's start is the time of the poll that first saw the link, less the
 The import fills only whole days before each store's first record. When the dashboard started recording partway through a day, the hours before that are left empty, and a link that was already up when it started pulls connection history's first day back further still (see above). `--window FROM..TO` fills connection history and Last heard between two times, part of a day included, and skips what the stores already hold:
 
 ```bash
-sudo systemctl stop sm-elite
-cd /usr/share/sm-elite
-sudo -u smelite python3 -m smelite import-archive /var/spool/asterisk/monitor --window 2026-12-04..2026-12-07T10:30 --config /etc/sm-elite/smelite.ini --dry-run
-sudo -u smelite python3 -m smelite import-archive /var/spool/asterisk/monitor --window 2026-12-04..2026-12-07T10:30 --config /etc/sm-elite/smelite.ini
-sudo -u smelite python3 -m smelite import-archive --recount 2026-12-04..2026-12-07 --config /etc/sm-elite/smelite.ini
-sudo systemctl start sm-elite
+sudo systemctl stop asl-rm
+cd /usr/share/asl-rm
+sudo -u asl-rm python3 -m asl_rm import-archive /var/spool/asterisk/monitor --window 2026-12-04..2026-12-07T10:30 --config /etc/asl-rm/asl-rm.ini --dry-run
+sudo -u asl-rm python3 -m asl_rm import-archive /var/spool/asterisk/monitor --window 2026-12-04..2026-12-07T10:30 --config /etc/asl-rm/asl-rm.ini
+sudo -u asl-rm python3 -m asl_rm import-archive --recount 2026-12-04..2026-12-07 --config /etc/asl-rm/asl-rm.ini
+sudo systemctl start asl-rm
 ```
 
 - **Run the plain import first:** it fills the whole days before each node's first record, daily totals included. A window that reaches before a node's first stored day moves that day earlier, so a plain import run afterward fills less.
@@ -67,12 +67,12 @@ When a node changed number, `--map OLD=NEW,FROM..TO` counts the old number's log
 `--map` only changes how the logs are read. When a node the dashboard already watched gets a new number, `--rename OLD=NEW` moves the history the dashboard holds for it to the new number, so the renumbered node keeps its past. It runs on its own, with no log folder:
 
 ```bash
-sudo systemctl stop sm-elite
-cd /usr/share/sm-elite
-sudo -u smelite python3 -m smelite import-archive --rename 1991=1992 --config /etc/sm-elite/smelite.ini --dry-run
-sudo -u smelite python3 -m smelite import-archive --rename 1991=1992 --config /etc/sm-elite/smelite.ini
+sudo systemctl stop asl-rm
+cd /usr/share/asl-rm
+sudo -u asl-rm python3 -m asl_rm import-archive --rename 1991=1992 --config /etc/asl-rm/asl-rm.ini --dry-run
+sudo -u asl-rm python3 -m asl_rm import-archive --rename 1991=1992 --config /etc/asl-rm/asl-rm.ini
 # change 1991 to 1992 in nodes.ini (and anywhere else below), then:
-sudo systemctl start sm-elite
+sudo systemctl start asl-rm
 ```
 
 - **What moves:** every record kept under the old number, in the node's column and wherever it's the far end. That covers the daily totals (key-ups, kerchunks, talk and air time, QSOs it took part in with each one's length, its sessions by class, and the [timeline marks](stats.md#the-activity-timeline) of no-replies and kerchunks on it or from it), Last heard (its own key-ups, and its key-ups heard on other nodes), and connection history (sessions on it, and its links into other nodes). [Scheduled actions](schedule.md) on the node, or with it as the target, and its [failure flag](fork-features.md#failure-flag-for-scheduled-actions) move too, as do [scheduled links](scheduled-links.md) of it or to it, with any run in progress and the [summaries of past runs](scheduled-links.md#what-was-heard-during-each-run). Sessions still open under the old number end at the last poll that saw them, since that number's links are over. The old number's last air-time reading is dropped, as the new number's counters are its own.
@@ -96,11 +96,11 @@ The service recounts only today from Last heard (when it starts). `--recount` re
 Like the rename, it runs on its own, with no log folder:
 
 ```bash
-sudo systemctl stop sm-elite
-cd /usr/share/sm-elite
-sudo -u smelite python3 -m smelite import-archive --recount --config /etc/sm-elite/smelite.ini --dry-run
-sudo -u smelite python3 -m smelite import-archive --recount --config /etc/sm-elite/smelite.ini
-sudo systemctl start sm-elite
+sudo systemctl stop asl-rm
+cd /usr/share/asl-rm
+sudo -u asl-rm python3 -m asl_rm import-archive --recount --config /etc/asl-rm/asl-rm.ini --dry-run
+sudo -u asl-rm python3 -m asl_rm import-archive --recount --config /etc/asl-rm/asl-rm.ini
+sudo systemctl start asl-rm
 ```
 
 - **Which days:** every day from the first day Last heard holds to yesterday. `--recount FROM..TO` narrows it, with the same days as `--map` (either end may be left open: `--recount 2026-12-01..`). Today is left to the service.
@@ -116,12 +116,12 @@ sudo systemctl start sm-elite
 A repeater can stand in as the hub for a while, until the hub's own machine is built. Its days then hold the hub's traffic too: imported under the repeater's number, or recorded live as the repeater, everything the hub heard counts on the repeater. `--split H=R,FROM..TO` (hub first) shares those days out the way the dashboard records a repeater sitting on its hub. Like the rename, it runs on its own, with no log folder:
 
 ```bash
-sudo systemctl stop sm-elite
-cd /usr/share/sm-elite
-sudo -u smelite python3 -m smelite import-archive --split 1993=1991,2026-12-02..2026-12-06 --config /etc/sm-elite/smelite.ini --dry-run
-sudo -u smelite python3 -m smelite import-archive --split 1993=1991,2026-12-02..2026-12-06 --config /etc/sm-elite/smelite.ini
-sudo -u smelite python3 -m smelite import-archive --recount 2026-12-02..2026-12-06 --config /etc/sm-elite/smelite.ini
-sudo systemctl start sm-elite
+sudo systemctl stop asl-rm
+cd /usr/share/asl-rm
+sudo -u asl-rm python3 -m asl_rm import-archive --split 1993=1991,2026-12-02..2026-12-06 --config /etc/asl-rm/asl-rm.ini --dry-run
+sudo -u asl-rm python3 -m asl_rm import-archive --split 1993=1991,2026-12-02..2026-12-06 --config /etc/asl-rm/asl-rm.ini
+sudo -u asl-rm python3 -m asl_rm import-archive --recount 2026-12-02..2026-12-06 --config /etc/asl-rm/asl-rm.ini
+sudo systemctl start asl-rm
 ```
 
 - **Which nodes:** the hub must have `role = hub` in `nodes.ini` and the repeater `role = repeater`; otherwise it refuses (exit 1), so a site without roles, or the two numbers the wrong way round, changes nothing.
@@ -141,11 +141,11 @@ sudo systemctl start sm-elite
 The import leaves air time out, so a day it filled shows no transmitter time ("TX time" on a repeater tile, air time on the Stats page). `--tx` fills it from the same logs, as a run of its own: it reads only the transmitter's events and writes nothing else.
 
 ```bash
-sudo systemctl stop sm-elite
-cd /usr/share/sm-elite
-sudo -u smelite python3 -m smelite import-archive /var/spool/asterisk/monitor --tx --config /etc/sm-elite/smelite.ini --dry-run
-sudo -u smelite python3 -m smelite import-archive /var/spool/asterisk/monitor --tx --config /etc/sm-elite/smelite.ini
-sudo systemctl start sm-elite
+sudo systemctl stop asl-rm
+cd /usr/share/asl-rm
+sudo -u asl-rm python3 -m asl_rm import-archive /var/spool/asterisk/monitor --tx --config /etc/asl-rm/asl-rm.ini --dry-run
+sudo -u asl-rm python3 -m asl_rm import-archive /var/spool/asterisk/monitor --tx --config /etc/asl-rm/asl-rm.ini
+sudo systemctl start asl-rm
 ```
 
 - **What it counts:** each `TXKEY,MAIN` to `TXUNKEY,MAIN`, the node's own transmitter keyed for any reason (local repeat, link audio, IDs, telemetry), added up into its air time for the day the key started. A key going on past midnight counts whole on that day. `TXKEY` toward a link (`TXKEY,<far end>`) isn't the node's transmitter and is skipped. The logs give whole seconds, so each key is off by up to a second.
@@ -177,7 +177,7 @@ The import gives each imported link the class the live dashboard would have, as 
 | Option | Meaning |
 | --- | --- |
 | `<folder>` | app_rpt's `archivedir`, or a copy of it: one subfolder per node (left out with `--rename`, `--recount` and `--split`) |
-| `--config PATH` | the dashboard's `smelite.ini` (as for the service: `SMELITE_CONFIG`, then `config/smelite.ini`, then `/etc/sm-elite/smelite.ini`) |
+| `--config PATH` | the dashboard's `asl-rm.ini` (as for the service: `ASL_RM_CONFIG`, then `config/asl-rm.ini`, then `/etc/asl-rm/asl-rm.ini`) |
 | `--map OLD=NEW[,FROM..TO]` | count a node number's logs under a new number, for the days given; repeatable |
 | `--timezone ZONE` | the zone the logs' times are in (default: `[history] timezone`, else the system's) |
 | `--dry-run` | print what would be imported (or renamed, or recounted) and write nothing |

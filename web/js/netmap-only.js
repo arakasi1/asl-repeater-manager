@@ -1,8 +1,8 @@
-// Fork feature (network map, arakasi1/sm-elite#165): the map-only page and Pop out. /?view=map is the same page,
+// Fork feature (network map, #165): the map-only page and Pop out. /?view=map is the same page,
 // the same HTML and the same startup data, that shows only the site's name (and logo) and the network map, open, on
 // its own socket, for a second screen or a wall display. `hide=apps`, `hide=nodes` or `hide=apps,nodes` sets the
 // filters for that page alone: unknown values are ignored, and with no `hide=` at all the browser's stored choice
-// applies. `hub=<node>` (arakasi1/sm-elite#185) draws that hub's map alone, as its card does: that hub first, then any
+// applies. `hub=<node>` (#185) draws that hub's map alone, as its card does: that hub first, then any
 // joined to it. Anything but one of the site's hubs is ignored, and every hub shows, as with no `hub=`. No box on it
 // scrolls (js/netmap-crowd.js). Nothing on
 // that page writes the stored choices (the open or closed section, the filters). The map still
@@ -12,7 +12,7 @@
 // to close them: the first-run setup (js/app.js), and the login after one ran out where the map shows without it
 // (js/expiry.js). css/netmap-only.css hides the rest of the page.
 //
-// Fork feature (a slimmer panel, arakasi1/sm-elite#212): on a site with hubs the page's map has the full repeater cards
+// Fork feature (a slimmer panel, #212): on a site with hubs the page's map has the full repeater cards
 // and hub boxes of the hub cards' maps (js/netmap-cards.js), without their buttons; only the details box's ✕ Remove acts.
 // Its "On the air" line is read out to screen readers but not shown, and has no timers (js/netmap.js's netmapHead).
 //
@@ -40,7 +40,7 @@ function netmapOnlyCards() {
   return netmapOnly && netmapAfterHubs(); // js/netmap.js
 }
 
-// Pop out, in the Network card's header (arakasi1/sm-elite#271) or in the section's heading: the whole map alone in a
+// Pop out, in the Network card's header (#271) or in the section's heading: the whole map alone in a
 // window of its own, with the filters as they are now. They are always stated, an empty `hide=` when nothing is hidden,
 // so the new window doesn't fall back to a stored choice that may differ from what this page shows. Not on the map-only
 // page itself.

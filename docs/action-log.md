@@ -41,7 +41,7 @@ They never see:
 - any address. There is no such field in the list and no `from` column in the CSV. An address or a login inside a detail or a target, such as the one Asterisk didn't answer at, reads `(hidden)`;
 - that an account was removed or limited. Where that is why something scheduled didn't run, the detail reads "its owner may no longer run it".
 
-The server leaves these out before it searches, filters and counts, so an operator who searches for one finds nothing, and the filter lists don't name it. An operator limited to certain nodes gets only the entries on those nodes, and none without a node, such as a change to the favorites. A kind of action that a later version adds is hidden from operators until it is put on the list of what they may see (`smelite/action_kinds.py`).
+The server leaves these out before it searches, filters and counts, so an operator who searches for one finds nothing, and the filter lists don't name it. An operator limited to certain nodes gets only the entries on those nodes, and none without a node, such as a change to the favorites. A kind of action that a later version adds is hidden from operators until it is put on the list of what they may see (`asl_rm/action_kinds.py`).
 
 Viewers and people who aren't logged in don't get the action log, whatever `public` is set to.
 
@@ -51,4 +51,4 @@ The bar above the table picks a time range (past hour, 3, 12, 24 or 48 hours, 7 
 
 **Download CSV** saves every entry that matches the current range, filters, and search, newest first, with the time in the server's time zone. Cells that a spreadsheet would read as a formula start with an apostrophe.
 
-Entries are kept for 90 days (`action_days` in `[history]`) in `/var/lib/sm-elite/actions.db`. Settings backups include the log, results and all; restoring a backup made before results existed marks its failed logins as failed and everything else as done.
+Entries are kept for 90 days (`action_days` in `[history]`) in `/var/lib/asl-rm/actions.db`. Settings backups include the log, results and all; restoring a backup made before results existed marks its failed logins as failed and everything else as done.

@@ -1,4 +1,4 @@
-// Fork feature (Admin page's Users tab, arakasi1/sm-elite#307): the accounts in a table, each with its last login, and
+// Fork feature (Admin page's Users tab, #307): the accounts in a table, each with its last login, and
 // one small form in a dialog to add one or to edit one. It took over the Users popup.
 //
 // Loaded after js/pages.js, whose addPageTab lists it, and js/popups.js. Uses app.js's globals (state, $, api, nodeName,

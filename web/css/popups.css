@@ -19,7 +19,7 @@
 /* A thumb-sized target with Touch on, on a touch screen, and on a phone-width page. */
 body.touch .popup-x { width: 2.8rem; height: 2.8rem; }
 @media (pointer: coarse), (max-width: 640px) { .popup-x { width: 2.8rem; height: 2.8rem; } }
-/* Fork fix (✕ over a button, arakasi1/sm-elite#179): Who can connect has buttons at its right edge, which a ✕ over the
+/* Fork fix (✕ over a button, #179): Who can connect has buttons at its right edge, which a ✕ over the
    scrolling content covers. There the title and the ✕ stay put and the rest scrolls below them. */
 #access-dialog[open] { display: grid; grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr) auto; overflow: hidden; }
 #access-dialog > .popup-x { grid-area: 1 / 2; position: static; margin: 0 -0.4rem 0.3rem 0.75rem; }
@@ -27,7 +27,7 @@ body.touch .popup-x { width: 2.8rem; height: 2.8rem; }
 #access-dialog > .login-expired-note { grid-area: 2 / 1 / auto / -1; }
 /* Out to the dialog's edges, so the scrollbar and the focus rings have the room they had. */
 .access-body { grid-area: 3 / 1 / auto / -1; overflow: auto; margin: 0 -1rem -1rem; padding: 0 1rem 1rem; }
-/* Fork fix (login expiry, arakasi1/sm-elite#125): the note in a dialog whose unsaved work holds off the reload, kept in view while it scrolls. */
+/* Fork fix (login expiry, #125): the note in a dialog whose unsaved work holds off the reload, kept in view while it scrolls. */
 .login-expired-note {
   position: sticky;
   top: 0;

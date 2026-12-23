@@ -43,24 +43,24 @@ What a node's Asterisk database holds, such as its allow and deny lists. Read-on
 Where `[admin] enabled = yes`, the Admin page has a **Maintenance** group with four more tabs:
 
 - **Restart:** reload or restart Asterisk, restart app_rpt, and reboot or power off the server.
-- **Config files:** edit `rpt.conf`, `iax.conf`, `extensions.conf`, and SM-Elite's own [`asdb.txt`](node-names.md) and [`node_info.ini`](node-status.md). Each save keeps a backup of the version before it; **Backups** lists them, to compare or restore. **Refresh** reads the file from disk again. Another file or tab, Refresh, and leaving or closing the page all ask before an unsaved edit is dropped. The file is in the address, such as `/?view=admin&tab=files&file=asdb.txt`.
+- **Config files:** edit `rpt.conf`, `iax.conf`, `extensions.conf`, and ASL Repeater Manager's own [`asdb.txt`](node-names.md) and [`node_info.ini`](node-status.md). Each save keeps a backup of the version before it; **Backups** lists them, to compare or restore. **Refresh** reads the file from disk again. Another file or tab, Refresh, and leaving or closing the page all ask before an unsaved edit is dropped. The file is in the address, such as `/?view=admin&tab=files&file=asdb.txt`.
 - **Asterisk log:** its last 300 lines.
 - **Backup:** download or restore a [settings backup](backup.md).
 
-Every change made there, and downloading a settings backup, asks for the admin's password. A typed password stays in its tab until you open another. Set `[admin] enabled = no` in `smelite.ini` to turn the admin tools off: the group goes, an address of one of its tabs opens the first tab, and the rest of the Admin page stays.
+Every change made there, and downloading a settings backup, asks for the admin's password. A typed password stays in its tab until you open another. Set `[admin] enabled = no` in `asl-rm.ini` to turn the admin tools off: the group goes, an address of one of its tabs opens the first tab, and the rest of the Admin page stays.
 
 ## Root access
 
-The dashboard runs as an ordinary account. Anything that needs root goes through one small script, `/usr/lib/sm-elite/smelite-admin`, which that account may run with `sudo` and nothing else. The helper:
+The dashboard runs as an ordinary account. Anything that needs root goes through one small script, `/usr/lib/asl-rm/asl-rm-admin`, which that account may run with `sudo` and nothing else. The helper:
 
-- writes only `rpt.conf`, `iax.conf`, `extensions.conf`, `/etc/sm-elite/asdb.txt`, and `/etc/sm-elite/node_info.ini`, and only when the file still matches the version the editor loaded
-- writes SM-Elite's own config files in `/etc/sm-elite` when restoring a settings backup, keeping each file's owner and mode
-- keeps the last 20 versions of each file in `/var/backups/smelite` (mode 600); `apt purge sm-elite` deletes them
+- writes only `rpt.conf`, `iax.conf`, `extensions.conf`, `/etc/asl-rm/asdb.txt`, and `/etc/asl-rm/node_info.ini`, and only when the file still matches the version the editor loaded
+- writes ASL Repeater Manager's own config files in `/etc/asl-rm` when restoring a settings backup, keeping each file's owner and mode
+- keeps the last 20 versions of each file in `/var/backups/asl-rm` (mode 600); `apt purge asl-repeater-manager` deletes them
 - refuses a file that is a symlink, and handles one save at a time
 - saves and deletes announcements in the Asterisk sounds folder
-- restarts the DVSwitch bridge services and SM-Elite itself, and starts the node status updater, and no other services
+- restarts the DVSwitch bridge services and ASL Repeater Manager itself, and starts the node status updater, and no other services
 - schedules reboot and power off five seconds out, so the page can answer first
 
 With the admin tools off, two narrower sudo rules let the dashboard use a part of the helper without the packaged rule: the sound actions, for [uploads with the admin tools off](announce.md#uploads-with-the-admin-tools-off), and the DVSwitch bridge restart alone, for [`[dvswitch] restart = yes`](dvswitch.md#restarting-the-bridge-with-the-admin-tools-off).
 
-The helper's folders are fixed: `/etc/asterisk`, `/etc/sm-elite`, and `/usr/local/share/asterisk/sounds`. If `[admin] config_dir`, `[sounds] directory`, or SM-Elite's own config folder point anywhere else, the Config files and Backup tabs say so, and saving files, restoring config from a settings backup, and saving or deleting announcements are refused. The packaged unit sets `ProtectHome=yes`, so a sounds library under `/home/...` is not visible for listing or playback—keep `[sounds] directory` outside home. If ASL is installed after SM-Elite first started without `/etc/asterisk`, restart the dashboard (`sudo systemctl restart sm-elite`) so that path is remounted writable.
+The helper's folders are fixed: `/etc/asterisk`, `/etc/asl-rm`, and `/usr/local/share/asterisk/sounds`. If `[admin] config_dir`, `[sounds] directory`, or ASL Repeater Manager's own config folder point anywhere else, the Config files and Backup tabs say so, and saving files, restoring config from a settings backup, and saving or deleting announcements are refused. The packaged unit sets `ProtectHome=yes`, so a sounds library under `/home/...` is not visible for listing or playback—keep `[sounds] directory` outside home. If ASL is installed after ASL Repeater Manager first started without `/etc/asterisk`, restart the dashboard (`sudo systemctl restart asl-rm`) so that path is remounted writable.

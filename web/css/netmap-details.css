@@ -1,4 +1,4 @@
-/* Fork feature (network map, arakasi1/sm-elite#188): a node's details beside it on the map (js/netmap-details.js). Shown
+/* Fork feature (network map, #188): a node's details beside it on the map (js/netmap-details.js). Shown
    by hovering they let the mouse through, to the nodes they cover; a click keeps them open, with links and buttons. */
 .netmap-details {
   position: fixed;

@@ -1,9 +1,9 @@
-/* Fork feature (Last heard scrolls back, arakasi1/sm-elite#205): Last heard on a site with node roles (js/heard-panel.js).
+/* Fork feature (Last heard scrolls back, #205): Last heard on a site with node roles (js/heard-panel.js).
    The panel's height is set in css/drawer.css. */
 
 #heard .heard-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
 
-/* Fork feature (Last heard filter, arakasi1/sm-elite#267): the dropdown and Choose repeaters… sit at the heading's end,
+/* Fork feature (Last heard filter, #267): the dropdown and Choose repeaters… sit at the heading's end,
    before Hide, and go under the heading where they don't fit side by side (js/heard-filter.js). */
 #heard .heard-head { flex-wrap: wrap; }
 #heard .heard-head h2 { min-width: 0; overflow-wrap: anywhere; }
@@ -61,7 +61,7 @@ body.heard-fit #heard .heard-scroll { container-type: inline-size; }
   #heard table.heard .kerchunk-tag::after { content: "k" / ""; font-size: 0.7rem; }
 }
 
-/* Fork feature (Hide Last heard, arakasi1/sm-elite#206): Hide and its tab exist only where Last heard is beside the
+/* Fork feature (Hide Last heard, #206): Hide and its tab exist only where Last heard is beside the
    maps (body.heard-beside, js/heard-panel.js). Below them, with Display's own Hide or with the log off there is
    neither, and a stored fold does nothing. */
 #heard .heard-hide, .heard-tab { display: none; }

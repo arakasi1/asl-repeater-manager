@@ -1,17 +1,17 @@
-"""Health dot on repeater tiles (arakasi1/sm-elite#49): repeaters' own machine stats, summed up on the server."""
+"""Health dot on repeater tiles (#49): repeaters' own machine stats, summed up on the server."""
 
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from smelite import demo_network
-from smelite.config import Settings, load_settings
-from smelite.monitor import Engine
-from smelite.parser import build_snapshot
-from smelite.repeater_health import summary
+from asl_rm import demo_network
+from asl_rm.config import Settings, load_settings
+from asl_rm.monitor import Engine
+from asl_rm.parser import build_snapshot
+from asl_rm.repeater_health import summary
 
-HUB_DEMO = Path(__file__).resolve().parent.parent / "config" / "hub-demo" / "smelite.ini"
+HUB_DEMO = Path(__file__).resolve().parent.parent / "config" / "hub-demo" / "asl-rm.ini"
 
 # The node status updater's variables as build_snapshot keeps them (markup already dropped).
 PUBLISHED = {

@@ -1,4 +1,4 @@
-"""Scheduled links when things go wrong (fork feature, arakasi1/sm-elite#148).
+"""Scheduled links when things go wrong (fork feature, #148).
 
 A link drops for a moment, a node refuses or doesn't answer, the dashboard stops halfway, a person changes the links
 meanwhile. Whatever happens, the link a run made goes, the links it dropped come back, what a person did stands, and
@@ -15,9 +15,9 @@ from test_scheduled_links import (
     CANYON, EVENT_1, EVENT_2, EVENT_GUEST, HUB, MESA, OTHER, OUTSIDE, PARTNER_HUB, RIDGE, STATEWIDE, SUNDAY, RunnerCase, at,
 )
 
-from smelite.ami import AmiNotSent
-from smelite.schedule import Job
-from smelite.verbs import VerbError
+from asl_rm.ami import AmiNotSent
+from asl_rm.schedule import Job
+from asl_rm.verbs import VerbError
 
 
 class FaultCase(RunnerCase):
@@ -887,7 +887,7 @@ class UnreadableTests(FaultCase):
                 good = self.schedule(CANYON, EVENT_1)
                 bad = self.schedule(RIDGE, EVENT_2, start="22:00", end="23:00", name="Bad")
                 self.spoil("links", **spoiled)
-                with self.assertLogs("smelite", "ERROR") as logs:
+                with self.assertLogs("asl_rm", "ERROR") as logs:
                     await self.tick("19:45")
                     await self.tick("21:00")
                 self.assertEqual(len(logs.output), 1)
@@ -904,7 +904,7 @@ class UnreadableTests(FaultCase):
         self.schedule(CANYON, EVENT_1, name="Bad")
         await self.tick("19:45")
         self.spoil("runs", ends="later")
-        with self.assertLogs("smelite", "ERROR"):
+        with self.assertLogs("asl_rm", "ERROR"):
             await self.tick("20:00")
         self.assertEqual((set(self.linked(CANYON)), set(self.linked(MESA))), ({HUB}, {EVENT_1}))
         self.assertIn("its times can't be read, so it ends now", self.flags()[CANYON])
@@ -915,7 +915,7 @@ class UnreadableTests(FaultCase):
         self.schedule(CANYON, EVENT_1, name="Bad")
         await self.tick("19:45")
         self.spoil("runs", alerts="{")
-        with self.assertLogs("smelite", "ERROR") as logs:
+        with self.assertLogs("asl_rm", "ERROR") as logs:
             await self.tick("20:00")
             await self.tick("20:01")
             self.assertEqual((len(logs.output), set(self.linked(CANYON))), (1, {EVENT_1}))
@@ -931,7 +931,7 @@ class UnreadableTests(FaultCase):
         self.assertEqual(set(self.linked(CANYON)), {HUB})
         with schedule._db:
             schedule._db.execute("UPDATE jobs SET days = 'x'")
-        with self.assertLogs("smelite", "ERROR"):
+        with self.assertLogs("asl_rm", "ERROR"):
             await self.tick("19:45", day=24)
             await self.tick("21:00", day=24)
         self.assertEqual(set(self.linked(CANYON)), {HUB})
@@ -970,8 +970,8 @@ class TogetherTests(FaultCase):
 
         self.engine.run_due = run_due
         self.engine.tick_scheduled_links = lambda: ticks.set() if stuck.is_set() else None
-        with mock.patch("smelite.monitor.asyncio.sleep", lambda seconds: real(0.001)), \
-                mock.patch("smelite.monitor.due_minutes", lambda last, now: [datetime(2027, 1, 17, 19, 45)]):
+        with mock.patch("asl_rm.monitor.asyncio.sleep", lambda seconds: real(0.001)), \
+                mock.patch("asl_rm.monitor.due_minutes", lambda last, now: [datetime(2027, 1, 17, 19, 45)]):
             loops = [asyncio.create_task(loop) for loop in (self.engine._schedule_loop(), self.engine._scheduled_links_loop())]
             await asyncio.wait_for(ticks.wait(), 5)
         for loop in loops:

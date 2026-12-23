@@ -3,7 +3,7 @@ import unittest
 from types import SimpleNamespace
 from unittest import mock
 
-from smelite import ami
+from asl_rm import ami
 
 
 class AmiPoolDropTests(unittest.IsolatedAsyncioTestCase):

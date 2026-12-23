@@ -1,6 +1,6 @@
-// Fork feature (bridges, arakasi1/sm-elite#223): a bridge (role = bridge, a DVSwitch node that carries a talkgroup into
+// Fork feature (bridges, #223): a bridge (role = bridge, a DVSwitch node that carries a talkgroup into
 // a hub) is drawn in the hub it is in, as a card of its own: on the hub's map beside its repeaters, in its List tab, in
-// the map's "Not on a hub" band while it is in no hub (arakasi1/sm-elite#272), and in the strip with the map off. One function builds it wherever it
+// the map's "Not on a hub" band while it is in no hub (#272), and in the strip with the map off. One function builds it wherever it
 // shows and one paints it, so the places can't differ. Like a repeater's card it is built once and patched in place,
 // never rebuilt.
 //
@@ -14,17 +14,17 @@
 //   paintBridgeLines()          every card's talkgroup line again; network.js calls it as the hubs' talkers change.
 //
 // Its slots: the header's .tile-name (its name and tag) and .tile-number ("Bridge · 1988"); .bcard-about, what the site
-// says it carries (arakasi1/sm-elite#285); .bcard-lines, for the talkgroup it is on (arakasi1/sm-elite#228) and why it
+// says it carries (#285); .bcard-lines, for the talkgroup it is on (#228) and why it
 // is out; and .bcard-note, one line: its hub in the strip, the links the map has no line for, offline.
 //
-// What it carries (arakasi1/sm-elite#285): nodes.ini's network, carries and bridged_to on the bridge, from the startup
+// What it carries (#285): nodes.ini's network, carries and bridged_to on the bridge, from the startup
 // data. A line naming the modes it carries and the network, "DMR link to Demo Net" ("DMR/YSF link" with no network,
 // "Link to Demo Net" with no carries), then a line per carries entry, "DMR TG 64999", and one per bridged_to entry,
 // "Bridged to YSF DG-ID 20". They never change, so the card is built with them and its map sample measures them; they
 // wrap rather than widen the column. On the map, the List tab, Pop out and phones, not in the strip with the map off;
 // a bridge without the keys has no such lines.
 //
-// Why it is out (arakasi1/sm-elite#230): while the dashboard keeps the bridge out of its hub, a line after the
+// Why it is out (#230): while the dashboard keeps the bridge out of its hub, a line after the
 // talkgroup's says so, from the network message's out: "Out while Hub is linked to 1986", "Out of Hub while Event 1 is
 // linked to 1983" when a hub joined to it linked out, and "On its way back to Hub" once none does. Every page gets it, as
 // it gets the map that shows those links. It is there only while it says something, on a bridge with no DVSwitch side
@@ -33,7 +33,7 @@
 // not in the "Not on a hub" band; in the strip its note says "Out of Hub". onBridgeNetwork draws the maps again as that
 // changes, since the map's own message comes apart from it.
 //
-// The talkgroup line (arakasi1/sm-elite#228): on a bridge with a DVSwitch side (the startup data's dvswitch), always
+// The talkgroup line (#228): on a bridge with a DVSwitch side (the startup data's dvswitch), always
 // there, so a card never changes height as its talkgroup comes, goes or changes. An RX lamp, lit while someone on the
 // talkgroup talks, which every page knows from the hubs' talkers (network_view's on_air), followed or not, and one that
 // follows the bridge from its own receiver;
@@ -41,7 +41,7 @@
 // public = limited is told the mode and talkgroup only, so a bridge that doesn't answer says nothing to them. Operators
 // and admins who may control it get its DVSwitch panel from the ⋯; a bridge kept for admins shows operators its status.
 //
-// Who talks (arakasi1/sm-elite#227): on a bridge that names its talkers (the startup data's names_talkers, from nodes.ini's
+// Who talks (#227): on a bridge that names its talkers (the startup data's names_talkers, from nodes.ini's
 // talkers), that line says who instead of the talkgroup while they talk: "N0CALL via DMR". The name comes with the hubs'
 // talkers (network_view's talkers) and goes with the lamp. Such a bridge has the line without a DVSwitch side too, and its
 // map sample keeps room for a name in it, so a key-up neither resizes nor moves the card. digitalTalker makes the words for
@@ -305,7 +305,7 @@ function netmapBridgePaint(card, node, at, live) {
   card.classList.toggle("connecting", at.link?.mode === "connecting");
   card.classList.toggle("out", Boolean(at.out));
   const label = live.map.items.get(`node ${id}`)?.getAttribute("aria-label");
-  // What it carries is on the card only, so its spoken name says it too (arakasi1/sm-elite#285).
+  // What it carries is on the card only, so its spoken name says it too (#285).
   if (label) card.setAttribute("aria-label", [label, ...bridgeAbout(id).map((line) => line.text)].join(", "));
 }
 
@@ -341,7 +341,7 @@ NETMAP_SAMPLES.bridge = {
     paintBridgeLine(sample); // its talkgroup, for its width, and why it is out
     const out = sample.querySelector(".bcard-out");
     if (out) out.hidden = !width; // a long reason never widens the column: it is cut short
-    sample.querySelector(".bcard-about").hidden = !width; // nor what it carries: that wraps (arakasi1/sm-elite#285)
+    sample.querySelector(".bcard-about").hidden = !width; // nor what it carries: that wraps (#285)
     return bridgeCardShape(sample);
   },
   shape: bridgeCardShape,

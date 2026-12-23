@@ -1,4 +1,4 @@
-"""Scheduled links (fork feature, arakasi1/sm-elite#148): the runner against the hub demo's simulated links.
+"""Scheduled links (fork feature, #148): the runner against the hub demo's simulated links.
 
 The clock is the test's own: ``tick(now)`` gets it, and the demo network reads the same one.
 """
@@ -13,17 +13,17 @@ from zoneinfo import ZoneInfo
 from aiohttp import FormData, web
 from aiohttp.test_utils import TestClient, TestServer
 
-from smelite import backup, demo, demo_network, server
-from smelite.actions import ActionLog
-from smelite.astdb import NodeDirectory
-from smelite.auth import AuthStore
-from smelite.config import NodeConfig, NodeInfo, Settings
-from smelite.demo_network import Link as DemoLink, LiveLinks
-from smelite.link_alerts import ALERTS, OFF, Say
-from smelite.monitor import Engine
-from smelite.schedule import ScheduleStore
-from smelite.scheduled_links import ScheduledLink, ScheduledLinkStore
-from smelite.scheduled_links_api import ROUTES
+from asl_rm import backup, demo, demo_network, server
+from asl_rm.actions import ActionLog
+from asl_rm.astdb import NodeDirectory
+from asl_rm.auth import AuthStore
+from asl_rm.config import NodeConfig, NodeInfo, Settings
+from asl_rm.demo_network import Link as DemoLink, LiveLinks
+from asl_rm.link_alerts import ALERTS, OFF, Say
+from asl_rm.monitor import Engine
+from asl_rm.schedule import ScheduleStore
+from asl_rm.scheduled_links import ScheduledLink, ScheduledLinkStore
+from asl_rm.scheduled_links_api import ROUTES
 
 HUB, EVENT_1, EVENT_2 = "1993", "1994", "1995"
 RIDGE, MESA, CANYON, PARTNER = "1990", "1991", "1992", "1996"
@@ -63,7 +63,7 @@ class RunnerCase(unittest.IsolatedAsyncioTestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.data = Path(self.tmp.name)
-        self.auth = AuthStore(self.data / "smelite.db")
+        self.auth = AuthStore(self.data / "asl-rm.db")
         self.addCleanup(self.auth.close)
         self.auth.create_user("ada", "long-password", "admin")
         self.auth.create_user("op", "long-password", "operator", [CANYON, EVENT_1, HUB])
@@ -732,7 +732,7 @@ class SiteCase(RunnerCase):
         self.addAsyncCleanup(self.client.close)
 
     def cookie(self, user):
-        return {"Cookie": f"smelite={self.tokens[user]}"} if user else {}
+        return {"Cookie": f"asl-rm={self.tokens[user]}"} if user else {}
 
     async def call(self, method, path="", user="ada", **body):
         response = await self.client.request(method, f"/api/scheduled-links{path}", headers=self.cookie(user),
@@ -930,7 +930,7 @@ class BackupTests(SiteCase):
         return await response.json()
 
     async def backup(self):
-        return backup.create(self.data, {"smelite.db": self.auth, "scheduled_links.db": self.store}, "0", "host")
+        return backup.create(self.data, {"asl-rm.db": self.auth, "scheduled_links.db": self.store}, "0", "host")
 
     async def test_the_links_come_back_with_the_accounts_but_not_a_run(self):
         self.schedule(CANYON, EVENT_1)
@@ -1016,9 +1016,9 @@ class NoRolesTests(unittest.IsolatedAsyncioTestCase):
             data = Path(tmp)
             settings = Settings(demo=True, data_dir=data)
             settings.nodes = [NodeConfig(node="1998", host="demo", port=0, user="demo", password="")]
-            auth = AuthStore(data / "smelite.db")
+            auth = AuthStore(data / "asl-rm.db")
             auth.create_user("ada", "long-password", "admin")
-            cookie = {"Cookie": f"smelite={auth.create_session(auth.get_user('ada'))}"}
+            cookie = {"Cookie": f"asl-rm={auth.create_session(auth.get_user('ada'))}"}
             store = ScheduledLinkStore(data / "scheduled_links.db")
             engine = Engine(settings, auth, NodeDirectory(data / "a.txt", data / "b.txt", "", 15), scheduled_links=store)
             app = web.Application(middlewares=[server.guard])

@@ -11,10 +11,10 @@ from test_link_alerts import AlertCase, at
 from test_manager_verbs import CANYON, EVENT_1, EVENT_2, HUB, MESA, OUTSIDE, STATEWIDE, VISITOR
 from test_schedule_verbs import DUE, SOUND, ScheduleCase
 
-from smelite import monitor
-from smelite.demo_network import EVENT_GUEST, Link
-from smelite.schedule import Job, ScheduleStore
-from smelite.server import sounds_play, sounds_speak
+from asl_rm import monitor
+from asl_rm.demo_network import EVENT_GUEST, Link
+from asl_rm.schedule import Job, ScheduleStore
+from asl_rm.server import sounds_play, sounds_speak
 
 PLAYED = f"played {SOUND}"
 
@@ -340,7 +340,7 @@ class LimitedTests(PlayCase):
         for public in ("limited", "read", "none"):
             self.engine.settings.public = public
             for how, what in (("play", {"name": SOUND}), ("speak", {"text": "Net tonight"})):
-                for cookie in ({}, {"Cookie": f"smelite={self.tokens['vic']}"}):
+                for cookie in ({}, {"Cookie": f"asl-rm={self.tokens['vic']}"}):
                     response = await self.client.post(f"/api/sounds/{how}", headers=cookie,
                                                       json={"node": EVENT_1, "scope": "links", "confirmed": [EVENT_GUEST], **what})
                     self.assertEqual((response.status, set(await response.json())), (401, {"error"}))

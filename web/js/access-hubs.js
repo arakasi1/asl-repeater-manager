@@ -1,9 +1,9 @@
-// Fork feature (Who can connect on several hubs, arakasi1/sm-elite#155): on a site with roles, the dialog of one hub
+// Fork feature (Who can connect on several hubs, #155): on a site with roles, the dialog of one hub
 // adds, changes or removes an entry on any of the hubs the account may control, and shows which of them have it. With
 // one such hub, on a repeater's lists, or with no roles, accessHubs() is empty and app.js's dialog is as it was.
 //
 // Loaded before app.js; uses app.js globals (state, $, api, admin, canCommand, smallButton, renderAccess, nodeName, ...)
-// and advanced.js's mayRemoveAccess only when called. The server (smelite/access_hubs_api.py) decides what is allowed
+// and advanced.js's mayRemoveAccess only when called. The server (asl_rm/access_hubs_api.py) decides what is allowed
 // on each hub, and answers with an outcome per hub.
 
 const access_hubs = {
@@ -435,7 +435,7 @@ function fitAccessForm() {
 
 // ---- One node, on every site ----
 
-// Fork fix (a deny's disconnect, arakasi1/sm-elite#179): what is left to say after a change on one node, whose lists
+// Fork fix (a deny's disconnect, #179): what is left to say after a change on one node, whose lists
 // show the rest: how the disconnect went, and that the lists could not be read again when the reply has none.
 function tellAccess({ action, list, target }, node, { allow, detail, lists_why: unread, disconnect, disconnect_why: why }) {
   const failed = disconnect === "failed" && `${why}\n\n${target} is on the deny list, but may still be linked to ${node}.`;

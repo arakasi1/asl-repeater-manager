@@ -30,7 +30,7 @@ function verbButton(label, title, onClick) {
   return button;
 }
 
-// A tile's verbs sit in a small menu in its header (arakasi1/sm-elite#68); their questions still show
+// A tile's verbs sit in a small menu in its header (#68); their questions still show
 // on the tile, in .tile-actions, since the menu closes as a verb starts.
 function fillTileVerbs(tile, id) {
   if (!canCommand(id)) return;
@@ -78,7 +78,7 @@ function menuItem(label, title, menu, onClick) {
   return item;
 }
 
-// Fork feature (network map, ISP in parentheses: arakasi1/sm-elite#117, #113): a tile's ⋯ or a hub card's More for
+// Fork feature (network map, ISP in parentheses: #117, #113): a tile's ⋯ or a hub card's More for
 // items everyone gets (js/netmap.js's Network map, js/network.js's AllStarLink pages): the menu the verbs built, or a new one,
 // titled ``title``, when they built none.
 function actionsMenu(host, id, kind, title) {
@@ -111,14 +111,14 @@ function actionsMenu(host, id, kind, title) {
   return menu;
 }
 
-// Fork feature (stats and buttons in the hub box, arakasi1/sm-elite#211): a hub box (js/hub-box.js) has its own question
-// slot, and Link to… in its ⋯ menu (and no Add, arakasi1/sm-elite#270).
+// Fork feature (stats and buttons in the hub box, #211): a hub box (js/hub-box.js) has its own question
+// slot, and Link to… in its ⋯ menu (and no Add, #270).
 function fillHubVerbs(card, id) {
   const box = card.matches(".hub-box");
   const ask = verbSlot(box && card.querySelector(".verb-slot"), (slot) => card.querySelector(".on-air").before(slot));
   if (!canCommand(id)) return;
   const name = nodeLabel(id) || id;
-  // Fork feature (Link to replaces Add, arakasi1/sm-elite#270): with the map on, Link to… brings in our nodes too
+  // Fork feature (Link to replaces Add, #270): with the map on, Link to… brings in our nodes too
   // (js/hub-link-ours.js), and there is no Add.
   const ours = hubLinkTakesOurs();
   const linkTitle = ours ? `Bring one of our repeaters, bridges or hubs into ${name}, or link it to an outside node`
@@ -154,7 +154,7 @@ function fillRowVerbs(card, row, hub, id) {
   const name = nodeLabel(id) || id;
   row.querySelector(".row-actions").append(
     verbButton("✕", `Remove ${name} from ${nodeLabel(hub) || hub}`,
-      // Fork feature (joined hubs share one map, arakasi1/sm-elite#213): a hub card's row asks in that hub's box (js/hub-box.js),
+      // Fork feature (joined hubs share one map, #213): a hub card's row asks in that hub's box (js/hub-box.js),
       // since the card may hold another hub's; the details box asks in itself.
       (button) => runVerb("remove", { node: hub, target: id }, (card.matches(".hub-card") && hubAskSlot(hub)) || card.querySelector(".verb-slot"), button)),
   );
@@ -171,7 +171,7 @@ async function runVerb(verb, body, askHost, button = null) {
     while (data.confirm) {
       working.remove();
       const question = data.confirm;
-      // Fork feature (hubs with nothing linked share one row, arakasi1/sm-elite#214): while the server answered, the
+      // Fork feature (hubs with nothing linked share one row, #214): while the server answered, the
       // slot may have left the screen with its box (the hub linked, its panel changed): the question shows in the hub's
       // box that is on it, or with nowhere to show it is answered Cancel.
       const host = verbAskHost(askHost, body.node);
@@ -357,7 +357,7 @@ function openPicker(job) {
     : job.ours && !ours.length ? OURS_NONE : ""; // Fork feature (Link to replaces Add): js/hub-link-ours.js
   note.hidden = !note.textContent;
   dialog.querySelector(".pick-more").hidden = fromHubs;
-  // Fork feature (per-node favorites, arakasi1/sm-elite#134): [general] entries, plus this node's own section only.
+  // Fork feature (per-node favorites, #134): [general] entries, plus this node's own section only.
   const offered = (item) => !item.only || String(item.only) === String(job.node);
   const favorites = job.kind === "add" ? [] : state.favorites
     .filter((item) => item.node && NODE_NUMBER.test(item.node) && !linked.has(item.node) && !networkNode(item.node))
@@ -372,7 +372,7 @@ function openPicker(job) {
 }
 
 // A node should call into a hub rather than be dialed from it, so a hub's Link to… keeps our hubs out of the way,
-// after the favorites and the search (arakasi1/sm-elite#207).
+// after the favorites and the search (#207).
 function listOurs(dialog, job, items) {
   const host = dialog.querySelector(".pick-ours");
   const more = dialog.querySelector(".pick-more");
@@ -393,7 +393,7 @@ function listOurs(dialog, job, items) {
   host.replaceChildren(show);
 }
 
-// Fork feature (favorites on sites with roles, arakasi1/sm-elite#133). Each favorite in the picker carries
+// Fork feature (favorites on sites with roles, #133). Each favorite in the picker carries
 // its activity, as in the Favorites table: the transmitting dot, Rx% and Keyed, painted by app.js's
 // applyStat as the server's stats arrive. The server checks favorites only while some page shows them,
 // so an open picker that lists favorites counts as showing them (js/favorites-shown.js).
@@ -485,7 +485,7 @@ async function pick(target, button) {
   const dialog = verbPicker();
   const job = dialog.job;
   const { verb, body } = pickRequest(job, target); // Fork feature (Link to replaces Add): Add for one of ours, js/hub-link-ours.js
-  // Fork feature (stats and buttons in the hub box, arakasi1/sm-elite#211): a hub's Add and Link to ask in its box, so
+  // Fork feature (stats and buttons in the hub box, #211): a hub's Add and Link to ask in its box, so
   // the picker closes as soon as a node is picked.
   const slot = hubPickSlot(job); // js/hub-box.js
   if (slot) {

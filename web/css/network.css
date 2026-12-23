@@ -3,7 +3,7 @@
 .hub-cards { display: flex; flex-direction: column; gap: 0.8rem; }
 .hub-cards:empty, .strip:empty { display: none; }
 
-/* Every row as tall as the tallest tile, so the strip reads evenly (arakasi1/sm-elite#68). */
+/* Every row as tall as the tallest tile, so the strip reads evenly (#68). */
 .strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr)); grid-auto-rows: 1fr; gap: 0.6rem; }
 .tile {
   display: flex;
@@ -76,7 +76,7 @@
 }
 .lamp.on::before { background: var(--lamp); box-shadow: 0 0 6px var(--lamp); }
 
-/* RX level meter (arakasi1/sm-elite#36): the loudest 20 ms frame as the bar and the held peak as a tick, from the
+/* RX level meter (#36): the loudest 20 ms frame as the bar and the held peak as a tick, from the
    key-up's carrier floor to 0 dBFS (js/network.js). The shaded end of the track is above the −3 dBFS peak target. */
 .rx-meter { display: flex; align-items: center; gap: 0.4rem; font-size: 0.74rem; color: var(--muted); }
 .rx-track {
@@ -122,7 +122,7 @@
   .rx-fill, .rx-peak { transition: none; }
 }
 
-/* Health dot (arakasi1/sm-elite#49): a repeater's own machine stats, on the header pill's limits (js/network.js).
+/* Health dot (#49): a repeater's own machine stats, on the header pill's limits (js/network.js).
    The summary is the dot with room around it to tap; its panel reuses the pill's .health-detail. */
 .tile header { display: flex; align-items: flex-start; gap: 0.4rem; }
 .tile header .tile-title { flex: 1; min-width: 0; }
@@ -139,10 +139,10 @@
 }
 .menu.tile-menu > summary::after { content: none; }
 .menu.tile-menu[open] > summary { color: var(--text); border-color: var(--accent); }
-/* AllStarLink's pages in our repeaters' menus (arakasi1/sm-elite#113) are links, laid out like the buttons beside them. */
+/* AllStarLink's pages in our repeaters' menus (#113) are links, laid out like the buttons beside them. */
 a.menu-item { display: flex; align-items: center; text-decoration: none; }
 .menu.health-dot-menu > summary.health-dot,
-.health-dot-menu.bare > .health-dot { /* Fork feature (a slimmer panel, arakasi1/sm-elite#212): a dot that isn't a button */
+.health-dot-menu.bare > .health-dot { /* Fork feature (a slimmer panel, #212): a dot that isn't a button */
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -169,7 +169,7 @@ a.menu-item { display: flex; align-items: center; text-decoration: none; }
 .health-dot-menu .health-detail { min-width: 18rem; }
 .card header .health-dot-menu { align-self: center; margin-inline: 0.15rem; }
 
-/* Failure flag (arakasi1/sm-elite#143): the ⚠ on a node whose scheduled action failed (js/schedule-flags.js). */
+/* Failure flag (#143): the ⚠ on a node whose scheduled action failed (js/schedule-flags.js). */
 .schedule-flag {
   flex: none;
   min-width: 24px;
@@ -217,7 +217,7 @@ a.menu-item { display: flex; align-items: center; text-decoration: none; }
 :is(.hub-conns, .netmap-details) .conn-note { border-color: var(--keyed); color: var(--keyed); }
 /* Fork feature (link classes): a link's class. */
 .class-tag { padding: 0 0.35rem; border: 1px solid var(--line); border-radius: 4px; font-size: 0.8em; color: var(--muted); vertical-align: 0.1em; white-space: nowrap; }
-/* Fork feature (link class colors, arakasi1/sm-elite#101): tags in the key's colors. RF in is Local and app is Network,
+/* Fork feature (link class colors, #101): tags in the key's colors. RF in is Local and app is Network,
    and each link class has a quiet theme color of its own: the color as text, a faint fill and a half-strength border.
    On a talking row and the on-air line the fill goes, so the tag reads on their tint (tests/test_themes.py). */
 .rf-tag { --tag: var(--local); }
@@ -234,7 +234,7 @@ a.menu-item { display: flex; align-items: center; text-decoration: none; }
   background: color-mix(in srgb, var(--tag) 10%, transparent);
 }
 :is(tr.keyed td, .on-air.live) :is(.app-tag, .rf-tag, .class-tag) { color: var(--tag); background: transparent; }
-/* Fork feature (a talking color of its own, arakasi1/sm-elite#208): Last heard's Now row and the key's sample of it take
+/* Fork feature (a talking color of its own, #208): Last heard's Now row and the key's sample of it take
    the site's talking color, if its stylesheet sets one (docs/themes.md). Unset, it is the row in css/app.css. The fill is
    solid, so all on it but a tag with a fill of its own is in the ink: a tag's own color may not read there. */
 tr.keyed.talking td {
@@ -283,12 +283,12 @@ tr.keyed td .call-name { color: inherit; }
   .layout { grid-template-columns: minmax(0, 1fr); }
   .layout :is(.card, .side .panel) { overflow-x: auto; }
 }
-/* Fork fix (side panel scroll, arakasi1/sm-elite#121): wider too, a side panel's table wider than the panel (Last heard
+/* Fork fix (side panel scroll, #121): wider too, a side panel's table wider than the panel (Last heard
    with an older row's date) scrolls inside it instead of widening the page. */
 .layout .side .panel { overflow-x: auto; }
 /* Favorites in the side column (an operator's): its eight columns get tighter cell padding, and the outer cells none
    (the panel's own padding gives it), so the table fits the panel with names still breaking between words.
-   Fork fix (favorites follow-ups, arakasi1/sm-elite#135): 0.15rem, so it fits at 1,280 px with Call and Where filled. */
+   Fork fix (favorites follow-ups, #135): 0.15rem, so it fits at 1,280 px with Call and Where filled. */
 @media (min-width: 981px) {
   .layout .side #favorites table :is(th, td) { padding-left: 0.15rem; padding-right: 0.15rem; }
   .layout .side #favorites table :is(th, td):first-child { padding-left: 0; }
@@ -357,7 +357,7 @@ tr.keyed td .call-name { color: inherit; }
 .stats-link { padding: 7px 2px; color: var(--muted, inherit); text-decoration: underline dotted; }
 .stats-link:hover { text-decoration: underline; }
 
-/* Fork feature (labeled node buttons, arakasi1/sm-elite#116): a repeater's button carries its tag, label and
+/* Fork feature (labeled node buttons, #116): a repeater's button carries its tag, label and
    frequency; its tag is the 11 px floor. The tags keep their fill whether shown or not, so on a site with such buttons
    a shown button is also filled with the accent, its frequency in its text color. */
 .node-nav button.labeled .op-tag { font-size: 0.7rem; }
@@ -367,7 +367,7 @@ tr.keyed td .call-name { color: inherit; }
 }
 .node-nav button.on .node-frequency { color: inherit; }
 
-/* Fork feature (name columns, arakasi1/sm-elite#114): wider than 640 px, a hub row's and Last heard's tags, number and
+/* Fork feature (name columns, #114): wider than 640 px, a hub row's and Last heard's tags, number and
    name sit in columns, the first two as wide as their widest in the table (js/network.js alignWho) and the number
    right-aligned so its digits line up, so every name starts at one place. The dot after the number would start the
    name column, so it goes. Where the name would get too little room (Last heard beside the hub cards), it starts a
@@ -387,17 +387,17 @@ tr.keyed td .call-name { color: inherit; }
   :is(.hub-conns, #heard table.heard).who-stacked .who-name { grid-column: 1 / -1; }
 }
 
-/* Fork fix (Last heard's Length, arakasi1/sm-elite#121): beside the hub cards Last heard's four columns are wider than
+/* Fork fix (Last heard's Length, #121): beside the hub cards Last heard's four columns are wider than
    its panel, so Via wraps and the table's outer cells lose their outer padding, which the panel's own padding already
    gives. A table still too wide scrolls sideways inside the panel (css/heard-panel.css). Fork feature (Last heard
-   scrolls back, arakasi1/sm-elite#205): the date is in a heading over its rows, and a kerchunk tag sits beside its length. */
+   scrolls back, #205): the date is in a heading over its rows, and a kerchunk tag sits beside its length. */
 @media (min-width: 981px) {
   #heard table.heard:has(.who-cols) td.hub { white-space: normal; }
   #heard table.heard:has(.who-cols) :is(th, td):first-child { padding-left: 0; }
   #heard table.heard:has(.who-cols) :is(th, td):last-child { padding-right: 0; }
 }
 
-/* Fork feature (stacked rows, arakasi1/sm-elite#115): 640 px and narrower, a hub row and Last heard's From cell stack:
+/* Fork feature (stacked rows, #115): 640 px and narrower, a hub row and Last heard's From cell stack:
    the tags and number, then the name with its frequency and tone, then the ISP and the links where they don't fit
    beside it, and how the audio came in (RF in, app) last, as in columns. The node takes the row's full width (below),
    so a name breaks only when it is longer than the screen is wide, and then between words. The key's sample of a Last

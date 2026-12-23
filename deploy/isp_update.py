@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Download DB-IP's free "IP to ASN Lite" database for SM-Elite's connection history.
+"""Download DB-IP's free "IP to ASN Lite" database for ASL Repeater Manager's connection history.
 
-Fork feature (ISP lookup). Run monthly by sm-elite-isp-update.timer, which is
+Fork feature (ISP lookup). Run monthly by asl-rm-isp-update.timer, which is
 installed disabled because it fetches from the internet. Saves the file where
-the dashboard reads it (default /var/lib/sm-elite/dbip-asn-lite.mmdb; the
+the dashboard reads it (default /var/lib/asl-rm/dbip-asn-lite.mmdb; the
 dashboard picks up a new copy without a restart). A failed or damaged download
 keeps the copy already there. Only this file is fetched; no address is ever
 sent anywhere.
@@ -27,7 +27,7 @@ from pathlib import Path
 from typing import Callable
 
 URL = "https://download.db-ip.com/free/dbip-asn-lite-{month}.mmdb.gz"
-DEST = Path("/var/lib/sm-elite/dbip-asn-lite.mmdb")
+DEST = Path("/var/lib/asl-rm/dbip-asn-lite.mmdb")
 # The file is about 10 MB; anything far larger is not it.
 MAX_BYTES = 100 * 1024 * 1024
 TIMEOUT = 120
@@ -37,7 +37,7 @@ MARKER = b"\xab\xcd\xefMaxMind.com"
 
 def fetch(url: str) -> bytes:
     """Download ``url``, refusing anything over MAX_BYTES."""
-    request = urllib.request.Request(url, headers={"User-Agent": "sm-elite-isp-update"})
+    request = urllib.request.Request(url, headers={"User-Agent": "asl-rm-isp-update"})
     with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
         data = response.read(MAX_BYTES + 1)
     if len(data) > MAX_BYTES:
@@ -71,7 +71,7 @@ def readable(path: Path) -> bool:
     try:
         maxminddb.open_database(str(path)).close()
     except Exception as exc:  # noqa: BLE001 - the reader raises several types for a damaged file
-        print(f"sm-elite-isp-update: downloaded file is unreadable: {exc}", file=sys.stderr)
+        print(f"asl-rm-isp-update: downloaded file is unreadable: {exc}", file=sys.stderr)
         return False
     return True
 
@@ -83,7 +83,7 @@ def update(dest: Path, fetch: Callable[[str], bytes] = fetch, today: date | None
         try:
             data = unpack(fetch(url))
         except (OSError, EOFError, ValueError, zlib.error, http.client.HTTPException) as exc:
-            print(f"sm-elite-isp-update: {url}: {exc}", file=sys.stderr)
+            print(f"asl-rm-isp-update: {url}: {exc}", file=sys.stderr)
             continue
         handle, name = tempfile.mkstemp(prefix=".isp-", dir=dest.parent)
         tmp = Path(name)
@@ -97,7 +97,7 @@ def update(dest: Path, fetch: Callable[[str], bytes] = fetch, today: date | None
             os.replace(tmp, dest)
         finally:
             tmp.unlink(missing_ok=True)
-        print(f"sm-elite-isp-update: saved {month} to {dest}")
+        print(f"asl-rm-isp-update: saved {month} to {dest}")
         return True
     return False
 

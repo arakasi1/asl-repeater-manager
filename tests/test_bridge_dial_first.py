@@ -1,4 +1,4 @@
-"""Bridges (spec #222, arakasi1/sm-elite#229): the dashboard drops the bridge before it dials out (ADR 0007).
+"""Bridges (spec #222, #229): the dashboard drops the bridge before it dials out (ADR 0007).
 
 Link to, Add and Advanced controls over HTTP, and a scheduled link's start, against the demo engine on the test's
 clock with the bridge 1988 dialed into the hub. Unlike #224's tests, these pin the order of the commands sent: the
@@ -15,9 +15,9 @@ from test_scheduled_links import (
     CANYON, EVENT_1, EVENT_2, EVENT_GUEST, HUB, PARTNER_HUB, STATEWIDE, SUNDAY, RunnerCase,
 )
 
-from smelite.config import CommandTemplate, NodeConfig
-from smelite.schedule import Job
-from smelite.server import VERB_ROUTES, command, guard
+from asl_rm.config import CommandTemplate, NodeConfig
+from asl_rm.schedule import Job
+from asl_rm.server import VERB_ROUTES, command, guard
 
 
 class Http:
@@ -34,7 +34,7 @@ class Http:
             await self.client.start_server()
             self.addAsyncCleanup(self.client.close)
         token = self.auth.create_session(self.auth.get_user(user))
-        response = await self.client.post(path, json=body, headers={"Cookie": f"smelite={token}"})
+        response = await self.client.post(path, json=body, headers={"Cookie": f"asl-rm={token}"})
         return response.status, await response.json()
 
     async def verb(self, verb, user="ada", **body):

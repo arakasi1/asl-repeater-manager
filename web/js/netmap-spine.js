@@ -1,7 +1,7 @@
-// Fork feature (map while talking, arakasi1/sm-elite#259): the phone's form of a map with cards (body.map-main, and the
+// Fork feature (map while talking, #259): the phone's form of a map with cards (body.map-main, and the
 // map-only page of a site with hubs), one column that reads down. The section map's phone form is js/netmap-phone.js's.
 //
-// Fork feature (traffic lines, arakasi1/sm-elite#290): a hub's band is its repeaters' and its bridge's cards, the hub, then
+// Fork feature (traffic lines, #290): a hub's band is its repeaters' and its bridge's cards, the hub, then
 // its boxes, all in one column, with the lines down both sides of it: the talkers' on the left, the listeners' on the right.
 // Both meet the hub's box on their own side, and go up from there to the cards and down to the pills, so nothing goes in
 // under the hub's foot and the two never meet.
@@ -55,7 +55,7 @@ function netmapSpineLayout(net, joins, data, stage, size) {
   const x = talk + lane;
   const audio = new Set((data.audio || []).map(([from, to]) => `${from}>${to}`));
   const space = { x, talk, hear, room: room({ apart, lane }), apart, lane, hidden, size, data, audio };
-  let y = pad + netmapBannerStrip(); // Fork feature (map while talking, arakasi1/sm-elite#260): the talker banner's room
+  let y = pad + netmapBannerStrip(); // Fork feature (map while talking, #260): the talker banner's room
   net.bands.forEach((band, index) => {
     const bottom = band.hub ? netmapSpineBand(out, band, index, joins, y, space) : netmapSpineLoose(out, band, y + NETMAP_HEADING, space);
     out.bands.push({ id: band.id, y, height: bottom - y, ...(band.hub ? {} : { title: { x, y: y + 12 } }) });
@@ -80,13 +80,13 @@ function netmapSpineBand(out, band, index, joins, top, space) {
   for (const item of band.repeaters) {
     const card = netmapSpineCard(out, item, id, y, space);
     const sends = audio.has(`${item.node.id}>${id}`);
-    // Fork feature (bridges, arakasi1/sm-elite#230): no line to a bridge out of the hub
+    // Fork feature (bridges, #230): no line to a bridge out of the hub
     if (!item.out) above.unshift({ id: item.node.id, at: card, sends, listens: !sends });
     y = netmapSpineOwn(out, item, card, space) + gap;
   }
   const shut = netmapShut(band.stations, hidden);
   const marked = joins.filter(({ link, lower }) => lower === index && netmapMode(link, id)).length;
-  const slim = netmapSlim(band); // Fork feature (idle hubs on the one map, arakasi1/sm-elite#272): js/netmap-layout.js
+  const slim = netmapSlim(band); // Fork feature (idle hubs on the one map, #272): js/netmap-layout.js
   const joints = 1 + joins.filter(({ lower, upper }) => lower === index || upper === index).length;
   const least = 2 * corner + apart * joints;
   const height = Math.max(least, size.railHeight?.(band.hub, { phone: true, width: room, idle: !band.linked, slim, hidden: shut, marked }) || NETMAP_PHONE.line);

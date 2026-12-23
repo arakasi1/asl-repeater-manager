@@ -7,8 +7,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from smelite import totals_versions
-from smelite.totals import TotalsStore
+from asl_rm import totals_versions
+from asl_rm.totals import TotalsStore
 
 HUB, RIDGE, MESA = "1993", "1990", "1991"
 DAY = "2026-12-02"

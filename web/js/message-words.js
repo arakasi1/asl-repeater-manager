@@ -1,6 +1,6 @@
-// Fork feature (message wording, arakasi1/sm-elite#194). A message can name the
+// Fork feature (message wording, #194). A message can name the
 // club and callsign of the node it plays on, as {club} and {callsign}. The
-// server fills them in (smelite/wording.py); this shows the finished words first,
+// server fills them in (asl_rm/wording.py); this shows the finished words first,
 // for the node picked in Announce, and puts the node's template in the box of a
 // new message, with that node's own names already in it as plain text. Other blanks are filled in by whoever plays or schedules it:
 // js/message-blanks.js.

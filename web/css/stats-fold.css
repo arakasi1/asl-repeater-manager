@@ -1,4 +1,4 @@
-/* Fork feature (stats fold behind an arrow on phones, arakasi1/sm-elite#215): the arrow on a repeater card and a hub box
+/* Fork feature (stats fold behind an arrow on phones, #215): the arrow on a repeater card and a hub box
    where the maps are stacked (js/stats-fold.js), and the stats it hides. Its button is a 44 px target; what shows of it is
    a small box with a chevron, which turns up while the stats show. In a card it is at the end of the lamps' row, and in a
    box beside the name, reaching into the space round them so that neither row grows. */

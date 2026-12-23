@@ -1,4 +1,4 @@
-/* Fork feature (Admin and History pages, arakasi1/sm-elite#298): the full pages' frame (js/pages.js).
+/* Fork feature (Admin and History pages, #298): the full pages' frame (js/pages.js).
    A page shows the header and its own part; the live view is hidden, and so are the menu items that work on it. */
 html.page-view :is(#tx-dot, #node-nav, #nodes-notice, #control, footer.legend, #drawer-btn, #advanced-btn),
 html.page-view main.layout { display: none; }

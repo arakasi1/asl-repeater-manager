@@ -1,4 +1,4 @@
-// Fork feature (site logo, arakasi1/sm-elite#156): the site's own logo, left of the on-air dot and the site name on
+// Fork feature (site logo, #156): the site's own logo, left of the on-air dot and the site name on
 // every theme. A site without one has no image in its header at all. Admins upload, replace and remove it in
 // js/admin-site.js. Uses BASE and state from app.js.
 

@@ -11,11 +11,11 @@ from unittest import mock
 from aiohttp import ClientConnectionError, ClientPayloadError, ClientSession, ServerDisconnectedError, web
 from aiohttp.test_utils import TestServer
 
-from smelite import monitor
-from smelite.astdb import NodeDirectory
-from smelite.config import NodeConfig, Settings
-from smelite.monitor import Engine, Hub
-from smelite.stats import StatsCache
+from asl_rm import monitor
+from asl_rm.astdb import NodeDirectory
+from asl_rm.config import NodeConfig, Settings
+from asl_rm.monitor import Engine, Hub
+from asl_rm.stats import StatsCache
 
 
 class FakeSocket:
@@ -84,12 +84,12 @@ class EngineFailureTests(unittest.IsolatedAsyncioTestCase):
         snap = {"node": "1998", "online": True, "rx_keyed": True, "conns": []}
         await engine._record(dict(snap, rx_keyed=True))
         engine.keys.open[("1998", "local")].started -= 5
-        with self.assertLogs("smelite", "WARNING"):
+        with self.assertLogs("asl_rm", "WARNING"):
             await engine._record(dict(snap, rx_keyed=False))
         self.assertEqual(heard[-1], ([], []))
 
         history.prune.side_effect = sqlite3.OperationalError("disk I/O error")
-        with self.assertLogs("smelite", "WARNING"):
+        with self.assertLogs("asl_rm", "WARNING"):
             engine._prune()
 
     async def test_unexpected_task_end_is_logged(self):
@@ -100,7 +100,7 @@ class EngineFailureTests(unittest.IsolatedAsyncioTestCase):
 
         task = asyncio.create_task(broken(), name="poll")
         await asyncio.gather(task, return_exceptions=True)
-        with self.assertLogs("smelite", "ERROR") as logged:
+        with self.assertLogs("asl_rm", "ERROR") as logged:
             engine._task_done(task)
         self.assertIn("poll", logged.output[0])
 
@@ -136,7 +136,7 @@ class DirectoryRefreshTests(unittest.IsolatedAsyncioTestCase):
                 return directory.rows, public.read_text()
 
     async def test_empty_download_keeps_the_directory(self):
-        with self.assertLogs("smelite", "WARNING"):
+        with self.assertLogs("asl_rm", "WARNING"):
             rows, text = await self.refresh(b"", "2000|N0CALL|Hub|Here\n")
         self.assertIn("2000", rows)
         self.assertEqual(text, "2000|N0CALL|Hub|Here\n")
@@ -188,14 +188,14 @@ class DirectoryRefreshTests(unittest.IsolatedAsyncioTestCase):
             context = mock.MagicMock()
             context.__aenter__ = mock.AsyncMock(return_value=response)
             context.__aexit__ = mock.AsyncMock(return_value=False)
-            with mock.patch("smelite.astdb.os.replace", side_effect=OSError("disk full")):
+            with mock.patch("asl_rm.astdb.os.replace", side_effect=OSError("disk full")):
                 await directory.refresh(SimpleNamespace(get=lambda url, timeout: context))
             self.assertFalse(directory.needs_refresh())
             self.assertIn("3000", directory.rows)
             self.assertEqual(public.read_text(), "2000|N0CALL|Hub|Here\n")
 
     async def test_html_body_with_200_leaves_file_and_rows_unchanged(self):
-        with self.assertLogs("smelite", "WARNING"):
+        with self.assertLogs("asl_rm", "WARNING"):
             rows, text = await self.refresh(b"<html><body>Bad Gateway</body></html>", "2000|N0CALL|Hub|Here\n")
         self.assertEqual(text, "2000|N0CALL|Hub|Here\n")
         self.assertEqual(list(rows), ["2000"])
@@ -210,20 +210,20 @@ class DirectoryRefreshTests(unittest.IsolatedAsyncioTestCase):
             with tempfile.TemporaryDirectory() as tmp:
                 directory, _public = self.make(tmp)
                 directory.url = str(server.make_url("/astdb.txt"))
-                with self.assertLogs("smelite", "WARNING"):
+                with self.assertLogs("asl_rm", "WARNING"):
                     await directory.refresh(session)
                 self.assertFalse(directory.needs_refresh())
                 self.assertIn("3000", directory.rows)
                 self.assertIn("2000", directory.rows)
 
     async def test_html_error_body_keeps_the_directory(self):
-        with self.assertLogs("smelite", "WARNING"):
+        with self.assertLogs("asl_rm", "WARNING"):
             rows, text = await self.refresh(b"<html>error</html>\n", "2000|N0CALL|Hub|Here\n")
         self.assertIn("2000", rows)
         self.assertEqual(text, "2000|N0CALL|Hub|Here\n")
 
     async def test_html_nav_lines_do_not_replace_the_directory(self):
-        with self.assertLogs("smelite", "WARNING"):
+        with self.assertLogs("asl_rm", "WARNING"):
             rows, text = await self.refresh(
                 b"Home | Status | Help | Contact\n",
                 "2000|N0CALL|Hub|Here\n",
@@ -244,7 +244,7 @@ class DirectoryRefreshTests(unittest.IsolatedAsyncioTestCase):
             public.unlink()
             session = mock.AsyncMock()
             session.get = mock.Mock(side_effect=aiohttp.ClientConnectionError("down"))
-            with self.assertLogs("smelite", "WARNING"):
+            with self.assertLogs("asl_rm", "WARNING"):
                 await directory.refresh(session)
             self.assertEqual(set(directory.rows), {"2000", "1999"})
 
@@ -264,7 +264,7 @@ class DirectoryRefreshTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(directory.needs_refresh(time.time()))
             session = mock.AsyncMock()
             session.get = mock.Mock(side_effect=aiohttp.ClientConnectionError("down"))
-            with self.assertLogs("smelite", "WARNING"):
+            with self.assertLogs("asl_rm", "WARNING"):
                 await directory.refresh(session)
             self.assertGreater(directory.loaded_at, stale)
             self.assertFalse(directory.needs_refresh(directory.loaded_at + 60))
@@ -298,7 +298,7 @@ class ScheduleLoopTests(unittest.IsolatedAsyncioTestCase):
 
         with mock.patch.object(monitor, "due_minutes", side_effect=due_minutes), \
                 mock.patch.object(monitor.asyncio, "sleep", mock.AsyncMock()):
-            with self.assertLogs("smelite", "ERROR"):
+            with self.assertLogs("asl_rm", "ERROR"):
                 await engine._schedule_loop()
         self.assertEqual(runs["n"], 2)
         # A failed pass must not advance last, or that due minute is skipped.
@@ -330,7 +330,7 @@ class ScheduleLoopTests(unittest.IsolatedAsyncioTestCase):
 
         with mock.patch.object(monitor, "due_minutes", side_effect=due), \
                 mock.patch.object(monitor.asyncio, "sleep", mock.AsyncMock()):
-            with self.assertLogs("smelite", "ERROR"):
+            with self.assertLogs("asl_rm", "ERROR"):
                 await engine._schedule_loop()
         self.assertEqual(calls, moments)
         # First minute succeeded; last advanced past it before the second failed.

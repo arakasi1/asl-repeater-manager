@@ -10,7 +10,7 @@
 # tools/map-check/rules.js.
 #
 # Exits 0 if every state passes, 1 if any fails, and 2 for wrong usage or a demo or browser it can't use. Needs node and
-# playwright-cli, and the demo's SMELITE_DEMO_STATE if it was started with one.
+# playwright-cli, and the demo's ASL_RM_DEMO_STATE if it was started with one.
 set -euo pipefail
 
 TOOLS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -62,7 +62,7 @@ for name in "${wanted[@]}"; do
 done
 
 curl -sf "http://127.0.0.1:$port/api/health" > /dev/null || refuse "nothing answers on port $port; start a demo with: tools/demo.sh start hub $port"
-cookie="$("$TOOLS/demo.sh" login "$port" admin)" || refuse "can't log in to the demo on port $port; was it started with this SMELITE_DEMO_STATE?"
+cookie="$("$TOOLS/demo.sh" login "$port" admin)" || refuse "can't log in to the demo on port $port; was it started with this ASL_RM_DEMO_STATE?"
 if [[ -n "$shots" ]]; then
   mkdir -p "$shots" || refuse "can't write to $shots"
   shots="$(cd "$shots" && pwd)"
@@ -90,7 +90,7 @@ for width in "${sizes[@]}"; do
     echo "async (page) => {"
     cat "$PARTS"/{states,message,drawing,rules,run}.js
     node -e 'const [port, cookie, width, cases, theme, reduced, shots] = process.argv.slice(1);
-      const options = { port, cookie: cookie.replace("smelite=", ""), width: Number(width), cases: cases.split(","), theme, reduced: reduced === "true", shots };
+      const options = { port, cookie: cookie.replace("asl-rm=", ""), width: Number(width), cases: cases.split(","), theme, reduced: reduced === "true", shots };
       console.log(`return JSON.stringify(await checkMap(page, ${JSON.stringify(options)}));`)' \
       "$port" "$cookie" "$width" "$cases" "$theme" "$reduced" "$shots"
     echo "}"

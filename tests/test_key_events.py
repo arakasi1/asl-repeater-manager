@@ -1,4 +1,4 @@
-"""Exact RF key-ups from app_rpt's AMI key events (arakasi1/sm-elite#53).
+"""Exact RF key-ups from app_rpt's AMI key events (#53).
 
 The listener's handlers get events and session changes with the time each one
 arrived; polls go through the engine's usual record path. Every time is given,
@@ -18,13 +18,13 @@ from zoneinfo import ZoneInfo
 from aiohttp import web
 from aiohttp.test_utils import AioHTTPTestCase
 
-from smelite import demo_network
-from smelite.config import NodeConfig, NodeInfo, Settings, load_settings
-from smelite.history import HistoryStore
-from smelite.keyevents import KeyEvents, KeyListener, parse_message
-from smelite.monitor import Engine
-from smelite.server import heard
-from smelite.totals import TotalsStore
+from asl_rm import demo_network
+from asl_rm.config import NodeConfig, NodeInfo, Settings, load_settings
+from asl_rm.history import HistoryStore
+from asl_rm.keyevents import KeyEvents, KeyListener, parse_message
+from asl_rm.monitor import Engine
+from asl_rm.server import heard
+from asl_rm.totals import TotalsStore
 
 DENVER = ZoneInfo("America/Denver")
 HUB, RIDGE, MESA = "1993", "1990", "1991"
@@ -77,7 +77,7 @@ class KeyEventCase(unittest.IsolatedAsyncioTestCase):
 
     async def poll(self, when, rx, number=RIDGE, online=True):
         snapshot = {"node": number, "online": online, "rx_keyed": rx, "conns": []}
-        with mock.patch("smelite.monitor.time.time", return_value=NOON + when):
+        with mock.patch("asl_rm.monitor.time.time", return_value=NOON + when):
             await self.engine._record(snapshot)
 
     def rows(self, number=RIDGE):
@@ -271,7 +271,7 @@ class DeafLoginTests(KeyEventCase):
     async def test_rx_the_session_never_reported_falls_back_to_polling_once_with_one_warning(self):
         await self.up(0)
         await self.poll(0.4, False)
-        with self.assertLogs("smelite.keyevents", "WARNING") as logs:
+        with self.assertLogs("asl_rm.keyevents", "WARNING") as logs:
             for when in (0.8, 1.2, 1.6):
                 await self.poll(when, True)
             await self.poll(2.0, False)
@@ -285,7 +285,7 @@ class DeafLoginTests(KeyEventCase):
     async def test_a_short_key_up_that_shows_it_counts_once_ending_where_the_poll_saw_it_end(self):
         await self.up(0)
         await self.poll(0.4, False)
-        with self.assertLogs("smelite.keyevents", "WARNING"):
+        with self.assertLogs("asl_rm.keyevents", "WARNING"):
             await self.poll(0.8, True)
             for when in (1.2, 1.6, 2.0):
                 await self.poll(when, False)
@@ -294,7 +294,7 @@ class DeafLoginTests(KeyEventCase):
     async def test_a_reconnect_tries_the_listener_again(self):
         await self.up(0)
         await self.poll(0.4, False)
-        with self.assertLogs("smelite.keyevents", "WARNING"):
+        with self.assertLogs("asl_rm.keyevents", "WARNING"):
             await self.poll(0.8, True)
             await self.poll(1.2, False)
             await self.poll(2.0, False)
@@ -319,7 +319,7 @@ class DeafLoginTests(KeyEventCase):
     async def test_a_1_arriving_after_the_poll_saw_rx_is_not_deafness_and_starts_where_the_poll_saw_it(self):
         await self.up(0)
         await self.poll(0.4, False)
-        with self.assertNoLogs("smelite.keyevents", "WARNING"):
+        with self.assertNoLogs("asl_rm.keyevents", "WARNING"):
             await self.poll(0.8, True)
             await self.poll(1.2, True)
             await self.rx(1.4, 1)
@@ -333,7 +333,7 @@ class DeafLoginTests(KeyEventCase):
         await self.up(0)
         await self.rx(0.1, 0, event="RPT_TXKEYED")
         await self.poll(0.4, False)
-        with self.assertNoLogs("smelite.keyevents", "WARNING"):
+        with self.assertNoLogs("asl_rm.keyevents", "WARNING"):
             await self.poll(0.8, True)
             await self.poll(1.2, True)
         self.assertEqual(self.rows(), [])
@@ -388,7 +388,7 @@ class TotalsTests(KeyEventCase):
     async def hub_poll(self, when, keyed, since):
         conn = {"node": RIDGE, "desc": "", "ptt": keyed, "state": "ESTABLISHED", "mode": "Transceive",
                 "since_key": since if keyed else 9.0, "since_unkey": -1 if keyed else since}
-        with mock.patch("smelite.monitor.time.time", return_value=NOON + when):
+        with mock.patch("asl_rm.monitor.time.time", return_value=NOON + when):
             await self.engine._record({"node": HUB, "online": True, "rx_keyed": False, "conns": [conn]})
 
     async def key_up(self, start, end):
@@ -481,7 +481,7 @@ class ListenerTests(unittest.IsolatedAsyncioTestCase):
         self.addAsyncCleanup(self.ami.close)
         self.published = []
 
-        from smelite.history import KeyTracker
+        from asl_rm.history import KeyTracker
         self.tracker = KeyTracker()
         self.release = asyncio.Event()
         self.release.set()
@@ -526,7 +526,7 @@ class ListenerTests(unittest.IsolatedAsyncioTestCase):
     async def test_a_dropped_session_hands_over_and_reconnects(self):
         await self.ami.push(frame("RPT_RXKEYED", RIDGE, 1))
         await until(lambda: (RIDGE, "local") in self.tracker.open)
-        with self.assertLogs("smelite.keyevents", "WARNING"):
+        with self.assertLogs("asl_rm.keyevents", "WARNING"):
             self.ami.drop()
             await until(lambda: not self.tracker.listened)
         self.assertFalse(self.tracker.open[(RIDGE, "local")].events)
@@ -584,8 +584,8 @@ class SettingsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "nodes.ini").write_text(textwrap.dedent(nodes_ini))
-            (root / "smelite.ini").write_text("[nodes]\nfile = nodes.ini\n")
-            return load_settings(root / "smelite.ini")
+            (root / "asl-rm.ini").write_text("[nodes]\nfile = nodes.ini\n")
+            return load_settings(root / "asl-rm.ini")
 
     def test_key_events_is_on_unless_set_to_no_in_the_stanza_or_a_multinode_section(self):
         settings = self.load("""
@@ -607,7 +607,7 @@ class SettingsTests(unittest.TestCase):
                          {"1990": True, "1991": False, "1992": True, "1996": False})
 
     def test_an_unknown_value_keeps_the_default_with_a_warning(self):
-        with self.assertLogs("smelite", "WARNING"):
+        with self.assertLogs("asl_rm", "WARNING"):
             settings = self.load("""
                 [1990]
                 host = a
@@ -617,7 +617,7 @@ class SettingsTests(unittest.TestCase):
         self.assertTrue(settings.node_info("1990").key_events)
 
 
-HUB_DEMO = Path(__file__).resolve().parent.parent / "config" / "hub-demo" / "smelite.ini"
+HUB_DEMO = Path(__file__).resolve().parent.parent / "config" / "hub-demo" / "asl-rm.ini"
 
 
 class DemoTests(unittest.IsolatedAsyncioTestCase):

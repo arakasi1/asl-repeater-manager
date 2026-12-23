@@ -1,6 +1,6 @@
-/* Fork feature (hub schedule, arakasi1/sm-elite#268): a hub box's schedule line (js/hub-schedule.js), under its name.
+/* Fork feature (hub schedule, #268): a hub box's schedule line (js/hub-schedule.js), under its name.
    Three rows, the same in either state: "Up next · in 4 h" or "● On now", the name, then "Sun 19:45" or "until 21:00".
-   Fork fix (schedule name wraps, arakasi1/sm-elite#283): the name wraps, up to three lines, cut short only past them with
+   Fork fix (schedule name wraps, #283): the name wraps, up to three lines, cut short only past them with
    its whole on hover; the other two rows never wrap. It never makes the box wider (contain), so the map's measure of the
    box's width holds whatever the words. "On now" has a dot in the linked color and a tint of it behind, where its words
    are in the text color. */
@@ -13,7 +13,7 @@
   color: var(--muted);
   border-radius: 6px;
   contain: inline-size;
-  /* A button that opens the agenda (arakasi1/sm-elite#269), drawn as the line it was: no button's fill, border or size,
+  /* A button that opens the agenda (#269), drawn as the line it was: no button's fill, border or size,
      and as wide as the box with the margins it reaches into, which a button doesn't take by itself. */
   width: calc(100% + 0.7rem);
   min-width: 0;
@@ -54,7 +54,7 @@
 /* On List beside the name, in the room left. */
 .hub-box[data-where="list"] > .hub-schedule { flex: 1 1 14rem; max-width: 24rem; margin-inline: 0; }
 
-/* The agenda (arakasi1/sm-elite#269): a popover under the line, a sheet from the bottom on a phone. Days under small
+/* The agenda (#269): a popover under the line, a sheet from the bottom on a phone. Days under small
    headings, each entry its time, then its name, and "One time" on one that doesn't repeat; On now first, with the line's
    dot and tint. */
 dialog.hub-agenda {
@@ -141,7 +141,7 @@ dialog.hub-agenda {
   dialog.hub-agenda[open] { animation: none; }
 }
 
-/* A repeater's own line (arakasi1/sm-elite#284, js/hub-schedule.js), under its card's name: "Up next · into Hub · Sun
+/* A repeater's own line (#284, js/hub-schedule.js), under its card's name: "Up next · into Hub · Sun
    19:45", or "● On now · in Hub · until 21:15" with the hub line's dot and tint. Its words wrap where a name is long, and
    the map measures the card with them; it never makes the cards' column wider (contain). Where it goes into one of our
    hubs it is a button that opens that hub's agenda, drawn as the words it is. */

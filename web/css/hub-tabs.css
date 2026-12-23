@@ -1,7 +1,7 @@
-/* Fork feature (network map, arakasi1/sm-elite#183): the List and Map tabs, on the Network card (js/hub-tabs.js). The map
-   itself is css/netmap.css's. Fork feature (a slimmer panel, arakasi1/sm-elite#212): the tabs end the card's header row,
-   and the key is the map's footer. Fork feature (map while talking, arakasi1/sm-elite#261): the filters and Pop out come
-   before the tabs while Map is open. Fork feature (one Network map, arakasi1/sm-elite#271): one card, "Network", for every
+/* Fork feature (network map, #183): the List and Map tabs, on the Network card (js/hub-tabs.js). The map
+   itself is css/netmap.css's. Fork feature (a slimmer panel, #212): the tabs end the card's header row,
+   and the key is the map's footer. Fork feature (map while talking, #261): the filters and Pop out come
+   before the tabs while Map is open. Fork feature (one Network map, #271): one card, "Network", for every
    hub (idle ones slim, since #272); the hub cards stay on the page for what finds a hub by its card, never shown. */
 .hub-card, .network-map { scroll-margin-top: 0.6rem; }
 .hub-card .hub-meta:empty { display: none; }
@@ -35,7 +35,7 @@ body.map-main #hub-cards { display: none; }
 .hub-map-tools .netmap-popout { margin-left: 0; }
 .hub-panel-map .netmap-asof { margin: 0.35rem 0 0; font-size: 0.85rem; }
 /* On List each hub's box, cards and table come under the one before. Fork feature (one Map/List switch,
-   arakasi1/sm-elite#273): so does "Not on a hub", and a hub with no rows says why where its table would be. */
+   #273): so does "Not on a hub", and a hub with no rows says why where its table would be. */
 .network-list > :is(.hub-panel-list, .network-loose) + :is(.hub-panel-list, .network-loose) { margin-top: 1rem; padding-top: 0.8rem; border-top: 1px solid var(--line); }
 .hub-list-none { margin: 0; font-size: 0.9rem; }
 .network-loose-title { margin: 0 0 0.6rem; font-size: 1rem; }

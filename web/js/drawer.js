@@ -29,7 +29,7 @@ function wireDrawer() {
   paintDrawer();
 }
 
-// Fork feature (favorites on sites with roles, arakasi1/sm-elite#132). The drawer is for watching:
+// Fork feature (favorites on sites with roles, #132). The drawer is for watching:
 // linking happens on the hub cards and repeater tiles, where it's plain which node does it. A
 // connect from here would go from the folded control bar's local node, which operators never
 // chose and can't see. So nothing in the drawer connects, and only an admin's click fills
@@ -70,7 +70,7 @@ function markFavoriteLinked(cell, id, linked) {
   else cell.append(note);
 }
 
-// Fork feature (per-node favorites, arakasi1/sm-elite#136). On a site with roles, an entry in one node's section
+// Fork feature (per-node favorites, #136). On a site with roles, an entry in one node's section
 // says so on a muted line under its number, "Event 2 only", by the node's label (its number when the page has no
 // label for it). Without roles, the Name cell's "· 1995 only" stays as it was (app.js).
 function favoriteOnlyLine(item) {
@@ -89,7 +89,7 @@ function paintDrawer() {
   $("drawer-btn").hidden = !operator();
 }
 
-// Fork feature (per-node favorites, arakasi1/sm-elite#134). On a site with node roles, Add and Add
+// Fork feature (per-node favorites, #134). On a site with node roles, Add and Add
 // heading can show an entry on one of our nodes only (its [<node>] section), so a per-hub list doesn't
 // clutter the other cards' pickers. One "Show on" choice in the Favorites header serves both. It lists
 // only the nodes this account may control, and the server checks the same. The choice holds across
@@ -130,7 +130,7 @@ function favoritesShowOnDone() {
   if (select) select.value = "";
 }
 
-// Edit list's Show on (arakasi1/sm-elite#136), on a site with roles only: where the entry belongs, All or one node by
+// Edit list's Show on (#136), on a site with roles only: where the entry belongs, All or one node by
 // its label, as a menu of All and the nodes this account may control, the same list as the header's. An entry in a
 // section the menu doesn't offer (a menu = no node, one this account can't control, or one that isn't ours) shows it
 // too, so the menu reads right. Choosing another moves the entry to the end of that section; the server checks the
@@ -157,7 +157,7 @@ function favoritesShowOnMenu(item, section, locked, onChange) {
 
 // Why Edit list can't change an entry, or "" when it can. The server's rule: on a site with roles, an entry in one of
 // our nodes' sections is changed only by someone who may control that node, while [general] and a section for a node
-// that isn't ours stay open to every operator. The server marks such entries `locked` (arakasi1/sm-elite#135), since
+// that isn't ours stay open to every operator. The server marks such entries `locked` (#135), since
 // the startup data leaves out `menu = no` nodes.
 function favoritesEntryLocked(item) {
   if (!item.locked) return "";

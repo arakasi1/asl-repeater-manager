@@ -11,10 +11,10 @@ from aiohttp import web
 from aiohttp.test_utils import make_mocked_request
 from test_open_hubs import EVENT_2, STATEWIDE, VISITOR, OpenHubCase
 
-from smelite import demo
-from smelite.auth import User
-from smelite.server import sessions_csv
-from smelite.sessions import SessionStore
+from asl_rm import demo
+from asl_rm.auth import User
+from asl_rm.server import sessions_csv
+from asl_rm.sessions import SessionStore
 
 
 class DropReasonCase(OpenHubCase):
@@ -93,7 +93,7 @@ class DropReasonTests(DropReasonCase):
 
 class RedialReasonTests(DropReasonCase):
     async def test_each_session_of_a_node_that_comes_back_ends_with_its_reason_though_the_log_has_one(self):
-        # arakasi1/sm-elite#249: the log sums up a node dropped again soon, but each session still says why.
+        # #249: the log sums up a node dropped again soon, but each session still says why.
         wall = time.time()
         self.dial(STATEWIDE, EVENT_2)
         self.poll_history(wall)

@@ -1,4 +1,4 @@
-// Fork feature (History page, arakasi1/sm-elite#302): what the History page's two tabs share: the line that says what a
+// Fork feature (History page, #302): what the History page's two tabs share: the line that says what a
 // tab records, its search, filters and CSV, and the header's History link. The page's frame is js/pages.js's. The tabs
 // are js/sessions.js (Connections) and js/history-actions.js (Action log), which say what they filter by and load it;
 // js/history-rows.js draws their rows.

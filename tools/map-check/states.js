@@ -119,7 +119,7 @@ const STATES = {
 // and only as bad as it is known to be: `says` is what the rule says of them, and the number in it is at least `least`.
 // Anything else is a failure. Take an entry out once the drawing is fixed.
 const KNOWN = [
-  { state: "four-hubs", rule: "crossing", lines: "join 1993-1995 / join 1994-1997", says: /^cross$/, widths: [320, 1980], why: "with four hubs and five joins two brackets cross, as they did before arakasi1/sm-elite#286" },
+  { state: "four-hubs", rule: "crossing", lines: "join 1993-1995 / join 1994-1997", says: /^cross$/, widths: [320, 1980], why: "with four hubs and five joins two brackets cross, as they did before #286" },
   { state: "four-hubs", rule: "gap", lines: "join 1993-1997 / join 1994-1997", says: /^([\d.]+) px apart, under 12$/, least: 7.3, widths: [980, 1980], why: "with four hubs and five joins two brackets turn in one 22 px gap between bands" },
   { state: "four-hubs", rule: "gap", lines: "join 1993-1997", says: /^([\d.]+) px from 1996, under 8$/, least: 7.3, widths: [980, 1980], why: "the same two brackets, one of them beside the card under that gap" },
   { state: "branches-three", rule: "gap", lines: "branch 1993|1958", says: /^([\d.]+) px from 1981, under 8$/, least: 5.3, widths: [1798, 1980], why: "the lines of several open branches in one row share the room over it" },

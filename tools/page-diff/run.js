@@ -15,7 +15,7 @@ async function diffPage(page, { width, base, work }) {
   const load = async (side, look) => {
     const context = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: "dark" });
     try {
-      if (side.cookie) await context.addCookies([{ name: "smelite", value: side.cookie, domain: "127.0.0.1", path: "/" }]);
+      if (side.cookie) await context.addCookies([{ name: "asl-rm", value: side.cookie, domain: "127.0.0.1", path: "/" }]);
       return await look(await context.newPage());
     } finally {
       await context.close();

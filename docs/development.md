@@ -3,7 +3,7 @@
 ## Try it
 
 ```bash
-python3 -m smelite
+python3 -m asl_rm
 ```
 
 Open http://127.0.0.1:8420/ . The shipped config is in demo mode, so the page runs with synthetic nodes and no Asterisk. The first visit asks you to create the admin account.
@@ -15,7 +15,7 @@ Requires Python 3.11 or newer and aiohttp (`apt install python3-aiohttp` on Debi
 A second demo config simulates a linked network, for checking the hub and repeater layout:
 
 ```bash
-python3 -m smelite --config config/hub-demo/smelite.ini
+python3 -m asl_rm --config config/hub-demo/asl-rm.ini
 ```
 
 It has nine nodes with made-up names and private numbers:
@@ -34,9 +34,9 @@ Traffic follows a one-minute script: RF key-ups on the repeaters that echo acros
 
 Its `nodes.ini` gives every node a `role` and `label` (the event hubs through hostless sections, see [Configuration](configuration.md#node-roles-labels-and-operators)), so the page shows one **Network** map with each hub as a band and each repeater's card on its hub's band (with the map off, hub cards and the repeater strip above them): Hub, Event 1, Event 2 (a slim box at the end of the map while it is empty; with the map off, a card collapsed to one line) and Valley Hub, with Ridge Hill, Mesa Peak and Canyon Point in the hub and Valley in Valley Hub. While Valley Hub is joined, each hub lists the other as a row, and Valley's key-ups reach the hub's repeaters. An RF key-up lights that repeater's RX and "TX Repeating" and the other repeaters' "TX Network"; Canyon Point's ID lights "TX ID". For 40 seconds in every three minutes Canyon Point leaves the hub for a Linked node it dialed (1986), so its card moves to the map's **Not on a hub** band (with the map off, **Standalone repeaters**), reading "On 1986 N0SWN", and that node's key-ups show in Last heard as "1986 (+40 linked)"; Event 1's Linked node (1983) has 12 nodes behind it. Valley Hub's card has **Link to…** too, which can join it to a hub or take it onto an outside node. Event 1 has dialed its Linked node, so **Link to…** on its card asks before replacing it. The repeaters' [health dots](fork-features.md#health-dot-on-repeater-tiles) show green on Ridge Hill, amber on Mesa Peak and red on Valley; Canyon Point publishes no machine stats, so it has none. On the [network map](fork-features.md#network-map-the-talkers-timer) the talkers' timers warn and time out each minute, with `timeout` at 7 on Hub and 8 on Ridge Hill.
 
-**The busy session:** for the first four minutes of each quarter hour by the clock (from :00, :15, :30 and :45), Event 2 dials a net (1987) and 33 made-up stations join it, 14 nodes and 19 app users, for checking a crowded hub card and [network map](fork-features.md#network-map). In a window about 1000 px wide both its boxes have more than five rows, so they [scroll](fork-features.md#network-map-crowded-boxes). They join one a second and leave in the last half minute, and the net and seven of them talk each minute. Start the demo a minute after the quarter hour to find it in full swing, or set `CROWD_CYCLE = 240.0` in `smelite/demo_network.py` while you work, so that each session follows the last. Only the running demo has it: `LINKS`, which the tests use, doesn't.
+**The busy session:** for the first four minutes of each quarter hour by the clock (from :00, :15, :30 and :45), Event 2 dials a net (1987) and 33 made-up stations join it, 14 nodes and 19 app users, for checking a crowded hub card and [network map](fork-features.md#network-map). In a window about 1000 px wide both its boxes have more than five rows, so they [scroll](fork-features.md#network-map-crowded-boxes). They join one a second and leave in the last half minute, and the net and seven of them talk each minute. Start the demo a minute after the quarter hour to find it in full swing, or set `CROWD_CYCLE = 240.0` in `asl_rm/demo_network.py` while you work, so that each session follows the last. Only the running demo has it: `LINKS`, which the tests use, doesn't.
 
-**Branches beyond the links:** with `network_map = asl` in its `smelite.ini`, the map's [far rings](fork-features.md#network-map-far-rings) read made-up AllStarLink stats (`allstar_stats` in `smelite/demo_network.py`) instead of asking AllStarLink, so the **+N** branches work with no network access. Event 1's Linked node (1983) has its net control's hotspot (1950) beyond it, and that has one more node (1953) beyond it, a branch inside the branch; the outside station on Valley Hub (1985) has two (1975 and 1980). The nodes behind the statewide (1986) and regional (1987) nets come in while those are linked. 1950 and 1953 show keyed (dotted) for a minute or so of every three, and so do 1975 and 1980 (both at once for half a minute), and 1952 and 1956 behind the regional net. The crawl treats numbers from `private_below` (1950 here) up as public in demo mode, and keeps its budget, shared limiter and two-minute cache as on a live site, so a node beyond a link can take a minute or two to show it keyed. The repo's config keeps `network_map = local`.
+**Branches beyond the links:** with `network_map = asl` in its `asl-rm.ini`, the map's [far rings](fork-features.md#network-map-far-rings) read made-up AllStarLink stats (`allstar_stats` in `asl_rm/demo_network.py`) instead of asking AllStarLink, so the **+N** branches work with no network access. Event 1's Linked node (1983) has its net control's hotspot (1950) beyond it, and that has one more node (1953) beyond it, a branch inside the branch; the outside station on Valley Hub (1985) has two (1975 and 1980). The nodes behind the statewide (1986) and regional (1987) nets come in while those are linked. 1950 and 1953 show keyed (dotted) for a minute or so of every three, and so do 1975 and 1980 (both at once for half a minute), and 1952 and 1956 behind the regional net. The crawl treats numbers from `private_below` (1950 here) up as public in demo mode, and keeps its budget, shared limiter and two-minute cache as on a live site, so a node beyond a link can take a minute or two to show it keyed. The repo's config keeps `network_map = local`.
 
 [Connection history](connection-history.md) is on in this demo (**History**, then **Connections**); the hub's simulated allowlist lists 1981 and N0APP, so they are Members, Valley and Valley Hub are Partners, the repeaters are Club and the rest Visitors.
 
@@ -54,11 +54,11 @@ tools/demo.sh list
 tools/demo.sh stop 8701
 ```
 
-`--set SECTION.KEY=VALUE`, as often as needed, writes a setting into the demo's copy of `smelite.ini` before it starts: it replaces the key in that section, or adds the key or the section if the ini lacks it, and keeps the comments. `site.network_map=no` turns the map off, `site.network_map=asl` shows **+N** branches from made-up AllStarLink stats, and `--public X` is short for `--set server.public=X`.
+`--set SECTION.KEY=VALUE`, as often as needed, writes a setting into the demo's copy of `asl-rm.ini` before it starts: it replaces the key in that section, or adds the key or the section if the ini lacks it, and keeps the comments. `site.network_map=no` turns the map off, `site.network_map=asl` shows **+N** branches from made-up AllStarLink stats, and `--public X` is short for `--set server.public=X`.
 
 A demo stops by itself after 4 hours, so a forgotten one doesn't run for days; `start` prints when. `--for HOURS` changes that (`--for 0.5`, or `--for 0` to keep it until `stop`).
 
-It runs the code of the checkout it lives in, keeps its files under `$SMELITE_DEMO_STATE` (default `/tmp/smelite-demos/<port>/`), and stops a demo only by the PID it saved, once it has checked that the PID is still a demo on that port.
+It runs the code of the checkout it lives in, keeps its files under `$ASL_RM_DEMO_STATE` (default `/tmp/asl-rm-demos/<port>/`), and stops a demo only by the PID it saved, once it has checked that the PID is still a demo on that port.
 
 ### Checking the network map's drawing
 
@@ -89,7 +89,7 @@ It starts a demo of each on a free port, with the same `--set` settings, loads b
 
 The demo's traffic never shows as a difference: both pages get the same recording of the working tree's demo, once it has sent a snapshot of every node, and the same clock. So it doesn't see:
 
-- a change in what the server sends over the socket or answers to a request, since the base's page gets it too. Only the startup data (`/api/bootstrap`) is each demo's own. A last line says so when `smelite/` or `config/` differs from the base;
+- a change in what the server sends over the socket or answers to a request, since the base's page gets it too. Only the startup data (`/api/bootstrap`) is each demo's own. A last line says so when `asl_rm/` or `config/` differs from the base;
 - anything that takes a click, the mouse or the keyboard (an open dialog or menu, hover and focus styles), or another theme than the default. It reads the page as it loads, in whatever state the demo's traffic is in just then;
 - movement (an animation is read as it comes to rest, though a changed `transition` or `animation` setting shows), so not what its `@keyframes` say either;
 - the styles of `::selection`, `::first-line`, `::first-letter` and the `::-webkit-` parts, such as a slider's thumb or a scrollbar;
@@ -132,11 +132,11 @@ git cherry-pick -n <ticket-branch> && git commit -C <ticket-branch>
 ```bash
 sudo apt install debhelper python3-aiohttp python3-maxminddb
 ./deploy/build-deb.sh              # both suites
-./deploy/build-deb.sh bookworm     # Debian 12 only → dist/sm-elite_<ver>-1.deb12_all.deb
-./deploy/build-deb.sh trixie       # Debian 13 only → dist/sm-elite_<ver>-1.deb13_all.deb
+./deploy/build-deb.sh bookworm     # Debian 12 only → dist/asl-repeater-manager_<ver>-1.deb12_all.deb
+./deploy/build-deb.sh trixie       # Debian 13 only → dist/asl-repeater-manager_<ver>-1.deb13_all.deb
 ```
 
-The `.deb` files land in `dist/`. The build runs the test suite first, through `tests/run.sh`. Bump the upstream version in both `debian/changelog` (`dch -v <version>`) and `smelite/__init__.py`; the script refuses to build when they differ. At build time it rewrites the package version to `<ver>-1.deb12` or `<ver>-1.deb13` so the hardenedpenguin apt repo can put each build in the matching suite (`bookworm` or `trixie`).
+The `.deb` files land in `dist/`. The build runs the test suite first, through `tests/run.sh`. Bump the upstream version in both `debian/changelog` (`dch -v <version>`) and `asl_rm/__init__.py`; the script refuses to build when they differ. At build time it rewrites the package version to `<ver>-1.deb12` or `<ver>-1.deb13` so the hardenedpenguin apt repo can put each build in the matching suite (`bookworm` or `trixie`).
 
 ## Releasing
 
@@ -153,7 +153,7 @@ It sets `__version__`, adds the entry on top of `debian/changelog` with the prev
 
 ## Layout
 
-- `smelite/` the Python service: AMI, snapshots, stats cache, auth, history, admin, sounds, system info, DVSwitch, schedule, action log, settings backup, themes, connection history (`sessions.py`), the Stats page (`statspage.py`), the activity log import (`archive.py`), scheduled links (`scheduled_links.py`, `scheduled_links_runner.py`, which carries them out, `end_wait.py`, which decides when one may end, `link_alerts.py`, the words of its alerts, `link_alert_player.py`, which plays them, and `gate_speaker.py`, which has an AMI gate play them on a repeater elsewhere, and `link_ends.py`, when one ends as pages show it), saved messages (`messages.py`, `wording.py`, which fills in a node's club name and callsign, and `message_audio.py`, which keeps the speech made for each node) and what is scheduled of them (`message_schedule.py`)
+- `asl_rm/` the Python service: AMI, snapshots, stats cache, auth, history, admin, sounds, system info, DVSwitch, schedule, action log, settings backup, themes, connection history (`sessions.py`), the Stats page (`statspage.py`), the activity log import (`archive.py`), scheduled links (`scheduled_links.py`, `scheduled_links_runner.py`, which carries them out, `end_wait.py`, which decides when one may end, `link_alerts.py`, the words of its alerts, `link_alert_player.py`, which plays them, and `gate_speaker.py`, which has an AMI gate play them on a repeater elsewhere, and `link_ends.py`, when one ends as pages show it), saved messages (`messages.py`, `wording.py`, which fills in a node's club name and callsign, and `message_audio.py`, which keeps the speech made for each node) and what is scheduled of them (`message_schedule.py`)
 - `web/` the dashboard (plain HTML, CSS, and JavaScript, with no build step)
 - `config/` demo config and examples
 - `debian/` Debian packaging

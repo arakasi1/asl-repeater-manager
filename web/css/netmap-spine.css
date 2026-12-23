@@ -1,4 +1,4 @@
-/* Fork feature (traffic lines, arakasi1/sm-elite#290): the phone's lines on a map with cards (js/netmap-spine.js). A
+/* Fork feature (traffic lines, #290): the phone's lines on a map with cards (js/netmap-spine.js). A
    talker's line that joins a nearer talker's has no joint: that is at the hub. */
 .wire.merges > .joint { display: none; }
 /* Arrowheads on the audio's path say which way it goes, with reduced motion too, where the dashes stand still. The rim in

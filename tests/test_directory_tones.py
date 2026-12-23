@@ -1,4 +1,4 @@
-"""Directory tones (fork feature, arakasi1/sm-elite#98): PL tones for every node from AllStarLink's mapData, opt-in,
+"""Directory tones (fork feature, #98): PL tones for every node from AllStarLink's mapData, opt-in,
 through the HTTP app with polls answered in the test and a local fake server standing in for stats.allstarlink.org."""
 
 import os
@@ -12,16 +12,16 @@ import aiohttp
 from aiohttp import web
 from aiohttp.test_utils import AioHTTPTestCase, TestServer
 
-from smelite import tones
-from smelite.astdb import NodeDirectory
-from smelite.auth import AuthStore
-from smelite.config import NodeConfig, load_settings
-from smelite.monitor import Engine
-from smelite.server import bootstrap, forwarded, guard, headers, websocket
+from asl_rm import tones
+from asl_rm.astdb import NodeDirectory
+from asl_rm.auth import AuthStore
+from asl_rm.config import NodeConfig, load_settings
+from asl_rm.monitor import Engine
+from asl_rm.server import bootstrap, forwarded, guard, headers, websocket
 
 REPO = Path(__file__).resolve().parents[1]
-HUB_DEMO = REPO / "config" / "hub-demo" / "smelite.ini"
-STOCK = REPO / "config" / "smelite.ini"
+HUB_DEMO = REPO / "config" / "hub-demo" / "asl-rm.ini"
+STOCK = REPO / "config" / "asl-rm.ini"
 
 # The hub demo's made-up hub, its repeaters (Ridge Hill has tone = 100.0 in nodes.ini, Mesa Peak none) and outside nodes.
 HUB, RIDGE, MESA, CANYON = "1993", "1990", "1991", "1992"
@@ -85,7 +85,7 @@ class TonesApp:
         self.data = Path(self.tmp.name)
         self.mapdata = FakeMapData(MAP_DATA)
         await self.mapdata.server.start_server()
-        self.auth = AuthStore(self.data / "smelite.db")
+        self.auth = AuthStore(self.data / "asl-rm.db")
         self.seed()
         self.links = [OUTSIDE, MONITOR, VISITOR, NET, RIDGE, "2000001"]
         self.engine = self.make_engine()
@@ -256,7 +256,7 @@ class FailureTests(TonesApp, AioHTTPTestCase):
     async def failed(self, status=200, body=MAP_DATA):
         self.mapdata.status, self.mapdata.body = status, body
         now = time.time()
-        with self.assertLogs("smelite", "WARNING") as logged:
+        with self.assertLogs("asl_rm", "WARNING") as logged:
             await self.refresh(now=now)
         self.assertEqual(self.mapdata.asked, 1)
         self.assertIn("keeping the last copy", "\n".join(logged.output))
@@ -287,7 +287,7 @@ class FailureTests(TonesApp, AioHTTPTestCase):
     async def test_a_server_that_isnt_there_keeps_the_last_copy(self):
         await self.mapdata.server.close()
         now = time.time()
-        with self.assertLogs("smelite", "WARNING") as logged:
+        with self.assertLogs("asl_rm", "WARNING") as logged:
             await self.refresh(now=now)
         self.assertIn("keeping the last copy", "\n".join(logged.output))
         self.assertEqual(self.engine.tone_of(OUTSIDE), "123.0")
@@ -308,14 +308,14 @@ class DemoTests(TonesApp, AioHTTPTestCase):
 class SettingTests(unittest.TestCase):
     def load(self, value):
         with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "smelite.ini"
+            path = Path(tmp) / "asl-rm.ini"
             path.write_text(f"[database]\ntones = {value}\n", encoding="utf-8")
             return load_settings(path).tones
 
     def test_only_asl_turns_it_on_and_anything_else_is_off_with_a_warning(self):
         self.assertEqual(self.load(" ASL "), "asl")
         self.assertEqual(self.load("no"), "")
-        with self.assertLogs("smelite", "WARNING") as logged:
+        with self.assertLogs("asl_rm", "WARNING") as logged:
             self.assertEqual(self.load("yes"), "")
         self.assertIn("tones", logged.output[0])
 

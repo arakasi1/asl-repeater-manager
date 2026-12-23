@@ -6,7 +6,7 @@ import unittest
 import test_advanced_drawer as drawer
 from test_advanced_drawer import CANYON, EVENT_1, HUB
 
-from smelite.server import access_get, access_post
+from asl_rm.server import access_get, access_post
 
 
 class AccessCase(drawer.CommandCase):
@@ -103,7 +103,7 @@ class HubNetworkTests(AccessCase):
         status, data = await self.change("op", HUB, "add", "n0call", comment="Ada")
         self.assertEqual(status, 200, data)
         self.assertEqual(data["allow"], [{"node": "N0CALL", "comment": "Ada", "desc": ""},
-                                         {"node": "W1AW", "comment": "added from SM-Elite", "desc": ""}])
+                                         {"node": "W1AW", "comment": "added from ASL Repeater Manager", "desc": ""}])
         self.assertEqual((await self.change("op", HUB, "remove", "N0CALL"))[0], 200)
         self.assertEqual((await self.change("op", HUB, "remove", "W1AW"))[0], 403)  # the last entry
         self.assertEqual((await self.change("op", HUB, "add", "not a call"))[0], 400)

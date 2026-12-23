@@ -1,4 +1,4 @@
-"""Digital talkers (arakasi1/sm-elite#227): who talks on a bridge's digital side, from MMDVM_Bridge's log."""
+"""Digital talkers (#227): who talks on a bridge's digital side, from MMDVM_Bridge's log."""
 
 import contextlib
 import logging
@@ -12,12 +12,12 @@ from pathlib import Path
 
 from test_node_roles import HUB_DEMO, load_logged
 
-from smelite import demo_network
-from smelite.astdb import NodeDirectory
-from smelite.config import NodeConfig, NodeInfo, Settings, load_settings
-from smelite.digital_talkers import CHUNK, KEEP, LATE_LINE, LONGEST, QUIET, DigitalTalkers, TalkerLog, TalkerMatch, parse
-from smelite.history import HistoryStore, KeyTracker, Keyup
-from smelite.monitor import Engine
+from asl_rm import demo_network
+from asl_rm.astdb import NodeDirectory
+from asl_rm.config import NodeConfig, NodeInfo, Settings, load_settings
+from asl_rm.digital_talkers import CHUNK, KEEP, LATE_LINE, LONGEST, QUIET, DigitalTalkers, TalkerLog, TalkerMatch, parse
+from asl_rm.history import HistoryStore, KeyTracker, Keyup
+from asl_rm.monitor import Engine
 
 HUB, BRIDGE, RIDGE = "1993", "1988", "1990"
 NOON = datetime(2026, 12, 21, 12, 0, 0, tzinfo=timezone.utc).timestamp()
@@ -42,7 +42,7 @@ def warnings():
     messages = []
     handler = logging.Handler(logging.WARNING)
     handler.emit = lambda record: messages.append(record.getMessage())
-    logger = logging.getLogger("smelite")
+    logger = logging.getLogger("asl_rm")
     logger.addHandler(handler)
     try:
         yield messages

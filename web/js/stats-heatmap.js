@@ -1,7 +1,7 @@
-// Fork feature (stats redesign, arakasi1/sm-elite#237): a year on the Stats page. Each hub card shows when its QSOs
+// Fork feature (stats redesign, #237): a year on the Stats page. Each hub card shows when its QSOs
 // happen, a heatmap of QSO minutes with the weekdays down and the site clock's hours across, and beside it its QSOs
 // and its talk time by month, two charts since the two are on different scales. The server works out the minutes
-// (smelite/stats_activity.py), splitting a QSO across the hours and midnights it runs over. Also the summary line's
+// (asl_rm/stats_activity.py), splitting a QSO across the hours and midnights it runs over. Also the summary line's
 // busiest time ("busiest Tuesday evening"), for every period.
 //
 // The heatmap is one hue, the accent, from faint to full; an hour with no QSO is an empty outline, so "none" never

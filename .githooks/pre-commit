@@ -12,7 +12,7 @@ checker=.githooks/spelling.py
 python3 "$checker" staged
 
 echo "pre-commit: pyflakes checks"
-python3 -m flake8 --select=F smelite deploy/*.py tests .githooks/*.py
+python3 -m flake8 --select=F asl_rm deploy/*.py tests .githooks/*.py
 
 echo "pre-commit: node --check"
 for file in web/js/*.js tools/*/*.js; do

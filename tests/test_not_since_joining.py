@@ -11,14 +11,14 @@ from pathlib import Path
 from aiohttp import web
 from aiohttp.test_utils import AioHTTPTestCase
 
-from smelite.astdb import NodeDirectory
-from smelite.auth import AuthStore
-from smelite.config import NodeConfig, Settings, load_settings
-from smelite.history import HistoryStore, Keyup
-from smelite.monitor import Engine
-from smelite.server import forwarded, guard, headers, websocket
+from asl_rm.astdb import NodeDirectory
+from asl_rm.auth import AuthStore
+from asl_rm.config import NodeConfig, Settings, load_settings
+from asl_rm.history import HistoryStore, Keyup
+from asl_rm.monitor import Engine
+from asl_rm.server import forwarded, guard, headers, websocket
 
-HUB_DEMO = Path(__file__).resolve().parent.parent / "config" / "hub-demo" / "smelite.ini"
+HUB_DEMO = Path(__file__).resolve().parent.parent / "config" / "hub-demo" / "asl-rm.ini"
 HUB, EVENT_1, RIDGE = "1993", "1994", "1990"
 # The hub demo's made-up outside nodes.
 OUTSIDE, MONITOR, VISITOR = "1981", "1982", "1984"
@@ -42,7 +42,7 @@ class LiveConnectionApp:
         settings.demo = False
         settings.data_dir = data
         settings.sessions_enabled = False
-        self.auth = AuthStore(data / "smelite.db")
+        self.auth = AuthStore(data / "asl-rm.db")
         self.history = HistoryStore(data / "history.db")
         self.engine = Engine(settings, auth=self.auth, directory=NodeDirectory(data / "astdb.txt", data / "private.txt", "", 15),
                              history=self.history)
@@ -73,7 +73,7 @@ class LiveConnectionApp:
     async def replay(self, node=HUB, public="read", token=None):
         """Every message a page watching ``node`` gets when it connects, up to the pong."""
         self.engine.settings.public = public
-        socket = await self.client.ws_connect("/ws", headers={"Cookie": f"smelite={token}"} if token else {})
+        socket = await self.client.ws_connect("/ws", headers={"Cookie": f"asl-rm={token}"} if token else {})
         await socket.send_json({"action": "subscribe", "nodes": [node]})
         await socket.send_json({"action": "ping"})
         messages = []

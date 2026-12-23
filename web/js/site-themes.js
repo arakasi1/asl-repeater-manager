@@ -1,4 +1,4 @@
-// Fork feature (site themes, arakasi1/sm-elite#108): the site's own custom themes, kept on the server beside the
+// Fork feature (site themes, #108): the site's own custom themes, kept on the server beside the
 // site default, so every browser lists them after the built-in ones, in Settings under Theme. theme.js lists and picks
 // them, this file keeps the browser's copy, and admin-site.js has the admins' tools.
 

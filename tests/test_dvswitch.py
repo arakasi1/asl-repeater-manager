@@ -7,11 +7,11 @@ from pathlib import Path
 from aiohttp import web
 from aiohttp.test_utils import AioHTTPTestCase
 
-from smelite.auth import AuthStore, User
-from smelite.config import NodeConfig, Settings
-from smelite.dvswitch import DVSwitch, DVSwitchError, mode_ports, packet, parse_layout
-from smelite.monitor import Engine
-from smelite.server import dvswitch_get, dvswitch_mode, dvswitch_tune
+from asl_rm.auth import AuthStore, User
+from asl_rm.config import NodeConfig, Settings
+from asl_rm.dvswitch import DVSwitch, DVSwitchError, mode_ports, packet, parse_layout
+from asl_rm.monitor import Engine
+from asl_rm.server import dvswitch_get, dvswitch_mode, dvswitch_tune
 
 LAYOUT = """
 [node 1999]
@@ -151,7 +151,7 @@ class BridgeTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(DVSwitchError):
             self.dvs.view("2000")
 
-    # Fork fix (arakasi1/sm-elite#309): a bridge on the talkgroup it started with has no last_tune.
+    # Fork fix (#309): a bridge on the talkgroup it started with has no last_tune.
     async def test_a_dmr_bridge_nobody_has_retuned_is_on_the_talkgroup_it_started_with(self):
         for tg, named in ((9, "Local 9"), ("9", "Local 9"), (64999, "64999")):
             with self.subTest(tg=tg):
@@ -226,7 +226,7 @@ class TuningApp(AioHTTPTestCase):
         data = Path(self.tmp.name)
         conf = data / "dvswitch.ini"
         conf.write_text(TUNING_LAYOUT.format(tuning=self.tuning))
-        self.auth = AuthStore(data / "smelite.db")
+        self.auth = AuthStore(data / "asl-rm.db")
         settings = Settings(
             demo=True, data_dir=data, favorites_dir=data, dvswitch_file=conf,
             nodes=[NodeConfig(node="1999", host="demo", port=0, user="demo", password="")],

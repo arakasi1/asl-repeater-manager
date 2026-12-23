@@ -1,11 +1,11 @@
-/* Fork feature (traffic lines, arakasi1/sm-elite#286): the lines of a map with cards (js/netmap-lines.js). A talker's line
+/* Fork feature (traffic lines, #286): the lines of a map with cards (js/netmap-lines.js). A talker's line
    is the audio's path in css/netmap.css, in the talking colors. The audio going out to the listeners has a color of its
    own, --hear-edge, which falls back to the theme's Network color, cool beside the talking colors in every built-in theme. */
 .netmap-band .wire.live.hear .link { stroke: color-mix(in srgb, var(--hear-edge, var(--network)) 35%, var(--bg)); }
 .netmap-band .wire.hear .flow:is(.in, .out, .both) { stroke: var(--hear-edge, var(--network)); }
 .netmap-band .wire.live.hear .joint { fill: var(--hear-edge, var(--network)); stroke: var(--hear-edge, var(--network)); }
 .netmap-band .wire.live.hear .spine-arrow.on { fill: var(--hear-edge, var(--network)); }
-/* A card's line to its hub (arakasi1/sm-elite#287), and the listeners' line of a hub's box of pills (arakasi1/sm-elite#288):
+/* A card's line to its hub (#287), and the listeners' line of a hub's box of pills (#288):
    thinner while it is a listeners' line than while it is a talker's. The arrowhead into a card or pill says who gets the
    audio without motion, and at rest which end of a listen-only link does. */
 .netmap-band :is(.wire.card-line, .group-line > .wire).hear :is(.link, .flow) { stroke-width: 3.5; }
@@ -17,9 +17,9 @@
 /* Solid with reduced motion, so over the next piece's end too. */
 @media (prefers-reduced-motion: reduce) { .group-line .flow { stroke-linecap: square; } }
 .group-line:not(.from-hub) .joint { display: none; }
-/* In a box that scrolls, the pieces of a row not wholly in view (arakasi1/sm-elite#280). */
+/* In a box that scrolls, the pieces of a row not wholly in view (#280). */
 .group-line.cut { display: none; }
-/* A join of two hubs (arakasi1/sm-elite#289) is a talker's line too, as thin and gray at rest as any other. Its arrowhead
+/* A join of two hubs (#289) is a talker's line too, as thin and gray at rest as any other. Its arrowhead
    looks as one on the way of a card's line does (css/netmap-spine.css). */
 .netmap-join.lined:not(.live) .link { stroke: var(--muted); stroke-width: 2; }
 .netmap-join > .join-way { fill: var(--talk-edge, var(--keyed)); stroke: var(--bg); stroke-width: 1.25; stroke-linejoin: round; }

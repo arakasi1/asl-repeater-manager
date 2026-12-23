@@ -1,16 +1,16 @@
-// Fork feature (failure flags, arakasi1/sm-elite#143). A hub card, repeater tile
+// Fork feature (failure flags, #143). A hub card, repeater tile
 // or node card shows a ⚠ when something scheduled on its node failed or was
 // skipped. The server sends flags only to people who may control the node, and
 // keeps who has seen them, so the ⚠ stays across reloads until this user opens
 // the schedule. Clicking the ⚠ opens it at that node, in Admin (js/admin-schedule.js).
 //
-// Fork feature (bridges, arakasi1/sm-elite#230): a hub whose bridge should be
+// Fork feature (bridges, #230): a hub whose bridge should be
 // back but isn't gets one too (kind "bridge", naming the bridge). That one is
 // no scheduled change: the server sends it while the bridge is out, and it goes
 // once the bridge is back, not when the schedule is opened. Clicking it opens
 // the bridge's DVSwitch panel, where the user may.
 //
-// Fork feature (open hubs, arakasi1/sm-elite#249): an open hub gets one (kind
+// Fork feature (open hubs, #249): an open hub gets one (kind
 // "open hub") while a node it drops keeps coming back, naming the node. It hides
 // no other flag: one that comes with another is in that flag's ``also``, and its
 // text is added to the title. The server sends it until the node has stayed away
@@ -18,7 +18,7 @@
 // So does a node of ours linked to the hub that hasn't answered for a minute
 // (cause "unread"), naming it: the watch drops nobody there until it answers.
 // A node the hub never drops that makes a loop gives it one too (cause
-// "loop", arakasi1/sm-elite#250), sent until the loop is gone.
+// "loop", #250), sent until the loop is gone.
 //
 // Loaded before app.js; uses app.js globals (api, nodeLabel, whenLabel)
 // and pages.js's pageHref only when called.
@@ -41,11 +41,11 @@ function scheduleFlag(id) {
   button.addEventListener("click", (event) => {
     event.stopPropagation();
     // The ⚠ goes once the schedule is open, so focus comes back to the card's own menu when it closes.
-    // Fork feature (hub box, arakasi1/sm-elite#211): a hub's menu is in its box on the screen (js/hub-box.js).
+    // Fork feature (hub box, #211): a hub's menu is in its box on the screen (js/hub-box.js).
     const home = hubAskSlot(id)?.closest(".hub-box") || button.closest("article");
     home?.querySelector(".hub-menu > summary, .tile-menu > summary")?.focus();
     if (scheduleFlags[id]?.kind === "open hub") return void accessOn(id); // Fork feature (open hubs, #249): js/advanced.js
-    // Fork feature (bridges, arakasi1/sm-elite#230): a bridge's opens its DVSwitch panel (js/bridge-card.js, app.js).
+    // Fork feature (bridges, #230): a bridge's opens its DVSwitch panel (js/bridge-card.js, app.js).
     const bridge = scheduleFlags[id]?.kind === "bridge" ? scheduleFlags[id].bridge : null;
     if (bridge) {
       if (bridgeDvswitch(bridge) && canCommand(bridge)) openDvswitchOn(bridge);
@@ -66,7 +66,7 @@ function paintScheduleFlag(button) {
   const flag = scheduleFlags[id];
   button.hidden = !flag;
   if (!flag) return;
-  // Fork feature (open hubs, arakasi1/sm-elite#249): an open hub's ⚠s that came with this one.
+  // Fork feature (open hubs, #249): an open hub's ⚠s that came with this one.
   const also = (flag.also || []).map(openHubFlagText);
   const more = also.map(([text, until]) => `\n\n${[text, until].filter(Boolean).join("\n")}`).join("");
   const moreLabel = also.map(([text]) => ` ${text}`).join("");
@@ -76,7 +76,7 @@ function paintScheduleFlag(button) {
     button.setAttribute("aria-label", `${text}${moreLabel} Open Who can connect`);
     return;
   }
-  if (flag.kind === "bridge") { // Fork feature (bridges, arakasi1/sm-elite#230)
+  if (flag.kind === "bridge") { // Fork feature (bridges, #230)
     const text = `${flag.reason}. Since ${whenLabel(flag.at)}.`;
     button.title = `${text}\nThis goes once the bridge is back.${more}`;
     button.setAttribute("aria-label", `${text}${moreLabel}`);
@@ -88,7 +88,7 @@ function paintScheduleFlag(button) {
   button.setAttribute("aria-label", `${text}.${moreLabel} Open ${place}`);
 }
 
-// Fork feature (open hubs, arakasi1/sm-elite#249): what an open hub's ⚠ says, and when it goes.
+// Fork feature (open hubs, #249): what an open hub's ⚠ says, and when it goes.
 function openHubFlagText(flag) {
   if (flag.cause === "unread") {
     const who = nodeLabel(flag.node) || flag.node;

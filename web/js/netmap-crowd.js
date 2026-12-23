@@ -1,4 +1,4 @@
-// Fork feature (network map, arakasi1/sm-elite#190): crowded boxes scroll. A Linked nodes or App users box with more than
+// Fork feature (network map, #190): crowded boxes scroll. A Linked nodes or App users box with more than
 // NETMAP_CROWD.rows rows of pills stops growing there and scrolls inside itself, so a busy session doesn't push the rest
 // of the map off the screen. The row it ends in is cut in half, which shows that there is more. A repeater's own links are
 // never cut, and neither is any box on the map-only page: nobody may be there to scroll it.
@@ -164,11 +164,11 @@ function netmapCrowdFollow(map, layout, data, still) {
 function netmapCrowdScrolled(map) {
   if (!map.drawn || !map.shown()) return;
   const { data, layout: last } = map.drawn;
-  if (last.spine) { // Fork feature (traffic lines, arakasi1/sm-elite#290): js/netmap-spine.js
+  if (last.spine) { // Fork feature (traffic lines, #290): js/netmap-spine.js
     netmapSpineScrolled(map);
     return;
   }
-  netmapLinedScrolled(map, last); // Fork feature (traffic lines, arakasi1/sm-elite#288): js/netmap-lines.js
+  netmapLinedScrolled(map, last); // Fork feature (traffic lines, #288): js/netmap-lines.js
   const lined = (pill) => last.pills.get(pill).line || last.branches.has(pill);
   if (![...last.boxes.values()].some((box) => box.scroll && box.pills.some(lined))) return;
   const layout = netmapPlan(map, data, map.width);

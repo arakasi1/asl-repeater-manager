@@ -1,4 +1,4 @@
-// Fork feature (one talk timer, arakasi1/sm-elite#204): how long someone has been talking. Last heard's Now row and the
+// Fork feature (one talk timer, #204): how long someone has been talking. Last heard's Now row and the
 // network map say it for the same key-up, so both ask talkSeconds here, and one tick (talkTick) draws both: they can't
 // differ by a second.
 //
@@ -12,7 +12,7 @@
 //
 // Loaded before the netmap files and app.js; uses app.js's state and netmap-timer.js's netmapTxMarks only when called.
 
-// Seconds two records of one key-up may differ about its start: HEARD_SLACK in smelite/netmap.py, and the map's rounding.
+// Seconds two records of one key-up may differ about its start: HEARD_SLACK in asl_rm/netmap.py, and the map's rounding.
 const TALK_SLACK = 4;
 const TALK_WARN = 30; // seconds before a time-out that its warning starts
 // Seconds the two clocks' difference must grow by at once to be a clock that was set, rather than a row that came late.

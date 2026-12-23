@@ -1,0 +1,26 @@
+[Unit]
+Description=ASL Repeater Manager ISP database download (DB-IP IP to ASN Lite)
+After=network-online.target
+Wants=network-online.target
+ConditionPathIsDirectory=/var/lib/asl-rm
+
+[Service]
+Type=oneshot
+# Fork feature (ISP lookup). The dashboard's own account: it owns the data
+# folder the file goes in, and needs nothing else.
+User=asl-rm
+Group=asl-rm
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/asl-rm
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+ExecStart=/usr/bin/python3 /usr/lib/asl-rm/isp_update.py --dest /var/lib/asl-rm/dbip-asn-lite.mmdb
+Environment=PYTHONDONTWRITEBYTECODE=1

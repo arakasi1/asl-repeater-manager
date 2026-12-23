@@ -1,4 +1,4 @@
-"""The site tag (fork feature, arakasi1/sm-elite#78), through the HTTP app.
+"""The site tag (fork feature, #78), through the HTTP app.
 
 ``[site] site_tag`` tags the site's own hubs and repeaters the way a partner's
 ``operator`` tag marks theirs. It's display only: no class, partner rule or
@@ -10,7 +10,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from smelite.config import load_settings
+from asl_rm.config import load_settings
 import test_link_classes as link_classes
 from test_link_classes import HUB, HUB_CLASSES, HUB_LINKS, HUB_DEMO, ClassApp, snap
 
@@ -27,7 +27,7 @@ def tagged(settings, tag=TAG):
 class SiteTagSettingTests(unittest.TestCase):
     def load(self, site):
         with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "smelite.ini"
+            path = Path(tmp) / "asl-rm.ini"
             path.write_text(f"[site]\n{site}", encoding="utf-8")
             return load_settings(path).site_tag
 

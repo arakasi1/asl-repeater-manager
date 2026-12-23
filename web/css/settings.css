@@ -1,4 +1,4 @@
-/* Fork feature (Settings as one popup, arakasi1/sm-elite#304): js/settings.js. The popup keeps to the right, below the
+/* Fork feature (Settings as one popup, #304): js/settings.js. The popup keeps to the right, below the
    header, and hardly dims the page, so a theme or a display choice shows there as it is tried. */
 #settings-alerts-on svg { width: 0.95rem; height: 0.95rem; margin-left: 0.4rem; vertical-align: -0.12rem; fill: currentColor; }
 

@@ -1,4 +1,4 @@
-"""import-archive --tx (fork feature, arakasi1/sm-elite#90): each node's transmitter time from the activity logs,
+"""import-archive --tx (fork feature, #90): each node's transmitter time from the activity logs,
 checked through the command line and what an app built on the data folder serves."""
 
 import contextlib
@@ -7,8 +7,8 @@ import sqlite3
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from smelite.__main__ import main
-from smelite.totals import TotalsStore
+from asl_rm.__main__ import main
+from asl_rm.totals import TotalsStore
 from test_import_archive import HUB, MESA, STOCK_NODES, HistoryImportCase, ImportCase
 
 

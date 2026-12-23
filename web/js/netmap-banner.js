@@ -1,18 +1,18 @@
-// Fork feature (map while talking, arakasi1/sm-elite#260): on a phone, who is talking, in a banner pinned to the top of
+// Fork feature (map while talking, #260): on a phone, who is talking, in a banner pinned to the top of
 // the map while they talk: "1985 N0VLT · 0:12 · via Valley Hub → Hub". Only on a map with cards (body.map-main, and the
 // map-only page of a site with hubs) in its phone form: there the talker is often scrolled off, and on the desktop the
 // whole map is in view.
 //
-// The way in is the server's (`path` on a talker, smelite/netmap.py): the nodes of ours its audio crosses, in steps, sent
+// The way in is the server's (`path` on a talker, asl_rm/netmap.py): the nodes of ours its audio crosses, in steps, sent
 // only where there are two or more. A link that names someone keyed beyond it (`far_talker`, js/netmap-via.js) adds its
 // pill's own second line, "via 1950 N0NET · delayed". The time is the pill's timer (talkMark), so it counts, warns near a
 // time-out and says "timed out?" with it.
 //
 // The map keeps an empty strip at its top for it (NETMAP_BANNER.strip, which js/netmap-spine.js leaves above the first
 // card), so the banner covers no card there, and a key-up moves nothing; scrolled, it lies over the map. Fork fix (banner
-// room, arakasi1/sm-elite#282): where a link can name who is keyed beyond it (network_map = asl) the strip has room for
+// room, #282): where a link can name who is keyed beyond it (network_map = asl) the strip has room for
 // that second line too, so it never covers the first card and coming or going moves nothing. It goes when
-// nobody talks, and the strip stays. Fork fix (one Network map, arakasi1/sm-elite#271): it shows one talker, the first,
+// nobody talks, and the strip stays. Fork fix (one Network map, #271): it shows one talker, the first,
 // on one line, ending in how many others talk ("+2"), since one map now has the talkers of hubs that aren't joined, and
 // a second row would cover the first card; all of them are read out. Its rows are made again only when who talks, or
 // their way in, changes; the seconds are talkTick's. Who keys up is already read out (hub-tabs.js's sayHubAir, and the
@@ -24,7 +24,7 @@
 const NETMAP_BANNER = { strip: 40, far: 18 };
 
 // The room js/netmap-spine.js keeps above the first card: with the second line where the site crawls AllStarLink, the
-// only place a link's `far_talker` comes from (smelite/netmap_far.py).
+// only place a link's `far_talker` comes from (asl_rm/netmap_far.py).
 function netmapBannerStrip() {
   return NETMAP_BANNER.strip + (state.boot?.network_map === "asl" ? NETMAP_BANNER.far : 0);
 }
@@ -75,7 +75,7 @@ function netmapBannerRow(data, id) {
   const node = data.nodes.find((item) => item.id === id) || { id };
   const name = node.ours ? nodeLabel(id) || id : node.app ? id : outsideName(id, node.desc).join(" ");
   const talker = (data.talkers || []).find((item) => item.node === id);
-  const digital = digitalTalker(talker?.digital); // Fork feature (digital talkers, arakasi1/sm-elite#227): js/bridge-card.js
+  const digital = digitalTalker(talker?.digital); // Fork feature (digital talkers, #227): js/bridge-card.js
   const path = talker?.path?.map((step) => step.map((hop) => nodeLabel(hop) || hop));
   const link = data.links.find((item) => item.b === id && item.far_talker);
   const far = link ? { far: netmapViaText(netmapViaParts(link)), beyond: netmapViaSaid(link) } : {};

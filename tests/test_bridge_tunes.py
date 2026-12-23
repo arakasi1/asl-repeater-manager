@@ -1,4 +1,4 @@
-"""Fork feature (bridges, arakasi1/sm-elite#228): a bridge's card names its mode and talkgroup, through the HTTP app."""
+"""Fork feature (bridges, #228): a bridge's card names its mode and talkgroup, through the HTTP app."""
 
 import json
 import tempfile
@@ -8,16 +8,16 @@ from pathlib import Path
 from aiohttp import web
 from aiohttp.test_utils import AioHTTPTestCase
 
-from smelite.astdb import NodeDirectory
-from smelite.auth import AuthStore
-from smelite.config import NodeConfig, load_settings
-from smelite.dvswitch import DVSwitch
-from smelite.monitor import Engine
-from smelite.server import bootstrap, dvswitch_get, dvswitch_mode, dvswitch_tune, forwarded, guard, headers, websocket
+from asl_rm.astdb import NodeDirectory
+from asl_rm.auth import AuthStore
+from asl_rm.config import NodeConfig, load_settings
+from asl_rm.dvswitch import DVSwitch
+from asl_rm.monitor import Engine
+from asl_rm.server import bootstrap, dvswitch_get, dvswitch_mode, dvswitch_tune, forwarded, guard, headers, websocket
 
 CONFIG = Path(__file__).resolve().parent.parent / "config"
-HUB_DEMO = CONFIG / "hub-demo" / "smelite.ini"
-STOCK = CONFIG / "smelite.ini"
+HUB_DEMO = CONFIG / "hub-demo" / "asl-rm.ini"
+STOCK = CONFIG / "asl-rm.ini"
 HUB, BRIDGE = "1993", "1988"
 
 
@@ -37,7 +37,7 @@ class BridgeApp:
         settings = self.settings()
         settings.data_dir = data
         settings.sessions_enabled = False
-        self.auth = AuthStore(data / "smelite.db")
+        self.auth = AuthStore(data / "asl-rm.db")
         self.engine = Engine(settings, auth=self.auth, directory=NodeDirectory(data / "astdb.txt", data / "private.txt", "", 15))
         app = web.Application(middlewares=[forwarded, headers, guard])
         app["engine"] = self.engine
@@ -58,7 +58,7 @@ class BridgeApp:
         return self.auth.create_session(self.auth.get_user(role))
 
     def cookie(self, token):
-        return {"Cookie": f"smelite={token}"} if token else {}
+        return {"Cookie": f"asl-rm={token}"} if token else {}
 
     async def open(self, token=None):
         """A socket subscribed to the hub, and the bridge_tunes messages of its replay (sent before the pong)."""

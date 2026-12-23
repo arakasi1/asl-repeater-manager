@@ -1,4 +1,4 @@
-"""Scheduled link alerts (fork feature, arakasi1/sm-elite#151): what plays where, when, and who hears it.
+"""Scheduled link alerts (fork feature, #151): what plays where, when, and who hears it.
 
 The demo network notes every sound a node is told to play, and works out from its own links who heard it. Time is the
 tests' own here too: a wait takes no real time, and the node whose wait is over first goes on first.
@@ -19,19 +19,19 @@ from test_scheduled_links import (
     CANYON, EVENT_1, EVENT_2, EVENT_GUEST, HUB, MESA, OTHER, OUTSIDE, PARTNER, PARTNER_HUB, RIDGE, SUNDAY, SiteCase, at,
 )
 
-from smelite import demo, demo_network
-from smelite.astdb import NodeDirectory
-from smelite.config import NodeConfig, Settings, load_settings
-from smelite.demo_network import LiveLinks
-from smelite.link_alert_player import OwnAsterisk
-from smelite.link_alerts import AFTER, ALERTS, BEFORE, GOING_BACK, OFF, SOUND, TEXT, AlertWords, LinkForm, Say, load, within
-from smelite.message_schedule import MessageSchedules
-from smelite.messages import Message, Messages, MessageStore
-from smelite.monitor import Engine
-from smelite.schedule import Job
-from smelite.scheduled_links import ScheduledLink, ScheduledLinkStore
-from smelite.sounds import SoundError, Sounds
-from smelite.wording import NodeWords, OnAir
+from asl_rm import demo, demo_network
+from asl_rm.astdb import NodeDirectory
+from asl_rm.config import NodeConfig, Settings, load_settings
+from asl_rm.demo_network import LiveLinks
+from asl_rm.link_alert_player import OwnAsterisk
+from asl_rm.link_alerts import AFTER, ALERTS, BEFORE, GOING_BACK, OFF, SOUND, TEXT, AlertWords, LinkForm, Say, load, within
+from asl_rm.message_schedule import MessageSchedules
+from asl_rm.messages import Message, Messages, MessageStore
+from asl_rm.monitor import Engine
+from asl_rm.schedule import Job
+from asl_rm.scheduled_links import ScheduledLink, ScheduledLinkStore
+from asl_rm.sounds import SoundError, Sounds
+from asl_rm.wording import NodeWords, OnAir
 
 JOINS = '"Sunday Net starts at 7:45 PM. This repeater will be linked to Event 1."'
 LEAVES = '"Sunday Net is ending here. This repeater is leaving Event 1 now."'
@@ -598,7 +598,7 @@ class StillTests(AlertCase):
 
 
 class WordingTests(AlertCase):
-    """Club names, callsigns and the link's own blanks in what is heard (arakasi1/sm-elite#201)."""
+    """Club names, callsigns and the link's own blanks in what is heard (#201)."""
 
     def start_service(self):
         super().start_service()
@@ -747,7 +747,7 @@ class CannotPlayTests(AlertCase):
     async def test_an_error_nobody_thought_of_stops_nothing(self):
         self.schedule(CANYON, EVENT_1)
         self.engine.link_alerts.clear = mock.AsyncMock(side_effect=RuntimeError("boom"))
-        with self.assertLogs("smelite", "ERROR"):
+        with self.assertLogs("asl_rm", "ERROR"):
             await self.through(CANYON, EVENT_1)
         self.assertEqual({text.split(": ", 1)[1] for _node, _result, text in self.alerts()},
                          {"failed: an unexpected error, see the service's log"})
@@ -818,7 +818,7 @@ class SetupTests(SiteCase):
         ):
             await self.refused(error, alerts=self.alerts(before=say))
 
-    async def test_own_words_are_checked_as_they_are_heard_and_kept_with_their_blanks(self):  # arakasi1/sm-elite#201
+    async def test_own_words_are_checked_as_they_are_heard_and_kept_with_their_blanks(self):  # #201
         self.links.read_only = frozenset()
         self.engine.settings.on_air[EVENT_1] = OnAir("Event Club", "N0RDG")
         text = "{name} at {start} from the {club}. This is {callsign}."
@@ -841,7 +841,7 @@ class SetupTests(SiteCase):
         _, data = await self.preview("op", node=CANYON, **form)
         self.assertEqual((data["wording"]["values"]["callsign"], data["wording"]["values"]["node"]), ("", "This repeater"))
 
-    async def test_a_message_the_node_has_no_callsign_for_is_refused(self):  # arakasi1/sm-elite#194
+    async def test_a_message_the_node_has_no_callsign_for_is_refused(self):  # #194
         self.links.read_only = frozenset()
         store = MessageStore(self.data / "messages.db")
         self.addCleanup(store.close)
@@ -905,7 +905,7 @@ class StoreTests(unittest.TestCase):
 
 
 class WordsTests(unittest.TestCase):
-    """The words of an alert: the standard message, and someone's own with blanks in them (arakasi1/sm-elite#201)."""
+    """The words of an alert: the standard message, and someone's own with blanks in them (#201)."""
 
     def words(self, *, labels={}, repeaters=(), on_air={}, most=300):
         verbs = SimpleNamespace(label=lambda node: labels.get(node, node), repeaters=repeaters)
@@ -999,7 +999,7 @@ class OwnAsteriskTests(unittest.IsolatedAsyncioTestCase):
 class SettingTests(unittest.TestCase):
     def test_the_lead_time_is_a_setting(self):
         with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "smelite.ini"
+            path = Path(tmp) / "asl-rm.ini"
             for text, minutes in (("", 2.0), ("[scheduled_links]\nalert_lead_minutes = 5\n", 5.0)):
                 path.write_text(f"[server]\ndata_dir = {tmp}\n{text}")
                 self.assertEqual(load_settings(path).alert_lead_minutes, minutes)

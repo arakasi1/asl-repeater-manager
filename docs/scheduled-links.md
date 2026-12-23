@@ -58,7 +58,7 @@ Which key-ups count depends on what is linked:
 - A node that was already on its target, or was moved by hand, has nothing to drop, so it doesn't wait.
 - The key-ups are heard with no page open. With Last heard turned off, the dashboard polls the hubs and repeaters for this only from shortly before an end until it is done.
 
-The times are settings, in minutes, in `smelite.ini`:
+The times are settings, in minutes, in `asl-rm.ini`:
 
 ```ini
 [scheduled_links]

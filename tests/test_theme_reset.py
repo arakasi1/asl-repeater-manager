@@ -1,4 +1,4 @@
-"""Fork feature (theme reset, arakasi1/sm-elite#170): an admin puts every browser back on the site default once."""
+"""Fork feature (theme reset, #170): an admin puts every browser back on the site default once."""
 
 import tempfile
 import unittest
@@ -8,13 +8,13 @@ from unittest import mock
 from aiohttp import FormData, web
 from aiohttp.test_utils import AioHTTPTestCase
 
-from smelite import backup
-from smelite.actions import ActionLog
-from smelite.astdb import NodeDirectory
-from smelite.auth import AuthStore
-from smelite.config import load_settings
-from smelite.monitor import Engine
-from smelite.server import bootstrap, forwarded, guard, headers, settings_restore, site_theme_reset, site_theme_set
+from asl_rm import backup
+from asl_rm.actions import ActionLog
+from asl_rm.astdb import NodeDirectory
+from asl_rm.auth import AuthStore
+from asl_rm.config import load_settings
+from asl_rm.monitor import Engine
+from asl_rm.server import bootstrap, forwarded, guard, headers, settings_restore, site_theme_reset, site_theme_set
 
 ROOT = Path(__file__).resolve().parent.parent
 PASSWORD = "long-password"
@@ -26,12 +26,12 @@ class ThemeResetTests(AioHTTPTestCase):
     async def get_application(self):
         self.tmp = tempfile.TemporaryDirectory()
         data = Path(self.tmp.name)
-        settings = load_settings(ROOT / "config" / "smelite.ini")
+        settings = load_settings(ROOT / "config" / "asl-rm.ini")
         settings.demo = False
         settings.data_dir = data
         settings.sessions_enabled = False
         settings.admin_enabled = True  # for the settings restore
-        self.auth = AuthStore(data / "smelite.db")
+        self.auth = AuthStore(data / "asl-rm.db")
         self.actions = ActionLog(data / "actions.db")
         self.engine = Engine(
             settings, auth=self.auth, actions=self.actions,
@@ -56,7 +56,7 @@ class ThemeResetTests(AioHTTPTestCase):
         self.tmp.cleanup()
 
     def cookie(self, who):
-        return {"Cookie": f"smelite={self.tokens[who]}"} if self.tokens[who] else {}
+        return {"Cookie": f"asl-rm={self.tokens[who]}"} if self.tokens[who] else {}
 
     async def call(self, method, path, body=None, who="admin"):
         response = await self.client.request(method, path, json=body, headers=self.cookie(who))
@@ -67,7 +67,7 @@ class ThemeResetTests(AioHTTPTestCase):
         if at is None:
             status, reply = await self.call("POST", "/api/site/theme/reset")
         else:
-            with mock.patch("smelite.theme_reset.time") as clock:  # not time.time itself, which logins run out by
+            with mock.patch("asl_rm.theme_reset.time") as clock:  # not time.time itself, which logins run out by
                 clock.time.return_value = at
                 status, reply = await self.call("POST", "/api/site/theme/reset")
         self.assertEqual(status, 200, reply)
@@ -89,7 +89,7 @@ class ThemeResetTests(AioHTTPTestCase):
         self.tokens["admin"] = self.auth.create_session(self.auth.get_user("admin"))
 
     def backup(self):
-        return backup.create(self.engine.settings.config_dir, {"smelite.db": self.auth}, "0.0.1", "node-a")
+        return backup.create(self.engine.settings.config_dir, {"asl-rm.db": self.auth}, "0.0.1", "node-a")
 
     async def test_a_reset_reaches_every_page_load_and_tells_the_admin(self):
         told = await self.reset(at=1_700_000_000.9)

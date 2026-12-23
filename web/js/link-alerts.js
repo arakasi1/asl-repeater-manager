@@ -1,13 +1,13 @@
-// Fork feature (scheduled link alerts, arakasi1/sm-elite#151): "On the air" in
+// Fork feature (scheduled link alerts, #151): "On the air" in
 // the Scheduled links dialog. It shows what a scheduled link will say before
 // its start and at its end, and lets someone put their own words or a saved
 // sound in its place, or turn it off. The server writes the standard messages
-// (smelite/link_alerts.py), from what is in the form so far, and says what the
+// (asl_rm/link_alerts.py), from what is in the form so far, and says what the
 // node can play.
 //
 // Someone's own words start as the standard message. They can have blanks for the
-// link's facts and the node's {club} and {callsign} (arakasi1/sm-elite#201). The
-// server fills them in as it plays them (smelite/wording.py); this shows the
+// link's facts and the node's {club} and {callsign} (#201). The
+// server fills them in as it plays them (asl_rm/wording.py); this shows the
 // finished words first.
 //
 // Loaded before js/scheduled-links.js, whose form it is part of; uses its

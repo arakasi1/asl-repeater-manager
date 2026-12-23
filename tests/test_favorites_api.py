@@ -8,16 +8,16 @@ from unittest import mock
 from aiohttp import web
 from aiohttp.test_utils import AioHTTPTestCase
 
-from smelite.actions import ActionLog
-from smelite.astdb import NodeDirectory
-from smelite.auth import AuthStore
-from smelite.config import load_settings
-from smelite.monitor import Engine
-from smelite.favorites import parse_favorites
-from smelite.server import favorites_add, favorites_delete, favorites_edit, favorites_get, guard
+from asl_rm.actions import ActionLog
+from asl_rm.astdb import NodeDirectory
+from asl_rm.auth import AuthStore
+from asl_rm.config import load_settings
+from asl_rm.monitor import Engine
+from asl_rm.favorites import parse_favorites
+from asl_rm.server import favorites_add, favorites_delete, favorites_edit, favorites_get, guard
 
-STOCK = Path(__file__).resolve().parent.parent / "config" / "smelite.ini"
-HUB_DEMO = Path(__file__).resolve().parent.parent / "config" / "hub-demo" / "smelite.ini"
+STOCK = Path(__file__).resolve().parent.parent / "config" / "asl-rm.ini"
+HUB_DEMO = Path(__file__).resolve().parent.parent / "config" / "hub-demo" / "asl-rm.ini"
 FILE_TEXT = """\
 ; a comment the server keeps on a read
 [general]
@@ -43,7 +43,7 @@ class FavoritesApp(AioHTTPTestCase):
         self.folder.mkdir()
         self.path = self.folder / "favorites.ini"
         self.path.write_text(FILE_TEXT, encoding="utf-8")
-        self.auth = AuthStore(data / "smelite.db")
+        self.auth = AuthStore(data / "asl-rm.db")
         self.log = ActionLog(data / "actions.db")
         self.engine = Engine(
             settings, auth=self.auth, actions=self.log,
@@ -69,7 +69,7 @@ class FavoritesApp(AioHTTPTestCase):
         return self.auth.create_session(self.auth.get_user(name))
 
     async def call(self, method, body=None, token=None, file="favorites.ini"):
-        headers = {"Cookie": f"smelite={token}"} if token else {}
+        headers = {"Cookie": f"asl-rm={token}"} if token else {}
         if method == "GET":
             response = await self.client.get(f"/api/favorites?file={file}", headers=headers)
         else:
@@ -83,7 +83,7 @@ class FavoritesApp(AioHTTPTestCase):
 
 
 class FavoritesVersionTests(FavoritesApp):
-    """arakasi1/sm-elite#130: a change made from an old copy of the file is refused, never written."""
+    """#130: a change made from an old copy of the file is refused, never written."""
 
     async def test_get_returns_a_version_that_follows_the_files_text(self):
         token = self.log_in("viewer")
@@ -202,7 +202,7 @@ COMMANDS = [
 
 
 class FavoritesEditTests(FavoritesApp):
-    """arakasi1/sm-elite#131: Edit list's rename, move, Add heading and remove, on a site without roles."""
+    """#131: Edit list's rename, move, Add heading and remove, on a site without roles."""
 
     async def asyncSetUp(self):
         await super().asyncSetUp()
@@ -396,7 +396,7 @@ def placed(path):
 
 
 class FavoritesShowOnTests(FavoritesApp):
-    """arakasi1/sm-elite#134: on a site with roles, Add and Add heading can put an entry in one of our nodes' sections."""
+    """#134: on a site with roles, Add and Add heading can put an entry in one of our nodes' sections."""
 
     CONFIG = HUB_DEMO
 
@@ -491,7 +491,7 @@ cmd[] = ""
 
 
 class FavoritesSectionGateTests(FavoritesApp):
-    """arakasi1/sm-elite#134: renaming, moving or removing an entry in a node's section needs that node, as adding does."""
+    """#134: renaming, moving or removing an entry in a node's section needs that node, as adding does."""
 
     CONFIG = HUB_DEMO
 
@@ -560,7 +560,7 @@ class FavoritesSectionGateTests(FavoritesApp):
 
 
 class FavoritesLockedTests(FavoritesApp):
-    """arakasi1/sm-elite#135: the list tells an operator which entries they may not change, by the server's own rule, so
+    """#135: the list tells an operator which entries they may not change, by the server's own rule, so
     the page grays out a `menu = no` node's entries too (the startup data doesn't list that node)."""
 
     CONFIG = HUB_DEMO
@@ -595,7 +595,7 @@ class FavoritesLockedTests(FavoritesApp):
 
 
 class NoRolesShowOnTests(FavoritesApp):
-    """arakasi1/sm-elite#134 on a site with no role keys: no entry may be shown on one node, not even our own."""
+    """#134 on a site with no role keys: no entry may be shown on one node, not even our own."""
 
     async def test_a_section_is_refused_and_general_works_as_before(self):
         token = self.log_in("operator")
@@ -620,7 +620,7 @@ class NoRolesShowOnTests(FavoritesApp):
         self.path.write_text(EDIT_TEXT, encoding="utf-8")
         token = self.log_in("operator", "limited", ["1999"])
         _, listed = await self.call("GET", token=token)
-        self.assertFalse(any("locked" in item for item in listed["items"]))  # arakasi1/sm-elite#135
+        self.assertFalse(any("locked" in item for item in listed["items"]))  # #135
         for method, body in (("PATCH", {"section": "1998", "at": 0, "label": "Our net"}),
                              ("DELETE", {"section": "1998", "at": 0})):
             status, _ = await self.call(method, {"file": "favorites.ini", "version": await self.version(token), **body},
@@ -630,7 +630,7 @@ class NoRolesShowOnTests(FavoritesApp):
 
 
 class FavoritesShowOnChangeTests(FavoritesApp):
-    """arakasi1/sm-elite#136: Edit list's Show on moves an entry to the end of another section, [general] or one of our
+    """#136: Edit list's Show on moves an entry to the end of another section, [general] or one of our
     nodes', with the version check, both nodes' gate and an action log row naming both sections."""
 
     CONFIG = HUB_DEMO
@@ -734,7 +734,7 @@ class FavoritesShowOnChangeTests(FavoritesApp):
 
 
 class NoRolesShowOnChangeTests(FavoritesApp):
-    """arakasi1/sm-elite#136 on a site with no role keys: no section change at all, not even to [general]."""
+    """#136 on a site with no role keys: no section change at all, not even to [general]."""
 
     async def test_a_section_change_is_refused(self):
         self.path.write_text(EDIT_TEXT, encoding="utf-8")

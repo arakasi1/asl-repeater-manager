@@ -16,7 +16,7 @@ from unittest import mock
 
 import mmdb_writer
 
-from smelite.isp import IspLookup
+from asl_rm.isp import IspLookup
 
 REPO = Path(__file__).resolve().parents[1]
 DEBIAN = REPO / "debian"
@@ -78,7 +78,7 @@ class FixtureDatabaseTests(LookupCase):
     def test_a_damaged_file_is_blank(self):
         self.path.write_bytes(b"this is not a database")
         lookup = IspLookup(self.path)
-        with self.assertLogs("smelite.isp", "WARNING"):
+        with self.assertLogs("asl_rm.isp", "WARNING"):
             self.assertFalse(lookup.available())
             self.assertEqual(lookup.lookup("203.0.113.9"), "")
 
@@ -98,7 +98,7 @@ class MissingTests(LookupCase):
         mmdb_writer.write(self.path, NETWORKS)
         with mock.patch.dict(sys.modules, {"maxminddb": None}):
             lookup = IspLookup(self.path)
-            with self.assertLogs("smelite.isp", "WARNING") as logs:
+            with self.assertLogs("asl_rm.isp", "WARNING") as logs:
                 self.assertFalse(lookup.available())
                 self.assertEqual(lookup.lookup("203.0.113.9"), "")
                 self.assertEqual(lookup.lookup("203.0.113.10"), "")
@@ -162,14 +162,14 @@ class ReaderTests(LookupCase):
     def test_a_file_the_reader_refuses_is_blank_and_said_once(self):
         self.path.write_bytes(b"bad")
         lookup = IspLookup(self.path)
-        with self.assertLogs("smelite.isp", "WARNING") as logs:
+        with self.assertLogs("asl_rm.isp", "WARNING") as logs:
             self.assertFalse(lookup.available())
             self.assertEqual(lookup.lookup("203.0.113.9"), "")
         self.assertEqual(len(logs.records), 1)
 
 
 def load_updater():
-    spec = importlib.util.spec_from_file_location("smelite_isp_update", UPDATER)
+    spec = importlib.util.spec_from_file_location("asl_rm_isp_update", UPDATER)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -252,26 +252,26 @@ class PackagingTests(unittest.TestCase):
 
     def test_maxminddb_is_a_dependency(self):
         control = (DEBIAN / "control").read_text(encoding="utf-8")
-        depends = control.split("Package: sm-elite", 1)[1].split("Description:", 1)[0]
+        depends = control.split("Package: asl-repeater-manager", 1)[1].split("Description:", 1)[0]
         self.assertIn("python3-maxminddb", depends)
 
     def test_the_timer_is_installed_but_not_enabled(self):
         rules = (DEBIAN / "rules").read_text(encoding="utf-8")
-        self.assertIn("dh_installsystemd --name=sm-elite-isp-update --no-enable --no-start", rules)
-        self.assertIn("deploy/isp_update.py usr/lib/sm-elite", (DEBIAN / "install").read_text(encoding="utf-8"))
+        self.assertIn("dh_installsystemd --name=asl-rm-isp-update --no-enable --no-start", rules)
+        self.assertIn("deploy/isp_update.py usr/lib/asl-rm", (DEBIAN / "install").read_text(encoding="utf-8"))
         timer = configparser.ConfigParser(interpolation=None)
-        timer.read(DEBIAN / "sm-elite.sm-elite-isp-update.timer")
+        timer.read(DEBIAN / "asl-repeater-manager.asl-rm-isp-update.timer")
         self.assertEqual(timer["Timer"]["Persistent"], "true")
 
     def test_the_download_runs_as_the_service_account(self):
         unit = configparser.ConfigParser(strict=False, interpolation=None)
         unit.optionxform = str
-        unit.read(DEBIAN / "sm-elite.sm-elite-isp-update.service")
+        unit.read(DEBIAN / "asl-repeater-manager.asl-rm-isp-update.service")
         service = unit["Service"]
-        self.assertEqual((service["User"], service["Group"]), ("smelite", "smelite"))
+        self.assertEqual((service["User"], service["Group"]), ("asl-rm", "asl-rm"))
         self.assertEqual(service["NoNewPrivileges"], "yes")
-        self.assertEqual(service["ReadWritePaths"], "/var/lib/sm-elite")
-        self.assertIn("/usr/lib/sm-elite/isp_update.py", service["ExecStart"])
+        self.assertEqual(service["ReadWritePaths"], "/var/lib/asl-rm")
+        self.assertIn("/usr/lib/asl-rm/isp_update.py", service["ExecStart"])
 
 
 if __name__ == "__main__":

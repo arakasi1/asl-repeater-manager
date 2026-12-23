@@ -1,4 +1,4 @@
-// Fork feature (stats fold behind an arrow on phones, arakasi1/sm-elite#215): on a phone, each repeater card and hub box
+// Fork feature (stats fold behind an arrow on phones, #215): on a phone, each repeater card and hub box
 // has an arrow that shows or hides its stats (a card's Key-ups, Kerchunks, RX time and TX time; a box's QSOs to Talk), so
 // that all the repeaters fit on the screen with little scrolling. The stats start hidden, and this browser remembers each
 // one it opens, by node, for every copy of that card or box. The lamps, the timer and the meter always show.
@@ -20,7 +20,7 @@
 // Loaded after hub-box.js and before app.js; uses the netmap files', repeater-card.js's, hub-box.js's and hub-tabs.js's
 // functions only when called. css/stats-fold.css.
 
-const STATS_SHOWN_KEY = "smelite-stats-shown"; // the repeaters and hubs whose stats this browser shows on a phone, by number, with commas
+const STATS_SHOWN_KEY = "asl-rm-stats-shown"; // the repeaters and hubs whose stats this browser shows on a phone, by number, with commas
 const statsShown = new Set((localStorage.getItem(STATS_SHOWN_KEY) || "").split(",").filter(Boolean));
 let statsStackAt = 0; // the stage width under which the maps stack, from the last wide layout; 0 before one
 
@@ -75,7 +75,7 @@ function statsPhone() {
 // The width a map's stage has in the maps' column: the column's, less a panel's padding and borders and the stage's own.
 function statsStageWidth() {
   const column = $("network");
-  const panel = $("network-map"); // the Network card: js/hub-tabs.js (arakasi1/sm-elite#271)
+  const panel = $("network-map"); // the Network card: js/hub-tabs.js (#271)
   if (!column?.clientWidth || !panel) return Infinity;
   const style = getComputedStyle(panel);
   const chrome = ["paddingLeft", "paddingRight", "borderLeftWidth", "borderRightWidth"].reduce((sum, side) => sum + parseFloat(style[side]), 0);

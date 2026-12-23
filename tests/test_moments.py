@@ -1,11 +1,11 @@
-"""Moments (fork feature: stats redesign, arakasi1/sm-elite#235): when each no-reply and kerchunk happened, for the
+"""Moments (fork feature: stats redesign, #235): when each no-reply and kerchunk happened, for the
 Stats page's timeline."""
 
 import unittest
 from pathlib import Path
 from unittest import mock
 
-from smelite.history import HistoryStore, Keyup
+from asl_rm.history import HistoryStore, Keyup
 
 from test_qsos import HUB, MESA, OUTSIDE, RIDGE, QsoCase, at, keyup
 from test_stats_page import StatsApiCase, stock_settings
@@ -104,7 +104,7 @@ class ApiTests(StatsApiCase):
                    (TUESDAY, at(f"{TUESDAY}T08:05:00"), HUB, RIDGE, "kerchunk"),
                    *((TUESDAY, at(f"{TUESDAY}T09:0{minute}:00"), hub, RIDGE, "kerchunk")
                      for minute in range(3) for hub in ("", "1997")))
-        with mock.patch("smelite.totals.MOST_MOMENTS", 2):
+        with mock.patch("asl_rm.totals.MOST_MOMENTS", 2):
             body = await self.get("period=week")
         self.assertFalse(body["moments_cut"])
         self.assertEqual([item["at"] for item in body["moments"][HUB]],
@@ -114,7 +114,7 @@ class ApiTests(StatsApiCase):
         # All on one day, so the order within the day decides which go; stored newest first, so the order they were
         # stored in doesn't.
         self.store(*((TUESDAY, at(f"{TUESDAY}T0{hour}:00:00"), HUB, RIDGE, "no_reply") for hour in range(4, 0, -1)))
-        with mock.patch("smelite.totals.MOST_MOMENTS", 2):
+        with mock.patch("asl_rm.totals.MOST_MOMENTS", 2):
             body = await self.get("period=week")
         self.assertTrue(body["moments_cut"])
         self.assertEqual([item["at"] for item in body["moments"][HUB]],

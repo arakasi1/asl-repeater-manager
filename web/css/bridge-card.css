@@ -1,4 +1,4 @@
-/* Fork feature (bridges, arakasi1/sm-elite#223): a bridge's card (js/bridge-card.js), wherever it shows. In the strip
+/* Fork feature (bridges, #223): a bridge's card (js/bridge-card.js), wherever it shows. In the strip
    (a site with the map off) it is framed as a tile; on the map, on the List tab and in the standalone section as a
    repeater's card (css/repeater-card.css), so it stands in the same column and row. Its name and number, what it
    carries (which wraps), then its lines (its talkgroup) and a note line, which don't. On the map its width and height come from a measured sample of it. */
@@ -23,20 +23,20 @@
 .bcard .tile-name { margin: 0; font-size: 0.95rem; line-height: 1.25; }
 .bcard .tile-name .op-tag { vertical-align: 0.08em; }
 .bcard-lines:empty { display: none; }
-/* Fork feature (what a bridge carries, arakasi1/sm-elite#285): what the site says it carries, under its number. These
+/* Fork feature (what a bridge carries, #285): what the site says it carries, under its number. These
    lines wrap, so a long one makes the card taller, never its column wider. */
 .bcard-about { display: flex; flex-direction: column; gap: 0.1rem; min-width: 0; overflow-wrap: anywhere; }
 .bcard-about:empty, .bcard-about[hidden] { display: none; }
 .bcard-kind { font-size: 0.85rem; font-weight: 600; }
 .bcard-carries, .bcard-bridged { font-size: 0.8rem; }
 .bcard-bridged { color: var(--muted); }
-/* Fork feature (bridges, arakasi1/sm-elite#228): the talkgroup line, an RX lamp and "DMR 64999", on one line. */
+/* Fork feature (bridges, #228): the talkgroup line, an RX lamp and "DMR 64999", on one line. */
 .bcard-tune { display: flex; align-items: center; gap: 0.45rem; min-width: 0; }
 .bcard-tg { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
-/* Fork feature (digital talkers, arakasi1/sm-elite#227): "N0CALL via DMR" stays on one line in Last heard and on the air. */
+/* Fork feature (digital talkers, #227): "N0CALL via DMR" stays on one line in Last heard and on the air. */
 .digital-talker { white-space: nowrap; font-weight: 650; }
 .bcard-tune.offline .bcard-tg { color: var(--danger); }
-/* Fork feature (bridges, arakasi1/sm-elite#230): why the dashboard keeps it out of its hub. On one line where the card is
+/* Fork feature (bridges, #230): why the dashboard keeps it out of its hub. On one line where the card is
    measured or sits in a row; a strip tile, narrow and as tall as it needs, wraps it. */
 .bcard-out { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 0.8rem; }
 .bcard[data-where="strip"] .bcard-out { white-space: normal; }
@@ -54,7 +54,7 @@
 }
 .netmap-cards > .bcard:hover:not(.talker, .hears) { border-color: var(--accent); }
 .netmap-cards > .bcard:focus-visible { outline: 2px dashed var(--accent); outline-offset: 3px; }
-.netmap-cards > .bcard:is(.connecting, .offline, .out) { border-style: dashed; } /* out: arakasi1/sm-elite#230 */
+.netmap-cards > .bcard:is(.connecting, .offline, .out) { border-style: dashed; } /* out: #230 */
 /* Gets the hub's audio, or carries the talkgroup's in: the outline in the talking edge color. */
 .netmap-cards > .bcard:is(.hears, .talker) { border-color: var(--talk-edge, var(--keyed)); box-shadow: 0 0 0 1px var(--talk-edge, var(--keyed)); }
 .netmap-stage.still .netmap-cards > .bcard { transition: none; }

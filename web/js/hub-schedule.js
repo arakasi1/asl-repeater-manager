@@ -1,11 +1,11 @@
-// Fork feature (hub schedule, arakasi1/sm-elite#268): on a site with node roles and the map on, each hub box (on its map,
+// Fork feature (hub schedule, #268): on a site with node roles and the map on, each hub box (on its map,
 // and on List) has a schedule line under its name, in place of the hub card's "Next:" line:
 // "● On now · Sunday Net · until 21:00" while a scheduled link involving the hub is under way, else "Up next · Sun
 // 19:45 · Sunday Net · in 4 h", and none while nothing starts within the week. It comes from the socket's hub_schedule
 // message, {hub: {now, upcoming}}, with the dashboard's clock beside it as `now`, which "in 4 h" counts by; the times
 // are in words on the dashboard's clock. On now is the runs', so a run that waits for a pause before it ends says so.
 //
-// The line is a button that opens the hub's agenda (arakasi1/sm-elite#269): what is on now, then every start in the next
+// The line is a button that opens the hub's agenda (#269): what is on now, then every start in the next
 // 7 days (the message's `upcoming`), under a heading for each day ("Today", "Tomorrow", "Wed Dec 23", the server's words,
 // so they turn with the dashboard's day), each with its start, end and name, and one-time ones marked. A popover under
 // the line, and a sheet from the bottom on a phone: one <dialog>, adopted by js/popups.js, so ✕, Escape and a click
@@ -18,7 +18,7 @@
 //   openHubAgenda(id, line)   open the hub's agenda, under its line.
 //
 // The line is three rows, the same in either state: "Up next · in 4 h" or "● On now", the name, then the start ("Sun
-// 19:45") or "until 21:00". Fork fix (schedule name wraps, arakasi1/sm-elite#283): the name wraps, up to three lines,
+// 19:45") or "until 21:00". Fork fix (schedule name wraps, #283): the name wraps, up to three lines,
 // and is cut short only past them; the other rows are one line each, so only the name changes the box's height. The
 // sample (NETMAP_SAMPLES.rail) shows it while the hub has one, with the hub's name, which is in the box's shape. Loaded after hub-box.js and before app.js, which hands it
 // each hub_schedule message; uses hub-box.js's, hub-tabs.js's and the netmap files' functions only when called.
@@ -34,7 +34,7 @@ function hubScheduleOn() {
 
 function onHubSchedule(message) {
   hubSchedule = message.data || {};
-  nodeSchedule = message.nodes || {}; // each repeater's own line (arakasi1/sm-elite#284)
+  nodeSchedule = message.nodes || {}; // each repeater's own line (#284)
   if (typeof message.now === "number") hubScheduleSkew = message.now - Date.now() / 1000;
   hubSchedulePaintAll();
   // "in 4 h" counts down between messages, which come only when something changes.
@@ -46,7 +46,7 @@ function hubSchedulePaintAll() {
     paintHubSchedule(box);
     netmapHubBoxCheck(box); // js/hub-box.js: a line that came or went changes the box's height on its map
   }
-  for (const card of document.querySelectorAll(".rcard[data-card]")) { // arakasi1/sm-elite#284
+  for (const card of document.querySelectorAll(".rcard[data-card]")) { // #284
     paintCardSchedule(card);
     netmapCardCheck(card); // js/netmap-cards.js: its words change the card's height on its map
   }
@@ -55,7 +55,7 @@ function hubSchedulePaintAll() {
 
 function hubScheduleSlot(box) {
   if (!hubScheduleOn()) return;
-  // A button for everyone, visitors included: the agenda only tells (arakasi1/sm-elite#269).
+  // A button for everyone, visitors included: the agenda only tells (#269).
   const line = netmapEl("button", "hub-schedule");
   line.type = "button";
   line.hidden = true;
@@ -128,7 +128,7 @@ function hubScheduleShape(box) {
   return line && !line.hidden ? `|schedule|${line.querySelector(".hub-schedule-name").textContent}` : "";
 }
 
-// ---- The agenda (arakasi1/sm-elite#269) ----
+// ---- The agenda (#269) ----
 
 let hubAgendaHub = null; // the hub whose agenda is open
 let hubAgendaLine = null; // and the line it hangs from
@@ -261,7 +261,7 @@ function hubAgendaEntry(time, name, once, on) {
   return item;
 }
 
-// ---- A repeater's own line (arakasi1/sm-elite#284) ----
+// ---- A repeater's own line (#284) ----
 //
 // A repeater's card (on the map, on List and in its own section) has a line of its own under its name for the scheduled
 // link that moves it: "Up next · into Hub · Sun 19:45", or "● On now · in Hub · until 21:15" while its run is on, from

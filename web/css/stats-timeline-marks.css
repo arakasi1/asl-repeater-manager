@@ -1,4 +1,4 @@
-/* Fork feature (stats redesign, arakasi1/sm-elite#235): no-reply and kerchunk marks on the Stats page's timeline
+/* Fork feature (stats redesign, #235): no-reply and kerchunk marks on the Stats page's timeline
    (js/stats-timeline-marks.js). Neither the accent (QSO blocks) nor the talking colors: a no-reply is a ring in the
    text color around the panel's own, so it reads on the track and on a block in every theme; a kerchunk a faint
    tick in the secondary text color. */

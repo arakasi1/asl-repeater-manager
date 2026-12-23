@@ -9,10 +9,10 @@ from unittest import mock
 import test_advanced_drawer as drawer
 from test_manager_verbs import CANYON, EVENT_1, EVENT_2, HUB, MESA, OUTSIDE, PARTNER, PARTNER_HUB, RIDGE, STATEWIDE, VerbCase
 
-from smelite import monitor
-from smelite.demo_network import Link
-from smelite.schedule import Job, ScheduleStore
-from smelite.server import schedule_add, schedule_edit, schedule_get, schedule_run, schedule_update
+from asl_rm import monitor
+from asl_rm.demo_network import Link
+from asl_rm.schedule import Job, ScheduleStore
+from asl_rm.server import schedule_add, schedule_edit, schedule_get, schedule_run, schedule_update
 
 DUE = datetime(2099, 11, 10, 20, 0)  # a Tuesday
 SOUND = "announcements/net-tonight"
@@ -41,7 +41,7 @@ class ScheduleCase(VerbCase):
         return await self.engine.run_scheduled(self.job(action, node, target, owner, **fields))
 
     async def call(self, method, path, user="ada", body=None):
-        response = await self.client.request(method, path, json=body, headers={"Cookie": f"smelite={self.tokens[user]}"})
+        response = await self.client.request(method, path, json=body, headers={"Cookie": f"asl-rm={self.tokens[user]}"})
         return response.status, await response.json()
 
     def flags(self):
@@ -62,7 +62,7 @@ class ScheduledMoveTests(ScheduleCase):
         self.assertEqual(self.flags(), {})
 
     async def test_a_link_that_replaces_nothing_is_made_without_a_question_when_due_and_by_run_now(self):
-        # The button asks first (arakasi1/sm-elite#171); saving the action, or pressing Run now, is the answer here.
+        # The button asks first (#171); saving the action, or pressing Run now, is the answer here.
         saved = self.job("move", CANYON, EVENT_1)
         for run in (lambda: self.engine.run_due(DUE), lambda: self.call("POST", f"/api/schedule/{saved.id}/run", body={})):
             self.links.links = []
@@ -368,7 +368,7 @@ class ScheduledPlayTests(ScheduleCase):
             await self.until(lambda: len(self.entries()) > logged)
             self.assertEqual(self.entries()[-1], ("ada", "scheduled play sound", HUB, SOUND, "refused"))
             self.assertIn(f"skipped: it was {why} while it waited", self.log.recent()[0]["detail"])
-            self.assertEqual(self.flags(), {})  # somebody did that on purpose (arakasi1/sm-elite#195)
+            self.assertEqual(self.flags(), {})  # somebody did that on purpose (#195)
             self.store.delete(saved.id)
         self.assertEqual(self.sounds(), [])
 

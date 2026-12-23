@@ -16,22 +16,22 @@ from zoneinfo import ZoneInfo
 from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
-from smelite.__main__ import main
-from smelite.archive import HISTORY_DB, LINKS_DB, RENAMED, SCHEDULE_DB, SESSIONS_DB, TOTALS_DB, hold_for_service
-from smelite.auth import AuthStore
-from smelite.config import load_settings
-from smelite.history import LOCAL, LOCAL_DESC, HistoryStore, Keyup
-from smelite.monitor import Engine
-from smelite.run_summaries import SETTLED, Keyed, Summary
-from smelite.schedule import Job, ScheduleStore
-from smelite.scheduled_links import LINKED, Dropped, Run, ScheduledLink, ScheduledLinkStore
-from smelite.server import heard as heard_api
-from smelite.server import sessions_list as sessions_api
-from smelite.server import forwarded, guard, headers
-from smelite.server import totals as totals_api
-from smelite.sessions import SessionStore
-from smelite.totals import TotalsStore
-from smelite.verbs import Link
+from asl_rm.__main__ import main
+from asl_rm.archive import HISTORY_DB, LINKS_DB, RENAMED, SCHEDULE_DB, SESSIONS_DB, TOTALS_DB, hold_for_service
+from asl_rm.auth import AuthStore
+from asl_rm.config import load_settings
+from asl_rm.history import LOCAL, LOCAL_DESC, HistoryStore, Keyup
+from asl_rm.monitor import Engine
+from asl_rm.run_summaries import SETTLED, Keyed, Summary
+from asl_rm.schedule import Job, ScheduleStore
+from asl_rm.scheduled_links import LINKED, Dropped, Run, ScheduledLink, ScheduledLinkStore
+from asl_rm.server import heard as heard_api
+from asl_rm.server import sessions_list as sessions_api
+from asl_rm.server import forwarded, guard, headers
+from asl_rm.server import totals as totals_api
+from asl_rm.sessions import SessionStore
+from asl_rm.totals import TotalsStore
+from asl_rm.verbs import Link
 
 HUB, RIDGE, MESA = "1993", "1990", "1991"
 
@@ -84,7 +84,7 @@ class ImportCase(unittest.IsolatedAsyncioTestCase):
         root = Path(self.tmp.name)
         self.archive = root / "archive"
         self.data = root / "data"
-        self.config = root / "smelite.ini"
+        self.config = root / "asl-rm.ini"
         self.config.write_text(
             "[server]\ndata_dir = data\n\n[nodes]\nfile = nodes.ini\n\n[history]\ntimezone = America/Denver\n"
             f"keep_days = {self.keep_days}\n"
@@ -95,7 +95,7 @@ class ImportCase(unittest.IsolatedAsyncioTestCase):
         # Today's allowlists come over AMI; here they are whatever a test puts in self.allowlist.
         self.allowlist = set()
         self.unread = []
-        patcher = mock.patch("smelite.archive.read_allowlists",
+        patcher = mock.patch("asl_rm.archive.read_allowlists",
                              side_effect=lambda settings, nodes: (set(self.allowlist), list(self.unread)))
         self.allowlists_patch = patcher
         self.read_allowlists = patcher.start()
@@ -144,7 +144,7 @@ class ImportCase(unittest.IsolatedAsyncioTestCase):
         ``role``: the status and the answer."""
         settings = load_settings(self.config)
         settings.public = public
-        auth = AuthStore(settings.data_dir / "smelite.db")
+        auth = AuthStore(settings.data_dir / "asl-rm.db")
         history = HistoryStore(settings.data_dir / HISTORY_DB, settings.history_days)
         totals = TotalsStore(settings.data_dir / TOTALS_DB)
         sessions = SessionStore(settings.data_dir / SESSIONS_DB, settings.sessions_days)
@@ -152,7 +152,7 @@ class ImportCase(unittest.IsolatedAsyncioTestCase):
             cookie = {}
             if role is not None:
                 auth.create_user(role, "long-password", role)
-                cookie = {"Cookie": f"smelite={auth.create_session(auth.get_user(role))}"}
+                cookie = {"Cookie": f"asl-rm={auth.create_session(auth.get_user(role))}"}
             app = web.Application(middlewares=[forwarded, headers, guard])
             app["engine"] = Engine(settings, auth=auth, directory=None, history=history, totals=totals, sessions=sessions)
             app.router.add_get("/api/totals", totals_api)
@@ -369,7 +369,7 @@ class StoreLockTests(ImportCase):
     async def test_the_running_service_holds_the_stores(self):
         self.log(RIDGE, "20261202", "20261202090000,RXKEY,MAIN", "20261202090005,RXUNKEY,MAIN")
         seen = []
-        with mock.patch("smelite.__main__.web.run_app", side_effect=lambda *args, **kwargs: seen.append(self.run_import())):
+        with mock.patch("asl_rm.__main__.web.run_app", side_effect=lambda *args, **kwargs: seen.append(self.run_import())):
             main(["--config", str(self.config)])
         self.assertEqual(seen[0][0], 1, seen)
         self.assertIn("stop the service", seen[0][1])
@@ -386,7 +386,7 @@ class StoreLockTests(ImportCase):
         self.assertNotIn("Traceback", output)
 
     def test_a_folder_that_cant_be_locked_never_stops_the_service(self):
-        with self.assertLogs("smelite.archive", "WARNING"):
+        with self.assertLogs("asl_rm.archive", "WARNING"):
             self.assertIsNone(hold_for_service(self.data / "missing"))
 
 
@@ -736,7 +736,7 @@ class HubRenameTests(RenameCase):
         self.assertEqual((await self.served("1994"))["totals"]["qso_typical_seconds"], 3600)
 
     def moments(self, moments=None):
-        """Fork feature (stats redesign, arakasi1/sm-elite#235): store moments, when given; the day's, by
+        """Fork feature (stats redesign, #235): store moments, when given; the day's, by
         (at, hub, node, kind)."""
         store = TotalsStore(self.data / "totals.db")
         try:
@@ -850,7 +850,7 @@ class RenamedColumnsTests(unittest.TestCase):
         self.assertEqual(found - dropped, {(spec.file, spec.table, spec.column) for spec in RENAMED})
 
 
-# Connection history and Last heard (arakasi1/sm-elite#80): outside nodes, a partner's hub, and when each line is.
+# Connection history and Last heard (#80): outside nodes, a partner's hub, and when each line is.
 OUTSIDER, NET, MEMBER_NODE, APP = "1981", "1982", "1984", "N0APP"
 PARTNER_HUB = "1997"
 HISTORY_NODES = NETWORK_NODES + f"""

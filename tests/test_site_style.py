@@ -9,12 +9,12 @@ from types import SimpleNamespace
 from aiohttp import web
 from aiohttp.test_utils import AioHTTPTestCase
 
-from smelite.config import load_settings
-from smelite.server import ASSETS, SECURITY_HEADERS, WEB, add_site_routes, headers, index
+from asl_rm.config import load_settings
+from asl_rm.server import ASSETS, SECURITY_HEADERS, WEB, add_site_routes, headers, index
 
 
 def _write_config(root: Path, site: str = "") -> Path:
-    path = root / "smelite.ini"
+    path = root / "asl-rm.ini"
     (root / "nodes.ini").write_text("[1998]\nhost = 127.0.0.1\n", encoding="utf-8")
     path.write_text(f"[server]\ndata_dir = data\n\n[site]\ntitle = Test\n{site}", encoding="utf-8")
     return path
@@ -27,7 +27,7 @@ class StylesheetSettingTests(unittest.TestCase):
             settings = load_settings(_write_config(root))
             self.assertEqual(settings.stylesheet, root.resolve() / "custom.css")
 
-    def test_location_is_set_in_smelite_ini(self):
+    def test_location_is_set_in_asl_rm_ini(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             settings = load_settings(_write_config(root, "stylesheet = brand/site.css\n"))
@@ -40,7 +40,7 @@ class SiteStylesheetTests(AioHTTPTestCase):
     async def get_application(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
-        (self.root / "smelite.ini").write_text("[server]\n", encoding="utf-8")
+        (self.root / "asl-rm.ini").write_text("[server]\n", encoding="utf-8")
         self.engine = SimpleNamespace(settings=SimpleNamespace(stylesheet=self.root / "custom.css"))
         app = web.Application(middlewares=[headers])
         app["engine"] = self.engine
@@ -96,8 +96,8 @@ class SiteStylesheetTests(AioHTTPTestCase):
         fonts.mkdir()
         (fonts / "notes.txt").write_text("secret", encoding="utf-8")
         (fonts / ".hidden.woff2").write_bytes(b"x")
-        for path in ("/site/fonts/notes.txt", "/site/fonts/.hidden.woff2", "/site/fonts/..%2Fsmelite.ini",
-                     "/site/fonts/%2E%2E%2Fsmelite.ini", "/site/smelite.ini", "/site/fonts/"):
+        for path in ("/site/fonts/notes.txt", "/site/fonts/.hidden.woff2", "/site/fonts/..%2Fasl-rm.ini",
+                     "/site/fonts/%2E%2E%2Fasl-rm.ini", "/site/asl-rm.ini", "/site/fonts/"):
             response = await self.client.get(path)
             self.assertEqual(response.status, 404, path)
 

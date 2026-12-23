@@ -1,4 +1,4 @@
-/* Fork feature (node choice in Settings, arakasi1/sm-elite#216): the node buttons in Settings, and the notice where
+/* Fork feature (node choice in Settings, #216): the node buttons in Settings, and the notice where
    their row was while some nodes are left out (js/node-choice.js). */
 #settings-nodes .node-nav { padding: 0; margin: 0.75rem 0; }
 .nodes-notice {

@@ -1,4 +1,4 @@
-// Fork feature (Last heard filter, arakasi1/sm-elite#267): on a site with node roles, a dropdown and a button in Last
+// Fork feature (Last heard filter, #267): on a site with node roles, a dropdown and a button in Last
 // heard's heading narrow it alone, to one of our hubs or to some repeaters and bridges; the map, the stats and Settings →
 // Nodes are unchanged. Its choices are nodes on the page (state.selected), so it never widens what the page follows.
 // Hubs include a partner's (it lists what its own repeater and bridge carry); outside nodes aren't offered.
@@ -15,7 +15,7 @@
 // Loaded after heard-panel.js and before app.js; uses app.js's state, networkNode, nodeLabel, loadHeard and renderHeard,
 // heard-panel.js's heardRestart, network.js's networkRole, verbs.js's isPartnerHub and popups.js's popup only when called.
 
-const HEARD_FILTER_KEY = "smelite-heard-filter"; // the chosen node numbers, comma-separated; none for All
+const HEARD_FILTER_KEY = "asl-rm-heard-filter"; // the chosen node numbers, comma-separated; none for All
 const HEARD_FILTER_WAIT = 300; // ms a choice in the dropdown waits, so arrowing through it asks once, for the last
 let heardFilterSaved = (localStorage.getItem(HEARD_FILTER_KEY) || "").split(",").filter(Boolean);
 // offered and value: the options the dropdown was last built with and the value last given it ("-" for none shown), so

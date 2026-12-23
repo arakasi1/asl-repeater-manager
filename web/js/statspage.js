@@ -1,5 +1,5 @@
 // Fork feature (stats page). A Stats button in the header opens a day, week,
-// month or year of the daily totals. From the top (spec arakasi1/sm-elite#231):
+// month or year of the daily totals. From the top (spec #231):
 // a summary line for the whole system, a card per hub that had something in the
 // period (QSOs, talk time, longest QSO, its activity and outside talkers), one
 // line naming the nodes that had nothing, then Repeater health (js/stats-health.js)
@@ -19,7 +19,7 @@ const STATS_PAGE_NOUN = { day: "day", week: "week", month: "month", year: "year"
 const STATS_PAGE_CLASSES = [
   ["club", "Club"], ["partner", "Partner"], ["linked", "Linked"], ["member", "Member"], ["visitor", "Visitor"],
 ];
-const STATS_PAGE_COMPARE = "smelite-stats-compare";
+const STATS_PAGE_COMPARE = "asl-rm-stats-compare";
 const STATS_PAGE_NO_HISTORY = "Connection history is off on this dashboard, so there are no talkers to show.";
 
 // Fork feature (link classes): only hubs and repeaters dial Linked nodes, so a site without roles shows no Linked.
@@ -177,13 +177,13 @@ function renderStatsPage(data) {
   const running = data.current.to < data.end ? ` So far: ${statsPageSpan(data.current)}.` : "";
   const versus = statsPageCompare() ? ` Compared with ${statsPageSpan(data.previous)}.` : "";
   $("stats-note").textContent = `Days run midnight to midnight, ${data.timezone || "server time"}.${running}${versus}`;
-  // Fork feature (stats redesign, arakasi1/sm-elite#232): one builder per section, top to bottom; each gives null
+  // Fork feature (stats redesign, #232): one builder per section, top to bottom; each gives null
   // when it has nothing to show.
   const parts = [
     statsPageSummary(data),
     statsPageHubs(data),
     statsPageQuiet(data),
-    statsPageHealth(data), // Fork feature (stats redesign, arakasi1/sm-elite#233): js/stats-health.js
+    statsPageHealth(data), // Fork feature (stats redesign, #233): js/stats-health.js
     statsPageTalkerSection(data),
     statsPageRuns(data),
   ];
@@ -198,8 +198,8 @@ function statsPageGroups(data) {
     ids,
     hubs: ids.filter((id) => roleOf(id) === "hub"),
     repeaters: ids.filter((id) => roleOf(id) === "repeater"),
-    bridges: ids.filter((id) => roleOf(id) === "bridge"), // Fork feature (stats redesign, arakasi1/sm-elite#233)
-    others: ids.filter((id) => !roleOf(id) || roleOf(id) === "bridge"), // Fork feature (bridges, arakasi1/sm-elite#223)
+    bridges: ids.filter((id) => roleOf(id) === "bridge"), // Fork feature (stats redesign, #233)
+    others: ids.filter((id) => !roleOf(id) || roleOf(id) === "bridge"), // Fork feature (bridges, #223)
   };
 }
 
@@ -209,7 +209,7 @@ function statsPageCount(value) {
   return Math.round(Number(value) || 0).toLocaleString();
 }
 
-// Fork feature (stats redesign, arakasi1/sm-elite#232): "▲ 17%" against the previous period, with Compare on. Null where
+// Fork feature (stats redesign, #232): "▲ 17%" against the previous period, with Compare on. Null where
 // either side is zero, since "new" or "−100%" says nothing, and without Compare.
 function statsPageChange(now, before) {
   now = Number(now) || 0;
@@ -252,7 +252,7 @@ function statsPageFigures(id, metrics, data) {
 
 // --- summary line --------------------------------------------------------------
 
-// Fork feature (stats redesign, arakasi1/sm-elite#232): the whole system in one line. Each item builder gives an
+// Fork feature (stats redesign, #232): the whole system in one line. Each item builder gives an
 // element, or null where it has nothing to say on this site.
 const STATS_PAGE_SUMMARY = [statsPageSummaryQsos, statsPageSummaryKeyups, statsPageSummaryTalk, statsPageSummaryCallers];
 
@@ -302,7 +302,7 @@ function statsPageSummaryTalk(data) {
   return statsPageSummaryItem(sum, lengthLabel(sum[0]), "talk time", help);
 }
 
-// Fork feature (stats redesign, arakasi1/sm-elite#238): "14 outside callers since Sep 19", from connection history.
+// Fork feature (stats redesign, #238): "14 outside callers since Sep 19", from connection history.
 // Left out with it off, and for a period that ended before it starts. No comparison unless it holds both periods.
 function statsPageSummaryCallers(data) {
   const callers = data.summary?.callers;
@@ -352,7 +352,7 @@ function statsPageSection(title) {
   return section;
 }
 
-// Fork feature (stats redesign, arakasi1/sm-elite#233): the folds the reader opened, kept while the page is open:
+// Fork feature (stats redesign, #233): the folds the reader opened, kept while the page is open:
 // the page is rebuilt on every period step and Compare switch, and a fold that snapped shut each time would lose the
 // reader's place. Closed on each new visit.
 const statsPageFolds = {};
@@ -368,7 +368,7 @@ function statsPageFold(key, title) {
   return fold;
 }
 
-// Fork feature (stats redesign, arakasi1/sm-elite#232): a node had something in the period with a key-up, a QSO or
+// Fork feature (stats redesign, #232): a node had something in the period with a key-up, a QSO or
 // its transmitter on; any other is named in the quiet line, and a hub gets a card only with something.
 function statsPageActive(totals) {
   return Boolean(Number(totals?.keyups) || Number(totals?.qsos) || Number(totals?.tx_seconds));
@@ -409,7 +409,7 @@ function statsPageActivity(id, data) {
   return data.period === "year" ? statsHeatmapYear(id, data) : statsTimeline(id, data);
 }
 
-// Fork feature (stats redesign, arakasi1/sm-elite#232): "Quiet this week: Event 2, DMR Bridge": every node with
+// Fork feature (stats redesign, #232): "Quiet this week: Event 2, DMR Bridge": every node with
 // nothing in the period, in one line.
 function statsPageQuiet(data) {
   const quiet = statsPageGroups(data).ids.filter((id) => !statsPageActive(data.current.total[id]));
@@ -428,16 +428,16 @@ function statsPageClock(stamp) {
   return new Date(`${stamp.slice(0, 19)}Z`).toLocaleTimeString([], { timeZone: "UTC", hour: "numeric", minute: "2-digit" });
 }
 
-// Fork feature (run summaries, arakasi1/sm-elite#152): what was heard during each run of the scheduled links that ran in
+// Fork feature (run summaries, #152): what was heard during each run of the scheduled links that ran in
 // this period or the one before, newest first, so one week's run reads beside the last one's.
 function statsPageRuns(data) {
   if (!data.runs) return null; // Fork feature (run summaries): only logged-in users are sent them
-  const section = statsPageFold("runs", "Scheduled links"); // Fork feature (stats redesign, arakasi1/sm-elite#233)
+  const section = statsPageFold("runs", "Scheduled links"); // Fork feature (stats redesign, #233)
   if (!data.runs.length) {
     section.append(statsPageEl("p", "hint", "No scheduled link ran in this period or the one before it."));
     return section;
   }
-  // How each figure is counted is in its column's hover (stats redesign, arakasi1/sm-elite#233).
+  // How each figure is counted is in its column's hover (stats redesign, #233).
   section.querySelector("summary").title = "What was heard while each scheduled link was up";
   const routes = new Map();
   for (const run of data.runs) {
@@ -497,7 +497,7 @@ function statsPageRun(run) {
   return line;
 }
 
-// Fork feature (stats redesign, arakasi1/sm-elite#232): the outside talkers on one node, by talk time: who, where
+// Fork feature (stats redesign, #232): the outside talkers on one node, by talk time: who, where
 // from and a bar of their talk. The API sends no addresses.
 function statsPageTalkers(id, data) {
   const wrap = statsPageEl("div", "stats-talkers");

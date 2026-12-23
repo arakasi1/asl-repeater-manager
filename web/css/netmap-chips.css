@@ -1,4 +1,4 @@
-/* Fork feature (map while talking, arakasi1/sm-elite#258): branches as chips on maps with cards (js/netmap-chips.js).
+/* Fork feature (map while talking, #258): branches as chips on maps with cards (js/netmap-chips.js).
    A chip is the "+N" with an arrow before it that turns down while its branch is open, muted at rest like the far rings,
    and its keyed count in the text color with the talking edge. */
 .netmap-more.chip text { text-anchor: start; }

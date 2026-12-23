@@ -1,7 +1,7 @@
 import unittest
 import time
 
-from smelite.parser import (
+from asl_rm.parser import (
     build_snapshot,
     node_status,
     parse_sawstat,
@@ -67,7 +67,7 @@ class ParserTests(unittest.TestCase):
         self.assertEqual(parsed["linked"], ["27339", "28404", "2000"])
 
     def test_the_snapshot_keeps_the_tree_as_node_numbers(self):
-        # Fork feature (open hubs, arakasi1/sm-elite#244): every node app_rpt's LinkedNodes lists, beside its count.
+        # Fork feature (open hubs, #244): every node app_rpt's LinkedNodes lists, beside its count.
         snap = build_snapshot("1998", XSTAT, SAW, desc="Demo")
         self.assertEqual(snap["tree"], ["27339", "28404", "2000"])
         self.assertEqual(snap["linked"], 3)
@@ -106,7 +106,7 @@ class ParserTests(unittest.TestCase):
         self.assertEqual(tx_state(snap), "telemetry")
 
     def test_telemetry_tx_is_read_from_rpt_etxkeyed(self):
-        # Fork fix (arakasi1/sm-elite#53): nodes send RPT_ETXKEYED, not RPT_TXEKEYED.
+        # Fork fix (#53): nodes send RPT_ETXKEYED, not RPT_TXEKEYED.
         keyed = build_snapshot("1998", XSTAT.replace("RPT_ETXKEYED=0", "RPT_ETXKEYED=1"), SAW, desc="Demo")
         self.assertTrue(keyed["tx_extra"])
         self.assertFalse(build_snapshot("1998", XSTAT, SAW, desc="Demo")["tx_extra"])

@@ -1,4 +1,4 @@
-/* Fork feature (stats redesign, arakasi1/sm-elite#239): scheduled-link bands on the Stats page's timeline
+/* Fork feature (stats redesign, #239): scheduled-link bands on the Stats page's timeline
    (js/stats-bands.js). A pale tint of the theme's Linked color, apart from the accent QSO blocks and the talking
    colors; the name is in text ink, with a ring of the dialog's own color where it crosses a block. */
 .stats-tl-band { fill: color-mix(in srgb, var(--linked) 22%, transparent); }

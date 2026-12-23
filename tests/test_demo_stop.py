@@ -19,7 +19,7 @@ GIVE_UP = 60.0
 # Python runs this as each interpreter starts: the server writes down how long it has left, so no test waits for hours.
 REPORT_TIME_LEFT = """
 import os, signal, sys
-if sys.orig_argv[1:3] == ["-m", "smelite"]:
+if sys.orig_argv[1:3] == ["-m", "asl_rm"]:
     with open(os.environ["TIME_LEFT_FILE"], "w") as out:
         out.write(str(signal.getitimer(signal.ITIMER_REAL)[0]))
 """
@@ -58,7 +58,7 @@ class DemoStopTests(unittest.TestCase):
         (Path(temp.name) / "sitecustomize.py").write_text(REPORT_TIME_LEFT)
         self.env = {
             **os.environ,
-            "SMELITE_DEMO_STATE": str(self.state),
+            "ASL_RM_DEMO_STATE": str(self.state),
             "PYTHONPATH": temp.name,
             "TIME_LEFT_FILE": str(self.time_left),
         }
@@ -87,7 +87,7 @@ class DemoStopTests(unittest.TestCase):
 
     def processes(self) -> list[str]:
         """The PIDs of every process this test's demo.sh runs left, helpers included: all inherit its environment."""
-        mark = os.fsencode(f"SMELITE_DEMO_STATE={self.state}")
+        mark = os.fsencode(f"ASL_RM_DEMO_STATE={self.state}")
         found = []
         for path in Path("/proc").glob("[0-9]*/environ"):
             try:
@@ -177,7 +177,7 @@ class DemoStopTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertIn("[--for HOURS]", result.stdout)
         self.assertIn("stops by itself after 4 hours", result.stdout)
-        self.assertIn("SMELITE_DEMO_STATE", result.stdout)
+        self.assertIn("ASL_RM_DEMO_STATE", result.stdout)
         self.assertNotIn("set -euo", result.stdout)
 
 

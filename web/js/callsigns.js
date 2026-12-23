@@ -1,8 +1,8 @@
-// Fork feature (callsign names, arakasi1/sm-elite#97): names from callook.info, with [database] callsign_lookup on.
+// Fork feature (callsign names, #97): names from callook.info, with [database] callsign_lookup on.
 // The server sends {key: {name, place}} as "names" messages, the key an app user's callsign or a node number, and
 // only to pages that may see them (never to someone not logged in with public = limited). App users get their name
 // and place on a second line. A node's owner shows on hover, and where ownerShown says so the name is a second line
-// too (arakasi1/sm-elite#199). With the setting off no message comes, and nothing here changes the page.
+// too (#199). With the setting off no message comes, and nothing here changes the page.
 //
 // Loaded after network.js and before app.js; uses their globals (state, renderSnapshot, renderHeard) and
 // netmapDetailsSoon (js/netmap-details.js) only when called.

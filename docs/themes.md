@@ -19,7 +19,7 @@ The stock theme is still dark; an admin can make any of these the site default (
 
 ## The site default
 
-What changes the site for everyone is on the [Admin page](admin.md), under **Site**; Settings changes only your own browser, an admin's too. There, **Default theme** sets what every browser shows that has not picked a theme, including people who are not logged in: pick a built-in theme, one of the site's themes or one of this browser's own custom themes, then **Make it the default**. **Dark (the stock theme)** goes back to the stock look. The site default is kept in `smelite.db`, so it is part of the users group in a [settings backup](backup.md).
+What changes the site for everyone is on the [Admin page](admin.md), under **Site**; Settings changes only your own browser, an admin's too. There, **Default theme** sets what every browser shows that has not picked a theme, including people who are not logged in: pick a built-in theme, one of the site's themes or one of this browser's own custom themes, then **Make it the default**. **Dark (the stock theme)** goes back to the stock look. The site default is kept in `asl-rm.db`, so it is part of the users group in a [settings backup](backup.md).
 
 Changing the site default leaves every browser that has picked a theme on its pick. **Reset everyone to the site default** puts those back too. It asks first, naming the site default. Your own browser changes right away, and every other browser, logged in or not, drops its pick the next time it loads the page. That happens once per reset: a theme picked after that stays. Custom themes made in a browser stay in its list, and so do the site's themes. The reset is in the [action log](action-log.md).
 
@@ -36,7 +36,7 @@ Admins add, rename and remove them on the Admin page, under **Site**, then **Sit
 - Making another theme the default, a built-in one included, leaves the list alone.
 - Removing the theme that is the site default asks first, then makes the stock dark theme the default again.
 
-A site keeps at most 20 themes. On an upgraded site, a custom theme that was the site default becomes the first of the site's themes, and so does a default written straight into `smelite.db` on the server. If the list is already full when a default is written that way, it stays the default but isn't listed, and the default can't be changed until you remove a theme to make room, so it is never lost. A list written into `smelite.db` by hand with more than 20 themes shows only its first 20, and the next change from the page keeps only those. The list is kept in `smelite.db` with the default, so a settings backup carries it. To change a site theme's colors, edit a copy in your browser (**New custom theme** starts from the theme in use), add it to the site, and remove the old one.
+A site keeps at most 20 themes. On an upgraded site, a custom theme that was the site default becomes the first of the site's themes, and so does a default written straight into `asl-rm.db` on the server. If the list is already full when a default is written that way, it stays the default but isn't listed, and the default can't be changed until you remove a theme to make room, so it is never lost. A list written into `asl-rm.db` by hand with more than 20 themes shows only its first 20, and the next change from the page keeps only those. The list is kept in `asl-rm.db` with the default, so a settings backup carries it. To change a site theme's colors, edit a copy in your browser (**New custom theme** starts from the theme in use), add it to the site, and remove the old one.
 
 ## Site logo
 
@@ -48,13 +48,13 @@ On the Admin page, under **Site**, **Site logo** has **Upload a logo**, then **R
 - **Size:** 56 px high, 36 px on a phone (640 px and narrower). It keeps its proportions, and one wider than four times its height is shown smaller. Where the logo, the name and the header buttons don't fit side by side, the buttons move below. In a desktop window (wider than 980 px) a wide logo gets smaller before it moves them, so it can be smaller there than in a narrower window.
 - **Choosing one:** a clear background, and colors that read on both light and dark, suit every theme.
 
-The browser tab icon and the touch icon stay SM-Elite's. The logo is kept in `smelite.db`, so a [settings backup](backup.md) carries it, and each change is in the [action log](action-log.md).
+The browser tab icon and the touch icon stay ASL Repeater Manager's. The logo is kept in `asl-rm.db`, so a [settings backup](backup.md) carries it, and each change is in the [action log](action-log.md).
 
 ## Site stylesheet and fonts
 
-A site can add its own CSS without changing SM-Elite's files: put it in `/etc/sm-elite/custom.css` (or set `stylesheet` in the `[site]` section of `smelite.ini` to another path; relative paths are beside `smelite.ini`). When the file exists, the page loads it after its own CSS, so its rules win; with no file the page is unchanged. Changes show on the next page load; no restart is needed.
+A site can add its own CSS without changing ASL Repeater Manager's files: put it in `/etc/asl-rm/custom.css` (or set `stylesheet` in the `[site]` section of `asl-rm.ini` to another path; relative paths are beside `asl-rm.ini`). When the file exists, the page loads it after its own CSS, so its rules win; with no file the page is unchanged. Changes show on the next page load; no restart is needed.
 
-Font files go in a `fonts` folder beside the stylesheet (`/etc/sm-elite/fonts/`). The page serves `.woff2`, `.woff`, `.ttf` and `.otf` files from there and nothing else. Point an `@font-face` at them with a relative URL, then name the family in a custom theme's **Font**:
+Font files go in a `fonts` folder beside the stylesheet (`/etc/asl-rm/fonts/`). The page serves `.woff2`, `.woff`, `.ttf` and `.otf` files from there and nothing else. Point an `@font-face` at them with a relative URL, then name the family in a custom theme's **Font**:
 
 ```css
 @font-face {
@@ -73,7 +73,7 @@ The page marks the theme in use with its name, so the stylesheet can dress one t
 }
 ```
 
-The stylesheet and fonts come from the dashboard's own address, with its usual security headers. The page's content security policy blocks anything from another site, so `@import` of remote CSS, web fonts from a font service, and remote images in the stylesheet do not load: copy what you need into `/etc/sm-elite/`. A theme's font that the stylesheet doesn't supply falls back to the stock font, or to the same font if the browser's computer happens to have it installed.
+The stylesheet and fonts come from the dashboard's own address, with its usual security headers. The page's content security policy blocks anything from another site, so `@import` of remote CSS, web fonts from a font service, and remote images in the stylesheet do not load: copy what you need into `/etc/asl-rm/`. A theme's font that the stylesheet doesn't supply falls back to the stock font, or to the same font if the browser's computer happens to have it installed.
 
 ### A talking color
 

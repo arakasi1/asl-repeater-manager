@@ -1,4 +1,4 @@
-"""Scheduled link alerts through allstar-ami-gate (fork feature, arakasi1/sm-elite#153).
+"""Scheduled link alerts through allstar-ami-gate (fork feature, #153).
 
 ``FakeGate`` speaks the gate's documented commands on a local port, so the wire is tested here. What scheduled links
 make of it is tested on the demo network, whose repeaters can have a simulated gate.
@@ -18,18 +18,18 @@ from aiohttp.test_utils import TestClient, TestServer
 from test_link_alerts import JOINS, LEAVES, LEFT, AlertCase
 from test_scheduled_links import CANYON, EVENT_1, EVENT_2, HUB, MESA, RIDGE, SiteCase
 
-from smelite import server
-from smelite.astdb import NodeDirectory
-from smelite.auth import AuthStore
-from smelite.config import NodeConfig, NodeInfo, Settings
-from smelite.gate_speaker import GateSpeaker
-from smelite.link_alert_player import LOCAL, Alert, Broken, Skip
-from smelite.link_alerts import AFTER, BEFORE, GOING_BACK, OFF, SOUND, TEXT, AlertWords, LinkForm, Say, fitted, load
-from smelite.monitor import Engine
-from smelite.schedule import ScheduleStore
-from smelite.scheduled_links import ScheduledLinkStore
-from smelite.scheduled_links_api import scheduled_links_alerts
-from smelite.wording import NodeWords, OnAir
+from asl_rm import server
+from asl_rm.astdb import NodeDirectory
+from asl_rm.auth import AuthStore
+from asl_rm.config import NodeConfig, NodeInfo, Settings
+from asl_rm.gate_speaker import GateSpeaker
+from asl_rm.link_alert_player import LOCAL, Alert, Broken, Skip
+from asl_rm.link_alerts import AFTER, BEFORE, GOING_BACK, OFF, SOUND, TEXT, AlertWords, LinkForm, Say, fitted, load
+from asl_rm.monitor import Engine
+from asl_rm.schedule import ScheduleStore
+from asl_rm.scheduled_links import ScheduledLinkStore
+from asl_rm.scheduled_links_api import scheduled_links_alerts
+from asl_rm.wording import NodeWords, OnAir
 
 NOT_PERMITTED = "Command not permitted by the gate"
 SECRET = "gate-secret"
@@ -614,7 +614,7 @@ class RunTests(DemoCase):
             ("failed", "confirmation that it has left: failed: the sound announcements/net-tonight is no longer there")])
         self.assertIn("is no longer there", self.flags()[CANYON])
 
-    async def test_the_gate_gets_callsigns_letter_by_letter_and_the_log_has_them_as_written(self):  # arakasi1/sm-elite#201
+    async def test_the_gate_gets_callsigns_letter_by_letter_and_the_log_has_them_as_written(self):  # #201
         self.engine.settings.on_air[CANYON] = OnAir("Canyon Club", "N0CYN")
         self.schedule(CANYON, EVENT_1, alerts={**load(""), BEFORE: Say(TEXT, text="QST {club}: {name}, {node} to {target}. {callsign}"),
                                                GOING_BACK: Say(OFF)})
@@ -686,7 +686,7 @@ class DialogTests(SiteCase):
         self.links.gate.nodes, self.later = set(), 7200  # it can't be known now, so it is skipped when it is due
         self.assertEqual((await self.save(alerts=self.alerts(play="text", text="Net_soon")))[0], 200)
 
-    async def test_its_limit_is_on_the_words_as_they_are_spelled_out(self):  # arakasi1/sm-elite#201
+    async def test_its_limit_is_on_the_words_as_they_are_spelled_out(self):  # #201
         self.engine.settings.on_air[CANYON] = OnAir("Canyon_Club", "N0CYN")
         whole = "Sunday Net starts at 7:45 PM. This repeater will be linked to Event 1. This is N0CYN."  # 12 more spoken
         form = {"name": "Sunday Net", "target": EVENT_1, "start": "19:45"}
@@ -765,7 +765,7 @@ class NoRolesTests(unittest.IsolatedAsyncioTestCase):
     async def test_nothing_is_asked_and_there_is_no_route(self):
         with tempfile.TemporaryDirectory() as tmp:
             data = Path(tmp)
-            auth = AuthStore(data / "smelite.db")
+            auth = AuthStore(data / "asl-rm.db")
             self.addCleanup(auth.close)
             auth.create_user("ada", "long-password", "admin")
             settings = Settings(demo=True, data_dir=data)
@@ -777,7 +777,7 @@ class NoRolesTests(unittest.IsolatedAsyncioTestCase):
             app = web.Application(middlewares=[server.guard])
             app["engine"] = engine
             app.router.add_get("/api/scheduled-links/alerts", scheduled_links_alerts)
-            cookie = {"Cookie": f"smelite={auth.create_session(auth.get_user('ada'))}"}
+            cookie = {"Cookie": f"asl-rm={auth.create_session(auth.get_user('ada'))}"}
             async with TestClient(TestServer(app)) as client:
                 response = await client.get("/api/scheduled-links/alerts", params={"node": "1999"}, headers=cookie)
                 self.assertEqual(response.status, 404)

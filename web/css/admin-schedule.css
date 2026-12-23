@@ -1,4 +1,4 @@
-/* Fork feature (Admin page, arakasi1/sm-elite#300): the Schedule tab (js/admin-schedule.js). The list and the form are the
+/* Fork feature (Admin page, #300): the Schedule tab (js/admin-schedule.js). The list and the form are the
    Schedule dialog's. What app.css gives every dialog's form is given to this one here. */
 #page #schedule-form { margin-top: 1.4rem; }
 #page #schedule-form h3 { margin: 0 0 0.3rem; }

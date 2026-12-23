@@ -3,19 +3,19 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from smelite import sysinfo
+from asl_rm import sysinfo
 
 
 class SysinfoTests(unittest.TestCase):
     def test_parse_database(self):
         raw = (
-            "Output: /denylist/546050/1999      : added from SM-Elite\n"
+            "Output: /denylist/546050/1999      : added from ASL Repeater Manager\n"
             "/allowlist/546050/2000 : \n"
             "/546050/lastconnect : 27339\n"
             "3 results found.\n"
         ).replace("Output: ", "")
         rows = sysinfo.parse_database(raw)
-        self.assertEqual(rows[0], {"key": "denylist/546050/1999", "value": "added from SM-Elite"})
+        self.assertEqual(rows[0], {"key": "denylist/546050/1999", "value": "added from ASL Repeater Manager"})
         self.assertEqual(rows[1]["value"], "")
         self.assertEqual(len(rows), 3)
         self.assertEqual(len(sysinfo.parse_database(raw, limit=2)), 2)
@@ -45,7 +45,7 @@ class SysinfoTests(unittest.TestCase):
         self.assertEqual(sysinfo.health_levels({"load": ["1.5"], "cores": None}), {"load": "warn", "level": "warn"})
 
     def test_health_pill_facts_carry_uptime_and_levels(self):
-        from smelite.server import _host_facts
+        from asl_rm.server import _host_facts
 
         facts = _host_facts()
         self.assertGreater(facts["uptime"], 0)

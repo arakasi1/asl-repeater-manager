@@ -46,10 +46,10 @@ On a site with node roles, a new message can start with an opener and a closer a
 
 For one saved message that plays on hubs of different clubs, write `{club}` and `{callsign}` instead of the names: they stand for the club name and callsign of the node the message plays on. A message with a name typed out says that name on every hub. Where it says another hub's callsign and not the hub's own, the list, the preview and the **Schedule…** form warn about it, for the hubs you may control, but it can still be played.
 
-Set both in `nodes.ini`, and the text a new message starts with in `smelite.ini` (a node's own `message_template` wins over it):
+Set both in `nodes.ini`, and the text a new message starts with in `asl-rm.ini` (a node's own `message_template` wins over it):
 
 ```ini
-; smelite.ini
+; asl-rm.ini
 [sounds]
 message_template = QST from the {club}. … This is {callsign}.
 
@@ -131,13 +131,13 @@ Uploads are converted by `sox` as the dashboard's own account, with limits on CP
 
 ### Uploads with the admin tools off
 
-On a site with node roles, `uploads = yes` in the `[sounds]` section of `smelite.ini` offers saving, uploading, editing and deleting messages while `[admin] enabled = no` keeps the admin tools off. It is off by default, and with both off the server refuses them too. The root helper still writes the files, so it needs a sudo rule. If you removed the packaged `/etc/sudoers.d/sm-elite`, this narrower one, in a file of its own such as `/etc/sudoers.d/sm-elite-sounds` (mode 0440), allows only the sound actions, not config edits, reboot or power off:
+On a site with node roles, `uploads = yes` in the `[sounds]` section of `asl-rm.ini` offers saving, uploading, editing and deleting messages while `[admin] enabled = no` keeps the admin tools off. It is off by default, and with both off the server refuses them too. The root helper still writes the files, so it needs a sudo rule. If you removed the packaged `/etc/sudoers.d/asl-rm`, this narrower one, in a file of its own such as `/etc/sudoers.d/asl-rm-sounds` (mode 0440), allows only the sound actions, not config edits, reboot or power off:
 
 ```
-smelite ALL=(root) NOPASSWD: /usr/lib/sm-elite/smelite-admin check, /usr/lib/sm-elite/smelite-admin sound-save *, /usr/lib/sm-elite/smelite-admin sound-delete *
+asl-rm ALL=(root) NOPASSWD: /usr/lib/asl-rm/asl-rm-admin check, /usr/lib/asl-rm/asl-rm-admin sound-save *, /usr/lib/asl-rm/asl-rm-admin sound-delete *
 ```
 
-Check it with `visudo -c`, then restart SM-Elite to load the setting.
+Check it with `visudo -c`, then restart ASL Repeater Manager to load the setting.
 
 ## Requirements
 
@@ -152,7 +152,7 @@ Check it with `visudo -c`, then restart SM-Elite to load the setting.
 sudo asl-tts-voice install en_US-amy-low
 ```
 
-**The default voice** is the one Announce starts with, and the one that speaks where nobody picks a voice: the alerts of [scheduled links](scheduled-links.md#what-it-says-on-the-air) on the dashboard's own machine, and a message whose voice is gone. It is the first installed voice by name, so a new voice can take its place. To choose it, set this in `smelite.ini` and restart the dashboard:
+**The default voice** is the one Announce starts with, and the one that speaks where nobody picks a voice: the alerts of [scheduled links](scheduled-links.md#what-it-says-on-the-air) on the dashboard's own machine, and a message whose voice is gone. It is the first installed voice by name, so a new voice can take its place. To choose it, set this in `asl-rm.ini` and restart the dashboard:
 
 ```ini
 [sounds]
@@ -163,4 +163,4 @@ The speed, speaker and default voice in `/etc/asl3-tts/asl3-tts.conf` aren't use
 
 Speech is made on the node itself. The library `asl3-tts` uses for it can collect usage data for Microsoft; Announce turns that off.
 
-The paths, voices folder, and the longest text allowed are in the `[sounds]` section of [`smelite.ini`](configuration.md).
+The paths, voices folder, and the longest text allowed are in the `[sounds]` section of [`asl-rm.ini`](configuration.md).

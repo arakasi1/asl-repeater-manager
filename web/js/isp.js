@@ -1,4 +1,4 @@
-// Fork feature (link ISPs, arakasi1/sm-elite#89): the connection-history session's ISP in a hub row after its name,
+// Fork feature (link ISPs, #89): the connection-history session's ISP in a hub row after its name,
 // beside a repeater tile's "On <node>" line, and on Last heard's app users (callsigns, not node numbers), for the
 // people who see ISPs on the Connections tab. The live socket goes to everyone, so the ISPs never ride on it:
 // this file asks /api/isps again whenever the page's links or app rows change, and the server decides for each
@@ -83,7 +83,7 @@ function ispCut(name) {
 }
 
 // [" ", tag] for an ISP ({name, short} from /api/isps), or nothing, so callers can spread it into append().
-// Fork feature (ISP in parentheses, arakasi1/sm-elite#113): hub rows and, with roles, Last heard write it
+// Fork feature (ISP in parentheses, #113): hub rows and, with roles, Last heard write it
 // "(CenturyLink)" after the description, so it doesn't read as part of it.
 function ispParts(isp, inParens = false) {
   if (!isp?.name) return [];

@@ -1,6 +1,6 @@
-// Fork feature (scheduled link countdown, arakasi1/sm-elite#172): on the line below a hub card's row that a scheduled
+// Fork feature (scheduled link countdown, #172): on the line below a hub card's row that a scheduled
 // link made, when it ends: "until 21:05 MST", "ends in 4:32" for the last 15 minutes, then what it still waits for and
-// "ending now". On a row between two of our own nodes the name is in front of it (arakasi1/sm-elite#178). Only people
+// "ending now". On a row between two of our own nodes the name is in front of it (#178). Only people
 // who are logged in get the websocket's link_ends message.
 //
 // The times are in words already, on the dashboard's clock. The page counts down by itself, and a second passing

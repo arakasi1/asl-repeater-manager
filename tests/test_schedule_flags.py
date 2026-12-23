@@ -1,4 +1,4 @@
-"""Failure flags (fork feature, arakasi1/sm-elite#143): the ⚠ on a node whose scheduled action failed or was skipped."""
+"""Failure flags (fork feature, #143): the ⚠ on a node whose scheduled action failed or was skipped."""
 
 import contextlib
 import sqlite3
@@ -10,16 +10,16 @@ from pathlib import Path
 from aiohttp import web
 from aiohttp.test_utils import AioHTTPTestCase
 
-from smelite.actions import ActionLog
-from smelite.astdb import NodeDirectory
-from smelite.auth import AuthStore
-from smelite.config import NodeConfig, Settings, load_settings
-from smelite.monitor import Engine
-from smelite.schedule import Job, ScheduleStore
-from smelite.schedule_flags import ACTION, LINK, MESSAGE
-from smelite.server import guard, schedule_delete, schedule_get, schedule_run, schedule_seen, websocket
+from asl_rm.actions import ActionLog
+from asl_rm.astdb import NodeDirectory
+from asl_rm.auth import AuthStore
+from asl_rm.config import NodeConfig, Settings, load_settings
+from asl_rm.monitor import Engine
+from asl_rm.schedule import Job, ScheduleStore
+from asl_rm.schedule_flags import ACTION, LINK, MESSAGE
+from asl_rm.server import guard, schedule_delete, schedule_get, schedule_run, schedule_seen, websocket
 
-HUB_DEMO = Path(__file__).resolve().parent.parent / "config" / "hub-demo" / "smelite.ini"
+HUB_DEMO = Path(__file__).resolve().parent.parent / "config" / "hub-demo" / "asl-rm.ini"
 HUB, EVENT, REPEATER = "1993", "1994", "1990"
 DUE = datetime(2099, 11, 10, 20, 0)  # a Tuesday
 
@@ -33,7 +33,7 @@ class FlagApp:
     async def get_application(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.data = Path(self.tmp.name)
-        self.auth = AuthStore(self.data / "smelite.db")
+        self.auth = AuthStore(self.data / "asl-rm.db")
         self.auth.create_user("ada", "long-password", "admin")
         self.auth.create_user("bea", "long-password", "admin")
         self.auth.create_user("hubadmin", "long-password", "admin", [HUB])
@@ -74,7 +74,7 @@ class FlagApp:
         self.tmp.cleanup()
 
     def cookie(self, user):
-        return {"Cookie": f"smelite={self.tokens[user]}"} if user else {}
+        return {"Cookie": f"asl-rm={self.tokens[user]}"} if user else {}
 
     async def call(self, method, path, user, body=None):
         response = await self.client.request(method, path, json=body, headers=self.cookie(user))
@@ -141,7 +141,7 @@ class FailureFlagTests(FlagApp, AioHTTPTestCase):
 
         self.engine.run_command = broken
         self.job()
-        with self.assertLogs("smelite", "ERROR"):
+        with self.assertLogs("asl_rm", "ERROR"):
             await self.engine.run_due(DUE)
         _, flags = await self.open_page("bea")
         self.assertEqual(flags, [{REPEATER: "Connect 1986: failed: unexpected error, see the service's log"}])
@@ -200,7 +200,7 @@ class FailureFlagTests(FlagApp, AioHTTPTestCase):
         self.assertEqual((await self.open_page("bea"))[1], [{REPEATER: self.REFUSED}])
 
     async def test_the_schedule_of_one_node_clears_only_what_it_lists(self):
-        """Admin's Schedule tab with a node picked, which is how a ⚠ opens it (arakasi1/sm-elite#300)."""
+        """Admin's Schedule tab with a node picked, which is how a ⚠ opens it (#300)."""
         for node, kind in ((HUB, LINK), (HUB, ACTION), (REPEATER, ACTION), (EVENT, MESSAGE)):
             await self.engine.flag_failure(node, f"{kind} failed", kind=kind)
         _, info = await self.call("GET", "/api/schedule", "ada")

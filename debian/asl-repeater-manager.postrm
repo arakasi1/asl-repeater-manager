@@ -1,0 +1,18 @@
+#!/bin/sh
+set -e
+
+if [ "$1" = "remove" ] || [ "$1" = "purge" ]; then
+    if [ -e /usr/share/apache2/apache2-maintscript-helper ]; then
+        . /usr/share/apache2/apache2-maintscript-helper
+        apache2_invoke disconf asl-rm
+    fi
+fi
+
+if [ "$1" = "purge" ]; then
+    rm -rf /etc/asl-rm /var/lib/asl-rm /var/log/asl-rm /var/cache/asl-rm /var/backups/asl-rm
+    rm -f /run/asl-rm-admin.lock
+fi
+
+#DEBHELPER#
+
+exit 0

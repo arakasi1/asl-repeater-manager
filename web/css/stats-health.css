@@ -1,4 +1,4 @@
-/* Fork feature (stats redesign, arakasi1/sm-elite#233): the Stats page's folded sections (Repeater health, Scheduled
+/* Fork feature (stats redesign, #233): the Stats page's folded sections (Repeater health, Scheduled
    links) and the health table with its key-ups by day and sessions by class (js/stats-health.js). */
 
 /* Spaced by margins, not grid: not every browser lays out a <details> as a grid. The heading is the button, with a

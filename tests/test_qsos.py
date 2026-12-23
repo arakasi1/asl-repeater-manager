@@ -6,10 +6,10 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from smelite.config import NodeConfig, NodeInfo, Settings, load_settings
-from smelite.history import HistoryStore, Keyup
-from smelite.monitor import Engine
-from smelite.totals import DailyTotals, TotalsStore
+from asl_rm.config import NodeConfig, NodeInfo, Settings, load_settings
+from asl_rm.history import HistoryStore, Keyup
+from asl_rm.monitor import Engine
+from asl_rm.totals import DailyTotals, TotalsStore
 
 DENVER = ZoneInfo("America/Denver")
 HUB, EVENT, RIDGE, MESA = "1993", "1994", "1990", "1991"
@@ -220,7 +220,7 @@ class RebuildTests(QsoCase):
 class SettingsTests(unittest.TestCase):
     def load(self, history):
         with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "smelite.ini"
+            path = Path(tmp) / "asl-rm.ini"
             path.write_text(f"[server]\ndemo = yes\n[history]\n{history}\n")
             return load_settings(path)
 
@@ -231,7 +231,7 @@ class SettingsTests(unittest.TestCase):
 
     def test_an_unusable_quiet_keeps_the_default(self):
         for value in ("0", "-5", "nan", "inf", "soon"):
-            with self.assertLogs("smelite", "WARNING"):
+            with self.assertLogs("asl_rm", "WARNING"):
                 self.assertEqual(self.load(f"qso_quiet_seconds = {value}").qso_quiet_seconds, 300.0, value)
 
 

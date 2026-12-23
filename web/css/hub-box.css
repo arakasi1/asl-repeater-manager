@@ -1,4 +1,4 @@
-/* Fork feature (stats and buttons in the hub box, arakasi1/sm-elite#211): a hub's box (js/hub-box.js), on its map over
+/* Fork feature (stats and buttons in the hub box, #211): a hub's box (js/hub-box.js), on its map over
    the rail and on its hub card above the List tab's table. Its size never changes with the figures: every row is always
    there and none wraps. On the map it runs the band's height, so each repeater's line meets it straight; what is under its
    rows stays empty. Inside a hub card it inherits .panel header and .hub-card header, so the rules here say everything
@@ -15,7 +15,7 @@
   border: 3px solid var(--text);
   border-radius: 14px;
 }
-/* Fork feature (map while talking, arakasi1/sm-elite#257): a hub's look, apart from a card's: a heavier, rounder frame
+/* Fork feature (map while talking, #257): a hub's look, apart from a card's: a heavier, rounder frame
    (the padding gives back what the border takes, so the box keeps its size; HUB_BOX_ROUND in js/hub-box.js is the
    radius) and the hub's glyph before its name, in the text's color, wherever the box is. */
 .hub-box-glyph { width: 1.15em; height: 1.15em; margin-right: 0.3em; vertical-align: -0.2em; fill: currentColor; }
@@ -24,7 +24,7 @@
 .hub-box-name { margin: 0; font-size: 1rem; line-height: 1.25; overflow-wrap: anywhere; }
 .hub-box-id { margin: 0.1rem 0 0; min-height: 1.2rem; font-size: 0.8rem; color: var(--muted); }
 .hub-box-number { font-family: var(--mono); }
-/* Fork feature (one Network map, arakasi1/sm-elite#271): the hub's ⚠ after its number, within the line's height, so a flag
+/* Fork feature (one Network map, #271): the hub's ⚠ after its number, within the line's height, so a flag
    that comes or goes never changes the box's. */
 .hub-box-id .schedule-flag { min-height: 0; margin: 0 0 0 0.3rem; font-size: 0.95rem; line-height: 1; vertical-align: baseline; }
 
@@ -95,7 +95,7 @@
   box-shadow: 0 6px 18px rgb(0 0 0 / 0.2);
 }
 
-/* Fork feature (idle hubs on the one map, arakasi1/sm-elite#272): a hub with nothing linked is a slim band, its box (form
+/* Fork feature (idle hubs on the one map, #272): a hub with nothing linked is a slim band, its box (form
    "idle", js/hub-box.js) without the day's stats and with ⋯ beside its name; its schedule line and "No links" below. */
 .hub-box[data-where="map"][data-form="idle"] { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: start; column-gap: 0.5rem; }
 .hub-box[data-form="idle"] > * { grid-column: 1 / -1; }

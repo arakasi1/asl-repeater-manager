@@ -42,7 +42,7 @@ function nodeAttr(id) {
 
 const $ = (id) => document.getElementById(id);
 
-// Empty when served at "/", "/sm-elite" behind a reverse proxy at /sm-elite/.
+// Empty when served at "/", "/asl-rm" behind a reverse proxy at /asl-rm/.
 const BASE = new URL(".", location.href).pathname.replace(/\/$/, "");
 
 async function api(path, { method = "GET", body } = {}) {
@@ -142,8 +142,8 @@ async function sendCommand(action, extra = {}) {
     else showResult("Login required", "Log in as an operator to control this node.");
     return;
   }
-  // Fork feature (confirm every link, arakasi1/sm-elite#171): one question before each link, the disconnect-first one when
-  // that drops links. None for a target that is no node number (NODE_RE in smelite/commands.py): the server refuses it.
+  // Fork feature (confirm every link, #171): one question before each link, the disconnect-first one when
+  // that drops links. None for a target that is no node number (NODE_RE in asl_rm/commands.py): the server refuses it.
   const question = { connect: `Connect ${node} to ${state.target}?`, monitor: `Monitor ${state.target} on ${node}?`,
     local_monitor: `Local monitor ${state.target} on ${node}?` }[action];
   if (question && /^[0-9]{1,8}$/.test(state.target)) {
@@ -201,7 +201,7 @@ function loggedIn() {
   return Boolean(state.boot?.user);
 }
 
-// Fork fix (public none, arakasi1/sm-elite#120): with public = none, a page that isn't logged in is refused
+// Fork fix (public none, #120): with public = none, a page that isn't logged in is refused
 // everything but the startup data and the health check, so it asks for nothing else. Logging in reloads the page.
 function loginRequired() {
   return state.boot?.public === "none" && !loggedIn();
@@ -213,18 +213,18 @@ function closeMenus() {
 
 function renderChrome() {
   const boot = state.boot;
-  $("site-title").textContent = boot.title || "SM-Elite";
+  $("site-title").textContent = boot.title || "ASL Repeater Manager";
   const bits = [boot.callsign, boot.location].filter(Boolean);
   $("site-sub").textContent = bits.join(" · ");
   $("welcome").textContent = boot.welcome || "";
-  document.title = pageTitle(boot.title || "SM-Elite"); // Fork feature (Admin page, arakasi1/sm-elite#298): js/pages.js
+  document.title = pageTitle(boot.title || "ASL Repeater Manager"); // Fork feature (Admin page, #298): js/pages.js
   const signedIn = Boolean(boot.user);
   $("login-btn").hidden = signedIn;
   $("account-menu").hidden = !signedIn;
   if (signedIn) {
     $("account-menu-label").textContent = boot.user.name;
   }
-  $("admin-link").hidden = !admin(); // Fork feature (Admin page, arakasi1/sm-elite#298): js/pages.js
+  $("admin-link").hidden = !admin(); // Fork feature (Admin page, #298): js/pages.js
   $("setup-code-wrap").hidden = !boot.setup_code_file;
   $("setup-code").required = Boolean(boot.setup_code_file);
   $("setup-code-cmd").textContent = boot.setup_code_file ? `sudo cat ${boot.setup_code_file}` : "";
@@ -286,7 +286,7 @@ function renderNav() {
     button.addEventListener("click", () => toggleNavNodes(item.ids));
     nav.append(button);
   }
-  paintNodeChoice(); // Fork feature (node choice in Settings, arakasi1/sm-elite#216): js/node-choice.js
+  paintNodeChoice(); // Fork feature (node choice in Settings, #216): js/node-choice.js
 }
 
 function toggleNavNodes(ids) {
@@ -319,7 +319,7 @@ function selectNodes(ids) {
   state.selected = ids.filter((id, index) => ids.indexOf(id) === index).sort(compareNodes);
   if (!state.selected.includes(state.local)) state.local = state.selected[0] || "";
   history.replaceState(null, "", `${location.pathname}${location.search}${selectedHash()}`);
-  rememberDashboard(selectedHash()); // Fork feature (Admin page, arakasi1/sm-elite#298): js/pages.js
+  rememberDashboard(selectedHash()); // Fork feature (Admin page, #298): js/pages.js
   renderNav();
   renderControl();
   pruneCards();
@@ -551,7 +551,7 @@ function labeled(id, rest = "") {
 // Fork feature (repeater strip): the hubs a repeater is in.
 const HUB_NONE = "Not in a hub";
 
-// after(id, hub) is what a caller adds behind each hub's name (a tile: the scheduled link, arakasi1/sm-elite#178).
+// after(id, hub) is what a caller adds behind each hub's name (a tile: the scheduled link, #178).
 function hubsText(id, after = () => "") {
   const entry = state.network?.repeaters?.[String(id)];
   if (!entry || !entry.hubs) return "";
@@ -767,7 +767,7 @@ function paintTransmit() {
     return mode && mode !== "idle";
   });
   $("tx-dot").classList.toggle("live", live);
-  const title = state.boot?.title || "SM-Elite";
+  const title = state.boot?.title || "ASL Repeater Manager";
   document.title = live ? `TX · ${title}` : title;
 }
 
@@ -853,7 +853,7 @@ function renderFavorites() {
     cell.append(sort);
     if (state.sortKey === column[1]) cell.setAttribute("aria-sort", state.sortDir > 0 ? "ascending" : "descending");
     cell.addEventListener("click", () => {
-      // Fork fix (headings in place, arakasi1/sm-elite#129): a third click goes back to file order.
+      // Fork fix (headings in place, #129): a third click goes back to file order.
       const back = state.sortKey === column[1] && state.sortDir < 0;
       state.sortDir = state.sortKey === column[1] ? -state.sortDir : 1;
       state.sortKey = back ? "file" : column[1];
@@ -866,7 +866,7 @@ function renderFavorites() {
   table.append(thead);
   const body = document.createElement("tbody");
   const linked = linkedIds();
-  // Fork fix (headings in place, arakasi1/sm-elite#129): in file order Headings sit where the file puts them;
+  // Fork fix (headings in place, #129): in file order Headings sit where the file puts them;
   // sorted by a column they're left out, since the groups they name no longer hold.
   const items = state.sortKey === "file"
     ? state.favorites
@@ -1189,8 +1189,8 @@ async function loadHeard(older = false) { // older: Fork feature (Last heard scr
   state.heardBuffer = buffered;
   try {
     const kerchunks = display.hideKerchunks ? "&kerchunks=no" : ""; // Fork feature (last heard by origin)
-    const limit = heardAsk(); // Fork feature (Last heard scrolls back, arakasi1/sm-elite#205): js/heard-panel.js
-    // Fork feature (Last heard filter, arakasi1/sm-elite#267): the filter's nodes, a part of the page's (js/heard-filter.js)
+    const limit = heardAsk(); // Fork feature (Last heard scrolls back, #205): js/heard-panel.js
+    // Fork feature (Last heard filter, #267): the filter's nodes, a part of the page's (js/heard-filter.js)
     const data = await api(`/api/heard?nodes=${encodeURIComponent(heardNodes().join(","))}&limit=${limit}${kerchunks}${heardFilterQuery()}`);
     if (state.heardBuffer !== buffered) return;
     state.heardEnabled = Boolean(data.enabled);
@@ -1214,7 +1214,7 @@ async function loadHeard(older = false) { // older: Fork feature (Last heard scr
   renderHeard();
 }
 
-const ALERTS_KEY = "smelite-alerts";
+const ALERTS_KEY = "asl-rm-alerts";
 const alerts = {
   settings: { on: false, who: "any", nodes: [], sound: true, desktop: false, quiet: 30 },
   seen: new Set(),
@@ -1231,7 +1231,7 @@ function loadAlertSettings() {
   paintAlertsOn();
 }
 
-// Fork feature (Settings as one popup, arakasi1/sm-elite#304): the bell on the Settings button.
+// Fork feature (Settings as one popup, #304): the bell on the Settings button.
 function paintAlertsOn() {
   $("settings-alerts-on").hidden = !alerts.settings.on;
 }
@@ -1252,7 +1252,7 @@ function desktopAlertsUsable() {
   return window.isSecureContext && "Notification" in window && Notification.permission !== "denied";
 }
 
-// Fork feature (Settings as one popup, arakasi1/sm-elite#304): Settings' Alerts tab opens (js/settings.js).
+// Fork feature (Settings as one popup, #304): Settings' Alerts tab opens (js/settings.js).
 function fillAlerts() {
   loadAlertSettings(); // another browser tab may have changed them, and a save here writes them all
   $("alerts-page-note").hidden = !pageView; // js/pages.js: a full page has no live connection
@@ -1311,7 +1311,7 @@ function toast(text) {
 }
 
 function alertText(entry) {
-  // Fork feature (digital talkers, arakasi1/sm-elite#227): who that is on a bridge, where its log says (js/bridge-card.js).
+  // Fork feature (digital talkers, #227): who that is on a bridge, where its log says (js/bridge-card.js).
   const who = entry.kind === "local" ? digitalTalker(entry) || "Local radio" : `${entry.source}${entry.desc ? ` ${entry.desc}` : ""}`;
   return `${who} keyed up on ${entry.node}`;
 }
@@ -1321,7 +1321,7 @@ function fireAlert(text) {
   toast(text);
   if (s.sound) chime();
   if (s.desktop && desktopAlertsUsable() && Notification.permission === "granted") {
-    new Notification("SM-Elite", { body: text, tag: "smelite-keyup" });
+    new Notification("ASL Repeater Manager", { body: text, tag: "asl-rm-keyup" });
   }
 }
 
@@ -1345,7 +1345,7 @@ function checkAlerts(message) {
 
 function wireAlerts() {
   loadAlertSettings();
-  // Fork feature (Settings as one popup, arakasi1/sm-elite#304): saved as they change, so no way out loses anything.
+  // Fork feature (Settings as one popup, #304): saved as they change, so no way out loses anything.
   $("settings-alerts").addEventListener("input", saveAlertSettings);
   $("alerts-on").addEventListener("change", unlockAudio);
   $("alerts-desktop").addEventListener("change", async (event) => {
@@ -1371,11 +1371,11 @@ function onHeard(message) {
     return;
   }
   checkAlerts(message);
-  // Fork fix (missed relays, arakasi1/sm-elite#137): a row sent again, heard on more nodes, replaces the one shown.
-  // Fork feature (Last heard filter, arakasi1/sm-elite#267): rows the filter leaves out aren't kept.
+  // Fork fix (missed relays, #137): a row sent again, heard on more nodes, replaces the one shown.
+  // Fork feature (Last heard filter, #267): rows the filter leaves out aren't kept.
   const fresh = new Map((message.done || []).filter(heardFilterMatch()).map((entry) => [entry.id, entry]));
   const kept = state.heard.filter((entry) => !fresh.has(entry.id));
-  // Fork feature (Last heard scrolls back, arakasi1/sm-elite#205): with roles, rows loaded and being read are kept.
+  // Fork feature (Last heard scrolls back, #205): with roles, rows loaded and being read are kept.
   state.heard = heardTrim([...fresh.values(), ...kept].sort((a, b) => b.started - a.started));
   state.heardLive = stampLive(message.live); // Fork feature (last heard by origin)
   state.heardEnabled = true;
@@ -1392,10 +1392,10 @@ function renderHeard() {
   host.hidden = !state.heardEnabled;
   document.body.classList.toggle("heard-off", !state.heardEnabled); // Fork feature (Find & favorites drawer): css/drawer.css
   if (!state.heardEnabled) return;
-  // Fork feature (Last heard scrolls back, arakasi1/sm-elite#205): with node roles the panel keeps its frame and the
+  // Fork feature (Last heard scrolls back, #205): with node roles the panel keeps its frame and the
   // rows that haven't changed (js/heard-panel.js).
   const network = Boolean(state.boot?.network);
-  if (!network) { // Fork feature (grouped key, arakasi1/sm-elite#200): no note with node roles
+  if (!network) { // Fork feature (grouped key, #200): no note with node roles
     const title = document.createElement("h2");
     title.textContent = "Last heard";
     const note = document.createElement("p");
@@ -1406,7 +1406,7 @@ function renderHeard() {
 
   const many = state.selected.length > 1;
   // Fork feature (last heard by origin): one list for the page; kerchunks can be hidden.
-  const filtered = heardFilterMatch(); // Fork feature (Last heard filter, arakasi1/sm-elite#267): js/heard-filter.js
+  const filtered = heardFilterMatch(); // Fork feature (Last heard filter, #267): js/heard-filter.js
   const shown = (entry) => heardOnPage(entry) && filtered(entry) && !(display.hideKerchunks && entry.kerchunk);
   const live = state.heardLive.filter(shown);
   live.sort((a, b) => a.started - b.started);
@@ -1478,7 +1478,7 @@ function renderHeard() {
 
 // Fork feature (heard fit): "fit" is the default on a site with node roles, where Last heard has the right column to
 // itself (js/drawer.js); stock sites keep 5. The column takes its height from the page beside it (css/drawer.css).
-// Fork feature (Last heard scrolls back, arakasi1/sm-elite#205): there "fit" is a list that scrolls inside the column
+// Fork feature (Last heard scrolls back, #205): there "fit" is a list that scrolls inside the column
 // (js/heard-panel.js); below the maps, rows up to Show more.
 function heardRows() {
   return display.heardRows ?? (state.boot?.network ? "fit" : 5);
@@ -1532,7 +1532,7 @@ function heardLength(entry) {
     tag.title = "A short key-up on the local receiver";
     cell.append(tag, " ");
   }
-  if (entry.live && talkTimed()) { // Fork feature (one talk timer, arakasi1/sm-elite#204): js/talk-time.js
+  if (entry.live && talkTimed()) { // Fork feature (one talk timer, #204): js/talk-time.js
     const timer = document.createElement("span");
     timer.className = "talk-time";
     cell.append(talkMark(timer, { node: talkerOf(entry), since: entry.started }));
@@ -1549,7 +1549,7 @@ function heardOriginCells(entry) {
   const hubs = (entry.hubs || []).map((id) => nodeLabel(id) || id).join(", ");
   const where = document.createElement("td");
   if (entry.kind !== "local" && networkNode(entry.source)?.role === "hub") {
-    // Fork fix (missed relays, arakasi1/sm-elite#137): the hub's own audio, one row, lists every node that carried it.
+    // Fork fix (missed relays, #137): the hub's own audio, one row, lists every node that carried it.
     where.textContent = (entry.heard_on || [entry.node]).map((id) => nodeLabel(id) || id).join(", ");
   } else if ((entry.hubs || []).includes(String(entry.node))) {
     where.textContent = hubs;
@@ -1564,7 +1564,7 @@ function heardOriginCells(entry) {
   return [from, where];
 }
 
-const DISPLAY_KEY = "smelite-display";
+const DISPLAY_KEY = "asl-rm-display";
 const DISPLAY_PARTS = [
   ["Page", [
     ["control", "Node control bar"],
@@ -1636,7 +1636,7 @@ function applyDisplay() {
   sendFavoritesShown(); // Fork fix (favorites on demand): js/favorites-shown.js
 }
 
-// Fork feature (Settings as one popup, arakasi1/sm-elite#304): Settings' Display tab opens (js/settings.js).
+// Fork feature (Settings as one popup, #304): Settings' Display tab opens (js/settings.js).
 function fillDisplay() {
   const host = $("display-groups");
   host.replaceChildren();
@@ -1690,10 +1690,10 @@ function wireDisplay() {
     // The server fills the row count with what's left once kerchunks are out.
     loadHeard();
   });
-  // Fork feature (Settings as one popup, arakasi1/sm-elite#304): Touch, which was a button of the Settings menu.
+  // Fork feature (Settings as one popup, #304): Touch, which was a button of the Settings menu.
   $("display-touch").addEventListener("change", (event) => {
     document.body.classList.toggle("touch", event.target.checked);
-    localStorage.setItem("smelite-touch", event.target.checked ? "1" : "0");
+    localStorage.setItem("asl-rm-touch", event.target.checked ? "1" : "0");
   });
   $("display-reset").addEventListener("click", () => {
     display.hidden.clear();
@@ -1765,7 +1765,7 @@ function connectSocket() {
       state.network = message.data;
       for (const card of $("nodes").querySelectorAll(".card")) renderHubs(card);
       redrawNetwork();
-      onBridgeNetwork(); // Fork feature (bridges, arakasi1/sm-elite#230): why one is out, on every bridge's card and map
+      onBridgeNetwork(); // Fork feature (bridges, #230): why one is out, on every bridge's card and map
     } else if (message.type === "network_view") {
       onNetworkView(message.data);
     } else if (message.type === "today") {
@@ -1782,15 +1782,15 @@ function connectSocket() {
       onScheduleFlags(message.data);
     } else if (message.type === "link_names") { // Fork feature (scheduled links): js/scheduled-links.js
       onLinkNames(message.data);
-    } else if (message.type === "link_ends") { // Fork feature (scheduled link countdown, arakasi1/sm-elite#172): js/link-ends.js
+    } else if (message.type === "link_ends") { // Fork feature (scheduled link countdown, #172): js/link-ends.js
       onLinkEnds(message);
     } else if (message.type === "next_links") { // Fork feature (next scheduled link): js/scheduled-links.js
       onNextLinks(message.data);
-    } else if (message.type === "hub_schedule") { // Fork feature (hub schedule, arakasi1/sm-elite#268): js/hub-schedule.js
+    } else if (message.type === "hub_schedule") { // Fork feature (hub schedule, #268): js/hub-schedule.js
       onHubSchedule(message);
-    } else if (message.type === "bridge_tunes") { // Fork feature (bridges, arakasi1/sm-elite#228): js/bridge-card.js
+    } else if (message.type === "bridge_tunes") { // Fork feature (bridges, #228): js/bridge-card.js
       onBridgeTunes(message.data);
-    } else if (message.type === "open_hub_marks") { // Fork feature (open hubs, arakasi1/sm-elite#248): js/open-hub-marks.js
+    } else if (message.type === "open_hub_marks") { // Fork feature (open hubs, #248): js/open-hub-marks.js
       onOpenHubMarks(message.data);
     }
   });
@@ -1862,7 +1862,7 @@ function renderHealthDetail(rows) {
   }
   const note = document.createElement("p");
   note.className = "muted small";
-  note.textContent = "This SM-Elite server (not remote AllStar nodes)";
+  note.textContent = "This ASL Repeater Manager server (not remote AllStar nodes)";
   panel.append(list, note);
 }
 
@@ -1885,7 +1885,7 @@ async function refreshHealth() {
     if (host.disk_pct !== undefined && host.disk_pct !== null) bits.push(`disk ${host.disk_pct}%`);
     pill.textContent = bits.join(" · ") || "online"; // Fork feature (machine stats in the header pill)
     const rows = healthDetail(host);
-    pill.title = ["This SM-Elite server (not remote AllStar nodes)",
+    pill.title = ["This ASL Repeater Manager server (not remote AllStar nodes)",
       ...rows.map((row) => `${row.label}: ${row.value}${HEALTH_WORDS[row.level] ? ` (${HEALTH_WORDS[row.level]})` : ""}`)].join("\n");
     pill.className = `pill ${(host.levels || {}).level || "ok"}`;
     renderHealthDetail(rows);
@@ -2003,7 +2003,7 @@ async function openAccess() {
   openAccessHubs(); // Fork feature (Who can connect on several hubs): js/access-hubs.js
   renderAccess();
   if (!$("access-dialog").open) $("access-dialog").showModal();
-  // Fork fix (✕ over a button, arakasi1/sm-elite#179): the part that scrolls would take the focus from what had it.
+  // Fork fix (✕ over a button, #179): the part that scrolls would take the focus from what had it.
   $("access-dialog").querySelector(".access-lines, #access-results").focus({ preventScroll: true });
 }
 
@@ -2085,7 +2085,7 @@ async function changeAccess(body) {
   try {
     const reply = await api("/api/access", { method: "POST", body: { node, ...body } });
     $("access-error").textContent = "";
-    // Fork fix (a deny's disconnect, arakasi1/sm-elite#179): lists that could not be read again stay as they were, and
+    // Fork fix (a deny's disconnect, #179): lists that could not be read again stay as they were, and
     // js/access-hubs.js says so and how the disconnect went.
     if (reply.allow) state.access = reply;
     renderAccess();
@@ -2355,7 +2355,7 @@ function wireSounds() {
   });
 }
 
-// Fork feature (Admin page, arakasi1/sm-elite#300): parts is the list and the form, in the dialog or in Admin's Schedule
+// Fork feature (Admin page, #300): parts is the list and the form, in the dialog or in Admin's Schedule
 // tab, and node the one that tab is filtered to (js/admin-schedule.js).
 const schedule_state = { info: null, editing: null, node: "", parts: $("schedule-parts") };
 
@@ -2647,7 +2647,7 @@ async function openDvswitch() {
   await openDvswitchOn(node);
 }
 
-// Fork feature (bridges, arakasi1/sm-elite#228): a bridge card's ⋯ opens it on that bridge, followed or not.
+// Fork feature (bridges, #228): a bridge card's ⋯ opens it on that bridge, followed or not.
 async function openDvswitchOn(node) {
   dvs_state.node = node;
   dvs_state.mode = "";
@@ -2839,7 +2839,7 @@ async function reloadIfSessionKept(errorId) {
 }
 
 async function boot() {
-  if (localStorage.getItem("smelite-touch") === "1") document.body.classList.add("touch");
+  if (localStorage.getItem("asl-rm-touch") === "1") document.body.classList.add("touch");
   loadDisplay();
   state.boot = await api("/api/bootstrap");
   if (state.boot.today) networkLive.today = state.boot.today; // Fork feature (repeater tile figures): js/network.js
@@ -2862,8 +2862,8 @@ async function boot() {
   wireSchedule();
   wireDvswitch();
   wireAlerts();
-  wireSettings(); // Fork feature (Settings as one popup, arakasi1/sm-elite#304): js/settings.js
-  wireHistory(); // Fork feature (History page, arakasi1/sm-elite#302): js/history.js
+  wireSettings(); // Fork feature (Settings as one popup, #304): js/settings.js
+  wireHistory(); // Fork feature (History page, #302): js/history.js
   wireStatsPage(); // Fork feature (stats page)
   wireDrawer(); // Fork feature (Find & favorites drawer): js/drawer.js
   wireFavoritesShown(); // Fork fix (favorites on demand): js/favorites-shown.js
@@ -2872,9 +2872,9 @@ async function boot() {
   wireKey(); // Fork feature (grouped key): js/key.js
   wireLoginExpiry(); // Fork fix (login expiry): js/expiry.js
   if (drawerLayout()) watchHeardFit(); // Fork feature (heard fit)
-  if (drawerLayout()) wireHeardHide(); // Fork feature (Hide Last heard, arakasi1/sm-elite#206): js/heard-panel.js
+  if (drawerLayout()) wireHeardHide(); // Fork feature (Hide Last heard, #206): js/heard-panel.js
   if (state.boot.needs_setup && !netmapOnly) $("setup-dialog").showModal(); // Fork feature (map-only page): no dialog there
-  // Fork feature (Admin page, arakasi1/sm-elite#298): a full page has no live view, so it asks for none and isn't
+  // Fork feature (Admin page, #298): a full page has no live view, so it asks for none and isn't
   // counted as watching nodes.
   if (pageView) {
     openPage(); // js/pages.js

@@ -9,16 +9,16 @@ from pathlib import Path
 from aiohttp import web
 from aiohttp.test_utils import AioHTTPTestCase
 
-from smelite.auth import AuthStore
-from smelite.config import GroupConfig, NodeConfig, Settings, load_settings
-from smelite.monitor import Engine
-from smelite.schedule import ScheduleStore
-from smelite.server import bootstrap, schedule_get
+from asl_rm.auth import AuthStore
+from asl_rm.config import GroupConfig, NodeConfig, Settings, load_settings
+from asl_rm.monitor import Engine
+from asl_rm.schedule import ScheduleStore
+from asl_rm.server import bootstrap, schedule_get
 
 ROOT = Path(__file__).resolve().parents[1]
-HUB_DEMO = ROOT / "config" / "hub-demo" / "smelite.ini"
+HUB_DEMO = ROOT / "config" / "hub-demo" / "asl-rm.ini"
 
-SMELITE_INI = """\
+ASL_RM_INI = """\
 [server]
 demo = yes
 data_dir = data
@@ -28,18 +28,18 @@ file = nodes.ini
 
 
 def load_logged(nodes_ini: str):
-    """Settings from a throwaway smelite.ini and the given nodes.ini text, plus what loading logged."""
+    """Settings from a throwaway asl-rm.ini and the given nodes.ini text, plus what loading logged."""
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)
-        (folder / "smelite.ini").write_text(SMELITE_INI)
+        (folder / "asl-rm.ini").write_text(ASL_RM_INI)
         (folder / "nodes.ini").write_text(textwrap.dedent(nodes_ini))
         messages: list[str] = []
         handler = logging.Handler()
         handler.emit = lambda record: messages.append(record.getMessage())
-        logger = logging.getLogger("smelite")
+        logger = logging.getLogger("asl_rm")
         logger.addHandler(handler)
         try:
-            return load_settings(folder / "smelite.ini"), messages
+            return load_settings(folder / "asl-rm.ini"), messages
         finally:
             logger.removeHandler(handler)
 
@@ -252,7 +252,7 @@ class NoRolesConfigTests(unittest.TestCase):
         self.assertEqual(load(self.OLD).display_order(), ["2500", "1998", "1999"])
 
     def test_stock_demo_config_has_no_roles(self):
-        self.assertFalse(load_settings(ROOT / "config" / "smelite.ini").has_roles())
+        self.assertFalse(load_settings(ROOT / "config" / "asl-rm.ini").has_roles())
 
 
 class DisplayOrderTests(unittest.TestCase):
@@ -289,7 +289,7 @@ class BootstrapCase(AioHTTPTestCase):
 
     async def get_application(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.auth = AuthStore(Path(self.tmp.name) / "smelite.db")
+        self.auth = AuthStore(Path(self.tmp.name) / "asl-rm.db")
         settings = self.settings or load_settings(HUB_DEMO)
         app = web.Application(middlewares=[no_user])
         app["engine"] = Engine(settings, auth=self.auth, directory=None)
@@ -360,7 +360,7 @@ class ScheduleNodeOrderTests(AioHTTPTestCase):
     async def get_application(self):
         self.tmp = tempfile.TemporaryDirectory()
         folder = Path(self.tmp.name)
-        self.auth = AuthStore(folder / "smelite.db")
+        self.auth = AuthStore(folder / "asl-rm.db")
         self.auth.create_user("ada", "long-password", "admin")
         self.store = ScheduleStore(folder / "schedule.db")
         user = self.auth.get_user("ada")

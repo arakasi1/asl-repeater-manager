@@ -31,7 +31,7 @@ _Avoid_: gateway, digital node
 : One of our nodes behind a Visitor or Member link, or a Visitor or Member linked straight to two of our nodes at once, joined hubs or not. Audio then reaches our network twice.
 
 **Operator** (of a repeater or hub)
-: The group that owns a third-party node, such as ZDL. Set with `operator =` on a hub or repeater; shown as a tag. Not to be confused with SM-Elite's *operator* login role.
+: The group that owns a third-party node, such as ZDL. Set with `operator =` on a hub or repeater; shown as a tag. Not to be confused with ASL Repeater Manager's *operator* login role.
 
 **Site tag**
 : A short tag for the site's own hubs and repeaters (those with a role and no operator tag), set with `site_tag =` in `[site]` and shown where a partner's operator tag would be. Display only: a node with it is still Club and never a partner.
@@ -55,11 +55,11 @@ _Avoid_: gateway, digital node
 : A transmission on a watched node whose source is another watched node: the same audio relayed. Echoes are stored but never shown as their own row.
 
 **Key-up**
-: A real transmission: one that isn't a kerchunk. On a repeater, a user keying its receiver on RF; on a hub, every transmission it heard directly, an outside talker's included. IDs, telemetry and network audio are not key-ups. On repeaters SM-Elite times each transmission from app_rpt's key events (an RX 1 and then 0), however short; only while a repeater's event session is down, turned off (`key_events = no`) or not receiving does it fall back to polls, which can miss ones shorter than a poll. On nodes without `role = repeater` they come from polls. The page shows key-ups and kerchunks side by side ("37 key-ups · 10 kerchunks"), never one count holding both.
+: A real transmission: one that isn't a kerchunk. On a repeater, a user keying its receiver on RF; on a hub, every transmission it heard directly, an outside talker's included. IDs, telemetry and network audio are not key-ups. On repeaters ASL Repeater Manager times each transmission from app_rpt's key events (an RX 1 and then 0), however short; only while a repeater's event session is down, turned off (`key_events = no`) or not receiving does it fall back to polls, which can miss ones shorter than a poll. On nodes without `role = repeater` they come from polls. The page shows key-ups and kerchunks side by side ("37 key-ups · 10 kerchunks"), never one count holding both.
 _Avoid_: over
 
 **TX key-up**
-: The transmitter keying, for any reason: local repeat, link audio, IDs, telemetry. app_rpt's `KeyupsToday` counts these, so SM-Elite doesn't show it as key-ups.
+: The transmitter keying, for any reason: local repeat, link audio, IDs, telemetry. app_rpt's `KeyupsToday` counts these, so ASL Repeater Manager doesn't show it as key-ups.
 
 **Favorite**
 : A node on the site's shared watch list, kept in a favorites file and grouped under Headings. The list is for watching other nodes' activity. On a site with node roles, linking happens on the hub cards and repeater tiles, where favorites are offered as targets, never from the list itself. Not a link, and not tied to one user.

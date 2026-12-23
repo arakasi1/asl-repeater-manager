@@ -9,13 +9,13 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from smelite.admin import AdminError, AdminTools, digest
+from asl_rm.admin import AdminError, AdminTools, digest
 
-HELPER = Path(__file__).resolve().parent.parent / "deploy" / "smelite-admin"
+HELPER = Path(__file__).resolve().parent.parent / "deploy" / "asl-rm-admin"
 
 
 def load_helper():
-    loader = importlib.machinery.SourceFileLoader("smelite_admin_helper", str(HELPER))
+    loader = importlib.machinery.SourceFileLoader("asl_rm_admin_helper", str(HELPER))
     spec = importlib.util.spec_from_loader(loader.name, loader)
     module = importlib.util.module_from_spec(spec)
     loader.exec_module(module)
@@ -43,13 +43,13 @@ class AdminToolsTests(unittest.TestCase):
         with self.assertRaises(AdminError):
             self.tools.read("../../etc/shadow")
 
-    def test_smelite_files_are_editable_even_when_missing(self):
-        conf = self.dir / "sm-elite"
+    def test_asl_rm_files_are_editable_even_when_missing(self):
+        conf = self.dir / "asl-rm"
         conf.mkdir()
         (conf / "asdb.txt").write_text("1999|N0CALL|Hub|Here\n")
-        tools = AdminTools(True, self.dir, self.log, "/nonexistent/helper", smelite_dir=conf)
+        tools = AdminTools(True, self.dir, self.log, "/nonexistent/helper", asl_rm_dir=conf)
         listed = {f["name"]: f["group"] for f in tools.files()}
-        self.assertEqual(listed, {"rpt.conf": "asterisk", "asdb.txt": "sm-elite", "node_info.ini": "sm-elite"})
+        self.assertEqual(listed, {"rpt.conf": "asterisk", "asdb.txt": "asl-rm", "node_info.ini": "asl-rm"})
         self.assertEqual(tools.read("node_info.ini"), {"name": "node_info.ini", "text": "", "sha256": digest(b"")})
         self.assertNotIn("asdb.txt", [f["name"] for f in self.tools.files()])
 
@@ -66,7 +66,7 @@ class AdminToolsTests(unittest.TestCase):
 
         async def helper(args, stdin=None):
             calls.append(args)
-            return "ok\nasterisk=/etc/asterisk\nsmelite=/etc/sm-elite\nsounds=/usr/local/share/asterisk/sounds"
+            return "ok\nasterisk=/etc/asterisk\nasl-rm=/etc/asl-rm\nsounds=/usr/local/share/asterisk/sounds"
 
         self.tools.run_helper = helper
         self.assertTrue(asyncio.run(self.tools.check()))
@@ -162,8 +162,8 @@ class HelperWriteTests(unittest.TestCase):
             self.helper.config_write(name)
         return out.getvalue().strip()
 
-    def test_config_write_only_takes_sm_elite_files(self):
-        self.helper.SMELITE_DIR = Path(self.tmp.name)
+    def test_config_write_only_takes_asl_rm_files(self):
+        self.helper.ASL_RM_DIR = Path(self.tmp.name)
         self.assertEqual(self.run_config_write("nodes.ini", b"[1998]\n"), "none (new file)")
         self.assertEqual((Path(self.tmp.name) / "nodes.ini").stat().st_mode & 0o777, 0o640)
         self.run_config_write("favorites-club.ini", b"[general]\n")

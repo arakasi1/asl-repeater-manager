@@ -4,17 +4,17 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from smelite import demo, demo_network, netmap_far
-from smelite.ami import AmiError
-from smelite.astdb import NodeDirectory
-from smelite.callsigns import directory_call
-from smelite.config import NodeConfig, Settings, load_settings
-from smelite.history import KeyTracker
-from smelite.monitor import Engine
-from smelite.network import NetworkTracker
+from asl_rm import demo, demo_network, netmap_far
+from asl_rm.ami import AmiError
+from asl_rm.astdb import NodeDirectory
+from asl_rm.callsigns import directory_call
+from asl_rm.config import NodeConfig, Settings, load_settings
+from asl_rm.history import KeyTracker
+from asl_rm.monitor import Engine
+from asl_rm.network import NetworkTracker
 
 ROOT = Path(__file__).resolve().parents[1]
-HUB_DEMO = ROOT / "config" / "hub-demo" / "smelite.ini"
+HUB_DEMO = ROOT / "config" / "hub-demo" / "asl-rm.ini"
 
 HUB, EVENT_1, EVENT_2 = "1993", "1994", "1995"
 RIDGE, MESA, CANYON, PARTNER = "1990", "1991", "1992", "1996"
@@ -42,7 +42,7 @@ class HubDemoConfigTests(unittest.TestCase):
         self.assertEqual(len(hosts), 4)
         self.assertNotIn(hub.host, hosts)
         # Its own data directory, so it never mixes with the stock demo's history.
-        stock = load_settings(ROOT / "config" / "smelite.ini")
+        stock = load_settings(ROOT / "config" / "asl-rm.ini")
         self.assertNotEqual(settings.data_dir, stock.data_dir)
 
     def test_every_node_gets_its_own_snapshot(self):
@@ -155,7 +155,7 @@ class HubDemoLinkTests(unittest.TestCase):
 
 
 class HubDemoTreeTests(unittest.TestCase):
-    """Fork feature (open hubs, arakasi1/sm-elite#244): each node's tree as node numbers, as app_rpt's LinkedNodes lists
+    """Fork feature (open hubs, #244): each node's tree as node numbers, as app_rpt's LinkedNodes lists
     it, with made-up nodes behind the outside nets, so the open hub watch has real lists to read."""
 
     QUARTER = 1_800_000_000.0  # Event 2's busy session starts on a quarter hour
@@ -325,7 +325,7 @@ class HubDemoDirectoryTests(unittest.IsolatedAsyncioTestCase):
         engine = await self.started(load_settings(HUB_DEMO))
         self.assertEqual(engine.describe(RIDGE), "N0RDG Ridge Hill 146.640 Ridge County")
         self.assertIn(EVENT_1, engine.directory.rows)
-        # Fork feature (open hubs, arakasi1/sm-elite#244): a node behind the event net, on the net's own callsign.
+        # Fork feature (open hubs, #244): a node behind the event net, on the net's own callsign.
         self.assertEqual(directory_call(engine.directory, "1950"), directory_call(engine.directory, "1983"))
 
     async def test_stock_demo_directory_is_unchanged(self):
@@ -339,7 +339,7 @@ class HubDemoDirectoryTests(unittest.IsolatedAsyncioTestCase):
 
 
 class HubDemoAllStarStatsTests(unittest.TestCase):
-    """Fork feature (map while talking, arakasi1/sm-elite#253): the made-up AllStarLink stats the far rings read in
+    """Fork feature (map while talking, #253): the made-up AllStarLink stats the far rings read in
     demo mode, as the crawl reads an answer, at a moment of the clock given to them."""
 
     def setUp(self):
@@ -407,7 +407,7 @@ class StockDemoUnchangedTests(unittest.TestCase):
         self.assertTrue(busy["rx_keyed"])
         self.assertEqual([conn["node"] for conn in busy["conns"]], ["27339", "28404", "3000001"])
         self.assertEqual(busy["linked"], 7)
-        self.assertNotIn("tree", busy)  # Fork feature (open hubs, arakasi1/sm-elite#244): the hub demo's only
+        self.assertNotIn("tree", busy)  # Fork feature (open hubs, #244): the hub demo's only
         second = demo.snapshot("1999", 1_800_000_003.0)
         self.assertEqual((second["node"], second["conns"]), ("1999", []))
         # Any other node number still gets the stock repeater's payload, as tests rely on.

@@ -1,8 +1,8 @@
-// Fork feature (scheduled messages, arakasi1/sm-elite#195). On a site with node
+// Fork feature (scheduled messages, #195). On a site with node
 // roles, each saved message in Announce has Schedule…, a short form for when
 // and on which hub it plays, and Announce lists what is Coming up on its hub.
 // The server works out every date shown, by the rule it then plays by
-// (smelite/message_schedule.py).
+// (asl_rm/message_schedule.py).
 //
 // Times are picked from 24-hour menus: a browser's own time field follows its
 // language, which in the US means AM and PM.
@@ -14,7 +14,7 @@
 
 const comingUp = { node: "", info: null };
 
-// Where this person may schedule a message. Repeaters wait for arakasi1/sm-elite#154.
+// Where this person may schedule a message. Repeaters wait for #154.
 function scheduleHubs() {
   return (state.network?.hubs || []).map(String).filter(canCommand);
 }
@@ -136,7 +136,7 @@ function scheduledWhere(name, text) {
 
 // ---- The form ----
 
-// What a monthly repeat is picked from; smelite/monthly.py holds the rule and its limits.
+// What a monthly repeat is picked from; asl_rm/monthly.py holds the rule and its limits.
 const MONTH_WEEKS = [["1", "1st"], ["2", "2nd"], ["3", "3rd"], ["4", "4th"], ["last", "Last"]];
 const MONTH_WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const MONTH_DAYS = 31;

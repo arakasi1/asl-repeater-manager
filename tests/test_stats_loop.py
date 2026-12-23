@@ -9,11 +9,11 @@ from email.utils import format_datetime
 from pathlib import Path
 from types import SimpleNamespace
 
-from smelite.config import STATS_MAX_GAP, Settings, load_settings
+from asl_rm.config import STATS_MAX_GAP, Settings, load_settings
 from unittest import mock
 
-from smelite.monitor import RETRY_AFTER_MAX, Engine
-from smelite.stats import STATS_MIN_GAP, Sample, StatsCache, StatsLimiter
+from asl_rm.monitor import RETRY_AFTER_MAX, Engine
+from asl_rm.stats import STATS_MIN_GAP, Sample, StatsCache, StatsLimiter
 
 FAVORITES = "".join(
     f'label[] = "Hub {node}"\ncmd[] = "rpt cmd %node% ilink 3 {node}"\n' for node in ("27339", "28404", "512511")
@@ -26,7 +26,7 @@ class DemoStatsLoopTests(unittest.IsolatedAsyncioTestCase):
             Path(tmp, "favorites.ini").write_text("[general]\n" + FAVORITES)
             engine = Engine(Settings(demo=True, favorites_dir=Path(tmp)), auth=None, directory=None)
             engine.stats_limit.gap = 0.01
-            engine.hub.favorites.show(object(), True)  # a page showing favorites (arakasi1/sm-elite#118)
+            engine.hub.favorites.show(object(), True)  # a page showing favorites (#118)
             ticks = 0
             published = []
 
@@ -66,7 +66,7 @@ class StaleFirstTests(unittest.TestCase):
 class RetryAfterTests(unittest.TestCase):
     def retry(self, value):
         response = SimpleNamespace(headers={"Retry-After": value} if value is not None else {})
-        with self.assertLogs("smelite", "WARNING"):
+        with self.assertLogs("asl_rm", "WARNING"):
             return Engine._retry_after(None, response)
 
     def test_seconds_are_capped(self):
@@ -89,7 +89,7 @@ class RetryAfterTests(unittest.TestCase):
     def test_warning_names_a_clamped_or_unparseable_header(self):
         for raw in ("999999999", "soon", "\u00b2"):
             response = SimpleNamespace(headers={"Retry-After": raw})
-            with self.assertLogs("smelite", "WARNING") as logs:
+            with self.assertLogs("asl_rm", "WARNING") as logs:
                 Engine._retry_after(None, response)
             self.assertEqual(len(logs.records), 1)
             self.assertIn(raw, logs.output[0])
@@ -106,8 +106,8 @@ class BackoffBoundTests(unittest.IsolatedAsyncioTestCase):
                 clock[0] += delay
 
             limiter = StatsLimiter()
-            with mock.patch("smelite.stats.time.monotonic", lambda: clock[0]), mock.patch(
-                "smelite.stats.asyncio.sleep", sleep
+            with mock.patch("asl_rm.stats.time.monotonic", lambda: clock[0]), mock.patch(
+                "asl_rm.stats.asyncio.sleep", sleep
             ):
                 await limiter.backoff(bad)
                 await limiter.wait()
@@ -118,7 +118,7 @@ class BackoffBoundTests(unittest.IsolatedAsyncioTestCase):
 class StatsGapConfigTests(unittest.TestCase):
     def load(self, gap):
         with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "smelite.ini"
+            path = Path(tmp) / "asl-rm.ini"
             stats = "" if gap is None else f"[stats]\nmin_gap_seconds = {gap}\n"
             path.write_text(f"[server]\ndata_dir = {tmp}/data\n" + stats)
             return load_settings(path).stats_gap
@@ -139,7 +139,7 @@ class StatsGapConfigTests(unittest.TestCase):
 
     def test_non_finite_gap_falls_back_to_default(self):
         for value in ("inf", "Infinity", "-inf", "nan"):
-            with self.assertLogs("smelite", level="WARNING"):
+            with self.assertLogs("asl_rm", level="WARNING"):
                 self.assertEqual(self.load(value), Settings().stats_gap, value)
 
     def test_non_numeric_gap_is_refused(self):

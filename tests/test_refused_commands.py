@@ -1,12 +1,12 @@
 """A refused command says why, and Disconnect first links nothing when the disconnect-all is refused
-(fork fix, arakasi1/sm-elite#54)."""
+(fork fix, #54)."""
 
 import unittest
 from types import SimpleNamespace
 from unittest import mock
 
-from smelite.config import NodeConfig, Settings
-from smelite.monitor import Engine
+from asl_rm.config import NodeConfig, Settings
+from asl_rm.monitor import Engine
 from test_advanced_drawer import CANYON, HUB, CommandCase, stock
 
 REFUSAL = "Error: login is read-only"
@@ -47,7 +47,7 @@ class RunCommandReplyTests(unittest.IsolatedAsyncioTestCase):
 
 class GateRefusalCase(CommandCase):
     """/api/command against an AMI login behind a gate that refuses every command, as allstar-ami-gate answers
-    (arakasi1/sm-elite#75)."""
+    (#75)."""
 
     # The gate's Message: for each refused command; it repeats it in Output: for a Command action.
     REASONS = {

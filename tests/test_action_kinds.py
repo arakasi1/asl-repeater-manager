@@ -1,4 +1,4 @@
-"""Fork feature (operators' Action log, arakasi1/sm-elite#303): every kind of action the server can record is sorted.
+"""Fork feature (operators' Action log, #303): every kind of action the server can record is sorted.
 
 The kinds are read from the code, so a new route or a new ``record`` call fails here until someone decides whether
 operators see it. They come from two places: what ``guard`` calls each route's refusals, and every call that writes the
@@ -13,9 +13,9 @@ import unittest
 from importlib import import_module
 from pathlib import Path
 
-from smelite import access_hubs_api, action_kinds, commands, schedule, server
-from smelite.config import Settings
-from smelite.monitor import Engine
+from asl_rm import access_hubs_api, action_kinds, commands, schedule, server
+from asl_rm.config import Settings
+from asl_rm.monitor import Engine
 
 PACKAGE = Path(server.__file__).resolve().parent
 WRITES = ("POST", "PUT", "DELETE", "PATCH")
@@ -147,21 +147,21 @@ class Kinds:
         if isinstance(node, ast.Call) and called(node) == "get" and isinstance(node.func.value, ast.Name) and len(node.args) == 2:
             return self.table(module, node.func.value.id) | self.names(module, node.args[1], seen)
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
-            value = getattr(import_module(f"smelite.{module.name}"), node.func.id, None)
+            value = getattr(import_module(f"asl_rm.{module.name}"), node.func.id, None)
             if inspect.isfunction(value):
                 return self.returned(value, seen)
         raise Unreadable
 
     def table(self, module, name):
         """The values of a module's own dict of names."""
-        value = getattr(import_module(f"smelite.{module.name}"), name, None)
+        value = getattr(import_module(f"asl_rm.{module.name}"), name, None)
         if not isinstance(value, dict) or not all(isinstance(item, str) for item in value.values()):
             raise Unreadable
         return set(value.values())
 
     def returned(self, function, seen=()):
         """What a function that makes a name can return."""
-        module = self.modules[function.__module__.removeprefix("smelite.")]
+        module = self.modules[function.__module__.removeprefix("asl_rm.")]
         (found,) = [node for node in ast.walk(module.tree)
                     if isinstance(node, (ast.FunctionDef, ast.Lambda)) and node.lineno == function.__code__.co_firstlineno
                     and getattr(node, "name", "<lambda>") == function.__name__]
@@ -182,7 +182,7 @@ class Kinds:
                 return self.passed(module, function, node.id, seen)
         if (looped := self.looped(module, node)) is not None:
             return looped
-        value = getattr(import_module(f"smelite.{module.name}"), node.id, None)
+        value = getattr(import_module(f"asl_rm.{module.name}"), node.id, None)
         if isinstance(value, str):
             return {value}
         raise Unreadable
@@ -195,7 +195,7 @@ class Kinds:
             for loop in getattr(outer, "generators", ()):
                 if any(isinstance(item, ast.Name) and item.id == node.id for item in ast.walk(loop.target)):
                     given = ast.fix_missing_locations(ast.Expression(ast.SetComp(ast.Name(node.id, ast.Load()), [loop])))
-                    values = eval(compile(given, module.name, "eval"), vars(import_module(f"smelite.{module.name}")))
+                    values = eval(compile(given, module.name, "eval"), vars(import_module(f"asl_rm.{module.name}")))
                     if not all(isinstance(value, str) for value in values):
                         raise Unreadable
                     return values
@@ -247,7 +247,7 @@ class ActionKindTests(unittest.TestCase):
 
     def test_every_kind_the_server_can_record_is_allowed_or_forbidden(self):
         new = {name: where for name, where in self.found.items() if name not in action_kinds.ALLOWED | action_kinds.FORBIDDEN}
-        self.assertEqual(new, {}, "may an operator see these? Add each to ALLOWED or FORBIDDEN in smelite/action_kinds.py")
+        self.assertEqual(new, {}, "may an operator see these? Add each to ALLOWED or FORBIDDEN in asl_rm/action_kinds.py")
 
     def test_every_name_could_be_read(self):
         self.assertEqual(self.kinds.unread, set(), "say in MADE what each of these can come to")
@@ -279,7 +279,7 @@ class ActionKindTests(unittest.TestCase):
 
 
 class ActionPhraseTests(unittest.TestCase):
-    """The History page says each kind in words (arakasi1/sm-elite#308): the table in web/js/history-phrases.js, as text."""
+    """The History page says each kind in words (#308): the table in web/js/history-phrases.js, as text."""
 
     def test_every_kind_has_a_phrase_and_no_phrase_is_for_nothing(self):
         script = (PACKAGE.parent / "web" / "js" / "history-phrases.js").read_text(encoding="utf-8")

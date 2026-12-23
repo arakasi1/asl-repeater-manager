@@ -1,4 +1,4 @@
-"""Bridges (spec #222, arakasi1/sm-elite#224): a bridge leaves its hub while the hub links out, and rejoins after (ADR 0007).
+"""Bridges (spec #222, #224): a bridge leaves its hub while the hub links out, and rejoins after (ADR 0007).
 
 The demo engine on the test's clock, as the scheduled-links runner tests drive it: the bridge 1988 dials into the hub,
 and ``watch()`` is one round of the watcher, which reads the links fresh.
@@ -15,12 +15,12 @@ from test_scheduled_links import (
     CANYON, EVENT_1, EVENT_2, EVENT_GUEST, HUB, PARTNER_HUB, STATEWIDE, BackupTests, RunnerCase, at,
 )
 
-from smelite.astdb import NodeDirectory
-from smelite.auth import AuthStore
-from smelite.config import NodeConfig, NodeInfo, Settings
-from smelite.demo_network import Link as DemoLink
-from smelite.monitor import Engine
-from smelite.scheduled_links import ScheduledLinkStore
+from asl_rm.astdb import NodeDirectory
+from asl_rm.auth import AuthStore
+from asl_rm.config import NodeConfig, NodeInfo, Settings
+from asl_rm.demo_network import Link as DemoLink
+from asl_rm.monitor import Engine
+from asl_rm.scheduled_links import ScheduledLinkStore
 
 BRIDGE = "1988"  # the hub demo's bridge, untagged
 NET = "1987"
@@ -310,7 +310,7 @@ class ScheduledAndRestartTests(BridgeCase):
 
 class RunningEngineTests(BridgeCase):
     async def test_the_running_engine_drops_it_with_no_page_open(self):
-        with mock.patch("smelite.bridge_watch.EVERY", 0.01):
+        with mock.patch("asl_rm.bridge_watch.EVERY", 0.01):
             await self.engine.start()
             self.dial(HUB, STATEWIDE)
             for _ in range(500):
@@ -371,7 +371,7 @@ class SitesWithoutABridgeTests(unittest.IsolatedAsyncioTestCase):
         data = Path(tmp.name)
         settings = Settings(demo=True, data_dir=data)
         settings.nodes = nodes
-        auth = AuthStore(data / "smelite.db")
+        auth = AuthStore(data / "asl-rm.db")
         self.addCleanup(auth.close)
         engine = Engine(settings, auth, NodeDirectory(data / "a.txt", data / "b.txt", "", 15),
                         scheduled_links=ScheduledLinkStore(data / "scheduled_links.db"))

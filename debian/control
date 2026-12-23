@@ -1,4 +1,4 @@
-Source: sm-elite
+Source: asl-repeater-manager
 Section: web
 Priority: optional
 Maintainer: Jory A. Pratt <geekypenguin@gmail.com>
@@ -10,7 +10,7 @@ Build-Depends: debhelper-compat (= 13),
 Standards-Version: 4.7.0
 Rules-Requires-Root: no
 
-Package: sm-elite
+Package: asl-repeater-manager
 Architecture: all
 Depends: ${misc:Depends},
          python3 (>= 3.11),
@@ -28,7 +28,7 @@ Suggests: asl3-tts,
           saytime-weather-rb,
           skywarnplus-ng
 Description: AllStar node dashboard
- SM-Elite is a web dashboard for AllStarLink 3 nodes. One service holds the
+ ASL Repeater Manager is a web dashboard for AllStarLink 3 nodes. One service holds the
  Asterisk manager connection and pushes live node status to every browser
  over a single websocket.
  .
@@ -40,4 +40,4 @@ Description: AllStar node dashboard
  manage users.
  .
  The package configures itself from rpt.conf and manager.conf and publishes
- the dashboard through Apache at /sm-elite/.
+ the dashboard through Apache at /asl-rm/.

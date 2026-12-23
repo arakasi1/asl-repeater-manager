@@ -1,17 +1,17 @@
-// Fork feature (traffic lines, arakasi1/sm-elite#286): on a map with cards (body.map-main, and the map-only page of a site
+// Fork feature (traffic lines, #286): on a map with cards (body.map-main, and the map-only page of a site
 // with hubs) every node has a line of its own to its hub, and no line carries audio both ways, but one between two joined hubs
 // with a talker on each side. A talker's line runs from whoever is talking to the hub that hears them, in the talking
 // colors; a listeners' line runs from the hub out to who gets its audio, in the listeners' color, --hear-edge, which falls back
 // to the theme's Network color (GLOSSARY.md).
 // Color, width and arrowheads are css/netmap-lines.css's. The arrowheads say the way with reduced motion too.
 //
-// Fork feature (traffic lines, arakasi1/sm-elite#287): a hub's repeater and bridge cards, on its left, each have one
+// Fork feature (traffic lines, #287): a hub's repeater and bridge cards, on its left, each have one
 // straight line to it, halfway down the card: the card's `line` in js/netmap-layout.js, drawn in the card's own item, so
 // it slides with it. It is one item in one place, whose state gives its color and direction: thin and gray at rest, the
 // listeners' line while the card gets the hub's audio, the talker's while the card sends its own. A bridge kept out of the
 // hub has no line. The node a hub dialed out to alone (js/netmap-dialed.js) has the same kind of line, on the right.
 //
-// Fork feature (traffic lines, arakasi1/sm-elite#288): a hub's boxes of pills (Linked nodes, App users, and Linked out with
+// Fork feature (traffic lines, #288): a hub's boxes of pills (Linked nodes, App users, and Linked out with
 // two or more) are `lined`. The listeners' line of such a box runs along under each row, with a stub up into each pill. The
 // top-most one, under the first row that holds someone who isn't talking, goes straight on through the box's edge to the
 // hub; the lower ones hang off a line down the box's left padding, which starts there. Nothing of it is above that row, and
@@ -23,16 +23,16 @@
 // The listeners' line is cut at each stub and each row, and each piece is an item of its own that knows who is beyond it
 // (netmapLineSides), so it is lit only as far as someone gets the audio. A stub is placed at its pill's place, so it
 // slides with it. In a box that scrolls (js/netmap-crowd.js) the pieces are in the scrolling drawing with the pills, and
-// only the rows wholly in view have theirs (arakasi1/sm-elite#280), so there the top-most is the first such row; the way on
+// only the rows wholly in view have theirs (#280), so there the top-most is the first such row; the way on
 // to the hub is in the map's drawing, and follows it as the box scrolls.
 //
-// Fork feature (traffic lines, arakasi1/sm-elite#289): two joined hubs next to each other have a straight line between
+// Fork feature (traffic lines, #289): two joined hubs next to each other have a straight line between
 // their boxes, as long as a card's, so the gap between the two is wider than between other bands. It is thin and gray at
 // rest, and a talker's line, in the talking colors, while audio passes between the two. A join of two that aren't next to
 // each other is a bracket round the side (js/netmap-layout.js's netmapPlaceJoins) that looks the same. Both are drawn in the
 // lower hub's item, so they slide with it.
 //
-// The phone's form has them down both sides of a hub's band instead (js/netmap-spine.js, arakasi1/sm-elite#290), where
+// The phone's form has them down both sides of a hub's band instead (js/netmap-spine.js, #290), where
 // netmapDrawGroupLine draws the listeners' line too.
 //
 // Loaded after netmap-spine.js and before netmap.js; uses netmap.js's, netmap-layout.js's, netmap-crowd.js's, netmap-far.js's
@@ -136,7 +136,7 @@ function netmapLinedView(box, by) {
   }
 }
 
-// Fork fix (crowded boxes, arakasi1/sm-elite#280): whether these heights aren't all in view in `box`, which scrolls, with it
+// Fork fix (crowded boxes, #280): whether these heights aren't all in view in `box`, which scrolls, with it
 // scrolled `by`.
 function netmapRowCut(box, { top, bottom }, by) {
   const view = netmapCrowdView(box);

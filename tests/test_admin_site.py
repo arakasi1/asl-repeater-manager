@@ -1,4 +1,4 @@
-"""Fork feature (Admin page, arakasi1/sm-elite#299): what the Site tab changes, who may, and what each leaves in the log."""
+"""Fork feature (Admin page, #299): what the Site tab changes, who may, and what each leaves in the log."""
 
 import unittest
 
@@ -6,9 +6,9 @@ from aiohttp import FormData
 from aiohttp.test_utils import AioHTTPTestCase
 from test_public_limited import LOGO, STOCK, SiteApp
 
-from smelite.actions import DONE, REFUSED, ActionLog
-from smelite.config import NodeConfig, load_settings
-from smelite.server import (
+from asl_rm.actions import DONE, REFUSED, ActionLog
+from asl_rm.config import NodeConfig, load_settings
+from asl_rm.server import (
     site_disconnect_first_set, site_theme_reset, site_theme_set, site_themes_add, site_themes_delete, site_themes_rename,
 )
 
@@ -44,7 +44,7 @@ class SiteTab(SiteApp):
             body = FormData()
             body.add_field("file", LOGO, filename="logo.png")
         kind = {"data": body} if isinstance(body, FormData) else {"json": body}
-        response = await self.client.request(method, path, headers={"Cookie": f"smelite={token}"} if token else {}, **kind)
+        response = await self.client.request(method, path, headers={"Cookie": f"asl-rm={token}"} if token else {}, **kind)
         return response.status, await response.json()
 
     def logged(self):

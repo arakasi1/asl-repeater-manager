@@ -1,10 +1,10 @@
 # Connection history
 
-Connection history records a **session** for every link on the nodes SM-Elite watches: who linked in or out, on which node, when the link came up and when it dropped, how often they keyed up and for how long, their IP address, and a class. It is a [fork feature](fork-features.md#connection-history) and is **off** unless you turn it on, because it stores the IP address of everyone who connects.
+Connection history records a **session** for every link on the nodes ASL Repeater Manager watches: who linked in or out, on which node, when the link came up and when it dropped, how often they keyed up and for how long, their IP address, and a class. It is a [fork feature](fork-features.md#connection-history) and is **off** unless you turn it on, because it stores the IP address of everyone who connects.
 
 ## Turning it on
 
-In `smelite.ini`:
+In `asl-rm.ini`:
 
 ```ini
 [sessions]
@@ -28,14 +28,14 @@ Restart the service. While it is on, every configured node is polled all the tim
 | IP | The address from the node's link list. Operators and admins only |
 | ISP | Who owns the address's network, from an offline database ([below](#isp)). Operators and admins only, and only once the site has the database |
 
-A link between two nodes SM-Elite watches shows on both of them, so it is kept once: on the hub end, or, when neither or both ends are hubs, on the node that comes first in `nodes.ini`.
+A link between two nodes ASL Repeater Manager watches shows on both of them, so it is kept once: on the hub end, or, when neither or both ends are hubs, on the node that comes first in `nodes.ini`.
 
 ### Class
 
 Each session gets its class when it starts, from the far end and the link's direction (whether this node dialed it, `OUT` in app_rpt's link list, or the far end did, `IN`), in this order. It keeps that class until it ends.
 
 1. **Partner**: the far end is a hub or repeater with an `operator` tag in `nodes.ini`. A node linked into a partner's node is classed by the rules below, like anywhere else.
-2. **Club**: the far end is another node SM-Elite watches, whichever end dialed.
+2. **Club**: the far end is another node ASL Repeater Manager watches, whichever end dialed.
 3. **Linked**: a hub or repeater (`role = hub` or `role = repeater`) dialed the link out to a node that isn't the site's own or a partner's: an outside node it is visiting. A member's node it dialed is Linked too, since the class says what the link is doing. Only outgoing links from a hub or repeater are Linked, so a site without roles has none.
 4. **Member**: the far end's node number or callsign is in an allowlist (`allowlist/<node>` in the Asterisk database, as the **Who can connect** dialog edits). With node roles, the allowlists of the nodes with `role = hub` and no `operator` tag are read (with roles but no hubs, every node's but a partner's); with no roles, every configured node's. So a partner's allowlist makes no Members, and a club member is a Member on the partner's nodes too. Matches are exact (a callsign is compared without regard to case). The lists are read at startup and every 5 minutes; a list that can't be read keeps its last contents. With no allowlist there are simply no Members.
 5. **Visitor**: everyone else.
@@ -44,7 +44,7 @@ With node roles the same classes also show live, as small tags on each hub card'
 
 ### Restarts and lost nodes
 
-Sessions are saved as they start and end, and each open session's last sighting is saved every minute. After a restart, a link that has been up since before its last sighting carries on in its session; a link that dropped while SM-Elite was down is closed at its last sighting, and one made again since is a new session. While running, a link is a new session when its link timer starts again from zero. A node whose poll fails leaves its sessions open; after 5 minutes without a reading they are closed at the last poll that saw them, and reopened if the node comes back with the same link still up.
+Sessions are saved as they start and end, and each open session's last sighting is saved every minute. After a restart, a link that has been up since before its last sighting carries on in its session; a link that dropped while ASL Repeater Manager was down is closed at its last sighting, and one made again since is a new session. While running, a link is a new session when its link timer starts again from zero. A node whose poll fails leaves its sessions open; after 5 minutes without a reading they are closed at the last poll that saw them, and reopened if the node comes back with the same link still up.
 
 ### Days before the dashboard
 
@@ -52,16 +52,16 @@ If your nodes kept app_rpt's activity log (`archivedir`), [import-archive](impor
 
 ## ISP
 
-Each session can show the ISP behind its address: the network owner (AS organization) from DB-IP's free **IP to ASN Lite** database, read from a file on the node with Debian's `python3-maxminddb` (a recommended package, installed with SM-Elite unless recommends are turned off). The ISP is looked up once, when the session starts, and saved with it. No address is ever sent to an outside service.
+Each session can show the ISP behind its address: the network owner (AS organization) from DB-IP's free **IP to ASN Lite** database, read from a file on the node with Debian's `python3-maxminddb` (a recommended package, installed with ASL Repeater Manager unless recommends are turned off). The ISP is looked up once, when the session starts, and saved with it. No address is ever sent to an outside service.
 
 Only a globally routable address gets an ISP. A private address (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`), loopback, link-local, CGNAT (`100.64.0.0/10`, which covers a tailnet such as Tailscale), an IPv6 ULA (`fc00::/7`), or a documentation or other reserved range is never looked up, so its session stays blank: such an address names the path to the far end, not its provider.
 
-The ISP appears only while the database file is there: `/var/lib/sm-elite/dbip-asn-lite.mmdb` (`dbip-asn-lite.mmdb` in the data folder), or the path in `[sessions] isp_database`. With no file, or without `python3-maxminddb`, the ISP stays blank and nothing else changes. Sessions saved without it stay blank; a new or replaced file is used from the next session on, with no restart.
+The ISP appears only while the database file is there: `/var/lib/asl-rm/dbip-asn-lite.mmdb` (`dbip-asn-lite.mmdb` in the data folder), or the path in `[sessions] isp_database`. With no file, or without `python3-maxminddb`, the ISP stays blank and nothing else changes. Sessions saved without it stay blank; a new or replaced file is used from the next session on, with no restart.
 
 Get the file either way:
 
-- **Monthly download.** The package installs `sm-elite-isp-update.timer`, **off**, since it fetches from the internet. Turn it on with `sudo systemctl enable --now sm-elite-isp-update.timer`; it downloads the current month's file (or last month's, early in a month) from `download.db-ip.com` on the 3rd of each month, as the `smelite` account. Run it now with `sudo systemctl start sm-elite-isp-update`; its output is in `journalctl -u sm-elite-isp-update`. A failed or damaged download keeps the copy already there. It saves to `/var/lib/sm-elite/dbip-asn-lite.mmdb`; if you set `isp_database` elsewhere, copy the file there yourself.
-- **By hand.** Download `dbip-asn-lite-YYYY-MM.mmdb.gz` from [db-ip.com](https://db-ip.com/db/download/ip-to-asn-lite), then `gunzip` it to `/var/lib/sm-elite/dbip-asn-lite.mmdb` (readable by the `smelite` account).
+- **Monthly download.** The package installs `asl-rm-isp-update.timer`, **off**, since it fetches from the internet. Turn it on with `sudo systemctl enable --now asl-rm-isp-update.timer`; it downloads the current month's file (or last month's, early in a month) from `download.db-ip.com` on the 3rd of each month, as the `asl-rm` account. Run it now with `sudo systemctl start asl-rm-isp-update`; its output is in `journalctl -u asl-rm-isp-update`. A failed or damaged download keeps the copy already there. It saves to `/var/lib/asl-rm/dbip-asn-lite.mmdb`; if you set `isp_database` elsewhere, copy the file there yourself.
+- **By hand.** Download `dbip-asn-lite-YYYY-MM.mmdb.gz` from [db-ip.com](https://db-ip.com/db/download/ip-to-asn-lite), then `gunzip` it to `/var/lib/asl-rm/dbip-asn-lite.mmdb` (readable by the `asl-rm` account).
 
 ### Short names
 

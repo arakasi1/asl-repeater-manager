@@ -24,8 +24,8 @@ One AllStar dashboard that keeps the part of each existing monitor that is actua
 Everything is original code, apart from the node status updater, which comes from supermon-ng (see [Node status block](docs/node-status.md)). The pieces that age badly stay out: per-button PHP permission files, HTML built inside the poller, a websocket port per node, one AMI session per browser, and shell commands as the control path.
 
 <p align="center">
-  <a href="images/sm-elite-main.png" title="Click to enlarge">
-    <img src="images/sm-elite-main.png" alt="SM-Elite dashboard with the control bar, live node cards, last heard, and favorites" width="640">
+  <a href="images/main.png" title="Click to enlarge">
+    <img src="images/main.png" alt="SM-Elite dashboard with the control bar, live node cards, last heard, and favorites" width="640">
   </a>
   <br>
   <sub>Click the screenshot to see it full size.</sub>

@@ -1,4 +1,4 @@
-/* Fork feature (map while talking, arakasi1/sm-elite#261): the key of a map with cards (js/netmap-key.js): the "Key"
+/* Fork feature (map while talking, #261): the key of a map with cards (js/netmap-key.js): the "Key"
    button, then the entries for what the map shows now, every one while the button is pressed. The entries wrap within
    the map's width, their words too, so none is cut off on a phone. */
 .netmap-key-box { display: flex; align-items: flex-start; gap: 0.35rem 0.7rem; min-width: 0; }

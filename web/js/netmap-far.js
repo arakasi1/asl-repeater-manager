@@ -1,14 +1,14 @@
-// Fork feature (network map far rings, arakasi1/sm-elite#100): with network_map =
+// Fork feature (network map far rings, #100): with network_map =
 // asl, the network beyond our links, drawn as branches a visitor opens
-// (arakasi1/sm-elite#166). The server adds to the map's message what AllStarLink's
-// stats say (smelite/netmap_far.py): on a node, how many of its links lead beyond
+// (#166). The server adds to the map's message what AllStarLink's
+// stats say (asl_rm/netmap_far.py): on a node, how many of its links lead beyond
 // the map ("more") and when its stats were read ("asof"); and for each open branch
 // its far nodes ("far": true), each with the node it hangs from ("via").
 //
 // A "+N" at the end of a pill opens that node's branch, for every page that shows
 // the map (the server keeps which are open), and a second click closes it. The
 // branch is a dimmed box to the right of everything live in its band, or on a new
-// row below where the map isn't wide enough for that (arakasi1/sm-elite#189), named
+// row below where the map isn't wide enough for that (#189), named
 // after its node and joined to it by a line, and its nodes have a "+N" of their own.
 // The rail stands between a repeater's own links and that box: its name says whose
 // link it is instead of a line.
@@ -16,7 +16,7 @@
 // the map: a band only gets taller when its branches reach further down than it. The
 // page that opened one scrolls to it if it is off the screen. On a phone it goes
 // under the box of its pill instead, set in, with a line down to it
-// (js/netmap-phone.js, arakasi1/sm-elite#186).
+// (js/netmap-phone.js, #186).
 //
 // Far nodes are never live. One whose stats say it is keyed gets a dotted ring: it
 // is no talker, has no glow and no audio runs to it.
@@ -58,12 +58,12 @@ function netmapMoreRoom(node) {
   return netmapCardsPage() ? netmapChipRooms().narrow : NETMAP_MORE.room; // Fork feature (#258): a chip's, js/netmap-chips.js
 }
 
-// The room beside the pill `at`: Fork feature (map while talking, arakasi1/sm-elite#258), wider for a pill alone's chip.
+// The room beside the pill `at`: Fork feature (map while talking, #258), wider for a pill alone's chip.
 function netmapMoreRoomAt(at) {
   return at.wide ? netmapChipRooms().wide : netmapMoreApart(at) ? netmapChipRooms().narrow : NETMAP_MORE.room;
 }
 
-// Fork feature (map while talking, arakasi1/sm-elite#255): on a page whose maps have cards a pill's "+N" is not in the
+// Fork feature (map while talking, #255): on a page whose maps have cards a pill's "+N" is not in the
 // pill but beside it, in that room, where its branch's line leaves; the pill's plate stops short of it, so the talker's
 // fill holds only its own marks, words and time. `gap` is between the two. A far node's stays inside its own.
 function netmapMoreApart(at) {
@@ -103,7 +103,7 @@ function netmapMoreParts(node, parts, over) {
 
 // ---- Layout ----
 
-// The open branches of a band's pills (arakasi1/sm-elite#189). Each goes right of what it hangs from where it fits the
+// The open branches of a band's pills (#189). Each goes right of what it hangs from where it fits the
 // map's width, and else on a new row below, from the left edge of the boxes, with its own branches beside it or on rows
 // below in turn. Returns how far below `top` they reach. A pill on two of our hubs has its branch beside both, as it has
 // a pill on both.
@@ -218,11 +218,11 @@ function netmapBranchExit(pill, pills, open) {
   const last = Math.max(...row);
   const words = netmapChipRow(pill); // Fork feature (#258): its words' row, above a far talker's line
   if (pill.x === last) return [[right, pill.y + words / 2]];
-  // Fork feature (traffic lines, arakasi1/sm-elite#288): under a lined row are its neighbors' stubs (js/netmap-lines.js).
+  // Fork feature (traffic lines, #288): under a lined row are its neighbors' stubs (js/netmap-lines.js).
   if (pill.lined) return netmapLinedBranch(pill, pills, open);
   const sharing = open.filter(([, other]) => other.box === pill.box && other.y === pill.y && other.x < last);
   const place = sharing.filter(([, other]) => other.x >= pill.x).length;
-  const more = netmapMoreSpot(pill); // Fork feature (map while talking, arakasi1/sm-elite#255): from under it, wherever it is
+  const more = netmapMoreSpot(pill); // Fork feature (map while talking, #255): from under it, wherever it is
   const x = pill.x + more.x + more.width / 2;
   const bottom = pill.y + pill.height;
   const start = netmapMoreApart(pill) ? pill.y + words - NETMAP_MORE.inset : bottom; // from the chip's foot
@@ -254,7 +254,7 @@ function netmapPlaceBranch(out, { key, of, on, band, x, y, room }, data, size) {
   const { pad, title } = NETMAP_BRANCH;
   const { height, gap } = out.phone ? NETMAP_PHONE.far : NETMAP_FAR_NODE;
   const { list, columns, cell, width } = netmapBranchShape({ of, on }, data, size, room, out.phone);
-  if (netmapChipsLaid(size)) { // Fork feature (map while talking, arakasi1/sm-elite#258): js/netmap-chips.js
+  if (netmapChipsLaid(size)) { // Fork feature (map while talking, #258): js/netmap-chips.js
     const { nodes, lists, count, keyed: flags, height: tall } = netmapChipRows(out, { key, of, x, y, width, list, columns, cell }, data, size, out.phone);
     const pill = out.pills.get(key); // beyond the node a hub dialed out to, the count its chip and "via" line have
     const keyed = netmapChipCounted(pill) ? pill.link.far_talker?.count || 0 : flags;
@@ -284,8 +284,8 @@ function netmapPlaceBranch(out, { key, of, on, band, x, y, room }, data, size) {
 function netmapAddMore(add, band, key, at, node, data, phone) {
   const open = data.branches.has(node.id);
   if (!open && !node.more) return;
-  const { x, width } = netmapMoreSpot(at); // Fork feature (map while talking, arakasi1/sm-elite#255)
-  // Fork feature (map while talking, arakasi1/sm-elite#258): beside a pill, a chip as tall as its words (js/netmap-chips.js).
+  const { x, width } = netmapMoreSpot(at); // Fork feature (map while talking, #255)
+  // Fork feature (map while talking, #258): beside a pill, a chip as tall as its words (js/netmap-chips.js).
   const apart = netmapMoreApart(at);
   const spot = { x: at.x + x, y: at.y + NETMAP_MORE.inset, width, height: netmapChipRow(at) - 2 * NETMAP_MORE.inset, phone, apart };
   if (!apart) {
@@ -344,7 +344,7 @@ function netmapDrawMore(element, node, at, open, capped) {
   const { width } = at;
   netmapAttrs(element.querySelector(".plate"), { x: 0, y: 0, width, height: at.height, rx: at.height / 2 });
   const { tap } = NETMAP_PHONE;
-  const inset = at.apart ? 0 : NETMAP_MORE.inset; // Fork feature (map while talking, arakasi1/sm-elite#255): to the pill's end
+  const inset = at.apart ? 0 : NETMAP_MORE.inset; // Fork feature (map while talking, #255): to the pill's end
   netmapAttrs(element.querySelector(".hit"), at.phone ? { x: at.apart ? (width - tap) / 2 : width + inset + 3 - tap, y: (at.height - tap) / 2, width: tap, height: tap }
     : { x: -2, y: -5, width: width + inset + 4, height: at.height + 10 });
   const text = open ? "−" : `+${Math.min(node.more, 999)}`;
@@ -373,7 +373,7 @@ function netmapDrawBranch(element, at) {
   const count = netmapBranchCount(at.of, at.count ?? at.nodes.length) + netmapChipBranchKeyed(at);
   const title = netmapFit("far-title", netmapBranchTitle(at.of, at.on), Math.ceil(at.width - 2 * NETMAP_BRANCH.pad - NETMAP_FACE.part - netmapWidth("far-number", count)));
   netmapAttrs(element.querySelector(":scope > .plate"), { x: 0, y: 0, width: at.width, height: at.height });
-  // Fork feature (map while talking, arakasi1/sm-elite#258): with the lists of the branches opened in it.
+  // Fork feature (map while talking, #258): with the lists of the branches opened in it.
   const lists = netmapChipListParts(at);
   netmapBody(element, JSON.stringify([title, count, lists]), () => [
     netmapText("far-title", title, NETMAP_BRANCH.pad, 16),
@@ -447,7 +447,7 @@ function netmapFollowBranch(map, layout) {
   const { opening } = map;
   if (!opening) return;
   const key = layout.branches.has(opening.key) ? opening.key : [...layout.branches.keys()].find((name) => layout.branches.get(name).of.id === opening.id);
-  // Fork feature (map while talking, arakasi1/sm-elite#258): one opened in a branch is a list in its box, kept in view by
+  // Fork feature (map while talking, #258): one opened in a branch is a list in its box, kept in view by
   // its last node.
   const listed = key ? "" : [...layout.far].findLast(([, spot]) => spot.via === opening.id)?.[0];
   if (!key && !listed && Date.now() < opening.until) return;
@@ -497,7 +497,7 @@ function netmapFarLine({ panel, hub, root, overlay }, data, layout) {
     parts.push(` · Map full at ${data.known.size} nodes: `, netmapChartLink(chart, "AllStarLink's chart"));
   }
   panel.querySelector(".netmap-asof").replaceChildren(...parts);
-  // Fork feature (map while talking, arakasi1/sm-elite#261): a map with cards has its key's entries from js/netmap-key.js.
+  // Fork feature (map while talking, #261): a map with cards has its key's entries from js/netmap-key.js.
   if (!overlay) for (const item of panel.querySelectorAll(".netmap-key-far")) item.hidden = !layout.far.size;
 }
 

@@ -1,48 +1,48 @@
-// Fork feature (network map, arakasi1/sm-elite#99). With [site] network_map set,
-// a map on the Network card's Map tab (js/hub-tabs.js, arakasi1/sm-elite#183, #271), or on
+// Fork feature (network map, #99). With [site] network_map set,
+// a map on the Network card's Map tab (js/hub-tabs.js, #183, #271), or on
 // a site without hubs a "Network map" section after the node cards, draws our nodes and their direct
-// links, live, in bands (arakasi1/sm-elite#160): for each hub a rail, with the
+// links, live, in bands (#160): for each hub a rail, with the
 // repeaters in it as cards on its left and the stations linked to it as pills in
 // two boxes on its right. Two chips above the map, Linked nodes and App users,
-// hide those boxes on every band (arakasi1/sm-elite#164): each box shrinks to a
+// hide those boxes on every band (#164): each box shrinks to a
 // count on its rail, or on its repeater's card for a repeater's own links.
 // A hub joined to another of our hubs is drawn below it, a bracket between the
-// two rails (arakasi1/sm-elite#161) or a line (js/netmap-lines.js).
+// two rails (#161) or a line (js/netmap-lines.js).
 // The section opens and closes in place, closed at first, and each browser keeps its
-// choice (arakasi1/sm-elite#117). Pop out, in its heading or beside a card's tabs, opens the map alone in
-// a window of its own, /?view=map (js/netmap-only.js, arakasi1/sm-elite#165).
-// The server builds the map (smelite/netmap.py)
+// choice (#117). Pop out, in its heading or beside a card's tabs, opens the map alone in
+// a window of its own, /?view=map (js/netmap-only.js, #165).
+// The server builds the map (asl_rm/netmap.py)
 // and sends it as "netmap" messages while the page says the map is open, which
 // it does only while a map is on the screen and the page is visible, and for 30 s after the last one scrolls off it
-// (js/netmap-watch.js, arakasi1/sm-elite#184), so a page nobody looks at
+// (js/netmap-watch.js, #184), so a page nobody looks at
 // costs no polls and no far-ring crawl. It carries our nodes,
 // the nodes and app users linked to them, each link's mode, the talkers and the
 // links the audio crosses. The talker is filled with the Transmitting color and glows, with
-// a timer of how long it has talked (js/netmap-timer.js, arakasi1/sm-elite#163),
+// a timer of how long it has talked (js/netmap-timer.js, #163),
 // thick dashes in that color run along the audio's path from the talker outward, and
-// what receives it is outlined in it (js/netmap-traffic.js, arakasi1/sm-elite#187); a listen-only link
+// what receives it is outlined in it (js/netmap-traffic.js, #187); a listen-only link
 // gets an arrowhead at the end that listens. With prefers-reduced-motion the path
 // is a solid line and nothing moves (css/netmap.css). On a map with cards a card and a box of pills have a
 // listeners' line from the hub, in a color of its own while it carries the audio, and whoever talks a talker's line to it
-// (js/netmap-lines.js, arakasi1/sm-elite#286); on a phone they run down both sides (js/netmap-spine.js, arakasi1/sm-elite#290).
+// (js/netmap-lines.js, #286); on a phone they run down both sides (js/netmap-spine.js, #290).
 //
 // With network_map = asl the server adds nodes from AllStarLink's stats
-// ("far": true, arakasi1/sm-elite#100). js/netmap-far.js draws them, in branches
-// that open beside or below the live map (arakasi1/sm-elite#166); netmapNear keeps them
+// ("far": true, #100). js/netmap-far.js draws them, in branches
+// that open beside or below the live map (#166); netmapNear keeps them
 // apart, so nothing here counts or draws one as live.
 //
-// js/netmap-layout.js decides where everything goes (arakasi1/sm-elite#169);
+// js/netmap-layout.js decides where everything goes (#169);
 // this file draws it there. Everything is SVG, at the page's own scale. Elements
 // are kept per card, rail, box and pill and moved in place, so a repeater that
 // changes hub slides there and a running animation isn't restarted. A card and a
 // box each carry their own line to the rail, so it can't come apart from them,
 // and the lower of two joined rails carries their bracket or line. On a phone the same elements and lines run from top to
-// bottom, and what differs in drawing them is in js/netmap-phone.js (arakasi1/sm-elite#186).
+// bottom, and what differs in drawing them is in js/netmap-phone.js (#186).
 //
 // A box with too many rows of pills scrolls inside itself, except on the map-only page: js/netmap-crowd.js
-// (arakasi1/sm-elite#190).
+// (#190).
 //
-// The page can hold several maps (arakasi1/sm-elite#182): the Network card's, or the section's. They share the last message,
+// The page can hold several maps (#182): the Network card's, or the section's. They share the last message,
 // the filters and, in the message, the open branches. Each map keeps its own drawing, width, form, selected node and
 // pending scrolls, in the object netmapCreate returns:
 //   const map = netmapCreate({ panel, hub, shown, here, around });  then put map.stage on the page, inside `panel`
@@ -53,14 +53,14 @@
 // the page now, on the screen or scrolled off it; one that hasn't isn't drawn. here(): whether it is there to come back
 // to while it doesn't show, as behind a card's List tab; optional, and yes when left out. around(map, { data, layout,
 // talkers, count }): called after each draw, for what the page shows around the map; optional. cards: our repeaters are
-// their full HTML cards (js/netmap-cards.js, arakasi1/sm-elite#209), with their buttons unless controls is false. hubs():
+// their full HTML cards (js/netmap-cards.js, #209), with their buttons unless controls is false. hubs():
 // the hubs to draw and the joins that hold them together, { hubs, joins, loose }, for a map of some hubs only (the Network
-// card's, js/hub-tabs.js, arakasi1/sm-elite#271, whose `loose` is a set of ids, arakasi1/sm-elite#272; the map-only page's
+// card's, js/hub-tabs.js, #271, whose `loose` is a set of ids, #272; the map-only page's
 // `hub=`, js/hub-panels.js); optional. Every new message and filter click draws all the maps on the screen; one off it
 // catches up when it comes back. A function that draws an item has its map in `live.map`.
 //
 // Hovering a node shows its details beside it, and a click keeps them open: js/netmap-details.js
-// (arakasi1/sm-elite#188).
+// (#188).
 //
 // Loaded after netmap-layout.js, netmap-phone.js, netmap-traffic.js, netmap-crowd.js, netmap-timer.js and netmap-lines.js and before netmap-far.js and app.js; uses app.js's globals
 // (state, $, networkNode, nodeLabel, nodeName, nodeTag, endsInNumber,
@@ -71,8 +71,8 @@
 // tile and hub card. js/netmap-watch.js tells the server whether a map is open.
 
 const NETMAP_SVG = "http://www.w3.org/2000/svg";
-const NETMAP_OPEN_KEY = "smelite-netmap-open";
-const NETMAP_HIDE_KEY = "smelite-netmap-hide";
+const NETMAP_OPEN_KEY = "asl-rm-netmap-open";
+const NETMAP_HIDE_KEY = "asl-rm-netmap-hide";
 // What all the maps share. data: the last message. maps: every map on the page. section: the section's element, and
 // sectionMap its map, both null where the hub cards hold the maps. hidden: the kinds the chips hide ("nodes", "apps"), read through netmapHidden. clicked: when the
 // last click on a "+N" was sent, or will be. made: how many maps there have been, for their markers' ids.
@@ -161,10 +161,10 @@ function netmapSection() {
   section.id = "netmap-section";
   const map = netmapCreate({
     panel: section, hub: netmapOnlyHub(), shown: () => section.open, around: netmapSectionAround,
-    // Fork feature (joined hubs): js/hub-panels.js. Fork feature (idle hubs on the one map, arakasi1/sm-elite#272): without
+    // Fork feature (joined hubs): js/hub-panels.js. Fork feature (idle hubs on the one map, #272): without
     // `hub=`, the map-only page of a site with hubs draws what the Network card's map does (js/hub-tabs.js).
     hubs: netmapOnlyHub() ? () => hubPanelHubs(netmapOnlyHub()) : netmapOnlyCards() ? hubNetworkPanel : null,
-    cards: netmapOnlyCards(), controls: false, // Fork feature (a slimmer panel, arakasi1/sm-elite#212): js/netmap-only.js
+    cards: netmapOnlyCards(), controls: false, // Fork feature (a slimmer panel, #212): js/netmap-only.js
   });
   const summary = netmapEl("summary", "netmap-summary");
   summary.append(netmapEl("h2", "", "Network map"));
@@ -268,7 +268,7 @@ function netmapDrawAll(still = false) {
   for (const map of netmapShown()) if (map.inView.size || !map.width) netmapDraw(map, still);
 }
 
-// The key below the map, drawn with the map's own marks. Fork feature (map while talking, arakasi1/sm-elite#261): on a map
+// The key below the map, drawn with the map's own marks. Fork feature (map while talking, #261): on a map
 // with `cards` each entry says what state it shows, and the key lists only those drawn, behind a "Key" button
 // (js/netmap-key.js).
 function netmapKey(cards = false) {
@@ -297,7 +297,7 @@ function netmapKey(cards = false) {
 // The listen-only mark, 18 wide from `x`: an arrow toward the pill's own station when it is the one that only listens,
 // away from it when the hub only listens to it.
 function netmapListens(x, y, away) {
-  if (netmapCardsPage()) return netmapPhones(x, y, away); // Fork feature (map while talking, arakasi1/sm-elite#256): headphones
+  if (netmapCardsPage()) return netmapPhones(x, y, away); // Fork feature (map while talking, #256): headphones
   return netmapSvg("path", {
     class: "listens", d: away ? `M${x + 18} ${y}H${x + 7}M${x} ${y}l8 -4.5v9z` : `M${x} ${y}H${x + 11}M${x + 18} ${y}l-8 -4.5v9z`,
   });
@@ -306,7 +306,7 @@ function netmapListens(x, y, away) {
 // The mark of a node ours dialed out to, 13 wide from `x`: before its name, with an open head, so it doesn't read as the
 // listen-only mark that follows one.
 function netmapLeads(x, y) {
-  if (netmapCardsPage()) return netmapUpRight(x, y); // Fork feature (map while talking, arakasi1/sm-elite#256): a small ↗
+  if (netmapCardsPage()) return netmapUpRight(x, y); // Fork feature (map while talking, #256): a small ↗
   return netmapSvg("path", { class: "leads", d: `M${x} ${y}h12M${x + 7.5} ${y - 4.5}l4.5 4.5l-4.5 4.5` });
 }
 
@@ -387,9 +387,9 @@ function netmapCall(node) {
 
 // Where everything on the map goes, for a stage this wide.
 function netmapPlan(map, data, width) {
-  // Fork feature (a slimmer panel, arakasi1/sm-elite#212): on a map with cards, a talker shows in a box the filters hide.
+  // Fork feature (a slimmer panel, #212): on a map with cards, a talker shows in a box the filters hide.
   const talking = Boolean(map.overlay);
-  const panel = map.hubs?.() || null; // Fork feature (joined hubs share one map, arakasi1/sm-elite#213): js/hub-panels.js
+  const panel = map.hubs?.() || null; // Fork feature (joined hubs share one map, #213): js/hub-panels.js
   return netmapLayout(data, { width, hidden: netmapHidden(), talking, hub: map.hub, panel, scrolled: netmapScrolled(map) }, map.root, netmapSize(map));
 }
 
@@ -435,7 +435,7 @@ function netmapDraw(map, still = false) {
   const links = data.links.filter((link) => drawn.has(link.a) && drawn.has(link.b)); // one hub's map hasn't all of them
   const count = `${netmapPlural(drawn.size, "node")}, ${netmapPlural(links.length, "link")}`;
   svg.setAttribute("aria-label", `Network map${map.hub ? ` of ${nodeName(map.hub)}` : ""}: ${count}`);
-  // One hub's map names only who is on it. Fork feature (one Network map, arakasi1/sm-elite#271): so does a map of some
+  // One hub's map names only who is on it. Fork feature (one Network map, #271): so does a map of some
   // hubs, which leaves out those with nothing linked and the repeaters in no hub.
   const talkers = new Map((data.talkers || []).filter((item) => (!map.hub && !map.hubs) || drawn.has(item.node)).map((item) => [item.node, item.kind]));
   const audio = data.audio || [];
@@ -457,7 +457,7 @@ function netmapDraw(map, still = false) {
   talkTick();
 }
 
-// The heading of the band of our repeaters in no hub. Fork feature (idle hubs on the one map, arakasi1/sm-elite#272): on
+// The heading of the band of our repeaters in no hub. Fork feature (idle hubs on the one map, #272): on
 // a map with hubs(), "Not on a hub": the Network map and Pop out, which have every hub (a map of one hub, `hub=`, has no
 // such band).
 function netmapLooseName(map) {
@@ -509,17 +509,17 @@ function netmapDrawBands(host, data, layout, live) {
       keep.add(item);
       inside.push({ key: item, at: netmapCrowdSpot(at, spot), draw });
     };
-    netmapAddGroupLines(add, put, at, live); // Fork feature (traffic lines, arakasi1/sm-elite#288): js/netmap-lines.js, under the pills
+    netmapAddGroupLines(add, put, at, live); // Fork feature (traffic lines, #288): js/netmap-lines.js, under the pills
     for (const pill of at.pills) {
       const spot = layout.pills.get(pill);
       put(at.band, `pill ${pill}`, spot, (element) => netmapDrawPill(element, nodes.get(spot.id), spot, live));
       netmapAddMore(put, at.band, pill, spot, nodes.get(spot.id), data, layout.phone);
-      if (at.sided) netmapAddBranches(map, put, layout, [pill], data); // right under it (Fork feature (traffic lines, arakasi1/sm-elite#290))
+      if (at.sided) netmapAddBranches(map, put, layout, [pill], data); // right under it (Fork feature (traffic lines, #290))
     }
     if (!at.sided) netmapAddBranches(map, add, layout, at.pills, data);
   };
   const boxes = (owner) => [...layout.boxes].filter(([, at]) => at.owner === owner).map(([key]) => key);
-  // Fork feature (traffic lines, arakasi1/sm-elite#290): on a phone, a hub's listeners' line, under what it leads to (js/netmap-spine.js).
+  // Fork feature (traffic lines, #290): on a phone, a hub's listeners' line, under what it leads to (js/netmap-spine.js).
   for (const at of layout.rails.values()) netmapAddGroupLines(add, add, at, live);
   for (const [items, draw] of [[layout.cards, netmapDrawCard], [layout.rails, netmapDrawRail]]) {
     for (const [id, at] of items) {
@@ -706,7 +706,7 @@ function netmapWire(map, element, at, line, { link = null, flow = "", moved: [dx
   netmapDrawWire(map, wire, d, { mode: link?.mode, flow, arrow: Boolean(listener) });
   netmapAttrs(joint, { cx: hub[0], cy: hub[1] });
   wire.classList.remove("merges"); // the phone's (js/netmap-spine.js)
-  // Fork feature (map while talking, arakasi1/sm-elite#259), and for `lined` (traffic lines, arakasi1/sm-elite#288)
+  // Fork feature (map while talking, #259), and for `lined` (traffic lines, #288)
   if (at.spine || at.lined) netmapSpineArrow(wire, way, flow, NETMAP_SPINE.arrow);
 }
 
@@ -806,14 +806,14 @@ function netmapDrawCardLine(element, node, at, live) {
   netmapDescribeCard(element, node, at, live);
   element.querySelector(":scope > .wire").classList.toggle("none", !at.line);
   if (!at.line) return;
-  if (at.spine) netmapDrawSpineTalker(live.map, element, at, at); // Fork feature (traffic lines, arakasi1/sm-elite#290): js/netmap-spine.js
-  else if (live.map.overlay) netmapDrawCardTraffic(element, node.id, at, live); // Fork feature (traffic lines, arakasi1/sm-elite#287): js/netmap-lines.js
+  if (at.spine) netmapDrawSpineTalker(live.map, element, at, at); // Fork feature (traffic lines, #290): js/netmap-spine.js
+  else if (live.map.overlay) netmapDrawCardTraffic(element, node.id, at, live); // Fork feature (traffic lines, #287): js/netmap-lines.js
   else netmapWire(live.map, element, at, at.line, { link: at.link, flow: netmapFlow(live.audio, at.band, node.id) });
 }
 
 function netmapDescribeCard(element, node, at, live) {
   const { name, number, frequency } = netmapCardFace(node);
-  // Fork feature (bridges, arakasi1/sm-elite#230): a bridge the dashboard keeps out is drawn in its hub's band.
+  // Fork feature (bridges, #230): a bridge the dashboard keeps out is drawn in its hub's band.
   const inHub = at.band ? `${at.out ? "out of" : "in"} ${nodeLabel(at.band) || at.band}` : "not in a hub";
   netmapDescribe(element, node, "card", [name, number, frequency], [inHub, netmapMode(at.link, node.id), netmapNote(node, at, live).said], live);
 }
@@ -822,8 +822,8 @@ function netmapDescribeCard(element, node, at, live) {
 function netmapAlso(band, { id, link }) {
   const name = nodeLabel(id) || id;
   if (link.mode === "connecting") return { said: `connecting to ${name}`, warn: false };
-  // Fork feature (bridges, arakasi1/sm-elite#223): a link to a bridge is no second hub either. Fork feature (idle hubs on
-  // the one map, arakasi1/sm-elite#272): one in no hub on the map is in a hub that the page leaves out.
+  // Fork feature (bridges, #223): a link to a bridge is no second hub either. Fork feature (idle hubs on
+  // the one map, #272): one in no hub on the map is in a hub that the page leaves out.
   return isRepeaterOrBridge(id) ? { said: `linked to ${name}`, warn: false } : { said: `${band ? "also in" : "in"} ${name}`, warn: Boolean(band) };
 }
 
@@ -898,8 +898,8 @@ function netmapRailFace(node) {
 }
 
 function netmapDrawRail(element, node, at, live) {
-  if (live.map.overlay && netmapBoxed(node.id)) { // Fork feature (hub box, arakasi1/sm-elite#211): the box says it all, over its brackets
-    netmapPlate(element, at, HUB_BOX_ROUND); // js/hub-box.js (arakasi1/sm-elite#257)
+  if (live.map.overlay && netmapBoxed(node.id)) { // Fork feature (hub box, #211): the box says it all, over its brackets
+    netmapPlate(element, at, HUB_BOX_ROUND); // js/hub-box.js (#257)
     element.querySelector(":scope > .wire").classList.add("none");
     netmapDrawJoins(element, at, live);
     netmapDescribeRail(element, node, at, netmapCounts(at.hidden, live), live);
@@ -958,7 +958,7 @@ function netmapDrawJoins(element, at, live) {
 }
 
 // One bracket: a joint against each rail, or an arrowhead at the one that only listens. Fork feature (traffic lines,
-// arakasi1/sm-elite#289): or, on a map with cards (`lined`), a traffic line (js/netmap-lines.js).
+// #289): or, on a map with cards (`lined`), a traffic line (js/netmap-lines.js).
 function netmapDrawJoin(wire, id, at, join, { map, audio }) {
   const { link, to, line, lined = false } = join;
   const [, , ...joints] = wire.children;
@@ -1025,16 +1025,16 @@ function netmapDrawPill(element, node, at, live) {
   // On a phone a talker's timer is under its words, so they have the top of the pill.
   const under = at.under && Boolean(node.tx);
   const worded = under ? { ...node, tx: null } : node;
-  // Fork feature (map while talking, arakasi1/sm-elite#255): short of a "+N" beside it (js/netmap-far.js).
+  // Fork feature (map while talking, #255): short of a "+N" beside it (js/netmap-far.js).
   netmapPlate(element, netmapMorePlate(node, at, live.branches), node.app ? at.height / 2 : 5);
   const spare = netmapMoreSpare(node, live.branches);
-  // Fork feature (map while talking, arakasi1/sm-elite#254): the line naming a far talker, under the words (js/netmap-via.js).
+  // Fork feature (map while talking, #254): the line naming a far talker, under the words (js/netmap-via.js).
   const via = at.via ? netmapViaParts(link) : null;
   netmapBody(element, JSON.stringify([netmapPillParts(node, link, compact), at.width, at.height, spare, under, via]), () => {
     const wide = Math.max(0, netmapPillWidth(worded, via ? { ...link, far_talker: null } : link, compact) - at.width - spare);
     const [parts, over] = netmapMoreParts(node, ...netmapTxParts(netmapPillParts(worded, link, compact), wide));
     const middle = under ? 10 : (at.height - (via ? NETMAP_VIA.height : 0)) / 2;
-    const app = netmapAppFrame(); // Fork feature (map while talking, arakasi1/sm-elite#256): smaller on maps with cards
+    const app = netmapAppFrame(); // Fork feature (map while talking, #256): smaller on maps with cards
     const frame = under ? app.under : app.height; // clear of the timer
     let x = NETMAP_FACE.pill;
     const words = parts.flatMap(([role, text]) => {
@@ -1057,7 +1057,7 @@ function netmapDrawPill(element, node, at, live) {
   netmapDescribe(element, node, "pill", node.app ? [node.id] : [node.id, call],
     [`on ${owner}`, link.class === "linked" ? `${owner} dialed it` : "", netmapMode(link, node.id), via ? netmapViaSaid(link) : ""], live);
   element.classList.toggle("connecting", link.mode === "connecting");
-  netmapDialedPill(element, node, at, live); // Fork feature (map while talking, arakasi1/sm-elite#256): js/netmap-dialed.js
+  netmapDialedPill(element, node, at, live); // Fork feature (map while talking, #256): js/netmap-dialed.js
 }
 
 // A link's mode in words, for the node `id` at one end of it; nothing for a plain one.
@@ -1070,10 +1070,10 @@ function netmapMode(link, id) {
 const NETMAP_BOX_NAMES = { nodes: "Linked nodes", apps: "App users", own: "Its own links", dialed: "Linked out" }; // dialed: #256
 
 function netmapDrawBox(element, at, layout, live) {
-  element.classList.toggle("alone", Boolean(at.alone)); // Fork feature (map while talking, arakasi1/sm-elite#256)
-  // Its line stays under its frame. Fork feature (traffic lines, arakasi1/sm-elite#288): a lined box has none, but its
+  element.classList.toggle("alone", Boolean(at.alone)); // Fork feature (map while talking, #256)
+  // Its line stays under its frame. Fork feature (traffic lines, #288): a lined box has none, but its
   // listeners' (js/netmap-lines.js), nor has a pill alone that talks on another hub only, nor a hub's box on a phone (`sided`,
-  // arakasi1/sm-elite#290, js/netmap-spine.js).
+  // #290, js/netmap-spine.js).
   const plate = element.querySelector(":scope > .plate");
   const wire = element.querySelector(":scope > .wire");
   wire.classList.toggle("none", !at.line);
@@ -1097,7 +1097,7 @@ function netmapDrawBox(element, at, layout, live) {
   // Every link in it still connecting: so is the line.
   const link = pills.every((pill) => pill.link.mode === "connecting") ? { mode: "connecting" } : null;
   // A talker in it has a line of its own, except in a repeater's own links on a phone, where the box's carries its audio in
-  // (Fork feature (map while talking, arakasi1/sm-elite#259)).
+  // (Fork feature (map while talking, #259)).
   const sends = at.spine && pills.some((pill) => live.audio.has(`${pill.id}>${at.owner}`));
   netmapWire(live.map, element, at, at.line, { link, flow: sends ? "in" : hears ? "out" : "" });
 }
@@ -1171,8 +1171,8 @@ function netmapFit(role, text, room) {
 function netmapAround(map, { data, layout, talkers }) {
   map.panel.classList.toggle("netmap-phone", map.phone);
   netmapFarLine(map, data, layout);
-  netmapBanner(map, data, talkers); // Fork feature (map while talking, arakasi1/sm-elite#260): js/netmap-banner.js
-  if (map.overlay) netmapKeyShown(map); // Fork feature (map while talking, arakasi1/sm-elite#261): js/netmap-key.js
+  netmapBanner(map, data, talkers); // Fork feature (map while talking, #260): js/netmap-banner.js
+  if (map.overlay) netmapKeyShown(map); // Fork feature (map while talking, #261): js/netmap-key.js
 }
 
 function netmapSectionAround(map, drawn) {
@@ -1187,15 +1187,15 @@ function netmapRole(node) {
   return networkRole(node.id) || "our node";
 }
 
-// The talker line, with each one's timer, and what the map shows. Fork feature (a slimmer panel, arakasi1/sm-elite#212):
+// The talker line, with each one's timer, and what the map shows. Fork feature (a slimmer panel, #212):
 // beside cards the line is only read out, so it has no timer, whose seconds a screen reader would read.
 function netmapHead({ panel, root, hub, overlay }, data, talkers, count) {
   const air = panel.querySelector(".netmap-air");
   const names = [...talkers].map(([id, kind]) => {
     const node = data.nodes.find((item) => item.id === id) || { id };
     const name = node.ours ? nodeLabel(id) || id : node.app ? id : outsideName(id, node.desc).join(" ");
-    // Fork feature (bridges, arakasi1/sm-elite#228): a bridge's talk didn't come in on a radio (js/bridge-card.js).
-    // Fork feature (digital talkers, arakasi1/sm-elite#227): who that is, where the bridge's log says.
+    // Fork feature (bridges, #228): a bridge's talk didn't come in on a radio (js/bridge-card.js).
+    // Fork feature (digital talkers, #227): who that is, where the bridge's log says.
     const digital = digitalTalker(data.talkers.find((item) => item.node === id)?.digital);
     return [digital ? `${name} · ${digital}` : kind === "rf" && onRadio(id) ? `${name} RF in` : name, overlay ? null : node.tx];
   });

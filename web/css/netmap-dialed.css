@@ -1,4 +1,4 @@
-/* Fork feature (map while talking, arakasi1/sm-elite#256): the node a hub dialed out to, alone, and the newer marks, on
+/* Fork feature (map while talking, #256): the node a hub dialed out to, alone, and the newer marks, on
    maps with cards (js/netmap-dialed.js). */
 .netmap-box.alone > .plate { display: none; }
 /* The pill alone is the one place the hub is visiting: a firmer edge than a box's pills, under every state's own. */

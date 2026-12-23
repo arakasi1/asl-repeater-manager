@@ -1,4 +1,4 @@
-"""Fork feature (site logo, arakasi1/sm-elite#156): the site's own logo in the header, uploaded by an admin."""
+"""Fork feature (site logo, #156): the site's own logo in the header, uploaded by an admin."""
 
 import base64
 import tempfile
@@ -8,19 +8,19 @@ from pathlib import Path
 from aiohttp import FormData, web
 from aiohttp.test_utils import AioHTTPTestCase
 
-from smelite import backup, site_logo
-from smelite.astdb import NodeDirectory
-from smelite.auth import AuthStore
-from smelite.config import load_settings
-from smelite.image_type import TYPES
-from smelite.monitor import Engine
-from smelite.server import bootstrap, forwarded, guard, headers, index, settings_restore
-from smelite.site_logo_api import add_routes
+from asl_rm import backup, site_logo
+from asl_rm.astdb import NodeDirectory
+from asl_rm.auth import AuthStore
+from asl_rm.config import load_settings
+from asl_rm.image_type import TYPES
+from asl_rm.monitor import Engine
+from asl_rm.server import bootstrap, forwarded, guard, headers, index, settings_restore
+from asl_rm.site_logo_api import add_routes
 from test_image_type import JPEG, PNG, WEBP
 
 ROOT = Path(__file__).resolve().parent.parent
-STOCK = ROOT / "config" / "smelite.ini"
-HUB_DEMO = ROOT / "config" / "hub-demo" / "smelite.ini"
+STOCK = ROOT / "config" / "asl-rm.ini"
+HUB_DEMO = ROOT / "config" / "hub-demo" / "asl-rm.ini"
 MEGABYTE = 1024 * 1024
 INVALID = b"\xff\xfe not UTF-8"  # put in the database as text, which SQLite allows and then can't read back
 
@@ -41,7 +41,7 @@ class SiteLogoApp(AioHTTPTestCase):
         settings.data_dir = data
         settings.sessions_enabled = False
         settings.admin_enabled = True  # for the settings restore
-        self.auth = AuthStore(data / "smelite.db")
+        self.auth = AuthStore(data / "asl-rm.db")
         self.engine = Engine(settings, auth=self.auth, directory=NodeDirectory(data / "astdb.txt", data / "private.txt", "", 15))
         self.logged = []
         self.engine.record = lambda user, action, **fields: self.logged.append((user, action, fields))
@@ -63,7 +63,7 @@ class SiteLogoApp(AioHTTPTestCase):
         self.tmp.cleanup()
 
     def cookie(self, role):
-        return {"Cookie": f"smelite={self.tokens[role]}"} if role else {}
+        return {"Cookie": f"asl-rm={self.tokens[role]}"} if role else {}
 
     async def upload(self, data, role="admin", filename="logo.png", content_type="image/png"):
         form = FormData(quote_fields=False)  # a browser sends the name as it is
@@ -95,7 +95,7 @@ class SiteLogoApp(AioHTTPTestCase):
             as_text = "CAST(? AS TEXT)" if value is INVALID else "?"
             changed._db.execute(f"INSERT OR REPLACE INTO settings (key, value) VALUES (?, {as_text})", (key, value))
         changed._db.commit()
-        blob = backup.create(self.engine.settings.config_dir, {"smelite.db": changed}, "0.0.1", "node-a")
+        blob = backup.create(self.engine.settings.config_dir, {"asl-rm.db": changed}, "0.0.1", "node-a")
         changed.close()
         form = FormData({"password": "long-password", "parts": "accounts"})
         form.add_field("file", blob, filename="backup.tar.gz")

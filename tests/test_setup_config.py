@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from smelite.dvswitch import base_mode, parse_layout
+from asl_rm.dvswitch import base_mode, parse_layout
 
 SETUP = Path(__file__).resolve().parent.parent / "deploy" / "setup_config.py"
 spec = importlib.util.spec_from_file_location("setup_config", SETUP)
@@ -65,16 +65,16 @@ class SetupConfigTests(unittest.TestCase):
         nodes.read_string(setup_config.nodes_ini(["546050"], {"port": 5038, "user": "admin", "secret": "p%w"}))
         self.assertEqual(nodes["546050"]["pass"], "p%w")
         ini = configparser.ConfigParser(interpolation=None)
-        ini.read_string(setup_config.smelite_ini(
-            listen=["127.0.0.1", "10.8.0.7"], port=8420, data_dir=Path("/var/lib/sm-elite"),
-            favorites_dir=Path("/etc/smelite"), callsign="W5GLE", location="Alvin, Texas", admin=True,
-            services=["asterisk", "sm-elite"], helper="/usr/lib/sm-elite/smelite-admin",
+        ini.read_string(setup_config.asl_rm_ini(
+            listen=["127.0.0.1", "10.8.0.7"], port=8420, data_dir=Path("/var/lib/asl-rm"),
+            favorites_dir=Path("/etc/asl-rm"), callsign="W5GLE", location="Alvin, Texas", admin=True,
+            services=["asterisk", "asl-rm"], helper="/usr/lib/asl-rm/asl-rm-admin",
         ))
-        self.assertEqual(ini["admin"]["helper"], "/usr/lib/sm-elite/smelite-admin")
+        self.assertEqual(ini["admin"]["helper"], "/usr/lib/asl-rm/asl-rm-admin")
         self.assertEqual(ini["server"]["listen"], "127.0.0.1, 10.8.0.7")
         self.assertEqual(ini["server"]["demo"], "no")
         self.assertEqual(ini["admin"]["enabled"], "yes")
-        self.assertEqual(ini["database"]["file"], "/var/lib/sm-elite/astdb.txt")
+        self.assertEqual(ini["database"]["file"], "/var/lib/asl-rm/astdb.txt")
 
     def test_favorites_are_copied_and_kept(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -119,11 +119,11 @@ class SetupConfigTests(unittest.TestCase):
             marker.write_text("")
             self.assertIn("MASTER_ENABLE = yes", setup_config.node_info_ini(["1"], marker.exists()))
 
-    def test_status_updater_uses_smelite_paths(self):
+    def test_status_updater_uses_asl_rm_paths(self):
         script = SETUP.parent / "ast_node_status_update.py"
         source = script.read_text()
         compile(source, str(script), "exec")
-        self.assertIn('"/etc/sm-elite/node_info.ini"', source)
+        self.assertIn('"/etc/asl-rm/node_info.ini"', source)
         self.assertNotIn("/var/log/supermon-ng", source)
         self.assertNotIn("SUPERMON_NODE_INFO", source)
 
@@ -255,7 +255,7 @@ class WritePrivateTests(unittest.TestCase):
             entry = mock.Mock(pw_gid=os.getegid())
             with mock.patch.object(setup_config.os, "fchown", fchown), \
                     mock.patch.object(setup_config.pwd, "getpwnam", return_value=entry):
-                setup_config.write_private(path, "[1998]\npass = secret\n", "smelite", 0o640)
+                setup_config.write_private(path, "[1998]\npass = secret\n", "asl-rm", 0o640)
             self.assertEqual(seen, [0o600])
             self.assertEqual(path.read_text(), "[1998]\npass = secret\n")
             self.assertEqual(path.stat().st_mode & 0o777, 0o640)

@@ -1,4 +1,4 @@
-// Fork feature (Settings as one popup, arakasi1/sm-elite#304): Settings holds what changes only this browser, in one popup
+// Fork feature (Settings as one popup, #304): Settings holds what changes only this browser, in one popup
 // with a tab each for Display, Theme, Alerts and Nodes. It opens on the tab last used in this visit, on the Admin and
 // History pages too. The page stays in view beside it, or above it on a phone, since a theme shows there as it is tried
 // (css/settings.css). What a tab does and stores is its owner's: app.js (Display, Alerts), theme.js, node-choice.js.
@@ -6,7 +6,7 @@
 // Loaded before app.js, whose boot calls wireSettings; uses the owners' functions only when called.
 
 // This visit: kept through a reload (a login is one) and gone with the browser tab.
-const SETTINGS_TAB_KEY = "smelite-settings-tab";
+const SETTINGS_TAB_KEY = "asl-rm-settings-tab";
 // available: whether this page has the tab; without it, always. show: it opens, or comes back into view. leave: another
 // tab takes its place, with the popup still open.
 const SETTINGS_TABS = {

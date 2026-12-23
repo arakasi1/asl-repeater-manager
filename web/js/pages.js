@@ -1,4 +1,4 @@
-// Fork feature (Admin and History pages, arakasi1/sm-elite#298): the frame of the full pages at /?view=<view>&tab=<tab>.
+// Fork feature (Admin and History pages, #298): the frame of the full pages at /?view=<view>&tab=<tab>.
 // They are views of the one page, as the map-only page is (js/netmap-only.js): the same HTML and startup data, with the
 // live view hidden (css/pages.css) and no live connection, so nobody on one counts as watching nodes. A view's tabs are
 // listed down the left in groups, or in a dropdown on a phone, and each has an address of its own.
@@ -64,7 +64,7 @@ function pageHref(view, tab = "", params = {}) {
 
 // The way back to the dashboard keeps the nodes chosen there, for this visit in this browser tab. The dashboard says what
 // its address has for them ("#1993", or "" for all) as it opens and on each change.
-const DASHBOARD_KEY = "smelite-dashboard-nodes";
+const DASHBOARD_KEY = "asl-rm-dashboard-nodes";
 
 function rememberDashboard(hash) {
   sessionStorage.setItem(DASHBOARD_KEY, hash);
@@ -250,7 +250,7 @@ function pageShow() {
     const kept = Object.fromEntries((tab.params ?? []).map((name) => [name, pageParam(name)]));
     history.replaceState({ page: pageState.entry }, "", pageHref(pageView, tab.id, kept));
   }
-  document.title = pageTitle(state.boot.title || "SM-Elite");
+  document.title = pageTitle(state.boot.title || "ASL Repeater Manager");
   pagePaintTabs();
   const panel = $("page-panel");
   panel.replaceChildren();

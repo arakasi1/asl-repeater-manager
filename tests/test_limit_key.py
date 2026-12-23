@@ -1,8 +1,8 @@
-"""Per-client limits (fork fix, arakasi1/sm-elite#64): which addresses count as one client."""
+"""Per-client limits (fork fix, #64): which addresses count as one client."""
 
 import unittest
 
-from smelite.limit_key import limit_key
+from asl_rm.limit_key import limit_key
 
 
 class LimitKeyTests(unittest.TestCase):

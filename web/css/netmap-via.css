@@ -1,4 +1,4 @@
-/* Fork feature (map while talking, arakasi1/sm-elite#254): the line under a hub's Linked node that names who is keyed
+/* Fork feature (map while talking, #254): the line under a hub's Linked node that names who is keyed
    beyond it (js/netmap-via.js). Smaller than the words above it and in the muted color, as the far rings' words are:
    it is from stats a minute or more old. On the talker's fill it takes the fill's ink, as all words there do
    (css/netmap.css). js/netmap.js measures it in this font. */

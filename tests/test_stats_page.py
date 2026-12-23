@@ -10,16 +10,16 @@ from zoneinfo import ZoneInfo
 from aiohttp import web
 from aiohttp.test_utils import AioHTTPTestCase
 
-from smelite.auth import AuthStore, User
-from smelite.config import NodeConfig, NodeInfo, Settings, load_settings
-from smelite.history import HistoryStore, Keyup
-from smelite.monitor import Engine
-from smelite.server import bootstrap
-from smelite.sessions import SessionStore
-from smelite.statspage import stats_on, stats_page
-from smelite.totals import TotalsStore
+from asl_rm.auth import AuthStore, User
+from asl_rm.config import NodeConfig, NodeInfo, Settings, load_settings
+from asl_rm.history import HistoryStore, Keyup
+from asl_rm.monitor import Engine
+from asl_rm.server import bootstrap
+from asl_rm.sessions import SessionStore
+from asl_rm.statspage import stats_on, stats_page
+from asl_rm.totals import TotalsStore
 
-HUB_DEMO = Path(__file__).resolve().parents[1] / "config" / "hub-demo" / "smelite.ini"
+HUB_DEMO = Path(__file__).resolve().parents[1] / "config" / "hub-demo" / "asl-rm.ini"
 DENVER = ZoneInfo("America/Denver")
 HUB, RIDGE, BRIDGE = "1993", "1990", "1988"
 
@@ -373,7 +373,7 @@ def repeaters_only_settings(**changes):
 
 
 class RepeatersOnlyTests(StatsApiCase):
-    """Fork feature (stats redesign, arakasi1/sm-elite#232): a site with roles but no hubs. Its summary line adds up
+    """Fork feature (stats redesign, #232): a site with roles but no hubs. Its summary line adds up
     the repeaters' key-ups and talk time, and it gets nothing that needs hubs."""
 
     make_settings = staticmethod(repeaters_only_settings)
@@ -399,7 +399,7 @@ class SwitchTests(unittest.TestCase):
 
     def load(self, text):
         with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "smelite.ini"
+            path = Path(tmp) / "asl-rm.ini"
             path.write_text(f"[server]\ndemo = yes\n{text}\n")
             return load_settings(path)
 
@@ -407,7 +407,7 @@ class SwitchTests(unittest.TestCase):
         self.assertEqual(self.load("").stats_page, "auto")
         self.assertEqual(self.load("[history]\nstats_page = yes").stats_page, "yes")
         self.assertEqual(self.load("[history]\nstats_page = no").stats_page, "no")
-        with self.assertLogs("smelite", "WARNING"):
+        with self.assertLogs("asl_rm", "WARNING"):
             self.assertEqual(self.load("[history]\nstats_page = maybe").stats_page, "auto")
 
     def test_on_with_roles_off_without_unless_asked(self):
@@ -472,7 +472,7 @@ class BootstrapTests(AioHTTPTestCase):
 
     async def get_application(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.auth = AuthStore(Path(self.tmp.name) / "smelite.db")
+        self.auth = AuthStore(Path(self.tmp.name) / "asl-rm.db")
         self.totals = TotalsStore(Path(self.tmp.name) / "totals.db")
         self.engine = Engine(stock_settings(), auth=self.auth, directory=None, totals=self.totals)
 

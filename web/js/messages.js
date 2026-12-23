@@ -1,7 +1,7 @@
-// Fork feature (saved messages, arakasi1/sm-elite#192). On a site with node
+// Fork feature (saved messages, #192). On a site with node
 // roles, Announce lists saved messages by title, with their wording and
 // length, and operators write, upload, edit and delete them. The server keeps
-// the wording and renders the audio (smelite/messages.py); Play uses that audio.
+// the wording and renders the audio (asl_rm/messages.py); Play uses that audio.
 //
 // Loaded before app.js, whose saveSound, uploadSound and renderSoundList come
 // here when the server sends messages; uses its api, sounds_state,

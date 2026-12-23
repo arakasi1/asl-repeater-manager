@@ -1,4 +1,4 @@
-// Fork feature (network map, arakasi1/sm-elite#184): whether the page counts as one with a map open. While any page does,
+// Fork feature (network map, #184): whether the page counts as one with a map open. While any page does,
 // the server polls every node of ours and, with network_map = asl, asks AllStarLink for stats, and hub cards open on their
 // maps: so a page counts only while its tab is visible and at least one of its maps is on the screen.
 //

@@ -1,4 +1,4 @@
-"""Link ISPs (fork feature, arakasi1/sm-elite#89): each link's session ISP on hub rows, repeater tiles and Last heard's
+"""Link ISPs (fork feature, #89): each link's session ISP on hub rows, repeater tiles and Last heard's
 app users, to exactly those who see ISPs on the Connections tab, through the HTTP app with polls answered in the test."""
 
 import json
@@ -10,17 +10,17 @@ from pathlib import Path
 from aiohttp import web
 from aiohttp.test_utils import AioHTTPTestCase
 
-from smelite.astdb import NodeDirectory
-from smelite.auth import AuthStore
-from smelite.config import NodeConfig, load_settings
-from smelite.history import HistoryStore, Keyup
-from smelite.monitor import Engine
-from smelite.server import bootstrap, forwarded, guard, headers, heard, link_isps, sessions_list, websocket
-from smelite.sessions import SessionStore
+from asl_rm.astdb import NodeDirectory
+from asl_rm.auth import AuthStore
+from asl_rm.config import NodeConfig, load_settings
+from asl_rm.history import HistoryStore, Keyup
+from asl_rm.monitor import Engine
+from asl_rm.server import bootstrap, forwarded, guard, headers, heard, link_isps, sessions_list, websocket
+from asl_rm.sessions import SessionStore
 
 REPO = Path(__file__).resolve().parents[1]
-HUB_DEMO = REPO / "config" / "hub-demo" / "smelite.ini"
-STOCK = REPO / "config" / "smelite.ini"
+HUB_DEMO = REPO / "config" / "hub-demo" / "asl-rm.ini"
+STOCK = REPO / "config" / "asl-rm.ini"
 
 # The hub demo's made-up nodes: a hub and an event hub, three repeaters (Canyon in no hub), outside nodes, app users.
 HUB, EVENT, RIDGE, MESA, CANYON = "1993", "1994", "1990", "1991", "1992"
@@ -28,7 +28,7 @@ OUTSIDE, NET, FAR, APP, GUEST = "1981", "1983", "1985", "N0APP", "N0GST"
 
 
 class FakeIsp:
-    """An ISP database (smelite.isp.IspLookup) with fixed answers."""
+    """An ISP database (asl_rm.isp.IspLookup) with fixed answers."""
 
     def __init__(self, names):
         self.names = names
@@ -52,7 +52,7 @@ ISPS = {
     "44.1.0.85": "Far Away Broadband",
     "44.1.0.93": "Hub Provider",
 }
-# How /api/isps sends them: the full name and the short one the page shows (smelite.isp_names).
+# How /api/isps sends them: the full name and the short one the page shows (asl_rm.isp_names).
 TELECOM = {"name": "Example Telecom", "short": "Example Telecom"}
 MOBILE = {"name": "Space Exploration Technologies Corporation", "short": "Starlink"}
 FIBER = {"name": "Example Fiber", "short": "Example Fiber"}
@@ -95,7 +95,7 @@ class IspApp:
         settings.data_dir = data
         settings.sessions_enabled = True
         settings.history_enabled = True
-        self.auth = AuthStore(data / "smelite.db")
+        self.auth = AuthStore(data / "asl-rm.db")
         self.store = SessionStore(data / "sessions.db")
         self.history = HistoryStore(data / "history.db")
         self.engine = Engine(settings, auth=self.auth, directory=NodeDirectory(data / "astdb.txt", data / "private.txt", "", 15),
@@ -132,7 +132,7 @@ class IspApp:
 
     async def get(self, path, public="read", token=None):
         self.engine.settings.public = public
-        response = await self.client.get(path, headers={"Cookie": f"smelite={token}"} if token else {})
+        response = await self.client.get(path, headers={"Cookie": f"asl-rm={token}"} if token else {})
         return response.status, await response.text()
 
     async def isps(self, token=None, heard=(), public="read"):
@@ -143,7 +143,7 @@ class IspApp:
     async def socket_text(self, public="read", token=None):
         """Everything a page watching every node is sent: the replay, then a poll in which the app user keys up."""
         self.engine.settings.public = public
-        socket = await self.client.ws_connect("/ws", headers={"Cookie": f"smelite={token}"} if token else {})
+        socket = await self.client.ws_connect("/ws", headers={"Cookie": f"asl-rm={token}"} if token else {})
         await socket.send_json({"action": "subscribe", "nodes": self.engine.settings.monitored_ids()})
         received = await self.until_pong(socket)
         self.polls = links(app_keyed=True)

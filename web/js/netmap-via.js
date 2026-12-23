@@ -1,4 +1,4 @@
-// Fork feature (map while talking, arakasi1/sm-elite#254): who is keyed beyond the node a hub dialed out to. With
+// Fork feature (map while talking, #254): who is keyed beyond the node a hub dialed out to. With
 // network_map = asl the server names, on a hub's Linked link (`far_talker`), the far node AllStarLink's stats show keyed
 // in the first level beyond it: the last of them to key up, its description and how many are keyed. On a map with
 // cards (the same maps as js/netmap-dialed.js) that link's pill gets a second line, "via 1950 N0NET · delayed", or

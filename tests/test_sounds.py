@@ -11,13 +11,13 @@ from unittest import mock
 from aiohttp import FormData, web
 from aiohttp.test_utils import AioHTTPTestCase
 
-from smelite import monitor, sounds
-from smelite.astdb import NodeDirectory
-from smelite.auth import AuthStore
-from smelite.config import Settings, load_settings
-from smelite.monitor import Engine
-from smelite.server import sounds_upload
-from smelite.sounds import SoundError, Sounds, clean_text, ensure_tts_dir, tts_dir
+from asl_rm import monitor, sounds
+from asl_rm.astdb import NodeDirectory
+from asl_rm.auth import AuthStore
+from asl_rm.config import Settings, load_settings
+from asl_rm.monitor import Engine
+from asl_rm.server import sounds_upload
+from asl_rm.sounds import SoundError, Sounds, clean_text, ensure_tts_dir, tts_dir
 from test_admin import load_helper
 
 FAKE_ASL_TTS = """#!/bin/sh
@@ -153,7 +153,7 @@ class SoundsTests(unittest.TestCase):
         self.assertEqual(self.sounds.voices()[0], "en_GB-alan-low")
 
     def test_the_default_voice_is_read_from_the_ini(self):
-        ini = Path(self.tmp.name) / "smelite.ini"
+        ini = Path(self.tmp.name) / "asl-rm.ini"
         ini.write_text("[server]\ndemo = yes\n[sounds]\ndefault_voice = en_US-john-medium\n")
         self.assertEqual(load_settings(ini).default_voice, "en_US-john-medium")
 
@@ -170,7 +170,7 @@ class SoundsTests(unittest.TestCase):
             self.assertEqual(tts_dir(), runtime)
         with mock.patch.dict(
             os.environ,
-            {"RUNTIME_DIRECTORY": f"{runtime}:/run/smelite/other"},
+            {"RUNTIME_DIRECTORY": f"{runtime}:/run/asl-rm/other"},
         ):
             self.assertEqual(tts_dir(), runtime)
 
@@ -244,7 +244,7 @@ class SoundsTests(unittest.TestCase):
         with mock.patch.dict(os.environ, {"SOX_BYTES": str(8000 * 601)}), self.assertRaises(SoundError):
             asyncio.run(self.sounds.upload("long", "long.wav", b"RIFF"))
         self.sounds.sox = script(Path(self.tmp.name) / "bad-sox", "#!/bin/sh\necho \"sox FAIL formats: /tmp/x\" >&2\nexit 2\n")
-        with self.assertLogs("smelite", "WARNING"), self.assertRaisesRegex(SoundError, "^that file could not be read as MP3 audio$"):
+        with self.assertLogs("asl_rm", "WARNING"), self.assertRaisesRegex(SoundError, "^that file could not be read as MP3 audio$"):
             asyncio.run(self.sounds.upload("junk", "junk.mp3", b"junk"))
         self.assertEqual(self.helper_calls, [])
 
@@ -262,7 +262,7 @@ async def token_user(request, handler):
 class UploadEndpointTests(AioHTTPTestCase):
     async def get_application(self):
         self.tmp = tempfile.TemporaryDirectory()
-        auth = AuthStore(Path(self.tmp.name) / "smelite.db")
+        auth = AuthStore(Path(self.tmp.name) / "asl-rm.db")
         auth.create_user("ada", "long-password", "admin")
         auth.create_user("op", "long-password", "operator")
         self.recorded = []
@@ -309,7 +309,7 @@ class PoliteTests(unittest.IsolatedAsyncioTestCase):
         self.tmp = tempfile.TemporaryDirectory()
         data = Path(self.tmp.name)
         settings = Settings(demo=True, data_dir=data)
-        self.auth = AuthStore(data / "smelite.db")
+        self.auth = AuthStore(data / "asl-rm.db")
         directory = NodeDirectory(data / "astdb.txt", data / "asdb.txt", "", 15)
         self.recorded = []
         self.engine = Engine(settings, self.auth, directory)

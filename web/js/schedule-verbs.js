@@ -1,5 +1,5 @@
-// Fork feature (scheduled verbs, arakasi1/sm-elite#147): Link to and Remove from hub in Admin's Schedule tab, on sites
-// with node roles. The server says which nodes each is for and refuses what the buttons would (smelite/schedule_verbs.py);
+// Fork feature (scheduled verbs, #147): Link to and Remove from hub in Admin's Schedule tab, on sites
+// with node roles. The server says which nodes each is for and refuses what the buttons would (asl_rm/schedule_verbs.py);
 // this file only fits the form to the node and action picked.
 //
 // Loaded before app.js, which calls these from its Schedule form; uses its globals (schedule_state, state,

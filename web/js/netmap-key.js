@@ -1,4 +1,4 @@
-// Fork feature (map while talking, arakasi1/sm-elite#261): on a map with cards (body.map-main, and the map-only page of a
+// Fork feature (map while talking, #261): on a map with cards (body.map-main, and the map-only page of a
 // site with hubs) the key under the map lists only what that map draws right now: no "Keyed, delayed" without a keyed far
 // node, no "Connecting" without one. A "Key" button before it shows every entry, the newer marks and the branch chip
 // included, until it is pressed again; nothing is kept, so each page starts with the short key. It is not the page
@@ -15,7 +15,7 @@
 const NETMAP_KEY_SHOWS = {
   talker: ".talker",
   hears: ".hears",
-  // Fork feature (traffic lines, arakasi1/sm-elite#288), these three. A lit line that isn't a listeners' line is a talker's,
+  // Fork feature (traffic lines, #288), these three. A lit line that isn't a listeners' line is a talker's,
   // but for the line of a box still drawn the old way, a repeater's own links', while it carries the audio out.
   send: ".netmap-svg .netmap-join.live, .netmap-svg :not(.cut) > .wire.live:not(.hear, .none) > .flow.in",
   path: ".netmap-svg .netmap-box > .wire.live:not(.hear, .none) > .flow.out",
@@ -42,7 +42,7 @@ function netmapKeyFits(key, item) {
     key.querySelector(".netmap-key-far")?.before(item("More beyond it: opens its branch", "chip", chip)); // first of AllStarLink's
     item("Keyed last, named on its link", "far-talker", plate("key-far-talker", 3));
   }
-  // Fork feature (traffic lines, arakasi1/sm-elite#288): the talker's line and the listeners' (js/netmap-lines.js), before
+  // Fork feature (traffic lines, #288): the talker's line and the listeners' (js/netmap-lines.js), before
   // "The audio's path", which here is only for the line of a repeater's own links.
   key.querySelector('[data-shows="path"]').before(...netmapLineKey(item));
   netmapKeyFits.made = (netmapKeyFits.made || 0) + 1;

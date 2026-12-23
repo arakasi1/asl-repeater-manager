@@ -1,4 +1,4 @@
-/* Fork feature (full repeater cards on the map, arakasi1/sm-elite#209): a repeater's card wherever the map main view
+/* Fork feature (full repeater cards on the map, #209): a repeater's card wherever the map main view
    shows it (js/repeater-card.js): on the map, and later on the List tab and in the standalone section. It is a tile
    (css/network.css) with the tower, the number beside the lamps, a meter row with the talker's timer, the day's counts
    across and a note line. Its height never changes with a key-up: every row is always there, nothing in it wraps, and

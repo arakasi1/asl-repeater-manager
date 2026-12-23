@@ -1,4 +1,4 @@
-"""Moving a bridge between hubs (arakasi1/sm-elite#277): a hub's Link to… → Our nodes, through the server's Add.
+"""Moving a bridge between hubs (#277): a hub's Link to… → Our nodes, through the server's Add.
 
 The bridge's own node leaves the hub it dials and dials the new one; a hub that links out, or is joined to one that
 does, can't take it (ADR 0007). The demo engine on the test's clock with the bridge 1988 dialed into the hub, and Event 1
@@ -13,7 +13,7 @@ from test_bridge_watch import BRIDGE, NET, bridge
 from test_manager_verbs import VerbCase, network
 from test_scheduled_links import EVENT_1, EVENT_2, EVENT_GUEST, HUB, PARTNER_HUB, STATEWIDE, RunnerCase
 
-from smelite.config import NodeConfig
+from asl_rm.config import NodeConfig
 
 CALLS = "DMR Bridge is linked to Hub. It will call into Event 2 instead. Go ahead?"
 
@@ -140,7 +140,7 @@ class SilentHubTests(HttpCase):
         self.assertEqual(await self.refused(), "Hub isn't answering, so it can't drop DMR Bridge")
 
     async def test_one_last_read_without_it_is_still_a_reason(self):
-        # arakasi1/sm-elite#279: it may have dialed the bridge since, and only the end that dialed shows a redial.
+        # #279: it may have dialed the bridge since, and only the end that dialed shows a redial.
         await self.watch()
         self.silence(EVENT_1)
         self.assertEqual(await self.refused(), "Event 1 isn't answering, so it can't be told whether DMR Bridge is "
@@ -198,7 +198,7 @@ class WhileOutTests(HttpCase):
             raise sqlite3.OperationalError("database is locked")
 
         self.engine.scheduled_links.bridge_back = broken
-        with self.assertLogs("smelite", "ERROR"):
+        with self.assertLogs("asl_rm", "ERROR"):
             data = await self.verb("add", node=EVENT_2, target=BRIDGE, say_who_calls=True)
         self.assertEqual((data["ok"], data["error"], data["undo"] > 0), (True, "", True), data)
         self.assertEqual(set(self.linked(BRIDGE)), {EVENT_2})

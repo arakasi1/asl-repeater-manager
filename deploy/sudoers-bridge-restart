@@ -1,4 +1,4 @@
 # The dashboard's DVSwitch bridge restart without its full root helper, for [dvswitch] restart = yes.
-# Install as /etc/sudoers.d/sm-elite-bridge-restart (root:root, mode 0440). sudo matches the listed
+# Install as /etc/sudoers.d/asl-rm-bridge-restart (root:root, mode 0440). sudo matches the listed
 # argument exactly, so the dashboard account may run the helper's bridge-restart and nothing else.
-smelite ALL=(root) NOPASSWD: /usr/lib/sm-elite/smelite-admin bridge-restart
+asl-rm ALL=(root) NOPASSWD: /usr/lib/asl-rm/asl-rm-admin bridge-restart

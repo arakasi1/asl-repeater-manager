@@ -23,10 +23,10 @@ One fact per line: keep it so, and add a fact under the module that a reader cha
 
 ## Server side
 
-- `smelite/netmap.py` builds the `netmap` message from the settings, the polled snapshots and the previous message, so `since` and `heard` hold still between polls.
+- `asl_rm/netmap.py` builds the `netmap` message from the settings, the polled snapshots and the previous message, so `since` and `heard` hold still between polls.
 - On a site with roles, a talker whose audio crosses two or more of our nodes on its way in gets `path` (`_stamp_path`): steps of node ids along the drawn audio.
 - A talker that is a bridge whose digital talker is known gets `digital` (`current`, from `NetworkTracker.talkers`, #227), which the banner, the hidden talker line and the details box name.
-- `smelite/netmap_far.py` adds AllStarLink's far branches with `network_map = asl`.
+- `asl_rm/netmap_far.py` adds AllStarLink's far branches with `network_map = asl`.
 - In demo mode its `fetch` hook is the hub demo's made-up stats (`demo_network.allstar_answer`, from the links up and `BEHIND`) in place of the HTTP request, with `private_below` as the public floor.
 - Everything after that answer (budget, limiter, cache) is shared with a live site.
 - With a branch closed, it also asks for the first level beyond a node one of our hubs dialed out to, class Linked (`FarRings.hubs`, `_beyond`): at most `MAX_FIRST`, not drawn until its branch opens, due after everything drawn.
@@ -215,7 +215,7 @@ Entered from `netmapPhoneLayout` when `size.railBounds` is set. `css/netmap-spin
 - Builds one card, `#network-map`, before `#hub-cards`, with the List and Map tabs and one map (`hub: ""`). The Network map section exists only on a site without hubs or on the map-only page.
 - The map's `hubs()` gives every hub the node choice keeps, in config order, their counted joins, and `loose`, the repeaters and bridges the node choice keeps (`hubNetworkPanelOf`).
 - The map-only page without `hub=` draws the same panel (`hubNetworkPanel`).
-- One Map/List choice, saved as `smelite-network-tab`; `networkTabSaved` reads the old per-hub `smelite-hub-list` once (any hub on List: List), then drops it.
+- One Map/List choice, saved as `asl-rm-network-tab`; `networkTabSaved` reads the old per-hub `asl-rm-hub-list` once (any hub on List: List), then drops it.
 - The filters and **Pop out** are in the card's header before the tabs, grouped at the right (`hubMapTools`, `.hub-head-end`; tabs on top where they wrap). The footer holds only the key.
 - Off the Map tab the buttons are out of sight but keep their room (`.off`), so the tabs don't move, except on a phone.
 - Every hub card stays hidden in `#hub-cards`. Its List part (`hubTabs`: box, repeaters' row, table, or `.hub-list-none` in place of an empty one) is built with its first snapshot, linked or not, and lives in the Network card's List.

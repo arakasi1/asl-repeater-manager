@@ -1,4 +1,4 @@
-"""Saved messages (fork feature, arakasi1/sm-elite#192): what Announce keeps of a message, and who may change it."""
+"""Saved messages (fork feature, #192): what Announce keeps of a message, and who may change it."""
 
 import asyncio
 import contextlib
@@ -14,16 +14,16 @@ from unittest import mock
 from aiohttp import FormData, web
 from aiohttp.test_utils import AioHTTPTestCase
 
-from smelite import backup, messages_api, sounds
-from smelite.actions import ActionLog
-from smelite.admin import AdminError
-from smelite.astdb import NodeDirectory
-from smelite.auth import AuthStore
-from smelite.config import NodeConfig, NodeInfo, Settings
-from smelite.messages import Message, MessageStore, short_name
-from smelite.monitor import Engine
-from smelite.schedule import ScheduleStore
-from smelite.server import guard, schedule_add, sounds_delete, sounds_get, sounds_play, sounds_save, sounds_speak, sounds_upload
+from asl_rm import backup, messages_api, sounds
+from asl_rm.actions import ActionLog
+from asl_rm.admin import AdminError
+from asl_rm.astdb import NodeDirectory
+from asl_rm.auth import AuthStore
+from asl_rm.config import NodeConfig, NodeInfo, Settings
+from asl_rm.messages import Message, MessageStore, short_name
+from asl_rm.monitor import Engine
+from asl_rm.schedule import ScheduleStore
+from asl_rm.server import guard, schedule_add, sounds_delete, sounds_get, sounds_play, sounds_save, sounds_speak, sounds_upload
 
 HUB, EVENT_1 = "1993", "1994"
 AMY, RYAN = "en_US-amy-low", "en_US-ryan-low"
@@ -80,7 +80,7 @@ class AnnounceCase(AioHTTPTestCase):
         self.script("asl-tts-voice", "")
         settings.nodes = self.nodes()
         settings.on_air = dict(self.on_air)
-        self.auth = AuthStore(data / "smelite.db")
+        self.auth = AuthStore(data / "asl-rm.db")
         self.tokens = {}
         for name, role, limit in (("ada", "admin", None), ("op", "operator", None), ("eve", "operator", [EVENT_1]),
                                   ("vi", "viewer", None)):
@@ -131,7 +131,7 @@ class AnnounceCase(AioHTTPTestCase):
         return str(path)
 
     async def helper(self, args, data):
-        """What deploy/smelite-admin does with sound-save and sound-delete."""
+        """What deploy/asl-rm-admin does with sound-save and sound-delete."""
         action, name = args
         target = self.library / "announcements" / f"{name}.ulaw"
         if self.helper_fails:
@@ -145,7 +145,7 @@ class AnnounceCase(AioHTTPTestCase):
         return "ok"
 
     async def call(self, user, action="", body=None, data=None):
-        headers = {"Cookie": f"smelite={self.tokens[user]}"} if user else {}
+        headers = {"Cookie": f"asl-rm={self.tokens[user]}"} if user else {}
         path = f"/api/sounds/{action}" if action else "/api/sounds"
         response = await self.client.request("POST" if action else "GET", path, json=body, data=data, headers=headers)
         return response.status, await response.json()
@@ -344,7 +344,7 @@ class SavedMessageTests(AnnounceCase):
 
     async def test_a_sound_an_admin_scheduled_plays_the_new_wording_once_its_message_is_edited(self):
         await self.save("ada")
-        headers = {"Cookie": f"smelite={self.tokens['ada']}"}
+        headers = {"Cookie": f"asl-rm={self.tokens['ada']}"}
         response = await self.client.post("/api/schedule", headers=headers, json={
             "node": HUB, "action": "play", "sound": NET, "scope": "links", "at": "20:00", "days": [1]})
         self.assertEqual(response.status, 200)

@@ -1,4 +1,4 @@
-// Fork feature (node choice in Settings, arakasi1/sm-elite#216): on a site with hubs and the map on, the maps are the
+// Fork feature (node choice in Settings, #216): on a site with hubs and the map on, the maps are the
 // page, so the row of node buttons above them moves into Settings → Nodes (js/settings.js). The buttons are app.js's own
 // (#node-nav, moved, not rebuilt), so menu groups, the labeled buttons, the first click showing only that node and a
 // #1993 address all work as before. While some nodes are left out, a notice where the row was says so, with a button

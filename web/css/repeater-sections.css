@@ -1,4 +1,4 @@
-/* Fork feature (the repeater strip goes, arakasi1/sm-elite#210): where the maps are the main view (body.map-main), a
+/* Fork feature (the repeater strip goes, #210): where the maps are the main view (body.map-main), a
    row of repeater cards on a hub's List tab (js/repeater-sections.js).
    The cards are those of the map (css/repeater-card.css), as wide as a map's at most, and as tall as the row's tallest. */
 .rcard-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 0.6rem; }

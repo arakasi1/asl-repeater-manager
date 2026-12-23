@@ -6,12 +6,12 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from smelite.actions import ActionLog
-from smelite.astdb import NodeDirectory
-from smelite.auth import AuthStore
-from smelite.config import NodeConfig, Settings
-from smelite.monitor import Engine
-from smelite.schedule import Job, ScheduleStore, days_label, due_minutes, next_run, validate
+from asl_rm.actions import ActionLog
+from asl_rm.astdb import NodeDirectory
+from asl_rm.auth import AuthStore
+from asl_rm.config import NodeConfig, Settings
+from asl_rm.monitor import Engine
+from asl_rm.schedule import Job, ScheduleStore, days_label, due_minutes, next_run, validate
 
 NODES = ["546051", "1999"]
 COMMANDS = {"rpt cmd @ status 12", "rpt cmd @ ilink 3 %"}
@@ -214,7 +214,7 @@ class StoreAndRunTests(unittest.TestCase):
         data = Path(self.tmp.name)
         settings = Settings(demo=True, data_dir=data)
         settings.nodes = [NodeConfig(node="546051", host="demo", port=0, user="demo", password="")]
-        self.auth = AuthStore(data / "smelite.db")
+        self.auth = AuthStore(data / "asl-rm.db")
         self.auth.create_user("op", "long-password", "operator", ["546051"])
         self.store = ScheduleStore(data / "schedule.db")
         self.log = ActionLog(data / "actions.db")

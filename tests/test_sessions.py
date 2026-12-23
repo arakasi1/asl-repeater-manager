@@ -16,19 +16,19 @@ from unittest import mock
 from aiohttp import web
 from aiohttp.test_utils import AioHTTPTestCase
 
-from smelite import demo
-from smelite.auth import User
+from asl_rm import demo
+from asl_rm.auth import User
 
-from smelite.config import NodeConfig, NodeInfo, Settings, load_settings
-from smelite.history import HistoryStore
-from smelite.monitor import Engine
-from smelite.server import sessions_csv, sessions_list
-from smelite.link_class import ClassRule
-from smelite.sessions import CLUB, VISITOR, MEMBER, PARTNER, SessionStore, SessionTracker, classify, parse_allowlist
-from smelite.totals import KEPT_ON_REBUILD, DailyTotals, TotalsStore
+from asl_rm.config import NodeConfig, NodeInfo, Settings, load_settings
+from asl_rm.history import HistoryStore
+from asl_rm.monitor import Engine
+from asl_rm.server import sessions_csv, sessions_list
+from asl_rm.link_class import ClassRule
+from asl_rm.sessions import CLUB, VISITOR, MEMBER, PARTNER, SessionStore, SessionTracker, classify, parse_allowlist
+from asl_rm.totals import KEPT_ON_REBUILD, DailyTotals, TotalsStore
 
 REPO = Path(__file__).resolve().parents[1]
-HUB_DEMO = REPO / "config" / "hub-demo" / "smelite.ini"
+HUB_DEMO = REPO / "config" / "hub-demo" / "asl-rm.ini"
 
 HUB, EVENT, RIDGE, VALLEY = "1993", "1994", "1990", "1996"
 OUTSIDE, APP = "1981", "N0APP"
@@ -237,7 +237,7 @@ class SessionTrackerTests(TrackerCase):
 
 
 class FakeIsp:
-    """An ISP database (smelite.isp.IspLookup) with fixed answers, counting lookups."""
+    """An ISP database (asl_rm.isp.IspLookup) with fixed answers, counting lookups."""
 
     def __init__(self, names=None, present=True):
         self.names = names or {}
@@ -266,7 +266,7 @@ class IspTests(TrackerCase):
         self.assertEqual(isp.asked, [PUBLIC_IP])
 
     def test_an_address_that_isnt_globally_routable_gets_no_isp(self):
-        # arakasi1/sm-elite#89: private, loopback, link-local, CGNAT (a tailnet), ULA and documentation addresses
+        # #89: private, loopback, link-local, CGNAT (a tailnet), ULA and documentation addresses
         # say nothing about the far end's provider, so they're never looked up, even when the database knows them.
         hidden = ["10.1.2.3", "172.16.0.9", "192.168.1.20", "127.0.0.1", "169.254.3.4", "100.64.0.7", "100.101.102.103",
                   "fd7a:115c:a1e0::1", "fe80::1", "::1", "::ffff:100.64.0.7", "::ffff:10.0.0.1", "203.0.113.9", "not an address"]
@@ -298,7 +298,7 @@ class IspTests(TrackerCase):
                 raise RuntimeError("damaged")
 
         tracker = self.tracker(isp=Broken())
-        with self.assertLogs("smelite.sessions", "WARNING"):
+        with self.assertLogs("asl_rm.sessions", "WARNING"):
             tracker.observe(snap(HUB, conn(OUTSIDE, "00:00:05", ip=PUBLIC_IP)), 1000.0)
         [row] = self.rows()
         self.assertEqual((row["remote"], row["isp"]), (OUTSIDE, ""))
@@ -354,11 +354,11 @@ class ClassTests(unittest.TestCase):
 class SettingsTests(unittest.TestCase):
     def test_off_by_default(self):
         self.assertFalse(Settings().sessions_enabled)
-        self.assertFalse(load_settings(REPO / "config" / "smelite.ini").sessions_enabled)
+        self.assertFalse(load_settings(REPO / "config" / "asl-rm.ini").sessions_enabled)
 
     def test_section(self):
         with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "smelite.ini"
+            path = Path(tmp) / "asl-rm.ini"
             path.write_text("[sessions]\nenabled = yes\nkeep_days = 30\n", encoding="utf-8")
             settings = load_settings(path)
         self.assertTrue(settings.sessions_enabled)
@@ -367,7 +367,7 @@ class SettingsTests(unittest.TestCase):
 
     def test_the_isp_database_is_in_the_data_folder_unless_set(self):
         with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "smelite.ini"
+            path = Path(tmp) / "asl-rm.ini"
             path.write_text("[server]\ndata_dir = state\n", encoding="utf-8")
             self.assertEqual(load_settings(path).isp_database, (Path(tmp) / "state" / "dbip-asn-lite.mmdb").resolve())
             path.write_text("[sessions]\nisp_database = /srv/geo/asn.mmdb\n", encoding="utf-8")
@@ -729,7 +729,7 @@ class SessionsApiTests(AioHTTPTestCase):
         self.assertIn("attachment", response.headers["Content-Disposition"])
         rows = list(csv.reader(io.StringIO(await response.text())))
         self.assertNotIn("ip", rows[0])
-        self.assertNotIn("drop_reason", rows[0])  # no open hub here (arakasi1/sm-elite#251)
+        self.assertNotIn("drop_reason", rows[0])  # no open hub here (#251)
         self.assertEqual(len(rows), 2)
         self.assertEqual(rows[1][rows[0].index("node")], "1982")
         self.assertEqual(rows[1][rows[0].index("class")], "member")

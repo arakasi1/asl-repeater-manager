@@ -1,4 +1,4 @@
-// Fork feature (open hubs, arakasi1/sm-elite#248). On an open hub (max_behind in nodes.ini), what the server's watch
+// Fork feature (open hubs, #248). On an open hub (max_behind in nodes.ini), what the server's watch
 // makes of who brings what, for operators and admins who may control the hub (the open_hub_marks message, which
 // carries only their hubs; viewers and people who aren't logged in are sent none):
 //

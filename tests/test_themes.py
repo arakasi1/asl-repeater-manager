@@ -10,9 +10,9 @@ from types import SimpleNamespace
 from aiohttp import web
 from aiohttp.test_utils import AioHTTPTestCase
 
-from smelite import themes
-from smelite.auth import AuthStore
-from smelite.server import site_disconnect_first_set, site_theme_set
+from asl_rm import themes
+from asl_rm.auth import AuthStore
+from asl_rm.server import site_disconnect_first_set, site_theme_set
 
 THEME_JS = Path(__file__).resolve().parent.parent / "web" / "js" / "theme.js"
 COLORS = {key: "#123abc" for key in themes.COLOR_KEYS}
@@ -53,7 +53,7 @@ class CleanTests(unittest.TestCase):
                 themes.clean({"id": "custom", "label": "Club", "colors": COLORS, "font": bad})
 
     def test_a_custom_theme_keeps_its_saved_colors(self):
-        # arakasi1/sm-elite#157: retuning the built-in themes leaves a saved custom theme alone, also one copied from
+        # #157: retuning the built-in themes leaves a saved custom theme alone, also one copied from
         # an older Dark, whose colors are closer together than the built-in themes' may be.
         old_dark = {"local": "#f9b13e", "network": "#6dbbe8", "telemetry": "#b8a8d8", "playback": "#b8a8d8",
                     "linked": "#74c692", "keyed": "#f9b13e", "heat": "#e488be", "danger": "#f26a64", "warn": "#e3cc4a"}
@@ -163,7 +163,7 @@ class BuiltInThemeTests(unittest.TestCase):
             self.assertGreaterEqual(_contrast(c["idle"], c["bg-raise"]), 3, f"{theme_id}: idle lamp")
 
     def test_tags_and_favorite_rows_meet_aa(self):
-        # Fork feature (link class colors, arakasi1/sm-elite#101): network.css draws RF in (--local), app (--network) and
+        # Fork feature (link class colors, #101): network.css draws RF in (--local), app (--network) and
         # each link class tag in its color over a 10% fill of it, on panels, the page and favorite rows (8% --heat
         # over the panel); on talking rows (16% --keyed over the panel) and the on-air line (18% --keyed over the page)
         # without the fill. A favorite row's name is --heat, beside the row's text and secondary text.
@@ -182,7 +182,7 @@ class BuiltInThemeTests(unittest.TestCase):
                 self.assertGreaterEqual(_contrast(c[key], favorite), 4.5, f"{theme_id}: {key} on a favorite row")
 
     def test_the_network_maps_lines_show_at_rest(self):
-        # Fork feature (network map, arakasi1/sm-elite#187): netmap.css draws a link in --muted, the line between two
+        # Fork feature (network map, #187): netmap.css draws a link in --muted, the line between two
         # joined hubs in 70% --text and one to a far branch in 75% --muted, over the map's background, --bg.
         for theme_id in themes.BUILT_IN:
             c = _built_in_colors(theme_id)
@@ -199,7 +199,7 @@ class BuiltInThemeTests(unittest.TestCase):
             self.assertEqual(c["telemetry"], c["playback"], theme_id)
 
     def test_no_two_status_colors_are_close(self):
-        # Fork feature (status colors apart, arakasi1/sm-elite#157): unrounded, so 11.99 fails.
+        # Fork feature (status colors apart, #157): unrounded, so 11.99 fails.
         self.assertAlmostEqual(_distance("#000000", "#ffffff"), 100, places=3)
         for theme_id in themes.BUILT_IN:
             c = _built_in_colors(theme_id)
@@ -274,7 +274,7 @@ def _drawn(css: str, selector: str, prop: str, colors: dict[str, str], ground: s
 
 
 class TalkingColorTests(unittest.TestCase):
-    """Fork feature (a talking color of its own, arakasi1/sm-elite#208): --talk-fill, --talk-ink and --talk-edge, which a
+    """Fork feature (a talking color of its own, #208): --talk-fill, --talk-ink and --talk-edge, which a
     site stylesheet may set. Read from the rules themselves, so a rule that stops using them fails here."""
 
     LIVE_ROW = "tr.keyed.talking td"
@@ -285,7 +285,7 @@ class TalkingColorTests(unittest.TestCase):
     )
     FILLS = (".netmap-node.talker .plate", ".netmap-swatch .key-talker")
     INK = ".netmap-svg .netmap-node.talker .body > text:not(.apart)"
-    # Last heard's tab on the right edge, while it is hidden (arakasi1/sm-elite#206): its mark while someone talks.
+    # Last heard's tab on the right edge, while it is hidden (#206): its mark while someone talks.
     TAB_MARK = ".heard-tab.talking .heard-tab-mark"
 
     def test_unset_it_is_the_transmitting_color_and_reads(self):
@@ -321,7 +321,7 @@ class TalkingColorTests(unittest.TestCase):
                 self.assertEqual(_drawn("heard-panel.css", self.TAB_MARK, "background", c, c["bg-raise"], talk), talk["talk-fill"])
                 self.assertEqual(_drawn("heard-panel.css", self.TAB_MARK, "border-color", c, c["bg-raise"], talk), talk["talk-edge"])
 
-    # Fork feature (full repeater cards on the map, arakasi1/sm-elite#209): the talking card's top ("amber top") is the
+    # Fork feature (full repeater cards on the map, #209): the talking card's top ("amber top") is the
     # fill in its ink, with the edge all round; the ⚠, the health dot and ⋯ sit on the fill, each on a ground of its own.
     CARD = ".tile.rcard.talking"
     CARD_TOP = ".tile.rcard.talking > header"
@@ -369,7 +369,7 @@ async def token_user(request, handler):
 class SiteThemeTests(AioHTTPTestCase):
     async def get_application(self):
         self.tmp = tempfile.TemporaryDirectory()
-        auth = AuthStore(Path(self.tmp.name) / "smelite.db")
+        auth = AuthStore(Path(self.tmp.name) / "asl-rm.db")
         auth.create_user("ada", "long-password", "admin")
         auth.create_user("op", "long-password", "operator")
         self.recorded = []

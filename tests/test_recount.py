@@ -11,13 +11,13 @@ from zoneinfo import ZoneInfo
 from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
-from smelite.__main__ import main
-from smelite.archive import hold_for_service
-from smelite.config import load_settings
-from smelite.history import LOCAL, LOCAL_DESC, HistoryStore, Keyup
-from smelite.monitor import Engine
-from smelite.statspage import stats_page
-from smelite.totals import DailyTotals, TotalsStore
+from asl_rm.__main__ import main
+from asl_rm.archive import hold_for_service
+from asl_rm.config import load_settings
+from asl_rm.history import LOCAL, LOCAL_DESC, HistoryStore, Keyup
+from asl_rm.monitor import Engine
+from asl_rm.statspage import stats_page
+from asl_rm.totals import DailyTotals, TotalsStore
 from test_import_archive import HUB, MESA, NETWORK_NODES, RIDGE, STOCK_NODES, ImportCase
 from test_totals_versions import old_store
 
@@ -449,7 +449,7 @@ class ImportedDayTests(RecountCase):
 
 
 class UnansweredTests(RecountCase):
-    """Unanswered key-ups (arakasi1/sm-elite#146): a day from before they were counted gains them here."""
+    """Unanswered key-ups (#146): a day from before they were counted gains them here."""
 
     async def unanswered(self, node=HUB, day=DAY):
         stats, _card = await self.day_figures(day)
@@ -512,7 +512,7 @@ class UnansweredTests(RecountCase):
 
 
 class MomentTests(RecountCase):
-    """Timeline marks (arakasi1/sm-elite#236): the recount fills in each recounted day's no-replies and kerchunks."""
+    """Timeline marks (#236): the recount fills in each recounted day's no-replies and kerchunks."""
 
     async def reply(self, query):
         """``GET /api/stats`` from an app built on the data folder."""

@@ -5,12 +5,12 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
-from smelite import server
-from smelite.config import NodeConfig, NodeInfo, Settings, load_settings
-from smelite.monitor import Engine
-from smelite.network import NetworkTracker
+from asl_rm import server
+from asl_rm.config import NodeConfig, NodeInfo, Settings, load_settings
+from asl_rm.monitor import Engine
+from asl_rm.network import NetworkTracker
 
-HUB_DEMO = Path(__file__).resolve().parents[1] / "config" / "hub-demo" / "smelite.ini"
+HUB_DEMO = Path(__file__).resolve().parents[1] / "config" / "hub-demo" / "asl-rm.ini"
 
 HUB, EVENT_1, EVENT_2 = "1993", "1994", "1995"
 RIDGE, MESA, PARTNER = "1990", "1991", "1996"

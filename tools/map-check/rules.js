@@ -4,7 +4,7 @@
 // message.js) that calls fail(why, ...lines) for each thing wrong. The rules say nothing about how the page gets there, and
 // the same ones hold in the wide form and on a phone.
 
-// The least distances, in pixels from the middle of a line (spec arakasi1/sm-elite#286).
+// The least distances, in pixels from the middle of a line (spec #286).
 const LEAST = {
   beside: 8, // to a card, box or pill that it runs along
   edge: 4, // to the map's edge

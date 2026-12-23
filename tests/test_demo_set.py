@@ -41,9 +41,9 @@ class DemoSetTests(unittest.TestCase):
     wait_until = stops.DemoStopTests.wait_until
 
     def scratch(self, kind: str = "stock") -> Path:
-        """The smelite.ini of the demo started on this test's port."""
+        """The asl-rm.ini of the demo started on this test's port."""
         config = self.state / str(self.port) / "config"
-        return config / ("hub-demo/smelite.ini" if kind == "hub" else "smelite.ini")
+        return config / ("hub-demo/asl-rm.ini" if kind == "hub" else "asl-rm.ini")
 
     def read(self, kind: str = "stock") -> configparser.ConfigParser:
         """The scratch ini as the dashboard reads it (strict: a key or section written twice is an error)."""
@@ -58,9 +58,9 @@ class DemoSetTests(unittest.TestCase):
         (tree / "tools").mkdir(parents=True)
         shutil.copy(stops.DEMO, tree / "tools")
         shutil.copytree(repo / "config", tree / "config")
-        for name in ("smelite", "web"):
+        for name in ("asl_rm", "web"):
             (tree / name).symlink_to(repo / name)
-        path = tree / "config" / "smelite.ini"
+        path = tree / "config" / "asl-rm.ini"
         before, rest = path.read_text(encoding="utf-8").split("[site]\n")
         path.write_text(before + rest[rest.index("[nodes]"):] + ini, encoding="utf-8")
         script = str(tree / "tools" / "demo.sh")

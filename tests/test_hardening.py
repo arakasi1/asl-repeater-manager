@@ -15,11 +15,11 @@ from unittest import mock
 from aiohttp import web
 from aiohttp.test_utils import AioHTTPTestCase
 
-from smelite import ami
-from smelite.admin import tail_lines
-from smelite.auth import AuthStore, User
-from smelite.monitor import Hub
-from smelite.server import SECURITY_HEADERS, _recent_failures, command, guard, headers, health, websocket
+from asl_rm import ami
+from asl_rm.admin import tail_lines
+from asl_rm.auth import AuthStore, User
+from asl_rm.monitor import Hub
+from asl_rm.server import SECURITY_HEADERS, _recent_failures, command, guard, headers, health, websocket
 
 STATUS_SCRIPT = Path(__file__).resolve().parent.parent / "deploy" / "ast_node_status_update.py"
 
@@ -39,20 +39,20 @@ def load_status_script():
         stub.Session = mock.Mock
         stub.get = mock.Mock
         with mock.patch.dict(sys.modules, {"requests": stub}):
-            spec = importlib.util.spec_from_file_location("smelite_node_status", STATUS_SCRIPT)
+            spec = importlib.util.spec_from_file_location("asl_rm_node_status", STATUS_SCRIPT)
             module = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(module)
         return module
-    spec = importlib.util.spec_from_file_location("smelite_node_status", STATUS_SCRIPT)
+    spec = importlib.util.spec_from_file_location("asl_rm_node_status", STATUS_SCRIPT)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
 
 class PlayPathTests(unittest.TestCase):
     def test_runtime_tts_path_passes_check_command(self):
-        from smelite.commands import check_command
+        from asl_rm.commands import check_command
 
-        path = "/run/smelite/tts-abc123"
+        path = "/run/asl-rm/tts-abc123"
         self.assertEqual(
             check_command(f"rpt localplay 1998 {path}"),
             f"rpt localplay 1998 {path}",
@@ -133,7 +133,7 @@ class NodeStatusAlertTests(unittest.TestCase):
 
         real_isfile = os.path.isfile
         with mock.patch.dict(sys.modules, {"requests": fake_requests}), \
-                mock.patch.dict(os.environ, {"SMELITE_NODE_INFO": str(ini)}), \
+                mock.patch.dict(os.environ, {"ASL_RM_NODE_INFO": str(ini)}), \
                 mock.patch("subprocess.run", side_effect=run), \
                 mock.patch("os.path.isfile", side_effect=lambda p: p == "/etc/asterisk/rpt.conf" or real_isfile(p)), \
                 mock.patch("builtins.print"), \
@@ -168,9 +168,9 @@ class NodeStatusAlertTests(unittest.TestCase):
 
 
 class NodeStatusUnitTests(unittest.TestCase):
-    UNIT = STATUS_SCRIPT.parent.parent / "debian" / "sm-elite.sm-elite-node-status.service"
-    DASHBOARD = STATUS_SCRIPT.parent.parent / "debian" / "sm-elite.service"
-    POSTINST = STATUS_SCRIPT.parent.parent / "debian" / "sm-elite.postinst"
+    UNIT = STATUS_SCRIPT.parent.parent / "debian" / "asl-repeater-manager.asl-rm-node-status.service"
+    DASHBOARD = STATUS_SCRIPT.parent.parent / "debian" / "asl-repeater-manager.asl-rm.service"
+    POSTINST = STATUS_SCRIPT.parent.parent / "debian" / "asl-repeater-manager.postinst"
 
     def test_updater_runs_as_asterisk_not_root(self):
         import configparser
@@ -192,18 +192,18 @@ class NodeStatusUnitTests(unittest.TestCase):
         service = unit["Service"]
         self.assertEqual(service["NoNewPrivileges"], "no")
         self.assertEqual(service["ProtectSystem"], "full")
-        self.assertEqual(service["RuntimeDirectory"], "smelite")
+        self.assertEqual(service["RuntimeDirectory"], "asl-rm")
         self.assertEqual(service["RuntimeDirectoryMode"], "0755")
         self.assertEqual(service["UMask"], "0077")
         paths = service["ReadWritePaths"]
-        self.assertIn("/etc/sm-elite", paths)
-        self.assertIn("/var/lib/sm-elite", paths)
-        for optional in ("/etc/asterisk", "/var/backups/smelite", "/usr/local/share/asterisk/sounds"):
+        self.assertIn("/etc/asl-rm", paths)
+        self.assertIn("/var/lib/asl-rm", paths)
+        for optional in ("/etc/asterisk", "/var/backups/asl-rm", "/usr/local/share/asterisk/sounds"):
             self.assertIn(f"-{optional}", paths)
 
     def test_postinst_creates_helper_write_dirs_for_readwritepaths(self):
         text = self.POSTINST.read_text(encoding="utf-8")
-        self.assertIn("install -d -m 0700 /var/backups/smelite", text)
+        self.assertIn("install -d -m 0700 /var/backups/asl-rm", text)
         self.assertIn("if [ ! -e /usr/local/share/asterisk/sounds ]", text)
         self.assertIn('install -d -m 2755 -o asterisk -g "$(id -gn asterisk)"', text)
         self.assertIn("install -d -m 0755 /usr/local/share/asterisk/sounds", text)
@@ -353,7 +353,7 @@ class SkywarnUrlTests(unittest.TestCase):
 class AuthTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.db_path = Path(self.tmp.name) / "smelite.db"
+        self.db_path = Path(self.tmp.name) / "asl-rm.db"
         self.auth = AuthStore(self.db_path)
         self.auth.create_user("admin", "correct horse", "admin")
 
@@ -370,12 +370,12 @@ class AuthTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(await self.auth.verify_async("nobody", "correct horse"))
 
     async def test_hashing_runs_off_the_event_loop(self):
-        with mock.patch("smelite.auth.asyncio.to_thread", wraps=asyncio.to_thread) as to_thread:
+        with mock.patch("asl_rm.auth.asyncio.to_thread", wraps=asyncio.to_thread) as to_thread:
             await self.auth.verify_async("admin", "correct horse")
         to_thread.assert_called_once()
 
     def test_unknown_names_still_check_a_hash(self):
-        with mock.patch("smelite.auth._verify_password", return_value=False) as check:
+        with mock.patch("asl_rm.auth._verify_password", return_value=False) as check:
             self.assertIsNone(self.auth.verify("nobody", "x"))
         check.assert_called_once()
 
@@ -523,7 +523,7 @@ class WebHardeningTests(AioHTTPTestCase):
 
 class ForwardedForTests(AioHTTPTestCase):
     async def get_application(self):
-        from smelite.server import forwarded
+        from asl_rm.server import forwarded
 
         app = web.Application(middlewares=[forwarded])
         app["engine"] = SimpleNamespace(settings=SimpleNamespace(trusted_proxies={"127.0.0.1"}))
@@ -545,7 +545,7 @@ class ForwardedForTests(AioHTTPTestCase):
 class VerifyRaceTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.auth = AuthStore(Path(self.tmp.name) / "smelite.db")
+        self.auth = AuthStore(Path(self.tmp.name) / "asl-rm.db")
         self.auth.create_user("op", "old password", "operator")
 
     def tearDown(self):
@@ -560,7 +560,7 @@ class VerifyRaceTests(unittest.IsolatedAsyncioTestCase):
             change()
             return result
 
-        with mock.patch("smelite.auth.asyncio.to_thread", to_thread):
+        with mock.patch("asl_rm.auth.asyncio.to_thread", to_thread):
             return await self.auth.verify_async("op", "old password")
 
     async def test_reset_during_the_check_fails_the_old_password(self):
@@ -576,7 +576,7 @@ class VerifyRaceTests(unittest.IsolatedAsyncioTestCase):
 
 class ParallelLoginTests(AioHTTPTestCase):
     async def get_application(self):
-        from smelite.server import account_password, login
+        from asl_rm.server import account_password, login
 
         async def slow_wrong(name, password):
             await asyncio.sleep(0.05)
@@ -638,10 +638,10 @@ class ParallelLoginTests(AioHTTPTestCase):
 
 
 class PerNetworkLimitTests(AioHTTPTestCase):
-    """The failed-attempt limiter counts IPv6 clients per /64 (arakasi1/sm-elite#64), through the real forwarded-for."""
+    """The failed-attempt limiter counts IPv6 clients per /64 (#64), through the real forwarded-for."""
 
     async def get_application(self):
-        from smelite.server import account_password, forwarded, login
+        from asl_rm.server import account_password, forwarded, login
 
         async def verify(name, password):
             return User(name, "operator", None) if password == "right" else None
@@ -678,7 +678,7 @@ class PerNetworkLimitTests(AioHTTPTestCase):
         return response.status
 
     async def test_login_failures_spread_over_a_64_share_the_limit(self):
-        from smelite.server import FAILURE_LIMIT
+        from asl_rm.server import FAILURE_LIMIT
 
         for index in range(FAILURE_LIMIT):
             self.assertEqual(await self.send("/login", f"2001:db8:1:2::{index + 1:x}"), 401)
@@ -690,7 +690,7 @@ class PerNetworkLimitTests(AioHTTPTestCase):
         self.assertEqual(list(self.engine.login_failures), ["203.0.113.5"])
 
     async def test_password_changes_share_the_64_count_with_logins(self):
-        from smelite.server import FAILURE_LIMIT
+        from asl_rm.server import FAILURE_LIMIT
 
         for index in range(FAILURE_LIMIT):
             path = "/login" if index % 2 else "/password"
@@ -704,7 +704,7 @@ class HelperStopTests(unittest.IsolatedAsyncioTestCase):
         import os
         import signal
 
-        from smelite.admin import _stop
+        from asl_rm.admin import _stop
 
         # The shell ignores SIGTERM, and its child keeps stdout open after SIGKILL,
         # like sudo and the root helper.
@@ -723,13 +723,13 @@ class HelperStopTests(unittest.IsolatedAsyncioTestCase):
                 pass
 
     async def test_helper_timeout_raises_admin_error(self):
-        from smelite.admin import AdminError, AdminTools
+        from asl_rm.admin import AdminError, AdminTools
 
         tools = AdminTools(True, Path("/nonexistent"), Path("/nonexistent"), "/nonexistent")
         proc = mock.Mock(pid=1, terminate=mock.Mock(), kill=mock.Mock())
         proc.communicate = mock.AsyncMock(side_effect=asyncio.TimeoutError)
         proc.wait = mock.AsyncMock(return_value=0)
-        with mock.patch("smelite.admin.asyncio.create_subprocess_exec", mock.AsyncMock(return_value=proc)):
+        with mock.patch("asl_rm.admin.asyncio.create_subprocess_exec", mock.AsyncMock(return_value=proc)):
             with self.assertRaises(AdminError):
                 await tools.run_helper(["check"])
         proc.terminate.assert_called_once()
@@ -737,7 +737,7 @@ class HelperStopTests(unittest.IsolatedAsyncioTestCase):
 
 class RestartResultTests(unittest.IsolatedAsyncioTestCase):
     async def restart(self, error):
-        from smelite.monitor import Engine
+        from asl_rm.monitor import Engine
 
         engine = SimpleNamespace(run_command=mock.AsyncMock(side_effect=error))
         return await Engine.asterisk_action(engine, "asterisk_restart", "1998", "admin")
@@ -774,7 +774,7 @@ def confirm_request(verify, failures=None, remote="192.0.2.9"):
 
 class DemotedConfirmTests(unittest.IsolatedAsyncioTestCase):
     async def test_demoted_during_the_check_is_refused(self):
-        from smelite.server import _confirm_password
+        from asl_rm.server import _confirm_password
 
         async def demoted(name, password):
             return User(name, "operator", None)
@@ -784,7 +784,7 @@ class DemotedConfirmTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("admin required", caught.exception.text)
 
     async def test_still_admin_is_confirmed(self):
-        from smelite.server import _confirm_password
+        from asl_rm.server import _confirm_password
 
         async def still_admin(name, password):
             return User(name, "admin", None)
@@ -794,7 +794,7 @@ class DemotedConfirmTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(request.app["engine"].login_failures["192.0.2.9"]), 1)
 
     async def test_wrong_passwords_are_limited(self):
-        from smelite.server import FAILURE_LIMIT, _confirm_password
+        from asl_rm.server import FAILURE_LIMIT, _confirm_password
 
         verify = mock.AsyncMock(return_value=None)
         request = confirm_request(verify)
@@ -806,7 +806,7 @@ class DemotedConfirmTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(verify.await_count, FAILURE_LIMIT)
 
     async def test_wrong_passwords_from_one_64_share_the_limit(self):
-        from smelite.server import FAILURE_LIMIT, _confirm_password
+        from asl_rm.server import FAILURE_LIMIT, _confirm_password
 
         verify = mock.AsyncMock(return_value=None)
         failures = {}
@@ -836,8 +836,8 @@ class SnapshotSocket:
 
 class PollGroupIsolationTests(unittest.IsolatedAsyncioTestCase):
     def engine(self):
-        from smelite.config import NodeConfig, Settings
-        from smelite.monitor import Engine
+        from asl_rm.config import NodeConfig, Settings
+        from asl_rm.monitor import Engine
 
         nodes = [
             NodeConfig(node=node, host="demo", port=0, user="demo", password="", poll_interval=0.4)
@@ -850,7 +850,7 @@ class PollGroupIsolationTests(unittest.IsolatedAsyncioTestCase):
         return engine, socket
 
     async def test_other_host_finishes_and_publishes_when_one_fails(self):
-        from smelite import demo
+        from asl_rm import demo
 
         engine, socket = self.engine()
 
@@ -865,7 +865,7 @@ class PollGroupIsolationTests(unittest.IsolatedAsyncioTestCase):
         engine._poll_node = poll_node
         task = asyncio.create_task(engine._poll_loop())
         try:
-            with self.assertLogs("smelite", "ERROR") as logged:
+            with self.assertLogs("asl_rm", "ERROR") as logged:
                 await asyncio.wait_for(socket.published.wait(), 2)
         finally:
             task.cancel()
@@ -874,7 +874,7 @@ class PollGroupIsolationTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("1998", logged.output[0])
 
     async def test_failing_host_is_held_off_while_the_others_keep_their_pace(self):
-        from smelite import demo
+        from asl_rm import demo
 
         engine, socket = self.engine()
         polls = {"1998": 0, "1999": 0}
@@ -891,7 +891,7 @@ class PollGroupIsolationTests(unittest.IsolatedAsyncioTestCase):
         engine._poll_node = poll_node
         task = asyncio.create_task(engine._poll_loop())
         try:
-            with self.assertLogs("smelite", "ERROR") as logged:
+            with self.assertLogs("asl_rm", "ERROR") as logged:
                 await asyncio.wait_for(healthy_twice.wait(), 2)
         finally:
             task.cancel()
@@ -916,7 +916,7 @@ class PollGroupIsolationTests(unittest.IsolatedAsyncioTestCase):
         engine._poll_node = poll_node
         await engine.start()
         await asyncio.wait_for(parked.wait(), 2)
-        with self.assertNoLogs("smelite", "ERROR"):
+        with self.assertNoLogs("asl_rm", "ERROR"):
             await asyncio.wait_for(engine.close(), 1)
         self.assertTrue(cancelled.is_set())
         self.assertTrue(all(task.cancelled() for task in engine._tasks))
@@ -926,9 +926,9 @@ class ScheduleLoopTests(unittest.IsolatedAsyncioTestCase):
     async def test_failed_pass_is_logged_and_the_next_pass_runs(self):
         from datetime import datetime
 
-        from smelite import monitor
-        from smelite.config import Settings
-        from smelite.monitor import Engine
+        from asl_rm import monitor
+        from asl_rm.config import Settings
+        from asl_rm.monitor import Engine
 
         schedule = mock.Mock()
         engine = Engine(Settings(demo=True), auth=None, directory=None, schedule=schedule)
@@ -950,7 +950,7 @@ class ScheduleLoopTests(unittest.IsolatedAsyncioTestCase):
         with (
             mock.patch.object(monitor.asyncio, "sleep", lambda _seconds: real_sleep(0)),
             mock.patch.object(monitor, "due_minutes", due),
-            self.assertLogs("smelite", "ERROR") as logged,
+            self.assertLogs("asl_rm", "ERROR") as logged,
         ):
             await asyncio.wait_for(engine._schedule_loop(), 2)
         self.assertEqual(schedule.jobs.call_count, 2)
@@ -982,7 +982,7 @@ class HealthHostFactsTests(AioHTTPTestCase):
         return app
 
     async def reply(self, cookie=None):
-        sent = {"Cookie": f"smelite={cookie}"} if cookie else {}
+        sent = {"Cookie": f"asl-rm={cookie}"} if cookie else {}
         response = await self.client.get("/api/health", headers=sent)
         self.assertEqual(response.status, 200)
         return await response.json()

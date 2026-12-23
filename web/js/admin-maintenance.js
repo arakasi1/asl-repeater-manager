@@ -1,6 +1,6 @@
-// Fork feature (Admin page, arakasi1/sm-elite#301): the Maintenance tabs, where the admin tools are on: Restart, Config
+// Fork feature (Admin page, #301): the Maintenance tabs, where the admin tools are on: Restart, Config
 // files, Asterisk log and Backup. They were a popup's (Node & server, Config files, Asterisk log, Backup). What the root
-// helper may do and what each route checks is the server's (smelite/admin.py).
+// helper may do and what each route checks is the server's (asl_rm/admin.py).
 //
 // Loaded after js/pages.js, whose addPageTab lists the tabs. Uses app.js's globals (state, $, BASE, api, nodeName,
 // bytesLabel, smallButton) only when called.
@@ -106,7 +106,7 @@ function maintenanceParts() {
       helper.hidden = info.helper_ok && !problems.length;
       helper.textContent = info.helper_ok
         ? `${writes} here is turned off: ${problems.join("; ")}.`
-        : "The root helper is not installed, so saving files, reboot, and shutdown will fail. See deploy/smelite-admin.";
+        : "The root helper is not installed, so saving files, reboot, and shutdown will fail. See deploy/asl-rm-admin.";
     },
   };
 }
@@ -188,7 +188,7 @@ function buildConfigFiles(panel) {
       const names = info.files.map((item) => item.name);
       if (pageParam("file") && !names.includes(pageParam("file"))) setPageParams({ file: "" }, { load: false });
       const name = pageParam("file") || names[0];
-      pick.replaceChildren(...[["asterisk", "Asterisk"], ["sm-elite", "SM-Elite"]].flatMap(([group, label]) => {
+      pick.replaceChildren(...[["asterisk", "Asterisk"], ["asl-rm", "ASL Repeater Manager"]].flatMap(([group, label]) => {
         const members = info.files.filter((item) => (item.group || "asterisk") === group);
         return members.length ? [pageEl("optgroup", { label }, ...members.map((item) => new Option(item.name, item.name)))] : [];
       }));
@@ -197,7 +197,7 @@ function buildConfigFiles(panel) {
       const loaded = await api(`/api/admin/file?name=${encodeURIComponent(name)}`);
       if (stale()) return;
       show(loaded);
-      hint.textContent = `${FILE_HINTS[name] || ""} Saving keeps a backup of the previous version in /var/backups/smelite.`.trim();
+      hint.textContent = `${FILE_HINTS[name] || ""} Saving keeps a backup of the previous version in /var/backups/asl-rm.`.trim();
       if (!backups.hidden) await loadBackups();
     } finally {
       if (!stale()) text.readOnly = !file;
@@ -336,11 +336,11 @@ function buildBackup(panel) {
   const choices = pageEl("div", { id: "settings-parts", className: "settings-parts" });
   const restore = pageEl("button", { id: "settings-restore", type: "button", className: "danger", textContent: "Restore" });
   const preview = pageEl("div", { id: "settings-preview", hidden: true }, summary, choices,
-    pageEl("p", { className: "hint", textContent: "Restoring config files restarts SM-Elite. Restoring users logs everyone out, you included. Every config file it replaces is copied to /var/backups/smelite first." }),
+    pageEl("p", { className: "hint", textContent: "Restoring config files restarts ASL Repeater Manager. Restoring users logs everyone out, you included. Every config file it replaces is copied to /var/backups/asl-rm first." }),
     restore);
   panel.append(parts.helper, parts.field, parts.status,
     pageEl("h3", { textContent: "Download a backup" }),
-    pageEl("p", { className: "hint", textContent: "One file with SM-Elite's config folder (nodes, favorites, DVSwitch, node names), the users and scheduled actions, and the last heard list and action log. It holds the AMI and hotspot passwords and the login password hashes, so keep it somewhere private." }),
+    pageEl("p", { className: "hint", textContent: "One file with ASL Repeater Manager's config folder (nodes, favorites, DVSwitch, node names), the users and scheduled actions, and the last heard list and action log. It holds the AMI and hotspot passwords and the login password hashes, so keep it somewhere private." }),
     download, pageEl("h3", { textContent: "Restore from a backup" }), upload, preview);
 
   const form = (fields) => {
@@ -355,7 +355,7 @@ function buildBackup(panel) {
     if (!password) return;
     parts.say("Building the backup…");
     try {
-      const name = await pageDownload("/api/admin/settings-backup", "sm-elite-settings.tar.gz", {
+      const name = await pageDownload("/api/admin/settings-backup", "asl-rm-settings.tar.gz", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ password }),
@@ -375,7 +375,7 @@ function buildBackup(panel) {
       const info = await api("/api/admin/settings-inspect", { method: "POST", body: form({}) });
       if (upload.files[0] !== chosen) return;
       const when = info.created ? new Date(info.created).toLocaleString() : "an unknown date";
-      summary.textContent = `Made on ${info.host || "an unknown host"} by SM-Elite ${info.version || "(unknown version)"}, ${when}.`;
+      summary.textContent = `Made on ${info.host || "an unknown host"} by ASL Repeater Manager ${info.version || "(unknown version)"}, ${when}.`;
       choices.replaceChildren(...info.groups.map((group) => {
         const box = pageEl("input", { type: "checkbox", value: group.id, checked: group.id !== "history" });
         box.dataset.label = group.label;
@@ -405,7 +405,7 @@ function buildBackup(panel) {
         body: form({ password, parts: boxes.map((box) => box.value).join(",") }),
       });
       let message = `Restored ${result.restored.join(", ")}.`;
-      if (result.restart) message += ` ${result.restart}. This page reloads when SM-Elite is back.`;
+      if (result.restart) message += ` ${result.restart}. This page reloads when ASL Repeater Manager is back.`;
       else if (result.logged_out) message += " Everyone was logged out; log in with an account from the backup.";
       parts.say(message);
       parts.forget();

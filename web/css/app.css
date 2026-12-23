@@ -454,7 +454,7 @@ dialog label.check { flex-direction: row; align-items: center; gap: 0.45rem; }
 dialog label.check input { width: auto; }
 .form-error { color: var(--danger); min-height: 1.1rem; font-size: 0.85rem; }
 .hint { color: var(--muted); margin: 0.3rem 0 0.6rem; }
-.hint.form-error { color: var(--danger); } /* Fork fix (gray errors, arakasi1/sm-elite#304): .hint won, coming later */
+.hint.form-error { color: var(--danger); } /* Fork fix (gray errors, #304): .hint won, coming later */
 pre {
   white-space: pre-wrap;
   background: var(--bg);

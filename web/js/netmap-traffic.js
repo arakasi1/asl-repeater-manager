@@ -1,4 +1,4 @@
-// Fork feature (network map, arakasi1/sm-elite#187): the traffic on the network map, so that it is clear at a glance who
+// Fork feature (network map, #187): the traffic on the network map, so that it is clear at a glance who
 // is talking and where the audio goes. Three marks, which differ without their color too:
 // - the talker is filled, with a glow and its timer (js/netmap-timer.js);
 // - the audio's path is thick, with dashes running from the talker to its hub and out again;
@@ -9,7 +9,7 @@
 // it, beside the box's line, which is for the audio going out to the box. It is the pill's `line` in the layout, and
 // netmapTalkerLines is the only place that works one out; on the map it is an item of its own, under the pills, since
 // nothing that cuts off a pill may cut off its line (js/netmap-crowd.js). A box a filter hides has no pills: the count on its
-// rail or card names the talker, and the path starts there. Fork feature (traffic lines, arakasi1/sm-elite#288): in a
+// rail or card names the talker, and the path starts there. Fork feature (traffic lines, #288): in a
 // hub's box on a map with cards js/netmap-lines.js says where it leaves its pill, above the box's listeners' line.
 //
 // Loaded after netmap-phone.js and before netmap-crowd.js, netmap-timer.js and netmap.js, whose functions it uses only when called. The
@@ -31,15 +31,15 @@ function netmapTalkerLines(out, box, way) {
   const pills = box.pills.map((key) => out.pills.get(key));
   const taken = new Set();
   pills.filter((pill) => pill.sends).forEach((pill, index) => {
-    const beside = netmapMoreBeside(pill, box); // Fork feature (map while talking, arakasi1/sm-elite#255): js/netmap-far.js
-    // Fork feature (traffic lines, arakasi1/sm-elite#288): in a hub's box on a map with cards, js/netmap-lines.js says where.
+    const beside = netmapMoreBeside(pill, box); // Fork feature (map while talking, #255): js/netmap-far.js
+    // Fork feature (traffic lines, #288): in a hub's box on a map with cards, js/netmap-lines.js says where.
     pill.line = way((side) => (box.lined ? netmapLinedExit(pill, box, pills) : netmapCrowdTalker(pill, box, side, netmapTalkerExit(pill, pills, side, box.gap, taken, beside))), pill, index);
   });
 }
 
 // Straight out of the pill at that end of its row. Any other leaves through its top into the space above the row, or
 // through its bottom where another talker's line has that one, so no line runs over a pill. `beside` is the room of a
-// "+N" right of it, which a line on the right passes the same way (arakasi1/sm-elite#255).
+// "+N" right of it, which a line on the right passes the same way (#255).
 function netmapTalkerExit(pill, pills, side, gap, taken, beside = 0) {
   const left = side === "left";
   const edge = left ? pill.x : pill.x + pill.width - beside;
@@ -78,7 +78,7 @@ function netmapDrawTalkerLine(map, element, key, layout) {
       const { top, bottom } = netmapCrowdSight(box);
       start = Math.min(Math.max(start, top - box.gap / 2), bottom + box.gap / 2);
     }
-    // Fork feature (traffic lines, arakasi1/sm-elite#290): on a phone it goes straight across to its lane from where the pill is.
+    // Fork feature (traffic lines, #290): on a phone it goes straight across to its lane from where the pill is.
     if (box.sided) netmapDrawSpineTalker(map, element, box, at, at.away ? at.line : at.line.map(([x, y], index) => (index < 2 ? [x + (index ? 0 : dx), y + dy] : [x, y])));
     else netmapWire(map, element, box, at.line, { flow: "in", moved: at.away ? [0, 0] : [dx, start - at.line[0][1]] });
     if (sliding) netmapTethers.set(element, requestAnimationFrame(() => element.isConnected && draw()));

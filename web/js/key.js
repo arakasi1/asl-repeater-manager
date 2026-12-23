@@ -1,4 +1,4 @@
-// Fork feature (grouped key, arakasi1/sm-elite#102, #200). On a site with node
+// Fork feature (grouped key, #102, #200). On a site with node
 // roles the footer key is just "Key" and a ? that opens an explainer, grouped
 // into Activity (the status colors) and Links (the RF in and app tags, the link
 // classes, and any site tag with a color): a sample of every color, built from
@@ -6,7 +6,7 @@
 // popups.js closes it and sends focus back to the ?. Stock sites keep the plain
 // key in index.html.
 //
-// Where the map is the main view (arakasi1/sm-elite#217) there are no tiles and no
+// Where the map is the main view (#217) there are no tiles and no
 // on-the-air line, so the explainer names the repeaters' cards and the map instead.
 //
 // Loaded after network.js and before app.js; uses their globals (state, $,
@@ -67,7 +67,7 @@ function keyLinks() {
   ];
   for (const [name, [label]] of Object.entries(LINK_CLASSES)) {
     const where = `${linkClassMeaning(name)}. A link's class, in the hub table and Last heard.`; // bridges: js/network.js
-    // Fork feature (one tag for who it is, arakasi1/sm-elite#112): rows show a site or partner tag in place of
+    // Fork feature (one tag for who it is, #112): rows show a site or partner tag in place of
     // Club or Partner, so the key says which tag stands for which here: "HDC = Club".
     const standIns = keyStandIns(name);
     if (!standIns.length) {
@@ -82,7 +82,7 @@ function keyLinks() {
     });
     sample.append(" = ", classTag(name));
     const these = standIns.join(", ");
-    // Fork fix (a colored tag shows once, arakasi1/sm-elite#122): the color a site gave a stand-in tag is noted here,
+    // Fork fix (a colored tag shows once, #122): the color a site gave a stand-in tag is noted here,
     // not in an entry of its own.
     const colored = standIns.filter((text) => state.boot.site_tag_colors?.[text]);
     const tags = colored.join(", ");
@@ -180,7 +180,7 @@ function keyActivitySample(id) {
     table.querySelector("td:last-child").textContent = "In Favorites";
     return table;
   }
-  // Fork feature (tags first, arakasi1/sm-elite#109): the first repeater's row as Last heard draws it.
+  // Fork feature (tags first, #109): the first repeater's row as Last heard draws it.
   const first = (state.boot.nodes || []).find((node) => node.role === "repeater");
   let who = first && rfOriginParts(first.id);
   if (!who) {

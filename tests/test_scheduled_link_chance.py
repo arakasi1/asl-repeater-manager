@@ -1,4 +1,4 @@
-"""Scheduled links through bad luck at random (fork feature, arakasi1/sm-elite#148).
+"""Scheduled links through bad luck at random (fork feature, #148).
 
 Each round is one scheduled link on the demo network. Links drop for a moment, nodes refuse commands, take them without
 doing anything, lose their reply or fall silent, the dashboard stops anywhere and comes back, and a person moves the
@@ -24,9 +24,9 @@ from unittest import mock
 
 from test_scheduled_links import CANYON, EVENT_1, EVENT_2, HUB, OTHER, OUTSIDE, PARTNER_HUB, STATEWIDE, RunnerCase, at
 
-from smelite import demo_network
-from smelite.ami import AmiError, AmiNotSent
-from smelite.verbs import CONFIRM_POLL, CONFIRM_SECONDS, LEFT_SECONDS, VerbBusy, VerbError
+from asl_rm import demo_network
+from asl_rm.ami import AmiError, AmiNotSent
+from asl_rm.verbs import CONFIRM_POLL, CONFIRM_SECONDS, LEFT_SECONDS, VerbBusy, VerbError
 
 ROUNDS, FROM = int(os.environ.get("CHANCE_ROUNDS", 30)), int(os.environ.get("CHANCE_FROM", 0))
 BY_HAND = contextvars.ContextVar("by_hand", default=False)

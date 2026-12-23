@@ -1,4 +1,4 @@
-// Fork feature (scheduled links, arakasi1/sm-elite#148). On a site with node
+// Fork feature (scheduled links, #148). On a site with node
 // roles, each hub card and repeater tile a person may control has Scheduled
 // links… in its menu: a named window during which the node is linked somewhere
 // and then put back. The dialog lists them and adds, edits, pauses and removes
@@ -6,12 +6,12 @@
 //
 // While one is linked, people who are logged in see its name: in place of
 // Linked on the hub's row for an outside node, on the line below a row between
-// two of our own nodes (arakasi1/sm-elite#178), and on the tile of a repeater
+// two of our own nodes (#178), and on the tile of a repeater
 // that is out on it or that it put into a hub.
 //
 // Each hub card says what is next on it ("Next: Sunday Net, Sun Jan 17, 19:45
 // MST"), to everyone who may watch the network, people who aren't logged in too
-// (arakasi1/sm-elite#150). The dialog lists links with the same name and times
+// (#150). The dialog lists links with the same name and times
 // as one group.
 //
 // Loaded before app.js; uses app.js globals (state, api, canCommand, nodeLabel,
@@ -52,7 +52,7 @@ function scheduledLinkTag(node, far) {
   return badge;
 }
 
-// Fork feature (scheduled links between our own nodes, arakasi1/sm-elite#178): what a scheduled link made between two
+// Fork feature (scheduled links between our own nodes, #178): what a scheduled link made between two
 // nodes as {node, far, name}, node being the one that was linked, which either of them may be. Null for any other link.
 function scheduledLinkBetween(one, other) {
   for (const [node, far] of [[one, other], [other, one]]) {
@@ -98,7 +98,7 @@ function paintNextLink(card) {
   const next = nextLinks[hub];
   const line = hub && hubParts(card).next; // js/hub-panels.js
   if (!line) return;
-  line.hidden = !next || hubScheduleOn(); // Fork feature (hub schedule, arakasi1/sm-elite#268): the box's line says it there
+  line.hidden = !next || hubScheduleOn(); // Fork feature (hub schedule, #268): the box's line says it there
   line.textContent = next ? `Next: ${next.name}, ${next.start}` : "";
 }
 
@@ -152,7 +152,7 @@ function scheduledLinksDialog() {
     return wrap;
   }));
   // With public = none only people who log in see any of the page.
-  // Fork feature (hub schedule, arakasi1/sm-elite#268): the box's line also has the end, and whether it is on now.
+  // Fork feature (hub schedule, #268): the box's line also has the end, and whether it is on now.
   const seen = hubScheduleOn() ? "the name, times and whether it is on now in the hub's box" : "the name and start time on the hub's card";
   dialog.querySelector("#links-public").textContent = state.boot.public === "none"
     ? `Everyone who logs in sees ${seen}.`

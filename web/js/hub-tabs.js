@@ -1,31 +1,31 @@
-// Fork feature (network map, arakasi1/sm-elite#183): the List and Map tabs. With the network map on (network_map in
+// Fork feature (network map, #183): the List and Map tabs. With the network map on (network_map in
 // [site]) and hubs on the page (hubTabsOn), the hubs with something linked share one card, "Network", whose Map tab is the
 // one map of them all and whose List tab has each hub's table. The card's buttons and the day's counts are in the hub's box,
-// on the map and at the top of its part of List (js/hub-box.js, arakasi1/sm-elite#211). A site without hubs, and the
+// on the map and at the top of its part of List (js/hub-box.js, #211). A site without hubs, and the
 // map-only page, have the Network map section instead (js/netmap.js). With the map off no card changes.
 //
-// Fork feature (one Network map, arakasi1/sm-elite#271): one canvas, not a card and a map for each hub. Its bands are the
+// Fork feature (one Network map, #271): one canvas, not a card and a map for each hub. Its bands are the
 // linked hubs in config order, each joined hub below the one it is joined to (js/hub-panels.js keeps a join's grace), so a
 // hub joining or leaving another, and a repeater moving from one hub to another, move within the map: nothing combines or
 // splits. Each hub card stays in #hub-cards, hidden, so that all that finds a hub by its card still does; its table goes
 // to the hub's part of the Network card's List, under its box and its repeaters' cards.
 //
-// Fork feature (idle hubs on the one map, arakasi1/sm-elite#272): every hub on the page is on the map, so the card comes
+// Fork feature (idle hubs on the one map, #272): every hub on the page is on the map, so the card comes
 // with the first and stays. A hub with nothing linked is a slim band after the others (js/netmap-layout.js), its box
 // without the day's stats (js/hub-box.js), and a band "Not on a hub" ends the map with the repeaters this page follows
 // that are in none of its hubs: the Nothing linked row and the standalone section are gone. A hub that loses its last
 // link, or gets its first, and a repeater that leaves the hubs or joins one, move within the map, the same box or card.
 // The map-only page without `hub=` (Pop out) draws the same (hubNetworkPanel).
 //
-// Fork feature (one Map/List switch, arakasi1/sm-elite#273): List is the map as lists, in the map's order: each hub's part
+// Fork feature (one Map/List switch, #273): List is the map as lists, in the map's order: each hub's part
 // (its box, which is a compact row there: name, ⋯, schedule line and the day's stats; then its repeaters' cards and its
 // table, or "No links"), idle hubs after the others, then "Not on a hub" with the cards of the repeaters in none
 // (js/repeater-sections.js). A part moves only when the map's band would, and as the same element, so a menu open in it
 // stays open. The tab is one setting for the page; the old one for each hub is read once (any hub on List: List) and
 // dropped. The hubTabs names are from when each hub card had its own tabs: hubTabs now holds each hub's part of List.
 //
-// Fork feature (a slimmer panel, arakasi1/sm-elite#212): the card's header is its title and the tabs; under the map is its
-// footer, the key. Fork feature (map while talking, arakasi1/sm-elite#261): the Linked nodes and App users filters and
+// Fork feature (a slimmer panel, #212): the card's header is its title and the tabs; under the map is its
+// footer, the key. Fork feature (map while talking, #261): the Linked nodes and App users filters and
 // Pop out are the map's, in the header before the tabs while Map is open. Who keys up is read out to screen readers
 // (sayHubAir), since no card has an "On the air" line.
 //
@@ -35,14 +35,14 @@
 // calls openHubMap and hubNetworkPanel; js/hub-panels.js and js/repeater-sections.js call hubNetworkSync.
 // css/hub-tabs.css styles it.
 
-const NETWORK_TAB_KEY = "smelite-network-tab"; // "list" or "map": the tab the Network card opens on (arakasi1/sm-elite#273)
-const HUB_LIST_KEY = "smelite-hub-list"; // before #273, the hubs on List, by number, with commas: read once, then dropped
+const NETWORK_TAB_KEY = "asl-rm-network-tab"; // "list" or "map": the tab the Network card opens on (#273)
+const HUB_LIST_KEY = "asl-rm-hub-list"; // before #273, the hubs on List, by number, with commas: read once, then dropped
 const HUB_TABS = { map: "Map", list: "List" }; // Fork feature (a slimmer panel): in this order, as the header reads
 // By hub: its card, its part of List (panels.list) and whether anything is linked.
 const hubTabs = new Map();
-// The Network card (arakasi1/sm-elite#271): the card, its map, the tab it is on, its buttons and panels, and the hubs on
-// it now, in config order: every hub the node choice keeps (arakasi1/sm-elite#272).
-// loose: List's "Not on a hub" (arakasi1/sm-elite#273).
+// The Network card (#271): the card, its map, the tab it is on, its buttons and panels, and the hubs on
+// it now, in config order: every hub the node choice keeps (#272).
+// loose: List's "Not on a hub" (#273).
 const hubNetwork = { card: null, map: null, tab: "map", buttons: {}, panels: {}, hubs: [], sign: null, loose: null };
 
 // Whether the hub cards hold the maps, instead of the section.
@@ -50,7 +50,7 @@ function hubTabsOn() {
   return Boolean(state.boot?.network_map) && !netmapOnly && netmapAfterHubs();
 }
 
-// The saved tab. Fork feature (one Map/List switch, arakasi1/sm-elite#273): the old setting, one for each hub, is read
+// The saved tab. Fork feature (one Map/List switch, #273): the old setting, one for each hub, is read
 // the first time: with any hub on List the page starts on List.
 function networkTabSaved() {
   let tab = localStorage.getItem(NETWORK_TAB_KEY);
@@ -62,12 +62,12 @@ function networkTabSaved() {
   return tab === "list" ? "list" : "map";
 }
 
-// After each draw of a card: its part of List, built with its first draw (arakasi1/sm-elite#273: idle hubs are on List
+// After each draw of a card: its part of List, built with its first draw (#273: idle hubs are on List
 // too), and its place there.
 function renderHubTabs(card) {
-  hubPanelsSync(); // Fork feature (joined hubs share one map, arakasi1/sm-elite#213): js/hub-panels.js
+  hubPanelsSync(); // Fork feature (joined hubs share one map, #213): js/hub-panels.js
   if (!hubTabsOn()) return;
-  hubNetworkSync(); // Fork feature (idle hubs on the one map, arakasi1/sm-elite#272): with its first hub, idle or not
+  hubNetworkSync(); // Fork feature (idle hubs on the one map, #272): with its first hub, idle or not
   const linked = !card.classList.contains("hub-empty");
   const tabs = hubTabs.get(card.dataset.hub) || buildHubTabs(card);
   paintHubNone(tabs);
@@ -81,7 +81,7 @@ function renderHubTabs(card) {
 }
 
 // A hub's part of List: its box, its repeaters' cards (js/repeater-sections.js), "No links" and its table. Fork feature
-// (one Map/List switch, arakasi1/sm-elite#273): on List from the start, idle or not; paintNetworkList puts it in its place.
+// (one Map/List switch, #273): on List from the start, idle or not; paintNetworkList puts it in its place.
 function buildHubTabs(card) {
   const hub = card.dataset.hub;
   hubNetworkCard();
@@ -93,7 +93,7 @@ function buildHubTabs(card) {
   hubNetwork.panels.list.append(part);
   const tabs = { card, hub, linked: false, panels: { list: part } };
   hubTabs.set(hub, tabs);
-  placeHubBox(tabs); // Fork feature (stats and buttons in the hub box, arakasi1/sm-elite#211): js/hub-box.js
+  placeHubBox(tabs); // Fork feature (stats and buttons in the hub box, #211): js/hub-box.js
   return tabs;
 }
 
@@ -105,7 +105,7 @@ function paintHubTabs(tabs) {
   paintNetworkList();
 }
 
-// Fork feature (one Map/List switch, arakasi1/sm-elite#273): a part with no rows says why in place of its table's head,
+// Fork feature (one Map/List switch, #273): a part with no rows says why in place of its table's head,
 // as the hub's box on the map does.
 function paintHubNone(tabs) {
   const table = hubParts(tabs.card).conns;
@@ -126,7 +126,7 @@ function hubTabsQuiet(host) {
   host.querySelectorAll("details[open]").forEach((menu) => { menu.open = false; });
 }
 
-// ---- The Network card (arakasi1/sm-elite#271) ----
+// ---- The Network card (#271) ----
 
 // Built once, with the page's first hub card (or a repeater in no hub where the node choice keeps no hub), before the hub
 // cards: its title, the map's buttons and the tabs, then List and Map.
@@ -159,10 +159,10 @@ function hubNetworkCard() {
     strip.append(button);
   }
   hubNetwork.panels.list.classList.add("network-list");
-  hubNetwork.loose = hubLooseList(); // Fork feature (one Map/List switch, arakasi1/sm-elite#273)
+  hubNetwork.loose = hubLooseList(); // Fork feature (one Map/List switch, #273)
   hubNetwork.panels.list.append(hubNetwork.loose);
   strip.addEventListener("keydown", hubTabKey);
-  // Fork feature (map while talking, arakasi1/sm-elite#261): the map's buttons before the tabs, the two ending the row as one.
+  // Fork feature (map while talking, #261): the map's buttons before the tabs, the two ending the row as one.
   hubNetwork.tools = hubMapTools();
   const end = netmapEl("div", "hub-head-end");
   end.append(hubNetwork.tools, strip);
@@ -171,7 +171,7 @@ function hubNetworkCard() {
   const on = () => !card.hidden;
   hubNetwork.map = netmapCreate({
     panel: card, shown: () => on() && hubNetwork.tab === "map", here: on, around: netmapAround, hubs: hubNetworkHubs,
-    cards: true, // Fork feature (full repeater cards on the map, arakasi1/sm-elite#209): js/netmap-cards.js
+    cards: true, // Fork feature (full repeater cards on the map, #209): js/netmap-cards.js
   });
   hubNetwork.panels.map.append(hubNetwork.map.stage, hubMapFoot(), netmapEl("p", "netmap-asof muted"));
   card.append(header, hubNetwork.panels.list, hubNetwork.panels.map);
@@ -181,12 +181,12 @@ function hubNetworkCard() {
 }
 
 // What the map draws: the hubs on it, each joined one below the one it is joined to (js/netmap-layout.js's panel), then
-// the hubs with nothing linked (arakasi1/sm-elite#272), then the repeaters in no hub that this page follows.
+// the hubs with nothing linked (#272), then the repeaters in no hub that this page follows.
 function hubNetworkHubs() {
   return hubNetworkPanelOf(hubNetwork.hubs);
 }
 
-// Fork feature (idle hubs on the one map, arakasi1/sm-elite#272): the same for the map-only page without `hub=` (Pop out),
+// Fork feature (idle hubs on the one map, #272): the same for the map-only page without `hub=` (Pop out),
 // which has no Network card: every hub the node choice keeps, in config order, as on the card's map, so the two agree.
 function hubNetworkPanel() {
   return hubNetworkPanelOf(hubNetworkIds());
@@ -226,10 +226,10 @@ function hubNetworkSync() {
     netmapSync();
     netmapDraw(hubNetwork.map); // not still: the bands below one that comes or goes slide to their places
   }
-  paintNetworkList(); // arakasi1/sm-elite#273: a join that came or went moves a hub's part, as it does its band
+  paintNetworkList(); // #273: a join that came or went moves a hub's part, as it does its band
 }
 
-// ---- List (arakasi1/sm-elite#273) ----
+// ---- List (#273) ----
 
 // "Not on a hub": a heading and the cards of the repeaters in no hub on the page (js/repeater-sections.js fills it). It
 // shows while it has one.
@@ -273,7 +273,7 @@ function paintNetworkList() {
 
 // Show the tab the card is on. Its map may have gone or come, which js/netmap-watch.js looks at, and the timers follow.
 function paintNetworkTabs() {
-  // Fork feature (map while talking, arakasi1/sm-elite#261): the map's buttons, out of sight but keeping their room on List.
+  // Fork feature (map while talking, #261): the map's buttons, out of sight but keeping their room on List.
   hubNetwork.tools.classList.toggle("off", hubNetwork.tab !== "map");
   for (const name of Object.keys(HUB_TABS)) {
     const on = name === hubNetwork.tab;
@@ -287,7 +287,7 @@ function paintNetworkTabs() {
 }
 
 function pickHubTab(name) {
-  localStorage.setItem(NETWORK_TAB_KEY, name); // Fork feature (one Map/List switch, arakasi1/sm-elite#273)
+  localStorage.setItem(NETWORK_TAB_KEY, name); // Fork feature (one Map/List switch, #273)
   if (name === hubNetwork.tab) return;
   hubNetwork.tab = name;
   paintNetworkTabs();
@@ -360,7 +360,7 @@ function hubNetworkShown() {
   return hubNetwork.card?.hidden === false;
 }
 
-// Whether the Network map has this node now: a hub on it, or a repeater in a hub on it or (arakasi1/sm-elite#272) one this
+// Whether the Network map has this node now: a hub on it, or a repeater in a hub on it or (#272) one this
 // page follows, which is in its hub's band or in the last.
 function hubTabsFor(id) {
   if (!hubNetworkShown()) return false;

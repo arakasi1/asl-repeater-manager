@@ -6,8 +6,8 @@ from types import SimpleNamespace
 from aiohttp import web
 from aiohttp.test_utils import AioHTTPTestCase
 
-from smelite.auth import AuthStore, setup_code, setup_code_matches
-from smelite.server import forwarded, setup
+from asl_rm.auth import AuthStore, setup_code, setup_code_matches
+from asl_rm.server import forwarded, setup
 
 
 class SetupCodeTests(unittest.TestCase):
@@ -30,7 +30,7 @@ class SetupEndpointTests(AioHTTPTestCase):
         self.recorded = []
         self.engine = SimpleNamespace(
             settings=SimpleNamespace(demo=False, data_dir=data, trusted_proxies={"127.0.0.1", "::1"}),
-            auth=AuthStore(data / "smelite.db"),
+            auth=AuthStore(data / "asl-rm.db"),
             login_failures={},
             record=lambda user, action, **fields: self.recorded.append((user, action)),
         )
@@ -70,7 +70,7 @@ class SetupEndpointTests(AioHTTPTestCase):
         self.assertEqual((await self.post(self.code)).status, 429)
 
     async def test_guesses_from_one_ipv6_64_share_the_limit(self):
-        # arakasi1/sm-elite#64: a client with a /64 can pick any address in it.
+        # #64: a client with a /64 can pick any address in it.
         for index in range(8):
             await self.post("NOPE-NOPE-NOPE", f"2001:db8:1:2::{index + 1:x}")
         self.assertEqual((await self.post(self.code, "2001:db8:1:2::ff")).status, 429)

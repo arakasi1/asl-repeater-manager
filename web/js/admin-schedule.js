@@ -1,4 +1,4 @@
-// Fork feature (Admin page, arakasi1/sm-elite#300): the Schedule tab, every scheduled action of the site, with a filter by
+// Fork feature (Admin page, #300): the Schedule tab, every scheduled action of the site, with a filter by
 // node in the address. On a site with node roles it took the place of Schedule (advanced)… in each node's menu.
 //
 // The list and the form are the ones of the Schedule dialog (app.js), which the control bar of a site with no roles still

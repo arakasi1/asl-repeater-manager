@@ -103,7 +103,7 @@ def write(path: Path, networks: dict[str, dict[str, Any]], database_type: str = 
         "binary_format_minor_version": Uint(0, 16),
         "build_epoch": Uint(1_800_000_000, 64),
         "database_type": database_type,
-        "description": {"en": "SM-Elite test fixture"},
+        "description": {"en": "ASL Repeater Manager test fixture"},
         "ip_version": Uint(6, 16),
         "languages": ["en"],
         "node_count": Uint(count, 32),

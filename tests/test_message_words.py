@@ -1,4 +1,4 @@
-"""What a message says on each node (fork feature, arakasi1/sm-elite#194): its settings, and callsigns for the voice."""
+"""What a message says on each node (fork feature, #194): its settings, and callsigns for the voice."""
 
 import asyncio
 import hashlib
@@ -10,15 +10,15 @@ from unittest import mock
 
 from test_messages import AMY, EVENT_1, HUB, NET, RYAN, AnnounceCase, node
 
-from smelite.config import load_settings
-from smelite.link_alerts import SOUND, Say
-from smelite.link_alert_player import Alert, Broken
-from smelite.message_schedule import MessageSchedules
-from smelite.message_audio import Speech
-from smelite.messages import Messages
-from smelite.schedule import Job
-from smelite.sounds import SoundError
-from smelite.wording import NodeWords, OnAir
+from asl_rm.config import load_settings
+from asl_rm.link_alerts import SOUND, Say
+from asl_rm.link_alert_player import Alert, Broken
+from asl_rm.message_schedule import MessageSchedules
+from asl_rm.message_audio import Speech
+from asl_rm.messages import Messages
+from asl_rm.schedule import Job
+from asl_rm.sounds import SoundError
+from asl_rm.wording import NodeWords, OnAir
 
 TEMPLATE = "QST from the {club}. … This is {callsign}."
 EVENT_2 = "1995"
@@ -31,7 +31,7 @@ NO_CALLSIGN = "Event 2 has no callsign set, so it can't say this: set callsign f
 class SettingTests(unittest.TestCase):
     def load(self, nodes, sounds=f"[sounds]\nmessage_template = {TEMPLATE}\n"):
         with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "smelite.ini"
+            path = Path(tmp) / "asl-rm.ini"
             path.write_text(f"[server]\ndata_dir = {tmp}\n{sounds}", encoding="utf-8")
             (Path(tmp) / "nodes.ini").write_text(nodes, encoding="utf-8")
             return load_settings(path).on_air
@@ -46,7 +46,7 @@ class SettingTests(unittest.TestCase):
         self.assertEqual(self.load("[1993]\nhost = 127.0.0.1\n", ""), {"1993": OnAir()})
 
     def test_a_value_that_would_be_spoken_wrong_is_ignored_with_a_warning(self):
-        with self.assertLogs("smelite", "WARNING") as logged:
+        with self.assertLogs("asl_rm", "WARNING") as logged:
             on_air = self.load("[1993]\nhost = 127.0.0.1\nclub = The {callsign} club\ncallsign = N0HUB repeater\n", "")
         self.assertEqual(on_air, {"1993": OnAir()})
         self.assertEqual(len(logged.output), 2)

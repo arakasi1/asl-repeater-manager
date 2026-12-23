@@ -9,10 +9,10 @@ from unittest import mock
 import test_operator_allowlist as single
 from test_advanced_drawer import CANYON, EVENT_1, HUB, node
 
-from smelite import access_hubs_api
-from smelite.config import NodeConfig, NodeInfo, Settings
-from smelite.monitor import Engine
-from smelite.server import create_app
+from asl_rm import access_hubs_api
+from asl_rm.config import NodeConfig, NodeInfo, Settings
+from asl_rm.monitor import Engine
+from asl_rm.server import create_app
 
 EVENT_2 = "1995"
 URL = "/api/access/hubs"

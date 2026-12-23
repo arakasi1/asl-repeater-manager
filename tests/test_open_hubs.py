@@ -1,4 +1,4 @@
-"""Open hubs (spec #240, arakasi1/sm-elite#245): a lone visitor that brings too many nodes is dropped (ADR 0008).
+"""Open hubs (spec #240, #245): a lone visitor that brings too many nodes is dropped (ADR 0008).
 
 The demo engine on the test's clock, as the bridge watch's tests drive it: Event 2 is the open hub, with
 ``max_behind = 2``, visitors are dialed straight on the demo network, as DTMF would, and ``watch()`` is one round of
@@ -18,17 +18,17 @@ from test_manager_verbs import network
 from test_node_roles import load_logged
 from test_scheduled_links import CANYON, EVENT_1, EVENT_2, EVENT_GUEST, HUB, PARTNER_HUB, RunnerCase, at, nodes
 
-from smelite import demo, demo_network, limited_view
-from smelite.actions import ActionLog
-from smelite.astdb import NodeDirectory
-from smelite.auth import AuthStore
-from smelite.config import NodeConfig, Settings, load_settings
-from smelite.monitor import Engine
+from asl_rm import demo, demo_network, limited_view
+from asl_rm.actions import ActionLog
+from asl_rm.astdb import NodeDirectory
+from asl_rm.auth import AuthStore
+from asl_rm.config import NodeConfig, Settings, load_settings
+from asl_rm.monitor import Engine
 
 VISITOR, STATEWIDE = "1984", "1986"
 SPARE, SPARE_2, SPARE_3 = "1957", "1958", "1959"  # public numbers nothing else in the demo uses, none in its directory
 ROOT = Path(__file__).resolve().parents[1]
-HUB_DEMO = ROOT / "config" / "hub-demo" / "smelite.ini"
+HUB_DEMO = ROOT / "config" / "hub-demo" / "asl-rm.ini"
 
 
 class OpenHubSettingTests(unittest.TestCase):
@@ -56,7 +56,7 @@ class OpenHubSettingTests(unittest.TestCase):
         self.assertEqual(logged, ["nodes.ini [1996]: ignoring max_behind = lots (expected a whole number, 0 or more)"])
 
     def test_behind_exempt_is_node_numbers_comma_or_space_separated_and_unset_is_none(self):
-        # arakasi1/sm-elite#250
+        # #250
         settings, logged = load_logged("""\
             [1993]
             host = hub.example
@@ -81,13 +81,13 @@ class OpenHubSettingTests(unittest.TestCase):
     def test_private_below_is_2000_unless_the_site_sets_it(self):
         def private_below(database):
             with tempfile.TemporaryDirectory() as tmp:
-                path = Path(tmp) / "smelite.ini"
+                path = Path(tmp) / "asl-rm.ini"
                 path.write_text(f"[server]\ndata_dir = data\n[database]\n{database}\n", encoding="utf-8")
                 return load_settings(path).private_below
 
         self.assertEqual(private_below(""), 2000)
         self.assertEqual(private_below("private_below = 1950"), 1950)
-        with self.assertLogs("smelite", "WARNING"):
+        with self.assertLogs("asl_rm", "WARNING"):
             self.assertEqual(private_below("private_below = soon"), 2000)
 
     def test_the_hub_demo_makes_event_2_open(self):
@@ -452,7 +452,7 @@ class Loop0Tests(LoopTests):
 
 
 class ArrivalTests(OpenHubCase):
-    """arakasi1/sm-elite#246: beside other outside links, what a newcomer brings in its arrival window is its own."""
+    """#246: beside other outside links, what a newcomer brings in its arrival window is its own."""
 
     async def rounds(self, count=1, seconds=2):
         """``count`` rounds, the test's clock moving on ``seconds`` before each."""
@@ -783,7 +783,7 @@ class PacingTests(OpenHubCase):
 
 
 class RedialTests(OpenHubCase):
-    """A node that comes back after each drop (arakasi1/sm-elite#249): dropped each time, logged in full once and then
+    """A node that comes back after each drop (#249): dropped each time, logged in full once and then
     once per 10 minutes with a count, and the hub has a ⚠ naming it until it stays away 10 minutes."""
 
     async def comes_back(self, clock, gap=1):
@@ -938,7 +938,7 @@ class RedialTests(OpenHubCase):
 
 
 class UnreadTests(OpenHubCase):
-    """A node of ours in the open hub's group that doesn't answer holds up the watch there (arakasi1/sm-elite#249):
+    """A node of ours in the open hub's group that doesn't answer holds up the watch there (#249):
     after a minute the hub has a ⚠ naming it, until it answers or leaves the group."""
 
     async def asyncSetUp(self):
@@ -1018,7 +1018,7 @@ class RedialBridgeTests(OpenHubCase):
 
 
 class ExemptTests(OpenHubCase):
-    """Event 2's exempt nodes (arakasi1/sm-elite#250) are never dropped there, whatever they bring, loops included; a
+    """Event 2's exempt nodes (#250) are never dropped there, whatever they bring, loops included; a
     loop through one gives the hub a ⚠ naming it until the loop goes."""
 
     def site_nodes(self):
@@ -1113,7 +1113,7 @@ class ExemptTests(OpenHubCase):
 
 
 class ExemptPerHubTests(OpenHubCase):
-    """The exempt list is per hub (arakasi1/sm-elite#250): Event 1 is open too, and Event 2 alone lists the net."""
+    """The exempt list is per hub (#250): Event 1 is open too, and Event 2 alone lists the net."""
 
     def site_nodes(self):
         found = super().site_nodes()
@@ -1173,7 +1173,7 @@ class Page:
 
 
 class MarkCase(OpenHubCase):
-    """What managers see (arakasi1/sm-elite#248): the count behind a watched link that stays, or its loop, and the
+    """What managers see (#248): the count behind a watched link that stays, or its loop, and the
     hub's count that can't be pinned on any link, as the page of an admin, who may control every hub, is sent them."""
 
     async def asyncSetUp(self):
@@ -1269,7 +1269,7 @@ class MarkTests(MarkCase):
 
 
 class ExemptMarkTests(MarkCase):
-    """An exempt node (arakasi1/sm-elite#250) stays whatever it brings, so its row has the count however many, and its
+    """An exempt node (#250) stays whatever it brings, so its row has the count however many, and its
     loop while that lasts."""
 
     def site_nodes(self):
@@ -1298,7 +1298,7 @@ class ExemptMarkTests(MarkCase):
 
 class RunningEngineTests(OpenHubCase):
     async def test_the_running_engine_drops_it_with_no_page_open(self):
-        with mock.patch("smelite.open_hubs.EVERY", 0.01):
+        with mock.patch("asl_rm.open_hubs.EVERY", 0.01):
             await self.engine.start()
             self.dial(STATEWIDE, EVENT_2)
             for _ in range(500):
@@ -1332,7 +1332,7 @@ class BareEngineCase(unittest.IsolatedAsyncioTestCase):
             settings = Settings(demo=True, data_dir=data)
             settings.nodes = nodes
         settings.data_dir = data
-        auth = AuthStore(data / "smelite.db")
+        auth = AuthStore(data / "asl-rm.db")
         self.addCleanup(auth.close)
         engine = Engine(settings, auth, NodeDirectory(data / "a.txt", data / "b.txt", "", 15), actions=ActionLog(data / "a.db"))
         self.addAsyncCleanup(engine.close)
@@ -1353,7 +1353,7 @@ class SitesWithoutOpenHubsTests(BareEngineCase):
 
 class ExemptWithoutOpenHubsTests(BareEngineCase):
     async def test_behind_exempt_on_a_hub_without_max_behind_means_no_watcher(self):
-        # arakasi1/sm-elite#250: the list alone changes nothing.
+        # #250: the list alone changes nothing.
         found = network()
         found[2].network.behind_exempt = (STATEWIDE,)  # Event 2
         self.assertIsNone((await self.engine(found)).open_hubs)

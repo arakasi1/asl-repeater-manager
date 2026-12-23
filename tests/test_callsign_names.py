@@ -1,4 +1,4 @@
-"""Callsign names (fork feature, arakasi1/sm-elite#97): names and places from callook.info for app users and node
+"""Callsign names (fork feature, #97): names and places from callook.info for app users and node
 owners, through the HTTP app with polls answered in the test and a local fake server standing in for callook."""
 
 import asyncio
@@ -12,17 +12,17 @@ from unittest import mock
 from aiohttp import web
 from aiohttp.test_utils import AioHTTPTestCase, TestServer
 
-from smelite import callsigns
-from smelite.astdb import NodeDirectory
-from smelite.auth import AuthStore
-from smelite.config import NodeConfig, load_settings
-from smelite.history import LOCAL, HistoryStore, Keyup
-from smelite.monitor import Engine, Hub
-from smelite.server import bootstrap, forwarded, guard, headers, heard, websocket
+from asl_rm import callsigns
+from asl_rm.astdb import NodeDirectory
+from asl_rm.auth import AuthStore
+from asl_rm.config import NodeConfig, load_settings
+from asl_rm.history import LOCAL, HistoryStore, Keyup
+from asl_rm.monitor import Engine, Hub
+from asl_rm.server import bootstrap, forwarded, guard, headers, heard, websocket
 
 REPO = Path(__file__).resolve().parents[1]
-HUB_DEMO = REPO / "config" / "hub-demo" / "smelite.ini"
-STOCK = REPO / "config" / "smelite.ini"
+HUB_DEMO = REPO / "config" / "hub-demo" / "asl-rm.ini"
+STOCK = REPO / "config" / "asl-rm.ini"
 
 # The hub demo's made-up hub, an outside node whose directory entry names its owner, and app users.
 HUB, OUTSIDE, APP, GUEST = "1993", "1981", "N0APP", "N0GST"
@@ -112,7 +112,7 @@ class NamesApp:
         self.data = Path(self.tmp.name)
         self.callook = FakeCallook(ANSWERS)
         await self.callook.server.start_server()
-        self.auth = AuthStore(self.data / "smelite.db")
+        self.auth = AuthStore(self.data / "asl-rm.db")
         self.history = HistoryStore(self.data / "history.db")
         self.seed()
         self.links = [OUTSIDE, APP]
@@ -166,7 +166,7 @@ class NamesApp:
     async def open(self, public="read", token=None):
         """A socket subscribed to the hub, after its replay."""
         self.engine.settings.public = public
-        socket = await self.client.ws_connect("/ws", headers={"Cookie": f"smelite={token}"} if token else {})
+        socket = await self.client.ws_connect("/ws", headers={"Cookie": f"asl-rm={token}"} if token else {})
         await socket.send_json({"action": "subscribe", "nodes": [HUB]})
         await self.until_pong(socket)
         return socket
@@ -284,7 +284,7 @@ class LastHeardNamesTests(NamesApp, AioHTTPTestCase):
 
 
 class BusyLastHeardTests(NamesApp, AioHTTPTestCase):
-    """At start the most recently heard sources are looked up, however many rows each has (arakasi1/sm-elite#198)."""
+    """At start the most recently heard sources are looked up, however many rows each has (#198)."""
 
     GAP = 3600.0
     ROWS = 150
@@ -454,7 +454,7 @@ class FailureTests(NamesApp, AioHTTPTestCase):
     async def test_a_failed_lookup_logs_a_warning_shows_nothing_and_is_not_cached(self):
         self.callook.fail = True
         socket = await self.open()
-        with self.assertLogs("smelite", level="WARNING") as logged:
+        with self.assertLogs("asl_rm", level="WARNING") as logged:
             await self.poll()
             for _ in range(500):
                 if logged.records:
@@ -575,7 +575,7 @@ class DemoTests(NamesApp, AioHTTPTestCase):
 class SettingTests(unittest.TestCase):
     def load(self, text):
         with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "smelite.ini"
+            path = Path(tmp) / "asl-rm.ini"
             path.write_text(text, encoding="utf-8")
             return load_settings(path).callsign_lookup
 
@@ -583,7 +583,7 @@ class SettingTests(unittest.TestCase):
         self.assertEqual(self.load("[server]\n"), "")
         self.assertEqual(self.load("[database]\ncallsign_lookup = Callook\n"), "callook")
         self.assertEqual(self.load("[database]\ncallsign_lookup = no\n"), "")
-        with self.assertLogs("smelite", level="WARNING"):
+        with self.assertLogs("asl_rm", level="WARNING"):
             self.assertEqual(self.load("[database]\ncallsign_lookup = qrz\n"), "")
 
 

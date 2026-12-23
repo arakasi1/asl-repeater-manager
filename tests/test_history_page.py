@@ -1,4 +1,4 @@
-"""Fork feature (History page, arakasi1/sm-elite#302): who gets what its Connections and Action log tabs show.
+"""Fork feature (History page, #302): who gets what its Connections and Action log tabs show.
 
 The page offers Connections by the startup data and the Action log by the role, so both have to agree with what the
 server answers. The filters and CSVs themselves are tested in test_sessions.py and test_actions.py.
@@ -12,9 +12,9 @@ import unittest
 from aiohttp.test_utils import AioHTTPTestCase
 from test_public_limited import STOCK, HistoryApp
 
-from smelite.actions import ActionLog
-from smelite.config import NodeConfig, load_settings
-from smelite.server import actions_csv, actions_list, index
+from asl_rm.actions import ActionLog
+from asl_rm.config import NodeConfig, load_settings
+from asl_rm.server import actions_csv, actions_list, index
 
 PUBLIC = ("read", "limited", "none")
 ROLES = ("viewer", "operator", "admin")

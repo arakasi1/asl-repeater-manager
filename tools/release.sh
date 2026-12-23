@@ -10,7 +10,7 @@ set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CHANGELOG="$REPO/debian/changelog"
-INIT="$REPO/smelite/__init__.py"
+INIT="$REPO/asl_rm/__init__.py"
 
 die() {
   echo "release.sh: $*" >&2
@@ -110,5 +110,5 @@ if ! mv "$new_changelog" "$CHANGELOG"; then
   die "couldn't replace $CHANGELOG"
 fi
 
-echo "Wrote $version to smelite/__init__.py and debian/changelog."
+echo "Wrote $version to asl_rm/__init__.py and debian/changelog."
 echo "Check them, then commit as: Release $version"

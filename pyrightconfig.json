@@ -1,4 +1,4 @@
 {
-  "include": ["smelite", "deploy", "tests"],
+  "include": ["asl_rm", "deploy", "tests"],
   "reportOptionalMemberAccess": false
 }

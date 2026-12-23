@@ -1,4 +1,4 @@
-// Fork feature (History page, arakasi1/sm-elite#302): the Action log tab, who changed what and when. It was a tab of the
+// Fork feature (History page, #302): the Action log tab, who changed what and when. It was a tab of the
 // System popup, then of the Admin page (#298). The server decides who may read it, and gives operators only the actions they
 // may see, with no address (#303); `role` only hides what it refuses.
 //
@@ -22,7 +22,7 @@ addHistoryTab({
     node: { label: "Node", any: "Any node" },
     result: { label: "Result", any: "Any result", options: () => [["done", "Done"], ["refused", "Refused"], ["failed", "Failed"]] },
   },
-  csv: ["/api/actions.csv", "sm-elite-action-log.csv"],
+  csv: ["/api/actions.csv", "asl-rm-action-log.csv"],
   foot: () => {
     const older = pageEl("button", { id: "history-older", type: "button", className: "ghost", textContent: "Load older", hidden: true });
     older.addEventListener("click", () => pageLoad((stale) => loadActions(stale, true)));

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Publish uptime, load, temperature, weather, disk, and weather alerts as
-app_rpt variables, which the node status block on each SM-Elite card shows.
+app_rpt variables, which the node status block on each ASL Repeater Manager card shows.
 
-From supermon-ng (MIT, Jory A. Pratt), run by sm-elite-node-status.timer as
-the asterisk user. Settings: /etc/sm-elite/node_info.ini (override with
-SMELITE_NODE_INFO).
+From supermon-ng (MIT, Jory A. Pratt), run by asl-rm-node-status.timer as
+the asterisk user. Settings: /etc/asl-rm/node_info.ini (override with
+ASL_RM_NODE_INFO).
 """
 
 import ipaddress
@@ -269,7 +269,7 @@ def _parse_millidegree(raw):
 def _read_cpu_temp_celsius():
     """Read CPU/SoC temperature in Celsius from hwmon or thermal zones.
 
-    Same preference order as ``smelite.sysinfo.cpu_temp_c``: labeled CPU/package
+    Same preference order as ``asl_rm.sysinfo.cpu_temp_c``: labeled CPU/package
     sensors first (return immediately), then unlabeled temp1 on non-skipped
     devices, then any readable thermal_zone. Skips GPU/drive hwmon so drive
     standby is not reset by a health poll.
@@ -429,8 +429,8 @@ def _wx_text(value):
     return text.replace("\r\n", " ").replace("\r", " ").replace("\n", " ")
 
 
-LOG_DIR = "/var/log/sm-elite"
-CACHE_DIR = "/var/cache/sm-elite"
+LOG_DIR = "/var/log/asl-rm"
+CACHE_DIR = "/var/cache/asl-rm"
 GPS_PLACE_CACHE = os.path.join(CACHE_DIR, "gps-place-cache.json")
 
 
@@ -506,7 +506,7 @@ def _reverse_geocode_place_name(lat, lon, max_age_seconds=30 * 24 * 3600):
         f"?lat={lat}&lon={lon}&format=json&zoom=12&addressdetails=1"
     )
     headers = {
-        "User-Agent": "SM-Elite/1.0 (AllStar node status; amateur radio dashboard)",
+        "User-Agent": "ASL Repeater Manager/1.0 (AllStar node status; amateur radio dashboard)",
     }
     try:
         response = requests.get(url, timeout=10, headers=headers)
@@ -602,7 +602,7 @@ def get_disk_usage():
 
 def _debug_log(msg: str) -> None:
     """Append to LOG_DIR/node_status_debug.log for debugging API → ALERT flow."""
-    if os.environ.get("SMELITE_NODE_STATUS_DEBUG", "").lower() not in ("1", "true", "yes", "on"):
+    if os.environ.get("ASL_RM_NODE_STATUS_DEBUG", "").lower() not in ("1", "true", "yes", "on"):
         return
     from datetime import datetime
     try:
@@ -615,7 +615,7 @@ def _debug_log(msg: str) -> None:
 
 def _debug_log_clear() -> None:
     """Truncate debug log at start of run so we only see latest."""
-    if os.environ.get("SMELITE_NODE_STATUS_DEBUG", "").lower() not in ("1", "true", "yes", "on"):
+    if os.environ.get("ASL_RM_NODE_STATUS_DEBUG", "").lower() not in ("1", "true", "yes", "on"):
         return
     try:
         with open(os.path.join(LOG_DIR, "node_status_debug.log"), "w", encoding="utf-8") as f:
@@ -691,7 +691,7 @@ def get_alerts_from_api(api_url, master_enable, nodes=None):
     are configured, so each node shows alerts only for its counties.
 
     API errors (timeout, connection refused, HTTP errors) are logged to
-    /var/log/sm-elite/skywarn_api_errors.log and to stdout (journalctl -u sm-elite-node-status
+    /var/log/asl-rm/skywarn_api_errors.log and to stdout (journalctl -u asl-rm-node-status
     when run by the timer). Check those when the dashboard shows "API Offline" or no alerts.
 
     Args:
@@ -921,7 +921,7 @@ def update_node_variables(node, cpu_up, cpu_load, cpu_temp_dsp, wx, disk_usage, 
 
 if __name__ == "__main__":
     _debug_log_clear()
-    config_file = os.environ.get("SMELITE_NODE_INFO") or "/etc/sm-elite/node_info.ini"
+    config_file = os.environ.get("ASL_RM_NODE_INFO") or "/etc/asl-rm/node_info.ini"
 
     if not os.path.exists(config_file):
         print(f"Error: Configuration file '{config_file}' not found.")

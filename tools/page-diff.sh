@@ -47,11 +47,11 @@ done
 commit="$(git -C "$REPO" rev-parse --verify --quiet --end-of-options "$base^{commit}")" || refuse "no commit \"$base\""
 
 # What the working tree changes in either, untracked files too. Read before a demo runs, which can write caches there.
-unseen="$(cd "$REPO" && { git diff --name-only "$commit" -- smelite config && git ls-files --others --exclude-standard -- smelite config; } \
+unseen="$(cd "$REPO" && { git diff --name-only "$commit" -- asl_rm config && git ls-files --others --exclude-standard -- asl_rm config; } \
   | cut -d/ -f1 | sort -u)"
 
 work="$(mktemp -d "${TMPDIR:-/tmp}/page-diff.XXXXXX")"
-export SMELITE_DEMO_STATE="$work/demos"
+export ASL_RM_DEMO_STATE="$work/demos"
 session="page-diff-$$"
 ports=() starting=()
 browser() {
@@ -65,7 +65,7 @@ finish() {
   browser close > /dev/null 2>&1 || true
   local port pid
   for port in "${ports[@]}"; do
-    pid="$(cat "$SMELITE_DEMO_STATE/$port/demo.pid" 2>/dev/null)" || continue
+    pid="$(cat "$ASL_RM_DEMO_STATE/$port/demo.pid" 2>/dev/null)" || continue
     "$TOOLS/demo.sh" stop "$port" > /dev/null
     while kill -0 "$pid" 2>/dev/null; do sleep 0.05; done  # until then it still writes to the folder
   done
@@ -102,7 +102,7 @@ for side in 0 1; do
   # Also for a logged-out page: a demo with no user opens its setup dialog.
   cookie="$("${scripts[side]}" login "${ports[side]}" "${role:-admin}" 2> "$work/login.txt")" \
     || refuse "can't log in to the demo of ${names[side]}: $(tail -n 3 "$work/login.txt")"
-  cookies+=("${role:+${cookie#smelite=}}")
+  cookies+=("${role:+${cookie#asl-rm=}}")
 done
 
 browser open about:blank > "$work/open.txt" 2>&1 &

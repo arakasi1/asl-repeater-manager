@@ -1,4 +1,4 @@
-// Fork fix (login expiry, arakasi1/sm-elite#107). A login lasts a fixed time,
+// Fork fix (login expiry, #107). A login lasts a fixed time,
 // and the page only learns who is logged in from the startup data, so an open
 // tab used to keep showing the user's name and controls after the server had
 // let the login go. Two things now notice: a request refused with 401 while
@@ -10,7 +10,7 @@
 // public = none), and opens the login dialog with a note. Logging in reloads
 // again; nothing is sent again by itself.
 //
-// Fork fix (unsaved work, arakasi1/sm-elite#125): a reload skips the prompts a
+// Fork fix (unsaved work, #125): a reload skips the prompts a
 // dialog shows before discarding typed work, so while an open dialog holds
 // unsaved work (popupUnsaved), the page says so in that dialog and reloads
 // only once it closes. A refused action meanwhile fails with the expired note.
@@ -18,7 +18,7 @@
 // Loaded before app.js, and uses its globals (state, api, $, loggedIn, loginRequired),
 // js/netmap-only.js's netmapOnly and js/pages.js's pageHoldsLogin only when called.
 
-const LOGIN_EXPIRED_KEY = "smelite-login-expired";
+const LOGIN_EXPIRED_KEY = "asl-rm-login-expired";
 const LOGIN_EXPIRED_TEXT = "Your login has expired. Log in again.";
 // After the end time has passed, how often to ask again while the server still says logged in.
 const LOGIN_RECHECK_MS = 60000;
@@ -75,7 +75,7 @@ function loginExpired() {
 
 function holdOffOrReload() {
   const dialog = [...document.querySelectorAll("dialog[open]")].find(popupUnsaved);
-  // Fork feature (Admin page, arakasi1/sm-elite#298): unsaved edits in a page's tab hold it off too (js/pages.js).
+  // Fork feature (Admin page, #298): unsaved edits in a page's tab hold it off too (js/pages.js).
   loginHeldBy = dialog || (pageHoldsLogin() ? $("page") : null);
   if (loginHeldBy && !dialog) return;
   if (!dialog) {

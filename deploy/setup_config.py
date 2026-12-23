@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Write SM-Elite's config for this node. Called by the package postinst as root.
+"""Write ASL Repeater Manager's config for this node. Called by the package postinst as root.
 
 Reads the node numbers from rpt.conf and the AMI login from manager.conf, so
 a fresh install works without typing either. Files that already exist are
@@ -21,13 +21,13 @@ from pathlib import Path
 
 NODE_SECTION = re.compile(r"^\[(\d{3,7})\]")
 SERVICE_CANDIDATES = (
-    "asterisk", "sm-elite", "apache2", "supermon-ng-backend", "allmon3", "skywarnplus-ng", "cron", "ssh",
+    "asterisk", "asl-rm", "apache2", "supermon-ng-backend", "allmon3", "skywarnplus-ng", "cron", "ssh",
 )
 SUPERMON_DVSWITCH = Path("/etc/supermon-ng/user_files/dvswitch_config.yml")
 SUPERMON_FAVORITES = (Path("/etc/supermon-ng/user_files"), Path("/var/www/html/supermon"), Path("/var/www/html/supermon-ng"))
 SUPERMON_NODE_INFO = Path("/etc/supermon-ng/user_files/node_info.ini")
 SKYWARN_INSTALLED = Path("/var/lib/dpkg/info/skywarnplus-ng.list")
-DVSWITCH_IMPORTED = "; Written by SM-Elite setup from supermon-ng"
+DVSWITCH_IMPORTED = "; Written by ASL Repeater Manager setup from supermon-ng"
 DVSWITCH_MODES = ("DMR", "YSF", "P25", "NXDN", "DSTAR", "ASL", "STFU")
 DEFAULT_DVSWITCH_INI = Path("/opt/MMDVM_Bridge/DVSwitch.ini")
 USRP_CHANNEL = re.compile(r"^rxchannel\s*=\s*USRP/[\w.\-]+:(\d+):\d+", re.IGNORECASE)
@@ -89,7 +89,7 @@ def _asterisk_to_ini(text: str) -> str:
 
 
 def nodes_ini(nodes: list[str], ami: dict) -> str:
-    out = ["; Written by SM-Elite setup from rpt.conf and manager.conf. Keep this file private.", ""]
+    out = ["; Written by ASL Repeater Manager setup from rpt.conf and manager.conf. Keep this file private.", ""]
     for node in nodes:
         out += [
             f"[{node}]",
@@ -103,7 +103,7 @@ def nodes_ini(nodes: list[str], ami: dict) -> str:
 
 
 def node_info_ini(nodes: list[str], alerts: bool) -> str:
-    return f"""; Node status block settings. sm-elite-node-status.timer reads this every few
+    return f"""; Node status block settings. asl-rm-node-status.timer reads this every few
 ; minutes and publishes uptime, load, CPU temperature, weather, disk, and
 ; weather alerts for each NODE.
 ;
@@ -142,11 +142,11 @@ def seed_node_info(conf: Path, nodes: list[str], source: Path = SUPERMON_NODE_IN
     return found
 
 
-def smelite_ini(*, listen: list[str], port: int, data_dir: Path, favorites_dir: Path, callsign: str,
+def asl_rm_ini(*, listen: list[str], port: int, data_dir: Path, favorites_dir: Path, callsign: str,
                 location: str, admin: bool, services: list[str],
-                helper: str = "/usr/lib/sm-elite/smelite-admin") -> str:
-    return f"""; Written by SM-Elite setup. Edit freely; upgrades will not overwrite it.
-; Restart after editing: sudo systemctl restart sm-elite
+                helper: str = "/usr/lib/asl-rm/asl-rm-admin") -> str:
+    return f"""; Written by ASL Repeater Manager setup. Edit freely; upgrades will not overwrite it.
+; Restart after editing: sudo systemctl restart asl-rm
 [server]
 listen = {", ".join(listen)}
 port = {port}
@@ -158,7 +158,7 @@ demo = no
 trusted_proxies = 127.0.0.1, ::1
 
 [site]
-title = SM-Elite
+title = ASL Repeater Manager
 callsign = {callsign}
 location = {location}
 welcome =
@@ -212,9 +212,9 @@ def active_services() -> list[str]:
             capture_output=True, text=True, timeout=10, check=False,
         ).stdout
     except (OSError, subprocess.TimeoutExpired):
-        return ["asterisk", "sm-elite"]
+        return ["asterisk", "asl-rm"]
     running = {line.split()[0].removesuffix(".service") for line in out.splitlines() if line.strip()}
-    found = [name for name in SERVICE_CANDIDATES if name in running or name == "sm-elite"]
+    found = [name for name in SERVICE_CANDIDATES if name in running or name == "asl-rm"]
     found += sorted(name for name in running if name.startswith("wg-quick@"))
     return found
 
@@ -227,7 +227,7 @@ def supermon_favorites(candidates: tuple[Path, ...] = SUPERMON_FAVORITES) -> Pat
 
 
 def seed_favorites(conf: Path, source: Path | None, examples: Path) -> list[Path]:
-    """Copy favorites into SM-Elite's own folder so removing Supermon cannot take them away."""
+    """Copy favorites into ASL Repeater Manager's own folder so removing Supermon cannot take them away."""
     copied = []
     if source is not None:
         for path in sorted(source.glob("favorites*.ini")):
@@ -377,7 +377,7 @@ def dvswitch_ini(bridges: list[dict], networks: dict[str, dict[str, str]],
     out = [
         f"{DVSWITCH_IMPORTED} ({source})",
         "; and the USRP channels in rpt.conf. Edit freely; setup will not import again.",
-        "; The format is explained in /usr/share/sm-elite/examples/dvswitch.ini.",
+        "; The format is explained in /usr/share/asl-rm/examples/dvswitch.ini.",
     ]
     for bridge in bridges:
         out += ["", f"[node {bridge['node']}]", f"abinfo = {bridge['abinfo']}", f"dvswitch_ini = {bridge['dvswitch_ini']}"]
@@ -423,7 +423,7 @@ def import_dvswitch(source: Path, rpt_conf: str, analog_inis: list[Path]) -> str
     if not bridges:
         print("dvswitch.ini: no node has a USRP channel in rpt.conf; add a [node N] section to show DVSwitch")
     if skipped:
-        print(f"dvswitch.ini: skipped modes SM-Elite does not know: {', '.join(skipped)}")
+        print(f"dvswitch.ini: skipped modes ASL Repeater Manager does not know: {', '.join(skipped)}")
     extra = sorted(source.parent.glob("dvswitch_config_*.yml"))
     if extra:
         print(f"dvswitch.ini: per-node lists were not imported: {', '.join(path.name for path in extra)}")
@@ -457,7 +457,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--callsign", default="")
     parser.add_argument("--location", default="")
     parser.add_argument("--admin", action="store_true")
-    parser.add_argument("--helper", default="/usr/lib/sm-elite/smelite-admin")
+    parser.add_argument("--helper", default="/usr/lib/asl-rm/asl-rm-admin")
     parser.add_argument("--force", action="store_true")
     parser.add_argument("--rpt-conf", type=Path, default=Path("/etc/asterisk/rpt.conf"))
     parser.add_argument("--manager-conf", type=Path, default=Path("/etc/asterisk/manager.conf"))
@@ -510,12 +510,12 @@ def main(argv: list[str]) -> int:
     if status is not None:
         print(f"node_info.ini: {status}")
 
-    ini_path = conf / "smelite.ini"
+    ini_path = conf / "asl-rm.ini"
     if args.force or not ini_path.exists():
         source = supermon_favorites()
         for path in seed_favorites(conf, source, args.examples):
             os.chown(path, entry.pw_uid, entry.pw_gid)
-        text = smelite_ini(
+        text = asl_rm_ini(
             listen=[part.strip() for part in args.listen.split(",") if part.strip()],
             port=args.port,
             data_dir=data,
@@ -527,7 +527,7 @@ def main(argv: list[str]) -> int:
             helper=args.helper,
         )
         write_private(ini_path, text, args.user, 0o640)
-        print(f"smelite.ini: written (favorites copied from {source or 'the example'} into {conf})")
+        print(f"asl-rm.ini: written (favorites copied from {source or 'the example'} into {conf})")
     else:
         text = ini_path.read_text(encoding="utf-8", errors="replace")
         gone = missing_favorites_dir(text, conf)
@@ -535,9 +535,9 @@ def main(argv: list[str]) -> int:
             for path in seed_favorites(conf, supermon_favorites(), args.examples):
                 os.chown(path, entry.pw_uid, entry.pw_gid)
             write_private(ini_path, repoint_favorites(text, conf), args.user, 0o640)
-            print(f"smelite.ini: favorites folder {gone} no longer exists; now using {conf}")
+            print(f"asl-rm.ini: favorites folder {gone} no longer exists; now using {conf}")
         else:
-            print(f"smelite.ini: kept existing {ini_path}")
+            print(f"asl-rm.ini: kept existing {ini_path}")
     return 0
 
 

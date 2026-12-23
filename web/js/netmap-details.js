@@ -1,4 +1,4 @@
-// Fork feature (network map, arakasi1/sm-elite#188): a node's details, beside it on the map. Hovering a node with a
+// Fork feature (network map, #188): a node's details, beside it on the map. Hovering a node with a
 // mouse, or reaching it with the Tab key, shows what its row in the hub card's list shows. A click, a tap or Enter
 // keeps them open and adds the stats and map links, a far branch's buttons and the row's ✕. A click or tap anywhere
 // else, the ✕ in the corner or Escape closes them, and they close by themselves when the node leaves the map.
@@ -185,7 +185,7 @@ function netmapDetailsLink(map, key) {
   const far = layout?.far.get(name);
   if (kind === "far") return far ? { id: far.id, hub: "", link: far.link, place: "Beyond our links" } : null;
   const card = layout?.cards.get(name);
-  // Fork feature (bridges, arakasi1/sm-elite#230): a bridge the dashboard keeps out is drawn in its hub's band.
+  // Fork feature (bridges, #230): a bridge the dashboard keeps out is drawn in its hub's band.
   if (card) return { id: name, hub: card.band, link: card.link, place: card.band ? `${card.out ? "Out of" : "In"} ${nodeName(card.band)}` : "Not in a hub" };
   const rail = layout?.rails.get(name);
   if (!rail) return null;
@@ -212,7 +212,7 @@ function netmapDetailsPaint() {
     state: link?.mode === "connecting" ? "CONNECTING" : "", mode: link?.mode === "monitor" ? "Monitor" : "",
   }, (...content) => content);
   // Our own repeaters' rows have no links to AllStarLink, which their tiles' menus have: here there's no tile beside them,
-  // and a visitor who isn't logged in has no menu on a card for them (arakasi1/sm-elite#216).
+  // and a visitor who isn't logged in has no menu on a card for them (#216).
   if (!columns.querySelector(".stats-links")) columns.append(...statsLinks(id));
   netmapDetailsFill(parts.who, columns);
   ownerTitle(parts.who, id);

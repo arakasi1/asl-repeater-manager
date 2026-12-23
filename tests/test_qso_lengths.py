@@ -8,10 +8,10 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from smelite.config import load_settings
-from smelite.history import HistoryStore, Keyup
-from smelite.monitor import Engine
-from smelite.totals import TotalsStore
+from asl_rm.config import load_settings
+from asl_rm.history import HistoryStore, Keyup
+from asl_rm.monitor import Engine
+from asl_rm.totals import TotalsStore
 from test_qsos import EVENT, HUB, MESA, RIDGE, QsoCase, at, network_settings, keyup, stock_settings
 from test_stats_page import StatsApiCase, two_hub_settings
 from test_stats_page import stock_settings as stats_stock_settings
@@ -103,7 +103,7 @@ class RangeTests(QsoCase):
         with self.store._db:
             self.store._db.executemany("INSERT INTO qso_lengths (day, hub, opened, node, seconds) VALUES (?, ?, ?, ?, ?)", [
                 (f"2026-12-0{1 + number // 10}", HUB, float(number), HUB, 1000.0 - number) for number in range(40)])
-        with mock.patch("smelite.totals.MOST_LENGTHS", 20):  # the last two days
+        with mock.patch("asl_rm.totals.MOST_LENGTHS", 20):  # the last two days
             self.assertEqual(len(self.store.hub_lengths("2026-12-01", "2026-12-09", [HUB])), 20)
             found = self.totals.range("2026-12-01", "2026-12-04")
         self.assertEqual([period["nodes"][HUB]["qso_typical_seconds"] for period in found["periods"]], [0, 0, 975.5, 965.5])
@@ -167,13 +167,13 @@ class RebuildTests(QsoCase):
 class RemovedSettingTests(unittest.TestCase):
     def load(self, history):
         with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "smelite.ini"
+            path = Path(tmp) / "asl-rm.ini"
             path.write_text(f"[server]\ndemo = yes\n[history]\n{history}\n")
             return load_settings(path)
 
     def test_an_old_net_minutes_loads_and_is_ignored_with_a_warning(self):
         for value in ("45", "long", ""):
-            with self.assertLogs("smelite", "WARNING") as logs:
+            with self.assertLogs("asl_rm", "WARNING") as logs:
                 settings = self.load(f"net_minutes = {value}\nqso_quiet_seconds = 120")
             self.assertEqual(len(logs.output), 1)
             self.assertIn("ignoring net_minutes", logs.output[0])
@@ -181,7 +181,7 @@ class RemovedSettingTests(unittest.TestCase):
             self.assertEqual(settings.qso_quiet_seconds, 120)
 
     def test_a_config_without_it_loads_without_a_warning(self):
-        with self.assertNoLogs("smelite", "WARNING"):
+        with self.assertNoLogs("asl_rm", "WARNING"):
             self.load("enabled = yes")
 
 
@@ -267,9 +267,9 @@ class StatsPageTests(StatsApiCase):
         # A QSO keeps a length for its hub and one for each repeater in it: two each here.
         for day in ("2026-12-07", "2026-12-08", "2026-12-09"):
             self.talk(day, "10:00", 12)
-        with mock.patch("smelite.totals.MOST_LENGTHS", 6):
+        with mock.patch("asl_rm.totals.MOST_LENGTHS", 6):
             whole = await self.get("period=week")
-        with mock.patch("smelite.totals.MOST_LENGTHS", 4):
+        with mock.patch("asl_rm.totals.MOST_LENGTHS", 4):
             cut = await self.get("period=week")
         self.assertEqual(([item["started"][:10] for item in whole["qso_list"][HUB]], whole["qso_list_cut"]),
                          (["2026-12-07", "2026-12-08", "2026-12-09"], False))
@@ -277,7 +277,7 @@ class StatsPageTests(StatsApiCase):
                          (["2026-12-08", "2026-12-09"], True))
 
 class HeatmapTests(StatsApiCase):
-    """Fork feature (stats redesign, arakasi1/sm-elite#237): a year's QSO minutes on each hub by weekday and hour."""
+    """Fork feature (stats redesign, #237): a year's QSO minutes on each hub by weekday and hour."""
 
     def talk(self, clock, minutes):
         self.engine.daily.count([], qso(at(clock), minutes, repeaters=(RIDGE,)))
@@ -324,7 +324,7 @@ class HeatmapTests(StatsApiCase):
 
 
 class BusiestTests(StatsApiCase):
-    """Fork feature (stats redesign, arakasi1/sm-elite#237): the summary line's busiest weekday and part of the day."""
+    """Fork feature (stats redesign, #237): the summary line's busiest weekday and part of the day."""
 
     make_settings = staticmethod(two_hub_settings)
 

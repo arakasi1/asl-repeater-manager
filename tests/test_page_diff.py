@@ -37,7 +37,7 @@ class PageDiffCase(unittest.TestCase):
         self.tree = Path(temp.name) / "tree"
         self.scratch = Path(temp.name) / "scratch"
         self.scratch.mkdir()
-        for name in ("config", "smelite", "tools", "web"):
+        for name in ("config", "asl_rm", "tools", "web"):
             shutil.copytree(REPO / name, self.tree / name, ignore=shutil.ignore_patterns("__pycache__"))
         (self.tree / ".gitignore").write_text("__pycache__/\n", encoding="utf-8")  # a demo writes them
         git(self.tree, "init", "-q")
@@ -210,10 +210,10 @@ class PageDiffTests(PageDiffCase):
     def test_a_change_to_what_the_server_sends_is_said_to_be_unseen(self):
         # Both pages list the favorites that the working tree's demo sends.
         self.edit("config/favorites.ini", "label[] = ", "label[] = Renamed ")
-        (self.tree / "smelite" / "untracked.py").write_text("", encoding="utf-8")
+        (self.tree / "asl_rm" / "untracked.py").write_text("", encoding="utf-8")
         result = self.diff("HEAD", "stock", "--widths", "1280")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertRegex(result.stdout, r"\A1280 px: same [^\n]+\nAlso changed: config/ and smelite/\. [^\n]+ isn't seen[^\n]+\n\Z")
+        self.assertRegex(result.stdout, r"\A1280 px: same [^\n]+\nAlso changed: asl_rm/ and config/\. [^\n]+ isn't seen[^\n]+\n\Z")
         self.assert_nothing_left()
 
     def test_ctrl_c_stops_the_demos_and_the_browser(self):

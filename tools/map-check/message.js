@@ -52,7 +52,7 @@ function mapLinks(state) {
   return links;
 }
 
-// Each way the audio goes over a link, [from, to], as smelite/netmap.py's _audio has it: from node to node of ours, and
+// Each way the audio goes over a link, [from, to], as asl_rm/netmap.py's _audio has it: from node to node of ours, and
 // from each of those out to every station that listens there and isn't one it hears.
 function mapAudio(ours, links, talk) {
   const ways = links.filter(({ mode }) => mode !== "connecting").flatMap(({ a, b, listener }) => [[a, b], [b, a]].filter(([, to]) => !listener || listener === to));

@@ -1,4 +1,4 @@
-// Fork feature (stats redesign, arakasi1/sm-elite#234): a hub's activity timeline on the Stats page, for a day, a
+// Fork feature (stats redesign, #234): a hub's activity timeline on the Stats page, for a day, a
 // week or a month. One row per day from midnight to midnight on the site's clock, each QSO a block where it started
 // and as long as it ran. A QSO that runs past midnight stays on the row of the day it started: every hub's rows then
 // reach a little past midnight (at most STATS_TIMELINE.spill hours), and a longer one is cut there, its tip saying
@@ -29,7 +29,7 @@ const STATS_TIMELINE_SVG = "http://www.w3.org/2000/svg";
 
 // The layers back to front, each a list of builders (id, data, frame) that draw into frame.layers[name].
 const STATS_TIMELINE_LAYERS = { bands: [], blocks: [statsTimelineBlocks], marks: [], names: [] };
-// Fork feature (stats redesign, arakasi1/sm-elite#235): the legend under the caption, from builders (id, data, frame)
+// Fork feature (stats redesign, #235): the legend under the caption, from builders (id, data, frame)
 // that each give an element, a list of them, or null; run after the layers are drawn.
 const STATS_TIMELINE_LEGEND = [];
 

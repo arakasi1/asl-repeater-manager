@@ -1,4 +1,4 @@
-"""Scheduled links (fork feature, arakasi1/sm-elite#149): the end waits for a pause.
+"""Scheduled links (fork feature, #149): the end waits for a pause.
 
 The demo network plays these tests' own key-ups, and the engine polls what it would with no page open, so an end
 hears what it would hear on the air. Windows run Sunday 19:45 to 21:00 unless a test says otherwise.
@@ -17,15 +17,15 @@ from test_scheduled_links import (
     RunnerCase, SiteCase, at,
 )
 
-from smelite import demo_network
-from smelite.astdb import NodeDirectory
-from smelite.auth import AuthStore
-from smelite.config import NodeConfig, Settings, load_settings
-from smelite.demo_network import Burst
-from smelite.history import HistoryStore
-from smelite.monitor import Engine
-from smelite.schedule import Job, ScheduleStore
-from smelite.scheduled_links import ScheduledLinkStore
+from asl_rm import demo_network
+from asl_rm.astdb import NodeDirectory
+from asl_rm.auth import AuthStore
+from asl_rm.config import NodeConfig, Settings, load_settings
+from asl_rm.demo_network import Burst
+from asl_rm.history import HistoryStore
+from asl_rm.monitor import Engine
+from asl_rm.schedule import Job, ScheduleStore
+from asl_rm.scheduled_links import ScheduledLinkStore
 
 # One turn of the demo's traffic script, so long that nothing in these tests repeats.
 CYCLE = 1e9
@@ -437,7 +437,7 @@ class RecordingTests(PauseTests):
     def start_service(self):
         super().start_service()
         self.engine.history = HistoryStore(self.data / "history.db")
-        patch = mock.patch("smelite.monitor.time.time", lambda: self.now)
+        patch = mock.patch("asl_rm.monitor.time.time", lambda: self.now)
         patch.start()
         self.addCleanup(patch.stop)
 
@@ -455,7 +455,7 @@ class DialogTests(EndCase, SiteCase):
 class SettingTests(unittest.TestCase):
     def load(self, text):
         with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "smelite.ini"
+            path = Path(tmp) / "asl-rm.ini"
             path.write_text(text)
             settings = load_settings(path)
             return settings.end_pause_minutes, settings.end_local_minutes, settings.end_limit_minutes
@@ -467,7 +467,7 @@ class SettingTests(unittest.TestCase):
 
     def test_bad_values_warn_and_keep_the_default(self):
         for value in ("0", "-1", "nan", "inf", "soon"):
-            with self.subTest(value), self.assertLogs("smelite", "WARNING") as logs:
+            with self.subTest(value), self.assertLogs("asl_rm", "WARNING") as logs:
                 self.assertEqual(self.load(f"[scheduled_links]\nend_pause_minutes = {value}\n"), (2, 10, 60))
             self.assertIn("[scheduled_links] end_pause_minutes", logs.output[0])
 
@@ -496,7 +496,7 @@ class NoRolesTests(unittest.IsolatedAsyncioTestCase):
             data = Path(tmp)
             settings = Settings(demo=True, data_dir=data)
             settings.nodes = [NodeConfig(node="1998", host="demo", port=0, user="demo", password="")]
-            auth = AuthStore(data / "smelite.db")
+            auth = AuthStore(data / "asl-rm.db")
             engine = Engine(settings, auth, NodeDirectory(data / "a.txt", data / "b.txt", "", 15), None, None,
                             ScheduleStore(data / "schedule.db"), scheduled_links=ScheduledLinkStore(data / "scheduled_links.db"))
             engine.schedule.add(Job(node="1998", action="disconnect", at="21:00", days=list(range(7)), owner="ada", target="1999"))

@@ -1,4 +1,4 @@
-/* Fork feature (site logo, arakasi1/sm-elite#156): js/site-logo.js adds the image only on a site that has a logo, so
+/* Fork feature (site logo, #156): js/site-logo.js adds the image only on a site that has a logo, so
    the header's own rules (app.css) stay as they are on every other site. */
 .site-logo {
   --logo-height: 3.5rem;

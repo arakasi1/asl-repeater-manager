@@ -1,2 +1,2 @@
-# SM-Elite admin tools: the dashboard account may run only this helper as root.
-smelite ALL=(root) NOPASSWD: /usr/lib/sm-elite/smelite-admin
+# ASL Repeater Manager admin tools: the dashboard account may run only this helper as root.
+asl-rm ALL=(root) NOPASSWD: /usr/lib/asl-rm/asl-rm-admin

@@ -33,7 +33,7 @@ function foldAdvanced(bar) {
 
 // ---- The hub card menu: Announce and Who can connect on this hub ----
 
-// Fork feature (stats and buttons in the hub box, arakasi1/sm-elite#211): in a hub box the items join its ⋯, after
+// Fork feature (stats and buttons in the hub box, #211): in a hub box the items join its ⋯, after
 // Link to… (js/verbs.js's actionsMenu, which makes the More menu as it was where there is none yet).
 function fillHubMenu(card, id) {
   if (!canCommand(id)) return;
@@ -45,7 +45,7 @@ function fillHubMenu(card, id) {
 }
 
 // Who can connect for this hub. Operators add and remove nodes on its allow list; the rest is for admins, which
-// the server decides (access_post in smelite/server.py).
+// the server decides (access_post in asl_rm/server.py).
 async function accessOn(hub) {
   if (setLocalNode(hub)) await openAccess();
 }

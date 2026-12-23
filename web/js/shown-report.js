@@ -1,4 +1,4 @@
-// Fork feature (network map, arakasi1/sm-elite#117) and fork fix (favorites on
+// Fork feature (network map, #117) and fork fix (favorites on
 // demand, #118). The server does some work only while a page shows its result,
 // so the page tells it over the live connection whether it shows it:
 // {action, [key]: true or false}. It sends only when that changes, and again on

@@ -12,14 +12,14 @@ SCRIPT = REPO / "tools" / "release.sh"
 
 INIT = '"""A package."""\n\n__version__ = "0.2.24+fork9"\n'
 # A second entry and another maintainer, so the newest trailer is the one that has to be picked.
-OLD = """sm-elite (0.2.24+fork9) unstable; urgency=medium
+OLD = """asl-repeater-manager (0.2.24+fork9) unstable; urgency=medium
 
   * The newest change, wrapped onto
     a second line.
 
  -- N0XXX Releaser <n0xxx@example.org>  Tue, 22 Dec 2026 10:28:35 -0700
 
-sm-elite (0.2.24) unstable; urgency=medium
+asl-repeater-manager (0.2.24) unstable; urgency=medium
 
   * An older change.
 
@@ -37,10 +37,10 @@ class ReleaseTests(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.tree = Path(temp.name)
-        for folder in ("tools", "smelite", "debian"):
+        for folder in ("tools", "asl_rm", "debian"):
             (self.tree / folder).mkdir()
         shutil.copy2(SCRIPT, self.tree / "tools" / "release.sh")
-        self.init = self.tree / "smelite" / "__init__.py"
+        self.init = self.tree / "asl_rm" / "__init__.py"
         self.changelog = self.tree / "debian" / "changelog"
         self.init.write_text(INIT)
         self.changelog.write_text(OLD)
@@ -67,7 +67,7 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(self.init.read_text(), INIT)
         self.assertEqual(self.changelog.read_text(), OLD)
         self.assertEqual(sorted(p.name for p in (self.tree / "debian").iterdir()), ["changelog"])
-        self.assertEqual(sorted(p.name for p in (self.tree / "smelite").iterdir()), ["__init__.py"])
+        self.assertEqual(sorted(p.name for p in (self.tree / "asl_rm").iterdir()), ["__init__.py"])
 
     def test_writes_the_version_and_the_entry(self) -> None:
         self.changelog.chmod(0o644)
@@ -76,7 +76,7 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(self.init.read_text(), '"""A package."""\n\n__version__ = "0.2.24+fork10"\n')
         entry = self.new_entry()
         head, trailer = entry.split("\n -- ")
-        self.assertEqual(head, "sm-elite (0.2.24+fork10) unstable; urgency=medium\n\n"
+        self.assertEqual(head, "asl-repeater-manager (0.2.24+fork10) unstable; urgency=medium\n\n"
                                "  * First change.\n  * Second change.\n")
         self.assertRegex(trailer, r"^N0XXX Releaser <n0xxx@example\.org>  "
                                   r"\w{3}, \d\d \w{3} \d{4} \d\d:\d\d:\d\d [+-]\d{4}\n\n$")
@@ -101,7 +101,7 @@ class ReleaseTests(unittest.TestCase):
 
     def test_the_repos_own_changelog_keeps_its_bytes(self) -> None:
         shutil.copy2(REPO / "debian" / "changelog", self.changelog)
-        shutil.copy2(REPO / "smelite" / "__init__.py", self.init)
+        shutil.copy2(REPO / "asl_rm" / "__init__.py", self.init)
         old = self.changelog.read_bytes()
         result = self.release("99.0.0+fork1")
         self.assertEqual(result.returncode, 0, result.stderr)

@@ -1,11 +1,11 @@
-// Fork feature (joined hubs share one map, arakasi1/sm-elite#213): which of our hubs are joined to each other, directly
+// Fork feature (joined hubs share one map, #213): which of our hubs are joined to each other, directly
 // or through another, so a map draws them next to each other with a bracket between their rails.
 //
 // A join counts once it is established, never while it is connecting, and for 5 seconds after it drops unless it is up
 // again by then; meanwhile a map keeps the join's bracket as it was, so a short drop doesn't move it. The groups come from
 // the hubs' snapshots, since the map's message stops while no map is on the screen. Only hubs the node choice keeps count.
 //
-// Fork feature (one Network map, arakasi1/sm-elite#271): on a site whose map is the main view (hubTabsOn) every hub is on
+// Fork feature (one Network map, #271): on a site whose map is the main view (hubTabsOn) every hub is on
 // the one Network map (js/hub-tabs.js), so hubs no longer share a card that combines and splits; a hub whose only link is
 // a join in its grace still counts as linked there. The map-only page groups the same way for its `hub=`, so an old Pop
 // out of one hub shows its joined hubs too. The hubPanel names are from those shared cards; here they now mean the groups

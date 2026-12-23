@@ -1,4 +1,4 @@
-"""The next scheduled link on each hub's card (fork feature, arakasi1/sm-elite#150): who is told what, and when.
+"""The next scheduled link on each hub's card (fork feature, #150): who is told what, and when.
 
 Through the same site as test_scheduled_links.py: its routes, its live connection and its clock.
 """
@@ -11,13 +11,13 @@ from pathlib import Path
 from aiohttp import FormData, WSServerHandshakeError, web
 from aiohttp.test_utils import TestClient, TestServer
 
-from smelite import backup, server
-from smelite.astdb import NodeDirectory
-from smelite.auth import AuthStore
-from smelite.config import NodeConfig, Settings
-from smelite.monitor import Engine
-from smelite.schedule import run_label
-from smelite.scheduled_links import ScheduledLink, ScheduledLinkStore
+from asl_rm import backup, server
+from asl_rm.astdb import NodeDirectory
+from asl_rm.auth import AuthStore
+from asl_rm.config import NodeConfig, Settings
+from asl_rm.monitor import Engine
+from asl_rm.schedule import run_label
+from asl_rm.scheduled_links import ScheduledLink, ScheduledLinkStore
 from test_scheduled_links import (
     CANYON, EVENT_1, EVENT_2, HUB, MESA, OUTSIDE, PARTNER_HUB, RIDGE, SUNDAY, SiteCase, at,
 )
@@ -109,7 +109,7 @@ class UpdateTests(NextLinkCase):
 
     async def test_restoring_a_backup(self):
         await self.save()
-        blob = backup.create(self.data, {"smelite.db": self.auth, "scheduled_links.db": self.store}, "0", "host")
+        blob = backup.create(self.data, {"asl-rm.db": self.auth, "scheduled_links.db": self.store}, "0", "host")
         await self.call("DELETE", "/1")
         await self.told(self.page)
         form = FormData()
@@ -218,9 +218,9 @@ class NoRolesTests(unittest.IsolatedAsyncioTestCase):
             data = Path(tmp)
             settings = Settings(demo=True, data_dir=data)
             settings.nodes = [NodeConfig(node="1998", host="demo", port=0, user="demo", password="")]
-            auth = AuthStore(data / "smelite.db")
+            auth = AuthStore(data / "asl-rm.db")
             auth.create_user("ada", "long-password", "admin")
-            cookie = {"Cookie": f"smelite={auth.create_session(auth.get_user('ada'))}"}
+            cookie = {"Cookie": f"asl-rm={auth.create_session(auth.get_user('ada'))}"}
             store = ScheduledLinkStore(data / "scheduled_links.db")
             store.add(ScheduledLink("Sunday Net", "1998", "1999", "19:45", "21:00", [SUNDAY], "ada"), at("19:00"))
             engine = Engine(settings, auth, NodeDirectory(data / "a.txt", data / "b.txt", "", 15), scheduled_links=store)

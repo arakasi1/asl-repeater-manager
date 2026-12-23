@@ -153,7 +153,7 @@ document.addEventListener("keydown", (event) => {
 
 for (const dialog of document.querySelectorAll("dialog")) popup(dialog);
 
-// Fork fix (✕ over a button, arakasi1/sm-elite#179): in Who can connect a part of the dialog scrolls, not the dialog
+// Fork fix (✕ over a button, #179): in Who can connect a part of the dialog scrolls, not the dialog
 // itself (css/popups.css). The browser scrolls for a key pressed inside that part; the dialog, which a click on its text
 // puts the focus on, and the ✕ are outside it, so there the scroll keys are passed on.
 document.getElementById("access-dialog").addEventListener("keydown", (event) => {

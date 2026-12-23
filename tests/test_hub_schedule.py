@@ -1,9 +1,9 @@
-"""The schedule line in each hub box (fork feature, arakasi1/sm-elite#268): what is on now and what is up next, as the
+"""The schedule line in each hub box (fork feature, #268): what is on now and what is up next, as the
 page is told.
 
 Through the same site as test_scheduled_links.py, with the map on: its routes, its live connection and its clock. The
 link runs Sunday 19:45 to 21:00; the 17th of January 2027 is a Sunday. The week's agenda behind the line
-(arakasi1/sm-elite#269) is the same message's ``upcoming``.
+(#269) is the same message's ``upcoming``.
 """
 
 import asyncio
@@ -14,12 +14,12 @@ from pathlib import Path
 from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
-from smelite import server
-from smelite.astdb import NodeDirectory
-from smelite.auth import AuthStore
-from smelite.config import NodeConfig, Settings
-from smelite.monitor import Engine
-from smelite.scheduled_links import LINKED, STARTING, ScheduledLink, ScheduledLinkStore
+from asl_rm import server
+from asl_rm.astdb import NodeDirectory
+from asl_rm.auth import AuthStore
+from asl_rm.config import NodeConfig, Settings
+from asl_rm.monitor import Engine
+from asl_rm.scheduled_links import LINKED, STARTING, ScheduledLink, ScheduledLinkStore
 from test_scheduled_link_end import EndCase
 from test_scheduled_links import (
     CANYON, EVENT_1, EVENT_2, EVENT_GUEST, HUB, MESA, OUTSIDE, PARTNER_HUB, RIDGE, SUNDAY, SiteCase, at,
@@ -111,7 +111,7 @@ class NextTests(HubScheduleCase):
 
 
 class WeekTests(HubScheduleCase):
-    """The week's agenda (arakasi1/sm-elite#269): every start in the next 7 days, soonest first, by day."""
+    """The week's agenda (#269): every start in the next 7 days, soonest first, by day."""
 
     async def week(self, told, hub=EVENT_1):
         """The last message's starts on the hub, as (name, day, time, one-off)."""
@@ -194,7 +194,7 @@ class HubTests(HubScheduleCase):
         page, told = await self.open()
         self.assertEqual(await self.lines(told), {EVENT_1: (None, ["Sunday Net"])})
         await self.tick("19:45")
-        message = (await self.so_far(page))[-1]  # each repeater's own line changes as it links (arakasi1/sm-elite#284)
+        message = (await self.so_far(page))[-1]  # each repeater's own line changes as it links (#284)
         self.assertEqual(list(message["data"]), [EVENT_1])
         self.assertEqual(message["data"][EVENT_1]["now"]["name"], "Sunday Net")
 
@@ -327,7 +327,7 @@ class WaitTests(EndCase, HubScheduleCase):
 
 
 class NodeTests(HubScheduleCase):
-    """A repeater's own line on its card (arakasi1/sm-elite#284): the message's ``nodes``, by the node a scheduled link
+    """A repeater's own line on its card (#284): the message's ``nodes``, by the node a scheduled link
     moves, with the hub it goes into, on now from its run and else its next start."""
 
     async def node_lines(self, told):
@@ -399,7 +399,7 @@ class TroubleTests(HubScheduleCase):
         def unreadable():
             raise OSError("disk gone")
 
-        with self.assertLogs("smelite", "ERROR") as logged:
+        with self.assertLogs("asl_rm", "ERROR") as logged:
             self.store.links = unreadable
             for _ in range(3):
                 await self.engine.publish_hub_schedule()
@@ -416,9 +416,9 @@ class NoRolesTests(unittest.IsolatedAsyncioTestCase):
             data = Path(tmp)
             settings = Settings(demo=True, data_dir=data, network_map="local")
             settings.nodes = [NodeConfig(node="1998", host="demo", port=0, user="demo", password="")]
-            auth = AuthStore(data / "smelite.db")
+            auth = AuthStore(data / "asl-rm.db")
             auth.create_user("ada", "long-password", "admin")
-            cookie = {"Cookie": f"smelite={auth.create_session(auth.get_user('ada'))}"}
+            cookie = {"Cookie": f"asl-rm={auth.create_session(auth.get_user('ada'))}"}
             store = ScheduledLinkStore(data / "scheduled_links.db")
             store.add(ScheduledLink("Sunday Net", "1998", "1999", "19:45", "21:00", [SUNDAY], "ada"), at("19:00"))
             engine = Engine(settings, auth, NodeDirectory(data / "a.txt", data / "b.txt", "", 15), scheduled_links=store)

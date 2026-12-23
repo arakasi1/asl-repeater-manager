@@ -5,7 +5,7 @@ from aiohttp import web
 from aiohttp.test_utils import AioHTTPTestCase, make_mocked_request
 from multidict import CIMultiDict
 
-from smelite.server import _cookie_name, _session_tokens, forwarded
+from asl_rm.server import _cookie_name, _session_tokens, forwarded
 
 
 class CookieTests(unittest.TestCase):
@@ -14,19 +14,19 @@ class CookieTests(unittest.TestCase):
         return _session_tokens(request)
 
     def test_survives_malformed_cookies_from_other_apps(self):
-        header = 'prefs={"theme":"dark","x":1}; supermon61=abc; smelite=tok-1'
+        header = 'prefs={"theme":"dark","x":1}; supermon61=abc; asl-rm=tok-1'
         self.assertEqual(self.tokens(header), ["tok-1"])
 
     def test_collects_every_candidate(self):
-        self.assertEqual(self.tokens("smelite=old; a=b", "smelite=new"), ["old", "new"])
+        self.assertEqual(self.tokens("asl-rm=old; a=b", "asl-rm=new"), ["old", "new"])
         self.assertEqual(self.tokens("other=1"), [])
 
     def test_https_uses_its_own_cookie(self):
-        plain = make_mocked_request("GET", "/", headers=CIMultiDict(Cookie="smelite=a; __Secure-smelite=b"))
+        plain = make_mocked_request("GET", "/", headers=CIMultiDict(Cookie="asl-rm=a; __Secure-asl-rm=b"))
         secure = plain.clone(scheme="https")
-        self.assertEqual(_cookie_name(plain), "smelite")
+        self.assertEqual(_cookie_name(plain), "asl-rm")
         self.assertEqual(_session_tokens(plain), ["a"])
-        self.assertEqual(_cookie_name(secure), "__Secure-smelite")
+        self.assertEqual(_cookie_name(secure), "__Secure-asl-rm")
         self.assertEqual(_session_tokens(secure), ["b"])
 
 

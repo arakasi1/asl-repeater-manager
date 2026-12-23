@@ -4,9 +4,9 @@ import re
 import unittest
 from pathlib import Path
 
-from smelite import backup, server
-from smelite.config import Settings
-from smelite.monitor import Engine
+from asl_rm import backup, server
+from asl_rm.config import Settings
+from asl_rm.monitor import Engine
 
 ROOT = Path(__file__).resolve().parent.parent
 # Databases that are caches of what an outside service answered: rebuilt from it, so never backed up.
@@ -15,20 +15,20 @@ REBUILT_CACHES = {"callsigns.db"}
 
 class RegistryTests(unittest.TestCase):
     def test_every_database_opened_at_startup_is_in_the_settings_backup(self):
-        source = (ROOT / "smelite" / "__main__.py").read_text()
+        source = (ROOT / "asl_rm" / "__main__.py").read_text()
         opened = set(re.findall(r'data_dir / "([\w.-]+\.db)"', source))
         self.assertTrue(opened)
         self.assertEqual(opened, set(backup.DATABASES))
-        stores = (ROOT / "smelite" / "server.py").read_text().split("def _stores", 1)[1].split("\ndef ", 1)[0]
+        stores = (ROOT / "asl_rm" / "server.py").read_text().split("def _stores", 1)[1].split("\ndef ", 1)[0]
         self.assertEqual(set(re.findall(r'"([\w.-]+\.db)"', stores)), opened)
 
     def test_every_other_database_is_a_cache_left_out_of_the_backup_on_purpose(self):
         # Fork feature (callsign names): callsigns.db holds only callook's answers, rebuilt from callook, so it is
         # opened only when the lookup is on and isn't in the settings backup.
         named = set()
-        for path in (ROOT / "smelite").glob("*.py"):
+        for path in (ROOT / "asl_rm").glob("*.py"):
             named |= set(re.findall(r'"([\w.-]+\.db)"', path.read_text()))
-        self.assertEqual(named - set(backup.DATABASES), REBUILT_CACHES)
+        self.assertEqual(named - set(backup.DATABASES) - set(backup.OLD_NAMES), REBUILT_CACHES)
 
     def test_every_script_and_stylesheet_gets_a_cache_stamp(self):
         web = ROOT / "web"

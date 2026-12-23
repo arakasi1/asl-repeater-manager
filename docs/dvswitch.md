@@ -1,6 +1,6 @@
 # DVSwitch
 
-For a node with a DVSwitch bridge (Analog_Bridge and MMDVM_Bridge), edit `/etc/sm-elite/dvswitch.ini` (the package puts a commented copy there):
+For a node with a DVSwitch bridge (Analog_Bridge and MMDVM_Bridge), edit `/etc/asl-rm/dvswitch.ini` (the package puts a commented copy there):
 
 ```ini
 [node 1999]
@@ -20,7 +20,7 @@ BM Parrot = @brandmeister 9990#
 America Link = americalink.hamfm.com:42000
 ```
 
-A DVSwitch button then appears in the control bar for that node. SM-Elite talks to Analog_Bridge directly on the control port listed in its ABInfo file, the same messages `dvswitch.sh` sends, so it needs no shell scripts. Hotspot passwords stay in `dvswitch.ini` (readable only by root and the dashboard's group); the browser sees talkgroup names only, and talkgroups typed by hand cannot contain a password. Operators can switch modes and talkgroups; admins can also restart the `mmdvm_bridge*` and `analog_bridge*` services (second instances such as `analog_bridge2` included).
+A DVSwitch button then appears in the control bar for that node. ASL Repeater Manager talks to Analog_Bridge directly on the control port listed in its ABInfo file, the same messages `dvswitch.sh` sends, so it needs no shell scripts. Hotspot passwords stay in `dvswitch.ini` (readable only by root and the dashboard's group); the browser sees talkgroup names only, and talkgroups typed by hand cannot contain a password. Operators can switch modes and talkgroups; admins can also restart the `mmdvm_bridge*` and `analog_bridge*` services (second instances such as `analog_bridge2` included).
 
 The panel names the talkgroup the bridge was last tuned to. A DMR bridge that nothing has tuned since Analog_Bridge started is on the `txTg` in its `Analog_Bridge.ini`, and the panel names that. In the other modes it says "not tuned" until something tunes the bridge.
 
@@ -45,21 +45,21 @@ With `talkers` in the bridge's section of `nodes.ini`, that line says who is tal
 
 ## Restarting the bridge with the admin tools off
 
-**Restart bridge services** goes through the [root helper](admin.md#root-access), so it normally needs `[admin] enabled = yes`. A server that keeps the admin tools off, and perhaps removes the packaged `/etc/sudoers.d/sm-elite`, can still give admins the restart with a narrower sudo rule that allows the bridge restart and nothing else. Off by default. To turn it on:
+**Restart bridge services** goes through the [root helper](admin.md#root-access), so it normally needs `[admin] enabled = yes`. A server that keeps the admin tools off, and perhaps removes the packaged `/etc/sudoers.d/asl-rm`, can still give admins the restart with a narrower sudo rule that allows the bridge restart and nothing else. Off by default. To turn it on:
 
 1. Install the rule the package ships, and check it:
 
    ```
-   sudo install -m 0440 -o root -g root /usr/share/sm-elite/examples/sudoers-bridge-restart /etc/sudoers.d/sm-elite-bridge-restart
+   sudo install -m 0440 -o root -g root /usr/share/asl-rm/examples/sudoers-bridge-restart /etc/sudoers.d/asl-rm-bridge-restart
    sudo visudo -c
    ```
 
    It holds one line. sudo matches the listed argument exactly, so no other helper action, and no extra argument, gets through:
 
    ```
-   smelite ALL=(root) NOPASSWD: /usr/lib/sm-elite/smelite-admin bridge-restart
+   asl-rm ALL=(root) NOPASSWD: /usr/lib/asl-rm/asl-rm-admin bridge-restart
    ```
 
-2. Set `restart = yes` in the `[dvswitch]` section of `smelite.ini`, then restart the dashboard (`sudo systemctl restart sm-elite`).
+2. Set `restart = yes` in the `[dvswitch]` section of `asl-rm.ini`, then restart the dashboard (`sudo systemctl restart asl-rm`).
 
 Admins then get the button; operators never do. The setting opens nothing else: the admin tools, reboot and power off still need `[admin] enabled = yes`, and saving sounds needs that or [`[sounds] uploads`](announce.md#uploads-with-the-admin-tools-off). With neither the admin tools nor this setting on, the button stays hidden.

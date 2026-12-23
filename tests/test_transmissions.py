@@ -2,8 +2,8 @@
 
 import unittest
 
-from smelite.history import Keyup
-from smelite.network import transmissions
+from asl_rm.history import Keyup
+from asl_rm.network import transmissions
 
 HUB, EVENT_1 = "1993", "1994"
 RIDGE, MESA, CANYON = "1990", "1991", "1992"

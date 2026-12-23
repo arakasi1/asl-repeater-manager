@@ -1,4 +1,4 @@
-"""Favorites on demand (general fix, arakasi1/sm-elite#118), through the HTTP app.
+"""Favorites on demand (general fix, #118), through the HTTP app.
 
 The favorites loop asks AllStarLink's ``/api/stats/<node>`` about each favorite
 only while some live connection reports that its page shows favorites (the
@@ -7,7 +7,7 @@ stats.allstarlink.org, and the shared limiter is a gate the test opens one turn
 at a time, so nothing waits on wall-clock time: a fetch that must not happen is
 checked by the limiter's turns after the server has answered a ping.
 
-The Keyed column (arakasi1/sm-elite#128) rides the same ``stats`` message: each
+The Keyed column (#128) rides the same ``stats`` message: each
 favorite's activity carries ``last_keyed``, worked out from the node's stats post,
 and ``rx_keyed``, whether that post says its own receiver is keyed now.
 """
@@ -23,16 +23,16 @@ import aiohttp
 from aiohttp import web
 from aiohttp.test_utils import AioHTTPTestCase, TestServer
 
-from smelite import monitor, stats
-from smelite.astdb import NodeDirectory
-from smelite.auth import AuthStore
-from smelite.config import load_settings
-from smelite.monitor import Engine
-from smelite.server import bootstrap, forwarded, guard, headers, websocket
+from asl_rm import monitor, stats
+from asl_rm.astdb import NodeDirectory
+from asl_rm.auth import AuthStore
+from asl_rm.config import load_settings
+from asl_rm.monitor import Engine
+from asl_rm.server import bootstrap, forwarded, guard, headers, websocket
 
 REPO = Path(__file__).resolve().parents[1]
-HUB_DEMO = REPO / "config" / "hub-demo" / "smelite.ini"
-STOCK = REPO / "config" / "smelite.ini"
+HUB_DEMO = REPO / "config" / "hub-demo" / "asl-rm.ini"
+STOCK = REPO / "config" / "asl-rm.ini"
 # Made-up favorites in AllStarLink's public range, which the loop asks about (it skips private numbers).
 FAVORITES = ("27339", "28404")
 
@@ -93,7 +93,7 @@ class FavoritesApp(AioHTTPTestCase):
         settings.favorites_dir = data
         settings.history_enabled = False
         settings.sessions_enabled = False
-        self.auth = AuthStore(data / "smelite.db")
+        self.auth = AuthStore(data / "asl-rm.db")
         self.engine = Engine(settings, auth=self.auth, directory=NodeDirectory(data / "astdb.txt", data / "private.txt", "", 15))
         self.engine.http = aiohttp.ClientSession()
         self.limiter = self.engine.stats_limit = GatedLimiter()
@@ -123,7 +123,7 @@ class FavoritesApp(AioHTTPTestCase):
 
     async def connect(self, public="read", token=None):
         self.engine.settings.public = public
-        return await self.client.ws_connect("/ws", headers={"Cookie": f"smelite={token}"} if token else {})
+        return await self.client.ws_connect("/ws", headers={"Cookie": f"asl-rm={token}"} if token else {})
 
     async def show(self, socket, showing=True):
         """Report whether the page shows favorites, and wait for the server to have read it (a ping after it)."""

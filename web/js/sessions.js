@@ -33,7 +33,7 @@ addHistoryTab({
     },
     state: { label: "Active or ended", any: "Active and ended", options: () => [["active", "Active"], ["ended", "Ended"]] },
   },
-  csv: ["/api/sessions.csv", "sm-elite-connections.csv"],
+  csv: ["/api/sessions.csv", "asl-rm-connections.csv"],
   foot: () => {
     // DB-IP's license (CC BY 4.0) asks for a link back wherever its data is shown.
     const dbip = pageEl("a", {

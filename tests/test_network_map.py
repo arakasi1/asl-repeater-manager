@@ -1,4 +1,4 @@
-"""The network map (fork feature, arakasi1/sm-elite#99), through the HTTP app.
+"""The network map (fork feature, #99), through the HTTP app.
 
 ``[site] network_map`` (``no``, ``local`` or ``asl``; default ``no``) turns on
 a map of our nodes and their links. Its near layer is built on the
@@ -16,23 +16,23 @@ from pathlib import Path
 from aiohttp import web
 from aiohttp.test_utils import AioHTTPTestCase
 
-from smelite import demo, netmap
-from smelite.astdb import NodeDirectory
-from smelite.auth import AuthStore
-from smelite.config import NodeConfig, load_settings
-from smelite.history import HistoryStore
-from smelite.monitor import Engine
-from smelite.server import bootstrap, forwarded, guard, headers, websocket
+from asl_rm import demo, netmap
+from asl_rm.astdb import NodeDirectory
+from asl_rm.auth import AuthStore
+from asl_rm.config import NodeConfig, load_settings
+from asl_rm.history import HistoryStore
+from asl_rm.monitor import Engine
+from asl_rm.server import bootstrap, forwarded, guard, headers, websocket
 
 REPO = Path(__file__).resolve().parents[1]
-HUB_DEMO = REPO / "config" / "hub-demo" / "smelite.ini"
-STOCK = REPO / "config" / "smelite.ini"
+HUB_DEMO = REPO / "config" / "hub-demo" / "asl-rm.ini"
+STOCK = REPO / "config" / "asl-rm.ini"
 
 
 class NetworkMapSettingTests(unittest.TestCase):
     def load(self, site):
         with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "smelite.ini"
+            path = Path(tmp) / "asl-rm.ini"
             path.write_text(f"[site]\n{site}", encoding="utf-8")
             return load_settings(path).network_map
 
@@ -41,7 +41,7 @@ class NetworkMapSettingTests(unittest.TestCase):
         self.assertEqual(self.load("network_map = Local\n"), "local")
         self.assertEqual(self.load("network_map = asl\n"), "asl")
         self.assertEqual(self.load("network_map = no\n"), "no")
-        with self.assertLogs("smelite", "WARNING"):
+        with self.assertLogs("asl_rm", "WARNING"):
             self.assertEqual(self.load("network_map = everything\n"), "no")
 
 
@@ -69,7 +69,7 @@ class MapApp(AioHTTPTestCase):
         settings.data_dir = data
         settings.history_enabled = False
         settings.sessions_enabled = False
-        self.auth = AuthStore(data / "smelite.db")
+        self.auth = AuthStore(data / "asl-rm.db")
         self.engine = Engine(settings, auth=self.auth, directory=NodeDirectory(data / "astdb.txt", data / "private.txt", "", 15))
         self.polls = {}
 
@@ -151,7 +151,7 @@ class PollingTests(MapApp):
 
 
 class HiddenTabTests(MapApp):
-    """The page says the map is closed while its tab is hidden (arakasi1/sm-elite#117), so it stops counting."""
+    """The page says the map is closed while its tab is hidden (#117), so it stops counting."""
 
     async def test_a_page_whose_tab_hides_stops_counting_and_gets_the_map_again_when_shown(self):
         front = await self.client.ws_connect("/ws")
@@ -198,7 +198,7 @@ class NoRolesTests(MapApp):
         await socket.close()
 
     async def test_a_talker_crossing_two_nodes_has_no_path(self):
-        # The path is for the phone's banner on maps with hubs (arakasi1/sm-elite#260): a site with no roles gets none.
+        # The path is for the phone's banner on maps with hubs (#260): a site with no roles gets none.
         socket = await self.client.ws_connect("/ws")
         await self.open_map(socket)
         await self.poll(snap("1999", conn("1981", "IN", ptt=True), conn("1998", "OUT")),
@@ -267,7 +267,7 @@ class NearLayerTests(MapApp):
         await socket.close()
 
     async def test_without_asl_a_hub_s_linked_link_names_no_far_talker_and_nothing_is_asked(self):
-        # Who is keyed beyond a node a hub dialed out to comes only from AllStarLink's stats (arakasi1/sm-elite#254).
+        # Who is keyed beyond a node a hub dialed out to comes only from AllStarLink's stats (#254).
         socket = await self.client.ws_connect("/ws")
         await self.open_map(socket)
         await self.poll(snap(HUB, conn(OUTSIDE, "OUT")))
@@ -382,7 +382,7 @@ class NearLayerTests(MapApp):
 
 
 class TalkerPathTests(MapApp):
-    """``path`` on a talker (arakasi1/sm-elite#260): the nodes of ours its audio crosses on its way in, for the phone's
+    """``path`` on a talker (#260): the nodes of ours its audio crosses on its way in, for the phone's
     banner. Sent only where it crosses two or more: on one hub's map, the one it is heard on goes without saying."""
 
     async def paths(self, *snapshots):
@@ -435,7 +435,7 @@ class TalkerPathTests(MapApp):
 
 
 class HeardTests(unittest.TestCase):
-    """``heard``: when each outside node and app user last keyed up (arakasi1/sm-elite#162), from its link's key timer.
+    """``heard``: when each outside node and app user last keyed up (#162), from its link's key timer.
 
     app_rpt counts that timer in whole seconds, so the clock minus the timer wobbles by a second or so between polls of
     the same key-up.
@@ -496,7 +496,7 @@ class HeardTests(unittest.TestCase):
 
 
 class SinceTests(unittest.TestCase):
-    """``since`` on each talker: the epoch second its key-up started (arakasi1/sm-elite#163), for the map's TX timer.
+    """``since`` on each talker: the epoch second its key-up started (#163), for the map's TX timer.
 
     A link talker's comes from its link's key timer, in whole seconds like ``heard``. A node's own receiver has no timer,
     so the engine says when it started (``rx_since``).
@@ -589,7 +589,7 @@ class SinceTests(unittest.TestCase):
 
 
 class StartOfKeyUpTests(MapApp):
-    """What the engine knows of a key-up before anyone opens the map (arakasi1/sm-elite#163): pages are on other sections,
+    """What the engine knows of a key-up before anyone opens the map (#163): pages are on other sections,
     or nobody is looking and Last heard keeps the polls going."""
 
     async def asyncSetUp(self):
@@ -692,7 +692,7 @@ class KeyEventStartTests(MapApp):
 
 
 class TimeoutTests(MapApp):
-    """``timeout`` in nodes.ini (arakasi1/sm-elite#163) reaches the page with the map, which is all that uses it."""
+    """``timeout`` in nodes.ini (#163) reaches the page with the map, which is all that uses it."""
 
     def settings(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -701,8 +701,8 @@ class TimeoutTests(MapApp):
             for node, seconds in ((EVENT, 180), (RIDGE, 240)):  # the event hub has a hostless section under multinodes
                 nodes = nodes.replace(f"[{node}]\n", f"[{node}]\ntimeout = {seconds}\n")
             Path(tmp, "nodes.ini").write_text(nodes, encoding="utf-8")
-            Path(tmp, "smelite.ini").write_text("[site]\nnetwork_map = local\n", encoding="utf-8")
-            return load_settings(Path(tmp, "smelite.ini"))
+            Path(tmp, "asl-rm.ini").write_text("[site]\nnetwork_map = local\n", encoding="utf-8")
+            return load_settings(Path(tmp, "asl-rm.ini"))
 
     async def test_each_of_our_nodes_that_has_one_carries_it_on_the_map(self):
         socket = await self.client.ws_connect("/ws")
@@ -766,8 +766,8 @@ def no_roles_site(*keys):
         nodes = "".join(f"[{node}]\nhost = demo.invalid\nuser = demo\npass = demo\n{extra}"
                         for node, extra in zip(("1998", "1999"), keys, strict=True))
         Path(tmp, "nodes.ini").write_text(nodes, encoding="utf-8")
-        Path(tmp, "smelite.ini").write_text("[site]\nnetwork_map = local\n", encoding="utf-8")
-        return load_settings(Path(tmp, "smelite.ini"))
+        Path(tmp, "asl-rm.ini").write_text("[site]\nnetwork_map = local\n", encoding="utf-8")
+        return load_settings(Path(tmp, "asl-rm.ini"))
 
 
 def conn(node, direction, ptt=False, mode="Transceive", state="ESTABLISHED"):

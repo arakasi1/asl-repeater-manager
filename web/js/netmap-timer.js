@@ -1,4 +1,4 @@
-// Fork feature (network map, arakasi1/sm-elite#163): how long the talker has been talking. Each talker on the map has a
+// Fork feature (network map, #163): how long the talker has been talking. Each talker on the map has a
 // timer, "2:41", on its card, rail or pill and in the section's "On the air" line above the map, counting from the start
 // of its key-up. With a `timeout` in nodes.ini it warns before that node's own
 // time-out cuts the talker off: for the last 30 s (half of a limit of 30 s or less) it says how long is left, and then
@@ -32,14 +32,14 @@ function netmapTimed(data, nodes) {
 // ---- Drawing ----
 
 function netmapTxWidth() {
-  const pad = netmapCardsPage() ? 0 : 2 * NETMAP_TX.pad; // Fork feature (map while talking, arakasi1/sm-elite#255): no frame
+  const pad = netmapCardsPage() ? 0 : 2 * NETMAP_TX.pad; // Fork feature (map while talking, #255): no frame
   return Math.ceil(Math.max(...NETMAP_TX.widest.map((text) => netmapWidth("tx-text", text)))) + pad;
 }
 
 // How wide a talker's pill has to be, from the width it needs without its timer: that goes after its words, or `under`
 // them in the phone's taller pills. There it may reach NETMAP_TX.over past a narrow pill's sides, into the gap to the
 // next one, so a key-up doesn't wrap the box again; with a "+N" on its right, only past the left. A plain timer
-// (arakasi1/sm-elite#255) is that much narrower than a framed one, and stays on the fill.
+// (#255) is that much narrower than a framed one, and stays on the fill.
 function netmapTxPillWidth(node, width, under) {
   if (!under) return width + netmapTxWidth() + NETMAP_FACE.part;
   const more = netmapMoreRoom(node);
@@ -54,7 +54,7 @@ function netmapTxUnder(node, width) {
 }
 
 // A timer on the map, in a frame of its own on the panel's color: the warning colors don't read on the talker's fill.
-// Fork feature (map while talking, arakasi1/sm-elite#255): on a page whose maps have cards it is plain bold text on the
+// Fork feature (map while talking, #255): on a page whose maps have cards it is plain bold text on the
 // fill, from `x`, and near a time-out its warning color has a rim of the panel's color (css/netmap-talk.css) instead.
 function netmapTxMark(tx, x, middle) {
   if (netmapCardsPage()) {

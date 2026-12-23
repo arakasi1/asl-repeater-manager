@@ -1,4 +1,4 @@
-/* Fork feature (stats redesign, arakasi1/sm-elite#234): a hub's activity timeline on the Stats page
+/* Fork feature (stats redesign, #234): a hub's activity timeline on the Stats page
    (js/stats-timeline.js). Theme colors only: QSO blocks are the accent, never the talking colors. */
 .stats-tl { display: grid; grid-template-columns: auto 1fr; gap: 0.5rem; align-items: start; }
 .stats-tl-days { display: flex; flex-direction: column; color: var(--muted); font-size: 0.72rem; text-align: right; }

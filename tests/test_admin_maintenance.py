@@ -1,4 +1,4 @@
-"""Fork feature (Admin page: Maintenance, arakasi1/sm-elite#301): what its tabs ask for, and who gets it.
+"""Fork feature (Admin page: Maintenance, #301): what its tabs ask for, and who gets it.
 
 Demo mode stands in for the root helper: the last class, whose site isn't in demo mode, asks only for what is refused
 before the helper would run."""
@@ -8,8 +8,8 @@ import unittest
 from aiohttp.test_utils import AioHTTPTestCase
 from test_public_limited import STOCK, SiteApp
 
-from smelite.config import NodeConfig, load_settings
-from smelite.server import (
+from asl_rm.config import NodeConfig, load_settings
+from asl_rm.server import (
     admin_action, admin_backup_compare, admin_backups, admin_file_get, admin_file_save, admin_info, admin_log, admin_restore, settings_backup, settings_inspect, settings_restore,
 )
 
@@ -49,7 +49,7 @@ class Maintenance(SiteApp):
         return await self.ask(path, "read", self.tokens[role])
 
     async def post(self, path, body, role="admin"):
-        cookies = {"Cookie": f"smelite={self.tokens[role]}"} if role else {}
+        cookies = {"Cookie": f"asl-rm={self.tokens[role]}"} if role else {}
         response = await self.client.post(path, json=body, headers=cookies)
         return response.status, (await response.json() if response.content_type == "application/json" else await response.read())
 
@@ -82,7 +82,7 @@ class HubMaintenanceTests(Maintenance, AioHTTPTestCase):
         self.assertEqual(info["nodes"], self.engine.settings.monitored_ids())
         self.assertEqual([(item["name"], item["group"]) for item in info["files"]], [
             ("rpt.conf", "asterisk"), ("iax.conf", "asterisk"), ("extensions.conf", "asterisk"),
-            ("asdb.txt", "sm-elite"), ("node_info.ini", "sm-elite")])
+            ("asdb.txt", "asl-rm"), ("node_info.ini", "asl-rm")])
         self.assertEqual((info["helper_ok"], info["path_problems"]), (True, []))
 
     async def test_a_file_is_saved_compared_and_put_back(self):
@@ -125,7 +125,7 @@ class ToolsOffTests(Maintenance, AioHTTPTestCase):
         self.assertIs((await self.ask("/api/bootstrap", "read", self.tokens["admin"]))[1]["admin_tools"], False)
 
     async def test_an_admin_is_refused_every_route(self):
-        off = (403, {"error": "admin tools are off; set [admin] enabled = yes in smelite.ini"})
+        off = (403, {"error": "admin tools are off; set [admin] enabled = yes in asl-rm.ini"})
         for path in READS:
             self.assertEqual(await self.get(path), off, path)
         for path, body in CHANGES.items():

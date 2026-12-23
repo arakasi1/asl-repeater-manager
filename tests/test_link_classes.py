@@ -1,4 +1,4 @@
-"""Link classes by direction (fork feature, arakasi1/sm-elite#72), through the HTTP app.
+"""Link classes by direction (fork feature, #72), through the HTTP app.
 
 A link a hub or repeater dials out is Linked; one that comes in is Club, Partner, Member
 or Visitor. Each test builds the app on a scratch data dir, feeds the engine
@@ -19,19 +19,19 @@ from unittest import mock
 from aiohttp import web
 from aiohttp.test_utils import AioHTTPTestCase
 
-from smelite.astdb import NodeDirectory
-from smelite.auth import AuthStore
-from smelite.config import NodeConfig, load_settings
-from smelite.history import HistoryStore
-from smelite.monitor import Engine
-from smelite.server import bootstrap, forwarded, guard, headers, heard, sessions_csv, sessions_list, websocket
-from smelite.sessions import SessionStore
-from smelite.statspage import stats_page
-from smelite.totals import TotalsStore
+from asl_rm.astdb import NodeDirectory
+from asl_rm.auth import AuthStore
+from asl_rm.config import NodeConfig, load_settings
+from asl_rm.history import HistoryStore
+from asl_rm.monitor import Engine
+from asl_rm.server import bootstrap, forwarded, guard, headers, heard, sessions_csv, sessions_list, websocket
+from asl_rm.sessions import SessionStore
+from asl_rm.statspage import stats_page
+from asl_rm.totals import TotalsStore
 
 REPO = Path(__file__).resolve().parents[1]
-HUB_DEMO = REPO / "config" / "hub-demo" / "smelite.ini"
-STOCK = REPO / "config" / "smelite.ini"
+HUB_DEMO = REPO / "config" / "hub-demo" / "asl-rm.ini"
+STOCK = REPO / "config" / "asl-rm.ini"
 
 HUB, EVENT_1, PARTNER_HUB = "1993", "1994", "1997"
 RIDGE, MESA = "1990", "1991"
@@ -86,7 +86,7 @@ class ClassApp(AioHTTPTestCase):
     def setUp(self):
         # The fixture's links connected 10 minutes before each poll, and the Stats page asks for today:
         # run on a clock that reads near noon local time, so no test straddles midnight
-        # (arakasi1/sm-elite#106). It still runs forward, so ordering by time is unchanged.
+        # (#106). It still runs forward, so ordering by time is unchanged.
         clock = mock.patch("time.time", near_noon())
         clock.start()
         self.addCleanup(clock.stop)
@@ -100,7 +100,7 @@ class ClassApp(AioHTTPTestCase):
         settings.data_dir = data
         settings.history_enabled = True
         settings.sessions_enabled = self.SESSIONS
-        self.auth = AuthStore(data / "smelite.db")
+        self.auth = AuthStore(data / "asl-rm.db")
         self.history = HistoryStore(data / "history.db")
         self.store = SessionStore(data / "sessions.db")
         self.totals = TotalsStore(data / "totals.db")
@@ -147,7 +147,7 @@ class ClassApp(AioHTTPTestCase):
     async def socket_snapshot(self, node, public="read", token=None):
         """The snapshot of ``node`` a freshly subscribed page receives."""
         self.engine.settings.public = public
-        socket = await self.client.ws_connect("/ws", headers={"Cookie": f"smelite={token}"} if token else {})
+        socket = await self.client.ws_connect("/ws", headers={"Cookie": f"asl-rm={token}"} if token else {})
         await socket.send_json({"action": "subscribe", "nodes": [node]})
         try:
             while True:
@@ -159,7 +159,7 @@ class ClassApp(AioHTTPTestCase):
 
     async def get(self, path, public="read", token=None):
         self.engine.settings.public = public
-        response = await self.client.get(path, headers={"Cookie": f"smelite={token}"} if token else {})
+        response = await self.client.get(path, headers={"Cookie": f"asl-rm={token}"} if token else {})
         self.assertEqual(response.status, 200, path)
         return await response.json()
 

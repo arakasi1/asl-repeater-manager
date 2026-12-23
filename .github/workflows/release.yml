@@ -53,8 +53,8 @@ jobs:
       - name: Upload ${{ matrix.suite }} package
         uses: actions/upload-artifact@v4
         with:
-          name: sm-elite-${{ matrix.suite }}
-          path: dist/sm-elite_${{ steps.version.outputs.pkg_version }}_all.deb
+          name: asl-repeater-manager-${{ matrix.suite }}
+          path: dist/asl-repeater-manager_${{ steps.version.outputs.pkg_version }}_all.deb
           if-no-files-found: error
 
   release:
@@ -79,7 +79,7 @@ jobs:
       - name: Download suite packages
         uses: actions/download-artifact@v4
         with:
-          pattern: sm-elite-*
+          pattern: asl-repeater-manager-*
           merge-multiple: true
           path: dist
 
@@ -90,22 +90,22 @@ jobs:
             echo 'body<<EOF'
             dpkg-parsechangelog -c1 -S Changes | tail -n +4
             echo
-            echo 'Install from the hardenedpenguin apt repo: `sudo apt install sm-elite`'
+            echo 'Install from the hardenedpenguin apt repo: `sudo apt install asl-repeater-manager`'
             echo
             echo 'Manual install from this release:'
-            echo '- Debian 12 (bookworm): `sudo apt install ./sm-elite_*-1.deb12_all.deb`'
-            echo '- Debian 13 (trixie): `sudo apt install ./sm-elite_*-1.deb13_all.deb`'
+            echo '- Debian 12 (bookworm): `sudo apt install ./asl-repeater-manager_*-1.deb12_all.deb`'
+            echo '- Debian 13 (trixie): `sudo apt install ./asl-repeater-manager_*-1.deb13_all.deb`'
             echo EOF
           } >> "$GITHUB_OUTPUT"
 
       - name: Create GitHub release
         uses: softprops/action-gh-release@v2
         with:
-          name: SM-Elite ${{ steps.version.outputs.deb_version }}
+          name: ASL Repeater Manager ${{ steps.version.outputs.deb_version }}
           body: ${{ steps.notes.outputs.body }}
           files: |
-            dist/sm-elite_${{ steps.version.outputs.deb_version }}-1.deb12_all.deb
-            dist/sm-elite_${{ steps.version.outputs.deb_version }}-1.deb13_all.deb
+            dist/asl-repeater-manager_${{ steps.version.outputs.deb_version }}-1.deb12_all.deb
+            dist/asl-repeater-manager_${{ steps.version.outputs.deb_version }}-1.deb13_all.deb
           generate_release_notes: false
 
   publish-apt-repo:

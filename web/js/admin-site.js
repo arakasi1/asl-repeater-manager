@@ -1,4 +1,4 @@
-// Fork feature (Admin page, arakasi1/sm-elite#299): the Site tab, what an admin sets for everyone: the default theme and
+// Fork feature (Admin page, #299): the Site tab, what an admin sets for everyone: the default theme and
 // putting every browser back on it, the site's own themes, the logo, and how Disconnect first starts. They were in the
 // Theme popup and the Settings menu; Settings (js/settings.js) now holds only what changes this browser.
 //
@@ -280,7 +280,7 @@ function removeSiteTheme(theme) {
 async function importSiteTheme(file) {
   const data = await readThemeFile(file);
   if (!data) {
-    siteSay("themes", "That file is not an SM-Elite theme.", true);
+    siteSay("themes", "That file is not an ASL Repeater Manager theme.", true);
     return;
   }
   addSiteTheme({ label: data.label.trim().slice(0, 40) || "Custom", colors: data.colors, font: validFont(data.font) });

@@ -3,9 +3,9 @@ import time
 import unittest
 from pathlib import Path
 
-from smelite.commands import CommandError, action_command, check_command
-from smelite.favorites import add_favorite, parse_favorites, remove_favorite, render_favorites, save_file, load_file
-from smelite.stats import STATS_MIN_GAP, Sample, StatsCache, StatsLimiter, fold_activity, _Memory
+from asl_rm.commands import CommandError, action_command, check_command
+from asl_rm.favorites import add_favorite, parse_favorites, remove_favorite, render_favorites, save_file, load_file
+from asl_rm.stats import STATS_MIN_GAP, Sample, StatsCache, StatsLimiter, fold_activity, _Memory
 
 
 class CommandTests(unittest.TestCase):
@@ -82,11 +82,11 @@ class FavoriteTests(unittest.TestCase):
 
 class AccessListTests(unittest.TestCase):
     def test_commands_match_the_asl3_dialplan_keys(self):
-        from smelite.access import del_command, parse_lists, put_command, show_command
+        from asl_rm.access import del_command, parse_lists, put_command, show_command
 
         self.assertEqual(show_command("allow", "546050"), "database show allowlist/546050")
         self.assertEqual(put_command("deny", "546050", "12345", "spammer"), 'database put denylist/546050 12345 "spammer"')
-        self.assertEqual(put_command("denylist", "546050", "12345"), 'database put denylist/546050 12345 "added from SM-Elite"')
+        self.assertEqual(put_command("denylist", "546050", "12345"), 'database put denylist/546050 12345 "added from ASL Repeater Manager"')
         self.assertEqual(del_command("allow", "546050", "546055"), "database del allowlist/546050 546055")
         for bad in (("deny", "546050", "12-a"), ("deny", "546050", "123456789"), ("deny", "546050", "ABCD"), ("deny", "546050", "N0/CALL"), ("deny", "5460;50", "1"), ("block", "546050", "1")):
             with self.assertRaises(CommandError):
@@ -99,24 +99,24 @@ class AccessListTests(unittest.TestCase):
             "/allowlist/546050/546055                          : current link",
             "/allowlist/546051/2000                            : other node",
             "/denylist/546050/12345                            : spammer",
-            "/denylist/546050/2001                             : added from SM-Elite",
+            "/denylist/546050/2001                             : added from ASL Repeater Manager",
             "/allowlist/546050/W1AW                            : member: app",
-            "/allowlist/546050/N0CALL                          : added from SM-Elite",
+            "/allowlist/546050/N0CALL                          : added from ASL Repeater Manager",
             "/allowlist/546050/2000                            : home",
             "2 results found.",
         ])
         lists = parse_lists(raw, "546050")
         # Nodes by number, then app users by callsign.
         self.assertEqual([(row["node"], row["comment"]) for row in lists["allowlist"]], [
-            ("2000", "home"), ("546055", "current link"), ("N0CALL", "added from SM-Elite"), ("W1AW", "member: app")])
-        self.assertEqual(put_command("allow", "546050", " n0call "), 'database put allowlist/546050 N0CALL "added from SM-Elite"')
+            ("2000", "home"), ("546055", "current link"), ("N0CALL", "added from ASL Repeater Manager"), ("W1AW", "member: app")])
+        self.assertEqual(put_command("allow", "546050", " n0call "), 'database put allowlist/546050 N0CALL "added from ASL Repeater Manager"')
         self.assertEqual(del_command("allow", "546050", "N0CALL-R"), "database del allowlist/546050 N0CALL-R")
         self.assertEqual([row["node"] for row in lists["denylist"]], ["2001", "12345"])
 
 
 class NodeOrderTests(unittest.TestCase):
     def test_public_nodes_first_then_private_each_numeric(self):
-        from smelite.config import node_order
+        from asl_rm.config import node_order
 
         nodes = ["1999", "546056", "1001", "2000", "546051", "27339", "local", "1998"]
         self.assertEqual(
@@ -127,7 +127,7 @@ class NodeOrderTests(unittest.TestCase):
 
 class DirectorySearchTests(unittest.TestCase):
     def test_ranks_exact_then_prefix_and_needs_every_word(self):
-        from smelite.astdb import search_directory
+        from asl_rm.astdb import search_directory
 
         rows = {
             "27339": {"call": "W2ECR", "desc": "East Coast HUB1", "location": "Wilmington, NC"},

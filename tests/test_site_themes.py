@@ -1,4 +1,4 @@
-"""Fork feature (site themes, arakasi1/sm-elite#108): the site's own custom themes, kept beside the default."""
+"""Fork feature (site themes, #108): the site's own custom themes, kept beside the default."""
 
 import json
 import tempfile
@@ -8,16 +8,16 @@ from pathlib import Path
 from aiohttp import web
 from aiohttp.test_utils import AioHTTPTestCase
 
-from smelite import site_themes, themes
-from smelite.astdb import NodeDirectory
-from smelite.auth import AuthStore
-from smelite.config import load_settings
-from smelite.monitor import Engine
-from smelite.server import bootstrap, forwarded, guard, headers, site_theme_set
-from smelite.server import site_themes_add, site_themes_delete, site_themes_rename
+from asl_rm import site_themes, themes
+from asl_rm.astdb import NodeDirectory
+from asl_rm.auth import AuthStore
+from asl_rm.config import load_settings
+from asl_rm.monitor import Engine
+from asl_rm.server import bootstrap, forwarded, guard, headers, site_theme_set
+from asl_rm.server import site_themes_add, site_themes_delete, site_themes_rename
 
-STOCK = Path(__file__).resolve().parent.parent / "config" / "smelite.ini"
-HUB_DEMO = Path(__file__).resolve().parent.parent / "config" / "hub-demo" / "smelite.ini"
+STOCK = Path(__file__).resolve().parent.parent / "config" / "asl-rm.ini"
+HUB_DEMO = Path(__file__).resolve().parent.parent / "config" / "hub-demo" / "asl-rm.ini"
 
 
 def colors(bg):
@@ -41,7 +41,7 @@ class SiteThemeApp(AioHTTPTestCase):
         settings.demo = False
         settings.data_dir = data
         settings.sessions_enabled = False
-        self.auth = AuthStore(data / "smelite.db")
+        self.auth = AuthStore(data / "asl-rm.db")
         self.engine = Engine(settings, auth=self.auth, directory=NodeDirectory(data / "astdb.txt", data / "private.txt", "", 15))
         self.auth.create_user("ada", "long-password", "admin")
         self.auth.create_user("op", "long-password", "operator")
@@ -63,7 +63,7 @@ class SiteThemeApp(AioHTTPTestCase):
 
     async def call(self, method, path, body=None, token=None):
         token = self.admin if token is None else token
-        response = await self.client.request(method, path, json=body, headers={"Cookie": f"smelite={token}"} if token else {})
+        response = await self.client.request(method, path, json=body, headers={"Cookie": f"asl-rm={token}"} if token else {})
         return response.status, await response.json()
 
     async def add(self, theme):

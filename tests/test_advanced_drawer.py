@@ -16,14 +16,14 @@ from unittest import mock
 from aiohttp import web
 from aiohttp.test_utils import AioHTTPTestCase
 
-from smelite.actions import ActionLog
-from smelite.astdb import NodeDirectory
-from smelite.auth import AuthStore
-from smelite.config import CommandTemplate, NodeConfig, NodeInfo, Settings, load_settings
-from smelite.dvswitch import DVSwitch
-from smelite.monitor import Engine
-from smelite.schedule import ACTIONS, Job, ScheduleStore
-from smelite.server import (admin_action, admin_info, command, dvswitch_get, dvswitch_restart, guard, schedule_add,
+from asl_rm.actions import ActionLog
+from asl_rm.astdb import NodeDirectory
+from asl_rm.auth import AuthStore
+from asl_rm.config import CommandTemplate, NodeConfig, NodeInfo, Settings, load_settings
+from asl_rm.dvswitch import DVSwitch
+from asl_rm.monitor import Engine
+from asl_rm.schedule import ACTIONS, Job, ScheduleStore
+from asl_rm.server import (admin_action, admin_info, command, dvswitch_get, dvswitch_restart, guard, schedule_add,
                             schedule_delete, schedule_edit, schedule_get, schedule_run, schedule_update, sounds_get)
 
 HUB, EVENT_1, CANYON = "1993", "1994", "1992"
@@ -33,7 +33,7 @@ TIME = "rpt cmd @ status 12"
 
 def load_helper():
     """The root helper, loaded from its source so its argument parsing can be checked."""
-    loader = importlib.machinery.SourceFileLoader("smelite_admin_helper", str(ROOT / "deploy" / "smelite-admin"))
+    loader = importlib.machinery.SourceFileLoader("asl_rm_admin_helper", str(ROOT / "deploy" / "asl-rm-admin"))
     module = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
     loader.exec_module(module)
     return module
@@ -64,7 +64,7 @@ class CommandCase(AioHTTPTestCase):
         settings.nodes = self.nodes()
         settings.commands = [CommandTemplate(TIME, "Say time")]
         self.ours = [item.node for item in settings.nodes]
-        auth = AuthStore(data / "smelite.db")
+        auth = AuthStore(data / "asl-rm.db")
         auth.create_user("ada", "long-password", "admin")
         auth.create_user("op", "long-password", "operator")
         self.log = ActionLog(data / "actions.db")
@@ -100,11 +100,11 @@ class CommandCase(AioHTTPTestCase):
         self.tmp.cleanup()
 
     async def post(self, user, **body):
-        response = await self.client.post("/api/command", json=body, headers={"Cookie": f"smelite={self.tokens[user]}"})
+        response = await self.client.post("/api/command", json=body, headers={"Cookie": f"asl-rm={self.tokens[user]}"})
         return response.status, await response.json()
 
     async def call(self, method, path, user, body=None):
-        response = await self.client.request(method, path, json=body, headers={"Cookie": f"smelite={self.tokens[user]}"})
+        response = await self.client.request(method, path, json=body, headers={"Cookie": f"asl-rm={self.tokens[user]}"})
         return response.status, await response.json()
 
     def job(self, owner, action="disconnect_all", node_id=None):
@@ -187,7 +187,7 @@ class HubNetworkSoundsTests(CommandCase):
     """Saving and uploading go through the root helper, which a hub may run without."""
 
     async def sounds(self, user):
-        response = await self.client.get("/api/sounds", headers={"Cookie": f"smelite={self.tokens[user]}"})
+        response = await self.client.get("/api/sounds", headers={"Cookie": f"asl-rm={self.tokens[user]}"})
         self.assertEqual(response.status, 200)
         return await response.json()
 
@@ -206,7 +206,7 @@ class HubNetworkSoundsTests(CommandCase):
         self.assertEqual((info["helper"], info["can_save"], info["can_upload"]), (False, False, False))
 
     async def test_a_working_helper_lets_admins_and_operators_save_and_upload(self):
-        # arakasi1/sm-elite#192: operators manage the messages too.
+        # #192: operators manage the messages too.
         self.helper(True)
         for user in ("ada", "op"):
             info = await self.sounds(user)
@@ -235,11 +235,11 @@ class StockSoundsTests(CommandCase):
 
     async def test_the_payload_is_unchanged_and_the_helper_is_not_asked(self):
         self.helper(False)
-        response = await self.client.get("/api/sounds", headers={"Cookie": f"smelite={self.tokens['ada']}"})
+        response = await self.client.get("/api/sounds", headers={"Cookie": f"asl-rm={self.tokens['ada']}"})
         info = await response.json()
         self.assertEqual(set(info), {"tts", "voices", "library", "max_chars", "can_save", "can_upload", "max_upload_mb"})
         self.assertEqual((info["can_save"], info["can_upload"]), (True, True))
-        response = await self.client.get("/api/sounds", headers={"Cookie": f"smelite={self.tokens['op']}"})
+        response = await self.client.get("/api/sounds", headers={"Cookie": f"asl-rm={self.tokens['op']}"})
         info = await response.json()
         self.assertNotIn("helper", info)
         self.assertEqual((info["can_save"], info["can_upload"]), (False, False))
@@ -354,7 +354,7 @@ class NarrowRestartRuleTests(unittest.TestCase):
 
     def test_it_allows_the_bridge_restart_and_nothing_else(self):
         # sudo matches listed arguments exactly, so no other helper action, and no extra argument, gets through.
-        self.assertEqual(self.commands(), ("smelite ALL=(root)", ["/usr/lib/sm-elite/smelite-admin bridge-restart"]))
+        self.assertEqual(self.commands(), ("asl-rm ALL=(root)", ["/usr/lib/asl-rm/asl-rm-admin bridge-restart"]))
 
     def test_the_helper_takes_bridge_restart_with_no_arguments(self):
         helper = load_helper()
@@ -368,14 +368,14 @@ class NarrowRestartRuleTests(unittest.TestCase):
 
     def test_the_docs_quote_it_and_the_package_ships_it(self):
         _, commands = self.commands()
-        line = f"smelite ALL=(root) NOPASSWD: {commands[0]}"
+        line = f"asl-rm ALL=(root) NOPASSWD: {commands[0]}"
         self.assertIn(line, (ROOT / "docs" / "dvswitch.md").read_text(encoding="utf-8"))
-        self.assertIn("deploy/sudoers-bridge-restart usr/share/sm-elite/examples",
+        self.assertIn("deploy/sudoers-bridge-restart usr/share/asl-rm/examples",
                       (ROOT / "debian" / "install").read_text(encoding="utf-8").splitlines())
 
     def test_the_setting_is_off_unless_asked_for(self):
         with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "smelite.ini"
+            path = Path(tmp) / "asl-rm.ini"
             for text, wanted in (("", False), ("[dvswitch]\nfile = dvswitch.ini\n", False),
                                  ("[dvswitch]\nrestart = yes\n", True), ("[dvswitch]\nrestart = no\n", False)):
                 path.write_text(text, encoding="utf-8")
@@ -612,7 +612,7 @@ class StockCommandTests(CommandCase):
         self.assertEqual(status, 200)
 
     async def test_the_server_links_at_once_since_only_the_page_asks(self):
-        # arakasi1/sm-elite#171: a script that posts here isn't asked.
+        # #171: a script that posts here isn't asked.
         for action, code in (("connect", 3), ("monitor", 2), ("local_monitor", 8)):
             self.sent.clear()
             status, data = await self.post("op", node="1998", action=action, target="2000")

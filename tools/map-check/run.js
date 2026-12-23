@@ -13,7 +13,7 @@ async function checkMap(page, { port, cookie, width, cases, theme, reduced, shot
     viewport: { width, height: 900 }, reducedMotion: reduced ? "reduce" : "no-preference", colorScheme: "dark",
   });
   try {
-    await context.addCookies([{ name: "smelite", value: cookie, domain: "127.0.0.1", path: "/" }]);
+    await context.addCookies([{ name: "asl-rm", value: cookie, domain: "127.0.0.1", path: "/" }]);
     const tab = await context.newPage();
     const errors = [];
     tab.on("pageerror", (error) => errors.push(String(error)));
@@ -23,7 +23,7 @@ async function checkMap(page, { port, cookie, width, cases, theme, reduced, shot
       socket.page = route;
       server.onMessage((message) => socket.live && route.send(message));
     });
-    if (theme) await tab.addInitScript((id) => localStorage.setItem("smelite-theme", id), theme);
+    if (theme) await tab.addInitScript((id) => localStorage.setItem("asl-rm-theme", id), theme);
     const unusable = (why) => ({ code: 2, lines: [`map-check: ${why}`] });
     try {
       await tab.goto(`http://127.0.0.1:${port}/`);

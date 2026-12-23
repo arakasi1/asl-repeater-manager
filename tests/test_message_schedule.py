@@ -1,4 +1,4 @@
-"""Scheduled messages (fork feature, arakasi1/sm-elite#195): when one plays, who may schedule it, and what becomes of it."""
+"""Scheduled messages (fork feature, #195): when one plays, who may schedule it, and what becomes of it."""
 
 import asyncio
 import contextlib
@@ -15,11 +15,11 @@ from zoneinfo import ZoneInfo
 
 from test_messages import AMY, EVENT_1, HUB, NET, AnnounceCase, node
 
-from smelite import message_schedule_api, monitor
-from smelite.monthly import Monthly
-from smelite.schedule import Job, ScheduleStore, due_minutes, run_label
-from smelite.server import schedule_delete, schedule_edit, schedule_get, schedule_run, schedule_seen, schedule_update, websocket
-from smelite.wording import OnAir
+from asl_rm import message_schedule_api, monitor
+from asl_rm.monthly import Monthly
+from asl_rm.schedule import Job, ScheduleStore, due_minutes, run_label
+from asl_rm.server import schedule_delete, schedule_edit, schedule_get, schedule_run, schedule_seen, schedule_update, websocket
+from asl_rm.wording import OnAir
 
 DENVER = ZoneInfo("America/Denver")
 REPEATER = "1990"
@@ -287,7 +287,7 @@ class MessageScheduleCase(AnnounceCase):
         await self.call("ada", "save", {"title": "Net tonight", "name": NET.split("/")[1], "text": "The net is at eight.", "voice": AMY})
 
     async def ask(self, method, path, user="op", body=None):
-        headers = {"Cookie": f"smelite={self.tokens[user]}"} if user else {}
+        headers = {"Cookie": f"asl-rm={self.tokens[user]}"} if user else {}
         response = await self.client.request(method, path, json=body, headers=headers)
         return response.status, await response.json()
 
@@ -493,7 +493,7 @@ class ScheduleMessageTests(MessageScheduleCase):
 
 
 class FinishedWordingTests(MessageScheduleCase):
-    """Messages that name the club and callsign of the node they play on (arakasi1/sm-elite#194)."""
+    """Messages that name the club and callsign of the node they play on (#194)."""
 
     on_air = {HUB: OnAir("Hub Club", "N0HUB"), EVENT_1: OnAir("Event Club")}
     ID = "announcements/station-id"
@@ -553,7 +553,7 @@ class WhoMayScheduleTests(MessageScheduleCase):
     async def test_who_may_is_asked_before_the_request_is_read(self):
         made = await self.schedule()
         for user, refused in (("eve", 403), ("vi", 401), (None, 401), ("op", 400)):
-            headers = {"Cookie": f"smelite={self.tokens[user]}"} if user else {}
+            headers = {"Cookie": f"asl-rm={self.tokens[user]}"} if user else {}
             response = await self.client.post(f"/api/message-schedules/{made['id']}", data="no json", headers=headers)
             self.assertEqual(response.status, refused, user)
 
@@ -660,7 +660,7 @@ class FailedMessageTests(MessageScheduleCase):
 
     async def flags(self, user):
         """The flags a page gets as it connects, as {node: (kind, reason)}."""
-        async with self.client.ws_connect("/ws", headers={"Cookie": f"smelite={self.tokens[user]}"} if user else {}) as socket:
+        async with self.client.ws_connect("/ws", headers={"Cookie": f"asl-rm={self.tokens[user]}"} if user else {}) as socket:
             await socket.send_json({"action": "subscribe", "nodes": [HUB]})
             await socket.send_json({"action": "ping"})
             found = None

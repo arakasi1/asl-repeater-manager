@@ -1,4 +1,4 @@
-// Fork feature (map while talking, arakasi1/sm-elite#258): on a map with cards (the maps of js/netmap-dialed.js) a
+// Fork feature (map while talking, #258): on a map with cards (the maps of js/netmap-dialed.js) a
 // branch is a chip, "+22 · 1 keyed", where the "+N" was: beside its pill, as tall as the pill's words, its line leaving
 // from it, with an arrow that turns down while it is open. Branches start closed. A chip opens and closes its branch
 // through the server's `expand`, as the "+N" did.

@@ -1,4 +1,4 @@
-// Fork feature (stats redesign, arakasi1/sm-elite#233): the Stats page's Repeater health section, folded closed, for
+// Fork feature (stats redesign, #233): the Stats page's Repeater health section, folded closed, for
 // looking after the system. One table: each hub's own key-ups and kerchunks (what it heard directly) and its no-replies,
 // each repeater's key-ups, kerchunks, RX time, TX time, no-replies and key-ups by day, each bridge's TX time. Then
 // sessions by class, one bar per hub. Compare puts statsPageChange's arrow on each figure.

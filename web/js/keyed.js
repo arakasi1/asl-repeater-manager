@@ -1,4 +1,4 @@
-// Fork feature (Keyed column, arakasi1/sm-elite#128). How long ago a
+// Fork feature (Keyed column, #128). How long ago a
 // favorite's own receiver last keyed, from the `last_keyed` the server works
 // out from the node's AllStarLink stats post (null when app_rpt's startup
 // value is all the stats have: a node with no radio, or one nobody has keyed

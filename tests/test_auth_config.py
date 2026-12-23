@@ -2,8 +2,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from smelite.auth import AuthStore
-from smelite.config import load_settings
+from asl_rm.auth import AuthStore
+from asl_rm.config import load_settings
 
 
 class AuthTests(unittest.TestCase):
@@ -66,7 +66,7 @@ class LoginNameTests(unittest.TestCase):
 class ConfigTests(unittest.TestCase):
     def test_example_config_loads(self):
         root = Path(__file__).resolve().parents[1]
-        settings = load_settings(root / "config" / "smelite.ini")
+        settings = load_settings(root / "config" / "asl-rm.ini")
         self.assertTrue(settings.demo)
         self.assertEqual(settings.port, 8420)
         self.assertTrue(any(item.command.startswith("rpt stats") for item in settings.commands))

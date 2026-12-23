@@ -1,4 +1,4 @@
-/* Fork feature (open hubs, arakasi1/sm-elite#248): only on a hub with max_behind, for operators and admins who may
+/* Fork feature (open hubs, #248): only on a hub with max_behind, for operators and admins who may
    control it (js/open-hub-marks.js). The count behind a link is the rows' small tag; a loop is in the danger color. */
 .open-hub-mark {
   white-space: nowrap;

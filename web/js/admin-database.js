@@ -1,4 +1,4 @@
-// Fork feature (Admin page, arakasi1/sm-elite#298): the AllStar database tab, a node's Asterisk database, read-only. It
+// Fork feature (Admin page, #298): the AllStar database tab, a node's Asterisk database, read-only. It
 // was a tab of the System popup. The node is in the address, so a reload or a bookmark keeps it.
 //
 // Loaded after js/pages.js, whose addPageTab lists it. Uses app.js's globals (state, $, api, nodeName) only when called.

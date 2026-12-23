@@ -9,10 +9,10 @@ from pathlib import Path
 from aiohttp import web
 from aiohttp.test_utils import AioHTTPTestCase
 
-from smelite.config import NodeConfig, NodeInfo, Settings, load_settings
-from smelite.history import HistoryStore, Keyup
-from smelite.monitor import HEARD_PASSES, HEARD_ROW_BUDGET, Engine
-from smelite.server import heard
+from asl_rm.config import NodeConfig, NodeInfo, Settings, load_settings
+from asl_rm.history import HistoryStore, Keyup
+from asl_rm.monitor import HEARD_PASSES, HEARD_ROW_BUDGET, Engine
+from asl_rm.server import heard
 
 HUB, RIDGE, MESA, CANYON = "1993", "1990", "1991", "1992"
 OUTSIDE = "1981"
@@ -219,7 +219,7 @@ class MissedRelayHeardApiTests(HeardCase):
 
 
 class OriginHeardApiTests(HeardCase):
-    """Fork feature (Last heard filter, arakasi1/sm-elite#267): origin=yes keeps transmissions that started on the nodes asked for."""
+    """Fork feature (Last heard filter, #267): origin=yes keeps transmissions that started on the nodes asked for."""
 
     settings = network_settings()
 
@@ -374,7 +374,7 @@ class HeardFeedTests(unittest.IsolatedAsyncioTestCase):
 class SettingsTests(unittest.TestCase):
     def load(self, history):
         with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "smelite.ini"
+            path = Path(tmp) / "asl-rm.ini"
             path.write_text(textwrap.dedent(f"""\
                 [server]
                 demo = yes

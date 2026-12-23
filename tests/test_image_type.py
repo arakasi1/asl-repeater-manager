@@ -1,4 +1,4 @@
-"""Fork feature (site logo, arakasi1/sm-elite#156): telling a PNG, JPEG or WebP from a file that only starts like one."""
+"""Fork feature (site logo, #156): telling a PNG, JPEG or WebP from a file that only starts like one."""
 
 import base64
 import random
@@ -6,7 +6,7 @@ import struct
 import unittest
 import zlib
 
-from smelite.image_type import TYPES, image_type
+from asl_rm.image_type import TYPES, image_type
 
 # Real images, 2 by 3 pixels, written by an image library.
 IMAGES = {

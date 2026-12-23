@@ -1,4 +1,4 @@
-/* Fork feature (stats redesign, arakasi1/sm-elite#237): a hub's year on the Stats page (js/stats-heatmap.js): the
+/* Fork feature (stats redesign, #237): a hub's year on the Stats page (js/stats-heatmap.js): the
    heatmap beside its QSOs and talk time by month, one above the other on a phone. Theme colors only: the accent,
    faint to full, never the talking colors. */
 .stats-year { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1rem 1.4rem; align-items: start; }

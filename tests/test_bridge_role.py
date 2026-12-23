@@ -1,4 +1,4 @@
-"""Bridges (spec #222, arakasi1/sm-elite#223): role = bridge, a node that sits in the hub it is linked into."""
+"""Bridges (spec #222, #223): role = bridge, a node that sits in the hub it is linked into."""
 
 import asyncio
 import unittest
@@ -13,11 +13,11 @@ from test_network_map import snap as map_snap
 from test_node_roles import HUB_DEMO, NETWORK, load, load_logged
 from test_scheduled_links import CANYON, EVENT_1, SiteCase
 
-from smelite.archive import member_nodes
-from smelite.config import NodeInfo, load_settings
-from smelite.link_class import ClassRule
-from smelite.monitor import Engine
-from smelite.network import NetworkTracker
+from asl_rm.archive import member_nodes
+from asl_rm.config import NodeInfo, load_settings
+from asl_rm.link_class import ClassRule
+from asl_rm.monitor import Engine
+from asl_rm.network import NetworkTracker
 
 BRIDGE = "1988"  # the hub demo's bridge, untagged
 TAGGED = "1980"  # made up here: a partner's bridge
@@ -52,7 +52,7 @@ class BridgeConfigTests(unittest.TestCase):
         self.assertEqual(settings.node_info("1988").role, "bridge")
         self.assertFalse(settings.has_roles())
 
-    # arakasi1/sm-elite#285: what a bridge carries, the network it links to and what that network bridges onto it.
+    # #285: what a bridge carries, the network it links to and what that network bridges onto it.
     def test_a_bridge_says_what_it_carries_and_where(self):
         settings, logged = load_logged(BRIDGED.replace("multinodes = 1994,1995", "multinodes = 1994,1995,1988,1980")
                                        .replace("label = DMR Bridge", """label = DMR Bridge

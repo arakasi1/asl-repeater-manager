@@ -1,4 +1,4 @@
-// Fork feature (stats redesign, arakasi1/sm-elite#239): the scheduled links' runs as pale bands on a hub's timeline
+// Fork feature (stats redesign, #239): the scheduled links' runs as pale bands on a hub's timeline
 // (js/stats-timeline.js), from when the link came up to when it was dropped, so a reader sees whether a net filled
 // its window. Only logged-in users are sent the runs, so nobody else gets a band.
 //

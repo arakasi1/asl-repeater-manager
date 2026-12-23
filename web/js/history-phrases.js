@@ -1,4 +1,4 @@
-// Fork feature (readable log rows, arakasi1/sm-elite#308): what an Action log entry did, in words with node names, and
+// Fork feature (readable log rows, #308): what an Action log entry did, in words with node names, and
 // its detail with the commands taken out. The server's stored entries stay as they are; this is only how the page says
 // them. js/history-rows.js draws the rows.
 //

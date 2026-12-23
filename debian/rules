@@ -1,6 +1,6 @@
 #!/usr/bin/make -f
 
-PKG := debian/sm-elite
+PKG := debian/asl-repeater-manager
 
 %:
 	dh $@
@@ -15,17 +15,17 @@ override_dh_install:
 	dh_install -X__pycache__ -X.pyc
 
 override_dh_installsystemd:
-	dh_installsystemd
-	dh_installsystemd --name=sm-elite-node-status
+	dh_installsystemd --name=asl-rm
+	dh_installsystemd --name=asl-rm-node-status
 	# Fork feature (ISP lookup): it downloads from the internet, so it stays off until enabled.
-	dh_installsystemd --name=sm-elite-isp-update --no-enable --no-start
+	dh_installsystemd --name=asl-rm-isp-update --no-enable --no-start
 
 execute_after_dh_install:
-	install -D -m 0644 deploy/apache-sm-elite.conf $(PKG)/etc/apache2/conf-available/sm-elite.conf
-	sed -i 's/@PORT@/8420/g' $(PKG)/etc/apache2/conf-available/sm-elite.conf
-	install -D -m 0440 debian/sudoers $(PKG)/etc/sudoers.d/sm-elite
+	install -D -m 0644 deploy/apache-asl-rm.conf $(PKG)/etc/apache2/conf-available/asl-rm.conf
+	sed -i 's/@PORT@/8420/g' $(PKG)/etc/apache2/conf-available/asl-rm.conf
+	install -D -m 0440 debian/sudoers $(PKG)/etc/sudoers.d/asl-rm
 
 execute_after_dh_fixperms:
-	chmod 0440 $(PKG)/etc/sudoers.d/sm-elite
-	chmod 0755 $(PKG)/usr/lib/sm-elite/smelite-admin $(PKG)/usr/lib/sm-elite/ast_node_status_update.py \
-		$(PKG)/usr/lib/sm-elite/isp_update.py
+	chmod 0440 $(PKG)/etc/sudoers.d/asl-rm
+	chmod 0755 $(PKG)/usr/lib/asl-rm/asl-rm-admin $(PKG)/usr/lib/asl-rm/ast_node_status_update.py \
+		$(PKG)/usr/lib/asl-rm/isp_update.py

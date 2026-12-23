@@ -7,10 +7,10 @@ from pathlib import Path
 from aiohttp import web
 from aiohttp.test_utils import AioHTTPTestCase
 
-from smelite.auth import AuthStore, User
-from smelite.config import CommandTemplate, Settings
-from smelite.monitor import Engine
-from smelite.server import bootstrap, commands_list
+from asl_rm.auth import AuthStore, User
+from asl_rm.config import CommandTemplate, Settings
+from asl_rm.monitor import Engine
+from asl_rm.server import bootstrap, commands_list
 
 CONFIGURED = [{"label": "Status", "command": "rpt status %node%"}]
 
@@ -19,7 +19,7 @@ class CommandsAccessTests(AioHTTPTestCase):
     async def get_application(self):
         self.tmp = tempfile.TemporaryDirectory()
         data = Path(self.tmp.name)
-        self.auth = AuthStore(data / "smelite.db")
+        self.auth = AuthStore(data / "asl-rm.db")
         settings = Settings(
             public="read", data_dir=data, favorites_dir=data, nodes=[],
             commands=[CommandTemplate(command=item["command"], label=item["label"]) for item in CONFIGURED],

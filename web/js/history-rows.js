@@ -1,9 +1,9 @@
-// Fork feature (History page, arakasi1/sm-elite#302): how the History page's two tables look, apart from what their tabs
+// Fork feature (History page, #302): how the History page's two tables look, apart from what their tabs
 // load (js/sessions.js, js/history-actions.js) and filter by (js/history.js). Each takes rows as the server sent them
 // and returns a table. Where css/history.css stacks the rows and hides the head, data-label names a cell, data-none marks
 // one with nothing to say, and data-more one that a phone shows once its row is open.
 //
-// Fork feature (readable log rows, arakasi1/sm-elite#308): an Action log row says what was done in words
+// Fork feature (readable log rows, #308): an Action log row says what was done in words
 // (js/history-phrases.js) and opens for the rest. On a phone a Connections row opens too, for what doesn't fit its three
 // lines. A click anywhere on a row opens it; the keyboard has the button at its start.
 //

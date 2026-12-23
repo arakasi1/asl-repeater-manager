@@ -1,4 +1,4 @@
-"""Our nodes that share a label are told apart by a suffix (fork feature, arakasi1/sm-elite#168), from nodes.ini to the
+"""Our nodes that share a label are told apart by a suffix (fork feature, #168), from nodes.ini to the
 startup data and the messages the server writes."""
 
 import tempfile
@@ -9,11 +9,11 @@ from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 from test_node_roles import load, no_user
 
-from smelite.auth import AuthStore
-from smelite.link_alerts import AFTER, AlertWords, LinkForm
-from smelite.monitor import Engine
-from smelite.server import bootstrap
-from smelite.wording import NodeWords
+from asl_rm.auth import AuthStore
+from asl_rm.link_alerts import AFTER, AlertWords, LinkForm
+from asl_rm.monitor import Engine
+from asl_rm.server import bootstrap
+from asl_rm.wording import NodeWords
 
 
 def node(number: str, label: str, *keys: str, role: str = "repeater") -> str:
@@ -25,7 +25,7 @@ class SharedLabelCase(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.auth = AuthStore(Path(tmp.name) / "smelite.db")
+        self.auth = AuthStore(Path(tmp.name) / "asl-rm.db")
         self.addCleanup(self.auth.close)
 
     def engine(self, *nodes, site_tag=""):

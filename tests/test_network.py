@@ -4,11 +4,11 @@ import asyncio
 import unittest
 from pathlib import Path
 
-from smelite.config import NodeConfig, NodeInfo, Settings, load_settings
-from smelite.monitor import Engine
-from smelite.network import NetworkTracker
+from asl_rm.config import NodeConfig, NodeInfo, Settings, load_settings
+from asl_rm.monitor import Engine
+from asl_rm.network import NetworkTracker
 
-HUB_DEMO = Path(__file__).resolve().parents[1] / "config" / "hub-demo" / "smelite.ini"
+HUB_DEMO = Path(__file__).resolve().parents[1] / "config" / "hub-demo" / "asl-rm.ini"
 
 HUB, EVENT_1, EVENT_2 = "1993", "1994", "1995"
 # The partner sorts before the others, so config order differs from numeric order.

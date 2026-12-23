@@ -1,4 +1,4 @@
-// Fork feature (Last heard scrolls back, arakasi1/sm-elite#205): on a site with node roles Last heard keeps its frame
+// Fork feature (Last heard scrolls back, #205): on a site with node roles Last heard keeps its frame
 // (heading, list, Show more) and patches its rows, so the reader's place, focus and anything later added to the
 // heading survive a new row. Beside the maps it scrolls inside its panel and asks for older rows near the bottom;
 // below them it shows 10 rows and Show more. Rows carry date headings, Via goes while every row came the same way.
@@ -6,7 +6,7 @@
 // Older rows come from the same /api/heard request with a larger limit, so nobody can read more than before: the
 // server caps the limit at 500 for everyone (Engine.heard), and a site with many nodes may return fewer.
 //
-// Fork feature (Hide Last heard, arakasi1/sm-elite#206): beside the maps, Hide folds the panel to a tab on the right
+// Fork feature (Hide Last heard, #206): beside the maps, Hide folds the panel to a tab on the right
 // edge and the left side takes its column. The browser remembers it. Below the maps, or with Display's own Hide, there
 // is neither, and a stored choice does nothing there (body.heard-beside, css/heard-panel.css).
 //
@@ -24,7 +24,7 @@ const HEARD_MORE = 25;
 // come, so the next waits to be asked for; before: the limit before that load.
 const heardPage = { limit: HEARD_FIRST, more: false, loading: false, failed: false, before: HEARD_FIRST, shown: HEARD_SHOWN, total: 0 };
 let heardParts = null;
-const HEARD_SHUT_KEY = "smelite-heard-shut"; // "yes" while this browser keeps Last heard folded to its tab
+const HEARD_SHUT_KEY = "asl-rm-heard-shut"; // "yes" while this browser keeps Last heard folded to its tab
 let heardTab = null;
 // Each row's markup as it was built, so a redraw keeps the elements that haven't changed (and their focus).
 const heardBuilt = new WeakMap();
@@ -83,7 +83,7 @@ function heardFrame(host) {
   hide.textContent = "Hide";
   hide.setAttribute("aria-label", "Hide Last heard");
   hide.addEventListener("click", () => heardFold(true));
-  top.append(title, heardFilterControl(), hide); // Fork feature (Last heard filter, arakasi1/sm-elite#267): js/heard-filter.js
+  top.append(title, heardFilterControl(), hide); // Fork feature (Last heard filter, #267): js/heard-filter.js
   const box = document.createElement("div");
   box.className = "heard-scroll";
   const table = document.createElement("table");
@@ -283,7 +283,7 @@ function heardNear() {
   if (box.scrollHeight - box.scrollTop - box.clientHeight < box.clientHeight) heardMore();
 }
 
-// Fork feature (Last heard filter, arakasi1/sm-elite#267): a new filter starts the list again from its first rows, at
+// Fork feature (Last heard filter, #267): a new filter starts the list again from its first rows, at
 // the top (js/heard-filter.js).
 function heardRestart() {
   Object.assign(heardPage, { limit: HEARD_FIRST, before: HEARD_FIRST, shown: HEARD_SHOWN, more: false, failed: false });

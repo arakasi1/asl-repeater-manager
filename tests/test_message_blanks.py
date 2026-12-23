@@ -1,4 +1,4 @@
-"""Messages with blanks to fill in, such as "{event} is tonight at {time}" (fork feature, arakasi1/sm-elite#197)."""
+"""Messages with blanks to fill in, such as "{event} is tonight at {time}" (fork feature, #197)."""
 
 import tracemalloc
 import unittest
@@ -8,13 +8,13 @@ from pathlib import Path
 from test_message_schedule import DENVER, REPEATER, MessageScheduleCase, message
 from test_messages import AMY, EVENT_1, HUB, NET, node
 
-from smelite.link_alert_player import Alert, Broken
-from smelite.link_alerts import SOUND, Say
-from smelite.message_schedule import MessageSchedules
-from smelite.messages import Message, Messages
-from smelite.monitor import Engine
-from smelite.sounds import SoundError
-from smelite.wording import NodeWords, OnAir, refuse_braces, to_fill
+from asl_rm.link_alert_player import Alert, Broken
+from asl_rm.link_alerts import SOUND, Say
+from asl_rm.message_schedule import MessageSchedules
+from asl_rm.messages import Message, Messages
+from asl_rm.monitor import Engine
+from asl_rm.sounds import SoundError
+from asl_rm.wording import NodeWords, OnAir, refuse_braces, to_fill
 
 WORDING = "{event} is tonight at {time}. This is {callsign}."
 WORDS = {"event": "Club meeting", "time": "19:00"}

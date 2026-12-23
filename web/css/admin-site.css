@@ -1,4 +1,4 @@
-/* Fork feature (Admin page, arakasi1/sm-elite#299): the Site tab (js/admin-site.js). */
+/* Fork feature (Admin page, #299): the Site tab (js/admin-site.js). */
 .site-section { max-width: 46rem; padding: 0.9rem 0 0.5rem; }
 .site-section + .site-section { border-top: 1px solid var(--line); }
 .site-section h3 { margin: 0 0 0.3rem; font-size: 1rem; }

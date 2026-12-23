@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Build sm-elite .deb packages into dist/ for Debian 12 (bookworm) and/or
+# Build asl-repeater-manager .deb packages into dist/ for Debian 12 (bookworm) and/or
 # Debian 13 (trixie). Needs: sudo apt install debhelper python3-aiohttp python3-maxminddb
 #
 # Usage:
 #   ./deploy/build-deb.sh              # both suites
-#   ./deploy/build-deb.sh bookworm     # sm-elite_<ver>-1.deb12_all.deb
-#   ./deploy/build-deb.sh trixie       # sm-elite_<ver>-1.deb13_all.deb
+#   ./deploy/build-deb.sh bookworm     # asl-repeater-manager_<ver>-1.deb12_all.deb
+#   ./deploy/build-deb.sh trixie       # asl-repeater-manager_<ver>-1.deb13_all.deb
 #
-# debian/changelog and smelite/__init__.py hold the upstream version (X.Y.Z).
+# debian/changelog and asl_rm/__init__.py hold the upstream version (X.Y.Z).
 # The built package version is X.Y.Z-1.deb12 or X.Y.Z-1.deb13 so the
 # hardenedpenguin apt repo can put each build in the matching suite.
 set -euo pipefail
@@ -35,9 +35,9 @@ build_one() {
     echo "debian/changelog should hold the upstream version only, got $upstream" >&2
     exit 1
   fi
-  code_version="$(python3 -c 'import smelite; print(smelite.__version__)')"
+  code_version="$(python3 -c 'import asl_rm; print(asl_rm.__version__)')"
   if [ "$upstream" != "$code_version" ]; then
-    echo "debian/changelog says $upstream but smelite/__init__.py says $code_version" >&2
+    echo "debian/changelog says $upstream but asl_rm/__init__.py says $code_version" >&2
     exit 1
   fi
 
@@ -53,12 +53,12 @@ build_one() {
   sed -i "1s/([^)]*)/(${pkg_version})/" debian/changelog
   dpkg-buildpackage -us -uc -b
   mkdir -p dist
-  mv ../sm-elite_"${pkg_version}"_all.deb dist/
-  rm -f ../sm-elite_"${pkg_version}"_*.buildinfo ../sm-elite_"${pkg_version}"_*.changes
+  mv ../asl-repeater-manager_"${pkg_version}"_all.deb dist/
+  rm -f ../asl-repeater-manager_"${pkg_version}"_*.buildinfo ../asl-repeater-manager_"${pkg_version}"_*.changes
 
   restore_changelog
   trap - EXIT
-  echo "Built dist/sm-elite_${pkg_version}_all.deb (${suite})"
+  echo "Built dist/asl-repeater-manager_${pkg_version}_all.deb (${suite})"
 }
 
 targets=()
@@ -73,4 +73,4 @@ for suite in "${targets[@]}"; do
 done
 
 echo "Packages in dist/:"
-ls -lh dist/sm-elite_*.deb
+ls -lh dist/asl-repeater-manager_*.deb

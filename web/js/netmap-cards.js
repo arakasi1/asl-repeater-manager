@@ -1,4 +1,4 @@
-// Fork feature (full repeater cards on the map, arakasi1/sm-elite#209): on a site with hubs and the map on, each
+// Fork feature (full repeater cards on the map, #209): on a site with hubs and the map on, each
 // repeater on a hub's map is its full card (js/repeater-card.js), an HTML element laid over the map's stage at the place
 // the layout gives it, as a crowded box's scrolling pills already are (js/netmap-crowd.js). The map stays an SVG worked
 // out without reading the page: the layout gets each card's size from the size functions here, which measure a hidden
@@ -8,13 +8,13 @@
 // This file owns the overlay: one layer per map that opts in (netmapCreate's `cards`), before the SVG, so the Tab key
 // reaches a band's cards before its rail and pills. netmapPlaceOverlay places, sizes, orders and prunes what is in it,
 // by key as map.items is ("node 1990"), after each draw. It is written for more than one kind: the hub box of
-// arakasi1/sm-elite#211 goes in the same layer, after its band's cards (netmapOverlayEntries), measured the same way
+// #211 goes in the same layer, after its band's cards (netmapOverlayEntries), measured the same way
 // (netmapMeasure). A card is built once per map and painted in place, never rebuilt: what a snapshot says comes from
 // renderTile (paintRepeaterCard), what the map knows (the note, the outline, the selection) from each draw here.
 //
 // Sizes. A card's width is the widest any of the site's repeaters needs, between NETMAP_HTML_CARD's bounds, as the SVG
 // card's was; its height is a sample's at that width in that form. Only the labels, the form, the note line, the
-// Unanswered figure and the words of its schedule line (js/hub-schedule.js, arakasi1/sm-elite#284) change it, never a
+// Unanswered figure and the words of its schedule line (js/hub-schedule.js, #284) change it, never a
 // key-up: those are the measure's key, and a card that gains or loses one has its map drawn again (netmapCardCheck).
 // Measured sizes are kept until the fonts, the theme or Touch change.
 //
@@ -29,11 +29,11 @@
 // when called.
 
 const NETMAP_HTML_CARD = { min: 240, max: 290 }; // the cards' column, as NETMAP_CARD is the SVG card's
-// Fork feature (traffic lines, arakasi1/sm-elite#290): a repeater's card narrower than this in the phone's form, as beside
+// Fork feature (traffic lines, #290): a repeater's card narrower than this in the phone's form, as beside
 // the lines of a 360 px phone (js/netmap-spine.js), hasn't room for its words, so it is `snug` (netmapCardSnug).
 const NETMAP_SNUG = 272;
-const NETMAP_HUB_BOX = { min: 190, max: 212 }; // the hub boxes' column, as NETMAP_RAIL is the SVG rail's (arakasi1/sm-elite#211)
-// Fork feature (map while talking, arakasi1/sm-elite#257): the line between two columns, as NETMAP_WIRE is the SVG map's,
+const NETMAP_HUB_BOX = { min: 190, max: 212 }; // the hub boxes' column, as NETMAP_RAIL is the SVG rail's (#211)
+// Fork feature (map while talking, #257): the line between two columns, as NETMAP_WIRE is the SVG map's,
 // long enough for its moving dashes to show which way the audio goes. Changing it moves PAGE_COLUMNS_AT, and the numbers
 // in css/netmap-cards.css with it.
 const NETMAP_HTML_WIRE = 64;
@@ -43,7 +43,7 @@ const netmapMeasured = new Map(); // the sizes measured, by what they depend on
 function netmapCardsWire() {
   document.body.classList.toggle("map-main", hubTabsOn()); // js/hub-tabs.js
   if (!hubTabsOn() && !netmapOnlyCards()) return; // Fork feature (a slimmer panel): the map-only page's cards, js/netmap-only.js
-  document.body.classList.add("map-cards"); // Fork feature (map while talking, arakasi1/sm-elite#255): css/netmap-talk.css
+  document.body.classList.add("map-cards"); // Fork feature (map while talking, #255): css/netmap-talk.css
   // A font that arrives, a theme or Touch changes every card's size, and no message may come to draw them again.
   const again = () => {
     netmapMeasured.clear();
@@ -88,16 +88,16 @@ function netmapOverlay(map) {
 }
 
 // What the overlay holds after a draw, in the order Tab reaches it: each band's cards, top to bottom, then its hub's box
-// (js/hub-box.js, arakasi1/sm-elite#211). An entry: its key, its place `at`, the key of its sample (netmapMeasure), and how
+// (js/hub-box.js, #211). An entry: its key, its place `at`, the key of its sample (netmapMeasure), and how
 // to make and to paint its element.
 function netmapOverlayEntries(map, layout, live) {
   const entries = [];
   for (const band of layout.bands) {
     for (const [id, at] of layout.cards) {
       if (at.band !== band.id) continue;
-      const kind = netmapCardKind(id); // Fork feature (bridges, arakasi1/sm-elite#223): js/bridge-card.js
+      const kind = netmapCardKind(id); // Fork feature (bridges, #223): js/bridge-card.js
       entries.push({
-        key: `node ${id}`, at, sample: netmapSampleKey(kind, id, statsForm(map, id, at), map.controls), // js/stats-fold.js (arakasi1/sm-elite#215)
+        key: `node ${id}`, at, sample: netmapSampleKey(kind, id, statsForm(map, id, at), map.controls), // js/stats-fold.js (#215)
         make: () => netmapCardMake(map, id),
         paint: (element) => (kind === "bridge" ? netmapBridgePaint : netmapCardPaint)(element, live.nodes.get(id), at, live),
       });
@@ -114,7 +114,7 @@ function netmapOverlayEntries(map, layout, live) {
 }
 
 // Whether a node on a map with an overlay is an HTML element there: a repeater's card, or a hub's box. A node with no
-// role keeps its SVG rail. Fork feature (bridges, arakasi1/sm-elite#223): a bridge's card too.
+// role keeps its SVG rail. Fork feature (bridges, #223): a bridge's card too.
 function netmapBoxed(id) {
   return ["repeater", "hub", "bridge"].includes(networkRole(id));
 }
@@ -155,10 +155,10 @@ function netmapPlaceOverlay(map, layout, live) {
     if (sample) element.dataset.shape = NETMAP_SAMPLES[measured.split("|")[0]].shape(sample);
     paint(element);
   }
-  statsFoldDrawn(map, layout); // Fork feature (stats fold on phones, arakasi1/sm-elite#215): js/stats-fold.js
+  statsFoldDrawn(map, layout); // Fork feature (stats fold on phones, #215): js/stats-fold.js
 }
 
-// Fork feature (one Network map, arakasi1/sm-elite#271): before each band's cards and box, a heading out of sight that
+// Fork feature (one Network map, #271): before each band's cards and box, a heading out of sight that
 // names its hub, so a screen reader can go through the map hub by hub, as it went card by card. Kept by band, never in
 // the Tab order (it has no data-band). Returns each band's id and heading, in the layout's order.
 function netmapOverlayHeads(map, layout) {
@@ -247,7 +247,7 @@ function netmapUnderCard(map, key, element) {
 }
 
 function netmapCardMake(map, id) {
-  // Fork feature (bridges, arakasi1/sm-elite#223): a bridge's own card.
+  // Fork feature (bridges, #223): a bridge's own card.
   const card = (netmapCardKind(id) === "bridge" ? bridgeCard : repeaterCard)(id, { where: "map", controls: map.controls });
   card.classList.add("netmap-node");
   card.dataset.id = id;
@@ -266,7 +266,7 @@ function netmapCardMake(map, id) {
   return card;
 }
 
-// Fork feature (traffic lines, arakasi1/sm-elite#290): a card of this `width` in the phone's form, or with 0 in any other:
+// Fork feature (traffic lines, #290): a card of this `width` in the phone's form, or with 0 in any other:
 // a snug one has its number at the start of the meter's row, where a number of any length fits beside the lamps' longest
 // words, and a tighter top with its tag always whole (css/netmap-cards.css). Its height and buttons stay as they were.
 function netmapCardSnug(card, width) {
@@ -287,7 +287,7 @@ function netmapCardPaint(card, node, at, live) {
   const watched = repeaterWatched(id);
   if (watched) paintRepeaterCard(card, state.nodes.get(id));
   else paintRepeaterUnwatched(card, node);
-  statsFoldMark(card, statsForm(live.map, id, at)); // js/stats-fold.js (arakasi1/sm-elite#215)
+  statsFoldMark(card, statsForm(live.map, id, at)); // js/stats-fold.js (#215)
   netmapCardSnug(card, at.phone ? at.width : 0);
   const keyed = watched ? card.querySelector(".lamp-rx").classList.contains("on") : live.talkers.get(id) === "rf";
   paintRepeaterTalking(card, keyed, node.tx || null);
@@ -356,12 +356,12 @@ function netmapCardCheck(card) {
 function netmapCardShape(card) {
   const note = card.querySelector(".rcard-note");
   const unanswered = card.querySelector('[data-figure="unanswered"]');
-  return `${note.hidden ? 0 : 1}${unanswered.hidden ? 0 : 1}${cardScheduleShape(card)}`; // js/hub-schedule.js (arakasi1/sm-elite#284)
+  return `${note.hidden ? 0 : 1}${unanswered.hidden ? 0 : 1}${cardScheduleShape(card)}`; // js/hub-schedule.js (#284)
 }
 
 // Whether an event's target is one of a card's own controls, which never open the details. One that its own click took
 // off the page (an inline question's Yes or Cancel) was one too, though it no longer has a card around it to tell
-// (Fork fix, arakasi1/sm-elite#241).
+// (Fork fix, #241).
 function netmapControl(target) {
   if (target?.nodeType === Node.ELEMENT_NODE && !target.isConnected) return true;
   return Boolean(target?.closest?.(":is(.rcard, .bcard, .hub-box) :is(button, summary, details, a, input, select, .tile-actions, .verb-slot, .menu-panel)"));
@@ -400,15 +400,15 @@ function netmapRing(map, element) {
 function netmapCardSizes(map, base) {
   const { samples, layer } = netmapOverlay(map);
   const look = `${getComputedStyle(layer).font}|${document.body.classList.contains("touch")}`;
-  const { controls } = map; // Fork feature (a slimmer panel, arakasi1/sm-elite#212): the map-only page's have none
+  const { controls } = map; // Fork feature (a slimmer panel, #212): the map-only page's have none
   return {
     cardBounds: NETMAP_HTML_CARD,
-    wire: NETMAP_HTML_WIRE, // Fork feature (map while talking, arakasi1/sm-elite#257)
-    // Fork feature (bridges, arakasi1/sm-elite#223): a bridge's card is measured from a sample of its own.
+    wire: NETMAP_HTML_WIRE, // Fork feature (map while talking, #257)
+    // Fork feature (bridges, #223): a bridge's card is measured from a sample of its own.
     card: (node) => netmapMeasure(samples, look, netmapCardKind(node.id), node.id, { form: "wide", controls }).width,
-    // Fork feature (stats fold on phones, arakasi1/sm-elite#215): a folded card or box is a form of its own (js/stats-fold.js).
+    // Fork feature (stats fold on phones, #215): a folded card or box is a form of its own (js/stats-fold.js).
     cardHeight: (node, at) => netmapMeasure(samples, look, netmapCardKind(node.id), node.id, { form: statsForm(map, node.id, at), width: at.width, noted: netmapCardNoted(node.id, at), controls }).height,
-    // Fork feature (stats and buttons in the hub box, arakasi1/sm-elite#211): a hub's rail is its box (js/hub-box.js).
+    // Fork feature (stats and buttons in the hub box, #211): a hub's rail is its box (js/hub-box.js).
     // A node with no role keeps the SVG rail's sizes (railHeight 0).
     railBounds: NETMAP_HUB_BOX,
     rail: (node) => (networkRole(node.id) === "hub" ? netmapMeasure(samples, look, "rail", node.id, { form: "wide", controls }).width : base.rail(node)),
@@ -458,7 +458,7 @@ const NETMAP_SAMPLES = {
     },
     prepare: (sample, id, { form, width, noted }) => {
       sample.dataset.form = form;
-      statsFoldMark(sample, form); // js/stats-fold.js (arakasi1/sm-elite#215)
+      statsFoldMark(sample, form); // js/stats-fold.js (#215)
       netmapCardSnug(sample, form === "wide" ? 0 : width);
       for (const part of sample.querySelectorAll(".schedule-flag, .health-dot-menu")) part.hidden = false;
       const longest = Object.values(TX_REASON).reduce((a, b) => (b.length > a.length ? b : a));
@@ -469,7 +469,7 @@ const NETMAP_SAMPLES = {
       paintTileCounts(sample);
       // Unanswered makes a card taller, not wider: the column keeps its width when it comes.
       if (!width) for (const part of sample.querySelectorAll('[data-label="unanswered"], [data-figure="unanswered"]')) part.hidden = true;
-      paintCardSchedule(sample); // js/hub-schedule.js (arakasi1/sm-elite#284): its words wrap, so they are measured as the card's are
+      paintCardSchedule(sample); // js/hub-schedule.js (#284): its words wrap, so they are measured as the card's are
       return netmapCardShape(sample);
     },
     shape: netmapCardShape,

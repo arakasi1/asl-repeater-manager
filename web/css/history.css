@@ -1,4 +1,4 @@
-/* Fork feature (History page, arakasi1/sm-elite#302): the header's link to it, what its tabs share (js/history.js), then
+/* Fork feature (History page, #302): the header's link to it, what its tabs share (js/history.js), then
    the rows of each (js/history-rows.js, js/history-phrases.js). */
 
 /* A link that looks like the header's ghost buttons (css/app.css), which it stands among. */
@@ -11,7 +11,7 @@ body.touch #history-link[hidden] { display: none; }
 #page #history-filters select { min-width: 8rem; }
 #history-fold { display: none; }
 
-/* Fork feature (readable log rows, arakasi1/sm-elite#308): the two tables' rows. */
+/* Fork feature (readable log rows, #308): the two tables' rows. */
 #history-table td { padding-block: 0.45rem; }
 /* Only what can be one long word breaks inside it; anywhere else a narrow column would split plain words. */
 #history-table .actions td:is(:nth-child(2), :nth-child(5)), #history-table .log-more dd, #history-table .sessions td:nth-child(n + 9) { overflow-wrap: anywhere; }

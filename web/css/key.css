@@ -1,4 +1,4 @@
-/* Fork feature (grouped key, arakasi1/sm-elite#102): only on sites with node roles (js/key.js). The stock key keeps
+/* Fork feature (grouped key, #102): only on sites with node roles (js/key.js). The stock key keeps
    app.css's one line of dots. */
 .key-head { display: flex; align-items: center; gap: 0.5rem; }
 .key-head button.key-help {

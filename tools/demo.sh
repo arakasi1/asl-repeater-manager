@@ -10,15 +10,15 @@
 #   tools/demo.sh stop <port>
 #   tools/demo.sh list
 #
-# --set writes a setting into the demo's copy of smelite.ini, adding the key or section if it isn't there
+# --set writes a setting into the demo's copy of asl-rm.ini, adding the key or section if it isn't there
 # (--set site.network_map=no). --public X is --set server.public=X.
 #
 # A demo stops by itself after 4 hours, or after --for HOURS (fractions too; 0: never).
-# State lives in $SMELITE_DEMO_STATE (default ${TMPDIR:-/tmp}/smelite-demos)/<port>/.
+# State lives in $ASL_RM_DEMO_STATE (default ${TMPDIR:-/tmp}/asl-rm-demos)/<port>/.
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-STATE="${SMELITE_DEMO_STATE:-${TMPDIR:-/tmp}/smelite-demos}"
+STATE="${ASL_RM_DEMO_STATE:-${TMPDIR:-/tmp}/asl-rm-demos}"
 PASSWORD="demo-password"
 
 usage() {
@@ -32,7 +32,7 @@ running() {
   local pid_file="$1/demo.pid" args
   [[ -f "$pid_file" ]] || return 1
   args="$(tr '\0' ' ' 2>/dev/null < "/proc/$(cat "$pid_file")/cmdline")"
-  [[ "$args" == *"smelite "*"--port $(basename "$1") "* ]]
+  [[ "$args" == *"asl_rm "*"--port $(basename "$1") "* ]]
 }
 
 # A section holds no dot or ], a key no = or : (configparser splits at either) and can't begin like a comment or header.
@@ -121,8 +121,8 @@ start() {
   fi
   local dir="$STATE/$port" ini data_dir
   case "$kind" in
-    stock) ini="$dir/config/smelite.ini"; data_dir="$dir/data" ;;
-    hub) ini="$dir/config/hub-demo/smelite.ini"; data_dir="$dir/data/hub-demo" ;;
+    stock) ini="$dir/config/asl-rm.ini"; data_dir="$dir/data" ;;
+    hub) ini="$dir/config/hub-demo/asl-rm.ini"; data_dir="$dir/data/hub-demo" ;;
     *) usage ;;
   esac
   if running "$dir"; then
@@ -142,7 +142,7 @@ start() {
   # server by SIGALRM: no watchdog for stop to clean up, or to kill whatever has this PID hours later.
   local launch='import os, signal, sys
 signal.setitimer(signal.ITIMER_REAL, float(sys.argv[1]))
-os.execvp("python3", ["python3", "-m", "smelite", *sys.argv[2:]])'
+os.execvp("python3", ["python3", "-m", "asl_rm", *sys.argv[2:]])'
   local started="$EPOCHSECONDS"
   (cd "$REPO"; nohup python3 -c "$launch" "$seconds" --config "$ini" --port "$port" --listen 127.0.0.1 \
     > "$dir/demo.log" 2>&1 & echo $! > "$dir/demo.pid")
@@ -179,10 +179,10 @@ login() {
   local data_dir="$dir/data"
   [[ "$(cat "$dir/kind")" == "hub" ]] && data_dir="$dir/data/hub-demo"
   # Write the user straight into the store: /api/setup only works on an empty one.
-  (cd "$REPO" && python3 - "$data_dir/smelite.db" "demo-$role" "$PASSWORD" "$role" <<'EOF'
+  (cd "$REPO" && python3 - "$data_dir/asl-rm.db" "demo-$role" "$PASSWORD" "$role" <<'EOF'
 import sys
 from pathlib import Path
-from smelite.auth import AuthStore
+from asl_rm.auth import AuthStore
 db, name, password, role = sys.argv[1:]
 store = AuthStore(Path(db))
 try:
@@ -197,9 +197,9 @@ EOF
     -d "{\"username\": \"demo-$role\", \"password\": \"$PASSWORD\"}" \
     "http://127.0.0.1:$port/api/login" > /dev/null
   local cookie
-  cookie="$(awk '$6 == "smelite" { print $7 }' "$jar")"
+  cookie="$(awk '$6 == "asl-rm" { print $7 }' "$jar")"
   [[ -n "$cookie" ]] || { echo "login failed for demo-$role" >&2; exit 1; }
-  echo "smelite=$cookie"
+  echo "asl-rm=$cookie"
 }
 
 stop() {

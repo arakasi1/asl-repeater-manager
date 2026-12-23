@@ -1,4 +1,4 @@
-// Fork feature (full repeater cards on the map, arakasi1/sm-elite#209): the one function that builds a repeater's card,
+// Fork feature (full repeater cards on the map, #209): the one function that builds a repeater's card,
 // wherever it shows, and the one that paints it from a snapshot, so the strip, the map and (later) the List tab and the
 // standalone section can't differ.
 //
@@ -77,7 +77,7 @@ function repeaterCard(id, { where = "strip", controls = true } = {}) {
     header.prepend(repeaterTower());
     card.querySelector(".rx-meter").hidden = false;
     card.querySelector(".rx-meter").classList.add("rest");
-    cardScheduleSlot(card); // Fork feature (a repeater's own line, arakasi1/sm-elite#284): js/hub-schedule.js
+    cardScheduleSlot(card); // Fork feature (a repeater's own line, #284): js/hub-schedule.js
   }
   header.append(...(controls ? [scheduleFlag(id)] : []), healthDot(id, { bare: !controls })); // scheduleFlag: js/schedule-flags.js
   if (controls) {
@@ -85,11 +85,11 @@ function repeaterCard(id, { where = "strip", controls = true } = {}) {
     scheduledLinksMenu(card, id, "tile"); // Fork feature (scheduled links): js/scheduled-links.js
     if (strip) netmapMenu(card, id, "tile"); // Fork feature (network map): js/netmap.js; a card on the map is there already
     // Fork feature (ISP in parentheses): AllStarLink's pages, off its hub rows. Fork feature (fewer menus,
-    // arakasi1/sm-elite#216): a visitor who isn't logged in has them in the map's details instead, and no ⋯ for them.
+    // #216): a visitor who isn't logged in has them in the map's details instead, and no ⋯ for them.
     if (strip || loggedIn()) tileStatsMenu(card, id);
-    if (!strip) statsFoldAdd(card, id, card.querySelector(".lamps")); // Fork feature (stats fold on phones, arakasi1/sm-elite#215): js/stats-fold.js
+    if (!strip) statsFoldAdd(card, id, card.querySelector(".lamps")); // Fork feature (stats fold on phones, #215): js/stats-fold.js
   }
-  if (!strip) paintCardSchedule(card); // js/hub-schedule.js (arakasi1/sm-elite#284)
+  if (!strip) paintCardSchedule(card); // js/hub-schedule.js (#284)
   return card;
 }
 
@@ -126,7 +126,7 @@ function paintRepeaterCard(card, snap) {
   card.classList.toggle("offline", !snap.online);
   if (strip) {
     const hubs = card.querySelector(".tile-hubs");
-    const text = hubsText(snap.node, scheduledIntoHub); // Fork feature (scheduled links, arakasi1/sm-elite#178): js/scheduled-links.js
+    const text = hubsText(snap.node, scheduledIntoHub); // Fork feature (scheduled links, #178): js/scheduled-links.js
     hubs.textContent = text || "Hub unknown";
     hubs.classList.toggle("none", text === HUB_NONE);
     if (!snap.online) hubs.textContent += ` · ${snap.error || "offline"}`;

@@ -1,4 +1,4 @@
-"""import-archive --split (fork feature, arakasi1/sm-elite#90): a node that served as repeater R and hub H at once,
+"""import-archive --split (fork feature, #90): a node that served as repeater R and hub H at once,
 its stored days shared out between the two, checked through the command line and the stores."""
 
 import contextlib
@@ -7,10 +7,10 @@ import sqlite3
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from smelite.__main__ import main
-from smelite.history import LOCAL, LOCAL_DESC, HistoryStore, Keyup
-from smelite.sessions import SessionStore
-from smelite.totals import TotalsStore
+from asl_rm.__main__ import main
+from asl_rm.history import LOCAL, LOCAL_DESC, HistoryStore, Keyup
+from asl_rm.sessions import SessionStore
+from asl_rm.totals import TotalsStore
 from test_import_archive import HUB, MESA, RIDGE, STOCK_NODES, ImportCase
 
 # The hub demo's hub and one of its repeaters: the repeater stood in as the hub on these days.

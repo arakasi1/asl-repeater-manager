@@ -9,13 +9,13 @@ from types import SimpleNamespace
 from aiohttp import web
 from aiohttp.test_utils import AioHTTPTestCase
 
-from smelite.actions import ActionLog
-from smelite.ami import AmiError
-from smelite.astdb import NodeDirectory
-from smelite.auth import AuthStore
-from smelite.config import NodeConfig, Settings
-from smelite.monitor import Engine
-from smelite.server import access_post, actions_csv, actions_list, command, forwarded, guard, login
+from asl_rm.actions import ActionLog
+from asl_rm.ami import AmiError
+from asl_rm.astdb import NodeDirectory
+from asl_rm.auth import AuthStore
+from asl_rm.config import NodeConfig, Settings
+from asl_rm.monitor import Engine
+from asl_rm.server import access_post, actions_csv, actions_list, command, forwarded, guard, login
 
 # actions.db as 0.2.24 and earlier created it, before results.
 OLD_SCHEMA = """
@@ -166,7 +166,7 @@ class LoginLogTests(AioHTTPTestCase):
         self.tmp = tempfile.TemporaryDirectory()
         data = Path(self.tmp.name)
         self.recorded = []
-        auth = AuthStore(data / "smelite.db")
+        auth = AuthStore(data / "asl-rm.db")
         auth.create_user("owner", "long-password", "admin")
         self.engine = SimpleNamespace(
             auth=auth,
@@ -208,19 +208,19 @@ class LoginLogTests(AioHTTPTestCase):
         right = await self.client.post("/api/login", json={"username": "OWNER", "password": "long-password"})
         self.assertEqual(right.status, 200)
         self.assertEqual((await right.json())["user"]["name"], "owner")
-        self.assertEqual(self.engine.auth.user_for_token(right.cookies["smelite"].value).name, "owner")
+        self.assertEqual(self.engine.auth.user_for_token(right.cookies["asl-rm"].value).name, "owner")
         self.assertEqual(self.recorded, [("OWNER", "login failed", ""), ("owner", "log in", "")])
 
 
 class IPv6LoginLogTests(AioHTTPTestCase):
-    """Logins limited per IPv6 /64 still log each client's full address (arakasi1/sm-elite#64)."""
+    """Logins limited per IPv6 /64 still log each client's full address (#64)."""
 
     async def get_application(self):
         self.tmp = tempfile.TemporaryDirectory()
         data = Path(self.tmp.name)
         settings = Settings(demo=True, data_dir=data)
         settings.nodes = [NodeConfig(node="1998", host="demo", port=0, user="demo", password="")]
-        auth = AuthStore(data / "smelite.db")
+        auth = AuthStore(data / "asl-rm.db")
         auth.create_user("op", "long-password", "operator")
         self.log = ActionLog(data / "actions.db")
         self.engine = Engine(settings, auth, NodeDirectory(data / "astdb.txt", data / "asdb.txt", "", 15), None, self.log, None)
@@ -255,7 +255,7 @@ class AuditHttpTests(AioHTTPTestCase):
         data = Path(self.tmp.name)
         settings = Settings(demo=True, data_dir=data)
         settings.nodes = [NodeConfig(node=node, host="demo", port=0, user="demo", password="") for node in ("1998", "1999")]
-        auth = AuthStore(data / "smelite.db")
+        auth = AuthStore(data / "asl-rm.db")
         auth.create_user("ada", "long-password", "admin")
         auth.create_user("op", "long-password", "operator", ["1998"])
         auth.create_user("vic", "long-password", "viewer")
@@ -284,7 +284,7 @@ class AuditHttpTests(AioHTTPTestCase):
         self.tmp.cleanup()
 
     def as_user(self, name):
-        return {"Cookie": f"smelite={self.tokens[name]}"} if name else {}
+        return {"Cookie": f"asl-rm={self.tokens[name]}"} if name else {}
 
     def entries(self):
         return [(row["user"], row["action"], row["node"], row["result"]) for row in reversed(self.log.recent())]

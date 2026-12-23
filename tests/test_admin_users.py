@@ -1,4 +1,4 @@
-"""Fork feature (Admin page's Users tab, arakasi1/sm-elite#307): the accounts, with each one's last login."""
+"""Fork feature (Admin page's Users tab, #307): the accounts, with each one's last login."""
 
 import time
 import unittest
@@ -6,9 +6,9 @@ import unittest
 from aiohttp.test_utils import AioHTTPTestCase
 from test_public_limited import STOCK, SiteApp
 
-from smelite.actions import FAILED, ActionLog
-from smelite.config import NodeConfig, load_settings
-from smelite.server import login, users_create, users_delete, users_list, users_update
+from asl_rm.actions import FAILED, ActionLog
+from asl_rm.config import NodeConfig, load_settings
+from asl_rm.server import login, users_create, users_delete, users_list, users_update
 
 DAY = 86400
 
@@ -35,7 +35,7 @@ class UsersTab(SiteApp):
         self.log.close()
 
     async def send(self, method, path, who="admin", **body):
-        cookies = {"Cookie": f"smelite={self.tokens[who]}"} if self.tokens[who] else {}
+        cookies = {"Cookie": f"asl-rm={self.tokens[who]}"} if self.tokens[who] else {}
         response = await self.client.request(method, path, headers=cookies, json=body)
         self.client.session.cookie_jar.clear()  # a login's cookie would go before the ones given here
         return response.status, await response.json()

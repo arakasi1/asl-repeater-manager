@@ -1,4 +1,4 @@
-"""RX level meter on repeater tiles (arakasi1/sm-elite#36).
+"""RX level meter on repeater tiles (#36).
 
 ``RxMeter`` is driven with a fake clock and a sleep that only yields, so
 nothing here waits on wall-clock time.
@@ -12,11 +12,11 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from smelite import demo_network
-from smelite.ami import AmiError
-from smelite.config import RX_METER_DRIVERS, Settings, load_settings
-from smelite.monitor import Engine, Hub
-from smelite.rxmeter import COMMANDS, HOLD, INTERVAL, REFUSED_RETRY, SETTLE, STALE, RxLevel, RxMeter, parse_rx_stats
+from asl_rm import demo_network
+from asl_rm.ami import AmiError
+from asl_rm.config import RX_METER_DRIVERS, Settings, load_settings
+from asl_rm.monitor import Engine, Hub
+from asl_rm.rxmeter import COMMANDS, HOLD, INTERVAL, REFUSED_RETRY, SETTLE, STALE, RxLevel, RxMeter, parse_rx_stats
 
 # The line as chan_usbradio prints it (res_usbradio.c ast_radio_print_audio_stats), and as the gate passes it on.
 TICKET_LINE = "RxAudioStats: Pk  -2.1  Avg Pwr -32  Min -60  Max -12  dBFS  ClipCnt 0"
@@ -30,7 +30,7 @@ GATE_REFUSAL = (
 )
 UNKNOWN_COMMAND = "Response: Success\r\nActionID: 1\r\nOutput: No such command 'susb tune menu-support Y' (type 'core show help susb' for other possible commands)\r\n\r\n"
 NO_DEVICE = "Response: Success\r\nOutput: Device usb_1990 is selected, the associated USB device string 1-1.2 was not found\r\n\r\n"
-HUB_DEMO = Path(__file__).resolve().parent.parent / "config" / "hub-demo" / "smelite.ini"
+HUB_DEMO = Path(__file__).resolve().parent.parent / "config" / "hub-demo" / "asl-rm.ini"
 LOGIN = {"host": "ridge.demo.invalid", "port": 5038, "user": "demo", "password": ""}
 
 
@@ -68,8 +68,8 @@ class SettingTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "nodes.ini").write_text(textwrap.dedent(nodes_ini))
-            (root / "smelite.ini").write_text("[nodes]\nfile = nodes.ini\n")
-            return load_settings(root / "smelite.ini")
+            (root / "asl-rm.ini").write_text("[nodes]\nfile = nodes.ini\n")
+            return load_settings(root / "asl-rm.ini")
 
     def test_off_unless_a_driver_is_named_in_the_stanza_or_a_multinode_section(self):
         settings = self.load("""
@@ -92,7 +92,7 @@ class SettingTests(unittest.TestCase):
                          {"1990": "usbradio", "1991": "simpleusb", "1992": "", "1996": ""})
 
     def test_an_unknown_driver_is_off_with_a_warning(self):
-        with self.assertLogs("smelite", "WARNING"):
+        with self.assertLogs("asl_rm", "WARNING"):
             settings = self.load("""
                 [1990]
                 host = a
@@ -268,7 +268,7 @@ class MeterTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_a_refusal_publishes_nothing_logs_once_and_waits_before_asking_again(self):
         self.replies["1992"] = GATE_REFUSAL
-        with self.assertLogs("smelite.rxmeter", "INFO") as logs:
+        with self.assertLogs("asl_rm.rxmeter", "INFO") as logs:
             self.keyed("1992", driver="simpleusb")
             await self.settle()
             for _ in range(10):  # Polls at 0.4 s keep seeing RX keyed.
@@ -279,7 +279,7 @@ class MeterTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.published, [])
         self.assertEqual(len(logs.records), 1)
         self.clock.now += REFUSED_RETRY
-        with self.assertNoLogs("smelite.rxmeter", "INFO"):  # Still refused: not logged again.
+        with self.assertNoLogs("asl_rm.rxmeter", "INFO"):  # Still refused: not logged again.
             self.keyed("1992", driver="simpleusb")
             await self.settle()
         self.assertEqual(len(self.asked), 2)
@@ -299,7 +299,7 @@ class MeterTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_a_dropped_connection_is_quiet_and_held_off(self):
         self.replies["1990"] = AmiError("AMI connection dropped")
-        with self.assertNoLogs("smelite.rxmeter", "INFO"):
+        with self.assertNoLogs("asl_rm.rxmeter", "INFO"):
             self.keyed()
             await self.settle()
             self.keyed()
@@ -317,7 +317,7 @@ class MeterTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_no_login_is_held_off_quietly(self):
         meter = RxMeter(self.publish, clock=self.clock, sleep=self.clock.sleep)
-        with self.assertNoLogs("smelite.rxmeter", "INFO"):
+        with self.assertNoLogs("asl_rm.rxmeter", "INFO"):
             meter.update("1990", None, COMMANDS["usbradio"], True)
             await self.settle()
         self.assertEqual(self.published, [])
@@ -328,7 +328,7 @@ class MeterTests(unittest.IsolatedAsyncioTestCase):
         async def broken(node, level):
             raise RuntimeError("socket gone")
         meter = RxMeter(broken, ask=self.ask, clock=self.clock, sleep=self.clock.sleep)
-        with self.assertLogs("smelite.rxmeter", "ERROR") as logs:
+        with self.assertLogs("asl_rm.rxmeter", "ERROR") as logs:
             meter.update("1990", LOGIN, COMMANDS["usbradio"], True)
             await self.settle()
             meter.update("1990", LOGIN, COMMANDS["usbradio"], True)

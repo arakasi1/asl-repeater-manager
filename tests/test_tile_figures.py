@@ -1,4 +1,4 @@
-"""Repeater tile figures (arakasi1/sm-elite#68): each repeater's TX time, through the HTTP app.
+"""Repeater tile figures (#68): each repeater's TX time, through the HTTP app.
 
 TX time is the repeater's air time (``tx_seconds``, app_rpt's ``TxTimeToday``), the
 figure the Stats page calls Air time. It reaches the tiles with today's other
@@ -13,16 +13,16 @@ from pathlib import Path
 from aiohttp import web
 from aiohttp.test_utils import AioHTTPTestCase
 
-from smelite.airtime import TxCounters
-from smelite.astdb import NodeDirectory
-from smelite.auth import AuthStore
-from smelite.config import NodeConfig, load_settings
-from smelite.monitor import Engine
-from smelite.server import bootstrap, forwarded, guard, headers, websocket
-from smelite.totals import TotalsStore
+from asl_rm.airtime import TxCounters
+from asl_rm.astdb import NodeDirectory
+from asl_rm.auth import AuthStore
+from asl_rm.config import NodeConfig, load_settings
+from asl_rm.monitor import Engine
+from asl_rm.server import bootstrap, forwarded, guard, headers, websocket
+from asl_rm.totals import TotalsStore
 
-HUB_DEMO = Path(__file__).resolve().parent.parent / "config" / "hub-demo" / "smelite.ini"
-STOCK = Path(__file__).resolve().parent.parent / "config" / "smelite.ini"
+HUB_DEMO = Path(__file__).resolve().parent.parent / "config" / "hub-demo" / "asl-rm.ini"
+STOCK = Path(__file__).resolve().parent.parent / "config" / "asl-rm.ini"
 RIDGE, MESA, CANYON, HUB = "1990", "1991", "1992", "1993"
 
 
@@ -41,7 +41,7 @@ class TotalsApp:
         settings.demo = False
         settings.data_dir = data
         settings.sessions_enabled = False
-        self.auth = AuthStore(data / "smelite.db")
+        self.auth = AuthStore(data / "asl-rm.db")
         self.totals = TotalsStore(data / "totals.db")
         self.engine = Engine(settings, auth=self.auth, directory=NodeDirectory(data / "astdb.txt", data / "private.txt", "", 15),
                              totals=self.totals)
@@ -73,14 +73,14 @@ class TotalsApp:
 
     async def startup(self, public, token=None):
         self.engine.settings.public = public
-        response = await self.client.get("/api/bootstrap", headers={"Cookie": f"smelite={token}"} if token else {})
+        response = await self.client.get("/api/bootstrap", headers={"Cookie": f"asl-rm={token}"} if token else {})
         self.assertEqual(response.status, 200)
         return await response.json()
 
     async def open(self, public, token=None):
         """A subscribed socket and every message of its replay. The replay is sent before the pong."""
         self.engine.settings.public = public
-        socket = await self.client.ws_connect("/ws", headers={"Cookie": f"smelite={token}"} if token else {})
+        socket = await self.client.ws_connect("/ws", headers={"Cookie": f"asl-rm={token}"} if token else {})
         await socket.send_json({"action": "subscribe", "nodes": [self.WATCH]})
         await socket.send_json({"action": "ping"})
         return socket, await self.until(socket, "pong")

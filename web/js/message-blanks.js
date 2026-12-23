@@ -1,7 +1,7 @@
-// Fork feature (messages with blanks, arakasi1/sm-elite#197). Saved and typed
+// Fork feature (messages with blanks, #197). Saved and typed
 // messages can have blanks such as {event}. Playing or scheduling one asks for
 // each, once, and shows the finished words first. The server fills them in
-// again and takes none left empty (smelite/wording.py).
+// again and takes none left empty (asl_rm/wording.py).
 //
 // Loaded before app.js; uses popups.js's popup, messages.js's messageText and
 // message-words.js's wordsHere only when called, on sites whose server sends

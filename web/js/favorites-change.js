@@ -1,4 +1,4 @@
-// Fork feature (favorites version check, arakasi1/sm-elite#130). The
+// Fork feature (favorites version check, #130). The
 // favorites file is shared by the whole site, so every change sends the
 // version of the file this page loaded. The server refuses a change made from
 // an old copy with a 409 (someone else changed the list, or an admin edited the

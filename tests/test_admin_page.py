@@ -1,12 +1,12 @@
-"""Fork feature (Admin page, arakasi1/sm-elite#298): who gets what the Admin page's tabs show, and its address."""
+"""Fork feature (Admin page, #298): who gets what the Admin page's tabs show, and its address."""
 
 import unittest
 
 from aiohttp.test_utils import AioHTTPTestCase
 from test_public_limited import STOCK, SiteApp
 
-from smelite.config import NodeConfig, load_settings
-from smelite.server import index, system_database, system_info
+from asl_rm.config import NodeConfig, load_settings
+from asl_rm.server import index, system_database, system_info
 
 PUBLIC = ("read", "limited", "none")
 ROLES = ("viewer", "operator", "admin")
@@ -55,7 +55,7 @@ class AdminPage(SiteApp):
         for public in PUBLIC:
             self.engine.settings.public = public
             for role, token in self.tokens.items():
-                cookies = {"Cookie": f"smelite={token}"} if token else {}
+                cookies = {"Cookie": f"asl-rm={token}"} if token else {}
                 pages = []
                 for path in ("/", "/?view=admin&tab=status", "/?view=admin&tab=nonsense"):
                     response = await self.client.get(path, headers=cookies)

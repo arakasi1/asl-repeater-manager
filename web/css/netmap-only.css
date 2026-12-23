@@ -1,4 +1,4 @@
-/* Fork feature (network map, arakasi1/sm-elite#165): the map-only page (js/netmap-only.js) shows the site's name and
+/* Fork feature (network map, #165): the map-only page (js/netmap-only.js) shows the site's name and
    the map's section, and nothing else. Hidden until the page has drawn, so nothing flashes up while it loads. */
 html.netmap-only:not(.netmap-ready) body { visibility: hidden; }
 html.netmap-only :is(#tx-dot, #site-sub, #setup-banner, #node-nav, #control, .side, footer.legend, .netmap-summary, #toasts),

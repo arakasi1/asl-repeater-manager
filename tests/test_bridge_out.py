@@ -1,4 +1,4 @@
-"""Bridges (spec #222, arakasi1/sm-elite#230): why a bridge is out, on its card, and the hub's ⚠ when it should be back.
+"""Bridges (spec #222, #230): why a bridge is out, on its card, and the hub's ⚠ when it should be back.
 
 The bridge watcher's harness (tests/test_bridge_watch.py): the demo engine on the test's clock, ``watch()`` one round of
 the watcher. A page on the engine's socket hub keeps the ``network`` messages it is sent.
@@ -11,13 +11,13 @@ from pathlib import Path
 from test_bridge_watch import BRIDGE, BridgeCase
 from test_scheduled_links import EVENT_1, EVENT_2, EVENT_GUEST, HUB, STATEWIDE, RunnerCase
 
-from smelite import limited_view
-from smelite.astdb import NodeDirectory
-from smelite.auth import AuthStore
-from smelite.config import NodeConfig, Settings
-from smelite.monitor import Engine
-from smelite.schedule import ScheduleStore
-from smelite.scheduled_links import ScheduledLinkStore
+from asl_rm import limited_view
+from asl_rm.astdb import NodeDirectory
+from asl_rm.auth import AuthStore
+from asl_rm.config import NodeConfig, Settings
+from asl_rm.monitor import Engine
+from asl_rm.schedule import ScheduleStore
+from asl_rm.scheduled_links import ScheduledLinkStore
 
 
 class Page:
@@ -78,7 +78,7 @@ class CardReasonTests(OutCase):
 
     async def test_the_round_that_drops_it_already_says_it_is_out(self):
         # The map's next poll can show the bridge gone before the watcher's next round: it is told out at once, or the
-        # map has it in no hub for that while (Fork fix, arakasi1/sm-elite#242).
+        # map has it in no hub for that while (Fork fix, #242).
         await self.watch()
         self.dial(HUB, STATEWIDE)
         await self.watch()  # the drop is sent
@@ -98,7 +98,7 @@ class CardReasonTests(OutCase):
         self.assertIsNone(self.told())
 
     async def test_a_restart_while_it_is_out_tells_the_pages_at_once_and_after(self):
-        # Until the first round the network message would have it in no hub, so the map put it below (arakasi1/sm-elite#242).
+        # Until the first round the network message would have it in no hub, so the map put it below (#242).
         self.dial(HUB, STATEWIDE)
         await self.watch()
         await self.restart()
@@ -182,7 +182,7 @@ class OverdueTests(OutCase):
 
 
 class DialingTests(OutCase):
-    """A link the dashboard is still dialing (arakasi1/sm-elite#229) keeps the bridge out for it: no wait starts."""
+    """A link the dashboard is still dialing (#229) keeps the bridge out for it: no wait starts."""
 
     async def test_while_a_dial_is_held_the_card_names_it_and_the_wait_starts_only_once_the_hold_runs_out(self):
         await self.engine.bridge_watch.dialing([(HUB, STATEWIDE)])  # its link never shows
@@ -231,7 +231,7 @@ class NoRolesTests(unittest.IsolatedAsyncioTestCase):
         data = Path(tmp.name)
         settings = Settings(demo=True, data_dir=data)
         settings.nodes = [NodeConfig(node="1998", host="demo", port=0, user="demo", password="")]
-        auth = AuthStore(data / "smelite.db")
+        auth = AuthStore(data / "asl-rm.db")
         self.addCleanup(auth.close)
         auth.create_user("ada", "long-password", "admin")
         engine = Engine(settings, auth, NodeDirectory(data / "a.txt", data / "b.txt", "", 15),

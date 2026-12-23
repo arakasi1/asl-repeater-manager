@@ -9,12 +9,12 @@ from types import SimpleNamespace
 from unittest import mock
 from zoneinfo import ZoneInfo
 
-from smelite import ami, demo_network
-from smelite.airtime import TxCounters, parse_nodestat
-from smelite.config import NodeConfig, NodeInfo, Settings, load_settings
-from smelite.history import HistoryStore
-from smelite.monitor import Engine
-from smelite.totals import DailyTotals, TotalsStore
+from asl_rm import ami, demo_network
+from asl_rm.airtime import TxCounters, parse_nodestat
+from asl_rm.config import NodeConfig, NodeInfo, Settings, load_settings
+from asl_rm.history import HistoryStore
+from asl_rm.monitor import Engine
+from asl_rm.totals import DailyTotals, TotalsStore
 
 DENVER = ZoneInfo("America/Denver")
 HUB, RIDGE, MESA = "1993", "1990", "1991"
@@ -147,16 +147,16 @@ class AirTimeTests(AirTimeCase):
         self.read(midnight + 12, 3.0, since=9004.0)
         self.assertEqual(self.tx(midnight + 13), 4.0)
 
-    def test_a_restart_of_sm_elite_neither_loses_nor_repeats_tx_time(self):
+    def test_a_restart_of_asl_rm_neither_loses_nor_repeats_tx_time(self):
         self.read(NOON, 100.0)
         self.read(NOON + 5, 110.0)
         self.totals.flush(NOON + 6)
-        self.read(NOON + 10, 115.0)  # read but never saved: SM-Elite stopped hard
+        self.read(NOON + 10, 115.0)  # read but never saved: ASL Repeater Manager stopped hard
         restarted = self.make()
         self.read(NOON + 300, 180.0, totals=restarted)
         self.assertEqual(self.tx(NOON + 301, totals=restarted), 80.0)
 
-    def test_a_reset_while_sm_elite_was_down_counts_from_zero_even_when_higher(self):
+    def test_a_reset_while_asl_rm_was_down_counts_from_zero_even_when_higher(self):
         # Down overnight: the node reset at its midnight and has since passed yesterday's reading.
         self.read(at("2026-12-09T22:00:00"), 300.0, since=9000.0)
         self.totals.flush(at("2026-12-09T22:00:01"))
@@ -164,7 +164,7 @@ class AirTimeTests(AirTimeCase):
         self.read(at("2026-12-10T09:00:00"), 400.0, since=9400.0, totals=restarted)
         self.assertEqual(self.tx(at("2026-12-10T09:00:01"), totals=restarted), 400.0)
 
-    def test_an_asterisk_restart_while_sm_elite_was_down_counts_from_zero_even_when_higher(self):
+    def test_an_asterisk_restart_while_asl_rm_was_down_counts_from_zero_even_when_higher(self):
         self.read(NOON, 300.0, since=9000.0)
         self.totals.flush(NOON + 1)
         restarted = self.make()
@@ -212,7 +212,7 @@ class AirTimeTests(AirTimeCase):
 class SettingsTests(unittest.TestCase):
     def load(self, history):
         with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "smelite.ini"
+            path = Path(tmp) / "asl-rm.ini"
             path.write_text(f"[server]\ndemo = yes\n[history]\n{history}\n")
             return load_settings(path)
 
@@ -223,7 +223,7 @@ class SettingsTests(unittest.TestCase):
 
     def test_an_unusable_cadence_keeps_the_default(self):
         for value in ("0", "-5", "nan", "inf", "soon"):
-            with self.assertLogs("smelite", "WARNING"):
+            with self.assertLogs("asl_rm", "WARNING"):
                 self.assertEqual(self.load(f"nodestat_seconds = {value}").nodestat_seconds, 5.0, value)
 
 
@@ -307,14 +307,14 @@ class EngineTests(unittest.IsolatedAsyncioTestCase):
 
     async def poll(self, engine, when, *numbers, settle=True):
         """Poll each node at ``when``; with ``settle``, also wait for the NodeStat reads it started."""
-        with mock.patch("smelite.monitor.time.time", return_value=when):
+        with mock.patch("asl_rm.monitor.time.time", return_value=when):
             for number in numbers:
                 await engine._poll_group_guarded([number], set())
             if settle and engine.air_time is not None:
                 await engine.air_time.settled()
 
     async def flush(self, engine, when):
-        with mock.patch("smelite.monitor.time.time", return_value=when):
+        with mock.patch("asl_rm.monitor.time.time", return_value=when):
             await engine._flush_totals(force=True)
         return engine.daily.today(when)["nodes"]
 
@@ -373,7 +373,7 @@ class EngineTests(unittest.IsolatedAsyncioTestCase):
                 self.answers = [nodestat("00:10:00:000"), nodestat("00:10:02:000"), failure, *again]
                 await self.poll(engine, NOON, RIDGE)
                 await self.poll(engine, NOON + 5, RIDGE)
-                with self.assertNoLogs("smelite", "ERROR"):
+                with self.assertNoLogs("asl_rm", "ERROR"):
                     await self.poll(engine, NOON + 10, RIDGE)
                 self.assertTrue(engine.hub.snapshots[RIDGE]["online"])
                 self.assertEqual(engine._held, {})
@@ -393,14 +393,14 @@ class EngineTests(unittest.IsolatedAsyncioTestCase):
         hang = asyncio.Event()
         # The read that times out is tried once more on a fresh connection, which times out too.
         self.answers = [nodestat("00:10:00:000"), hang, hang]
-        with mock.patch("smelite.airtime.NODESTAT_TIMEOUT", 0.05):
+        with mock.patch("asl_rm.airtime.NODESTAT_TIMEOUT", 0.05):
             await self.poll(engine, NOON, RIDGE)
             [polled] = engine.pool._clients.values()
             # The read due at 5 s gets no reply; the poll goes on without it, and doesn't start another.
             await self.poll(engine, NOON + 5, RIDGE, settle=False)
             self.assertIn(RIDGE, engine.air_time.reading)
             await self.poll(engine, NOON + 10, RIDGE, settle=False)
-            with self.assertLogs("smelite", "WARNING"):
+            with self.assertLogs("asl_rm", "WARNING"):
                 await engine.air_time.settled()
         self.assertEqual(self.nodestats(), [RIDGE, RIDGE, RIDGE])
         self.assertFalse(hang.is_set())
@@ -423,7 +423,7 @@ class EngineTests(unittest.IsolatedAsyncioTestCase):
         engine = self.engine(self.roles())
         self.answers = [nodestat("00:10:00:000"), ami.AmiError("AMI closed the connection"), nodestat("00:00:03:500")]
         await self.poll(engine, NOON, RIDGE)
-        with self.assertNoLogs("smelite", "WARNING"):
+        with self.assertNoLogs("asl_rm", "WARNING"):
             await self.poll(engine, NOON + 5, RIDGE)
         self.assertEqual(self.nodestats(), [RIDGE, RIDGE, RIDGE])
         # The lower count after the restart is added from 0.
@@ -431,7 +431,7 @@ class EngineTests(unittest.IsolatedAsyncioTestCase):
         await engine.air_time.close()
 
 
-HUB_DEMO = Path(__file__).resolve().parent.parent / "config" / "hub-demo" / "smelite.ini"
+HUB_DEMO = Path(__file__).resolve().parent.parent / "config" / "hub-demo" / "asl-rm.ini"
 
 
 class DemoTests(unittest.IsolatedAsyncioTestCase):
@@ -470,11 +470,11 @@ class DemoTests(unittest.IsolatedAsyncioTestCase):
                 engine = Engine(load_settings(HUB_DEMO), auth=None, directory=SimpleNamespace(rows={}),
                                 history=history, totals=store)
                 for offset in (0, 60):
-                    with mock.patch("smelite.monitor.time.time", return_value=NOON + offset):
+                    with mock.patch("asl_rm.monitor.time.time", return_value=NOON + offset):
                         await engine._poll_group(["1990"], set())
                         await engine.air_time.settled()
                 self.assertIn("1990", engine.daily._readings)
-                with mock.patch("smelite.monitor.time.time", return_value=NOON + 61):
+                with mock.patch("asl_rm.monitor.time.time", return_value=NOON + 61):
                     await engine._flush_totals(force=True)
                 tx = engine.daily.today(NOON + 61)["nodes"]["1990"]["tx_seconds"]
                 expected = self.counters("1990", NOON + 60).today - self.counters("1990", NOON).today
@@ -483,9 +483,9 @@ class DemoTests(unittest.IsolatedAsyncioTestCase):
 
                 stock = Engine(Settings(demo=True), auth=None, directory=SimpleNamespace(rows={}),
                                history=history, totals=store)
-                with mock.patch("smelite.monitor.demo.demo_network.nodestat") as asked:
+                with mock.patch("asl_rm.monitor.demo.demo_network.nodestat") as asked:
                     for offset in (0, 60):
-                        with mock.patch("smelite.monitor.time.time", return_value=NOON + offset):
+                        with mock.patch("asl_rm.monitor.time.time", return_value=NOON + offset):
                             await stock._poll_group(["1998", "1999"], set())
                             self.assertEqual(stock.air_time.reading, {})
                 asked.assert_not_called()

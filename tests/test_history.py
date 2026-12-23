@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from smelite.history import OFFLINE_GRACE, HistoryStore, KeyTracker, Keyup
+from asl_rm.history import OFFLINE_GRACE, HistoryStore, KeyTracker, Keyup
 
 
 def snap(rx=False, conns=(), online=True):

@@ -1,4 +1,4 @@
-"""The network map's far rings (fork feature, arakasi1/sm-elite#100), through the HTTP app.
+"""The network map's far rings (fork feature, #100), through the HTTP app.
 
 With ``[site] network_map = asl`` the server crawls AllStarLink's
 ``/api/stats/<node>`` for the nodes linked to ours and those in an open "+N"
@@ -16,15 +16,15 @@ from unittest import mock
 from aiohttp import web
 from aiohttp.test_utils import AioHTTPTestCase, TestServer
 
-from smelite import demo, netmap_far
-from smelite.astdb import NodeDirectory
-from smelite.auth import AuthStore
-from smelite.config import NodeConfig, load_settings
-from smelite.monitor import Engine
-from smelite.server import bootstrap, forwarded, guard, headers, websocket
+from asl_rm import demo, netmap_far
+from asl_rm.astdb import NodeDirectory
+from asl_rm.auth import AuthStore
+from asl_rm.config import NodeConfig, load_settings
+from asl_rm.monitor import Engine
+from asl_rm.server import bootstrap, forwarded, guard, headers, websocket
 
 REPO = Path(__file__).resolve().parents[1]
-HUB_DEMO = REPO / "config" / "hub-demo" / "smelite.ini"
+HUB_DEMO = REPO / "config" / "hub-demo" / "asl-rm.ini"
 
 # The hub demo's made-up hub and a repeater of ours; made-up outside nodes linked to the hub, and nodes beyond them.
 HUB, RIDGE = "1993", "1990"
@@ -111,13 +111,13 @@ class FarApp(AioHTTPTestCase):
         if self.STOCK:
             settings.nodes = [NodeConfig(node=node, host="demo", port=0, user="demo", password="") for node in ("1998", "1999")]
         if self.TONES:
-            settings.tones = "asl"  # arakasi1/sm-elite#98's directory tones, from a copy already on disk
+            settings.tones = "asl"  # #98's directory tones, from a copy already on disk
             (data / "asl-mapdata.tsv").write_text("".join(f"{node}\tN0X\t37\t-113\tTown\tDesc\t{tone}\n"
                                                          for node, tone in self.TONES.items()), encoding="utf-8")
         settings.data_dir = data
         settings.history_enabled = False
         settings.sessions_enabled = False
-        self.auth = AuthStore(data / "smelite.db")
+        self.auth = AuthStore(data / "asl-rm.db")
         directory = NodeDirectory(data / "astdb.txt", data / "private.txt", "", 15)
         directory.rows = {"1801": {"call": "N0FAR", "desc": "Far link", "location": "Far Town"}}
         # The made-up nodes are all below 2000, AllStarLink's private range, so the tests move the public range down.
@@ -343,7 +343,7 @@ class FarRingsTests(FarApp):
 
 class FirstLevelTests(FarApp):
     """The first level beyond a node one of our hubs dialed out to (class Linked) is asked about with its branch closed,
-    so the map knows who is keyed beyond it (arakasi1/sm-elite#254); it isn't drawn until the branch is open."""
+    so the map knows who is keyed beyond it (#254); it isn't drawn until the branch is open."""
 
     async def linked(self, answers, *snapshots):
         self.fake.answers = answers
@@ -377,7 +377,7 @@ class FirstLevelTests(FarApp):
         await socket.close()
 
     async def test_a_repeater_s_linked_node_is_asked_about_alone(self):
-        # A repeater's own link out stays in its own box (decided for arakasi1/sm-elite#256): the first level is a hub's.
+        # A repeater's own link out stays in its own box (decided for #256): the first level is a hub's.
         socket = await self.linked({NEAR: stats(NEAR, RIDGE, FAR[0])}, snap(RIDGE, conn(NEAR, "OUT")))
         await self.crawl(5)
         self.assertEqual(self.link(await self.latest(socket), RIDGE, NEAR)["class"], "linked")
@@ -433,7 +433,7 @@ class FirstLevelTests(FarApp):
         await self.crawl(2)
         self.assertIn("far_talker", self.link(await self.latest(socket), HUB, NEAR))
         self.fake.status = 500
-        with self.assertLogs("smelite", "WARNING"):
+        with self.assertLogs("asl_rm", "WARNING"):
             await self.crawl(6, every=netmap_far.FAIL_PAUSE)
         self.assertNotIn("far_talker", self.link(await self.latest(socket), HUB, NEAR))
         await socket.close()
@@ -482,7 +482,7 @@ class BudgetTests(FarApp):
         socket = await self.open_map()
         await self.poll(snap(HUB, conn(NEAR, "IN")))
         self.fake.status, self.fake.retry_after = 429, "120"
-        with self.assertLogs("smelite", "WARNING"):
+        with self.assertLogs("asl_rm", "WARNING"):
             await self.crawl(1, every=0)
         self.assertEqual(self.limiter.backoffs, [120.0])
         self.fake.status = 200
@@ -508,7 +508,7 @@ class BudgetTests(FarApp):
         socket = await self.open_map()
         await self.poll(snap(HUB, conn(NEAR, "IN"), conn(NEAR2, "IN")))
         self.fake.status = 500
-        with self.assertLogs("smelite", "WARNING") as logs:
+        with self.assertLogs("asl_rm", "WARNING") as logs:
             await self.crawl(1, every=0)
         self.assertIn("far rings pause", logs.output[0])
         latest = await self.latest(socket)
@@ -529,7 +529,7 @@ class BudgetTests(FarApp):
         socket = await self.open_map()
         await self.poll(snap(HUB, conn(NEAR, "IN"), conn(NEAR2, "IN")))
         self.fake.status = 500
-        with self.assertLogs("smelite", "WARNING"):
+        with self.assertLogs("asl_rm", "WARNING"):
             await self.crawl(1, every=netmap_far.FAIL_PAUSE)
             await self.crawl(1, every=netmap_far.CACHE_SECONDS + 10)
             await self.crawl(1)
@@ -540,7 +540,7 @@ class BudgetTests(FarApp):
 
 
 class FirstLevelBudgetTests(FarApp):
-    """The first level beyond a hub's Linked node (arakasi1/sm-elite#254) is asked within the same budget, limiter,
+    """The first level beyond a hub's Linked node (#254) is asked within the same budget, limiter,
     cache and 429 pause, after everything drawn, and no more than MAX_FIRST of it."""
 
     async def test_it_keeps_to_twenty_a_minute_after_an_open_branch_and_to_its_cap(self):
@@ -565,7 +565,7 @@ class FirstLevelBudgetTests(FarApp):
         await self.poll(snap(HUB, conn(NEAR, "OUT")))
         await self.crawl(1)
         self.fake.status, self.fake.retry_after = 429, "120"
-        with self.assertLogs("smelite", "WARNING"):
+        with self.assertLogs("asl_rm", "WARNING"):
             await self.crawl(1, every=0)
         self.assertEqual(self.limiter.backoffs, [120.0])
         self.fake.status = 200
@@ -670,12 +670,12 @@ class OddAnswerTests(FarApp):
 
 
     async def test_a_node_that_posts_no_stats_is_kept_as_none_without_a_warning_or_a_pause(self):
-        # A registered node that posts no stats gets a 200 with "stats": null (arakasi1/sm-elite#243): it is asked again
+        # A registered node that posts no stats gets a 200 with "stats": null (#243): it is asked again
         # only after NO_STATS_SECONDS, as a 404 is, and the crawl carries on with the next node.
         self.fake.answers = {NEAR: {"stats": None, "node": {"name": NEAR, "Status": "Active"}}, NEAR2: stats(NEAR2, HUB)}
         socket = await self.open_map()
         await self.poll(snap(HUB, conn(NEAR, "IN"), conn(NEAR2, "IN")))
-        with self.assertNoLogs("smelite", "WARNING"):
+        with self.assertNoLogs("asl_rm", "WARNING"):
             await self.crawl(2)
         self.assertEqual(self.fake.asked, [NEAR, NEAR2])
         self.assertFalse(self.engine.far.cache[NEAR].found)
@@ -689,14 +689,14 @@ class OddAnswerTests(FarApp):
         self.fake.answers = {NEAR: {"node": {"name": NEAR}}}
         socket = await self.open_map()
         await self.poll(snap(HUB, conn(NEAR, "IN")))
-        with self.assertLogs("smelite", "WARNING") as logs:
+        with self.assertLogs("asl_rm", "WARNING") as logs:
             await self.crawl(1)
         self.assertIn("no usable answer", logs.output[0])
         await socket.close()
 
 
 class DemoTests(FarApp):
-    """Demo mode crawls the hub demo's made-up stats (arakasi1/sm-elite#253), never AllStarLink: the fake stands in
+    """Demo mode crawls the hub demo's made-up stats (#253), never AllStarLink: the fake stands in
     for the HTTP answers only, so the budget, the shared limiter and the cache work as they do on a live site."""
 
     DEMO = True
@@ -747,7 +747,7 @@ class DemoTests(FarApp):
         return {node["id"] for node in data["nodes"] if node.get("keyed")}
 
     async def test_each_answer_is_kept_two_minutes(self):
-        # 1983 is Event 1's Linked node, so the first level beyond it (1950) is asked about too (arakasi1/sm-elite#254).
+        # 1983 is Event 1's Linked node, so the first level beyond it (1950) is asked about too (#254).
         socket = await self.linked(snap("1994", conn("1983", "OUT")))
         await self.crawl(119, every=1)
         self.assertEqual(self.limiter.turns, 2)

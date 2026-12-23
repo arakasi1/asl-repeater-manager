@@ -13,18 +13,18 @@ from unittest import mock
 from aiohttp import FormData, web
 from aiohttp.test_utils import AioHTTPTestCase
 
-from smelite import backup, site_logo
-from smelite.actions import ActionLog
-from smelite.admin import AdminTools
-from smelite.auth import AuthStore
-from smelite.history import HistoryStore, Keyup
-from smelite.last_keyup import LastKeyups
-from smelite.messages import MessageStore
-from smelite.schedule import Job, ScheduleStore
-from smelite.scheduled_links import ScheduledLinkStore
-from smelite.sessions import SessionStore
-from smelite.totals import TotalsStore
-from smelite.server import (
+from asl_rm import backup, site_logo
+from asl_rm.actions import ActionLog
+from asl_rm.admin import AdminTools
+from asl_rm.auth import AuthStore
+from asl_rm.history import HistoryStore, Keyup
+from asl_rm.last_keyup import LastKeyups
+from asl_rm.messages import MessageStore
+from asl_rm.schedule import Job, ScheduleStore
+from asl_rm.scheduled_links import ScheduledLinkStore
+from asl_rm.sessions import SessionStore
+from asl_rm.totals import TotalsStore
+from asl_rm.server import (
     account_password,
     settings_backup,
     settings_inspect,
@@ -41,7 +41,7 @@ LOGO = bytes.fromhex(  # a 2 by 3 pixel PNG
 class AccountStoreTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.auth = AuthStore(Path(self.tmp.name) / "smelite.db")
+        self.auth = AuthStore(Path(self.tmp.name) / "asl-rm.db")
         self.auth.create_user("ada", "long-password", "admin")
 
     def tearDown(self):
@@ -81,30 +81,30 @@ class BackupFileTests(unittest.TestCase):
         (self.conf / "favorites-club.ini").write_text("[general]\n")
         (self.conf / "dvswitch.ini.before-import").write_text("old")
         (self.conf / "notes.txt").write_text("not config")
-        self.auth = AuthStore(root / "smelite.db")
+        self.auth = AuthStore(root / "asl-rm.db")
         self.auth.create_user("ada", "long-password", "admin")
         self.auth.create_session(self.auth.get_user("ada"))
-        self.tables = {"smelite.db": AuthStore.tables}
+        self.tables = {"asl-rm.db": AuthStore.tables}
 
     def tearDown(self):
         self.auth.close()
         self.tmp.cleanup()
 
     def test_round_trip_leaves_out_sessions_and_stray_files(self):
-        blob = backup.create(self.conf, {"smelite.db": self.auth}, "0.0.1", "node-a")
+        blob = backup.create(self.conf, {"asl-rm.db": self.auth}, "0.0.1", "node-a")
         with backup.read(blob, self.tables) as archive:
             self.assertEqual(sorted(archive.config), ["favorites-club.ini", "nodes.ini"])
             self.assertEqual((archive.users, archive.admins, archive.groups()), (1, 1, ["config", "accounts"]))
-            db = sqlite3.connect(archive.data["smelite.db"])
+            db = sqlite3.connect(archive.data["asl-rm.db"])
             self.assertEqual(db.execute("SELECT COUNT(*) FROM sessions").fetchone()[0], 0)
             db.close()
-            folder = archive.data["smelite.db"].parent
+            folder = archive.data["asl-rm.db"].parent
         self.assertFalse(folder.exists())
 
     def archive(self, entries, manifest=None):
         buffer = io.BytesIO()
         with tarfile.open(fileobj=buffer, mode="w:gz") as tar:
-            data = json.dumps(manifest or {"app": "sm-elite", "format": 1}).encode()
+            data = json.dumps(manifest or {"app": "asl-rm", "format": 1}).encode()
             info = tarfile.TarInfo("manifest.json")
             info.size = len(data)
             tar.addfile(info, io.BytesIO(data))
@@ -127,17 +127,39 @@ class BackupFileTests(unittest.TestCase):
             self.archive([self.entry("config/rpt.conf")]),
             self.archive([self.entry("config/nodes.ini", kind=tarfile.SYMTYPE)]),
             self.archive([self.entry("config/nodes.ini", b"a\x00b")]),
-            self.archive([self.entry("data/smelite.db", b"not sqlite")]),
+            self.archive([self.entry("data/asl-rm.db", b"not sqlite")]),
             self.archive([], manifest={"app": "other", "format": 1}),
-            self.archive([], manifest={"app": "sm-elite", "format": 99}),
+            self.archive([], manifest={"app": "asl-rm", "format": 99}),
         ]
         for blob in bad:
             with self.assertRaises(backup.BackupError):
                 backup.read(blob, self.tables).__exit__()
 
+    def test_a_backup_made_under_the_old_name_restores_under_the_new_one(self):
+        path = self.conf.parent / "old.db"
+        self.auth.backup_to(path)
+        ini = (
+            b"[site]\ntitle = SM-Elite\n[paths]\ndata_dir = /var/lib/sm-elite\nfavorites = /etc/sm-elite\n"
+            b"[admin]\nhelper = /usr/lib/sm-elite/smelite-admin\n; notes: /srv/sm-elite /etc/sm-elite-old\n"
+        )
+        old = {"app": "sm-elite", "format": 1, "version": "0.2.24+fork52"}
+        entries = [
+            self.entry("config/smelite.ini", ini),
+            self.entry("config/nodes.ini", b"[1998]\nuser = smelite\n"),
+            self.entry("data/smelite.db", path.read_bytes()),
+        ]
+        with backup.read(self.archive(entries, manifest=old), self.tables) as archive:
+            self.assertEqual((sorted(archive.config), list(archive.data)), (["asl-rm.ini", "nodes.ini"], ["asl-rm.db"]))
+            self.assertEqual((archive.users, archive.admins), (1, 1))
+            self.assertEqual(archive.config["asl-rm.ini"].decode(), (
+                "[site]\ntitle = SM-Elite\n[paths]\ndata_dir = /var/lib/asl-rm\nfavorites = /etc/asl-rm\n"
+                "[admin]\nhelper = /usr/lib/asl-rm/asl-rm-admin\n; notes: /srv/sm-elite /etc/sm-elite-old\n"
+            ))
+            self.assertEqual(archive.config["nodes.ini"], b"[1998]\nuser = smelite\n")  # an AMI login is a credential, not a name of ours
+
     def test_accounts_without_an_admin_are_refused(self):
         self.auth.update_user("ada", "viewer", None)
-        blob = backup.create(self.conf, {"smelite.db": self.auth}, "0.0.1", "node-a")
+        blob = backup.create(self.conf, {"asl-rm.db": self.auth}, "0.0.1", "node-a")
         with self.assertRaisesRegex(backup.BackupError, "no admin"):
             backup.read(blob, self.tables)
 
@@ -163,7 +185,7 @@ class EndpointTests(AioHTTPTestCase):
         self.recorded = []
         self.rebuilt = 0
         self.reloaded = 0
-        auth = AuthStore(root / "smelite.db")
+        auth = AuthStore(root / "asl-rm.db")
         auth.create_user("ada", "long-password", "admin")
         auth.create_user("op", "long-password", "operator")
         history = HistoryStore(root / "history.db")
@@ -181,7 +203,7 @@ class EndpointTests(AioHTTPTestCase):
             session_store=SessionStore(root / "sessions.db"),
             reload_sessions=self.reload_sessions,
             publish_next_links=mock.AsyncMock(),  # fork feature (next scheduled link): test_next_links.py covers it
-            admin=AdminTools(True, root, root / "messages", "", demo=True, smelite_dir=conf),
+            admin=AdminTools(True, root, root / "messages", "", demo=True, asl_rm_dir=conf),
             login_failures={},
             record=lambda user, action, **fields: self.recorded.append((user, action, fields.get("detail", ""))),
         )
@@ -325,7 +347,7 @@ class EndpointTests(AioHTTPTestCase):
         self.ada = self.engine.auth.create_session(self.engine.auth.get_user("ada"))
 
     async def test_backup_and_restore_carry_the_site_logo(self):
-        # arakasi1/sm-elite#156, with a logo of the largest size that an upload may have.
+        # #156, with a logo of the largest size that an upload may have.
         auth = self.engine.auth
         largest = LOGO + os.urandom(site_logo.MAX_BYTES - len(LOGO))
         without = await (await self.post("/api/admin/settings-backup", self.ada, json={"password": "long-password"})).read()
@@ -367,7 +389,7 @@ class EndpointTests(AioHTTPTestCase):
             self.assertEqual(sorted(self.engine.totals.rows("2026-01-01", "2026-12-31")), converted)
 
     async def test_restore_refuses_wrong_password_and_missing_parts(self):
-        blob = backup.create(self.engine.settings.config_dir, {"smelite.db": self.engine.auth}, "0.0.1", "node-a")
+        blob = backup.create(self.engine.settings.config_dir, {"asl-rm.db": self.engine.auth}, "0.0.1", "node-a")
         cases = [("wrong", "accounts", 403), ("long-password", "history", 400), ("long-password", "everything", 400)]
         for password, parts, status in cases:
             form = FormData()

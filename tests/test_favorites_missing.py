@@ -5,8 +5,8 @@ from types import SimpleNamespace
 from aiohttp import web
 from aiohttp.test_utils import AioHTTPTestCase
 
-from smelite.auth import User
-from smelite.server import favorites_get, favorites_watch
+from asl_rm.auth import User
+from asl_rm.server import favorites_get, favorites_watch
 
 
 class MissingFavoritesTests(AioHTTPTestCase):

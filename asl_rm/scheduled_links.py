@@ -1,0 +1,645 @@
+"""Scheduled links (fork feature, #148): what is set up, and the runs in progress.
+
+A scheduled link is a named window (days or one date, a start and an end)
+during which one node is linked somewhere and then put back: a hub to an
+outside node or another of our hubs, or a repeater or partner hub into a hub
+or onto an outside node (GLOSSARY.md, ADR 0005). ``scheduled_links_runner.py``
+carries them out.
+
+Times are on the dashboard host's clock, placed by ``schedule.next_run``, so a
+time the clocks skip or repeat follows the Schedule dialog's rules. A window
+whose end isn't after its start ends the next day; its days are the start's.
+
+A run is a copy of the scheduled link made as it starts, with the links it
+dropped. So pausing, editing or removing a scheduled link never touches a run
+in progress: it still ends at the time it started with, and puts the node back.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+import unicodedata
+from collections.abc import Collection, Iterable, Iterator, Sequence
+from dataclasses import asdict, dataclass, field, replace
+from datetime import date, timedelta, tzinfo
+from pathlib import Path
+from typing import Any
+
+from .link_alerts import ALERTS, OFF, Say, dump, load
+from .schedule import DATE_RE, TIME_RE, local_minute, next_run, next_runs, run_label, when_label
+from .store import SQLiteStore
+from .verbs import Link, VerbError, Verbs, find_loop
+
+MAX_LINKS = 100
+MAX_NAME = 40
+DAY = 24 * 60
+EVERY_DAY = list(range(7))
+
+# Where a run is. Each is saved before the commands it stands for are sent, so a restart knows what may have been.
+STARTING = "starting"  # taking the node to the target; its old links may or may not be dropped yet
+LINKED = "linked"  # on the target until the end
+WAITING = "waiting"  # past its end, waiting for a pause on the hub (end_wait.py)
+LOCAL_WAIT = "waiting locally"  # the same, listening only to the node's own people
+LEAVING = "leaving"  # the wait is over, so the end goes ahead; still linked
+ENDING = "ending"  # dropping the scheduled link and making the old ones again
+UNDOING = "undoing"  # the same, after a start that failed
+WATCHING = "watching"  # over, but a hub that isn't answering may still have the node from a scheduled link
+
+
+@dataclass
+class ScheduledLink:
+    """One scheduled link, as set up.
+
+    ``checked`` is how far its starts have been dealt with: the next start is
+    the first one after it. So a start the dashboard missed is found when it
+    runs again, and none is ever run twice. None, after a restore, is from now on.
+
+    ``alerts`` are what it says on the air (link_alerts.py), and ``warned`` is the
+    start whose warning has been dealt with, so that it never plays twice.
+    ``broken`` is a saved one that is on but can't be read; it counts as off.
+    """
+
+    name: str
+    node: str
+    target: str
+    start: str
+    end: str
+    days: list[int]
+    owner: str
+    date: str = ""
+    enabled: bool = True
+    id: int | None = None
+    checked: float | None = 0.0
+    last_run: float | None = None
+    last_result: str = ""
+    alerts: dict[str, Say] = field(default_factory=lambda: load(""))
+    warned: float | None = None
+    broken: bool = False
+
+    def next_start(self, after: float, zone: tzinfo | None = None) -> float | None:
+        """When it next starts after the minute of ``after``, or None. A window the clocks skip whole has no start."""
+        for _ in range(3):
+            begins = next_run(self.days, self.date, self.start, after, zone)
+            if begins is None or self.ends_after(begins, zone) > begins:
+                return begins
+            after = begins
+        return None
+
+    def starts(self, after: float, before: float, zone: tzinfo | None = None) -> list[float]:
+        """Its starts after the minute of ``after`` and before ``before``, soonest first, paused or not: a hub's week
+        (#269). As ``next_start`` places them, so a window the clocks skip whole has none."""
+        first, last = (local_minute(stamp, zone).date() for stamp in (after, before))
+        days = [day for day in (first + timedelta(days=ahead) for ahead in range((last - first).days + 1))
+                if (day.isoformat() == self.date if self.date else day.weekday() in self.days)]
+        return [begins for begins in next_runs(days, [self.start], after, zone, len(days))
+                if begins < before and self.ends_after(begins, zone) > begins]
+
+    def ends_after(self, begins: float, zone: tzinfo | None = None) -> float:
+        """When the window that starts at ``begins`` ends."""
+        ends = next_run(EVERY_DAY, "", self.end, begins - 60, zone)
+        return begins if ends is None else ends
+
+    def settings(self) -> tuple[str, ...]:
+        """What someone set, in the order the store keeps it: all but whether it is on and how its runs went."""
+        return (self.name, self.node, self.target, self.start, self.end, ",".join(map(str, self.days)), self.date, self.owner,
+                dump(self.alerts))
+
+    def when(self) -> str:
+        """Its days and times in words: "Sun 19:45 to 21:00"."""
+        return f"{when_label(self.days, self.date)} {self.start} to {self.end}"
+
+    def as_dict(self, now: float, zone: tzinfo | None = None) -> dict[str, Any]:
+        upcoming = self.next_start(now, zone) if self.enabled else None
+        return {
+            "id": self.id,
+            "name": self.name,
+            "node": self.node,
+            "target": self.target,
+            "start": self.start,
+            "end": self.end,
+            "days": self.days,
+            "date": self.date,
+            "when": self.when(),
+            "owner": self.owner,
+            "enabled": self.enabled,
+            "last_run": self.last_run,
+            "last_result": self.last_result,
+            "next_run": upcoming,
+            "next_run_label": "" if upcoming is None else run_label(upcoming, zone),
+            "alerts": {which: asdict(say) for which, say in self.alerts.items()},
+        }
+
+
+@dataclass
+class Dropped:
+    """A link a run dropped or is still to drop, as it was.
+
+    ``gone`` is set once it was seen gone, so one there after that was made by
+    someone else. ``back`` is set once the end has dealt with it.
+    """
+
+    link: Link
+    back: bool = False
+    gone: bool = False
+
+    @property
+    def remote(self) -> str:
+        """The node at its far end."""
+        return self.link.b
+
+
+@dataclass(frozen=True)
+class BridgeDrop:
+    """Fork feature (bridges, #224): a bridge the dashboard dropped from its hub (bridge_watch.py).
+
+    ``node`` is the bridge, ``hub`` the hub it left, and ``mode`` and ``permanent`` its link as it was, to dial again
+    that way. ``source`` is the hub whose outside link it left for, its own or one joined to it, ``remote`` that
+    outside node, and ``at`` when it was dropped.
+    """
+
+    node: str
+    hub: str
+    mode: str
+    permanent: bool | None
+    source: str
+    remote: str
+    at: float
+
+
+@dataclass
+class Run:
+    """One window in progress, with its own copy of what it needs to end.
+
+    ``made`` is False when the node was already on the target at the start:
+    the end then leaves that link. ``gone`` is set once the link the run made
+    was seen gone, so one there after that was made by someone else. ``start`` is
+    the window's start as its alerts say it, "" in a run from before it was kept. ``tried``
+    is when the end first failed. ``broken`` says what of a saved run can't be
+    read, and what comes of that.
+
+    ``unread`` are our hubs that didn't answer as it started: the node may be
+    linked to one, and would be in two hubs. With each is whether that link would
+    have to come back at the end. It wouldn't when it is an earlier scheduled
+    link's: that has to go even when this run is over (``WATCHING``). They are kept apart from the rest
+    (``ScheduledLinkStore.hub_read``), since a link made by hand settles one too.
+    """
+
+    link_id: int
+    name: str
+    node: str
+    target: str
+    owner: str
+    started: float
+    ends: float
+    phase: str = STARTING
+    made: bool = True
+    tried: float | None = None
+    dropped: list[Dropped] = field(default_factory=list)
+    id: int | None = None
+    alerts: dict[str, Say] = field(default_factory=lambda: load(""))
+    gone: bool = False
+    broken: str = ""
+    start: str = ""
+    unread: dict[str, bool] = field(default_factory=dict)
+
+    def remember(self, links: Iterable[Link]) -> None:
+        """Add links being dropped, beside any a start that was cut short or an earlier run had dropped already."""
+        known = {item.remote: item for item in self.dropped}
+        for link in links:
+            if link.b in known:
+                known[link.b].gone = False  # there again, so to be dropped
+            else:
+                self.dropped.append(Dropped(link))
+
+    @property
+    def unrestored(self) -> list[Dropped]:
+        """The links the start dropped that the end has yet to make again."""
+        return [item for item in self.dropped if not item.back]
+
+    def as_dict(self) -> dict[str, Any]:
+        return {"link": self.link_id, "name": self.name, "node": self.node, "target": self.target,
+                "ends": self.ends, "ends_label": run_label(self.ends), "made": self.made,
+                "waiting": self.phase in (WAITING, LOCAL_WAIT)}
+
+
+def next_on_hubs(links: Iterable[ScheduledLink], hubs: Collection[str], now: float,
+                 zone: tzinfo | None = None) -> dict[str, tuple[float, ScheduledLink]]:
+    """The next scheduled link to start on each hub, whichever end of it the hub is, and when; hubs with none left out.
+
+    Read from what is set up and the clock alone, never from the runs: whoever may know only what is planned can't tell
+    from it whether a start worked. Of two at one time, the first by name.
+    """
+    found: dict[str, tuple[float, ScheduledLink]] = {}
+    for link in links:
+        begins = link.next_start(now, zone) if link.enabled else None
+        if begins is None:
+            continue
+        for hub in {link.node, link.target} & set(hubs):
+            if hub not in found or (begins, link.name) < (found[hub][0], found[hub][1].name):
+                found[hub] = (begins, link)
+    return found
+
+
+# ---- checks when one is saved ----
+
+
+def clean_name(name: str) -> str:
+    """The name on one line, without characters that don't show or that turn the text around them, as people who
+    aren't logged in see it too (#150)."""
+    return " ".join("".join(" " if unicodedata.category(ch)[0] == "C" else ch for ch in name).split())
+
+
+def seats(node: str, target: str, verbs: Verbs) -> set[str]:
+    """The nodes that can be in only one scheduled link at a time while ``node`` is linked to ``target``.
+
+    The node itself, since its dialed-out links are what is replaced. Not the
+    target: several nodes may join one hub at once. But a partner hub sits in one
+    hub at a time, so linking one of our hubs to it takes its place too.
+    """
+    return {node} | ({target} if target in verbs.partner_hubs and node in verbs.hubs else set())
+
+
+def _windows(link: ScheduledLink, around: Iterable[date]) -> Iterator[tuple[int, int]]:
+    """The link's windows that start on these days or the day before or after, as minutes of the calendar."""
+    once = date.fromisoformat(link.date) if link.date else None
+    begins, ends = (int(clock[:2]) * 60 + int(clock[3:]) for clock in (link.start, link.end))
+    length = (ends - begins) % DAY
+    for day in sorted({day + timedelta(days=step) for day in around for step in (-1, 0, 1)}):
+        if day == once if once else day.weekday() in link.days:
+            first = day.toordinal() * DAY + begins
+            yield first, first + length
+
+
+def refuse_conflicts(link: ScheduledLink, others: Sequence[ScheduledLink], verbs: Verbs, today: date) -> None:
+    """Raise ValueError, naming the other, when ``link`` would overlap another on its node or close a loop with them.
+
+    ``others`` are the ones that are on. Windows that only touch don't overlap.
+    """
+    if link.date:
+        days = {date.fromisoformat(link.date)}
+    else:
+        # A week stands for every week, plus the days round each one-time link.
+        days = {today + timedelta(days=ahead) for ahead in range(7)}
+        for other in others:
+            if other.date:
+                days |= {date.fromisoformat(other.date) + timedelta(days=step) for step in (-1, 0, 1)}
+    mine = list(_windows(link, days))
+    theirs = [(other, list(_windows(other, days))) for other in others]
+    ours = seats(link.node, link.target, verbs)
+    for other, windows in theirs:
+        shared = ours & seats(other.node, other.target, verbs)
+        if shared and any(first < last and begins < ends for begins, last in mine for first, ends in windows):
+            name = verbs.name(link.node if link.node in shared else min(shared))
+            raise ValueError(f'It overlaps "{other.name}" ({other.when()}), which also links {name}')
+    joins = Link(link.node, link.target)
+    for begins, last in mine:
+        # What is linked together changes only as a window starts, so those are the moments to check.
+        starts = {begins} | {first for _, windows in theirs for first, _ends in windows if begins < first < last}
+        for moment in sorted(starts):
+            beside = [(other, Link(other.node, other.target)) for other, windows in theirs
+                      if any(first <= moment < ends for first, ends in windows)]
+            try:
+                verbs.refuse_loop([joins], [planned for _, planned in beside])
+            except VerbError as exc:
+                loop = set(find_loop(joins, [planned for _, planned in beside if {planned.a, planned.b} <= set(verbs.hubs)]))
+                names = " and ".join(dict.fromkeys(f'"{other.name}"' for other, planned in beside
+                                                   if {planned.a, planned.b} <= loop))
+                raise ValueError(f"{exc}, with {names} at the same time") from exc
+
+
+def validate(link: ScheduledLink, *, others: Sequence[ScheduledLink], runs: Sequence[Run], verbs: Verbs, now: float,
+             today: date, zone: tzinfo | None = None) -> ScheduledLink:
+    """Clean a scheduled link from the API, raising ValueError with a message the page can show.
+
+    ``others`` are every scheduled link but this one, ``runs`` the ones in progress.
+    Who may link these nodes is the caller's to check (``Verbs.allows``).
+    """
+    link.name = clean_name(link.name)
+    if not link.name:
+        raise ValueError("give it a name")
+    if len(link.name) > MAX_NAME:
+        raise ValueError(f"keep the name to {MAX_NAME} characters")
+    for clock, what in ((link.start, "start"), (link.end, "end")):
+        if not TIME_RE.fullmatch(clock):
+            raise ValueError(f"pick {'a' if what == 'start' else 'an'} {what} time")
+    if link.start == link.end:
+        raise ValueError("the end has to be at another time than the start")
+    link.date = link.date.strip()
+    if link.date:
+        try:
+            once = date.fromisoformat(link.date) if DATE_RE.fullmatch(link.date) else None
+        except ValueError:
+            once = None
+        if once is None:
+            raise ValueError("pick a date")
+        link.days = []
+    else:
+        link.days = sorted({day for day in link.days if type(day) is int and 0 <= day <= 6})
+        if not link.days:
+            raise ValueError("pick at least one day, or a single date")
+    begins = link.next_start(now, zone)
+    if begins is None:
+        raise ValueError("that date and time has already passed")
+    refuse_conflicts(link, [other for other in others if other.enabled], verbs, today)
+    for run in runs:
+        if begins < run.ends and seats(link.node, link.target, verbs) & seats(run.node, run.target, verbs):
+            raise ValueError(f'It would start while "{run.name}" is still running, until {run_label(run.ends, zone)}')
+    return link
+
+
+class ScheduledLinkStore(SQLiteStore):
+    """``scheduled_links.db``: the scheduled links, the runs in progress and the links each run dropped.
+
+    Fork feature (bridges, #224): also the bridges the dashboard dropped from their hubs
+    (``bridge_drops``), which aren't in ``tables``: backups from before them are still good.
+    """
+
+    tables = ("links", "runs", "dropped")
+
+    def _init(self) -> None:
+        # AUTOINCREMENT: a run outlives a removed link, and must not pass to a new one with its id.
+        self._db.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS links (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                node TEXT NOT NULL,
+                target TEXT NOT NULL,
+                start TEXT NOT NULL,
+                end TEXT NOT NULL,
+                days TEXT NOT NULL,
+                date TEXT NOT NULL DEFAULT '',
+                owner TEXT NOT NULL,
+                enabled INTEGER NOT NULL DEFAULT 1,
+                checked REAL,
+                last_run REAL,
+                last_result TEXT NOT NULL DEFAULT ''
+            );
+            CREATE TABLE IF NOT EXISTS runs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                link INTEGER NOT NULL,
+                name TEXT NOT NULL,
+                node TEXT NOT NULL,
+                target TEXT NOT NULL,
+                owner TEXT NOT NULL,
+                started REAL NOT NULL,
+                ends REAL NOT NULL,
+                phase TEXT NOT NULL,
+                made INTEGER NOT NULL,
+                tried REAL
+            );
+            CREATE TABLE IF NOT EXISTS dropped (
+                run INTEGER NOT NULL,
+                remote TEXT NOT NULL,
+                mode TEXT NOT NULL,
+                permanent INTEGER,
+                up INTEGER NOT NULL,
+                back INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE TABLE IF NOT EXISTS bridge_drops (
+                node TEXT NOT NULL,
+                hub TEXT NOT NULL,
+                mode TEXT NOT NULL,
+                permanent INTEGER,
+                source TEXT NOT NULL,
+                remote TEXT NOT NULL,
+                at REAL NOT NULL
+            );
+            """
+        )
+        # Alerts (#151), and what was seen gone, came later than these tables.
+        for table, column in (("links", "alerts TEXT NOT NULL DEFAULT ''"), ("links", "warned REAL"),
+                              ("runs", "alerts TEXT NOT NULL DEFAULT ''"), ("runs", "gone INTEGER NOT NULL DEFAULT 0"),
+                              ("dropped", "gone INTEGER NOT NULL DEFAULT 0"),
+                              ("dropped", "unread INTEGER NOT NULL DEFAULT 0"),
+                              ("runs", "start TEXT NOT NULL DEFAULT ''")):  # #201
+            if column.split()[0] not in {row["name"] for row in self._db.execute(f"PRAGMA table_info({table})")}:
+                self._db.execute(f"ALTER TABLE {table} ADD COLUMN {column}")
+
+    def restore_from(self, path: Path) -> None:
+        """Take the scheduled links from a backup, but never its runs.
+
+        Those were in progress when the backup was made. A run in progress now
+        stays, so the node it moved is still put back. Starts that passed since
+        the backup weren't missed.
+        """
+        running = self.runs()
+        out = self.bridge_drops()  # Fork feature (bridges, #224): live too, so they come back
+        super().restore_from(path)
+        with self._db:
+            self._db.execute("DELETE FROM dropped")
+            self._db.execute("DELETE FROM runs")
+            self._db.execute("UPDATE links SET checked = NULL")
+            for run in running:
+                # The backup may have given the id to another link.
+                self._write_run(replace(run, link_id=0))
+                self._write_unread(run)
+            self._db.execute("DELETE FROM bridge_drops")
+            for drop in out:
+                self._write_bridge_drop(drop)
+
+    # ---- the scheduled links ----
+
+    @staticmethod
+    def _link(row: sqlite3.Row) -> ScheduledLink:
+        fields = dict(row)
+        try:
+            fields["days"] = [int(day) for day in fields["days"].split(",") if day]
+            if not all(TIME_RE.fullmatch(clock) for clock in (fields["start"], fields["end"])):
+                raise ValueError("no such time")
+            if fields["date"]:
+                date.fromisoformat(fields["date"])
+            if not isinstance(fields["checked"], float | None) or not set(fields["days"]) <= set(EVERY_DAY):
+                raise ValueError("no such day")
+            fields["alerts"] = load(fields["alerts"])
+        except (AttributeError, TypeError, ValueError):
+            fields |= {"days": [], "date": "", "alerts": load(""), "broken": bool(fields["enabled"]), "enabled": False}
+        fields["enabled"] = bool(fields["enabled"])
+        return ScheduledLink(**fields)
+
+    def links(self) -> list[ScheduledLink]:
+        return [self._link(row) for row in self._db.execute("SELECT * FROM links ORDER BY date != '', date, start, name, id")]
+
+    def get(self, link_id: int) -> ScheduledLink | None:
+        row = self._db.execute("SELECT * FROM links WHERE id = ?", (link_id,)).fetchone()
+        return None if row is None else self._link(row)
+
+    def add(self, link: ScheduledLink, now: float) -> ScheduledLink:
+        if self._db.execute("SELECT COUNT(*) FROM links").fetchone()[0] >= MAX_LINKS:
+            raise ValueError(f"there are already {MAX_LINKS} scheduled links")
+        with self._db:
+            added = self._db.execute(
+                "INSERT INTO links (name, node, target, start, end, days, date, owner, alerts, checked)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", (*link.settings(), now))
+        link.id, link.checked = added.lastrowid, now
+        return link
+
+    def update(self, link: ScheduledLink, now: float) -> None:
+        """Save an edited link and turn it on again; its last run stays. A warning played already isn't repeated, unless
+        the link is another one now."""
+        with self._db:
+            self._db.execute(
+                "UPDATE links SET name = ?, node = ?, target = ?, start = ?, end = ?, days = ?, date = ?, owner = ?, alerts = ?,"
+                " checked = ?, warned = CASE WHEN node = ? AND target = ? THEN warned END, enabled = 1 WHERE id = ?",
+                (*link.settings(), now, link.node, link.target, link.id))
+
+    def set_enabled(self, link_id: int, enabled: bool, now: float) -> None:
+        """Pause or resume a link; the starts it was paused through weren't missed."""
+        with self._db:
+            self._db.execute("UPDATE links SET enabled = ?, checked = ? WHERE id = ?", (int(enabled), now, link_id))
+
+    def delete(self, link_id: int) -> None:
+        with self._db:
+            self._db.execute("DELETE FROM links WHERE id = ?", (link_id,))
+
+    def checked(self, link: ScheduledLink, upto: float) -> None:
+        """The link's starts up to ``upto`` are dealt with. A one-time link is done then, and turns itself off.
+
+        One that someone edited, paused, resumed or removed since ``link`` was read is left as they made it.
+        """
+        with self._db:
+            self._checked(link, upto)
+
+    def _checked(self, link: ScheduledLink, upto: float) -> None:
+        if self._is(link, link.checked, link.enabled):
+            self._db.execute("UPDATE links SET checked = ?, enabled = enabled AND date = '' WHERE id = ?", (upto, link.id))
+
+    def _is(self, link: ScheduledLink, checked: float | None, enabled: bool) -> bool:
+        """Whether the saved link is still this one, with ``checked`` as a run left it: whatever a person does changes that."""
+        now = self.get(link.id)
+        return now is not None and (now.settings(), now.checked, now.enabled) == (link.settings(), checked, enabled)
+
+    def warned(self, link_id: int, begins: float) -> None:
+        """The warning of the start at ``begins`` has been dealt with, played or not."""
+        with self._db:
+            self._db.execute("UPDATE links SET warned = ? WHERE id = ?", (begins, link_id))
+
+    def report(self, link_id: int, when: float, result: str) -> None:
+        """What last happened to the link, for the list."""
+        with self._db:
+            self._db.execute("UPDATE links SET last_run = ?, last_result = ? WHERE id = ?", (when, result[:300], link_id))
+
+    # ---- the runs in progress ----
+
+    def runs(self) -> list[Run]:
+        dropped: dict[int, list[Dropped]] = {}
+        unread: dict[int, dict[str, bool]] = {}
+        nodes = {}
+        rows = self._db.execute("SELECT * FROM runs ORDER BY id").fetchall()
+        for row in rows:
+            nodes[row["id"]] = row["node"]
+        for row in self._db.execute("SELECT * FROM dropped ORDER BY rowid"):
+            if row["unread"]:
+                unread.setdefault(row["run"], {})[row["remote"]] = not row["back"]
+                continue
+            permanent = None if row["permanent"] is None else bool(row["permanent"])
+            link = Link(nodes.get(row["run"], ""), row["remote"], row["mode"], permanent, bool(row["up"]))
+            dropped.setdefault(row["run"], []).append(Dropped(link, bool(row["back"]), bool(row["gone"])))
+        return [self._run(row, dropped.get(row["id"], []), unread.get(row["id"], {})) for row in rows]
+
+    @staticmethod
+    def _run(row: sqlite3.Row, dropped: list[Dropped], unread: dict[str, bool]) -> Run:
+        """A run as saved. One whose times can't be read is over: the node must not stay on the target for good."""
+        broken = ""
+        try:
+            alerts = load(row["alerts"])
+        except (AttributeError, TypeError, ValueError):
+            alerts, broken = {which: Say(OFF) for which in ALERTS}, "its alerts can't be read, so it plays none"
+        started, ends, tried = (row[key] if isinstance(row[key], float) else None for key in ("started", "ends", "tried"))
+        if started is None or ends is None:
+            started, ends, broken = started or 0.0, 0.0, "its times can't be read, so it ends now"
+        start = row["start"] if isinstance(row["start"], str) and TIME_RE.fullmatch(row["start"]) else ""
+        return Run(row["link"], row["name"], row["node"], row["target"], row["owner"], started, ends, row["phase"],
+                   bool(row["made"]), tried, dropped, row["id"], alerts, bool(row["gone"]), broken, start, unread)
+
+    def under_way(self) -> list[Run]:
+        """The runs that aren't over: without those that only watch a silent hub."""
+        return [run for run in self.runs() if run.phase != WATCHING]
+
+    def begin(self, link: ScheduledLink, run: Run, earlier: Run | None = None) -> None:
+        """Save a run as it starts, in place of an ``earlier`` one whose links it takes over.
+
+        Its start is dealt with from here on, whatever happens next, unless ``defer`` takes that back.
+        """
+        with self._db:
+            self._checked(link, run.started)
+            self._write_run(run)
+            self._write_unread(run)
+            if earlier is not None:
+                self._end(earlier)
+
+    def defer(self, link: ScheduledLink, run: Run, earlier: Run | None = None) -> None:
+        """Take ``begin`` back: nothing came of the start, so it is still to be made, unless someone changed the link since."""
+        with self._db:
+            self._end(run)
+            if self._is(link, run.started, link.enabled and not link.date):
+                self._db.execute("UPDATE links SET checked = ?, enabled = ? WHERE id = ?",
+                                 (link.checked, int(link.enabled), link.id))
+            if earlier is not None:
+                self._write_run(earlier)
+                self._write_unread(earlier)
+        run.id = None
+
+    def save(self, run: Run) -> None:
+        """Save where the run is, and every link it has dropped."""
+        with self._db:
+            self._write_run(run)
+
+    def _write_run(self, run: Run) -> None:
+        written = self._db.execute(
+            "INSERT OR REPLACE INTO runs (id, link, name, node, target, owner, started, ends, phase, made, tried, alerts, gone,"
+            " start) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (run.id, run.link_id, run.name, run.node, run.target, run.owner, run.started, run.ends, run.phase,
+             int(run.made), run.tried, dump(run.alerts), int(run.gone), run.start))
+        run.id = written.lastrowid
+        self._db.execute("DELETE FROM dropped WHERE run = ? AND unread = 0", (run.id,))
+        self._db.executemany(
+            "INSERT INTO dropped (run, remote, mode, permanent, up, back, gone) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            [(run.id, item.remote, item.link.mode, None if item.link.permanent is None else int(item.link.permanent),
+              int(item.link.up), int(item.back), int(item.gone)) for item in run.dropped])
+
+    def _write_unread(self, run: Run) -> None:
+        self._db.executemany("INSERT INTO dropped (run, remote, mode, up, back, unread) VALUES (?, ?, '', 0, ?, 1)",
+                             [(run.id, hub, int(not comes_back)) for hub, comes_back in run.unread.items()])
+
+    def hub_read(self, hub: str, *, node: str = "", run: Run | None = None) -> None:
+        """It is known now how ``hub`` and a run's node are linked: that run's, or any run's of ``node``."""
+        with self._db:
+            self._db.execute(
+                "DELETE FROM dropped WHERE unread = 1 AND remote = ? AND run IN (SELECT id FROM runs WHERE id = ? OR node = ?)",
+                (hub, run and run.id, node))
+
+    def end(self, run: Run) -> None:
+        """The run is over."""
+        with self._db:
+            self._end(run)
+
+    def _end(self, run: Run) -> None:
+        self._db.execute("DELETE FROM dropped WHERE run = ?", (run.id,))
+        self._db.execute("DELETE FROM runs WHERE id = ?", (run.id,))
+
+    # ---- fork feature (bridges, #224): the bridges the dashboard dropped ----
+
+    def bridge_drops(self, *, node: str = "", hub: str = "") -> list[BridgeDrop]:
+        """The bridges out of their hubs because the dashboard dropped them: every one, or a bridge's, or a hub's."""
+        rows = self._db.execute("SELECT * FROM bridge_drops WHERE ? IN ('', node) AND ? IN ('', hub) ORDER BY rowid",
+                                (node, hub))
+        return [BridgeDrop(row["node"], row["hub"], row["mode"], None if row["permanent"] is None else bool(row["permanent"]),
+                           row["source"], row["remote"], row["at"]) for row in rows]
+
+    def bridge_dropped(self, drop: BridgeDrop) -> None:
+        """Save a bridge's drop before it is sent, in place of any earlier one of that bridge: it goes back to one hub."""
+        with self._db:
+            self._write_bridge_drop(drop)
+
+    def _write_bridge_drop(self, drop: BridgeDrop) -> None:
+        self._db.execute("DELETE FROM bridge_drops WHERE node = ?", (drop.node,))
+        self._db.execute(
+            "INSERT INTO bridge_drops (node, hub, mode, permanent, source, remote, at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (drop.node, drop.hub, drop.mode, None if drop.permanent is None else int(drop.permanent), drop.source,
+             drop.remote, drop.at))
+
+    def bridge_back(self, node: str, hub: str) -> None:
+        """Forget a bridge's drop from a hub: it is back, or someone linked it somewhere else."""
+        with self._db:
+            self._db.execute("DELETE FROM bridge_drops WHERE node = ? AND hub = ?", (node, hub))

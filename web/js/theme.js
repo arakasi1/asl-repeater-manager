@@ -30,7 +30,7 @@ const THEME_COLORS = [
 ];
 
 // Fork feature (graphite palette): the stock status colors, which also fill keys older custom themes lack
-// (smelite/themes.py DEFAULT_COLORS has the same values). One loud color, amber, means on the air; the rest are
+// (asl_rm/themes.py DEFAULT_COLORS has the same values). One loud color, amber, means on the air; the rest are
 // calmer, telemetry and playback share one, and favorite activity is magenta so it isn't read as an error.
 const STOCK_STATUS = {
   local: "#f9b13e", network: "#6dbbe8", telemetry: "#cfb8f5", playback: "#cfb8f5", linked: "#74c692",
@@ -49,7 +49,7 @@ const LIGHT_STATUS = {
 // Fork feature (theme rework): every built-in theme meets WCAG AA where app.css uses its colors (tests/test_themes.py),
 // and each commits to one look. Dark is near-neutral graphite with a pale steel accent. Upstream's ids are kept so a
 // browser's saved pick still works, but their colors are new.
-// Fork feature (status colors apart, arakasi1/sm-elite#157): in each theme the seven status colors (local, network,
+// Fork feature (status colors apart, #157): in each theme the seven status colors (local, network,
 // telemetry, linked, heat, danger, warn) are at least 12 apart from one another in OKLab x 100, which the tests check.
 const BUILT_IN_THEMES = [
   {
@@ -116,13 +116,13 @@ const BUILT_IN_THEMES = [
   },
 ];
 
-const THEME_KEY = "smelite-theme";
-const CUSTOM_THEMES_KEY = "smelite-custom-themes";
-const SITE_THEME_KEY = "smelite-site-theme";
+const THEME_KEY = "asl-rm-theme";
+const CUSTOM_THEMES_KEY = "asl-rm-custom-themes";
+const SITE_THEME_KEY = "asl-rm-site-theme";
 // Fork feature (site themes): the site's own custom themes, kept here so a pick of one is on before the page paints.
-const SITE_THEMES_KEY = "smelite-site-themes";
+const SITE_THEMES_KEY = "asl-rm-site-themes";
 const HEX_COLOR = /^#[0-9a-f]{6}$/;
-// Fork feature (theme fonts): a custom theme may name a font family (smelite/themes.py FONT has the same pattern).
+// Fork feature (theme fonts): a custom theme may name a font family (asl_rm/themes.py FONT has the same pattern).
 const THEME_FONT = /^[A-Za-z0-9][A-Za-z0-9 _-]{0,59}$/;
 // Fork feature (graphite palette): the platform's own UI face first; app.css's --sans has the same list.
 const STOCK_SANS = 'system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Liberation Sans", sans-serif';
@@ -165,7 +165,7 @@ function customThemes() {
 
 function saveCustomThemes(list) {
   localStorage.setItem(CUSTOM_THEMES_KEY, JSON.stringify(list.map(({ id, label, colors, font }) => ({ id, label, colors, ...(font ? { font } : {}) })))); // font: Fork feature (theme fonts)
-  renderSiteTab(); // Fork feature (Admin page, arakasi1/sm-elite#299): js/admin-site.js, when it is open behind the dialog
+  renderSiteTab(); // Fork feature (Admin page, #299): js/admin-site.js, when it is open behind the dialog
 }
 
 // Fork feature (site themes): picked as "site:<key>", so a rename on the server keeps the pick.
@@ -408,10 +408,10 @@ function deleteTheme(theme) {
 }
 
 function exportTheme(theme) {
-  const blob = new Blob([JSON.stringify({ format: "sm-elite-theme", version: 1, label: theme.label, colors: theme.colors, ...(theme.font ? { font: theme.font } : {}) }, null, 2)], { type: "application/json" }); // font: Fork feature (theme fonts)
+  const blob = new Blob([JSON.stringify({ format: "asl-rm-theme", version: 1, label: theme.label, colors: theme.colors, ...(theme.font ? { font: theme.font } : {}) }, null, 2)], { type: "application/json" }); // font: Fork feature (theme fonts)
   const link = document.createElement("a");
   link.href = URL.createObjectURL(blob);
-  link.download = `${theme.label.replace(/[^A-Za-z0-9_-]+/g, "-").toLowerCase() || "theme"}.sm-elite-theme.json`;
+  link.download = `${theme.label.replace(/[^A-Za-z0-9_-]+/g, "-").toLowerCase() || "theme"}.asl-rm-theme.json`;
   document.body.append(link);
   link.click();
   link.remove();
@@ -427,11 +427,11 @@ async function importTheme(file) {
     renderThemes();
     themeStatus(`Imported ${theme.label} and switched to it.`);
   } catch {
-    themeStatus("That file is not an SM-Elite theme.", true);
+    themeStatus("That file is not an ASL Repeater Manager theme.", true);
   }
 }
 
-// Fork feature (Settings as one popup, arakasi1/sm-elite#304): the Theme tab opens, another takes its place, and the popup
+// Fork feature (Settings as one popup, #304): the Theme tab opens, another takes its place, and the popup
 // closes (js/settings.js). A theme being edited waits while another tab is open, and the page shows this browser's own.
 function showThemes() {
   if (theme_state.draft) {

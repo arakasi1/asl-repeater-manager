@@ -1,20 +1,20 @@
-// Fork feature (network map, arakasi1/sm-elite#99): where everything on the
+// Fork feature (network map, #99): where everything on the
 // network map goes. js/netmap.js keeps the map's data and selection
 // and draws what netmapLayout returns, without knowing how it was worked out;
-// every other function here is the layout's own (arakasi1/sm-elite#169).
+// every other function here is the layout's own (#169).
 //
 // The map is bands, one per hub, stacked in the page's node order
-// (arakasi1/sm-elite#160). A band reads left to right: the hub's repeaters as
+// (#160). A band reads left to right: the hub's repeaters as
 // cards, the hub as a rail as tall as its band, then a box of linked nodes and
 // a box of app users. Every line is horizontal and meets the rail at the height
 // of its own card or box, so a line belongs to that card or box and moves with
 // it. A talker in a box has one of its own beside the box's (js/netmap-traffic.js). On a map with cards how a card's line
-// is drawn, and the lines of a hub's boxes, are js/netmap-lines.js's (arakasi1/sm-elite#287, arakasi1/sm-elite#288).
+// is drawn, and the lines of a hub's boxes, are js/netmap-lines.js's (#287, #288).
 // A hub joined to another of our hubs sits below it, with a bracket between
-// their rails (arakasi1/sm-elite#161), or on a map with cards a straight line
-// where they are neighbors (arakasi1/sm-elite#289). Our repeaters that are in no hub come
+// their rails (#161), or on a map with cards a straight line
+// where they are neighbors (#289). Our repeaters that are in no hub come
 // last, in a group without a rail. A stage too narrow for the columns gets a form that reads down instead:
-// js/netmap-phone.js (arakasi1/sm-elite#167).
+// js/netmap-phone.js (#167).
 //
 // A card or a rail is one of our nodes and is drawn once. A pill is one link,
 // so a station linked to two of our hubs has a pill on each.
@@ -23,7 +23,7 @@
 // netmapPhoneBelow and netmapPhoneLayout, netmap-traffic.js's netmapTalkerLines and netmapTurn, netmap-crowd.js's netmapCrowd, netmap-timer.js's NETMAP_TX, netmap-far.js's netmapPlaceBranches and netmap-dialed.js's netmapHubKinds, netmapPlaceHubBox and netmapBoxWire and netmap-lines.js's netmapGroupLines, netmapLinedRoom and netmapPlaceStraightJoins, only when called. It changes
 // neither the page nor netmapState. Besides its arguments it reads only what holds for every map on the page: whether
 // the site crawls AllStarLink (state.boot.network_map), whether the page's maps have cards (netmap-dialed.js's
-// netmapCardsPage, through netmap-far.js's netmapMoreApart: arakasi1/sm-elite#255), and since #258 how wide a branch's
+// netmapCardsPage, through netmap-far.js's netmapMoreApart: #255), and since #258 how wide a branch's
 // chip is in the map's fonts (netmap-chips.js's netmapChipRooms, from netmapState.measure) and which node is a hub
 // (network.js's networkRole). So on one page the same arguments always give the same layout.
 
@@ -53,37 +53,37 @@ const NETMAP_JOIN = { reach: 16, lane: 9, end: 8, clear: 6 };
 
 // The network map's layout: what netmap.js's netmapDraw draws. `data` is the server's netmap message with the far nodes
 // apart from the rest, in `branches` (netmapNear): everything live is placed without them, then the open branches go
-// beside it or below (js/netmap-far.js, arakasi1/sm-elite#189), never past `stage.width`; `stage` the width to fill; `center` the node the page was asked for, or "". `size` measures without drawing:
+// beside it or below (js/netmap-far.js, #189), never past `stage.width`; `stage` the width to fill; `center` the node the page was asked for, or "". `size` measures without drawing:
 // card(node), rail(node) and pill(node, link, compact) give the width each needs, title(kind, count) the width
 // of a box's name, timed(node, width, under) what a talker's pill needs with its timer; far(node, link) and branch(node, on, count) do the same for a branch. docs/fork-features.md says what each case does.
-// Fork feature (full repeater cards on the map, arakasi1/sm-elite#209): where the cards are HTML (js/netmap-cards.js), size
+// Fork feature (full repeater cards on the map, #209): where the cards are HTML (js/netmap-cards.js), size
 // also has cardBounds, the least and most a card's column may be, and cardHeight(node, card), the height of a card placed
 // at card.width in its form (card.phone), with its links (also) and hidden boxes (hidden). Its line meets it halfway down.
-// Fork feature (map while talking, arakasi1/sm-elite#257): there size.wire is the line between two columns, in NETMAP_WIRE's
+// Fork feature (map while talking, #257): there size.wire is the line between two columns, in NETMAP_WIRE's
 // place.
 // Without them a card is the SVG one: NETMAP_CARD tall, its line level with its first two lines.
-// Fork feature (hub box, arakasi1/sm-elite#211): size may also have railBounds, the least and most a rail's column may be,
+// Fork feature (hub box, #211): size may also have railBounds, the least and most a rail's column may be,
 // and railHeight(node, rail), the least height of a hub's box placed at rail.width in its form (rail.phone), with its
 // note lines (idle, hidden, and on a phone `marked` joins); 0 for a rail drawn as before.
 // stage.hidden is the set of kinds the page's filters hide ("nodes", "apps"): their boxes aren't drawn, and the rail or
-// card they belong to carries a count in their place (arakasi1/sm-elite#164). Fork feature (a slimmer panel,
-// arakasi1/sm-elite#212): with stage.talking, a station talking in a hidden box keeps its pill there, in a box of its own
+// card they belong to carries a count in their place (#164). Fork feature (a slimmer panel,
+// #212): with stage.talking, a station talking in a hidden box keeps its pill there, in a box of its own
 // talkers, so a filter never hides who is on the air; the count stays as it was.
-// stage.hub is the hub to draw for, or "" for the whole map (arakasi1/sm-elite#182): its band comes first, then those of
+// stage.hub is the hub to draw for, or "" for the whole map (#182): its band comes first, then those of
 // the hubs joined to it, directly or through another, and nothing else. Both forms get it through netmapGroups.
-// Fork feature (joined hubs share one map, arakasi1/sm-elite#213): stage.panel, where given, says which: { hubs, joins },
+// Fork feature (joined hubs share one map, #213): stage.panel, where given, says which: { hubs, joins },
 // the hubs of the panel the map is on, first hub first, and the joins that hold them together (js/hub-panels.js). Then
 // exactly those hubs are drawn, each though it has no link left, in an order the joins' coming and going doesn't change.
-// Fork feature (idle hubs on the one map, arakasi1/sm-elite#272): on a panel's map a repeater is in a hub of the panel or
+// Fork feature (idle hubs on the one map, #272): on a panel's map a repeater is in a hub of the panel or
 // in none. A panel's `loose`, where given, is the set of ids of the repeaters the band of those in no hub may have; such a
 // panel has every hub on the page, so the bands of the hubs with nothing linked come after the others, each a slim one:
 // its hub's box without the day's stats (js/hub-box.js).
 // stage.scrolled is how far each crowded box is scrolled, by its key, or null where every box shows all its pills
-// (js/netmap-crowd.js, arakasi1/sm-elite#190).
+// (js/netmap-crowd.js, #190).
 function netmapLayout(data, stage, center, size) {
   const hidden = netmapHiding(stage);
   const net = netmapGroups(data, center, stage.hub, stage.panel);
-  // Fork feature (traffic lines, arakasi1/sm-elite#289): on a map with cards two joined neighbors have a straight line
+  // Fork feature (traffic lines, #289): on a map with cards two joined neighbors have a straight line
   // between them, and any other join a bracket spaced as those lines are (js/netmap-lines.js).
   const lines = Boolean(size.railBounds);
   const joins = netmapPlanJoins(net, lines);
@@ -96,7 +96,7 @@ function netmapLayout(data, stage, center, size) {
   const rail = rails.length ? netmapClamp(Math.max(...rails), size.railBounds || NETMAP_RAIL) : 0;
   const { left, reach } = netmapJoinRoom(brackets, spacing);
   const cardX = NETMAP_PAD + left;
-  const wire = size.wire || NETMAP_WIRE; // Fork feature (map while talking, arakasi1/sm-elite#257): longer with cards
+  const wire = size.wire || NETMAP_WIRE; // Fork feature (map while talking, #257): longer with cards
   const railX = card ? cardX + card + Math.max(wire, reach) : Math.max(NETMAP_PAD, reach);
   const boxX = railX + rail + wire;
   const room = stage.width - NETMAP_PAD - boxX;
@@ -138,7 +138,7 @@ function netmapClamp(value, { min, max }) {
 function netmapGroups(data, center, only = "", panel = null) {
   const nodes = new Map(data.nodes.map((node) => [node.id, node]));
   const ours = data.nodes.filter((node) => node.ours);
-  // Fork feature (bridges, arakasi1/sm-elite#223): a bridge is a card in the band of the hub it is in, as a repeater is,
+  // Fork feature (bridges, #223): a bridge is a card in the band of the hub it is in, as a repeater is,
   // after the repeaters.
   const repeaters = ["repeater", "bridge"].flatMap((kind) => ours.filter((node) => netmapKind(node) === kind));
   const hubs = ours.filter((node) => !repeaters.includes(node));
@@ -156,9 +156,9 @@ function netmapGroups(data, center, only = "", panel = null) {
   const stations = (id) => links.get(id).filter(({ node }) => node && !node.ours)
     .map((item) => ({ ...item, talking: talkers.has(item.node.id), sends: audio.has(`${item.node.id}>${id}`) }));
   const home = new Map();
-  // Fork feature (one Network map, arakasi1/sm-elite#271): on a panel's map, a hub of the panel before any other, so a
+  // Fork feature (one Network map, #271): on a panel's map, a hub of the panel before any other, so a
   // repeater moving from a hub that has just left the map to one on it stays on the map, rather than leaving it for a
-  // moment and coming back as a new card. Fork feature (idle hubs on the one map, arakasi1/sm-elite#272): and only a hub of
+  // moment and coming back as a new card. Fork feature (idle hubs on the one map, #272): and only a hub of
   // the panel, so one whose hubs the page leaves out is in no hub there, with those hubs named on its card.
   const away = (item) => Number(Boolean(panel) && !panel.hubs.includes(item.node.id));
   const homes = (id) => order.has(id) && (!panel || panel.hubs.includes(id));
@@ -168,7 +168,7 @@ function netmapGroups(data, center, only = "", panel = null) {
       || (a.link.mode === "connecting") - (b.link.mode === "connecting") || order.get(a.node.id) - order.get(b.node.id));
     const into = found.filter((item) => homes(item.node.id)).slice(0, 1);
     const peers = links.get(node.id).filter((item) => isRepeater.has(item.node?.id));
-    // Fork feature (bridges, arakasi1/sm-elite#230): a bridge the dashboard keeps out of its hub stays in that hub's band,
+    // Fork feature (bridges, #230): a bridge the dashboard keeps out of its hub stays in that hub's band,
     // with no line to it (js/bridge-card.js).
     const out = found.length || !homes(bridgeOutOf(node.id)) ? "" : bridgeOutOf(node.id);
     home.set(node.id, {
@@ -185,7 +185,7 @@ function netmapGroups(data, center, only = "", panel = null) {
   const idle = [];
   for (const hub of sorted) {
     const linked = links.get(hub.id).length > 0;
-    // Fork feature (bridges, arakasi1/sm-elite#230): nor is a hub with a bridge out of it hidden, so the bridge shows.
+    // Fork feature (bridges, #230): nor is a hub with a bridge out of it hidden, so the bridge shows.
     const holds = repeaters.some((node) => home.get(node.id).out && home.get(node.id).hub === hub.id);
     // An idle hub is hidden unless the page asked for it. A node with no role isn't one people come and go from, so
     // it always shows, and so does the hub the map is for, and every hub of its panel.
@@ -194,7 +194,7 @@ function netmapGroups(data, center, only = "", panel = null) {
       id: hub.id, hub, linked, feet: 0, stations: stations(hub.id),
       repeaters: repeaters.map((node) => home.get(node.id)).filter((item) => item.hub === hub.id),
     };
-    // Fork feature (idle hubs on the one map, arakasi1/sm-elite#272): on a panel's map an idle hub's band comes after
+    // Fork feature (idle hubs on the one map, #272): on a panel's map an idle hub's band comes after
     // those of the hubs with something linked, in the same order.
     if (panel?.loose && !linked && !holds) idle.push(band);
     else bands.push(band);
@@ -218,7 +218,7 @@ function netmapPanelOrder({ hubs: ids, joins }, hubs, order) {
   return sorted;
 }
 
-// ---- Joined hubs (arakasi1/sm-elite#161) ----
+// ---- Joined hubs (#161) ----
 
 // The hubs in band order: the page's, but one joined to another goes below it, under any that joined it earlier in the
 // order and whatever is joined to those. The hub that dialed is the one below; with that unknown, the later of the two.
@@ -272,7 +272,7 @@ function netmapJoined(only, hubs, joins, order) {
 // Each join as a bracket from its upper band to its lower, and how many leave each band's foot. One that would cross
 // the card lines of a band in between goes `round`, left of the cards. `lane` counts outward from the rail, and `side`
 // outward from the cards: a bracket round others lies outside them. With `lines` one between neighbors is `straight` and
-// takes none of the brackets' room (Fork feature (traffic lines, arakasi1/sm-elite#289)).
+// takes none of the brackets' room (Fork feature (traffic lines, #289)).
 function netmapPlanJoins({ bands, joins }, lines = false) {
   const place = new Map(bands.map((band, index) => [band.id, index]));
   const plan = joins.map((link) => {
@@ -355,7 +355,7 @@ function netmapHubBand(out, band, top, columns, size, hidden) {
   for (const item of band.repeaters) {
     const card = netmapPlaceCard(out, item, id, left, columns, hidden, size);
     const mid = netmapCardLine(card);
-    if (!item.out) { // Fork feature (bridges, arakasi1/sm-elite#230): a bridge out of the hub has no line to it
+    if (!item.out) { // Fork feature (bridges, #230): a bridge out of the hub has no line to it
       card.line = [[card.x + card.width, mid], [edge.left, mid]];
       last = mid;
     }
@@ -363,9 +363,9 @@ function netmapHubBand(out, band, top, columns, size, hidden) {
     left = netmapHangBox(out, item, card, left, columns, size, hidden);
   }
   let right = top;
-  // Fork feature (map while talking, arakasi1/sm-elite#256): on a map with cards the nodes it dialed come first, one alone.
+  // Fork feature (map while talking, #256): on a map with cards the nodes it dialed come first, one alone.
   for (const [kind, list] of netmapHubKinds(band.stations, hidden, Boolean(size.railBounds))) {
-    // Fork feature (traffic lines, arakasi1/sm-elite#288): on a map with cards a box of pills has a listeners' line under
+    // Fork feature (traffic lines, #288): on a map with cards a box of pills has a listeners' line under
     // each row in place of the box's one line (js/netmap-lines.js).
     const box = netmapPlaceHubBox(out, { owner: id, band: id, kind, list, x: columns.boxX, y: right, room: columns.room, lined: Boolean(size.railBounds) }, size);
     const wire = right + netmapBoxWire(box);
@@ -382,8 +382,8 @@ function netmapHubBand(out, band, top, columns, size, hidden) {
   const counts = shut.length ? netmapRailCount(band.hub) + NETMAP_RAIL.step * (shut.length - 1) + 8 : 0;
   // A node with no role talks on its own receiver all the time, so its rail keeps the room; a hub's rarely needs it.
   const least = band.hub.tx || netmapKind(band.hub) === "node" ? NETMAP_RAIL.talking : NETMAP_RAIL.height;
-  // Fork feature (hub box, arakasi1/sm-elite#211): a hub's box is at least as tall as its content, and runs the band's height.
-  const slim = netmapSlim(band); // Fork feature (idle hubs on the one map, arakasi1/sm-elite#272)
+  // Fork feature (hub box, #211): a hub's box is at least as tall as its content, and runs the band's height.
+  const slim = netmapSlim(band); // Fork feature (idle hubs on the one map, #272)
   const box = size.railHeight?.(band.hub, { width: columns.rail, idle: !band.linked, slim, hidden: shut }) || 0;
   const height = Math.max(least, box, counts, left - top - NETMAP_STACK, right - top - NETMAP_STACK, last - top + netmapFoot(band.feet, columns.spacing));
   out.rails.set(id, {
@@ -395,7 +395,7 @@ function netmapHubBand(out, band, top, columns, size, hidden) {
   return height;
 }
 
-// Fork feature (idle hubs on the one map, arakasi1/sm-elite#272): whether a hub's box is slim, without the day's stats
+// Fork feature (idle hubs on the one map, #272): whether a hub's box is slim, without the day's stats
 // (js/hub-box.js): its band has nothing linked and no card, not even a bridge kept out of the hub.
 function netmapSlim(band) {
   return !band.linked && !band.repeaters.length;
@@ -512,9 +512,9 @@ function netmapShut(stations, hidden) {
 // much wider (a long app user name) takes two or more, so it doesn't cost every other pill its place. A busy box's pills
 // are compact, and once they wrap its columns share all of `room`, as they always do with `fill`. `shape` is the pills'.
 // One with too many rows is placed again with room for its scroll `bar`, and cut (js/netmap-crowd.js).
-// Fork feature (traffic lines, arakasi1/sm-elite#288): with `lined` it has room for its listeners' lines and its talkers'
+// Fork feature (traffic lines, #288): with `lined` it has room for its listeners' lines and its talkers'
 // (js/netmap-lines.js), the same at rest and while someone talks, and those it hears come first, so their lines are above
-// the others'. Fork feature (traffic lines, arakasi1/sm-elite#290): with `single` each pill has a row of its own.
+// the others'. Fork feature (traffic lines, #290): with `single` each pill has a row of its own.
 function netmapPlaceBox(out, spec, size) {
   const { owner, band, kind, list, x, y, room, shape = NETMAP_PILL, fill = false, bar = 0, lined = false, single = false } = spec;
   const { pad, title } = NETMAP_BOX;

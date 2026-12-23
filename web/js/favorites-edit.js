@@ -1,4 +1,4 @@
-// Fork feature (favorites Edit list, arakasi1/sm-elite#131). Operators and
+// Fork feature (favorites Edit list, #131). Operators and
 // admins turn on Edit list in the Favorites header to arrange the list itself:
 // the table shows it in file order without the activity columns, and each entry
 // (favorite or Heading) gets ▲ / ▼, Rename and Remove, plus an Add heading

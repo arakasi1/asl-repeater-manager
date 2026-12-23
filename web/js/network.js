@@ -35,7 +35,7 @@ const LINK_CLASSES = {
 };
 
 function networkRole(id) {
-  // Fork feature (bridges, arakasi1/sm-elite#223): bridges alone make no network, so there a bridge is a plain node.
+  // Fork feature (bridges, #223): bridges alone make no network, so there a bridge is a plain node.
   return (state.boot?.network && networkNode(id)?.role) || "";
 }
 
@@ -53,13 +53,13 @@ function renderNetworkSnapshot(snap) {
     renderHubCard(snap);
     return true;
   }
-  if (role === "bridge") { // Fork feature (bridges, arakasi1/sm-elite#223): js/bridge-card.js
+  if (role === "bridge") { // Fork feature (bridges, #223): js/bridge-card.js
     renderBridge(snap);
     document.querySelector(`.card[data-node="${nodeAttr(snap.node)}"]`)?.remove();
     return true;
   }
   renderTile(snap);
-  // Fork feature (the strip goes, arakasi1/sm-elite#210): a standalone repeater's card says what a full one would.
+  // Fork feature (the strip goes, #210): a standalone repeater's card says what a full one would.
   if (networkLive.view?.cards?.includes(String(snap.node)) && !standaloneShows(snap.node)) return false;
   document.querySelector(`.card[data-node="${nodeAttr(snap.node)}"]`)?.remove();
   return true;
@@ -69,7 +69,7 @@ function renderNetworkSnapshot(snap) {
 function onNetworkView(view) {
   networkLive.view = view;
   redrawNetwork();
-  paintBridgeLines(); // Fork feature (bridges, arakasi1/sm-elite#228): js/bridge-card.js, followed or not
+  paintBridgeLines(); // Fork feature (bridges, #228): js/bridge-card.js, followed or not
 }
 
 function redrawNetwork() {
@@ -84,9 +84,9 @@ function pruneNetwork() {
     dropHubTabs(item); // Fork feature (network map): js/hub-tabs.js
     item.remove();
   }
-  hubPanelsSync(); // Fork feature (joined hubs share one map, arakasi1/sm-elite#213): js/hub-panels.js
-  paintStandalone(); // Fork feature (the strip goes, arakasi1/sm-elite#210): js/repeater-sections.js
-  // Fork feature (idle hubs on the one map, arakasi1/sm-elite#272): the Network card, with repeaters in no hub on it.
+  hubPanelsSync(); // Fork feature (joined hubs share one map, #213): js/hub-panels.js
+  paintStandalone(); // Fork feature (the strip goes, #210): js/repeater-sections.js
+  // Fork feature (idle hubs on the one map, #272): the Network card, with repeaters in no hub on it.
   $("network").hidden = !$("network").querySelector("[data-repeater], [data-hub], [data-bridge], #network-map:not([hidden])");
 }
 
@@ -127,7 +127,7 @@ function frequencyLine(id) {
   return [node?.frequency, toneText(node?.tone)].filter(Boolean).join(" · ");
 }
 
-// Fork feature (frequency in Last heard, arakasi1/sm-elite#104): one of our nodes' frequency alone, in the tile's quieter
+// Fork feature (frequency in Last heard, #104): one of our nodes' frequency alone, in the tile's quieter
 // mono style, after its name in Last heard and on the on-air line, so two repeaters on one hill can be told apart.
 // The tone stays on the tile. Nothing for a node without a frequency.
 function frequencyParts(id) {
@@ -139,7 +139,7 @@ function frequencyParts(id) {
   return [" ", span];
 }
 
-// Fork feature (shared labels, arakasi1/sm-elite#168): one of our nodes' label for a place that always shows its
+// Fork feature (shared labels, #168): one of our nodes' label for a place that always shows its
 // frequency too, if it has one. The suffix that tells nodes with the same label apart (nodeLabel) is left out where
 // that place says it already: one made from the frequency (" .94", " 146.94"), or a tag or number (" · VRA", " · 1990")
 // that is among the texts also shown there. A node without a frequency keeps its suffix.
@@ -158,16 +158,16 @@ function toneText(tone) {
   return tone.startsWith("D") ? `DCS\u00a0${tone.slice(1)}` : `PL\u00a0${tone}`;
 }
 
-// Fork feature (full repeater cards on the map, arakasi1/sm-elite#209): the strip's tile and every other card of the
+// Fork feature (full repeater cards on the map, #209): the strip's tile and every other card of the
 // repeater are painted alike (js/repeater-card.js).
 function renderTile(snap) {
-  if (hubTabsOn()) paintStandalone(); // Fork feature (the strip goes, arakasi1/sm-elite#210): js/repeater-sections.js
+  if (hubTabsOn()) paintStandalone(); // Fork feature (the strip goes, #210): js/repeater-sections.js
   else tileFor(snap.node);
   for (const card of repeaterCards(snap.node)) paintRepeaterCard(card, snap);
   if (!(snap.online && snap.rx_keyed)) clearRxLevel(snap.node);
 }
 
-// ---- RX level meter (arakasi1/sm-elite#36) ----
+// ---- RX level meter (#36) ----
 
 // The bar starts at the key-up's carrier floor (its quietest frame: CTCSS tone and noise) and runs to 0 dBFS,
 // so voice shows as its rise above the carrier rather than a few dB on a fixed scale. The bottom is kept
@@ -241,7 +241,7 @@ function clearRxLevel(id) {
   for (const card of repeaterCards(id)) restRxMeter(card); // js/repeater-card.js
 }
 
-// ---- Health dot (arakasi1/sm-elite#49) ----
+// ---- Health dot (#49) ----
 
 // The websocket's repeater_health message: a repeater's own machine stats with the header pill's levels, or null
 // when it publishes none. The server sends it only to pages that may see the pill's figures, so a page without
@@ -266,7 +266,7 @@ function repaintHealthDots() {
   for (const menu of document.querySelectorAll(".health-dot-menu")) paintHealthDot(menu);
 }
 
-// Fork feature (a slimmer panel, arakasi1/sm-elite#212): bare, the dot alone, with its figures in its tooltip, on a card
+// Fork feature (a slimmer panel, #212): bare, the dot alone, with its figures in its tooltip, on a card
 // without buttons (Pop out, the map-only page).
 function healthDot(id, { bare = false } = {}) {
   if (bare) {
@@ -359,9 +359,9 @@ function hubCardFor(id) {
     </table>`;
   card.querySelector(".hub-name").replaceChildren(...labeled(id, id));
   card.querySelector(".hub-name").after(scheduleFlag(id)); // Fork feature (failure flags): js/schedule-flags.js
-  if (hubTabsOn()) { // Fork feature (stats and buttons in the hub box, arakasi1/sm-elite#211): js/hub-box.js
+  if (hubTabsOn()) { // Fork feature (stats and buttons in the hub box, #211): js/hub-box.js
     card.querySelector(".hub-counts").remove();
-    card.querySelector(".on-air").remove(); // Fork feature (a slimmer panel, arakasi1/sm-elite#212): the map shows who talks
+    card.querySelector(".on-air").remove(); // Fork feature (a slimmer panel, #212): the map shows who talks
     hubCardBox(card, id);
   } else {
     fillHubVerbs(card, id); // Fork feature (manager verbs): js/verbs.js
@@ -378,10 +378,10 @@ function hubCardFor(id) {
 function renderHubCard(snap) {
   const card = hubCardFor(snap.node);
   const conns = snap.online ? snap.conns || [] : [];
-  // Fork feature (joined hubs share one map, arakasi1/sm-elite#213): a join in its seconds of grace keeps it linked.
+  // Fork feature (joined hubs share one map, #213): a join in its seconds of grace keeps it linked.
   const empty = !conns.length && !hubJoined(snap.node);
   card.classList.toggle("hub-empty", empty);
-  // Fork feature (a slimmer panel, arakasi1/sm-elite#212): with the maps, a linked hub's count and line are its map's.
+  // Fork feature (a slimmer panel, #212): with the maps, a linked hub's count and line are its map's.
   card.querySelector(".hub-meta").textContent = !snap.online
     ? snap.error || "offline"
     : empty ? "No connections" : hubTabsOn() ? "" : `${conns.length} connected`;
@@ -399,9 +399,9 @@ function renderHubCard(snap) {
     if (!seen.has(row.dataset.node)) row.remove();
   }
   alignWho(table); // Fork feature (name columns)
-  paintOpenHubUnplaced(card); // Fork feature (open hubs, arakasi1/sm-elite#248): js/open-hub-marks.js
+  paintOpenHubUnplaced(card); // Fork feature (open hubs, #248): js/open-hub-marks.js
   renderHubTabs(card); // Fork feature (network map): js/hub-tabs.js
-  placeHubRepeaters(card); // Fork feature (the strip goes, arakasi1/sm-elite#210): js/repeater-sections.js
+  placeHubRepeaters(card); // Fork feature (the strip goes, #210): js/repeater-sections.js
 }
 
 function renderOnAir(line, origins) {
@@ -417,8 +417,8 @@ function renderOnAir(line, origins) {
 }
 
 function originParts(origin) {
-  // Fork feature (bridges, arakasi1/sm-elite#228): a bridge's talk didn't come in on a radio (js/bridge-card.js).
-  // Fork feature (digital talkers, arakasi1/sm-elite#227): who that is, where the bridge's log says.
+  // Fork feature (bridges, #228): a bridge's talk didn't come in on a radio (js/bridge-card.js).
+  // Fork feature (digital talkers, #227): who that is, where the bridge's log says.
   const digital = digitalTalkerParts(networkLive.view?.talkers?.[String(origin.node)]);
   const rf = onRadio(origin.node) ? [" ", rfInTag()] : digital;
   if (origin.kind === "rf") return [labelBesideFrequency(origin.node) || origin.node, ...frequencyParts(origin.node), ...rf];
@@ -428,7 +428,7 @@ function originParts(origin) {
   return extra === "app" ? [name, " ", tag("app", "app-tag")] : [extra ? `${name} ${extra}` : name];
 }
 
-// Fork feature (tags first, arakasi1/sm-elite#109, #112): hub rows and Last heard read the same way on every row: who
+// Fork feature (tags first, #109, #112): hub rows and Last heard read the same way on every row: who
 // it is (the site or partner tag, or the link class), the node number, the name, then the rest (frequency and tone,
 // the description, the ISP, the stats links, a link note; #113), then how the audio came in (RF in, app). Each tag is
 // followed by a space; a missing one (null) leaves nothing.
@@ -436,14 +436,14 @@ function tagsFirst(...tags) {
   return tags.filter(Boolean).flatMap((item) => [item, " "]);
 }
 
-// Fork feature (one tag for who it is, arakasi1/sm-elite#112): a node's site or partner tag already says it's
+// Fork feature (one tag for who it is, #112): a node's site or partner tag already says it's
 // Club or Partner, so that class is left out beside it. Linked, Member and Visitor say how it's linked and stay.
 function whoTags(id, linkClass) {
   const site = siteTag(id);
   return [site, site && (linkClass === "club" || linkClass === "partner") ? null : classTag(linkClass)];
 }
 
-// Fork feature (app last, arakasi1/sm-elite#112): an app user's tag ends the row's first line, where RF in sits.
+// Fork feature (app last, #112): an app user's tag ends the row's first line, where RF in sits.
 function appTagLast() {
   return ["\u00a0", tag("app", "app-tag")];
 }
@@ -458,7 +458,7 @@ function nameParts(id, rest = "", label = nodeLabel(id)) {
   return [name, ...(rest ? [` · ${rest}`] : [])];
 }
 
-// Fork feature (name columns, arakasi1/sm-elite#114): a hub row's or Last heard's From cell in three parts: the tags,
+// Fork feature (name columns, #114): a hub row's or Last heard's From cell in three parts: the tags,
 // the number, then the name and everything after it. Wider than 640 px they line up in columns down the table
 // (css/network.css, with alignWho below); on a phone they stack (#115). The key's samples run them on as one line,
 // except on a phone.
@@ -475,7 +475,7 @@ function whoColumns(tags, number, name) {
   return box;
 }
 
-// Fork feature (stacked rows, arakasi1/sm-elite#115): the name part in groups: the name and what reads with it
+// Fork feature (stacked rows, #115): the name part in groups: the name and what reads with it
 // (frequency and tone, a description), the rest (the ISP, the stats links, a link note), and how the audio came in
 // (RF in, app), last on a phone too. On a phone the row stacks, and the stylesheet hides the dot that would start the
 // name's line. An empty group is left out.
@@ -551,7 +551,7 @@ function siteTag(id) {
   const badge = tag(text, "op-tag");
   tintSiteTag(badge); // Fork feature (site tag colors)
   // The site's own tag is its own tooltip; "run by" is for partners.
-  // Fork feature (bridges, arakasi1/sm-elite#223): a partner's bridge says so.
+  // Fork feature (bridges, #223): a partner's bridge says so.
   const kind = { hub: "Hub", bridge: "Bridge" }[networkNode(id)?.role] || "Repeater";
   badge.title = networkNode(id)?.operator ? `${kind} run by ${text}` : text;
   return badge;
@@ -561,20 +561,20 @@ function siteTag(id) {
 // RF in stays on the frequency's line in a narrow column.
 function rfOriginParts(id, digital = []) {
   const label = labelBesideFrequency(id, nodeTag(id), id);
-  // Fork feature (stacked rows; bridges, arakasi1/sm-elite#228: no RF in on a bridge's, js/bridge-card.js)
+  // Fork feature (stacked rows; bridges, #228: no RF in on a bridge's, js/bridge-card.js)
   const name = whoGroups([whoDot(), ...nameParts(id, "", label), ...frequencyParts(id)], [], onRadio(id) ? ["\u00a0", rfInTag()] : digital);
   return [whoColumns(tagsFirst(siteTag(id)), [id], name)]; // Fork feature (name columns)
 }
 
-// Fork feature (tags first, arakasi1/sm-elite#109, #112): Last heard's From cell with roles is who it is, its number
+// Fork feature (tags first, #109, #112): Last heard's From cell with roles is who it is, its number
 // and name, the rest, then how the audio came in (RF in, app). Called by app.js's heardOriginCells.
 function heardWho(entry) {
-  // Fork feature (site tag, frequency in Last heard, RF in tag; digital talkers, arakasi1/sm-elite#227: js/bridge-card.js)
+  // Fork feature (site tag, frequency in Last heard, RF in tag; digital talkers, #227: js/bridge-card.js)
   if (entry.kind === "local") return rfOriginParts(entry.node, digitalTalkerParts(entry));
   const source = String(entry.source);
   // Fork feature (app and RF in tags): an app user wears the hub table's "app" tag, not "Direct client".
   const app = outsideName(source, entry.desc)[1] === "app";
-  // Fork feature (name columns, arakasi1/sm-elite#114): the tags, the number, then the name and the rest, in three
+  // Fork feature (name columns, #114): the tags, the number, then the name and the rest, in three
   // parts. The label is the button, or the number (an app user's callsign) when there is none.
   const node = (text, pick) => {
     const span = document.createElement("span");
@@ -603,7 +603,7 @@ function heardWho(entry) {
   return [whoColumns(tagsFirst(...whoTags(source, entry.class)), app ? [] : id, name)];
 }
 
-// Fork fix (Last heard's Length, arakasi1/sm-elite#121): Last heard's When on every site, whenLabel's text with an
+// Fork fix (Last heard's Length, #121): Last heard's When on every site, whenLabel's text with an
 // older row's date in an element of its own, so a role site's Last heard beside the hub cards can put the date on a
 // line above the time (css/network.css). Called by app.js's renderHeard.
 function whenParts(epoch) {
@@ -661,13 +661,13 @@ function statsLinks(id) {
   return [" ", box];
 }
 
-// Fork feature (ISP in parentheses, arakasi1/sm-elite#113): one of our own repeaters (role = repeater, with the site
+// Fork feature (ISP in parentheses, #113): one of our own repeaters (role = repeater, with the site
 // tag). Its hub rows have no stats links: everyone here knows it. A partner's keep theirs.
 function ownRepeater(id) {
   return networkRole(id) === "repeater" && Boolean(networkNode(id)?.site_tag);
 }
 
-// Fork feature (ISP in parentheses, arakasi1/sm-elite#113): the links our own repeater's hub rows lost, in its tile's
+// Fork feature (ISP in parentheses, #113): the links our own repeater's hub rows lost, in its tile's
 // ⋯ menu, for everyone who saw them there. Named for AllStarLink so they don't read as the network map's own menu item.
 function tileStatsMenu(tile, id) {
   const text = String(id);
@@ -743,15 +743,15 @@ function renderHubRow(card, hub, conn, favorites = favoriteNodes()) {
   row.classList.toggle("selected", id === state.target);
 }
 
-// Fork feature (network map details, arakasi1/sm-elite#188): what a hub's row says about one of its links, for the row
+// Fork feature (network map details, #188): what a hub's row says about one of its links, for the row
 // and for the details of the same link on the network map (js/netmap-details.js), so the two can't differ: who it is,
 // in the three parts of a name column, and the line below it for a link a scheduled link made, or null. `pick` makes
 // the name the row's button.
 function hubRowWho(hub, conn, pick = pickTarget) {
   const id = String(conn.node);
   const kind = networkRole(id) || "outside";
-  // Fork feature (tags first, arakasi1/sm-elite#109, #112): who it is, the number and name, the rest, then app.
-  // Fork feature (name columns, arakasi1/sm-elite#114): in three parts, the number apart from the name.
+  // Fork feature (tags first, #109, #112): who it is, the number and name, the rest, then app.
+  // Fork feature (name columns, #114): in three parts, the number apart from the name.
   let number = id;
   let named;
   let app = false;
@@ -768,7 +768,7 @@ function hubRowWho(hub, conn, pick = pickTarget) {
   }
   const scheduled = conn.class === "linked" ? scheduledLinkTag(hub, id) : null; // Fork feature (scheduled links)
   const tags = tagsFirst(...(scheduled ? [scheduled] : whoTags(id, conn.class))); // Fork feature (one tag for who it is)
-  // Fork feature (ISP in parentheses, arakasi1/sm-elite#113): the ISP follows the description, before the links.
+  // Fork feature (ISP in parentheses, #113): the ISP follows the description, before the links.
   // Our own repeaters' rows have none; their tiles' menus do.
   const links = ownRepeater(id) ? [] : statsLinks(id); // Fork feature (stats links)
   // Fork fix (keyboard targets): the name is the button, or the number when nothing follows it.
@@ -779,11 +779,11 @@ function hubRowWho(hub, conn, pick = pickTarget) {
     .map((value) => value.toLowerCase());
   const notes = [...new Set(unusual)].flatMap((value) => [" ", tag(value, "conn-note")]);
   // Fork feature (app last, stacked rows): app ends the row, on a phone too.
-  // Fork feature (open hubs, arakasi1/sm-elite#248): on an open hub, the count behind it after the notes (js/open-hub-marks.js).
+  // Fork feature (open hubs, #248): on an open hub, the count behind it after the notes (js/open-hub-marks.js).
   const name = whoGroups(shown, [...linkIspParts(hub, id), ...links, ...notes, ...openHubMark(hub, id)], app ? appTagLast() : []);
   // Fork feature (callsign names): an app user's or a node owner's name on a line of its own (js/callsigns.js).
   const columns = whoColumns(tags, numbered, [...name, ...nameLine(id, conn.class)]);
-  // Fork feature (scheduled link countdown, arakasi1/sm-elite#172, #178): when it ends (js/link-ends.js); a row between two
+  // Fork feature (scheduled link countdown, #172, #178): when it ends (js/link-ends.js); a row between two
   // of our own nodes has the name there too (js/scheduled-links.js).
   const end = kind === "outside" ? scheduled && scheduledLinkEnd(hub, id) : scheduledLinkLine(hub, conn);
   return { columns, end };
@@ -914,7 +914,7 @@ function tag(text, className) {
   return span;
 }
 
-// Fork feature (favorite rows, arakasi1/sm-elite#101): the nodes in the Favorites list, whose rows in the hub table
+// Fork feature (favorite rows, #101): the nodes in the Favorites list, whose rows in the hub table
 // and Last heard take the Favorite activity color, on sites with node roles. Favorites come only to people logged in.
 function favoriteNodes() {
   if (!state.boot?.network) return new Set();
@@ -931,7 +931,7 @@ function paintFavoriteRows() {
   renderHeard();
 }
 
-// Fork feature (site tag colors, arakasi1/sm-elite#101): a site tag with a color in site_tag_colors is filled with it,
+// Fork feature (site tag colors, #101): a site tag with a color in site_tag_colors is filled with it,
 // in black or white ink, whichever reads better on it (at least 4.58:1 for any color), so it reads in any theme.
 function tintSiteTag(tag) {
   const color = state.boot?.site_tag_colors?.[tag.textContent];
@@ -950,7 +950,7 @@ function classTag(name) {
   return badge;
 }
 
-// What a class means, for its tooltip and the key. Fork feature (bridges, arakasi1/sm-elite#223): a partner's bridge is
+// What a class means, for its tooltip and the key. Fork feature (bridges, #223): a partner's bridge is
 // Partner too, which is said only where a partner has one.
 function linkClassMeaning(name) {
   const partnerBridge = (state.boot?.nodes || []).some((node) => node.role === "bridge" && node.operator);
@@ -969,7 +969,7 @@ function lastTalked(seconds, before) {
   return `${lengthLabel(seconds)} ago`;
 }
 
-// Fork feature (labeled node buttons, arakasi1/sm-elite#116): a repeater's button above the tiles reads like its rows,
+// Fork feature (labeled node buttons, #116): a repeater's button above the tiles reads like its rows,
 // its site or partner tag, its label, then its frequency ("[HDC] Ridge Hill 147.300"), so two repeaters that share a
 // label can be told apart. Hubs, menu groups and a site with no roles keep the label alone (null).
 function navButtonParts(id) {

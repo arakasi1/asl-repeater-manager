@@ -1,10 +1,10 @@
-// Fork feature (Link to replaces Add, arakasi1/sm-elite#270): on a site with node roles and the map on (hubTabsOn), a
+// Fork feature (Link to replaces Add, #270): on a site with node roles and the map on (hubTabsOn), a
 // hub has no Add button, since people read it as adding a favorite or a user. Its Link to… lists Our nodes first (our
 // repeaters, bridges and other hubs not linked to it, that the person may control), then favorites, then the search.
 // One of our nodes, picked from the list or typed in the search, goes to the server's Add, which works out which side
 // calls (a repeater, bridge or partner hub moves into the hub, a club hub dials this one) and asks so: "Ridge Hill will
 // call into Hub. Go ahead?" Any other node goes to the hub's Link to, as before. A site with the map off keeps Add and
-// its pickers, which leave bridges out (a bridge moves between hubs since arakasi1/sm-elite#277).
+// its pickers, which leave bridges out (a bridge moves between hubs since #277).
 //
 // Loaded after verbs.js and before app.js; uses its functions, network.js's and app.js's only when called. verbs.js
 // calls these as a hub's buttons are built and as its picker opens, searches and picks.

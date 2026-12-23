@@ -1,4 +1,4 @@
-"""Fork feature (operators' Action log, arakasi1/sm-elite#303): what an operator gets of the log, and that an admin gets all of it.
+"""Fork feature (operators' Action log, #303): what an operator gets of the log, and that an admin gets all of it.
 
 Every test asks the routes, on a hub network and on a site with no roles. test_action_kinds.py checks that each kind the
 server can record is sorted.
@@ -16,10 +16,10 @@ from aiohttp.test_utils import AioHTTPTestCase, TestClient, TestServer
 from test_public_limited import STOCK, HistoryApp
 from test_scheduled_links import CANYON, EVENT_1, EVENT_2, HUB, SiteCase
 
-from smelite.actions import ActionLog
-from smelite.config import NodeConfig, load_settings
-from smelite.schedule import Job
-from smelite.server import actions_csv, actions_list, command, favorites_add, favorites_delete, favorites_edit, guard
+from asl_rm.actions import ActionLog
+from asl_rm.config import NodeConfig, load_settings
+from asl_rm.schedule import Job
+from asl_rm.server import actions_csv, actions_list, command, favorites_add, favorites_delete, favorites_edit, guard
 
 ADDRESS = "192.0.2.77"
 # What the spec says operators see and never see, by kind; test_action_kinds.py has the complete list.

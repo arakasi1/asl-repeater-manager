@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from smelite.history import HistoryStore, Keyup
+from asl_rm.history import HistoryStore, Keyup
 
 import test_daily_totals
 from test_qsos import EVENT, HUB, MESA, OUTSIDE, RIDGE, QsoCase, at, keyup

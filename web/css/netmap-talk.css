@@ -1,4 +1,4 @@
-/* Fork feature (map while talking, arakasi1/sm-elite#255): one loud talker, on pages whose maps have cards (body.map-main
+/* Fork feature (map while talking, #255): one loud talker, on pages whose maps have cards (body.map-main
    and the map-only page of a site with hubs; js/netmap-cards.js marks the body map-cards). Only the talker is filled.
    What gets the audio is marked quietly, by the talking edge color at the frame's own weight. It changes no size: the
    cards are measured without these classes. A talking card, hub box or bridge keeps its own look. */

@@ -1,4 +1,4 @@
-"""When a running scheduled link ends, and why it doesn't yet (fork feature, arakasi1/sm-elite#172), as the page is told.
+"""When a running scheduled link ends, and why it doesn't yet (fork feature, #172), as the page is told.
 
 On the engine, clock and demo network of test_scheduled_link_end.py: the link runs Sunday 19:45 to 21:00, and the hub's
 pause, local wait and limit are the defaults, 2, 10 and 60 minutes.
@@ -13,8 +13,8 @@ from unittest import mock
 from test_scheduled_link_end import EndCase
 from test_scheduled_links import CANYON, EVENT_1, EVENT_2, EVENT_GUEST, HUB, MESA, OUTSIDE, PARTNER_HUB, SUNDAY, SiteCase, at
 
-from smelite.config import Settings
-from smelite.schedule import Job
+from asl_rm.config import Settings
+from asl_rm.schedule import Job
 
 
 def zone():
@@ -158,7 +158,7 @@ class MessageTests(LinkEndCase):
         self.assertEqual((later["now"], later["data"]), (at("20:50:20"), opened["data"]))
 
     async def test_an_end_that_cannot_be_worked_out_holds_up_no_link(self):
-        with mock.patch("smelite.monitor.link_ends", side_effect=ValueError), self.assertLogs("smelite", "ERROR"):
+        with mock.patch("asl_rm.monitor.link_ends", side_effect=ValueError), self.assertLogs("asl_rm", "ERROR"):
             await self.begin(CANYON, EVENT_1)
             await self.ends_at(CANYON, EVENT_1, "21:00")
             await self.so_far((await self.open())[0])

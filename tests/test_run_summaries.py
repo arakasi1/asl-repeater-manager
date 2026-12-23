@@ -1,4 +1,4 @@
-"""Run summaries (fork feature, arakasi1/sm-elite#152): what was heard during each run of a scheduled link.
+"""Run summaries (fork feature, #152): what was heard during each run of a scheduled link.
 
 The scheduled link runner's tests give the clock and the simulated links; key-ups arrive as the key event listener
 and the polls bring them, and the figures are read as the Stats page gets them.
@@ -16,15 +16,15 @@ from unittest import mock
 from aiohttp import FormData, web
 from aiohttp.test_utils import TestClient, TestServer
 
-from smelite import demo, server
-from smelite.astdb import NodeDirectory
-from smelite.auth import AuthStore
-from smelite.config import NodeConfig, Settings
-from smelite.history import HistoryStore, Keyup
-from smelite.monitor import Engine
-from smelite.run_summaries import SETTLED, Summary
-from smelite.scheduled_links import ScheduledLinkStore
-from smelite.totals import TotalsStore
+from asl_rm import demo, server
+from asl_rm.astdb import NodeDirectory
+from asl_rm.auth import AuthStore
+from asl_rm.config import NodeConfig, Settings
+from asl_rm.history import HistoryStore, Keyup
+from asl_rm.monitor import Engine
+from asl_rm.run_summaries import SETTLED, Summary
+from asl_rm.scheduled_links import ScheduledLinkStore
+from asl_rm.totals import TotalsStore
 
 from test_scheduled_links import (
     CANYON, EVENT_1, EVENT_2, EVENT_GUEST, HUB, MESA, OUTSIDE, PARTNER, PARTNER_HUB, RIDGE, RunnerCase, at,
@@ -62,7 +62,7 @@ class RunCase(RunnerCase):
         await self.serve()
 
     def login(self, user):
-        return {"Cookie": f"smelite={self.auth.create_session(self.auth.get_user(user))}"} if user else {}
+        return {"Cookie": f"asl-rm={self.auth.create_session(self.auth.get_user(user))}"} if user else {}
 
     async def stats(self, query="period=week", user="vic"):
         """The Stats page's answer, asked for now."""
@@ -516,7 +516,7 @@ class NoRolesTests(unittest.IsolatedAsyncioTestCase):
             data = Path(tmp)
             settings = Settings(demo=True, data_dir=data, stats_page="yes")
             settings.nodes = [NodeConfig(node="1998", host="demo", port=0, user="demo", password="")]
-            auth = AuthStore(data / "smelite.db")
+            auth = AuthStore(data / "asl-rm.db")
             self.addCleanup(auth.close)
             auth.create_user("ada", "long-password", "admin")
             engine = Engine(settings, auth, NodeDirectory(data / "a.txt", data / "b.txt", "", 15),
@@ -526,7 +526,7 @@ class NoRolesTests(unittest.IsolatedAsyncioTestCase):
             app["engine"] = engine
             app.router.add_get("/api/stats", server.stats_page)
             async with TestClient(TestServer(app)) as client:
-                for cookie in ({}, {"Cookie": f"smelite={auth.create_session(auth.get_user('ada'))}"}):
+                for cookie in ({}, {"Cookie": f"asl-rm={auth.create_session(auth.get_user('ada'))}"}):
                     engine.tick_scheduled_links()
                     response = await client.get("/api/stats", headers=cookie)
                     self.assertEqual(set(await response.json()), {

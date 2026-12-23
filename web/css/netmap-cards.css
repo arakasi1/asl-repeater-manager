@@ -1,4 +1,4 @@
-/* Fork feature (full repeater cards on the map, arakasi1/sm-elite#209): the layer of HTML cards over a hub's map
+/* Fork feature (full repeater cards on the map, #209): the layer of HTML cards over a hub's map
    (js/netmap-cards.js), and the page's columns on a site where the maps are the main view (body.map-main).
    The stage lets what hangs from a card (its ⋯ and health menus, a verb's question) out past its edges; nothing else on
    it is wider than it, and the SVG keeps its own drawing in. The card with something open lies over the others. */
@@ -27,7 +27,7 @@
   .netmap-cards > .tile.rcard { transition: none; }
 }
 
-/* Fork feature (traffic lines, arakasi1/sm-elite#290): a card too narrow for its words, between the lines of a small phone
+/* Fork feature (traffic lines, #290): a card too narrow for its words, between the lines of a small phone
    (netmapCardSnug in js/netmap-cards.js). Its number is in the meter's row. A name too long is cut, never its site tag. The
    buttons keep their size. */
 .tile.rcard[data-snug] > header { gap: 0.25rem; }
@@ -40,10 +40,10 @@
 .tile.rcard[data-snug] .stats-fold { margin-left: auto; }
 .tile.rcard[data-snug] .rcard-meter .tile-number { flex: none; min-height: 0; white-space: nowrap; }
 
-/* The page's columns. Last heard narrows first, as the maps keep the room their cards, the hub's box (arakasi1/sm-elite#211)
+/* The page's columns. Last heard narrows first, as the maps keep the room their cards, the hub's box (#211)
    and the boxes of linked nodes need, then goes below them (PAGE_COLUMNS_AT in js/netmap-cards.js) before a map has to
    take its stacked form. The left column's least: a stage of 28 + 290 + 64 + 212 + 64 + 190 px, in a hub card. Fork
-   feature (map while talking, arakasi1/sm-elite#257): the 64s are NETMAP_HTML_WIRE, so changing it moves these three
+   feature (map while talking, #257): the 64s are NETMAP_HTML_WIRE, so changing it moves these three
    numbers by twice as much. */
 @media (min-width: 1249px) {
   body.map-main .layout { grid-template-columns: minmax(880px, 1fr) minmax(300px, 30vw); }

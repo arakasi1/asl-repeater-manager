@@ -1,4 +1,4 @@
-// Fork feature (stats redesign, arakasi1/sm-elite#235): no-reply and kerchunk marks on a hub's activity timeline
+// Fork feature (stats redesign, #235): no-reply and kerchunk marks on a hub's activity timeline
 // (js/stats-timeline.js), from the reply's ``moments``. A no-reply (a key-up nobody answered) is a hollow dot, shown to
 // everyone; a kerchunk is a faint tick, drawn only with the legend's "Show kerchunks" switch, which the browser
 // remembers. Neither is drawn while hidden, so the pointer and the arrow keys never land on one nobody can see.
@@ -7,7 +7,7 @@
 //
 // Loaded after stats-timeline.js; css/stats-timeline-marks.css styles it.
 
-const STATS_TIMELINE_KERCHUNKS = "smelite-stats-kerchunks";
+const STATS_TIMELINE_KERCHUNKS = "asl-rm-stats-kerchunks";
 
 STATS_TIMELINE_LAYERS.marks.push(statsTimelineMarks);
 STATS_TIMELINE_LEGEND.push(statsTimelineMarksLegend);

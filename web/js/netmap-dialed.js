@@ -1,4 +1,4 @@
-// Fork feature (map while talking, arakasi1/sm-elite#256): on a map with cards (body.map-main, and the map-only page of a
+// Fork feature (map while talking, #256): on a map with cards (body.map-main, and the map-only page of a
 // site with hubs), the node a hub dialed out to (class Linked: the net or hub it is visiting) is drawn on its own, first
 // right of the hub's rail, as a taller pill with no box round it and a line of its own. Two or more of them share one
 // "Linked out" box there. The Linked nodes box then holds those who dialed in; our repeaters are on their cards as ever.
@@ -57,7 +57,7 @@ function netmapPlaceDialed(out, { owner, band, station, x, y, room }, size) {
   const key = `${owner}:dialed`;
   const pill = `${owner}|${node.id}`;
   out.pills.set(pill, { id: node.id, owner, link, box: key, compact: false, under: false, sends, talks: talking, line: null, width, height, x, y, alone: true, via: Boolean(via), wide: Boolean(wider) });
-  // Fork feature (traffic lines, arakasi1/sm-elite#288): talking, but on another hub, it has no line to this one.
+  // Fork feature (traffic lines, #288): talking, but on another hub, it has no line to this one.
   const unheard = talking && !sends;
   const box = { x, y, owner, band, kind: "dialed", pills: [pill], gap: NETMAP_PILL.gap, line: null, width, height, most, alone: true, via, unheard };
   out.boxes.set(key, box);
@@ -83,8 +83,8 @@ function netmapDrawDialed(element, at, layout, live) {
   const pill = layout.pills.get(at.pills[0]);
   netmapBody(element, "", () => []);
   element.classList.remove("hears"); // the pill has it (netmapDialedPill)
-  // Fork feature (traffic lines, arakasi1/sm-elite#288): as a card's (js/netmap-lines.js). On a phone its lines are items of
-  // their own (arakasi1/sm-elite#290, js/netmap-spine.js).
+  // Fork feature (traffic lines, #288): as a card's (js/netmap-lines.js). On a phone its lines are items of
+  // their own (#290, js/netmap-spine.js).
   if (at.line) netmapDrawCardTraffic(element, pill.id, at, live, pill.link);
 }
 

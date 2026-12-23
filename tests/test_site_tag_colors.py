@@ -1,4 +1,4 @@
-"""Site tag colors (fork feature, arakasi1/sm-elite#101), through the settings file and the HTTP app.
+"""Site tag colors (fork feature, #101), through the settings file and the HTTP app.
 
 ``[site] site_tag_colors = TAG:#rrggbb, ...`` gives a site tag (the site's own
 ``site_tag`` or a partner's ``operator`` tag) a color on the page. The startup
@@ -11,7 +11,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from smelite.config import load_settings
+from asl_rm.config import load_settings
 import test_link_classes as link_classes
 from test_link_classes import HUB_DEMO, ClassApp
 
@@ -19,7 +19,7 @@ from test_link_classes import HUB_DEMO, ClassApp
 class SettingTests(unittest.TestCase):
     def load(self, value):
         with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "smelite.ini"
+            path = Path(tmp) / "asl-rm.ini"
             path.write_text(f"[site]\nsite_tag_colors = {value}\n", encoding="utf-8")
             return load_settings(path).site_tag_colors
 
@@ -27,14 +27,14 @@ class SettingTests(unittest.TestCase):
         self.assertEqual(self.load(" HDC:#2A6 ,VRA : #c0632b "), {"HDC": "#22aa66", "VRA": "#c0632b"})
 
     def test_bad_entries_are_ignored_with_a_warning_and_the_good_ones_kept(self):
-        with self.assertLogs("smelite", "WARNING") as logs:
+        with self.assertLogs("asl_rm", "WARNING") as logs:
             colors = self.load("HDC:#2a6, VRA:red, :#123456, NOCOLON, ABC:#12345, XYZ:#1234567")
         self.assertEqual(colors, {"HDC": "#22aa66"})
         self.assertEqual(len(logs.output), 5)
 
     def test_off_when_unset(self):
         with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "smelite.ini"
+            path = Path(tmp) / "asl-rm.ini"
             path.write_text("[site]\ntitle = Demo\n", encoding="utf-8")
             self.assertEqual(load_settings(path).site_tag_colors, {})
 

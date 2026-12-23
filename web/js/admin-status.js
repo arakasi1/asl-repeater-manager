@@ -1,4 +1,4 @@
-// Fork feature (Admin page, arakasi1/sm-elite#298): the Status tab, the computer the dashboard runs on. It took over the
+// Fork feature (Admin page, #298): the Status tab, the computer the dashboard runs on. It took over the
 // Server tab of the System popup, for admins only as its route is; operators keep the header's figures and their panel.
 //
 // Loaded after js/pages.js, whose addPageTab lists it. Uses app.js's globals (api, bytesLabel, durationLabel) only when

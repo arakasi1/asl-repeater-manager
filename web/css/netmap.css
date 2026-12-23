@@ -1,10 +1,10 @@
-/* Fork feature (network map, arakasi1/sm-elite#99): the map in bands (arakasi1/sm-elite#160), on each hub card's Map tab
-   (css/hub-tabs.css) or in a section of the page that opens in place (arakasi1/sm-elite#117, js/netmap.js).
-   Amber (--keyed, Transmitting in the key) is the one loud color, and all of it is the audio (arakasi1/sm-elite#187): the
+/* Fork feature (network map, #99): the map in bands (#160), on each hub card's Map tab
+   (css/hub-tabs.css) or in a section of the page that opens in place (#117, js/netmap.js).
+   Amber (--keyed, Transmitting in the key) is the one loud color, and all of it is the audio (#187): the
    talker is filled with it, the path is thick dashes of it, and what receives is outlined in it. At rest the hub's rail is
    the heaviest mark, our repeaters carry the tower, and a station's shape says what it is: square for a node, round for
    an app user.
-   A site stylesheet may give talking a color of its own (arakasi1/sm-elite#208, docs/themes.md): --talk-fill, --talk-ink
+   A site stylesheet may give talking a color of its own (#208, docs/themes.md): --talk-fill, --talk-ink
    for what is drawn on that fill, and --talk-edge for every outline and line, since a bright fill is too pale for those
    on a light page. Our own stylesheets never set them: each use falls back to --keyed (the ink to the panel's color), and
    words on the map's own ground stay in --keyed. */
@@ -44,7 +44,7 @@
 @media (pointer: coarse) { .netmap-chip { min-height: 2.25rem; } }
 
 /* As tall as the bands in it, and they are never wider than it: an open branch with no room beside its node goes below
-   (arakasi1/sm-elite#189), and a stage too narrow for the columns has a form that reads down (arakasi1/sm-elite#167). */
+   (#189), and a stage too narrow for the columns has a form that reads down (#167). */
 .netmap-stage {
   position: relative;
   min-height: 6rem;
@@ -99,7 +99,7 @@
 /* A box: a quiet frame. */
 .netmap-box > .plate { fill: color-mix(in srgb, var(--bg-raise) 45%, var(--bg)); stroke: var(--line); stroke-width: 1; }
 
-/* A crowded box's pills, in an element that scrolls over its frame (js/netmap-crowd.js, arakasi1/sm-elite#190). At either
+/* A crowded box's pills, in an element that scrolls over its frame (js/netmap-crowd.js, #190). At either
    end the wheel or the finger goes on to scroll the page. */
 .netmap-crowd {
   position: absolute;
@@ -154,7 +154,7 @@
   35% { opacity: 1; }
 }
 
-/* The talker's timer (arakasi1/sm-elite#163, js/netmap-timer.js), in a frame on the panel's color, where its own colors
+/* The talker's timer (#163, js/netmap-timer.js), in a frame on the panel's color, where its own colors
    read: they wouldn't on the talker's fill. */
 .netmap-tx { font-variant-numeric: tabular-nums; }
 .netmap-tx rect { fill: var(--bg-raise); stroke: var(--talk-edge, var(--keyed)); stroke-width: 1; }
@@ -214,7 +214,7 @@
 .netmap-swatch .key-far { fill: var(--bg); stroke: color-mix(in srgb, var(--muted) 40%, transparent); }
 .netmap-swatch .key-far-keyed { fill: color-mix(in srgb, var(--talk-fill, var(--keyed)) 14%, var(--bg)); stroke: var(--talk-edge, var(--keyed)); stroke-width: 1.5; stroke-dasharray: 2 2; }
 
-/* Far rings (arakasi1/sm-elite#100), from AllStarLink's stats: branches beside the live map (arakasi1/sm-elite#166,
+/* Far rings (#100), from AllStarLink's stats: branches beside the live map (#166,
    js/netmap-far.js). The same marks as the live ones, smaller and quieter: no fill, fainter edges, and words in the
    muted color at normal weight, which still reads. Keyed comes from a flag up to a minute or more old, so it is a
    dotted rim in the talking color with no glow, and no audio runs to it. */
@@ -243,7 +243,7 @@
 .netmap-svg .netmap-more:is(:hover, .open) text { fill: var(--text); }
 .netmap-more:focus-visible .plate { stroke: var(--accent); stroke-width: 2; stroke-dasharray: 4 3; }
 
-/* The phone's form (arakasi1/sm-elite#167, js/netmap-phone.js), by the stage's width and not the window's. */
+/* The phone's form (#167, js/netmap-phone.js), by the stage's width and not the window's. */
 @media (pointer: coarse) { .netmap-phone :is(.netmap-whole, .netmap-chip, .netmap-popout) { min-height: 44px; } }
 
 /* A phone: the column's full width and touch-sized controls. */
