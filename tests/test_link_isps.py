@@ -1,5 +1,5 @@
 """Link ISPs (fork feature, arakasi1/sm-elite#89): each link's session ISP on hub rows, repeater tiles and Last heard's
-app users, to exactly those who see ISPs on the Connections page, through the HTTP app with polls answered in the test."""
+app users, to exactly those who see ISPs on the Connections tab, through the HTTP app with polls answered in the test."""
 
 import json
 import tempfile

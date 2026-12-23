@@ -1253,7 +1253,7 @@ class OutsideCallerTests(SiteApp, AioHTTPTestCase):
 
 
 class LinkIspTests(HistoryApp, AioHTTPTestCase):
-    """Link ISPs (arakasi1/sm-elite#89) follow the Connections page's rule: someone not logged in gets none with
+    """Link ISPs (arakasi1/sm-elite#89) follow the Connections tab's rule: someone not logged in gets none with
     limited, in the startup data, on the socket, in Last heard or from /api/isps, which answers "login required"."""
 
     HUB, OUTSIDE, APP = "1993", "1981", "N0APP"

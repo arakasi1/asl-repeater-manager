@@ -31,10 +31,6 @@ The computer the dashboard runs on: OS, CPU, memory, disks, temperature, address
 
 What a node's Asterisk database holds, such as its allow and deny lists. Read-only, with a filter.
 
-### Action log
-
-Who changed what, and when. See [Action log](action-log.md).
-
 ### Addresses, Refresh and logins
 
 - **Each tab has its own address**, such as `/?view=admin&tab=status`, so Back, reload, bookmarks and a middle click work. An address with a tab it doesn't know opens the first one.

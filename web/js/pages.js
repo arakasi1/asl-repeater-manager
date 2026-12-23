@@ -18,7 +18,7 @@
 // The page only hides what the server refuses, so every route a tab uses checks the role itself.
 //
 // Loaded in the head, before the body is drawn, so the page is marked before anything shows. Uses app.js's globals
-// (state, $, loggedIn, loginRequired) and js/expiry.js's only when called.
+// (state, $, BASE, loggedIn, loginRequired) and js/expiry.js's only when called.
 
 // A view's groups and tabs, in the order they are listed, whichever script loads first. A tab nothing registered, or
 // that this site doesn't have, is left out, and so is a group with none left.
@@ -28,10 +28,11 @@ const PAGE_VIEWS = {
     refused: "Admins only.",
     groups: [
       ["People and site", ["users", "schedule", "site"]],
-      ["Server", ["status", "database", "actions"]],
+      ["Server", ["status", "database"]],
       ["Maintenance", ["restart", "files", "log", "backup"]],
     ],
   },
+  history: { title: "History", refused: "Nothing here for your account.", groups: [["", ["connections", "actions"]]] }, // #302
 };
 const PAGE_ROLES = ["", "viewer", "operator", "admin"];
 const PAGE_DISCARD = "Discard your unsaved changes?"; // for a tab's `unsaved` with no better words of its own
@@ -93,10 +94,10 @@ function pageTitle(site) {
   return [pageState.tab?.label, PAGE_VIEWS[pageView].title, site].filter(Boolean).join(" · ");
 }
 
-// The view's groups, each with the tabs this site has.
-function pageGroups() {
-  return PAGE_VIEWS[pageView].groups.map(([label, ids]) => [label, ids
-    .map((id) => pageState.tabs.get(`${pageView}/${id}`))
+// A view's groups, each with the tabs this site has: this page's, or another's for a link to it.
+function pageGroups(view = pageView) {
+  return PAGE_VIEWS[view].groups.map(([label, ids]) => [label, ids
+    .map((id) => pageState.tabs.get(`${view}/${id}`))
     .filter((tab) => tab && (tab.available?.() ?? true))]);
 }
 
@@ -324,6 +325,19 @@ async function pageLoad(work) {
   }
   updated.textContent = pageState.updated; // after a failure, when what still shows is from
   panel.setAttribute("aria-busy", "false");
+}
+
+// Has the browser save a file from the server, by the server's name for it, or `name` for want of one. Returns the name.
+async function pageDownload(path, name, options = {}) {
+  const response = await fetch(BASE + path, { credentials: "same-origin", ...options });
+  if (!response.ok) await throwRefused(response); // js/expiry.js
+  const saved = /filename="([^"]+)"/.exec(response.headers.get("Content-Disposition") || "")?.[1] || name;
+  const link = pageEl("a", { href: URL.createObjectURL(await response.blob()), download: saved });
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+  return saved;
 }
 
 // For js/expiry.js: the login is gone. Unsaved edits hold off its reload, and the page says so; without any, false.

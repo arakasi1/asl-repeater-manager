@@ -36,24 +36,10 @@ html.page-ready #welcome { display: none; }
    says which of its columns can hold one long word, to break inside it; elsewhere a narrow column would split plain words. */
 .page-table { overflow-x: auto; }
 .page-table :is(th, td) { cursor: default; }
-#actions-table td:nth-child(n + 7) { overflow-wrap: anywhere; }
-#page #actions-filter { flex: 1; width: auto; min-width: min(14rem, 100%); }
-#page .actions-bar select { min-width: 8rem; }
-#actions-table :is(th, td):is(:nth-child(1), :nth-child(4), :nth-child(5)) { white-space: nowrap; }
 
 body.touch :is(#page-tabs, #account-menu) a { min-height: 2.8rem; font-size: 1.05rem; }
 @media (pointer: coarse) { #page-tabs a { min-height: 2.8rem; } }
 
-@media (max-width: 900px) {
-  /* The action log's eight columns, in lines: when, who, what and the result; then the rest. */
-  #actions-table thead { display: none; }
-  #actions-table tr { display: flex; flex-wrap: wrap; gap: 0.1rem 0.7rem; padding: 0.45rem 0; border-bottom: 1px solid var(--line); }
-  #actions-table td { padding: 0; border: 0; }
-  #actions-table td:empty { display: none; }
-  #actions-table td:nth-child(1), #actions-table td:nth-child(8) { color: var(--muted); }
-  #actions-table td:nth-child(3) { font-weight: 600; }
-  #actions-table td:nth-child(7) { flex-basis: 100%; }
-}
 @media (max-width: 640px) {
   #page { grid-template-columns: minmax(0, 1fr); }
   .page-body { grid-column: 1; }

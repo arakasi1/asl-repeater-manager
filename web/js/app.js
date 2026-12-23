@@ -2856,7 +2856,7 @@ async function boot() {
   wireSchedule();
   wireDvswitch();
   wireAlerts();
-  wireSessions(); // Fork feature (connection history)
+  wireHistory(); // Fork feature (History page, arakasi1/sm-elite#302): js/history.js
   wireStatsPage(); // Fork feature (stats page)
   wireDrawer(); // Fork feature (Find & favorites drawer): js/drawer.js
   wireFavoritesShown(); // Fork fix (favorites on demand): js/favorites-shown.js

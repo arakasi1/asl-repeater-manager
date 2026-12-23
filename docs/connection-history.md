@@ -13,7 +13,7 @@ enabled = yes
 keep_days = 90
 ```
 
-Restart the service. While it is on, every configured node is polled all the time, so links are recorded with no browser open (as Last heard does). With it off nothing is recorded, the **Connections** button is hidden, and the API says `{"enabled": false}`.
+Restart the service. While it is on, every configured node is polled all the time, so links are recorded with no browser open (as Last heard does). With it off nothing is recorded, the [History page](#the-history-page) has no **Connections** tab, and the API says `{"enabled": false}`.
 
 ## What a session holds
 
@@ -73,7 +73,7 @@ The database names each network by its owner's formal name, such as "CenturyLink
 
 A bare AS number ("AS64500", for a network with no owner name) is shown as it is, unless your own names cover it. On the cards and in Last heard, a short name still over about 22 characters is cut at a word, with the full name on hover.
 
-To name a local provider your way, list one `Full name = Short name` per line, each indented under the key, using the full name exactly as the Connections page's tooltip shows it:
+To name a local provider your way, list one `Full name = Short name` per line, each indented under the key, using the full name exactly as the Connections tab's tooltip shows it:
 
 ```ini
 [sessions]
@@ -86,21 +86,31 @@ A line without `=`, or with either side blank, is skipped with a warning in the 
 
 ### Where else the ISP shows
 
-Besides the Connections page, the ISP of a link's open session shows as small muted text, by its [short name](#short-names) with the full name on hover:
+Besides the Connections tab, the ISP of a link's open session shows as small muted text, by its [short name](#short-names) with the full name on hover:
 
 - on each hub card's row, in parentheses after its description and before its links: outside nodes, app users, and the site's own repeaters and hubs when they link over a public address;
 - on a repeater tile in no hub, beside its "On <node>" line, for the outside node it dialed;
 - in Last heard, on rows for app users (a callsign that came in directly by IP, not a node number): the ISP of that user's session open when the row was heard, in parentheses after the callsign on a site with node roles. Node rows never get one. This one applies on sites without node roles too, wherever connection history is on.
 
-The same people see it as on the Connections page: admins every ISP, an operator limited to certain nodes only for sessions on those nodes, and nobody else. Viewers and visitors who aren't logged in (under `public = read` or `limited`) never receive one: it isn't in the page's startup data, its live connection or Last heard, which go to everyone. The page asks for it separately (`GET /api/isps`, [below](#api)) when its links or Last heard's app users change. A link between two nodes the site watches is a session on one end only ([above](#what-a-session-holds)), holding the other end's address, so its ISP shows on that end's card. With no ISP known (no database, a session saved before it, a private address) nothing shows.
+The same people see it as on the Connections tab: admins every ISP, an operator limited to certain nodes only for sessions on those nodes, and nobody else. Viewers and visitors who aren't logged in (under `public = read` or `limited`) never receive one: it isn't in the page's startup data, its live connection or Last heard, which go to everyone. The page asks for it separately (`GET /api/isps`, [below](#api)) when its links or Last heard's app users change. A link between two nodes the site watches is a session on one end only ([above](#what-a-session-holds)), holding the other end's address, so its ISP shows on that end's card. With no ISP known (no database, a session saved before it, a private address) nothing shows.
 
-The data is [IP to ASN data by DB-IP](https://db-ip.com), under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The history page credits DB-IP under the table whenever it shows the ISP column.
+The data is [IP to ASN data by DB-IP](https://db-ip.com), under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The Connections tab credits DB-IP under the table whenever it shows the ISP column.
 
-## The page
+## The History page
 
-The **Connections** button at the top of the page opens the history, newest first. Pick a time range (past hour, 3, 12, 24 or 48 hours, 7 or 90 days: every session that was up at some point in it), the node it was on, the class, and active or ended, and search by node number, callsign, description or class. **Download CSV** saves every matching session; the table shows the newest 500.
+**History** at the top of the page opens a full page about what happened, with two tabs: **Connections**, what links did, and the [Action log](action-log.md), what people and the dashboard did (admins only). **← Dashboard** goes back.
 
-Anyone logged in can open it. Someone who isn't logged in can too with `public = read`, like Last heard, but not with `public = limited` or `public = none`: the page shows them no **Connections** button, and the history and its CSV answer "login required". Only operators and admins get the IP and ISP columns, in the page and the CSV, and only they can search by address or ISP. An operator limited to certain nodes gets them only for sessions on those nodes: other nodes' sessions come without the fields (blank in the CSV), and a search by address or ISP doesn't match them. Viewers and visitors who are not logged in never receive an address or ISP: the server leaves the fields out.
+- **The address holds the tab and its filters**, such as `/?view=history&tab=connections&hours=168&node=1993`, so a view can be bookmarked, or shared with someone who may see it. Back goes to the tab before, not through each filter you tried. A filter for something the site doesn't have, such as a node since removed, is left out.
+- **It stays still** while you read: rows load when you open a tab, change a filter or press **Refresh**, which is beside the time they were loaded.
+- **On a phone**, search stays in view and the other filters are behind **Filters**, which says the time range and how many more are set.
+- **No live view:** as on the [Admin page](admin.md), an open History page doesn't count as someone watching your nodes.
+- **History shows only where there's a tab for you.** With connection history off, only admins have one.
+
+### Connections
+
+The sessions are listed newest first. Pick a time range (past hour, 3, 12, 24 or 48 hours, 7 or 90 days: every session that was up at some point in it), the node it was on, the class, and active or ended, and search by node number, callsign, description or class. **Download CSV** saves every matching session; the table shows the newest 500.
+
+Anyone logged in can open it. Someone who isn't logged in can too with `public = read`, like Last heard, but not with `public = limited` or `public = none`: the page offers them no **History**, and the history and its CSV answer "login required". Only operators and admins get the IP and ISP columns, in the page and the CSV, and only they can search by address or ISP. An operator limited to certain nodes gets them only for sessions on those nodes: other nodes' sessions come without the fields (blank in the CSV), and a search by address or ISP doesn't match them. Viewers and visitors who are not logged in never receive an address or ISP: the server leaves the fields out.
 
 Since this feature, link addresses are no longer sent over the page's live connection to anyone, on any site: the page never showed them, and that connection is open to visitors on a public site.
 
@@ -116,7 +126,7 @@ Each new session adds one to its node's [daily totals](last-heard.md#daily-total
 
 `GET /api/sessions?hours=24&node=1993&class=visitor&state=active&q=word&limit=500` returns `{"enabled", "keep_days", "private", "total", "items"}`. Every filter is optional: `hours` back from now, `node` (a configured node), `class` (`club`, `partner`, `linked`, `member`, `visitor`), `state` (`active` or `ended`), `q` (words that must each appear in the node, far end, description or class, and the IP or ISP for operators and admins), `limit` (1 to 1000, default 500). `total` counts every match; `items` are the newest, each `{"id", "node", "remote", "desc", "class", "direction", "connected", "disconnected", "active", "seconds", "keyups", "talk_seconds"}` plus `"ip"`, `"isp"` (blank when unknown) and `"isp_short"` (its [short name](#short-names)) when `private` is true (operators and admins; for an operator limited to certain nodes, on those nodes' sessions only). A `private` reply also has `"isp"`: whether the site has the ISP database. `GET /api/sessions.csv` takes the same filters and returns every match, with `ip` and `isp` columns (the full name) for operators and admins, and on a site with an open hub a `drop_reason` column for logged-in users.
 
-`GET /api/isps?heard=1993:N0APP:1797107552.4,...` returns the ISPs the page shows outside the Connections page: `{"enabled": true, "links": {"<node>": {"<far end>": <isp>}}, "heard": {"<entry>": <isp>}}`, each `<isp>` being `{"name": "<full name>", "short": "<short name>"}` ([short names](#short-names)). `links` covers every open session with a known ISP; `heard` the Last heard rows named in `heard` (each `node:callsign:started`, at most 100 per call), from the session up when each started. Node numbers in `heard` are skipped, and sessions with no ISP are left out. Both hold only the sessions the user may see, as for `/api/sessions`. Anyone else gets 403 `{"error": "operator login required"}`, and someone not logged in under `public = limited` gets 401 "login required". With connection history off, operators and admins get `{"enabled": false}`.
+`GET /api/isps?heard=1993:N0APP:1797107552.4,...` returns the ISPs the page shows outside the Connections tab: `{"enabled": true, "links": {"<node>": {"<far end>": <isp>}}, "heard": {"<entry>": <isp>}}`, each `<isp>` being `{"name": "<full name>", "short": "<short name>"}` ([short names](#short-names)). `links` covers every open session with a known ISP; `heard` the Last heard rows named in `heard` (each `node:callsign:started`, at most 100 per call), from the session up when each started. Node numbers in `heard` are skipped, and sessions with no ISP are left out. Both hold only the sessions the user may see, as for `/api/sessions`. Anyone else gets 403 `{"error": "operator login required"}`, and someone not logged in under `public = limited` gets 401 "login required". With connection history off, operators and admins get `{"enabled": false}`.
 
 ## Backup
 

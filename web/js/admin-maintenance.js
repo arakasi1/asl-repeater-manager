@@ -3,7 +3,7 @@
 // helper may do and what each route checks is the server's (smelite/admin.py).
 //
 // Loaded after js/pages.js, whose addPageTab lists the tabs. Uses app.js's globals (state, $, BASE, api, nodeName,
-// bytesLabel, smallButton) and js/expiry.js's throwRefused only when called.
+// bytesLabel, smallButton) only when called.
 //
 // A tab's elements go when another opens, and an answer can come after that. Writing it into elements that are gone does
 // no harm; loading the open tab again would, so a save checks that its own is still there.
@@ -355,20 +355,11 @@ function buildBackup(panel) {
     if (!password) return;
     parts.say("Building the backup…");
     try {
-      const response = await fetch(BASE + "/api/admin/settings-backup", {
+      const name = await pageDownload("/api/admin/settings-backup", "sm-elite-settings.tar.gz", {
         method: "POST",
-        credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ password }),
       });
-      if (!response.ok) await throwRefused(response); // Fork fix (login expiry): js/expiry.js
-      const blob = await response.blob();
-      const name = /filename="([^"]+)"/.exec(response.headers.get("Content-Disposition") || "")?.[1] || "sm-elite-settings.tar.gz";
-      const link = pageEl("a", { href: URL.createObjectURL(blob), download: name });
-      document.body.append(link);
-      link.click();
-      link.remove();
-      setTimeout(() => URL.revokeObjectURL(link.href), 10000);
       parts.say(`Downloaded ${name}. It holds passwords, so keep it private.`);
     } catch (error) {
       parts.say(error.message, true);

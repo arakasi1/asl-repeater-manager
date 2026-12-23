@@ -61,8 +61,8 @@ An unknown value falls back to `read`.
 | Who can connect: change a hub's allow list | ✗ | ✗ | ✗ | ✗ | ✓ (with node roles, but not its first or last entry, nor removing the site's own nodes) | ✓ |
 | Who can connect: change [several hubs at once](fork-features.md#who-can-connect-on-several-hubs-at-once) (with node roles) | ✗ | ✗ | ✗ | ✗ | ✓ (allow lists of the hubs they may control, by the same rules on each) | ✓ (both lists) |
 | Who can connect: change the deny list | ✗ | ✗ | ✗ | ✗ | ✗ | ✓ |
-| Users, [Admin page](admin.md) (server status, AllStar database, action log), admin tools, backups | ✗ | ✗ | ✗ | ✗ | ✗ | ✓ |
+| Users, [Admin page](admin.md) (server status, AllStar database), [action log](action-log.md), admin tools, backups | ✗ | ✗ | ✗ | ✗ | ✗ | ✓ |
 
-With `limited`, everything is left out by the server itself, not just hidden by the page: anything sent to someone who isn't logged in counts as published. The page hides the health pill and repeater health dots and the **Connections** button when the server leaves them out. With `limited`, connection history and favorites answer "login required" to someone who isn't logged in, and the live connection sends them no favorites activity and no callsign names. IP addresses and ISPs never go to anyone below an operator account, whatever the setting.
+With `limited`, everything is left out by the server itself, not just hidden by the page: anything sent to someone who isn't logged in counts as published. The page hides the health pill and repeater health dots and **History** when the server leaves them out. With `limited`, connection history and favorites answer "login required" to someone who isn't logged in, and the live connection sends them no favorites activity and no callsign names. IP addresses and ISPs never go to anyone below an operator account, whatever the setting.
 
 Since `limited` leaves out the setup state, a new site with `limited` doesn't offer the first-run setup on its page. Create the admin account first (see [Install](install.md)), then switch to `limited`.

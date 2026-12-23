@@ -389,12 +389,13 @@ async def icon(request: web.Request) -> web.StreamResponse:
 
 
 # Fork feature (repeater strip): network.js and network.css hold the hub layout;
-# (manager verbs) verbs.js and verbs.css its controls; (connection history) sessions.js its page;
+# (manager verbs) verbs.js and verbs.css its controls; (connection history) sessions.js its tab of the History page;
 # (stats page) statspage.js and stats.css; (popup close) popups.js and popups.css; (link ISPs) isp.js;
 # (callsign names) callsigns.js.
 ASSETS = (
     "js/theme.js", "js/popups.js", "js/network.js", "js/isp.js", "js/callsigns.js", "js/verbs.js", "js/advanced.js", "js/sessions.js", "js/statspage.js", "js/drawer.js", "js/app.js",
     "js/netmap-layout.js", "js/netmap-phone.js", "js/netmap-traffic.js", "js/netmap-crowd.js", "js/netmap.js", "js/netmap-far.js", "js/netmap-timer.js", "js/shown-report.js",  # Fork feature (network map)
+    "js/history.js", "js/history-actions.js", "js/history-rows.js", "css/history.css",  # Fork feature (History page, arakasi1/sm-elite#302)
     "js/talk-time.js",  # Fork feature (one talk timer, arakasi1/sm-elite#204)
     "js/heard-panel.js", "css/heard-panel.css",  # Fork feature (Last heard scrolls back, arakasi1/sm-elite#205)
     "js/heard-filter.js",  # Fork feature (Last heard filter, arakasi1/sm-elite#267)
@@ -450,7 +451,7 @@ ASSETS = (
     "js/hub-tabs.js", "css/hub-tabs.css",  # Fork feature (network map on the hub cards)
     "js/netmap-details.js", "css/netmap-details.css",  # Fork feature (network map details)
     "js/netmap-only.js", "css/netmap-only.css",  # Fork feature (map-only page)
-    "js/pages.js", "css/pages.css", "js/admin-status.js", "js/admin-database.js", "css/admin-database.css", "js/admin-actions.js",  # Fork feature (Admin page, arakasi1/sm-elite#298)
+    "js/pages.js", "css/pages.css", "js/admin-status.js", "js/admin-database.js", "css/admin-database.css",  # Fork feature (Admin page, arakasi1/sm-elite#298)
 )
 
 

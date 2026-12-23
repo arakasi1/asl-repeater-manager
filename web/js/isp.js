@@ -1,6 +1,6 @@
 // Fork feature (link ISPs, arakasi1/sm-elite#89): the connection-history session's ISP in a hub row after its name,
 // beside a repeater tile's "On <node>" line, and on Last heard's app users (callsigns, not node numbers), for the
-// people who see ISPs on the Connections page. The live socket goes to everyone, so the ISPs never ride on it:
+// people who see ISPs on the Connections tab. The live socket goes to everyone, so the ISPs never ride on it:
 // this file asks /api/isps again whenever the page's links or app rows change, and the server decides for each
 // session who gets its ISP. Nothing is asked without connection history or an operator or admin login.
 //

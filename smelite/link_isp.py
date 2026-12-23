@@ -2,7 +2,7 @@
 
 Hub rows, a repeater tile's outside link and Last heard's app users (callsigns,
 not node numbers) can show the ISP of the connection-history session behind
-them. Who sees one is the Connections page's rule, decided for each session by
+them. Who sees one is the Connections tab's rule, decided for each session by
 the node it is on (``sessions.shows_private``): admins every ISP, an operator
 limited to some nodes those nodes' only, and nobody else any. The live socket
 goes to everyone, so no ISP travels on it, nor in the startup data or Last
