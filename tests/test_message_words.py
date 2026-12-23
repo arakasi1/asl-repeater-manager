@@ -1,8 +1,10 @@
 """What a message says on each node (fork feature, arakasi1/sm-elite#194): its settings, and callsigns for the voice."""
 
 import asyncio
+import hashlib
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from unittest import mock
 
@@ -12,6 +14,7 @@ from smelite.config import load_settings
 from smelite.link_alerts import SOUND, Say
 from smelite.link_alert_player import Alert, Broken
 from smelite.message_schedule import MessageSchedules
+from smelite.message_audio import Speech
 from smelite.messages import Messages
 from smelite.schedule import Job
 from smelite.sounds import SoundError
@@ -196,6 +199,15 @@ class PlayedPerNodeTests(NodeWordingCase):
         await self.play(EVENT_1)
         path = Path(self.sent[0].split()[3] + ".ul")
         self.assertEqual(path.stat().st_mode & 0o777, 0o644)
+
+    async def test_kept_speech_goes_by_its_speed_and_keeps_its_old_name_without_one(self):
+        plain = Speech("Hello", "Hello", AMY)
+        self.assertEqual(plain.file, hashlib.sha256(f"{AMY}\nHello".encode()).hexdigest() + ".ul")
+        self.assertNotEqual(replace(plain, speed="slower").file, plain.file)
+        await self.save(speed="slower")
+        await self.play(EVENT_1)
+        path = Path(self.sent[0].split()[3] + ".ul")
+        self.assertEqual(path.read_text(), f"{AMY} at 1.25\n{ON_EVENT_1}")
 
     async def test_another_voice_steps_in_for_one_that_is_gone(self):
         await self.save(voice=RYAN)

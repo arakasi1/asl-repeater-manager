@@ -49,7 +49,7 @@ from typing import TYPE_CHECKING, Any
 
 from .message_audio import MessageAudio, Speech
 from .scheduled_links import clean_name
-from .sounds import ANNOUNCE_DIR, ANNOUNCE_NAME, SOUND_EXTS, SoundError, Sounds, clean_text
+from .sounds import ANNOUNCE_DIR, ANNOUNCE_NAME, SOUND_EXTS, SoundError, Sounds, clean_text, speed_scale
 from .store import SQLiteStore
 from .wording import NodeWords, fill, has_blanks, refuse_braces, to_fill
 
@@ -89,13 +89,14 @@ def refuses_messages(engine: Engine, user: User | None) -> str:
 
 @dataclass(frozen=True)
 class Message:
-    """One message as stored. ``text`` is "" for a recording, and then so are ``voice`` and ``digest``."""
+    """One message as stored. ``text`` is "" for a recording, and then so are ``voice``, ``speed`` and ``digest``."""
 
     name: str
     title: str
     text: str = ""
     voice: str = ""
     digest: str = ""
+    speed: str = ""  # one of SPEEDS, or "" for the voice's own
     id: int | None = None
 
     @property
@@ -124,10 +125,12 @@ class MessageStore(SQLiteStore):
             );
             """
         )
+        if "speed" not in {row["name"] for row in self._db.execute("PRAGMA table_info(messages)")}:
+            self._db.execute("ALTER TABLE messages ADD COLUMN speed TEXT NOT NULL DEFAULT ''")
 
     @staticmethod
     def _message(row: sqlite3.Row) -> Message:
-        return Message(**{key: row[key] for key in ("name", "title", "text", "voice", "digest", "id")})
+        return Message(**{key: row[key] for key in ("name", "title", "text", "voice", "digest", "speed", "id")})
 
     def messages(self) -> list[Message]:
         return [self._message(row) for row in self._db.execute("SELECT * FROM messages ORDER BY id")]
@@ -140,10 +143,10 @@ class MessageStore(SQLiteStore):
         """Store ``message``, in place of the one with its name, whose id it keeps."""
         with self._db:
             self._db.execute(
-                "INSERT INTO messages (name, title, text, voice, digest, updated) VALUES (?, ?, ?, ?, ?, ?)"
+                "INSERT INTO messages (name, title, text, voice, digest, speed, updated) VALUES (?, ?, ?, ?, ?, ?, ?)"
                 " ON CONFLICT (name) DO UPDATE SET title = excluded.title, text = excluded.text, voice = excluded.voice,"
-                " digest = excluded.digest, updated = excluded.updated",
-                (message.name, message.title, message.text, message.voice, message.digest, time.time()))
+                " digest = excluded.digest, speed = excluded.speed, updated = excluded.updated",
+                (message.name, message.title, message.text, message.voice, message.digest, message.speed, time.time()))
         return self.get(message.name)
 
     def delete(self, name: str) -> None:
@@ -228,7 +231,7 @@ class Messages:
 
     def _speech(self, message: Message, node: str, words: object = None) -> Speech:
         finished = self.words.finish(message.text, node, self.sounds.max_chars, words)
-        return self.speeches.makeable(Speech(finished, self.words.said(finished), message.voice))
+        return self.speeches.makeable(Speech(finished, self.words.said(finished), message.voice, message.speed))
 
     def tidy(self) -> None:
         """Remove the speech that no message says any more, on any node or on the schedule."""
@@ -263,7 +266,7 @@ class Messages:
             entry, audio = {**entry, "seconds": None}, OK
         elif audio == OK and self._changed(row):
             entry, audio = {**entry, "seconds": None}, CHANGED  # nor does that file
-        return {**entry, "title": row.title, "text": row.text, "voice": row.voice, "audio": audio}
+        return {**entry, "title": row.title, "text": row.text, "voice": row.voice, "speed": row.speed, "audio": audio}
 
     def _lost(self, message: Message, files: Collection[str]) -> bool:
         """Whether a typed message has no file among ``files``, or one that isn't the audio of its wording."""
@@ -289,13 +292,13 @@ class Messages:
             return ""
         return self._digests[name][1]
 
-    async def save(self, title: str, text: str, voice: str, name: str = "", node: str = "") -> dict[str, Any]:
+    async def save(self, title: str, text: str, voice: str, name: str = "", node: str = "", speed: str = "") -> dict[str, Any]:
         """Render ``text`` as a new message, or in place of the one called ``name``, and return its list entry.
 
         ``node`` is the one to render it for, when its wording depends on that. The same goes for ``edit``.
         """
         async with self._lock:
-            return await self._stored(await self._render(self._place(title, name), text, voice, node))
+            return await self._stored(await self._render(self._place(title, name), text, voice, node, speed))
 
     async def upload(self, title: str, filename: str, data: bytes, name: str = "") -> dict[str, Any]:
         """Keep an uploaded recording as a new message, or in place of the one called ``name``."""
@@ -303,10 +306,10 @@ class Messages:
             message = self._place(title, name)
             self._refuse_other_format(message)
             await self.sounds.upload(message.short, filename, data)
-            return await self._stored(replace(message, text="", voice="", digest=""))
+            return await self._stored(replace(message, text="", voice="", digest="", speed=""))
 
-    async def edit(self, name: str, title: str, text: str, voice: str, node: str = "") -> tuple[Message, Message]:
-        """Change a message and return it as it was and as it is. Only new wording or a new voice is rendered.
+    async def edit(self, name: str, title: str, text: str, voice: str, node: str = "", speed: str = "") -> tuple[Message, Message]:
+        """Change a message and return it as it was and as it is. Only new wording, a new voice or a new speed is rendered.
 
         Wording given to a recording replaces it with speech; without any it stays a recording.
         """
@@ -321,10 +324,10 @@ class Messages:
                 raise SoundError("give it a title")
             if before.text or text.strip():
                 # Cleaned without the limit: a message saved under a longer one can still get a new title.
-                same = (clean_text(text, len(text)), voice) == (before.text, before.voice)
+                same = (clean_text(text, len(text)), voice, speed) == (before.text, before.voice, before.speed)
                 # Audio that is gone or isn't this wording's is made again too, where speech is installed.
                 if not same or (entry["audio"] != OK and self.sounds.tts_ready()):
-                    after = await self._render(after, text, voice, node)
+                    after = await self._render(after, text, voice, node, speed)
             return before, await self._put(after)
 
     async def delete(self, name: str, confirmed: Collection[str] = (), ask: bool = False) -> list[str]:
@@ -367,16 +370,17 @@ class Messages:
             free = f"{short[:MAX_NAME - len(str(number)) - 1]}-{number}"
         return free
 
-    async def _render(self, message: Message, text: str, voice: str, node: str) -> Message:
+    async def _render(self, message: Message, text: str, voice: str, node: str, speed: str) -> Message:
         """Make the audio for ``text`` and keep it under the message's name. A failure leaves the old audio there."""
         # Cleaned without the limit, which is on the finished wording.
-        message = replace(message, text=clean_text(text, len(text)), voice=voice)
+        speed_scale(speed)  # a message with blanks isn't rendered here, which would refuse a wrong one
+        message = replace(message, text=clean_text(text, len(text)), voice=voice, speed=speed)
         refuse_braces(message.text)
         if to_fill(message.text):
             return self._unsaid(message, node)
         speech = self._speech(message, node)
         self._refuse_other_format(message)
-        await self.sounds.save(message.short, speech.text, voice, speech.said)
+        await self.sounds.save(message.short, speech.text, voice, speech.said, speed)
         if has_blanks(message.text) and not self.sounds.demo:
             try:
                 self.speeches.keep(speech, (self.sounds.dir / f"{message.name}.ulaw").read_bytes())

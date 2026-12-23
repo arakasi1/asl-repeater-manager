@@ -4,7 +4,7 @@ A message that says ``{club}`` or ``{callsign}`` sounds different on each node,
 so its one file in ``announcements/`` isn't enough, and one with blanks to fill
 in has no file. Nor has any message after a settings restore on another machine.
 The speech for each finished wording is kept in a folder of the dashboard's own
-in the data folder, named after the voice and the very words given to it. So one
+in the data folder, named after the voice, its speed and the very words given to it. So one
 wording is made once and used wherever and whenever it comes up, and a changed
 message or setting can't be played from old speech: it has another name.
 ``tidy`` removes what nothing says any more.
@@ -37,10 +37,13 @@ class Speech:
     text: str
     said: str
     voice: str
+    speed: str = ""
 
     @property
     def file(self) -> str:
-        return hashlib.sha256(f"{self.voice}\n{self.said}".encode()).hexdigest() + ".ul"
+        # The voice's own speed adds nothing, so speech kept before there were speeds is still found.
+        pace = f"\n{self.speed}" if self.speed else ""
+        return hashlib.sha256(f"{self.voice}\n{self.said}{pace}".encode()).hexdigest() + ".ul"
 
 
 class MessageAudio:
@@ -84,7 +87,7 @@ class MessageAudio:
         With ``keep`` off, what is made now isn't kept: words someone filled in for one play rarely come up again.
         """
         if self.sounds.demo:
-            return await self.sounds.speak(speech.text, speech.voice)
+            return await self.sounds.speak(speech.text, speech.voice, speed=speech.speed)
         async with self._making:
             try:
                 audio = (self.folder / speech.file).read_bytes()
@@ -97,7 +100,7 @@ class MessageAudio:
 
     async def _make(self, speech: Speech) -> bytes:
         self.refuse_unmakeable(speech)
-        base, _ = await self.sounds.speak(speech.text, speech.voice, speech.said, wait=True)
+        base, _ = await self.sounds.speak(speech.text, speech.voice, speech.said, wait=True, speed=speech.speed)
         made = Path(base + ".ul")
         try:
             return made.read_bytes()

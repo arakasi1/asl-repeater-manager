@@ -128,6 +128,14 @@ class SoundsTests(unittest.TestCase):
         with self.assertRaisesRegex(SoundError, "^asl-tts: voice not found$"):
             asyncio.run(self.sounds.speak("Hello", "en_US-amy-low"))
 
+    def test_a_speed_is_passed_on_and_the_voices_own_is_not(self):
+        args = Path(f"{self.sounds.asl_tts}.args")
+        for speed, told in (("slower", " -l 1.25"), ("faster", " -l 0.8"), ("", ".onnx")):
+            asyncio.run(self.sounds.speak("Hello", "en_US-amy-low", speed=speed))
+            self.assertTrue(args.read_text().strip().endswith(told), args.read_text())
+        with self.assertRaisesRegex(SoundError, "slower, normal or faster"):
+            asyncio.run(self.sounds.speak("Hello", "en_US-amy-low", speed="1.5"))
+
     def test_asl3_tts_2_counts_as_no_speech(self):
         Path(self.sounds.asl_tts).with_name("asl-tts-voice").unlink()
         self.assertFalse(self.sounds.tts_ready())

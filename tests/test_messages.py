@@ -1,7 +1,9 @@
 """Saved messages (fork feature, arakasi1/sm-elite#192): what Announce keeps of a message, and who may change it."""
 
 import asyncio
+import contextlib
 import os
+import sqlite3
 import stat
 import tempfile
 import unittest
@@ -30,8 +32,8 @@ NET = "announcements/net-tonight"
 ASL_TTS = """#!/bin/sh
 echo run >> "$RENDERS"
 [ -n "$TTS_FAILS" ] && { echo "no such model" >&2; exit 1; }
-while [ "$1" ]; do [ "$1" = -f ] && out=$2; [ "$1" = -v ] && model=$2; shift; done
-{ basename "$model" .onnx; cat; } > "$out.ul"
+while [ "$1" ]; do [ "$1" = -f ] && out=$2; [ "$1" = -v ] && model=$2; [ "$1" = -l ] && pace=" at $2"; shift; done
+{ echo "$(basename "$model" .onnx)$pace"; cat; } > "$out.ul"
 """
 SOX = """#!/bin/sh
 prev=
@@ -178,7 +180,7 @@ class SavedMessageTests(AnnounceCase):
     async def test_a_typed_message_keeps_its_title_wording_voice_and_audio(self):
         saved = await self.save()
         self.assertEqual(saved, {"name": NET, "title": "Net tonight", "text": "The net is at eight.", "voice": AMY,
-                                 "seconds": 0.0, "saved": True, "audio": "ok"})
+                                 "seconds": 0.0, "saved": True, "speed": "", "audio": "ok"})
         self.assertEqual(self.audio(), f"{AMY}\nThe net is at eight.")
         self.assertEqual(await self.listed(), saved)
 
@@ -205,6 +207,20 @@ class SavedMessageTests(AnnounceCase):
         self.assertEqual((listed["title"], listed["text"], listed["audio"]), ("Net", "The net is at nine.", "ok"))
         await self.call("op", "edit", {"name": NET, "title": "Net", "text": "The net is at nine.", "voice": RYAN})
         self.assertEqual((self.audio(), (await self.listed())["voice"]), (f"{RYAN}\nThe net is at nine.", RYAN))
+
+    async def test_a_message_keeps_its_speed_and_a_new_one_makes_the_audio_again(self):
+        await self.save(speed="slower")
+        self.assertEqual(((await self.listed())["speed"], self.audio()), ("slower", f"{AMY} at 1.25\nThe net is at eight."))
+        same = {"name": NET, "title": "Net tonight", "text": "The net is at eight.", "voice": AMY}
+        await self.call("op", "edit", {**same, "speed": "slower"})
+        self.assertEqual(self.rendered(), 1)
+        await self.call("op", "edit", {**same, "speed": ""})
+        self.assertEqual(((await self.listed())["speed"], self.audio()), ("", f"{AMY}\nThe net is at eight."))
+        self.assertIn("speed normal", self.logged()[-1])
+        self.assertEqual((await self.call("op", "edit", {**same, "speed": "warp"}))[0], 400)
+        self.assertEqual((await self.call("op", "save", {"title": "Asks", "text": "{event}", "voice": AMY, "speed": "warp"}))[0], 400)
+        await self.upload("op", title="Net tonight", name="net-tonight")
+        self.assertEqual((await self.listed())["speed"], "")
 
     async def test_a_new_title_alone_needs_no_rendering_and_no_root_helper(self):
         await self.save(text="The net is at eight o'clock.")
@@ -426,6 +442,17 @@ class MessageStoreTests(unittest.TestCase):
         self.assertEqual(self.store.put(Message(NET, "Net", "At nine.", AMY, "def")).id, first.id)
         self.store.delete(NET)
         self.assertNotEqual(self.store.put(Message(NET, "Net")).id, first.id)
+
+    def test_a_file_from_before_speeds_opens_at_the_voices_own(self):
+        path = self.store.path.with_name("older.db")
+        with contextlib.closing(sqlite3.connect(path)) as older, older:
+            older.execute("CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE, title TEXT NOT NULL,"
+                          " text TEXT NOT NULL DEFAULT '', voice TEXT NOT NULL DEFAULT '', digest TEXT NOT NULL DEFAULT '', updated REAL NOT NULL)")
+            older.execute("INSERT INTO messages (name, title, text, voice, updated) VALUES (?, 'Net', 'Hello', ?, 0)", (NET, AMY))
+        for _ in range(2):  # adding the column again must do no harm
+            store = MessageStore(path)
+            self.assertEqual((store.get(NET).text, store.get(NET).speed), ("Hello", ""))
+            store.close()
 
     def test_a_settings_backup_brings_the_messages_back(self):
         kept = self.store.put(Message(NET, "Net", "At eight.", AMY, "abc"))

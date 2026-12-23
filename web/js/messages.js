@@ -109,7 +109,7 @@ async function saveMessage() {
   soundsStatus("Saving…");
   $("tts-save-btn").disabled = true;
   try {
-    const result = await api("/api/sounds/save", { method: "POST", body: { name, title, text, voice: $("tts-voice").value, node: sounds_state.node } });
+    const result = await api("/api/sounds/save", { method: "POST", body: { name, title, text, voice: $("tts-voice").value, speed: $("tts-speed").value, node: sounds_state.node } });
     takeMessages(result);
     startMessage();
     updateTtsCount();
@@ -182,6 +182,7 @@ function messageDialog() {
       <p class="message-blanks hint"></p>
       <div class="message-preview small"></div>
       <label>Voice <select name="voice"></select></label>
+      <label>Speed <select name="speed"></select></label>
       <p class="message-note hint"></p>
       <div class="message-where"></div>
       <p class="form-error" role="alert"></p>
@@ -189,6 +190,7 @@ function messageDialog() {
     </form>`;
   const form = dialog.querySelector("form");
   form.querySelector(".message-blanks").textContent = BLANKS_HINT; // js/message-blanks.js
+  form.elements.speed.append(...[...$("tts-speed").options].map((option) => new Option(option.text, option.value))); // Announce's own
   form.elements.text.addEventListener("input", () => countMessage(form));
   form.addEventListener("submit", (event) => {
     event.preventDefault();
@@ -223,12 +225,13 @@ function editMessage(item) {
   form.elements.voice.replaceChildren(...voices.map((name) => new Option(voiceLabel(name), name)),
     ...gone.map((name) => new Option(`${voiceLabel(name)} (not installed)`, name)));
   form.elements.voice.value = item.voice || $("tts-voice").value || voices[0] || "";
+  form.elements.speed.value = item.speed || "";
   form.elements.text.readOnly = !tts;
-  form.elements.voice.disabled = !tts;
+  form.elements.voice.disabled = form.elements.speed.disabled = !tts;
   form.querySelector(".message-note").textContent = !tts
     ? "Only the title can be changed while text-to-speech isn't available."
     : item.text
-      ? "New wording or a new voice makes the audio again. Whatever is set to play this message plays the new one."
+      ? "New wording, a new voice or a new speed makes the audio again. Whatever is set to play this message plays the new one."
       : "This one has no wording. Type some to replace its audio with speech, or leave it empty to keep the audio.";
   form.querySelector(".form-error").textContent = "";
   countMessage(form);
@@ -244,7 +247,7 @@ async function storeMessage(dialog, form) {
   try {
     takeMessages(await api("/api/sounds/edit", {
       method: "POST",
-      body: { name: form.dataset.name, title: form.elements.title.value, text: form.elements.text.value, voice: form.elements.voice.value, node: sounds_state.node },
+      body: { name: form.dataset.name, title: form.elements.title.value, text: form.elements.text.value, voice: form.elements.voice.value, speed: form.elements.speed.value, node: sounds_state.node },
     }));
     soundsStatus(`Saved ${form.elements.title.value.trim()}.`);
     dialog.close();

@@ -29,6 +29,7 @@ def _changes(before: Message, after: Message) -> str:
     return " · ".join(filter(None, [
         f'was "{before.title}", now "{after.title}"' if after.title != before.title else "",
         f"voice {after.voice}" if after.voice != before.voice else "",
+        f"speed {after.speed or 'normal'}" if after.speed != before.speed else "",
         after.text if after.text != before.text else "",
     ]))
 
@@ -39,9 +40,9 @@ async def message_edit(request: web.Request) -> web.Response:
         raise web.HTTPNotFound(text=json.dumps({"error": "this site keeps no messages"}), content_type="application/json")
     user = _message_manager(request)
     body = await _json(request)
-    name, title, text, voice = (str(body.get(key) or "") for key in ("name", "title", "text", "voice"))
+    name, title, text, voice, speed = (str(body.get(key) or "") for key in ("name", "title", "text", "voice", "speed"))
     try:
-        before, after = await engine.messages.edit(name, title, text, voice, _message_node(request, body))
+        before, after = await engine.messages.edit(name, title, text, voice, _message_node(request, body), speed)
     except MessageGone as exc:
         raise web.HTTPNotFound(text=json.dumps({"error": str(exc)}), content_type="application/json") from exc
     log.warning("sound: %s edited %s", user.name, name)

@@ -131,7 +131,7 @@ class BlanksCase(MessageScheduleCase):
 class PlayedTests(BlanksCase):
     async def test_it_is_listed_with_its_blanks_and_has_no_audio_of_its_own(self):
         self.assertEqual(self.saved, {"name": EVENT, "title": "Event tonight", "text": WORDING, "voice": AMY, "seconds": None,
-                                      "saved": True, "audio": "ok"})
+                                      "saved": True, "speed": "", "audio": "ok"})
         self.assertEqual(await self.listed(EVENT), self.saved)
         self.assertEqual((list((self.library / "announcements").glob("event*")), self.rendered()), ([], 0))
 

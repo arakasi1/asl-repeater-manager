@@ -9,6 +9,8 @@ On a site with [node roles](fork-features.md#advanced-controls-and-announce-on-h
 - **Polite** (the default) waits until nobody is talking on the node, neither on its own receiver nor on a link, and plays once it has been quiet for a moment. If the node stays busy for 5 minutes it gives up, and the [action log](action-log.md) says so. Only one announcement can wait per node at a time.
 - **Priority** plays right away, on top of whoever is talking.
 
+**Speed** is how fast typed text is spoken: **Normal** is the voice's own speed, and **Slower** and **Faster** are a step either way. It doesn't change recordings or the standard alerts of scheduled links.
+
 **A node with no radio** (`duplex = 0` in `rpt.conf`, as hubs often have) sends announcements to its links only with `linktolink = yes` in its stanza (app_rpt 3.6.0 and later). Without it, app_rpt plays them to nobody and reports no error, so the dashboard says they played. Restart Asterisk after adding it. This also applies to sounds in the [schedule](schedule.md) and to what a hub says for a [scheduled link](scheduled-links.md#what-it-says-on-the-air).
 
 ## When an outside node would hear it
@@ -26,8 +28,8 @@ An outside node linked while a sound is already playing, or whose link comes up 
 
 On a site with [node roles](fork-features.md#node-roles-labels-and-hub-membership), Announce lists **Saved messages**, each with its title, wording and length:
 
-- **Save as message** keeps the typed text under a title, with its voice and its audio. The audio is made once, when you save. **Play** uses it and makes nothing new.
-- **Edit** changes the title, the wording or the voice. New wording or a new voice makes the audio again. If that fails, the old wording and audio both stay. Anything set to play the message plays the new wording from then on, and the editor lists where it is [scheduled](#scheduling-a-message). It says so when a hub there can't say the new wording, naming the missing setting, for the hubs your account may control.
+- **Save as message** keeps the typed text under a title, with its voice, its speed and its audio. The audio is made once, when you save. **Play** uses it and makes nothing new.
+- **Edit** changes the title, the wording, the voice or the speed. Anything but a new title makes the audio again. If that fails, the old wording and audio both stay. Anything set to play the message plays the new wording from then on, and the editor lists where it is [scheduled](#scheduling-a-message). It says so when a hub there can't say the new wording, naming the missing setting, for the hubs your account may control.
 - **Delete** removes the message and everything scheduled of it, on every node. If it is scheduled, it asks first and names each schedule.
 - **Uploads** get a title too. They have no wording, and neither do sounds saved before messages were kept; the list says so. Typing wording for one in **Edit** replaces its audio with speech.
 - **The wording in the list** is what the message says on the node Announce is open on, with [that node's club name and callsign](#opener-closer-and-callsign) filled in.

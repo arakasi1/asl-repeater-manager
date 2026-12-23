@@ -2246,7 +2246,7 @@ async function speakText() {
   $("tts-speak").disabled = true;
   try {
     const result = await askToPlay("/api/sounds/speak", { // Fork feature (outside links): js/advanced.js
-      node: sounds_state.node, text, words, voice: $("tts-voice").value, scope: soundScope(), mode: soundMode(),
+      node: sounds_state.node, text, words, voice: $("tts-voice").value, speed: $("tts-speed").value, scope: soundScope(), mode: soundMode(),
     });
     if (!result) return;
     soundsStatus(playingNote(`the announcement (${result.seconds}s)`, result));
@@ -2282,7 +2282,7 @@ async function saveSound() {
   if (exists && !confirm(`Replace the saved announcement "${name}"?`)) return;
   soundsStatus("Saving…");
   try {
-    const result = await api("/api/sounds/save", { method: "POST", body: { name, text, voice: $("tts-voice").value } });
+    const result = await api("/api/sounds/save", { method: "POST", body: { name, text, voice: $("tts-voice").value, speed: $("tts-speed").value } });
     sounds_state.info.library = result.library;
     renderSoundList();
     soundsStatus(`Saved ${result.saved.name}. It can be played from the list below.`);

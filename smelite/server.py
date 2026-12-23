@@ -1591,7 +1591,7 @@ async def sounds_speak(request: web.Request) -> web.Response:
         said = engine.words.said(text)
     confirmed = _confirmed(body)  # Fork feature (outside links): asked before the speech is made, which takes a while.
     await engine.refuse_outside(local, scope, confirmed)
-    path, seconds = await engine.sounds.speak(text, str(body.get("voice") or ""), said)
+    path, seconds = await engine.sounds.speak(text, str(body.get("voice") or ""), said, speed=str(body.get("speed") or ""))
     played = await engine.play_sound(local, path, scope, user.name, polite=polite, label="speech", confirmed=confirmed)
     _log(request, "speak", node=local, target=SCOPE_LABELS.get(scope, scope), detail=_waiting_note(text, played))
     return web.json_response({"ok": True, "seconds": seconds, "waiting": not played})
@@ -1639,10 +1639,11 @@ async def sounds_save(request: web.Request) -> web.Response:
     _message_manager(request)  # Fork feature (saved messages)
     body = await _json(request)
     name, text, voice = str(body.get("name") or "").strip(), str(body.get("text") or ""), str(body.get("voice") or "")
+    speed = str(body.get("speed") or "")  # Fork feature (speech speed)
     if engine.messages is not None:  # Fork feature (saved messages)
-        entry = await engine.messages.save(str(body.get("title") or ""), text, voice, name, _message_node(request, body))
+        entry = await engine.messages.save(str(body.get("title") or ""), text, voice, name, _message_node(request, body), speed)
     else:
-        entry = await engine.sounds.save(name, text, voice)
+        entry = await engine.sounds.save(name, text, voice, speed=speed)
     log.warning("sound: %s saved %s", request["user"].name, entry["name"])
     _log(request, "save sound", target=entry["name"], detail=str(body.get("text") or ""))
     return web.json_response({"saved": entry, **_sound_lists(engine)})

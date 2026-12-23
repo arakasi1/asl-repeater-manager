@@ -34,6 +34,8 @@ UPLOAD_TYPES = {".mp3": "mp3", ".wav": "wav"}
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024
 MAX_SECONDS = 600
 POLITE_WAIT = 300
+# Fork feature (speech speed, arakasi1/sm-elite#311): how much longer each speed takes than the voice's own, which is "".
+SPEEDS = {"slower": 1.25, "faster": 0.8}
 # sox decodes files from the browser, so it gets a CPU, memory, and output cap.
 SOX_LIMITS = ("--cpu=60", f"--as={512 * 1024 * 1024}", f"--fsize={8000 * (MAX_SECONDS + 2)}")
 
@@ -56,6 +58,13 @@ def clean_text(text: str, limit: int) -> str:
     if len(text) > limit:
         raise SoundError(f"keep it under {limit} characters")
     return text
+
+
+def speed_scale(speed: str) -> float:
+    """Fork feature (speech speed): how much longer ``speed`` takes than the voice's own. Raises SoundError for no such speed."""
+    if speed and speed not in SPEEDS:
+        raise SoundError("pick slower, normal or faster")
+    return SPEEDS.get(speed, 1.0)
 
 
 def tts_dir() -> Path:
@@ -198,7 +207,7 @@ class Sounds:
             raise SoundError("that sound is not in the library")
         return str(self.dir / name)
 
-    async def speak(self, text: str, voice: str, said: str = "", wait: bool = False) -> tuple[str, float]:
+    async def speak(self, text: str, voice: str, said: str = "", wait: bool = False, speed: str = "") -> tuple[str, float]:
         """Render ``text`` and return (path without extension, seconds).
 
         Fork feature (message wording): the voice gets ``said`` instead when there is one; the limit is on ``text``.
@@ -207,8 +216,9 @@ class Sounds:
         text = clean_text(text, self.max_chars)
         if voice not in self.voices():
             raise SoundError("pick one of the installed voices")
+        slowness = speed_scale(speed)
         if self.demo:
-            return str(tts_dir() / "demo"), round(len(text) / 14, 1)
+            return str(tts_dir() / "demo"), round(len(text) / 14 * slowness, 1)
         if self._lock.locked() and not wait:
             raise SoundBusy("another announcement is being prepared; try again in a moment")
         async with self._lock:
@@ -220,7 +230,8 @@ class Sounds:
             try:
                 model = self.voices_dir / f"{voice}.onnx"
                 # Fork feature (asl3-tts 3.x): the voice goes as a path, so [sounds] voices counts, not asl3-tts.conf's folder.
-                await self._run([self.asl_tts, "-i", "-", "-f", base, "-F", "ul", "-v", str(model)], (said or text).encode())
+                pace = ["-l", str(slowness)] if speed else []
+                await self._run([self.asl_tts, "-i", "-", "-f", base, "-F", "ul", "-v", str(model), *pace], (said or text).encode())
                 # Asterisk must read this; fchmod the real file (UMask would leave 0600).
                 try:
                     ul_fd = os.open(ulaw, os.O_RDONLY | os.O_NOFOLLOW)
@@ -238,11 +249,11 @@ class Sounds:
         asyncio.get_running_loop().call_later(seconds + 120 + POLITE_WAIT, _remove, ulaw)
         return base, seconds
 
-    async def save(self, name: str, text: str, voice: str, said: str = "") -> dict:
+    async def save(self, name: str, text: str, voice: str, said: str = "", speed: str = "") -> dict:
         if not ANNOUNCE_NAME.fullmatch(name):
             raise SoundError("use lowercase letters, numbers, - and _ for the name (up to 40)")
         await self._check_folder()
-        base, seconds = await self.speak(text, voice, said)  # Fork feature (message wording): said
+        base, seconds = await self.speak(text, voice, said, speed=speed)  # Fork feature (message wording): said
         if self.demo:
             self._demo_saved[f"{ANNOUNCE_DIR}/{name}"] = seconds
         else:

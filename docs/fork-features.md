@@ -1170,6 +1170,14 @@ asl3-tts 3.0 dropped the `piper` program that Announce ran, and the voice it cam
 - **A message whose voice is gone still plays.** Audio it already has is used as it is. New speech for it is made in the first installed voice, and the list says so.
 - **Setting:** `[sounds] asl_tts` is the program's path, in place of `piper`. See [Voices](announce.md#voices).
 
+## Speech speed (general change)
+
+Typed announcements were always spoken at the voice's own speed, which can be hard to follow on the air.
+
+- **Speed** next to **Voice** in Announce offers Slower, Normal and Faster, on every site. It counts for **Speak** and for saving.
+- **A saved message keeps its speed,** and **Edit** can change it, which makes its audio again. Messages saved before this are at Normal, and their audio stays as it is.
+- **No setting:** Normal is what a site had before.
+
 ## Scheduled messages in Announce
 
 Scheduling a saved message took an admin, a second dialog and a form with one time, and nobody could see from Announce what was due to play. Operators now do it all in Announce.
