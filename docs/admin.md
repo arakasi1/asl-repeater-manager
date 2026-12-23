@@ -1,8 +1,33 @@
-# Admin tools
+# Admin
 
-Admins open **Admin** in the header to reload or restart Asterisk, reboot or power off the server, edit `rpt.conf`, `iax.conf`, `extensions.conf`, and SM-Elite's own [`asdb.txt`](node-names.md) and [`node_info.ini`](node-status.md) with automatic backups, compare and restore backups, read the Asterisk log, and download or restore a [settings backup](backup.md).
+## The Admin page
 
-Every change made from the Admin page asks for the admin's password again. Set `[admin] enabled = no` in `smelite.ini` to turn the Admin page off.
+Admins pick **Admin** in their menu, under their name in the header. It is a full page with a list of tabs on the left (a dropdown on a phone), and **← Dashboard** goes back, to the nodes you had chosen there.
+
+### Status
+
+The computer the dashboard runs on: OS, CPU, memory, disks, temperature, addresses, AllStar packages, Asterisk's version, and the services named in `[system] services`. Operators and viewers keep the [figures in the header](node-status.md).
+
+### AllStar database
+
+What a node's Asterisk database holds, such as its allow and deny lists. Read-only, with a filter.
+
+### Action log
+
+Who changed what, and when. See [Action log](action-log.md).
+
+### Addresses, Refresh and logins
+
+- **Each tab has its own address**, such as `/?view=admin&tab=status`, so Back, reload, bookmarks and a middle click work. An address with a tab it doesn't know opens the first one.
+- **Refresh** at a tab's top right loads it again, beside when that was last done. Nothing on the page refreshes by itself.
+- **Logged out**, an address asks for the login and then opens the tab you asked for. An operator or viewer is told it is for admins only, and the server refuses them what the tabs show.
+- **It doesn't watch your nodes:** the page has no live view, so an open one doesn't count as someone watching, and key-up alerts come only from an open dashboard.
+
+## Admin tools
+
+Where `[admin] enabled = yes`, admins open **Maintenance…** in the same menu to reload or restart Asterisk, reboot or power off the server, edit `rpt.conf`, `iax.conf`, `extensions.conf`, and SM-Elite's own [`asdb.txt`](node-names.md) and [`node_info.ini`](node-status.md) with automatic backups, compare and restore backups, read the Asterisk log, and download or restore a [settings backup](backup.md).
+
+Every change made there asks for the admin's password again. Set `[admin] enabled = no` in `smelite.ini` to turn the admin tools off; the Admin page stays.
 
 ## Root access
 
@@ -16,6 +41,6 @@ The dashboard runs as an ordinary account. Anything that needs root goes through
 - restarts the DVSwitch bridge services and SM-Elite itself, and starts the node status updater, and no other services
 - schedules reboot and power off five seconds out, so the page can answer first
 
-With the Admin page off, two narrower sudo rules let the dashboard use a part of the helper without the packaged rule: the sound actions, for [uploads with the Admin page off](announce.md#uploads-with-the-admin-page-off), and the DVSwitch bridge restart alone, for [`[dvswitch] restart = yes`](dvswitch.md#restarting-the-bridge-with-the-admin-page-off).
+With the admin tools off, two narrower sudo rules let the dashboard use a part of the helper without the packaged rule: the sound actions, for [uploads with the admin tools off](announce.md#uploads-with-the-admin-tools-off), and the DVSwitch bridge restart alone, for [`[dvswitch] restart = yes`](dvswitch.md#restarting-the-bridge-with-the-admin-tools-off).
 
-The helper's folders are fixed: `/etc/asterisk`, `/etc/sm-elite`, and `/usr/local/share/asterisk/sounds`. If `[admin] config_dir`, `[sounds] directory`, or SM-Elite's own config folder point anywhere else, the Admin page says so, and saving files, restoring config from a settings backup, and saving or deleting announcements are refused. The packaged unit sets `ProtectHome=yes`, so a sounds library under `/home/...` is not visible for listing or playback—keep `[sounds] directory` outside home. If ASL is installed after SM-Elite first started without `/etc/asterisk`, restart the dashboard (`sudo systemctl restart sm-elite`) so that path is remounted writable.
+The helper's folders are fixed: `/etc/asterisk`, `/etc/sm-elite`, and `/usr/local/share/asterisk/sounds`. If `[admin] config_dir`, `[sounds] directory`, or SM-Elite's own config folder point anywhere else, the Maintenance popup says so, and saving files, restoring config from a settings backup, and saving or deleting announcements are refused. The packaged unit sets `ProtectHome=yes`, so a sounds library under `/home/...` is not visible for listing or playback—keep `[sounds] directory` outside home. If ASL is installed after SM-Elite first started without `/etc/asterisk`, restart the dashboard (`sudo systemctl restart sm-elite`) so that path is remounted writable.

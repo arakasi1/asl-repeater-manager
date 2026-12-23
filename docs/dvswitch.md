@@ -41,9 +41,9 @@ A node with `role = bridge` in `nodes.ini` (one that carries a talkgroup into a 
 
 With `talkers` in the bridge's section of `nodes.ini`, that line says who is talking while they talk, "N0CALL via DMR", from MMDVM_Bridge's log ([digital talkers](fork-features.md#digital-talkers-on-a-bridge)).
 
-## Restarting the bridge with the Admin page off
+## Restarting the bridge with the admin tools off
 
-**Restart bridge services** goes through the [root helper](admin.md#root-access), so it normally needs `[admin] enabled = yes`. A server that keeps the Admin page off, and perhaps removes the packaged `/etc/sudoers.d/sm-elite`, can still give admins the restart with a narrower sudo rule that allows the bridge restart and nothing else. Off by default. To turn it on:
+**Restart bridge services** goes through the [root helper](admin.md#root-access), so it normally needs `[admin] enabled = yes`. A server that keeps the admin tools off, and perhaps removes the packaged `/etc/sudoers.d/sm-elite`, can still give admins the restart with a narrower sudo rule that allows the bridge restart and nothing else. Off by default. To turn it on:
 
 1. Install the rule the package ships, and check it:
 
@@ -60,4 +60,4 @@ With `talkers` in the bridge's section of `nodes.ini`, that line says who is tal
 
 2. Set `restart = yes` in the `[dvswitch]` section of `smelite.ini`, then restart the dashboard (`sudo systemctl restart sm-elite`).
 
-Admins then get the button; operators never do. The setting opens nothing else: the Admin page, reboot and power off still need `[admin] enabled = yes`, and saving sounds needs that or [`[sounds] uploads`](announce.md#uploads-with-the-admin-page-off). With neither the Admin page nor this setting on, the button stays hidden.
+Admins then get the button; operators never do. The setting opens nothing else: the admin tools, reboot and power off still need `[admin] enabled = yes`, and saving sounds needs that or [`[sounds] uploads`](announce.md#uploads-with-the-admin-tools-off). With neither the admin tools nor this setting on, the button stays hidden.

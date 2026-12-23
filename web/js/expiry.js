@@ -15,8 +15,8 @@
 // unsaved work (popupUnsaved), the page says so in that dialog and reloads
 // only once it closes. A refused action meanwhile fails with the expired note.
 //
-// Loaded before app.js, and uses its globals (state, api, $, loggedIn, loginRequired) and
-// js/netmap-only.js's netmapOnly only when called.
+// Loaded before app.js, and uses its globals (state, api, $, loggedIn, loginRequired),
+// js/netmap-only.js's netmapOnly and js/pages.js's pageHoldsLogin only when called.
 
 const LOGIN_EXPIRED_KEY = "smelite-login-expired";
 const LOGIN_EXPIRED_TEXT = "Your login has expired. Log in again.";
@@ -25,7 +25,7 @@ const LOGIN_RECHECK_MS = 60000;
 
 let loginCheck = null;
 let loginRecheckAt = 0;
-// The dialog whose unsaved work holds off the reload, once the login is gone.
+// The dialog, or page, whose unsaved work holds off the reload, once the login is gone.
 let loginHeldBy = null;
 
 // Called with a refused request's status. Resolves when the page should carry
@@ -75,7 +75,9 @@ function loginExpired() {
 
 function holdOffOrReload() {
   const dialog = [...document.querySelectorAll("dialog[open]")].find(popupUnsaved);
-  loginHeldBy = dialog || null;
+  // Fork feature (Admin page, arakasi1/sm-elite#298): unsaved edits in a page's tab hold it off too (js/pages.js).
+  loginHeldBy = dialog || (pageHoldsLogin() ? $("page") : null);
+  if (loginHeldBy && !dialog) return;
   if (!dialog) {
     sessionStorage.setItem(LOGIN_EXPIRED_KEY, "1");
     location.reload();

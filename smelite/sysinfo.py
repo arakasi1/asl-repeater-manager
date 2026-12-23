@@ -1,4 +1,4 @@
-"""Server facts for the System page, read from /proc, /sys and a few fixed commands."""
+"""Server facts for the Admin page's Status tab, read from /proc, /sys and a few fixed commands."""
 
 from __future__ import annotations
 
@@ -98,7 +98,7 @@ def cpu_temp_c(
     hwmon_dir: Path | None = None,
     thermal_dir: Path | None = None,
 ) -> float | None:
-    """CPU/SoC temperature in Celsius for the health pill and System page.
+    """CPU/SoC temperature in Celsius for the health pill and the Status tab.
 
     Prefers hwmon channels that look like CPU/package sensors so a GPU or
     drive ``temp1_input`` is not mistaken for the SoC. Returns as soon as a

@@ -217,7 +217,7 @@ function renderChrome() {
   const bits = [boot.callsign, boot.location].filter(Boolean);
   $("site-sub").textContent = bits.join(" · ");
   $("welcome").textContent = boot.welcome || "";
-  document.title = boot.title || "SM-Elite";
+  document.title = pageTitle(boot.title || "SM-Elite"); // Fork feature (Admin page, arakasi1/sm-elite#298): js/pages.js
   const signedIn = Boolean(boot.user);
   $("login-btn").hidden = signedIn;
   $("account-menu").hidden = !signedIn;
@@ -225,8 +225,8 @@ function renderChrome() {
     $("account-menu-label").textContent = boot.user.name;
   }
   $("users-btn").hidden = boot.user?.role !== "admin";
+  $("admin-link").hidden = !admin(); // Fork feature (Admin page, arakasi1/sm-elite#298): js/pages.js
   $("admin-btn").hidden = boot.user?.role !== "admin" || !boot.admin_tools;
-  $("system-btn").hidden = !["operator", "admin"].includes(boot.user?.role);
   const dropDefault = Boolean(boot.disconnect_first_default);
   const dropBtn = $("disconnect-first-btn");
   dropBtn.hidden = boot.user?.role !== "admin";
@@ -317,11 +317,16 @@ function sameNodes(a, b) {
   return a.length === b.length && a.every((id) => b.includes(id));
 }
 
+// The nodes shown, as the address has them: nothing for all of them.
+function selectedHash() {
+  return sameNodes(state.selected, allNodeIds()) ? "" : `#${state.selected.join(",")}`;
+}
+
 function selectNodes(ids) {
   state.selected = ids.filter((id, index) => ids.indexOf(id) === index).sort(compareNodes);
   if (!state.selected.includes(state.local)) state.local = state.selected[0] || "";
-  const hash = sameNodes(state.selected, allNodeIds()) ? "" : `#${state.selected.join(",")}`;
-  history.replaceState(null, "", `${location.pathname}${location.search}${hash}`);
+  history.replaceState(null, "", `${location.pathname}${location.search}${selectedHash()}`);
+  rememberDashboard(selectedHash()); // Fork feature (Admin page, arakasi1/sm-elite#298): js/pages.js
   renderNav();
   renderControl();
   pruneCards();
@@ -2867,8 +2872,6 @@ function wireDvswitch() {
   });
 }
 
-const system_state = { tab: "server", rows: [] };
-
 function bytesLabel(value) {
   const units = ["B", "KB", "MB", "GB", "TB"];
   let size = value;
@@ -2888,278 +2891,6 @@ function durationLabel(seconds) {
   if (days) return `${days}d ${hours}h ${minutes}m`;
   if (hours) return `${hours}h ${minutes}m`;
   return `${minutes}m`;
-}
-
-function sysCard(title, ...children) {
-  const card = document.createElement("div");
-  card.className = "sys-card";
-  const heading = document.createElement("h3");
-  heading.textContent = title;
-  card.append(heading, ...children);
-  return card;
-}
-
-function sysRows(pairs) {
-  const list = document.createElement("dl");
-  for (const [label, value] of pairs) {
-    if (value === "" || value == null) continue;
-    const term = document.createElement("dt");
-    term.textContent = label;
-    const detail = document.createElement("dd");
-    detail.textContent = value;
-    list.append(term, detail);
-  }
-  return list;
-}
-
-function usageBar(label, used, total) {
-  const wrap = document.createElement("div");
-  wrap.className = "usage";
-  const pct = total ? Math.round((used / total) * 100) : 0;
-  const text = document.createElement("div");
-  text.className = "usage-text";
-  text.textContent = `${label}: ${bytesLabel(used)} of ${bytesLabel(total)} (${pct}%)`;
-  const bar = document.createElement("div");
-  bar.className = "bar";
-  const fill = document.createElement("span");
-  fill.style.width = `${pct}%`;
-  fill.className = pct >= 90 ? "hot" : pct >= 75 ? "warm" : "";
-  bar.append(fill);
-  wrap.append(text, bar);
-  return wrap;
-}
-
-function renderSystem(info) {
-  const grid = $("system-grid");
-  const temp = info.temp_c == null ? "" : `${info.temp_c} °C / ${Math.round(info.temp_c * 9 / 5 + 32)} °F`;
-  const host = sysCard("Host", sysRows([
-    ["Name", info.hostname],
-    ["OS", info.os],
-    ["Kernel", `${info.kernel} (${info.arch})`],
-    ["CPU", `${info.cpu} · ${info.cores} cores`],
-    ["CPU temp", temp],
-    ["Uptime", durationLabel(info.uptime)],
-    ["Load", info.load.join(", ")],
-  ]));
-  const storage = sysCard("Memory and disk", usageBar("Memory", info.memory.used, info.memory.total));
-  if (info.memory.swap_total) storage.append(usageBar("Swap", info.memory.swap_used, info.memory.swap_total));
-  for (const disk of info.disks) storage.append(usageBar(disk.mount, disk.used, disk.total));
-  const services = sysCard("Services");
-  const serviceList = document.createElement("ul");
-  serviceList.className = "services";
-  for (const service of info.services) {
-    const item = document.createElement("li");
-    const dot = document.createElement("span");
-    dot.className = `svc ${service.state === "active" ? "up" : "down"}`;
-    item.append(dot, `${service.name} `, Object.assign(document.createElement("span"), { className: "muted", textContent: service.state }));
-    serviceList.append(item);
-  }
-  services.append(serviceList);
-  const network = sysCard("Network", sysRows(info.addresses.map((link) => [`${link.name} (${link.state.toLowerCase()})`, link.addrs.join(", ") || "no address"])));
-  const software = sysCard("Software", sysRows(info.packages.map((pkg) => [pkg.name, pkg.version])));
-  const asterisk = sysCard("Asterisk");
-  const pre = document.createElement("pre");
-  pre.className = "sys-pre";
-  pre.textContent = [info.asterisk.version, info.asterisk.uptime].filter(Boolean).join("\n\n");
-  asterisk.append(pre);
-  grid.replaceChildren(host, storage, services, network, software, asterisk);
-}
-
-async function loadSystem() {
-  $("system-status").textContent = "Loading…";
-  try {
-    const info = await api("/api/system");
-    renderSystem(info);
-    $("system-title").textContent = `System · ${info.hostname}`;
-    const nodes = $("db-node");
-    if (!nodes.options.length) nodes.replaceChildren(...info.nodes.map((id) => new Option(nodeName(id), id, false, id === state.local))); // Fork feature (node roles)
-    $("system-status").textContent = `Updated ${new Date().toLocaleTimeString()}.`;
-  } catch (error) {
-    $("system-status").textContent = error.message;
-  }
-}
-
-async function loadDatabase() {
-  const node = $("db-node").value;
-  if (!node) return;
-  $("db-count").textContent = "Loading…";
-  try {
-    const data = await api(`/api/system/database?node=${encodeURIComponent(node)}`);
-    system_state.rows = data.rows;
-    renderDatabase();
-  } catch (error) {
-    $("db-count").textContent = error.message;
-  }
-}
-
-function renderDatabase() {
-  const words = $("db-filter").value.toLowerCase().split(/\s+/).filter(Boolean);
-  const rows = system_state.rows.filter((row) => {
-    const hay = `${row.key} ${row.value}`.toLowerCase();
-    return words.every((word) => hay.includes(word));
-  });
-  $("db-count").textContent = `${rows.length} of ${system_state.rows.length} entries. Read-only.`;
-  const table = document.createElement("table");
-  table.className = "heard";
-  const head = table.createTHead().insertRow();
-  for (const label of ["Key", "Value"]) head.append(Object.assign(document.createElement("th"), { textContent: label }));
-  const body = table.createTBody();
-  for (const row of rows.slice(0, 1000)) {
-    const line = body.insertRow();
-    line.insertCell().textContent = row.key;
-    line.insertCell().textContent = row.value;
-  }
-  $("db-table").replaceChildren(table);
-}
-
-const actions_state = { items: [], more: false, keepDays: 0 };
-const ACTIONS_PAGE = 200;
-// Fork feature (action log): the range, filters, search and CSV are worked out on the server.
-const ACTIONS_FILTERS = { user: "actions-user", action: "actions-action", node: "actions-node", result: "actions-result" };
-
-// The range, dropdowns and search as a query string, shared by the table and the CSV download.
-function actionsQuery() {
-  const params = new URLSearchParams();
-  if ($("actions-range").value) params.set("hours", $("actions-range").value);
-  for (const [key, id] of Object.entries(ACTIONS_FILTERS)) {
-    if ($(id).value) params.set(key, $(id).value);
-  }
-  const words = $("actions-filter").value.trim();
-  if (words) params.set("q", words);
-  return params;
-}
-
-async function loadActions(older = false) {
-  const last = older && actions_state.items.length ? actions_state.items[actions_state.items.length - 1] : null;
-  // Fork feature (action log): the page's filters, then the paging cursor.
-  const params = actionsQuery();
-  params.set("limit", ACTIONS_PAGE);
-  // The exact time and id of the last row, so rows at the same moment are neither repeated nor skipped.
-  if (last) {
-    params.set("before", last.at);
-    params.set("before_id", last.id);
-  }
-  $("actions-count").textContent = "Loading…";
-  try {
-    const data = await api(`/api/actions?${params}`);
-    actions_state.items = older ? actions_state.items.concat(data.items) : data.items;
-    actions_state.more = data.items.length === ACTIONS_PAGE;
-    actions_state.keepDays = data.keep_days;
-    // Fork feature (action log): the range's longest choice, and the filter lists for this range.
-    $("actions-range").querySelector('option[value=""]').textContent = `Past ${data.keep_days} days`;
-    if (!older) fillActionChoices(data.choices);
-    renderActions();
-  } catch (error) {
-    $("actions-count").textContent = error.message;
-  }
-}
-
-// Fork feature (action log): the users, actions and nodes seen in the range.
-function fillActionChoices(choices) {
-  const lists = { user: choices.users, action: choices.actions, node: choices.nodes };
-  for (const [key, values] of Object.entries(lists)) {
-    const select = $(ACTIONS_FILTERS[key]);
-    const current = select.value;
-    const any = select.options[0];
-    // Keep the chosen value listed even when the range no longer has it.
-    const names = current && !values.includes(current) ? [current, ...values] : values;
-    select.replaceChildren(any, ...names.map((name) => new Option(name, name)));
-    select.value = current;
-  }
-}
-
-function renderActions() {
-  // Fork feature (action log): the server filtered these already.
-  const rows = actions_state.items;
-  const more = actions_state.more ? " Load older for more." : "";
-  $("actions-count").textContent = `${rows.length} ${rows.length === 1 ? "entry" : "entries"}.${more} Entries are kept for ${actions_state.keepDays} days.`;
-  $("actions-older").hidden = !actions_state.more;
-  const table = document.createElement("table");
-  table.className = "heard";
-  const head = table.createTHead().insertRow();
-  for (const label of ["When", "User", "Action", "Result", "Node", "Target", "Detail", "From"]) {
-    head.append(Object.assign(document.createElement("th"), { textContent: label }));
-  }
-  const body = table.createTBody();
-  for (const row of rows) {
-    const line = body.insertRow();
-    line.insertCell().textContent = whenLabel(row.at);
-    line.insertCell().textContent = row.user || "—";
-    line.insertCell().textContent = row.action;
-    // Fork feature (action log): each entry's result.
-    const result = line.insertCell();
-    result.textContent = row.result;
-    result.className = `result-${row.result}`;
-    line.insertCell().textContent = row.node;
-    line.insertCell().textContent = row.target;
-    line.insertCell().textContent = row.detail;
-    line.insertCell().textContent = row.peer;
-  }
-  $("actions-table").replaceChildren(table);
-}
-
-// Fork feature (action log): the matching entries as CSV.
-async function downloadActions() {
-  try {
-    const response = await fetch(`${BASE}/api/actions.csv?${actionsQuery()}`, { credentials: "same-origin" });
-    if (!response.ok) await throwRefused(response); // Fork fix (login expiry): js/expiry.js
-    const match = /filename="([^"]+)"/.exec(response.headers.get("Content-Disposition") || "");
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(await response.blob());
-    link.download = match ? match[1] : "sm-elite-action-log.csv";
-    document.body.append(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(link.href), 10000);
-  } catch (error) {
-    $("actions-count").textContent = error.message;
-  }
-}
-
-function systemTab(name) {
-  system_state.tab = name;
-  for (const button of document.querySelectorAll("#system-dialog [data-systab]")) {
-    button.classList.toggle("on", button.dataset.systab === name);
-  }
-  for (const panel of document.querySelectorAll("#system-dialog [data-syspanel]")) {
-    panel.hidden = panel.dataset.syspanel !== name;
-  }
-  if (name === "database") loadDatabase();
-  if (name === "actions") loadActions();
-}
-
-function openSystem() {
-  $("system-db-tab").hidden = !admin();
-  $("system-actions-tab").hidden = !admin();
-  systemTab("server");
-  $("system-dialog").showModal();
-  loadSystem();
-}
-
-function wireSystem() {
-  $("system-btn").addEventListener("click", openSystem);
-  // Fork feature (popup close): no Close button; js/popups.js closes the dialog.
-  $("system-refresh").addEventListener("click", () => {
-    if (system_state.tab === "database") loadDatabase();
-    else if (system_state.tab === "actions") loadActions();
-    else loadSystem();
-  });
-  // Fork feature (action log): searching and filtering reload from the server.
-  let searchTimer = null;
-  $("actions-filter").addEventListener("input", () => {
-    clearTimeout(searchTimer);
-    searchTimer = setTimeout(() => loadActions(), 300);
-  });
-  for (const id of ["actions-range", ...Object.values(ACTIONS_FILTERS)]) {
-    $(id).addEventListener("change", () => loadActions());
-  }
-  $("actions-csv").addEventListener("click", downloadActions);
-  $("actions-older").addEventListener("click", () => loadActions(true));
-  for (const button of document.querySelectorAll("#system-dialog [data-systab]")) {
-    button.addEventListener("click", () => systemTab(button.dataset.systab));
-  }
-  $("db-node").addEventListener("change", loadDatabase);
-  $("db-filter").addEventListener("input", renderDatabase);
 }
 
 const ADMIN_CONFIRM = {
@@ -3218,7 +2949,7 @@ async function openAdmin() {
   try {
     info = await api("/api/admin");
   } catch (error) {
-    showResult("Admin", error.message);
+    showResult("Maintenance", error.message);
     return;
   }
   const helper = $("admin-helper");
@@ -3622,7 +3353,6 @@ async function boot() {
   wireSounds();
   wireSchedule();
   wireDvswitch();
-  wireSystem();
   wireAlerts();
   wireSessions(); // Fork feature (connection history)
   wireStatsPage(); // Fork feature (stats page)
@@ -3635,6 +3365,15 @@ async function boot() {
   if (drawerLayout()) watchHeardFit(); // Fork feature (heard fit)
   if (drawerLayout()) wireHeardHide(); // Fork feature (Hide Last heard, arakasi1/sm-elite#206): js/heard-panel.js
   if (state.boot.needs_setup && !netmapOnly) $("setup-dialog").showModal(); // Fork feature (map-only page): no dialog there
+  // Fork feature (Admin page, arakasi1/sm-elite#298): a full page has no live view, so it asks for none and isn't
+  // counted as watching nodes.
+  if (pageView) {
+    openPage(); // js/pages.js
+    refreshHealth();
+    setInterval(refreshHealth, 15000);
+    return;
+  }
+  rememberDashboard(selectedHash());
   // A logged-out page on a login-only site would only be refused; login reloads the page.
   if (state.boot.public !== "none" || state.boot.user) connectSocket();
   // Fork feature (public limited): someone who isn't logged in has no favorites to load or watch.

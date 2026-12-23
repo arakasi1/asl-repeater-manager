@@ -208,7 +208,7 @@ class HubNetworkSoundsTests(CommandCase):
             info = await self.sounds(user)
             self.assertEqual((info["helper"], info["can_save"], info["can_upload"]), (True, True, True), user)
 
-    async def test_sound_uploads_work_with_the_admin_page_off(self):
+    async def test_sound_uploads_work_with_the_admin_tools_off(self):
         self.helper(False)
         self.engine.settings.sounds_uploads = True
         info = await self.sounds("ada")

@@ -33,7 +33,7 @@ A second demo config, `config/hub-demo/smelite.ini`, simulates a linked network 
 
 ## Audit log: results, logins, filters and CSV (general fix)
 
-The action log (**System**, then **Action log**, admins only) records a result for every entry: done, refused, or failed. Logins are recorded whether they succeed or fail, with the address and the username as typed, even one that matches no account (it helps when someone can't log in; a password typed into the username box is kept too, cut to 32 characters, and such names are left out of the user filter list). A login lockout (too many failures from one address) is recorded once, as `login locked out` with the address. When a logged-in user's request to change something is turned away (wrong role, a node outside their limit, bad input) or Asterisk or the server fails to carry it out, the log gets a refused or failed entry under the same action name a success would have, with the reason. The page picks a time range, filters by user, action, node, and result, searches every field, and downloads the matching entries as CSV.
+The action log (**Admin**, then **Action log**, admins only) records a result for every entry: done, refused, or failed. Logins are recorded whether they succeed or fail, with the address and the username as typed, even one that matches no account (it helps when someone can't log in; a password typed into the username box is kept too, cut to 32 characters, and such names are left out of the user filter list). A login lockout (too many failures from one address) is recorded once, as `login locked out` with the address. When a logged-in user's request to change something is turned away (wrong role, a node outside their limit, bad input) or Asterisk or the server fails to carry it out, the log gets a refused or failed entry under the same action name a success would have, with the reason. The page picks a time range, filters by user, action, node, and result, searches every field, and downloads the matching entries as CSV.
 
 **Turn it on:** nothing to set. This is a general fix (see [ADR 0003](adr/0003-fork-features-are-opt-in-and-general.md), "Exceptions"): it upgrades the existing admin-only action log on every site; the rest of the page is unchanged. Other refusals from visitors who are not logged in are not recorded.
 
@@ -107,7 +107,7 @@ With node roles set, the old control bar (local node, target, Permanent and Disc
 - **Refused by the node:** when Asterisk or an AMI gate in front of it (such as `allstar-ami-gate`) refuses a Connect, Monitor, Disconnect or DTMF, the result box shows the node's or gate's reason (for example "Error: 1981 is not in connect targets"), and the action log records the command as failed with that reason. This works the same on every site, with or without roles.
 - **A hub without the root helper:** saving typed text and uploading sounds go through the [root helper](admin.md#root-access). On a site with roles, the dashboard checks the helper when someone opens Announce; when `[admin] enabled = no` (and `[sounds] uploads` isn't `yes`), or the helper doesn't answer (no sudoers rule), Save, Upload, Edit and Delete are hidden and the dialog says why. Typed speech and the [messages](#saved-messages-in-announce) already saved still play, since neither needs the helper.
 - **Turn it on:** give nodes a `role` in `nodes.ini`. With no roles the control bar, Announce and Schedule are unchanged, operators may still Disconnect all, send DTMF, monitor and run `commands.ini` commands, and the Announce dialog never checks the helper.
-- **Settings:** `[admin] enabled` decides whether Announce offers saving and uploading on a site with roles. With it off, `[sounds] uploads = yes` (off by default) [offers them without the Admin page](announce.md#uploads-with-the-admin-page-off).
+- **Settings:** `[admin] enabled` decides whether Announce offers saving and uploading on a site with roles. With it off, `[sounds] uploads = yes` (off by default) [offers them without the admin tools](announce.md#uploads-with-the-admin-tools-off).
 
 ## Connection history
 
@@ -323,7 +323,7 @@ During a long net a repeater transmits for hours, but its tile's "talk" counted 
 
 Popups used to close only through a button at the bottom, which on a long one (Stats, Connections, Admin) meant scrolling down to find it, and a click outside did nothing. Every popup now closes the same way.
 
-- **✕, Escape, or a click outside:** every popup (Log in, Settings' Theme, Display and Alerts, Password, Users, System, Admin, Announce, Schedule, Scheduled links, Who can connect, DVSwitch, Stats, Connections, the Add and Link to picker, and command results) has a ✕ in its top right corner, which stays in view as a long popup scrolls. In Who can connect, whose lines have buttons at that edge, the title and the ✕ stay put and the rest scrolls below them, so the ✕ never covers a button. The Close, Done and Cancel buttons that only closed the popup are gone; buttons that do something else stay (Show everything, Test, Refresh, Cancel edit, and Watch first on the first-run screen). Escape also closes an open dropdown menu (Settings, your account menu, a hub card's More, the health pill and tile dots), which already closed on a click outside.
+- **✕, Escape, or a click outside:** every popup (Log in, Settings' Theme, Display and Alerts, Password, Users, Maintenance, Announce, Schedule, Scheduled links, Who can connect, DVSwitch, Stats, Connections, the Add and Link to picker, and command results) has a ✕ in its top right corner, which stays in view as a long popup scrolls. In Who can connect, whose lines have buttons at that edge, the title and the ✕ stay put and the rest scrolls below them, so the ✕ never covers a button. The Close, Done and Cancel buttons that only closed the popup are gone; buttons that do something else stay (Show everything, Test, Refresh, Cancel edit, and Watch first on the first-run screen). Escape also closes an open dropdown menu (Settings, your account menu, a hub card's More, the health pill and tile dots), which already closed on a click outside.
 - **Unsaved input:** a popup where you have typed something that isn't saved (a login, a new user, an announcement's text, a theme's name, a schedule entry, an edited config file in Admin) ignores a click outside, so a stray click doesn't lose it. ✕ and Escape still close it, and Admin still asks before throwing away an edited file, now for Escape too (a second Escape straight after closes it without asking: browsers don't let a page refuse that one). Search boxes and choices don't count, and Alerts keeps its click outside because it saves as it closes.
 - **Keyboard:** the ✕ is a button you can reach with Tab (Shift+Tab from a popup's first field). A popup still opens with its first field focused, and when it closes, focus goes back to what opened it: the button, or for a menu item, the menu's button.
 - **Turn it on:** nothing to set. This is a general fix (see [ADR 0003](adr/0003-fork-features-are-opt-in-and-general.md), "Exceptions"), so it reaches every site, with or without node roles.
@@ -853,7 +853,7 @@ A favorites file can hold Headings: entries with no node, either a group title o
 
 A favorites file is shared by the whole site, and Add and Remove rewrote it from whatever the server read at that moment. A page open since before someone else's change, or before an admin edited the file by hand, could act on a list it no longer showed. Now a change made from an old copy of the file is refused.
 
-- **The version:** loading the favorites also loads the file's version, a hash of its text. Any change to the text counts, including an edit made in a shell and a settings backup restored on the Admin page, not only changes made through Favorites.
+- **The version:** loading the favorites also loads the file's version, a hash of its text. Any change to the text counts, including an edit made in a shell and a settings backup restored in Maintenance, not only changes made through Favorites.
 - **Changes:** **Add**, **Remove** and Find a node's **+ Favorite** send the version the page loaded. When the file has changed since, the server refuses the change with HTTP 409 and leaves the file as it is. The page reloads the list and says it changed, so you can try again on the list as it is now; **Add** keeps the node and name you typed. A site with no favorites file yet still starts one with the first **Add**.
 - **The action log:** a refused change is logged as a refused **add favorite** or **remove favorite**, with the reason.
 - **Who sees it:** operators and admins, the only people who may change favorites. Viewers, and people who aren't logged in, are refused as before.
@@ -1144,7 +1144,7 @@ Announce could save typed text, but kept only the audio: nobody could read what 
 - **Settings backup:** titles and wording are in `messages.db`, in the part with users and scheduled actions. The audio isn't in the backup; after restoring on another machine the list says which messages have none. A typed one is spoken from its wording when it plays, on its schedule too, and one whose file isn't the audio of its wording never plays the old audio. A recording has to be uploaded again.
 - **The API:** `GET /api/sounds` adds `messages`, `POST /api/sounds/save` and `/api/sounds/upload` take a `title`, and `POST /api/sounds/edit` changes a message (404 on a site with no roles).
 - **Turn it on:** give nodes a `role` in `nodes.ini`. A site with no roles keeps its Announce dialog, where only admins save and upload.
-- **Settings:** none of its own. `[admin] enabled` or [`[sounds] uploads = yes`](announce.md#uploads-with-the-admin-page-off) is needed to change messages, on the page and on the server alike.
+- **Settings:** none of its own. `[admin] enabled` or [`[sounds] uploads = yes`](announce.md#uploads-with-the-admin-tools-off) is needed to change messages, on the page and on the server alike.
 
 ## Opener, closer and callsign in messages
 
@@ -1230,12 +1230,12 @@ Any operator could put a DVSwitch bridge on any talkgroup. A [bridge](../GLOSSAR
 
 ## Bridge restart without the full root helper
 
-A hub can run with the Admin page off and narrow sudo rules in place of the packaged one, and then the DVSwitch panel had no way to restart a stuck bridge without SSH. A separate sudo rule now allows the root helper's bridge restart and nothing else.
+A hub can run with the admin tools off and narrow sudo rules in place of the packaged one, and then the DVSwitch panel had no way to restart a stuck bridge without SSH. A separate sudo rule now allows the root helper's bridge restart and nothing else.
 
 - **What changes:** with `[dvswitch] restart = yes`, admins get **Restart bridge services** in the DVSwitch panel even with `[admin] enabled = no`, and the server runs it. Operators never get it.
-- **Nothing else opens:** the Admin page, reboot and power off still need `[admin] enabled = yes`, saving sounds needs that or `[sounds] uploads`, and the rule itself lets the dashboard's account run only `smelite-admin bridge-restart`.
-- **Turn it on:** install the rule the package ships in `/usr/share/sm-elite/examples/sudoers-bridge-restart` as `/etc/sudoers.d/sm-elite-bridge-restart` (mode 0440), set the setting and restart the dashboard. The steps are in [DVSwitch](dvswitch.md#restarting-the-bridge-with-the-admin-page-off).
-- **Settings:** `[dvswitch] restart`, off by default. A site that doesn't set it sees no change: the button shows only with the Admin page on, as before.
+- **Nothing else opens:** the admin tools, reboot and power off still need `[admin] enabled = yes`, saving sounds needs that or `[sounds] uploads`, and the rule itself lets the dashboard's account run only `smelite-admin bridge-restart`.
+- **Turn it on:** install the rule the package ships in `/usr/share/sm-elite/examples/sudoers-bridge-restart` as `/etc/sudoers.d/sm-elite-bridge-restart` (mode 0440), set the setting and restart the dashboard. The steps are in [DVSwitch](dvswitch.md#restarting-the-bridge-with-the-admin-tools-off).
+- **Settings:** `[dvswitch] restart`, off by default. A site that doesn't set it sees no change: the button shows only with the admin tools on, as before.
 
 ## Bridges in their hub
 
@@ -1585,3 +1585,15 @@ Someone talking on a bridge's digital side showed in Last heard as the bridge's 
 - **Not covered:** AllStar users' callsigns on the digital side, and the names of talkers on modes whose log lines have another form (YSF, P25, NXDN and D-STAR). A key-up one of those may have made has no name.
 - **Turn it on:** `talkers = /var/log/mmdvm` on the bridge's section of `nodes.ini`, with the dashboard on the machine that runs MMDVM_Bridge (see [Configuration](configuration.md#node-roles-labels-and-operators)). Off by default: a bridge without it, a site without a bridge and a site with no roles see no change. Rows from before it was on stay as they are.
 - **Hub demo:** DMR Bridge (1988) has it on, with made-up talkers in turn, one a minute, instead of a log: N0CALL, N0XDM and the ID 1234567.
+
+## The Admin page (general change)
+
+Menus mixed what changes one browser with what runs the site, and the server's details, its database and the action log were tabs of a popup called System. Running the site gets a page of its own (#297, #298; [ADR 0009](adr/0009-menu-items-go-by-who-they-affect.md)).
+
+- **What changes:** admins have **Admin** in their menu in place of **System**. It opens a full page with a list of tabs in groups, a dropdown on a phone: **Status** (System's Server tab), **AllStar database** and, for now, the [Action log](action-log.md). See [Admin](admin.md).
+- **Addresses:** `/?view=admin&tab=status`, and so on, so Back, reload, bookmarks and a middle click work. The database's node is kept in the address too. Logged out, an address gives the login and then the tab.
+- **Admins only:** operators had the server's details in System. They lose them, and `GET /api/system` now refuses them; the figures in the header and their panel stay. An operator or viewer who opens the address is told "Admins only."
+- **Refresh** is beside the time a tab was loaded, no longer among the tabs. Nothing refreshes by itself, but a filter that changes loads the tab again.
+- **No live view:** the page opens no live connection, so it doesn't count as someone watching nodes and gives no key-up alerts. The header there leaves out Find & favorites, Nodes and Advanced controls, which work on the live view.
+- **Maintenance…:** the popup that was called Admin, where [the admin tools](admin.md#admin-tools) are on, has that name now, since Admin is the page.
+- **Turn it on:** nothing to set. Every site gets it, one with no node roles too (see [ADR 0003](adr/0003-fork-features-are-opt-in-and-general.md), "Exceptions").

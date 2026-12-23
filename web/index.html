@@ -50,8 +50,11 @@
   <link rel="stylesheet" href="css/message-schedule.css"> <!-- Fork feature (scheduled messages) -->
   <link rel="stylesheet" href="css/heard-panel.css"> <!-- Fork feature (Last heard scrolls back, arakasi1/sm-elite#205) -->
   <link rel="stylesheet" href="css/open-hub-marks.css"> <!-- Fork feature (open hubs, arakasi1/sm-elite#248) -->
+  <link rel="stylesheet" href="css/pages.css"> <!-- Fork feature (Admin page, arakasi1/sm-elite#298) -->
+  <link rel="stylesheet" href="css/admin-database.css"> <!-- Fork feature (Admin page, arakasi1/sm-elite#298) -->
   <script src="js/theme.js"></script>
   <script src="js/netmap-only.js"></script> <!-- Fork feature (map-only page) -->
+  <script src="js/pages.js"></script> <!-- Fork feature (Admin page, arakasi1/sm-elite#298) -->
 </head>
 <body>
   <header class="top">
@@ -92,8 +95,9 @@
         <div class="menu-panel" role="menu">
           <button id="account-btn" type="button" class="menu-item" role="menuitem">Password</button>
           <button id="users-btn" type="button" class="menu-item" role="menuitem" hidden>Users</button>
-          <button id="system-btn" type="button" class="menu-item" role="menuitem" hidden>System</button>
-          <button id="admin-btn" type="button" class="menu-item" role="menuitem" hidden>Admin</button>
+          <!-- Fork feature (Admin page, arakasi1/sm-elite#298): js/pages.js. A link, so a middle click opens it in a new tab. -->
+          <a id="admin-link" class="menu-item" role="menuitem" href="?view=admin" hidden>Admin</a>
+          <button id="admin-btn" type="button" class="menu-item" role="menuitem" hidden>Maintenance…</button>
           <button id="logout-btn" type="button" class="menu-item" role="menuitem">Log out</button>
         </div>
       </details>
@@ -501,64 +505,9 @@
 
   <div id="toasts" class="toasts" aria-live="polite"></div>
 
-  <dialog id="system-dialog" class="wider">
-    <h2 id="system-title">System</h2>
-    <nav class="tabs" aria-label="System sections">
-      <button type="button" data-systab="server" class="on">Server</button>
-      <button type="button" data-systab="database" id="system-db-tab">AllStar database</button>
-      <button type="button" data-systab="actions" id="system-actions-tab">Action log</button>
-      <button type="button" id="system-refresh" class="ghost">Refresh</button>
-    </nav>
-    <section data-syspanel="server">
-      <div id="system-grid" class="sys-grid"></div>
-    </section>
-    <section data-syspanel="database" hidden>
-      <div class="file-bar">
-        <label class="inline">Node <select id="db-node"></select></label>
-        <input id="db-filter" type="search" placeholder="Filter keys and values" aria-label="Filter database">
-      </div>
-      <p id="db-count" class="hint"></p>
-      <div id="db-table" class="db-table"></div>
-    </section>
-    <section data-syspanel="actions" hidden>
-      <!-- Fork feature (action log): time range, filters, server-side search and CSV. -->
-      <div class="file-bar actions-bar">
-        <select id="actions-range" aria-label="Time range">
-          <option value="1">Past hour</option>
-          <option value="3">Past 3 hours</option>
-          <option value="12">Past 12 hours</option>
-          <option value="24" selected>Past 24 hours</option>
-          <option value="48">Past 48 hours</option>
-          <option value="168">Past 7 days</option>
-          <option value="">Everything kept</option>
-        </select>
-        <select id="actions-user" aria-label="User"><option value="">Any user</option></select>
-        <select id="actions-action" aria-label="Action"><option value="">Any action</option></select>
-        <select id="actions-node" aria-label="Node"><option value="">Any node</option></select>
-        <select id="actions-result" aria-label="Result">
-          <option value="">Any result</option>
-          <option value="done">Done</option>
-          <option value="refused">Refused</option>
-          <option value="failed">Failed</option>
-        </select>
-      </div>
-      <div class="file-bar">
-        <input id="actions-filter" type="search" placeholder="Search user, action, node, detail, or address" aria-label="Search the action log">
-        <button type="button" id="actions-csv" class="ghost">Download CSV</button>
-      </div>
-      <p id="actions-count" class="hint"></p>
-      <div id="actions-table" class="db-table"></div>
-      <div class="file-bar">
-        <button type="button" id="actions-older" class="ghost" hidden>Load older</button>
-      </div>
-    </section>
-    <p id="system-status" class="hint"></p>
-    <!-- Fork feature (popup close): no Close button; js/popups.js closes the dialog. -->
-  </dialog>
-
   <dialog id="admin-dialog" class="wider">
-    <h2>Admin</h2>
-    <nav class="tabs" aria-label="Admin sections">
+    <h2>Maintenance</h2>
+    <nav class="tabs" aria-label="Maintenance sections">
       <button type="button" data-tab="system" class="on">Node &amp; server</button>
       <button type="button" data-tab="files">Config files</button>
       <button type="button" data-tab="log">Asterisk log</button>
@@ -698,6 +647,9 @@
   <script src="js/message-schedule.js"></script> <!-- Fork feature (scheduled messages) -->
   <script src="js/link-ends.js"></script> <!-- Fork feature (scheduled link countdown, arakasi1/sm-elite#172) -->
   <script src="js/open-hub-marks.js"></script> <!-- Fork feature (open hubs, arakasi1/sm-elite#248) -->
+  <script src="js/admin-status.js"></script> <!-- Fork feature (Admin page, arakasi1/sm-elite#298) -->
+  <script src="js/admin-database.js"></script> <!-- Fork feature (Admin page, arakasi1/sm-elite#298) -->
+  <script src="js/admin-actions.js"></script> <!-- Fork feature (Admin page, arakasi1/sm-elite#298): until History takes it -->
   <script src="js/app.js"></script>
 </body>
 </html>

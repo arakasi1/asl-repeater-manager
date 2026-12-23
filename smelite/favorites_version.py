@@ -3,7 +3,7 @@
 A favorites file is shared by the whole site. The page loads it with a
 version, a hash of the file's text, and sends that version back with each
 change. The version covers the raw text rather than the parsed list, so a
-raw edit made on the Admin page or from a shell counts as a change too.
+raw edit made in the admin tools or from a shell counts as a change too.
 
 Handlers read, check and save with no ``await`` in between, so two changes
 on this server can't interleave between the check and the write.

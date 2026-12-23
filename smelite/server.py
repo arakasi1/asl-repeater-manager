@@ -446,6 +446,7 @@ ASSETS = (
     "js/hub-tabs.js", "css/hub-tabs.css",  # Fork feature (network map on the hub cards)
     "js/netmap-details.js", "css/netmap-details.css",  # Fork feature (network map details)
     "js/netmap-only.js", "css/netmap-only.css",  # Fork feature (map-only page)
+    "js/pages.js", "css/pages.css", "js/admin-status.js", "js/admin-database.js", "css/admin-database.css", "js/admin-actions.js",  # Fork feature (Admin page, arakasi1/sm-elite#298)
 )
 
 
@@ -1512,7 +1513,7 @@ async def sounds_get(request: web.Request) -> web.Response:
     if engine.settings.has_roles():
         # Fork feature (Advanced drawer): a hub may run without the root helper
         # ([admin] enabled = no), so the hub menu's Announce offers only what plays.
-        # [sounds] uploads = yes offers saving and uploading with the Admin page off.
+        # [sounds] uploads = yes offers saving and uploading with the admin tools off.
         helper = may_manage and await engine.admin.check()
         reply.update(helper=helper, can_save=helper, can_upload=helper and reply["can_upload"])
         # Fork feature (message wording): for the preview, on the nodes this user may play on.
@@ -1687,7 +1688,7 @@ def _dvswitch_tuner(request: web.Request, local: str):
 def _may_restart_bridges(engine: Engine) -> bool:
     """Fork feature (bridges, #226): the full root helper, or [dvswitch] restart = yes for the narrow sudoers rule.
 
-    The setting is kept apart from ``admin.enabled``, which would also open the Admin page and every other helper action.
+    The setting is kept apart from ``admin.enabled``, which would also open the admin tools and every other helper action.
     """
     return engine.admin.enabled or engine.settings.dvswitch_restart
 
@@ -1737,8 +1738,8 @@ async def dvswitch_restart(request: web.Request) -> web.Response:
 
 async def system_info(request: web.Request) -> web.Response:
     engine: Engine = request.app["engine"]
-    if _require(request, "operator") is None:
-        raise web.HTTPUnauthorized(text=json.dumps({"error": "operator required"}), content_type="application/json")
+    if _require(request, "admin") is None:  # Fork feature (Admin page, #298): operators had it in the System popup
+        raise web.HTTPUnauthorized(text=json.dumps({"error": "admin required"}), content_type="application/json")
     nodes = engine.settings.monitored_ids()
 
     async def asterisk(command: str) -> str:
@@ -1762,7 +1763,6 @@ async def system_info(request: web.Request) -> web.Response:
         "services": services,
         "packages": packages,
         "asterisk": {"version": version, "uptime": uptime},
-        "nodes": nodes,
     })
 
 
@@ -1775,7 +1775,8 @@ async def system_database(request: web.Request) -> web.Response:
     else:
         raw = await engine.run_command("database show", local)
     rows = sysinfo.parse_database(raw)
-    return web.json_response({"node": local, "rows": rows})
+    # Fork feature (Admin page, #298): the nodes to choose from, which came with the server information before.
+    return web.json_response({"node": local, "rows": rows, "nodes": engine.settings.monitored_ids()})
 
 
 def _admin(request: web.Request):

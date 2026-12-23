@@ -1,0 +1,62 @@
+/* Fork feature (Admin and History pages, arakasi1/sm-elite#298): the full pages' frame (js/pages.js).
+   A page shows the header and its own part; the live view is hidden, and so are the menu items that work on it. */
+html.page-view :is(#tx-dot, #node-nav, #nodes-notice, #control, footer.legend, #drawer-btn, #nodes-btn, #advanced-btn),
+html.page-view main.layout { display: none; }
+/* A start-up error is the one thing #welcome says here. */
+html.page-ready #welcome { display: none; }
+
+.page-back { color: var(--accent); text-decoration: none; white-space: nowrap; }
+.page-back:hover { text-decoration: underline; }
+
+#page {
+  display: grid;
+  grid-template-columns: 12rem minmax(0, 1fr);
+  align-items: start;
+  gap: 0.8rem 1rem;
+  padding: 0.4rem 1.2rem 1.2rem;
+}
+.page-head { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 1rem; }
+#page-tabs { position: sticky; top: 0.8rem; }
+#page-tabs p { margin: 0.9rem 0 0.25rem; padding: 0 0.65rem; color: var(--muted); font-size: 0.75rem; font-weight: 600; }
+#page-tabs p:first-child { margin-top: 0; }
+#page-tabs ul { list-style: none; margin: 0; padding: 0; }
+#page-tabs a { display: flex; align-items: center; min-height: 2.25rem; padding: 0.3rem 0.65rem; border-radius: 6px; color: var(--text); text-decoration: none; }
+#page-tabs a:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+#page-tabs a[aria-current] { background: color-mix(in srgb, var(--accent) 18%, transparent); font-weight: 600; }
+#page-pick { display: none; }
+.page-body { min-width: 0; grid-column: 2; }
+/* No list to stand beside: the login, and "Admins only." */
+#page-tabs[hidden] ~ .page-body { grid-column: 1 / -1; }
+.page-tab-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.3rem 0.6rem; }
+.page-refresh { display: flex; align-items: center; gap: 0.6rem; margin-left: auto; min-height: 2.3rem; font-size: 0.85rem; }
+.page-inline { display: inline-flex; align-items: center; gap: 0.4rem; }
+.login-expired-note.page-expired { z-index: 1; }
+
+/* A table in a tab scrolls with the page, not in a box of its own, and its text wraps rather than widen it. A tab
+   says which of its columns can hold one long word, to break inside it; elsewhere a narrow column would split plain words. */
+.page-table { overflow-x: auto; }
+.page-table :is(th, td) { cursor: default; }
+#actions-table td:nth-child(n + 7) { overflow-wrap: anywhere; }
+#page #actions-filter { flex: 1; width: auto; min-width: min(14rem, 100%); }
+#page .actions-bar select { min-width: 8rem; }
+#actions-table :is(th, td):is(:nth-child(1), :nth-child(4), :nth-child(5)) { white-space: nowrap; }
+
+body.touch :is(#page-tabs, #account-menu) a { min-height: 2.8rem; font-size: 1.05rem; }
+@media (pointer: coarse) { #page-tabs a { min-height: 2.8rem; } }
+
+@media (max-width: 900px) {
+  /* The action log's eight columns, in lines: when, who, what and the result; then the rest. */
+  #actions-table thead { display: none; }
+  #actions-table tr { display: flex; flex-wrap: wrap; gap: 0.1rem 0.7rem; padding: 0.45rem 0; border-bottom: 1px solid var(--line); }
+  #actions-table td { padding: 0; border: 0; }
+  #actions-table td:empty { display: none; }
+  #actions-table td:nth-child(1), #actions-table td:nth-child(8) { color: var(--muted); }
+  #actions-table td:nth-child(3) { font-weight: 600; }
+  #actions-table td:nth-child(7) { flex-basis: 100%; }
+}
+@media (max-width: 640px) {
+  #page { grid-template-columns: minmax(0, 1fr); }
+  .page-body { grid-column: 1; }
+  #page-tabs { display: none; }
+  #page-pick { display: block; width: 100%; min-height: 2.75rem; }
+}

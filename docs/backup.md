@@ -1,6 +1,6 @@
 # Settings backup
 
-Admins find **Backup** on the Admin page. **Download backup** saves one `.tar.gz` holding:
+Admins find **Backup** under **Maintenance…** in their menu. **Download backup** saves one `.tar.gz` holding:
 
 - SM-Elite's config folder: `smelite.ini`, `nodes.ini`, `commands.ini`, `dvswitch.ini`, `node_info.ini`, `asdb.txt`, and the `favorites*.ini` files
 - the users, scheduled actions, [scheduled links](scheduled-links.md), the titles and wording of [saved messages](announce.md#saved-messages) (not their audio), site theme, site themes and [site logo](themes.md#site-logo) (`smelite.db`, `schedule.db`, `scheduled_links.db`, `messages.db`), with login sessions left out

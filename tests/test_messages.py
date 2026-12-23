@@ -380,7 +380,7 @@ class WhoMayChangeMessagesTests(AnnounceCase):
                 self.assertEqual(status, 403, (user, action))
                 self.assertIn("[sounds] uploads", reply["error"])
             self.assertEqual((await self.upload(user, title="Mine"))[0], 403)
-        self.engine.admin.enabled = True  # the Admin page brings the root helper's sound actions with it
+        self.engine.admin.enabled = True  # the admin tools bring the root helper's sound actions with it
         self.assertEqual((await self.call("op", *self.writes()[0]))[0], 200)
 
 

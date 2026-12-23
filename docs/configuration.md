@@ -15,9 +15,9 @@
 | `[scheduled_links]` | `end_pause_minutes` (default 2), `end_local_minutes` (default 10) and `end_limit_minutes` (default 60): how the end of a [scheduled link](scheduled-links.md#the-end-waits-for-a-pause) waits for a pause in the traffic. `alert_lead_minutes` (default 2): how long before a start its [spoken warning](scheduled-links.md#what-it-says-on-the-air) plays. Only for sites with node roles |
 | `[sessions]` | `enabled` (default `no`) and `keep_days` (default 90) for [connection history](connection-history.md), which stores the IP address of every link; `isp_database` (default `dbip-asn-lite.mmdb` in the data folder) for [each session's ISP](connection-history.md#isp); `isp_names` (default none), one indented `Full name = Short name` line each, for your own [ISP short names](connection-history.md#short-names) |
 | `[admin]` | `enabled`, `config_dir` (`/etc/asterisk`), `log_file`, `helper` |
-| `[sounds]` | `directory`, `voices` (Piper `.onnx` models), `piper`, `sox`, `max_chars`, `uploads` (`yes` offers saving, uploading and editing messages with the Admin page off, on a site with roles; see [Announce](announce.md)), `message_template` (default none: what a new message in Announce starts with, on a site with roles, e.g. `QST from the {club}. … This is {callsign}.`; see [Opener, closer and callsign](announce.md#opener-closer-and-callsign)) |
-| `[system]` | `services` to show on the System page |
-| `[dvswitch]` | `file` with the DVSwitch bridges and talkgroups (default `dvswitch.ini`, see [DVSwitch](dvswitch.md)); `restart` (default `no`: `yes` offers admins the bridge restart with the Admin page off, through [a sudo rule that allows only that](dvswitch.md#restarting-the-bridge-with-the-admin-page-off)) |
+| `[sounds]` | `directory`, `voices` (Piper `.onnx` models), `piper`, `sox`, `max_chars`, `uploads` (`yes` offers saving, uploading and editing messages with the admin tools off, on a site with roles; see [Announce](announce.md)), `message_template` (default none: what a new message in Announce starts with, on a site with roles, e.g. `QST from the {club}. … This is {callsign}.`; see [Opener, closer and callsign](announce.md#opener-closer-and-callsign)) |
+| `[system]` | `services` to show on the Admin page's [Status](admin.md#status) tab |
+| `[dvswitch]` | `file` with the DVSwitch bridges and talkgroups (default `dvswitch.ini`, see [DVSwitch](dvswitch.md)); `restart` (default `no`: `yes` offers admins the bridge restart with the admin tools off, through [a sudo rule that allows only that](dvswitch.md#restarting-the-bridge-with-the-admin-tools-off)) |
 
 ## Node roles, labels and operators
 
@@ -87,7 +87,7 @@ Only `role`, `label`, `operator`, `control`, `key_events`, `rx_meter`, `frequenc
 
 The `exclusive` key was removed: a repeater or partner hub sits in at most one of the site's hubs ([ADR 0006](adr/0006-a-node-sits-in-one-hub-hubs-join-hub-to-hub.md)). An old `exclusive = no` still loads and is ignored, with a warning in the log.
 
-The root helper that saves files works only in fixed folders: `/etc/asterisk`, `/etc/sm-elite`, and `/usr/local/share/asterisk/sounds`. You can point `[admin] config_dir`, `[sounds] directory`, or the config file itself (`--config`, `SMELITE_CONFIG`) somewhere else, and SM-Elite will read from there, but the Admin page then refuses to save those files, restore them from a settings backup, or save and delete announcements. Playing existing sounds still works. See [Admin](admin.md).
+The root helper that saves files works only in fixed folders: `/etc/asterisk`, `/etc/sm-elite`, and `/usr/local/share/asterisk/sounds`. You can point `[admin] config_dir`, `[sounds] directory`, or the config file itself (`--config`, `SMELITE_CONFIG`) somewhere else, and SM-Elite will read from there, but the Maintenance popup then refuses to save those files, restore them from a settings backup, or save and delete announcements. Playing existing sounds still works. See [Admin](admin.md).
 
 ## Callsign names
 

@@ -45,9 +45,9 @@ Everything is original code, apart from the node status updater, which comes fro
 - **[Announce](docs/announce.md)**: type text and play it with Piper text-to-speech, or upload your own MP3 or WAV, on this node only or on every connected link. Polite mode waits until nobody is talking. Save announcements and replay them later.
 - **[DVSwitch](docs/dvswitch.md)**: switch a bridged node between DMR, YSF, P25, NXDN, D-STAR, and the other DVSwitch modes, pick a talkgroup from your list or type one, and restart the bridge services.
 - **Keyup alerts**: a chime, an on-page notice, and (over HTTPS) a desktop notification when someone keys up on the nodes you pick.
-- **System**: OS, CPU, memory, disks, temperature, addresses, service status, AllStar packages, and the Asterisk database.
+- **[Admin page](docs/admin.md)**: for admins, OS, CPU, memory, disks, temperature, addresses, service status, AllStar packages, the Asterisk database, and the action log.
 - **[Schedule](docs/schedule.md)**: connect, monitor, or disconnect a link, play a saved announcement, or run a command from `commands.ini` at a set time on chosen days of the week, or once on a date. Handy for linking to a net and dropping it afterwards.
-- **[Admin](docs/admin.md)**: reload or restart Asterisk, reboot or power off the server, edit `rpt.conf`, `iax.conf`, `extensions.conf`, and SM-Elite's own `asdb.txt` and `node_info.ini` with automatic backups, compare and restore backups, read the Asterisk log, and download or restore a [settings backup](docs/backup.md).
+- **[Admin tools](docs/admin.md#admin-tools)**: reload or restart Asterisk, reboot or power off the server, edit `rpt.conf`, `iax.conf`, `extensions.conf`, and SM-Elite's own `asdb.txt` and `node_info.ini` with automatic backups, compare and restore backups, read the Asterisk log, and download or restore a [settings backup](docs/backup.md).
 - **[Stats](docs/stats.md)** (with node roles, or when turned on): a day, week, month or year of key-ups, kerchunks, talk and air time per repeater, and QSOs, key-ups, kerchunks, sessions and busiest talkers per hub, beside the period before.
 - **[Connection history](docs/connection-history.md)** (off by default): every link's session, with its class (Club, Partner, Member, Visitor), key-ups and talk time, filters, search and CSV; IP addresses, and ISPs from an offline database, for operators and admins only.
 - **[Action log](docs/action-log.md)**: admins see who connected, disconnected, announced, scheduled, edited a file, or logged in, when, from where, and whether it was done, refused, or failed, with filters, search and CSV export.
@@ -72,7 +72,7 @@ Everything is original code, apart from the node status updater, which comes fro
 | [Themes](docs/themes.md) | built-in and custom themes, the site default, the site logo |
 | [Connection history](docs/connection-history.md) | sessions per link, classes, who sees IP addresses, the sessions API |
 | [Action log](docs/action-log.md) | what is recorded, results, filters and CSV, and for how long |
-| [Admin tools](docs/admin.md) | the Admin page and how SM-Elite gets root access |
+| [Admin](docs/admin.md) | the Admin page, the admin tools and how SM-Elite gets root access |
 | [Settings backup](docs/backup.md) | downloading and restoring config, users, and history |
 | [Fork features](docs/fork-features.md) | what this fork adds to upstream SM-Elite and how to turn each feature on |
 | [Development](docs/development.md) | demo mode, tests, building the package, releasing, code layout |

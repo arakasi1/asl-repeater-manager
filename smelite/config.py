@@ -179,7 +179,7 @@ class Settings:
     admin_log_file: Path = Path("/var/log/asterisk/messages.log")
     admin_helper: str = "/usr/lib/sm-elite/smelite-admin"
     sounds_dir: Path = Path("/usr/local/share/asterisk/sounds")
-    sounds_uploads: bool = False  # Fork feature (sound uploads without the Admin page)
+    sounds_uploads: bool = False  # Fork feature (sound uploads without the admin tools)
     voices_dir: Path = Path("/var/lib/piper-tts")
     piper: str = "/usr/bin/piper"
     sox: str = "/usr/bin/sox"
@@ -188,7 +188,7 @@ class Settings:
     # Fork feature (message wording): each node's club name, callsign and message template. Not in NodeInfo, which is public.
     on_air: dict[str, wording.OnAir] = field(default_factory=dict)
     dvswitch_file: Path = Path("config/dvswitch.ini")
-    dvswitch_restart: bool = False  # Fork feature (bridges, #226): the bridge restart with the Admin page off
+    dvswitch_restart: bool = False  # Fork feature (bridges, #226): the bridge restart with the admin tools off
     nodes: list[NodeConfig] = field(default_factory=list)
     groups: list[GroupConfig] = field(default_factory=list)
     commands: list[CommandTemplate] = field(default_factory=list)
@@ -604,7 +604,7 @@ def load_settings(path: Path) -> Settings:
 
     sounds = parser["sounds"] if parser.has_section("sounds") else {}
     settings.sounds_dir = Path(sounds.get("directory", str(settings.sounds_dir)))
-    # Fork feature (sound uploads without the Admin page)
+    # Fork feature (sound uploads without the admin tools)
     settings.sounds_uploads = sounds.get("uploads", "no").strip().lower() in {"yes", "true", "1"}
     settings.voices_dir = Path(sounds.get("voices", str(settings.voices_dir)))
     settings.piper = sounds.get("piper", settings.piper).strip()

@@ -1,6 +1,6 @@
 # 9. Menu items go by who they affect, and Admin and History are pages
 
-Date: 2026-12-22. Status: accepted, not built yet. Settled with Cody (#297).
+Date: 2026-12-22. Status: accepted, built a ticket at a time from #298 on. Settled with Cody (#297).
 
 ## Context
 
