@@ -13,7 +13,8 @@ addHistoryTab({
   label: "Action log",
   role: "operator",
   what: "What people and the dashboard did or tried to do, and how it went.",
-  search: () => (admin() ? "user, action, node, detail, or address" : "user, action, node, or detail"),
+  // By number: the server searches what is stored, not the names and phrases that the rows show (#308).
+  search: () => `user, action, node number, ${admin() ? "detail, or address" : "or detail"}`,
   longest: [HISTORY_EVERYTHING, "Everything kept"],
   filters: {
     user: { label: "User", any: "Any user" },

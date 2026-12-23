@@ -2,6 +2,19 @@
 
 Operators and admins find it on the [History page](connection-history.md#the-history-page), under **Action log**. Admins see all of it; [what operators see](#what-operators-see) leaves out logins, accounts, the site's settings and addresses. It lists each control action (connect, disconnect, DTMF, commands; on a hub network also link to (entries from before it had that name say move), add to hub, remove from hub, disconnect repeater and undo, with the link commands sent), announcement (and a polite one that gave up waiting, or that an outside node would have heard by then), sound saved, edited, uploaded, or deleted, allow and deny list change, DVSwitch change, favorite added, renamed, moved, or removed, favorites Heading added, scheduled action added, edited, run, paused, or removed, [message scheduled](announce.md#scheduling-a-message) (pausing, resuming and removing one are logged like any scheduled action's, and a deleted message's entry says what it took off the schedule), [scheduled link](scheduled-links.md) added, edited, paused, resumed, or removed, and each of its starts, waits, ends, restored links and spoken alerts (with the words, or why one wasn't played), a [bridge](fork-features.md#a-bridge-leaves-its-hub-while-the-hub-links-out) leaving its hub or going back (`bridge leave`, `bridge return`, by `dashboard`, with the outside node in the detail), a visitor an [open hub](fork-features.md#open-hubs) dropped (`open hub drop`, by `dashboard`, with how many it brought in the detail, or `loop via` the node of ours it made a loop with; one that keeps coming back gets a line every 10 minutes with how many more times it was dropped), config file save or restore, settings backup download or restore, site theme change, reset of everyone's theme, site logo uploaded, replaced, or removed, Asterisk restart, reboot, user added, edited, or removed, password change, login, and login lockout. Each entry has the user, node, target, a short detail, the address it came from, and a result. Passwords and file contents are never stored. A failed login keeps the username as typed, whether or not it matches an account (one that matches none has the detail "unknown username"), which helps when someone can't log in. A password typed into the username box is therefore kept too, so only the first 32 characters are stored (the longest a username can be), and a typed name that matches no account is left out of the user filter list; the search box still finds it.
 
+## Reading it
+
+Each row has when it was, who did it, what it was, the result and a short detail. **What** is in words, with your nodes by name and others by number and callsign, such as "Link Hub → 1950 N0NET". A kind of action the page has no words for shows as it is logged, with its node and target. **Refused** and **Failed** stand out in a frame with a mark; **Done** is gray.
+
+Click a row, or press the arrow at its start, to open it for the rest:
+
+- **Command**: what was sent to Asterisk, a line for each.
+- **Detail**: all of it. The row itself shows two lines at most, one on a phone.
+- **From**, for admins: the address it came from, or `schedule` for something the schedule did.
+- **Logged as**: the action's name in the **Action** filter and the CSV (`link to`), with the node and target numbers.
+
+What an entry doesn't have is left out. A row stays open through **Refresh** and **Load older**. On a phone each row is two or three lines, with the same arrow.
+
 ## Results
 
 - **done**: the action happened.
@@ -34,7 +47,7 @@ Viewers and people who aren't logged in don't get the action log, whatever `publ
 
 ## Finding entries
 
-The bar above the table picks a time range (past hour, 3, 12, 24 or 48 hours, 7 days, or everything kept) and narrows by user, action, node, and result; on a phone those are behind **Filters**. What you pick is in the page's address, so you can bookmark or share it. The search box matches every word you type anywhere in an entry, for an admin including the address. **Load older** pages back through the matching entries.
+The bar above the table picks a time range (past hour, 3, 12, 24 or 48 hours, 7 days, or everything kept) and narrows by user, action, node, and result; on a phone those are behind **Filters**. What you pick is in the page's address, so you can bookmark or share it. The search box matches every word you type anywhere in an entry as it is logged, for an admin including the address. Search for a node by its number: names and the words under **What** are only how the page shows an entry, so "Connect Hub" finds nothing where "connect 1993" does. An open row's **Logged as** has the words to use. **Load older** pages back through the matching entries.
 
 **Download CSV** saves every entry that matches the current range, filters, and search, newest first, with the time in the server's time zone. Cells that a spreadsheet would read as a formula start with an apostrophe.
 

@@ -1,5 +1,5 @@
 /* Fork feature (History page, arakasi1/sm-elite#302): the header's link to it, what its tabs share (js/history.js), then
-   the rows of each (js/history-rows.js). */
+   the rows of each (js/history-rows.js, js/history-phrases.js). */
 
 /* A link that looks like the header's ghost buttons (css/app.css), which it stands among. */
 #history-link { padding: 0.45rem 0.75rem; border: 1px solid var(--line); border-radius: 8px; color: var(--text); text-decoration: none; }
@@ -11,33 +11,75 @@ body.touch #history-link[hidden] { display: none; }
 #page #history-filters select { min-width: 8rem; }
 #history-fold { display: none; }
 
+/* Fork feature (readable log rows, arakasi1/sm-elite#308): the two tables' rows. */
+#history-table td { padding-block: 0.45rem; }
 /* Only what can be one long word breaks inside it; anywhere else a narrow column would split plain words. */
-#history-table .actions td:nth-child(n + 7), #history-table .sessions td:nth-child(n + 9) { overflow-wrap: anywhere; }
-#history-table .actions :is(th, td):is(:nth-child(1), :nth-child(4), :nth-child(5)) { white-space: nowrap; }
+#history-table .actions td:is(:nth-child(2), :nth-child(5)), #history-table .log-more dd, #history-table .sessions td:nth-child(n + 9) { overflow-wrap: anywhere; }
 /* Times, lengths and node names read badly split over two lines; Who, and why one was dropped, take the slack. */
 #history-table .sessions :is(td:is(:nth-child(1), :nth-child(3), :nth-child(4), :nth-child(8)), td:nth-child(2) > span) { white-space: nowrap; }
 #history-table .sessions th { white-space: nowrap; }
 #history-table .sessions td:nth-child(9) { min-width: 8rem; } /* an IPv4 address on one line */
+#history-table .actions tr:not(.log-more) > td:first-child, #history-table .result { white-space: nowrap; }
+#history-table .actions td:nth-child(2) { min-width: 8rem; }
+#history-table .actions :is(th, td):is(:nth-child(3), :nth-child(5)) { width: 36%; }
+#history-table td:first-child { color: var(--muted); }
+
+/* What went wrong stands out by its word, its mark and its frame, not only by its color. */
+#history-table .result-done { color: var(--muted); }
+#history-table :is(.result-refused, .result-failed) { padding: 0 0.4rem; border: 1px solid; border-radius: 4px; font-weight: 700; }
+#history-table .result-refused { color: var(--keyed); }
+#history-table .result-failed { color: var(--danger); }
+#history-table .result-refused::before { content: "⊘ "; }
+#history-table .result-failed::before { content: "✕ "; }
+
+/* The rest of a long detail is in the open row. */
+#history-table .log-detail { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+#history-table .actions tbody tr:not(.log-more) { cursor: pointer; }
+#history-table .actions td { cursor: inherit; }
+#history-table .actions tbody tr:not(.log-more):hover > td { background: color-mix(in srgb, var(--accent) 7%, transparent); }
+#history-table .actions tr.open > td { border-bottom-color: transparent; }
+#history-table .log-more td { padding: 0 0.4rem 0.7rem 1.75rem; color: var(--text); }
+#history-table .log-more dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0.25rem 0.9rem; margin: 0; }
+#history-table .log-more dt { color: var(--muted); }
+#history-table .log-more dd { margin: 0; }
+#history-table .log-command { font-family: var(--mono); white-space: pre-line; }
+
+#history-table .row-open { width: 1.35rem; min-height: 0; padding: 0.2rem 0; border-radius: 4px; background: none; color: var(--muted); font-size: inherit; line-height: 1; text-align: left; }
+#history-table .row-open::before {
+  content: ""; display: inline-block; width: 0.45em; height: 0.45em; margin-left: 0.15em;
+  border: solid; border-width: 0 2px 2px 0; transform: rotate(-45deg);
+}
+#history-table .row-open[aria-expanded="true"]::before { transform: translateY(-0.15em) rotate(45deg); }
+#history-table .sessions .row-open { display: none; } /* all of it shows, but on a phone */
 
 /* Too narrow for the columns: a row's cells go on lines of their own. Connections has up to ten, so it is sooner. */
 @media (max-width: 1200px) {
   #history-table .sessions thead { display: none; }
-  #history-table .sessions tr { display: flex; flex-wrap: wrap; gap: 0.1rem 0.7rem; padding: 0.45rem 0; border-bottom: 1px solid var(--line); }
+  /* As a table it would grow with a line that may not wrap. */
+  #history-table :is(.sessions, .sessions tbody) { display: block; }
+  #history-table .sessions tr { display: flex; flex-wrap: wrap; gap: 0.1rem 0.7rem; padding: 0.45rem 0; border-bottom: 1px solid var(--line); line-height: 1.4; }
   #history-table .sessions td { min-width: 0; padding: 0; border: 0; }
   #history-table .sessions td[data-none] { display: none; }
-  #history-table .sessions td:is(:nth-child(1), :nth-child(2)) { color: var(--muted); }
+  #history-table .sessions td:nth-child(2) { color: var(--muted); }
   #history-table .sessions td:nth-child(2)::before { content: "→ "; }
   #history-table .sessions td:nth-child(5) { flex-basis: 100%; }
   #history-table .sessions td:is(:nth-child(7), :nth-child(8))::before { content: attr(data-label) " "; color: var(--muted); }
 }
 @media (max-width: 900px) {
   #history-table .actions thead { display: none; }
-  #history-table .actions tr { display: flex; flex-wrap: wrap; gap: 0.1rem 0.7rem; padding: 0.45rem 0; border-bottom: 1px solid var(--line); }
-  #history-table .actions td { padding: 0; border: 0; }
-  #history-table .actions td:empty { display: none; }
-  #history-table .actions td:is(:nth-child(1), :nth-child(8)) { color: var(--muted); }
-  #history-table .actions td:nth-child(3) { font-weight: 600; }
-  #history-table .actions td:nth-child(7) { flex-basis: 100%; }
+  #history-table :is(.actions, .actions tbody) { display: block; }
+  /* When, who and how it went, then what, then the detail. The button stands in the margin. */
+  #history-table .actions tr:not(.log-more) { position: relative; display: flex; flex-wrap: wrap; align-content: flex-start; gap: 0 0.7rem; padding: 0.45rem 0 0 1.35rem; border-top: 1px solid var(--line); line-height: 1.4; }
+  #history-table .actions tr:not(.log-more) > td { width: auto; min-width: 0; padding: 0; border: 0; }
+  #history-table .actions td:nth-child(4) { order: 1; margin-left: auto; }
+  #history-table .actions td:is(:nth-child(3), :nth-child(5)) { order: 2; flex-basis: 100%; }
+  #history-table .actions tr:not(.log-more)::after { content: ""; order: 3; flex-basis: 100%; height: 0.45rem; }
+  #history-table .log-detail { -webkit-line-clamp: 1; color: var(--muted); }
+  #history-table :is(.result-refused, .result-failed) { display: block; line-height: calc(1.4em - 2px); }
+  #history-table .row-open { position: absolute; left: 0; top: 0.45rem; height: 1.4em; padding: 0; }
+  #history-table .actions tbody tr:not(.log-more):hover > td { background: none; }
+  #history-table .log-more { display: block; }
+  #history-table .log-more td { display: block; padding: 0 0 0.6rem 1.35rem; border: 0; }
 }
 @media (max-width: 640px) {
   .history-bar > button { flex: 1 1 auto; min-height: 2.75rem; font-size: 0.95rem; white-space: nowrap; }
@@ -47,4 +89,16 @@ body.touch #history-link[hidden] { display: none; }
   #history-fold { display: block; }
   #history-filters select { min-height: 2.75rem; }
   .history-bar:has(> #history-fold[aria-expanded="false"]) + #history-filters { display: none; }
+
+  /* Three lines at most; what is cut off or left out is in the open row. */
+  #history-table .actions tr:not(.log-more, .open) { max-height: calc(4.2em + 0.45rem + 1px); overflow: hidden; margin-bottom: 0.45rem; }
+  #history-table .actions tr:not(.log-more, .open)::after { content: none; }
+  #history-table .actions tr:not(.log-more, .open) > td:nth-child(2) { flex: 1 1 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #history-table .log-command { font-size: 0.8rem; }
+  #history-table .sessions tr { position: relative; padding-left: 1.35rem; cursor: pointer; }
+  #history-table .sessions td { cursor: inherit; }
+  #history-table .sessions .row-open { display: block; }
+  #history-table .sessions tr:not(.open) td[data-more] { display: none; }
+  #history-table .sessions tr:not(.open) td:is(:nth-child(4), :nth-child(5)) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #history-table .sessions tr:not(.open) td:nth-child(4) { flex: 1 1 0; }
 }

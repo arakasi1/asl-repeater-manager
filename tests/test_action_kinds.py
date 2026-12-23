@@ -8,6 +8,7 @@ log, in any module. A name handed on through a parameter is followed to the call
 
 import ast
 import inspect
+import re
 import unittest
 from importlib import import_module
 from pathlib import Path
@@ -275,6 +276,20 @@ class ActionKindTests(unittest.TestCase):
                     for item in ast.walk(node) if isinstance(item, ast.Constant)}
         self.assertEqual(compared, set(CONTROL_BAR))
         self.assertEqual(set(server.COMMAND_LABELS), compared - {"custom"})
+
+
+class ActionPhraseTests(unittest.TestCase):
+    """The History page says each kind in words (arakasi1/sm-elite#308): the table in web/js/history-phrases.js, as text."""
+
+    def test_every_kind_has_a_phrase_and_no_phrase_is_for_nothing(self):
+        script = (PACKAGE.parent / "web" / "js" / "history-phrases.js").read_text(encoding="utf-8")
+        table = script.partition("const ACTION_PHRASES = {")[2].partition("\n};")[0]
+        phrases = set(re.findall(r'^  "([^"]+)": "', table, re.MULTILINE))
+        kinds = action_kinds.ALLOWED | action_kinds.ALLOWED_OLD | action_kinds.FORBIDDEN
+        # One the schedule ran is said as the action it runs, unless it has words of its own.
+        self.assertEqual({kind for kind in kinds if not {kind, kind.removeprefix("scheduled ")} & phrases}, set(),
+                         "say it in ACTION_PHRASES")
+        self.assertEqual(phrases - kinds, set(), "nothing is logged by these names")
 
 
 class FindingNewKindsTests(unittest.TestCase):

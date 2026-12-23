@@ -401,6 +401,7 @@ ASSETS = (
     "js/theme.js", "js/popups.js", "js/network.js", "js/isp.js", "js/callsigns.js", "js/verbs.js", "js/advanced.js", "js/sessions.js", "js/statspage.js", "js/drawer.js", "js/app.js",
     "js/netmap-layout.js", "js/netmap-phone.js", "js/netmap-traffic.js", "js/netmap-crowd.js", "js/netmap.js", "js/netmap-far.js", "js/netmap-timer.js", "js/shown-report.js",  # Fork feature (network map)
     "js/history.js", "js/history-actions.js", "js/history-rows.js", "css/history.css",  # Fork feature (History page, arakasi1/sm-elite#302)
+    "js/history-phrases.js",  # Fork feature (readable log rows, arakasi1/sm-elite#308)
     "js/talk-time.js",  # Fork feature (one talk timer, arakasi1/sm-elite#204)
     "js/heard-panel.js", "css/heard-panel.css",  # Fork feature (Last heard scrolls back, arakasi1/sm-elite#205)
     "js/heard-filter.js",  # Fork feature (Last heard filter, arakasi1/sm-elite#267)
