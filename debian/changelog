@@ -1,3 +1,9 @@
+asl-repeater-manager (1.0.1) unstable; urgency=medium
+
+  * A link that is up no longer shows as "connecting", with a dotted line and no audio arrows on the network map, while another node further out is still trying to reach the same node. The same mix-up could also show a two-way link as Monitor.
+
+ -- Cody Anderson <70287898+arakasi1@users.noreply.github.com>  Wed, 23 Dec 2026 22:56:57 -0700
+
 asl-repeater-manager (1.0.0) unstable; urgency=medium
 
   * First release under the project's own name, ASL Repeater Manager. It is a fork of SM-Elite by Jory A. Pratt, based on 0.2.24, with everything this fork added up to 0.2.24+fork52. The entries below are from before the new name.
