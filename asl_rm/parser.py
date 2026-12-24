@@ -201,12 +201,14 @@ def parse_xstat(raw: str) -> dict[str, Any]:
                 modes[node] = token[0]
                 linked.append(node)
 
-    for node, mode in modes.items():
-        if node in connections:
-            connections[node]["mode"] = MODE_NAMES.get(mode, "Unknown")
-
-    for conn in connections.values():
-        conn.setdefault("mode", "Transceive")
+    # LinkedNodes merges the whole tree, so a node of ours can be in it again with the mode of someone else's link to it.
+    # RPT_ALINKS ("2,27339TU,28404RK") has only our own links: node, mode, then K or U for keyed.
+    own = {item[:-2]: item[-2] for item in variables.get("RPT_ALINKS", "").split(",")[1:] if len(item) > 2}
+    for node, conn in connections.items():
+        mode = own.get(node) or modes.get(node, "T")
+        if mode == "C" and conn["state"] == "ESTABLISHED":
+            mode = "T"
+        conn["mode"] = MODE_NAMES.get(mode, "Unknown")
 
     return {
         "vars": variables,

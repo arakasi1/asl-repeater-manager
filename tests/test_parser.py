@@ -74,6 +74,25 @@ class ParserTests(unittest.TestCase):
         alone = build_snapshot("1998", XSTAT.replace("LinkedNodes: T27339, R28404, C2000", "LinkedNodes: <NONE>"), SAW, desc="Demo")
         self.assertEqual((alone["tree"], alone["linked"]), ([], 0))
 
+    def test_a_links_mode_is_our_own_not_one_from_further_out(self):
+        # LinkedNodes merges the whole tree: here another node, further out, is still trying to reach 27339 and only
+        # listens to 3000001. RPT_ALINKS lists only our own links, each as node, mode and K or U for keyed.
+        raw = XSTAT.replace("LinkedNodes: T27339, R28404, C2000", "LinkedNodes: T27339, T3000001, R28404, C27339, R3000001")
+        for own, modes in (
+            ("Var: RPT_ALINKS=2,27339TU,3000001TK", ["Transceive", "Transceive"]),
+            ("Var: RPT_ALINKS=2,27339RU,3000001TK", ["Monitor", "Transceive"]),
+        ):
+            with self.subTest(own=own):
+                found = parse_xstat(f"{raw}{own}\r\n")["connections"]
+                self.assertEqual([found["27339"]["mode"], found["3000001"]["mode"]], modes)
+
+    def test_an_established_link_is_never_connecting(self):
+        # A node that sends no RPT_ALINKS leaves only the tree to go by.
+        found = parse_xstat(XSTAT.replace("R28404", "C27339"))["connections"]
+        self.assertEqual(found["27339"]["mode"], "Transceive")
+        waiting = parse_xstat(OUTPUT_WRAPPED.replace("T55553", "C55553"))["connections"]
+        self.assertEqual(waiting["55553"]["mode"], "Connecting")
+
     def test_output_prefixed_lines(self):
         parsed = parse_xstat(OUTPUT_WRAPPED)
         self.assertIn("55553", parsed["connections"])
