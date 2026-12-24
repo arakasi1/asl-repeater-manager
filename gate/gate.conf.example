@@ -1,0 +1,281 @@
+; allstar-ami-gate example config.
+;
+; Copy this file to /etc/allstar-ami-gate/gate.conf and edit it there. As
+; shipped, every action is off: dashboards can log in and poll status
+; (RptStatus, RptLocalNodes, Ping, Events), and every command is refused.
+; Turn on only the sections your dashboards need.
+;
+; Replace every CHANGE-ME secret with a long random one. This file is public,
+; so the gate refuses any secret that still starts with CHANGE-ME: it won't
+; start, and a reload keeps the old config.
+;
+; Format: "name = value", one per line. Put every comment on a line of its
+; own. The gate refuses a "; comment" after a secret, because a secret could
+; itself contain " ;". Don't indent a value: an indented line joins the
+; setting above it, and the gate refuses a setting over more than one line.
+;
+; After an edit, run "systemctl reload allstar-ami-gate" and look for
+; "reloaded" (or "reload failed", with the reason) in the journal.
+
+
+[general]
+
+; The address and port dashboards connect to. On a node this is the node's
+; own address on its private network or tailnet, on 5038, with Asterisk's own
+; AMI moved to 127.0.0.1:5038 (see the README). The gate must be restarted,
+; not reloaded, for a change here to take effect.
+listen = 192.0.2.10
+port = 5038
+
+; Where Asterisk's AMI listens. Leave these as they are once Asterisk's AMI
+; is on loopback. A change here reaches new dashboard sessions only (and
+; node stats, which reconnect).
+upstream_host = 127.0.0.1
+upstream_port = 5038
+
+; The gate's own login in Asterisk's manager.conf (see the README for the
+; entry it needs). The gate uses it for every session it opens to Asterisk.
+; It never leaves the gate and is never logged. Make the secret long and
+; random.
+upstream_username = allstar-ami-gate
+upstream_secret = CHANGE-ME-upstream-secret
+
+; The AllStar node or nodes this gate serves, separated by commas or spaces.
+; Every link, disconnect, DTMF, speak, play or rpt stats command must name one
+; of them as the node that acts, and node stats are set on each. Set this before turning
+; on any action but uptime and rx_audio_stats. Node numbers, here and in every
+; setting below, are written as ASL writes them: no leading zero, at most seven
+; digits.
+local_nodes = 1999
+
+; A named group of nodes, usually your club's or your own other nodes. An
+; action section can then say "targets = club" instead of listing them all.
+; Example: club = 1998, 1997
+club =
+
+; A second named group, for nodes outside the club that dashboards may link
+; to, such as a regional hub. Use it as "targets = outside".
+; Example: outside = 1995
+outside =
+
+
+; Logins: one [login:NAME] section for each dashboard or person, with the
+; three settings shown in the first. NAME is the username the dashboard sends:
+; letters, digits and _ . @ - only.
+;
+; On reload, a session whose login was removed, whose secret changed, or whose
+; address its permit no longer covers is cut off at once: its connection is
+; reset, and its dashboard gets nothing more, not even events already queued for
+; it. A changed mode applies to open sessions from their next command.
+;
+; At most 5 connections from any one address, and 50 in all, may wait to log
+; in at once, whichever logins they are for. Past either limit, a new connection
+; is closed before the greeting until one of them logs in, closes, or reaches
+; the 30-second limit for logging in.
+
+; A status-only login, for a dashboard that only displays the node.
+[login:viewer]
+; The password the dashboard sends. Make it long and random, and give each
+; login its own. Changing it on reload ends that login's open sessions.
+secret = CHANGE-ME-viewer-secret
+; The addresses this login may connect from: single addresses or networks
+; (192.0.2.20, 198.51.100.0/24, 2001:db8::5), separated by commas or spaces.
+; An IPv6 address can't name an interface (fe80::1%eth0): the gate compares
+; addresses only.
+; A connection from an address no login permits is closed as soon as it
+; arrives, before the gate's greeting; one that another login permits gets
+; "Authentication failed" if it tries this login.
+permit = 192.0.2.20
+; "read" or "write". A read login may only poll status: every link,
+; disconnect, DTMF, speak and play command is refused to it, even one turned
+; on below. Use write only for a dashboard that must do one of those.
+mode = read
+
+; A login that may send the commands turned on below. Its settings work as
+; in [login:viewer].
+[login:operator]
+secret = CHANGE-ME-operator-secret
+permit = 192.0.2.21
+mode = write
+
+
+; Actions. Each section below allows one kind of command. The link,
+; disconnect, DTMF, speak and play sections serve write logins only; uptime,
+; status and rx_audio_stats only read, so they serve any login. Every one is
+; off until its "enabled" says yes.
+;
+; The link sections also take "targets": the nodes the command may name, as
+; "club", "outside" and node numbers in any mix, separated by commas or
+; spaces (example: targets = club, outside, 1996). A command naming any other
+; node is refused. An enabled link section needs targets and local_nodes.
+;
+; "targets = any" admits any node number (no leading zero, at most seven
+; digits), for a node that other nodes ask to link out to other nets, such
+; as a hub node. Pair it with "exclude".
+;
+; "exclude" takes "club", "outside" and node numbers, like targets, and wins
+; over targets: a node it names is always refused (example: targets = any,
+; exclude = club). Leave it empty to exclude nothing. The gate can't see who
+; dialed a link, so with "any" in [disconnect] a write login can drop any
+; link not excluded, a listener's or an app user's included; exclude what
+; must never be dropped. [disconnect_all] ignores exclude: it drops every link.
+
+; Connect: link a local node to a target in transceive mode, so audio passes
+; both ways (rpt cmd <node> ilink 3 <target>). Turn it on so a dashboard can
+; link the node to the nodes in targets.
+[connect]
+enabled = no
+targets =
+exclude =
+
+; Connect permanently: as connect, but the node redials the link if it drops
+; (ilink 13). Turn it on for a dashboard that sets up standing links.
+[connect_permanent]
+enabled = no
+targets =
+exclude =
+
+; Monitor: link to a target receive-only, so the node hears the target but
+; doesn't transmit to it (ilink 2). Turn it on to let a dashboard listen in on
+; other nodes.
+[monitor]
+enabled = no
+targets =
+exclude =
+
+; Monitor permanently: as monitor, redialed if it drops (ilink 12).
+[monitor_permanent]
+enabled = no
+targets =
+exclude =
+
+; Local monitor: link to a target receive-only, heard on this node's own
+; transmitter but not passed on to its other links (ilink 8, and ilink 18 for
+; the permanent form; this one section covers both).
+[local_monitor]
+enabled = no
+targets =
+exclude =
+
+; Disconnect: drop the link to one target (ilink 1, and ilink 11 for a
+; permanent link; this one section covers both). Its targets are the links a
+; dashboard may drop. Turn it on with connect, or a dashboard can link but
+; never unlink.
+[disconnect]
+enabled = no
+targets =
+exclude =
+
+; Disconnect all: drop every link the node has at once (rpt cmd <node>
+; ilink 6). It takes no targets. Turn it on only if a dashboard needs a
+; one-click "drop everything", or for ASL Repeater Manager's "Disconnect
+; first", which drops every link this way before making the new one. With
+; this off, that drop is refused and the new link isn't made.
+[disconnect_all]
+enabled = no
+
+; WARNING: DTMF sends digits to the node's function table as if keyed on the
+; air (rpt fun <node> <digits>: 0-9, *, #, A-D, at most 32). That reaches
+; every function the node has, including ilink to ANY node and anything else
+; in its [functions] stanza, and the gate can't check a target inside the
+; digits. Turning it on trusts every write login with the node's whole
+; function table. Leave it off unless a dashboard needs it and you trust
+; everyone with a write login.
+[dtmf]
+enabled = no
+
+; Uptime: lets any login, read or write, run "core show uptime" and
+; "core show uptime seconds". Some dashboards poll it and show an error
+; without it; it changes nothing on the node.
+[uptime]
+enabled = no
+
+; Status: lets any login, read or write, run "core show version",
+; "rpt stats <node>" and "rpt lstats <node>", for a node in local_nodes. They
+; show the Asterisk version, the node's counters and its links' statistics,
+; and change nothing. Allmon3 sends "core show version" as a keepalive, and
+; ASL Repeater Manager asks for all three. Needs local_nodes.
+[status]
+enabled = no
+
+; RX audio stats: lets any login, read or write, run "radio tune
+; menu-support Y" (usbradio) and "susb tune menu-support Y" (simpleusb).
+; Each prints one line of receive audio levels and changes no setting.
+; ASL Repeater Manager's RX level meter polls it several times a second while
+; the node receives. It reads the driver's active USB device, not a node you name.
+[rx_audio_stats]
+enabled = no
+
+
+; Speak and play. These two are commands of the gate's own, for a dashboard
+; that announces things on the node, such as a link about to be made. Both
+; play on the node's own RF only (rpt localplay); nothing is sent to its
+; links. Both serve write logins only, name a node in local_nodes, and need
+; local_nodes. Each takes effect on reload. The journal then says "speak: ready"
+; or "play: ready", or why it can't work. A dashboard asks with "gate features"
+; whether it may use them.
+
+; Speak: a write login may have the node say a short text. The gate renders
+; it with the text-to-speech program below ("gate render <node> <text>") and
+; answers with an id; the dashboard then has it played, when the node is
+; unkeyed, with "gate speak <node> <id>". Only the login that had it
+; rendered can do that, once, within 10 minutes. A text may hold letters,
+; digits, spaces and . , ; : ! ? ' " ( ) - / & % + # @ $ and the degree
+; sign, dashes, curly quotes and the ellipsis; anything else is refused, as
+; is a text that takes over 60 seconds to say or to render. One text at a
+; time is rendered per node, at most 5 may wait to be spoken, and at most 20
+; files are kept. Turning it on trusts every write login to put words on the
+; air under your callsign. It needs asl3-tts 3.0 or later and the
+; RuntimeDirectory line in the systemd unit (see the README).
+[speak]
+enabled = no
+; The longest text taken, in characters: 1 to 480, 300 if unset.
+max_chars = 300
+; The text-to-speech program: its full path, then its options, separated by
+; spaces (no quotes; it is not run by a shell). It must read the text on its
+; standard input and write a WAV file to its standard output. This is
+; asl3-tts 3.0's engine with its default voice; for another voice, change the .onnx
+; file. Unset, it is this.
+command = /usr/bin/env ORT_DISABLE_TELEMETRY=1 PYTHONPATH=/usr/lib/asl3-tts/python /usr/bin/python3 -m piper_tts --model /var/lib/piper-tts/en_US-kristin-medium.onnx --output_file -
+; sox, which turns the WAV into what Asterisk plays. Unset, it is this.
+sox = /usr/bin/sox
+; Where the rendered audio goes for Asterisk to read. The systemd unit makes
+; this folder; another one must be writable by the gate, readable by Asterisk,
+; and allowed in the unit (ReadWritePaths). Files are removed 10 minutes
+; after they were rendered or spoken. Unset, it is this.
+folder = /run/allstar-ami-gate
+
+; Play: a write login may list the sounds in one folder ("gate sounds <node>")
+; and play one by name ("gate play <node> <name>"). Only files directly in the
+; folder count, with a name of letters, digits, _ and - (at most 64) and an
+; extension Asterisk plays: ul, ulaw, al, alaw, gsm, g722, sln, sln16 or wav.
+; A name with a symbolic link under any extension, or also found in a
+; subfolder, is left out.
+[play]
+enabled = no
+; The folder of sounds a dashboard may play: a full path of letters, digits,
+; _ . - and /. Make one just for this, owned by root and readable by all:
+; whoever can write in it decides what goes on the air.
+folder = /usr/local/share/allstar-ami-gate/sounds
+
+
+; Node stats. Not a filter rule: with this on, the gate itself sets the
+; machine's CPU temperature, load, uptime and disk use on each node in
+; local_nodes, every interval, as the rpt variables cpu_temp, cpu_load, cpu_up
+; and DISK (rpt set variable <node> ...). Dashboards that read RptStatus
+; (Supermon, supermon-ng and others) show them on the node's card. They are the
+; variables supermon-ng's node status updater sets, in its format, so turn
+; this on instead of installing that updater, which would need a
+; command-capable AMI login of its own. Leave it off if an updater already
+; runs on the node. The gate also sets cpu_cores, the number of logical CPUs
+; (CPU threads), which dashboards that don't know it ignore. A figure the gate
+; can't read (no temperature sensor, say) is left out, not sent as zero. It
+; uses its own session to Asterisk with the upstream login, retries when
+; Asterisk is down, and logs when it starts, stops, fails or recovers. Needs
+; local_nodes.
+[node_stats]
+enabled = no
+; Seconds between updates: at least 30, 300 if unset.
+interval = 300
+; The unit for cpu_temp: F or C. F if unset, as in supermon-ng's updater.
+temp_unit = F
