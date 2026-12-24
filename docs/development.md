@@ -102,11 +102,13 @@ python3 -m unittest discover -s tests   # one file after another
 tests/run.sh                            # the same tests, one process per file, in parallel
 ```
 
-`tests/run.sh` finishes in about a fifth of the time and prints only the failing files' output. It also lowers scrypt's work factor for its own processes (`tests/run_file.py`), since creating and logging in test accounts at full strength was a third of the suite's CPU time; the plain `unittest` command runs at full strength. `TEST_JOBS` sets how many files run at once. To run one file, use `python3 tests/run_file.py test_sounds.py`.
+`tests/run.sh` finishes in about a fifth of the time and prints only the failing files' output. It also lowers scrypt's work factor for its own processes (`tests/run_file.py`), since creating and logging in test accounts at full strength was a third of the suite's CPU time; the plain `unittest` command runs at full strength. `TEST_JOBS` sets how many files run at once. To run one file, use `python3 tests/run_file.py test_sounds.py`, or `gate/tests/test_reload.py` for one of the gate's.
+
+`tests/run.sh` also runs the [AMI gate](../gate/README.md)'s tests. The first command above doesn't; run them alone with `cd gate && python3 -m unittest`.
 
 The package build and the GitHub workflows run the suite in bare Debian containers, without git, node or a browser. A test that needs one of them must skip when it's missing (`shutil.which`).
 
-A pre-commit hook runs the checks before each commit: the spelling check (below), the pyflakes checks (`python3 -m flake8 --select=F`), `node --check` on every script in `web/js/` and the folders of `tools/`, and the test suite through `tests/run.sh`. Turn it on once per clone with `git config core.hooksPath .githooks`. `tests/test_registries.py` checks the lists that are easy to forget: every database is in the settings backup, every script and stylesheet is in `ASSETS`, and every write route has an action-log name.
+A pre-commit hook runs the checks before each commit: the spelling check (below), the pyflakes checks (`python3 -m flake8 --select=F`, the gate included), `node --check` on every script in `web/js/` and the folders of `tools/`, and the test suite through `tests/run.sh`. Turn it on once per clone with `git config core.hooksPath .githooks`. `tests/test_registries.py` checks the lists that are easy to forget: every database is in the settings backup, every script and stylesheet is in `ASSETS`, and every write route has an action-log name.
 
 **Spelling:** the same setting turns on a `commit-msg` hook, and both hooks run `.githooks/spelling.py`, which stops a commit that adds a common British spelling, in a line or in the message, and prints the file, the line and the American form. Lines that were already there, only moved with a renamed file or only indented again, don't count, nor do URLs and the comments git strips from a message. Git runs neither hook for the commits a rebase rewrites or a cherry-pick makes, and a `git merge` without conflicts doesn't run `pre-commit`, so check those before a push, or in the rebase itself:
 
@@ -159,6 +161,7 @@ To try the workflow without publishing, run it by hand from the repo's **Actions
 ## Layout
 
 - `asl_rm/` the Python service: AMI, snapshots, stats cache, auth, history, admin, sounds, system info, DVSwitch, schedule, action log, settings backup, themes, connection history (`sessions.py`), the Stats page (`statspage.py`), the activity log import (`archive.py`), scheduled links (`scheduled_links.py`, `scheduled_links_runner.py`, which carries them out, `end_wait.py`, which decides when one may end, `link_alerts.py`, the words of its alerts, `link_alert_player.py`, which plays them, and `gate_speaker.py`, which has an AMI gate play them on a repeater elsewhere, and `link_ends.py`, when one ends as pages show it), saved messages (`messages.py`, `wording.py`, which fills in a node's club name and callsign, and `message_audio.py`, which keeps the speech made for each node) and what is scheduled of them (`message_schedule.py`)
+- `gate/` [`allstar-ami-gate`](../gate/README.md), a program of its own that runs on a node: one file, standard library only, with its own config, unit, tests, glossary and ADRs. It isn't in the `.deb` ([ADR 0011](adr/0011-the-ami-gate-lives-here-as-its-own-program.md))
 - `web/` the dashboard (plain HTML, CSS, and JavaScript, with no build step)
 - `config/` demo config and examples
 - `debian/` Debian packaging

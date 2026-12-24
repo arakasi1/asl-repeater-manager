@@ -6,7 +6,8 @@ depends on the hash's strength, so the runner lowers scrypt's work factor for
 its own process only; asl_rm/auth.py is unchanged and the plain unittest
 commands still run at full strength.
 
-Usage: python3 tests/run_file.py test_core.py
+Usage: python3 tests/run_file.py test_core.py               # or tests/test_core.py
+       python3 tests/run_file.py gate/tests/test_reload.py
 """
 
 import hashlib
@@ -23,9 +24,17 @@ def _cheap_scrypt(*args, **kwargs):
 
 def main() -> None:
     root = Path(__file__).resolve().parent.parent
-    sys.path[:0] = [str(root), str(root / "tests")]
+    file = Path(sys.argv[1])
+    if file.parts[0] == "gate":
+        # The gate is a program of its own: its tests are a package under gate/ and see nothing of asl_rm.
+        top = root / "gate"
+        sys.path[0] = str(top)
+        argv = ["-s", str(top / "tests"), "-t", str(top)]
+    else:
+        sys.path[:0] = [str(root), str(root / "tests")]
+        argv = ["-s", str(root / "tests")]
     hashlib.scrypt = _cheap_scrypt
-    unittest.main(module=None, argv=["run_file", "discover", "-s", str(root / "tests"), "-p", sys.argv[1]])
+    unittest.main(module=None, argv=["run_file", "discover", *argv, "-p", file.name])
 
 
 if __name__ == "__main__":

@@ -74,6 +74,7 @@ Open <http://127.0.0.1:8420/>.
 | [Scheduled links](docs/scheduled-links.md) | link somewhere for a set time, then put everything back |
 | [DVSwitch](docs/dvswitch.md) | digital modes, networks and talkgroups |
 | [Admin](docs/admin.md) | the Admin page, config files, restarts, root access |
+| [AMI gate](gate/README.md) | a filter for a node's Asterisk login, so dashboards can link it and no more |
 | [Settings backup](docs/backup.md) | saving and restoring settings, users and history |
 | **Look back** | |
 | [Last heard](docs/last-heard.md) | who talked, kerchunks, echoes |

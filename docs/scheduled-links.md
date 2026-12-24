@@ -175,7 +175,7 @@ Any other node has its alerts skipped. The dialog says so, and why, when you pic
 
 ### Repeaters behind a gate
 
-A repeater with its own Asterisk elsewhere can play its alerts when its AMI login goes through [`allstar-ami-gate`](https://github.com/arakasi1/allstar-ami-gate), with `[speak]` or `[play]` turned on there and `mode = write` for the dashboard's login. Nothing is set on the dashboard: it asks the gate what that login may use.
+A repeater with its own Asterisk elsewhere can play its alerts when its AMI login goes through [`allstar-ami-gate`](https://github.com/arakasi1/asl-repeater-manager/blob/main/gate/README.md), with `[speak]` or `[play]` turned on there and `mode = write` for the dashboard's login. Nothing is set on the dashboard: it asks the gate what that login may use.
 
 - **On its own RF only.** The gate can't play to links, so a hub elsewhere has its alerts skipped.
 - **Speech** is made on the repeater, with the voice set there, about a minute before it is due. The gate has its own limit for a text, 300 characters unless it is set otherwise, and takes letters, digits and common punctuation only. It is sent the words with QST and callsigns spelled out, so "N0CALL" counts as 16 characters there. Saving your own words says so if they are too long or have something else in them, such as `_` or `*`. A standard message is shortened to fit: first it loses the callsign at its end, then its second sentence. The dialog shows what is left.

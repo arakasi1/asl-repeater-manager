@@ -8,8 +8,7 @@ play a saved sound on the node's own RF when a dashboard asks.
 
 ## The problem
 
-Dashboards such as [ASL Repeater Manager](https://github.com/arakasi1/asl-repeater-manager) and
-Allmon3 talk to a node through Asterisk's Manager Interface
+Dashboards such as [ASL Repeater Manager](../README.md) and Allmon3 talk to a node through Asterisk's Manager Interface
 (AMI). Watching a node needs little: `RptStatus` and `RptLocalNodes` plus events. Telling the
 node to link is different. app_rpt has no AMI action for linking; it registers only
 `RptStatus` and `RptLocalNodes`. A dashboard therefore links by sending a CLI command:
@@ -240,9 +239,13 @@ owned by root: whoever can write in it decides what goes on the air. It can't be
 
 ## Install
 
-From a copy of this repository on the node:
+From a copy of this repository on the node. The dashboard's package doesn't include the gate, and the
+gate doesn't need the dashboard:
 
 ```bash
+git clone https://github.com/arakasi1/asl-repeater-manager.git
+cd asl-repeater-manager/gate
+
 # The program
 sudo install -m 755 allstar_ami_gate.py /usr/local/bin/allstar-ami-gate
 
@@ -477,6 +480,7 @@ Exit codes: 2 for a bad config at start, 1 if the gate can't listen, 0 after a c
 ## Testing
 
 ```bash
+cd gate
 python3 -m unittest
 ```
 

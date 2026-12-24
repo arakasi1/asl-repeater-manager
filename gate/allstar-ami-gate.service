@@ -1,6 +1,6 @@
 [Unit]
 Description=allstar-ami-gate: AMI proxy for an AllStarLink node
-Documentation=https://github.com/arakasi1/allstar-ami-gate
+Documentation=https://github.com/arakasi1/asl-repeater-manager/tree/main/gate
 # The gate opens a session to Asterisk for each dashboard that logs in, so it
 # can start before Asterisk; it only needs its own listen address to exist.
 Wants=network-online.target
