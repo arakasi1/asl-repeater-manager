@@ -469,7 +469,9 @@ class ListenFailureTests(unittest.IsolatedAsyncioTestCase):
         text = default_config(5038).replace("listen = 127.0.0.1", "listen = 192.0.2.10").replace("port = 0", "port = 5038")
         code, out = await run_gate_to_exit(text)
         self.assertEqual(code, 1, out)
-        self.assertIn(f"cannot listen on 192.0.2.10:5038: {os.strerror(errno.EADDRNOTAVAIL)}", out)
+        self.assertIn("cannot listen on 192.0.2.10:5038:", out)
+        # Python 3.11 words the reason its own way, in lower case.
+        self.assertIn(os.strerror(errno.EADDRNOTAVAIL).lower(), out.lower())
         self.assertNotIn("None", out)
 
     async def test_a_port_in_use_exits_1_with_the_os_reason(self) -> None:

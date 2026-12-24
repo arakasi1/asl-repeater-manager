@@ -58,7 +58,7 @@ MAX_WAITING_FOR_LOGIN = 50
 # hold every place and keep other dashboards out, while one that opens a few
 # connections at once still gets them all.
 MAX_WAITING_PER_SOURCE = 5
-# Connections refused before the greeting are summarised once a period: the
+# Connections refused before the greeting are summarized once a period: the
 # first from each source is logged at once, the rest only counted, so a flood
 # can't drown out the lines that matter.
 REFUSAL_PERIOD = 60.0
@@ -163,7 +163,7 @@ CPU_HWMON_NAMES = frozenset({
 # Never read: the wrong sensor, and reading a drive's can wake it from standby.
 SKIP_HWMON_NAMES = frozenset({"amdgpu", "nouveau", "nvidia", "radeon", "i915", "drivetemp", "nvme"})
 CPU_LABEL_HINTS = ("cpu", "core", "package", "tctl", "tdie", "soc", "pck")
-# The updater's colour bands for cpu_temp: (highest temperature, colour), by unit.
+# The updater's color bands for cpu_temp: (highest temperature, color), by unit.
 TEMP_BANDS = {"C": ((50, "lightgreen"), (60, "yellow")), "F": ((140, "lightgreen"), (158, "yellow"))}
 TEMP_HOT = "#fa4c2d"
 
@@ -737,7 +737,7 @@ class Verdict:
 
 
 def _node_command(text: str) -> tuple[str, str, str | None] | None:
-    """Match normalised text against the command shapes the gate knows.
+    """Match normalized text against the command shapes the gate knows.
 
     Returns (section, local node, target or None), or None for anything else.
     """
@@ -757,7 +757,7 @@ def _node_command(text: str) -> tuple[str, str, str | None] | None:
 
 
 def _poll_command(text: str) -> tuple[str, str | None] | None:
-    """Match normalised text against the read-only commands dashboards poll.
+    """Match normalized text against the read-only commands dashboards poll.
 
     Returns (section, local node or None), or None for anything else.
     """
@@ -775,7 +775,7 @@ def _poll_command(text: str) -> tuple[str, str | None] | None:
 def judge_command(config: Config, login: Login, command: str | None) -> Verdict:
     """Decide whether a logged-in client's Command may reach Asterisk.
 
-    The text is whitespace-normalised first, and only that normalised text is
+    The text is whitespace-normalized first, and only that normalized text is
     ever sent, so what was checked is exactly what runs.
     """
     text = " ".join((command or "").split())
@@ -1227,7 +1227,7 @@ async def read_message(reader: asyncio.StreamReader) -> list[bytes] | None:
     """Read one client message's lines, or None at end of stream.
 
     Raises Refused(close=True) when a line or the message is too long, since
-    the stream can't be resynchronised after that.
+    the stream can't be resynchronized after that.
     """
     lines: list[bytes] = []
     total = 0
@@ -1356,7 +1356,7 @@ class Upstream:
             upstream.close()
             raise UpstreamError("Asterisk did not complete the login") from exc
         except (UpstreamError, asyncio.CancelledError):
-            # Cancelled by a reload or shutdown mid-login: close the half-open session too.
+            # Canceled by a reload or shutdown mid-login: close the half-open session too.
             upstream.close()
             raise
         return upstream
@@ -1380,7 +1380,7 @@ class Upstream:
 
 MILLIDEGREES = re.compile(r"-?[0-9]+")
 TEMP_SPAN = (
-    "<span style='background-color:{colour};'><b>"
+    "<span style='background-color:{color};'><b>"
     "<span style='color: black; font-weight: bold;'>{text}</span></b></span>"
 )
 UPTIME_UNITS = (
@@ -1452,12 +1452,12 @@ def _celsius(raw: str | None) -> float | None:
 def read_cpu_temp_c() -> float | None:
     """The CPU or SoC temperature in Celsius, or None when no sensor can be read.
 
-    The preference order of supermon-ng's updater: a sensor labelled as the
+    The preference order of supermon-ng's updater: a sensor labeled as the
     CPU or package first, then temp1 of a known CPU driver, then the first
-    unlabelled temp1, then the first readable thermal zone. GPU and drive
+    unlabeled temp1, then the first readable thermal zone. GPU and drive
     sensors are never read.
     """
-    unlabelled: list[float] = []
+    unlabeled: list[float] = []
     for device in sorted(glob.glob(os.path.join(HWMON_DIR, "hwmon*"))):
         name = (_read_text(os.path.join(device, "name")) or "").lower()
         if name in SKIP_HWMON_NAMES:
@@ -1473,9 +1473,9 @@ def read_cpu_temp_c() -> float | None:
             if name in CPU_HWMON_NAMES and base == "temp1_input":
                 return value
             if not label and base == "temp1_input":
-                unlabelled.append(value)
-    if unlabelled:
-        return unlabelled[0]
+                unlabeled.append(value)
+    if unlabeled:
+        return unlabeled[0]
     for path in sorted(glob.glob(os.path.join(THERMAL_DIR, "thermal_zone*", "temp"))):
         value = _celsius(_read_text(path))
         if value is not None:
@@ -1506,8 +1506,8 @@ def _temp(unit: Literal["C", "F"]) -> str | None:
         return None
     # Converted before truncating, as the updater does, so the bands match its.
     value = int(celsius * 9 / 5 + 32) if unit == "F" else int(celsius)
-    colour = next((colour for top, colour in TEMP_BANDS[unit] if value <= top), TEMP_HOT)
-    return TEMP_SPAN.format(colour=colour, text=f"{value} {unit}")
+    color = next((color for top, color in TEMP_BANDS[unit] if value <= top), TEMP_HOT)
+    return TEMP_SPAN.format(color=color, text=f"{value} {unit}")
 
 
 def _disk() -> str | None:
@@ -1555,7 +1555,7 @@ class StatsPublisher:
         self.problem: str | None = None
 
     async def run(self) -> None:
-        """Publish until cancelled; on a failure, reconnect after a growing pause."""
+        """Publish until canceled; on a failure, reconnect after a growing pause."""
         log.info(f"node stats: publishing every {self.stats.interval:g} seconds to {', '.join(self.nodes)}")
         upstream: Upstream | None = None
         retry = NODE_STATS_FIRST_RETRY
@@ -1723,9 +1723,9 @@ class RefusalLog:
         else:
             self.overflow = True
         if self.timer is None:
-            self.timer = asyncio.get_running_loop().call_later(REFUSAL_PERIOD, self.summarise)
+            self.timer = asyncio.get_running_loop().call_later(REFUSAL_PERIOD, self.summarize)
 
-    def summarise(self) -> None:
+    def summarize(self) -> None:
         """Log the period's summary, if anything was refused, and start afresh."""
         if self.timer is not None:
             self.timer.cancel()
@@ -2118,7 +2118,7 @@ class Gate:
 
     @staticmethod
     def log_allowed(login: Login, source: IpAddress, verdict: Verdict, note: str = "") -> None:
-        """Log one command sent to Asterisk or carried out by the gate, as normalised; `note` is more to say of it."""
+        """Log one command sent to Asterisk or carried out by the gate, as normalized; `note` is more to say of it."""
         log.info(
             f"allowed: login={quote_for_log(login.name)} source={source}"
             f" command={quote_for_log(verdict.text or '')} reason={quote_for_log(verdict.reason)}{note}"
@@ -2131,7 +2131,7 @@ class Gate:
         what = ""
         if message is not None:
             what = f" action={quote_for_log(message.get('action') or '')}"
-            # The client's own text, not normalised: a refusal is worth seeing as it was sent.
+            # The client's own text, not normalized: a refusal is worth seeing as it was sent.
             command = message.get("command")
             if command is not None:
                 what += f" command={quote_for_log(command)}"
@@ -2207,7 +2207,7 @@ async def serve(config: Config, path: str) -> None:
     await server.wait_closed()
     gate.speaker.remove_all()
     # Cancels the summary timer, and logs what this period refused rather than losing it.
-    gate.refusals.summarise()
+    gate.refusals.summarize()
     log.info("stopped")
 
 

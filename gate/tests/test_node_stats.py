@@ -24,7 +24,7 @@ from tests.harness import (
 )
 
 SPAN = (
-    "<span style='background-color:{colour};'><b>"
+    "<span style='background-color:{color};'><b>"
     "<span style='color: black; font-weight: bold;'>{text}</span></b></span>"
 )
 UP = 'cpu_up="Up 8 hours, 16 minutes"'
@@ -33,9 +33,9 @@ DISK = 'DISK="Disk - 7.9G 15% used, 48G remains"'
 CORES = "cpu_cores=4"
 
 
-def temp(text: str, colour: str) -> str:
+def temp(text: str, color: str) -> str:
     """The cpu_temp variable as the updater writes it."""
-    return 'cpu_temp="' + SPAN.format(colour=colour, text=text) + '"'
+    return 'cpu_temp="' + SPAN.format(color=color, text=text) + '"'
 
 
 def stats_config(
@@ -234,17 +234,17 @@ def _gpu_and_drives_then_zone(system: FakeSystem) -> None:
     system.add_thermal_zone("42000")
 
 
-def _labelled_cpu_after_unlabelled(system: FakeSystem) -> None:
+def _labeled_cpu_after_unlabeled(system: FakeSystem) -> None:
     system.add_hwmon("acpitz", ("30000", None))
     system.add_hwmon("nct6775", ("35000", "SYSTIN"), ("44000", "CPUTIN"))
 
 
-def _known_cpu_driver_after_unlabelled(system: FakeSystem) -> None:
+def _known_cpu_driver_after_unlabeled(system: FakeSystem) -> None:
     system.add_hwmon("acpitz", ("30000", None))
     system.add_hwmon("cpu_thermal", ("48000", None))
 
 
-def _unlabelled_before_zone(system: FakeSystem) -> None:
+def _unlabeled_before_zone(system: FakeSystem) -> None:
     system.add_hwmon("acpitz", ("39000", None))
     system.add_thermal_zone("42000")
 
@@ -255,10 +255,10 @@ def _only_skipped_sensors(system: FakeSystem) -> None:
 
 
 GpuAndDrivesAreSkippedTests = sensor_case("GpuAndDrivesAreSkippedTests", _gpu_and_drives_then_zone, "42 C")
-LabelledCpuSensorWinsTests = sensor_case("LabelledCpuSensorWinsTests", _labelled_cpu_after_unlabelled, "44 C")
-KnownCpuDriverWinsTests = sensor_case("KnownCpuDriverWinsTests", _known_cpu_driver_after_unlabelled, "48 C")
-UnlabelledSensorBeforeThermalZoneTests = sensor_case(
-    "UnlabelledSensorBeforeThermalZoneTests", _unlabelled_before_zone, "39 C"
+LabeledCpuSensorWinsTests = sensor_case("LabeledCpuSensorWinsTests", _labeled_cpu_after_unlabeled, "44 C")
+KnownCpuDriverWinsTests = sensor_case("KnownCpuDriverWinsTests", _known_cpu_driver_after_unlabeled, "48 C")
+UnlabeledSensorBeforeThermalZoneTests = sensor_case(
+    "UnlabeledSensorBeforeThermalZoneTests", _unlabeled_before_zone, "39 C"
 )
 OnlySkippedSensorsTests = sensor_case("OnlySkippedSensorsTests", _only_skipped_sensors, None)
 

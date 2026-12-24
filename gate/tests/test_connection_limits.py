@@ -1,6 +1,6 @@
 """Limiting connections: a source no permit covers is closed before the greeting, at most 5
 connections from one source and 50 in all may wait to log in, and refused connections are
-summarised in the log."""
+summarized in the log."""
 
 from __future__ import annotations
 
