@@ -102,7 +102,9 @@ python3 -m unittest discover -s tests   # one file after another
 tests/run.sh                            # the same tests, one process per file, in parallel
 ```
 
-`tests/run.sh` finishes in about a fifth of the time and prints only the failing files' output. It also lowers scrypt's work factor for its own processes (`tests/run_file.py`), since creating and logging in test accounts at full strength was a third of the suite's CPU time; the plain `unittest` command runs at full strength. `TEST_JOBS` sets how many files run at once.
+`tests/run.sh` finishes in about a fifth of the time and prints only the failing files' output. It also lowers scrypt's work factor for its own processes (`tests/run_file.py`), since creating and logging in test accounts at full strength was a third of the suite's CPU time; the plain `unittest` command runs at full strength. `TEST_JOBS` sets how many files run at once. To run one file, use `python3 tests/run_file.py test_sounds.py`.
+
+The package build and the GitHub workflows run the suite in bare Debian containers, without git, node or a browser. A test that needs one of them must skip when it's missing (`shutil.which`).
 
 A pre-commit hook runs the checks before each commit: the spelling check (below), the pyflakes checks (`python3 -m flake8 --select=F`), `node --check` on every script in `web/js/` and the folders of `tools/`, and the test suite through `tests/run.sh`. Turn it on once per clone with `git config core.hooksPath .githooks`. `tests/test_registries.py` checks the lists that are easy to forget: every database is in the settings backup, every script and stylesheet is in `ASSETS`, and every write route has an action-log name.
 
