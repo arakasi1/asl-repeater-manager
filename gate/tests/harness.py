@@ -20,7 +20,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 GATE = Path(__file__).resolve().parent.parent / "allstar_ami_gate.py"
-TIMEOUT = 5.0
+# Only a stuck gate should reach it: the whole suite runs at once, on machines with few cores too.
+TIMEOUT = 15.0
 
 UPSTREAM_USER = "gateupstream"
 UPSTREAM_SECRET = "upstream-S3cret%value"

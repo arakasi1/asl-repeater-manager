@@ -535,7 +535,7 @@ class KeepTimeTests(SpeakTestCase):
 
     async def test_an_unspoken_text_expires_with_its_file_and_makes_room(self) -> None:
         others = [self.rendered / "someone-elses.ul"]
-        self.assertEqual(list(self.rendered.iterdir()), others)
+        await self.until(lambda: list(self.rendered.iterdir()) == others)  # it clears up just after it starts listening
         ident = await self.render()
         await self.until(lambda: list(self.rendered.iterdir()) == others)
         await self.assert_no_such_text(f"gate speak 1999 {ident}")
