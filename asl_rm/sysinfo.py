@@ -182,7 +182,8 @@ async def _run(*argv: str) -> str:
         proc = await asyncio.create_subprocess_exec(
             *argv, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
         )
-        out, _ = await asyncio.wait_for(proc.communicate(), timeout=10)
+        async with asyncio.timeout(10):
+            out, _ = await proc.communicate()
     except (OSError, asyncio.TimeoutError):
         return ""
     return out.decode(errors="replace")

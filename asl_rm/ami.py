@@ -42,7 +42,8 @@ class AmiClient:
         cls, host: str, port: int, user: str, password: str, timeout: float = 8.0, events: str = "off",
     ) -> AmiClient:
         try:
-            reader, writer = await asyncio.wait_for(asyncio.open_connection(host, port), timeout)
+            async with asyncio.timeout(timeout):
+                reader, writer = await asyncio.open_connection(host, port)
         except (OSError, asyncio.TimeoutError) as exc:
             raise AmiError(f"AMI connect failed for {host}:{port}") from exc
         client = cls(reader, writer)
@@ -75,7 +76,8 @@ class AmiClient:
         payload = "\r\n".join([*lines, f"ActionID: {action_id}", "", ""])
         self.writer.write(payload.encode())
         try:
-            await asyncio.wait_for(self.writer.drain(), timeout)
+            async with asyncio.timeout(timeout):
+                await self.writer.drain()
             raw = await self._read_message(timeout)
         except (OSError, asyncio.TimeoutError, ConnectionError) as exc:
             self.alive = False
@@ -126,7 +128,8 @@ class AmiClient:
 
     async def _read_until(self, marker: bytes, timeout: float) -> str:
         while marker not in self._buffer:
-            chunk = await asyncio.wait_for(self.reader.read(4096), timeout)
+            async with asyncio.timeout(timeout):
+                chunk = await self.reader.read(4096)
             if not chunk:
                 raise AmiError("AMI closed the connection")
             self._buffer += chunk
@@ -139,7 +142,8 @@ class AmiClient:
 
     async def _read_message(self, timeout: float) -> str:
         while b"\r\n\r\n" not in self._buffer and b"\n\n" not in self._buffer:
-            chunk = await asyncio.wait_for(self.reader.read(4096), timeout)
+            async with asyncio.timeout(timeout):
+                chunk = await self.reader.read(4096)
             if not chunk:
                 raise AmiError("AMI closed the connection")
             self._buffer += chunk

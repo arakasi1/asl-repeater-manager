@@ -364,6 +364,10 @@ class EngineTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_a_relay_the_hub_missed_counts_for_the_hub_once_live_as_on_a_rebuild(self):
         engine, page = self.engine(relay_settings())
+        # On a busy machine the polls come too far apart for the relay to belong to the key-up.
+        clock = mock.patch("time.time", return_value=time.time())
+        clock.start()
+        self.addCleanup(clock.stop)
         await self.poll(engine, RIDGE, rx=True, links=[(HUB, False)])
         engine.keys.open[(RIDGE, "local")].started -= 0.3
         await self.poll(engine, RIDGE, links=[(HUB, False)])

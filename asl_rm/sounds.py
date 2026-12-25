@@ -340,7 +340,8 @@ class Sounds:
         except OSError as exc:
             raise SoundError(f"{label} could not start: {exc.strerror}") from exc
         try:
-            _, err = await asyncio.wait_for(proc.communicate(stdin or b""), timeout=90)
+            async with asyncio.timeout(90):
+                _, err = await proc.communicate(stdin or b"")
         except asyncio.TimeoutError as exc:
             proc.kill()
             await proc.wait()

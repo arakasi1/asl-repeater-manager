@@ -551,7 +551,8 @@ class FarRings:
                 log.exception("network map: far rings step failed")
                 wait = FAIL_PAUSE
             try:
-                await asyncio.wait_for(self._wake.wait(), wait)
+                async with asyncio.timeout(wait):
+                    await self._wake.wait()
             except asyncio.TimeoutError:
                 pass
 

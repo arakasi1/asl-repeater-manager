@@ -245,7 +245,8 @@ class Hub:
 
     async def _send(self, ws: Any, payload: dict) -> bool:
         try:
-            await asyncio.wait_for(ws.send_json(payload), SEND_TIMEOUT)
+            async with asyncio.timeout(SEND_TIMEOUT):
+                await ws.send_json(payload)
             return True
         except asyncio.TimeoutError:
             # A reader that stopped draining; close() would wait on the same full buffer.

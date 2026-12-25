@@ -240,7 +240,8 @@ class CallsignNames:
                 if wait > 0:
                     # A new call wakes this early, to be served from the cache if it can.
                     try:
-                        await asyncio.wait_for(self._wake.wait(), wait)
+                        async with asyncio.timeout(wait):
+                            await self._wake.wait()
                     except asyncio.TimeoutError:
                         pass
                     self._wake.clear()

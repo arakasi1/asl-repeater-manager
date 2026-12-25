@@ -79,7 +79,8 @@ async def _stop(proc: asyncio.subprocess.Process, wait: float = STOP_WAIT) -> No
         except (ProcessLookupError, PermissionError):
             return
         try:
-            await asyncio.wait_for(proc.wait(), wait)
+            async with asyncio.timeout(wait):
+                await proc.wait()
             return
         except asyncio.TimeoutError:
             continue
@@ -312,7 +313,8 @@ class AdminTools:
         except OSError as exc:
             raise AdminError(f"admin helper could not start: {exc}") from exc
         try:
-            out, err = await asyncio.wait_for(proc.communicate(stdin or b""), timeout=30)
+            async with asyncio.timeout(30):
+                out, err = await proc.communicate(stdin or b"")
         except asyncio.TimeoutError as exc:
             await _stop(proc)
             raise AdminError("admin helper timed out") from exc
