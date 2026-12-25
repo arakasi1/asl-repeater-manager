@@ -46,6 +46,8 @@ MAX_MESSAGE = 8192
 MAX_HEADERS = 64
 STREAM_LIMIT = 4096
 UPSTREAM_LIMIT = 1_000_000
+# Limits on waiting use asyncio.timeout(), never asyncio.wait_for(): on Python 3.11 (Debian 12) that one can
+# lose a cancel that comes just as the wait ends, and the gate then ignores a stop or a reload.
 UPSTREAM_TIMEOUT = 8.0
 # A connection waiting to log in gets a short leash, so idle or chatty ones
 # can't pile up.
@@ -1324,17 +1326,18 @@ class Upstream:
     async def open(cls, config: Config, events: str | None) -> "Upstream":
         """Connect and log in with the gate's upstream login."""
         try:
-            reader, writer = await asyncio.wait_for(
-                asyncio.open_connection(config.upstream_host, config.upstream_port, limit=UPSTREAM_LIMIT),
-                UPSTREAM_TIMEOUT,
-            )
+            async with asyncio.timeout(UPSTREAM_TIMEOUT):
+                reader, writer = await asyncio.open_connection(
+                    config.upstream_host, config.upstream_port, limit=UPSTREAM_LIMIT
+                )
         except (OSError, asyncio.TimeoutError) as exc:
             raise UpstreamError(f"cannot connect to {config.upstream_host}:{config.upstream_port}") from exc
         keep_alive(writer)
         upstream = cls(reader, writer)
         try:
             try:
-                banner = await asyncio.wait_for(reader.readline(), UPSTREAM_TIMEOUT)
+                async with asyncio.timeout(UPSTREAM_TIMEOUT):
+                    banner = await reader.readline()
             except ValueError:
                 # readline() reports a line past the stream limit this way.
                 raise UpstreamError("Asterisk's banner is too long") from None
@@ -1349,7 +1352,8 @@ class Upstream:
             if events is not None:
                 headers.append(("Events", events))
             writer.write(Message(headers).encode())
-            answer = await asyncio.wait_for(upstream.read(), UPSTREAM_TIMEOUT)
+            async with asyncio.timeout(UPSTREAM_TIMEOUT):
+                answer = await upstream.read()
             if answer is None or not RESPONSE_SUCCESS.search(answer):
                 raise UpstreamError("Asterisk refused the gate's upstream login")
         except (OSError, asyncio.TimeoutError, asyncio.LimitOverrunError) as exc:
@@ -1595,7 +1599,8 @@ class StatsPublisher:
         end = loop.time() + seconds
         while (left := end - loop.time()) > 0:
             try:
-                raw = await asyncio.wait_for(upstream.read(), left)
+                async with asyncio.timeout(left):
+                    raw = await upstream.read()
             except asyncio.TimeoutError:
                 # Caught first: since 3.11 TimeoutError is an OSError, and it means the wait is over.
                 return
@@ -1632,7 +1637,8 @@ class StatsPublisher:
             try:
                 upstream.writer.write(message.encode())
                 await upstream.writer.drain()
-                reply = await asyncio.wait_for(self.reply(upstream, action_id), UPSTREAM_TIMEOUT)
+                async with asyncio.timeout(UPSTREAM_TIMEOUT):
+                    reply = await self.reply(upstream, action_id)
             except (OSError, asyncio.TimeoutError, asyncio.LimitOverrunError) as exc:
                 raise UpstreamError("Asterisk did not answer") from exc
             if not RESPONSE_SUCCESS.search(reply):
@@ -1883,7 +1889,8 @@ class Gate:
                 try:
                     if upstream is None:
                         try:
-                            lines = await asyncio.wait_for(read_message(reader), max(0.0, deadline - loop.time()))
+                            async with asyncio.timeout_at(deadline):
+                                lines = await read_message(reader)
                         except TimeoutError:
                             log.warning(f"closed: source={source} reason=no login in time")
                             return
