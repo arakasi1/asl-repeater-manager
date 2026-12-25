@@ -27,6 +27,7 @@ A fork of [SM-Elite](https://github.com/hardenedpenguin/sm-elite) by Jory A. Pra
 - **History and stats.** Who talked, for how long and through which node; how busy each repeater and hub is; who linked what. [Last heard](docs/last-heard.md), [Stats](docs/stats.md), [Connection history](docs/connection-history.md), [Action log](docs/action-log.md)
 - **Digital bridges.** Show a DMR talkgroup's callers by callsign, and keep the bridge out of links to other systems. [Bridges](docs/features.md#bridges-in-their-hub), [DVSwitch](docs/dvswitch.md)
 - **Access lists.** Allow or deny nodes and callsigns, on one hub or several at once. [Who can connect](docs/features.md#who-can-connect-on-several-hubs-at-once)
+- **Safer access to your nodes.** Linking a node normally takes a login that can run any Asterisk command. The optional AMI gate, a small program on the node, lets a dashboard run only the link and status commands you allow. [AMI gate](gate/README.md)
 - **Your club's look.** Built-in themes, your own colors, and your logo. [Themes](docs/themes.md)
 
 Connection history stays off until you turn it on, and so do lookups of callers' callsigns and internet providers. [All features](docs/features.md)
@@ -67,6 +68,7 @@ Open <http://127.0.0.1:8420/>.
 | [Users and accounts](docs/users.md) | roles, node limits, passwords |
 | [Private node names](docs/node-names.md) | naming private, IRLP and EchoLink nodes |
 | [Node status block](docs/node-status.md) | weather and alerts on each node card |
+| [AMI gate](gate/README.md) | installing and setting up the filter in front of a node's Asterisk login |
 | [Themes](docs/themes.md) | built-in and custom themes, the site's default and logo |
 | **Run it** | |
 | [Announce](docs/announce.md) | speech, recordings, saved and scheduled messages |
@@ -74,7 +76,6 @@ Open <http://127.0.0.1:8420/>.
 | [Scheduled links](docs/scheduled-links.md) | link somewhere for a set time, then put everything back |
 | [DVSwitch](docs/dvswitch.md) | digital modes, networks and talkgroups |
 | [Admin](docs/admin.md) | the Admin page, config files, restarts, root access |
-| [AMI gate](gate/README.md) | a filter for a node's Asterisk login, so dashboards can link it and no more |
 | [Settings backup](docs/backup.md) | saving and restoring settings, users and history |
 | **Look back** | |
 | [Last heard](docs/last-heard.md) | who talked, kerchunks, echoes |
