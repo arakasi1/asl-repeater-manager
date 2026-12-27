@@ -12,7 +12,7 @@ import re
 import shutil
 import socket
 import time
-from collections.abc import Awaitable, Callable, Iterable
+from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
@@ -40,7 +40,7 @@ from .schedule_flags import ACTION, LINK, MESSAGE  # Fork feature (failure flags
 from .sessions import CLASSES as SESSION_CLASSES, PRIVATE as SESSION_PRIVATE, STATES as SESSION_STATES, public_view
 from .sessions import Private as SessionPrivate
 from .statspage import stats_on, stats_page
-from .verbs import UNDO_SECONDS, Change, Verbs, refused
+from .verbs import UNDO_SECONDS, Change, TakenOut, Verbs, refused
 from . import access  # Fork fix (callsigns in the lists)
 from . import action_kinds  # Fork feature (operators' Action log)
 from .bridge_watch import cut_first  # Fork feature (bridges, #229)
@@ -2349,30 +2349,46 @@ def _refuse_nodes(user: User, nodes: Iterable[str]) -> None:
 
 
 class _Question(Exception):
-    """A change asks something that the request doesn't answer."""
+    """A change asks something that the request doesn't answer: the question, and what its box says of keeping bridges
+    in, "" for no box."""
+
+
+def _may_keep(user: User, taken: TakenOut) -> bool:
+    """Whether the user may have this bridge kept in: they may control it, its hub and each hub that links out."""
+    return not refused(user, {taken.bridge, taken.hub, *(keep.source for keep in taken.keeps)})
 
 
 async def _run_change(request: web.Request, action: str, user: User, plan: Callable[[], Awaitable[Change]],
-                      answered: Any) -> web.Response:
+                      body: Mapping[str, Any]) -> web.Response:
     """Check the user may act on every node the change touches, ask the change's question first, then do it.
 
-    ``answered`` is the question the user said yes to, in full: when the links changed since, the change asks another one.
+    ``confirm`` in ``body`` is the question the user said yes to, in full: when the links changed since, the change asks
+    another one. ``keep`` is whether to keep in the bridges it would take out of their hubs (#317), and ``keep_asked``
+    what the question said of them, which has to be so still. A request without the two takes the bridges out.
     """
     engine: Engine = request.app["engine"]
+    keep = body.get("keep") is True
 
     async def agreed() -> Change:
         change = await plan()
         _refuse_nodes(user, change.touches)
-        if change.confirm and change.confirm != answered:
-            raise _Question(change.confirm)
+        offered = [taken for taken in change.takes_out if _may_keep(user, taken)]
+        box = engine.verbs.keep_question(offered)
+        told = body.get("keep_asked", "" if keep else box)
+        if change.confirm and (change.confirm != body.get("confirm") or told != box):
+            raise _Question(change.confirm, box)
+        if keep and offered:
+            change.keeps = [choice for taken in offered for choice in taken.keeps]
         return change
 
     try:
         outcome = await engine.verbs.carry_out(agreed, user.name)
     except _Question as question:
-        return web.json_response({"ok": False, "confirm": str(question)})
+        confirm, box = question.args
+        return web.json_response({"ok": False, "confirm": confirm, **({"keep": box} if box else {})})
+    kept = engine.verbs.kept_in(outcome.change.keeps) if outcome.connected else []
     _log(request, action, node=outcome.change.node, target=outcome.change.target,
-         detail=" · ".join(filter(None, [*outcome.commands, outcome.error])), result=DONE if outcome.ok else FAILED)
+         detail=" · ".join(filter(None, [*outcome.commands, *kept, outcome.error])), result=DONE if outcome.ok else FAILED)
     return web.json_response({
         "ok": outcome.ok,
         "message": outcome.message,
@@ -2392,7 +2408,7 @@ def _verb_route(action: str, plan: Callable[[Verbs, dict], Awaitable[Change]]) -
         engine: Engine = request.app["engine"]
         body = await _json(request)
         user = _verb_user(request, str(body.get("node") or "").strip())
-        return await _run_change(request, action, user, lambda: plan(engine.verbs, body), body.get("confirm"))
+        return await _run_change(request, action, user, lambda: plan(engine.verbs, body), body)
 
     return handler
 
@@ -2410,7 +2426,7 @@ async def network_undo(request: web.Request) -> web.Response:
         raise web.HTTPUnauthorized(text=json.dumps({"error": "operator required"}), content_type="application/json")
     body = await _json(request) if request.body_exists else {}
     last = engine.verbs.last_change(user.name)
-    return await _run_change(request, UNDO, user, lambda: engine.verbs.undo(user.name, last), body.get("confirm"))
+    return await _run_change(request, UNDO, user, lambda: engine.verbs.undo(user.name, last), body)
 
 
 # Each verb by route: its name in the action log, and how it is planned from the request body.

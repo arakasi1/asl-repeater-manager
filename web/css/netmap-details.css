@@ -23,6 +23,8 @@
 .netmap-details[hidden] { display: none; }
 .netmap-details.away { visibility: hidden; }
 .netmap-details:not(.kept) { pointer-events: none; }
+/* A question hangs from a card or box over what is below it, and the mouse may rest there: its Yes and Cancel come first. */
+body:has(.netmap-cards .verb-ask) > .netmap-details:not(.kept) { visibility: hidden; }
 .netmap-details:not(.kept) :is(.stats-links, .netmap-details-actions, .row-actions, .netmap-details-x) { display: none; }
 .netmap-details > :empty { display: none; }
 .netmap-details > * + * { margin-top: 0.25rem; }

@@ -234,6 +234,7 @@ Entered from `netmapPhoneLayout` when `size.railBounds` is set. `css/netmap-spin
 - A bridge's ⋯ has Link to… and Disconnect (`fillBridgeVerbs`, #316) before DVSwitch…. Its question shows in the card's `.tile-actions`, which on the map hangs under the card as a repeater's does, so the card keeps its size.
 - What a bridge carries (`bridgeAbout`, #285) comes from `nodes.ini` through the startup data, is built in once, and is not in the strip.
 - A bridge the dashboard keeps out of its hub (#230) stays in that hub's band, List row and strip note (`bridgeOutOf`); `onBridgeNetwork` redraws the maps as that changes.
+- One kept in for an outside link (#317) is drawn as any bridge in its hub; only its card's line says so (`bridgeKeptText`), in the element that says why one is out, so `bridgeCardShape` counts it the same way.
 - A bridge's talkgroup line has a fixed height. It comes from the socket's `bridge_tunes` (`bridge_tunes.py`: sent on change each poll cycle and after a retune, cut by `limited_view`).
 - That line's RX lamp follows `network_view`'s `on_air`, and the bridge's own receiver on a page that follows it.
 - `hub-schedule.js` paints each hub box's schedule line, On now or Up next, from the socket's `hub_schedule`, in place of the hub card's "Next:" line.

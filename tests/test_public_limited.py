@@ -30,7 +30,7 @@ from asl_rm.netmap_far import Entry
 from asl_rm.run_summaries import COUNTED, Keyed, Summary
 from asl_rm.schedule import Job, ScheduleStore
 from asl_rm.schedule_flags import LINK, MESSAGE
-from asl_rm.scheduled_links import LINKED, BridgeDrop, Run, ScheduledLink, ScheduledLinkStore
+from asl_rm.scheduled_links import LINKED, BridgeDrop, BridgeKeep, Run, ScheduledLink, ScheduledLinkStore
 from asl_rm.server import bootstrap, forwarded, guard, headers, health, heard, websocket
 from asl_rm.scheduled_links_api import scheduled_links_alerts, scheduled_links_get
 from asl_rm.server import favorites_get, favorites_watch, link_isps, sessions_csv, sessions_list
@@ -1825,10 +1825,11 @@ class BridgeOutTests(SiteApp, AioHTTPTestCase):
         # The hub is linked out and the bridge out of it, which the dashboard did.
         self.engine.scheduled_links.bridge_dropped(BridgeDrop(self.BRIDGE, self.HUB, "Transceive", True, self.HUB, self.OUTSIDE, 0.0))
         self.outside = [self.OUTSIDE]
+        self.bridge_in = []
 
         async def answer(node_id):
             conns = [{"node": other, "desc": "", "state": "ESTABLISHED", "direction": "OUT", "ptt": False, "since_key": -1,
-                      "since_unkey": -1} for other in (self.outside if node_id == self.HUB else [])]
+                      "since_unkey": -1} for other in {self.HUB: self.outside, self.BRIDGE: self.bridge_in}.get(node_id, [])]
             return {"node": node_id, "online": True, "rx_keyed": False, "conns": conns}
 
         async def accepted(command, local):
@@ -1863,6 +1864,16 @@ class BridgeOutTests(SiteApp, AioHTTPTestCase):
         await self.engine.bridge_watch.tick(1.0)
         [network] = await self.told("limited")
         self.assertEqual(network["bridges"][self.BRIDGE]["out"], {"hub": self.HUB})
+
+    async def test_not_logged_in_gets_what_a_bridge_is_kept_in_for_with_limited_and_not_who_chose_it(self):
+        self.engine.scheduled_links.bridge_back(self.BRIDGE, self.HUB)
+        self.engine.scheduled_links.keep_bridges([BridgeKeep(self.BRIDGE, self.HUB, self.OUTSIDE)])
+        self.bridge_in = [self.HUB]
+        await self.engine.bridge_watch.tick(0.0)
+        [network] = await self.told("limited")
+        entry = {key: value for key, value in network["bridges"][self.BRIDGE].items() if key != "hubs"}
+        self.assertEqual(entry, {"kept": [{"source": self.HUB, "remote": self.OUTSIDE}]})
+        self.assertEqual(await self.told("limited", self.log_in("viewer")), [network])
 
     async def test_the_hubs_warning_goes_only_to_operators_and_admins(self):
         self.outside = []

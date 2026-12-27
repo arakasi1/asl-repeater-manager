@@ -166,6 +166,16 @@ class BridgeDrop:
     at: float
 
 
+@dataclass(frozen=True)
+class BridgeKeep:
+    """A choice to keep a bridge (``node``) in while one outside link is up (#317): ``remote``, the outside node, and
+    ``source``, the hub of ours that dialed it."""
+
+    node: str
+    source: str
+    remote: str
+
+
 @dataclass
 class Run:
     """One window in progress, with its own copy of what it needs to end.
@@ -350,8 +360,8 @@ def validate(link: ScheduledLink, *, others: Sequence[ScheduledLink], runs: Sequ
 class ScheduledLinkStore(SQLiteStore):
     """``scheduled_links.db``: the scheduled links, the runs in progress and the links each run dropped.
 
-    Fork feature (bridges, #224): also the bridges the dashboard dropped from their hubs
-    (``bridge_drops``), which aren't in ``tables``: backups from before them are still good.
+    Also the bridges the dashboard dropped from their hubs (``bridge_drops``, #224), which aren't in ``tables``: backups
+    from before them are still good. Nor are the choices to keep a bridge in (``bridge_keeps``, #317).
     """
 
     tables = ("links", "runs", "dropped")
@@ -405,6 +415,11 @@ class ScheduledLinkStore(SQLiteStore):
                 remote TEXT NOT NULL,
                 at REAL NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS bridge_keeps (
+                node TEXT NOT NULL,
+                source TEXT NOT NULL,
+                remote TEXT NOT NULL
+            );
             """
         )
         # Alerts (#151), and what was seen gone, came later than these tables.
@@ -425,6 +440,7 @@ class ScheduledLinkStore(SQLiteStore):
         """
         running = self.runs()
         out = self.bridge_drops()  # Fork feature (bridges, #224): live too, so they come back
+        kept = self.bridge_keeps()  # and so are the choices to keep one in (#317)
         super().restore_from(path)
         with self._db:
             self._db.execute("DELETE FROM dropped")
@@ -437,6 +453,8 @@ class ScheduledLinkStore(SQLiteStore):
             self._db.execute("DELETE FROM bridge_drops")
             for drop in out:
                 self._write_bridge_drop(drop)
+            self._db.execute("DELETE FROM bridge_keeps")
+            self._write_bridge_keeps(kept)
 
     # ---- the scheduled links ----
 
@@ -643,3 +661,30 @@ class ScheduledLinkStore(SQLiteStore):
         """Forget a bridge's drop from a hub: it is back, or someone linked it somewhere else."""
         with self._db:
             self._db.execute("DELETE FROM bridge_drops WHERE node = ? AND hub = ?", (node, hub))
+
+    # ---- the choices to keep a bridge in (#317) ----
+
+    def bridge_keeps(self) -> list[BridgeKeep]:
+        """Every choice to keep a bridge in for an outside link."""
+        return [BridgeKeep(*row) for row in self._db.execute("SELECT node, source, remote FROM bridge_keeps ORDER BY rowid")]
+
+    def keep_bridges(self, keeps: Iterable[BridgeKeep]) -> None:
+        """Save these choices, before their link is dialed."""
+        with self._db:
+            self._write_bridge_keeps(keeps)
+
+    def _write_bridge_keeps(self, keeps: Iterable[BridgeKeep]) -> None:
+        for keep in keeps:
+            self._delete_bridge_keep(keep)
+            self._db.execute("INSERT INTO bridge_keeps (node, source, remote) VALUES (?, ?, ?)",
+                             (keep.node, keep.source, keep.remote))
+
+    def _delete_bridge_keep(self, keep: BridgeKeep) -> None:
+        self._db.execute("DELETE FROM bridge_keeps WHERE node = ? AND source = ? AND remote = ?",
+                         (keep.node, keep.source, keep.remote))
+
+    def forget_keeps(self, keeps: Iterable[BridgeKeep]) -> None:
+        """Forget these choices: their links ended, or no longer reach the bridge."""
+        with self._db:
+            for keep in keeps:
+                self._delete_bridge_keep(keep)

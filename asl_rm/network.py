@@ -62,6 +62,8 @@ class NetworkTracker:
             node: None for node, info in roles.items() if info.role == "bridge" and self.active}
         # Fork feature (bridges, #230): why each bridge the dashboard keeps out of its hub is out (bridge_watch.py).
         self.bridges_out: dict[str, dict[str, str]] = {}
+        # Which outside links each bridge that is in was kept in for, by choice (bridge_watch.py, #317).
+        self.bridges_kept: dict[str, list[dict[str, str]]] = {}
         # Fork feature (digital talkers, #227): who talks on each bridge's digital side now, where known (digital_talkers.py).
         self.talkers: dict[str, dict[str, str]] = {}
 
@@ -116,7 +118,8 @@ class NetworkTracker:
             "repeaters": {node: {"hubs": self.hubs_of(node)} for node in self.repeaters},
         }
         if self._bridges:  # Fork feature (bridges, #223): only on a site that has one
-            payload["bridges"] = {node: {"hubs": self.hubs_of(node), **({"out": self.bridges_out[node]} if node in self.bridges_out else {})}
+            why = {"out": self.bridges_out, "kept": self.bridges_kept}
+            payload["bridges"] = {node: {"hubs": self.hubs_of(node), **{key: told[node] for key, told in why.items() if node in told}}
                                   for node in self._bridges}
         return payload
 

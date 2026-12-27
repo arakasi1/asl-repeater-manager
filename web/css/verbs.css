@@ -18,6 +18,13 @@
 }
 .verb-ask span { margin-right: auto; font-weight: 600; }
 .verb-ask button.tiny { margin-left: 0; }
+/* Its tick box (#317): a row of its own between the question and the buttons, in a popup too, whose labels are columns. */
+.verb-ask .verb-keep { flex: 1 0 100%; display: flex; flex-direction: row; align-items: flex-start; gap: 0.45rem; margin: 0; padding-block: 0.2rem; }
+.verb-ask .verb-keep input { flex: none; width: auto; margin: 0.2em 0 0; }
+@media (max-width: 640px) {
+  .verb-ask .verb-keep { align-items: center; min-height: 44px; }
+  .verb-ask .verb-keep input { margin-top: 0; }
+}
 .verb-slot:empty { display: none; }
 
 /* The toast strip ignores the pointer; these toasts carry an Undo button. */

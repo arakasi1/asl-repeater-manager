@@ -20,7 +20,7 @@ from asl_rm.auth import AuthStore
 from asl_rm.config import NodeConfig, NodeInfo, Settings
 from asl_rm.demo_network import Link as DemoLink
 from asl_rm.monitor import Engine
-from asl_rm.scheduled_links import ScheduledLinkStore
+from asl_rm.scheduled_links import BridgeKeep, ScheduledLinkStore
 
 BRIDGE = "1988"  # the hub demo's bridge, untagged
 NET = "1987"
@@ -332,6 +332,17 @@ class BridgeBackupTests(BackupTests):
         await self.engine.bridge_watch.tick(self.now)
         await self.restore(blob)
         self.drop(HUB, STATEWIDE)
+        await self.engine.bridge_watch.tick(self.now)
+        self.assertEqual(set(self.linked(BRIDGE)), {HUB})
+
+    async def test_a_choice_to_keep_it_in_outlives_a_restore_from_before_there_were_any(self):
+        self.store._db.execute("DROP TABLE bridge_keeps")
+        blob = await self.backup()
+        self.store._init()
+        self.dial(BRIDGE, HUB)
+        self.dial(HUB, STATEWIDE)
+        self.store.keep_bridges([BridgeKeep(BRIDGE, HUB, STATEWIDE)])
+        await self.restore(blob)
         await self.engine.bridge_watch.tick(self.now)
         self.assertEqual(set(self.linked(BRIDGE)), {HUB})
 

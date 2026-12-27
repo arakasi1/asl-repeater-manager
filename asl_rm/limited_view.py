@@ -131,6 +131,9 @@ them anyway; never its mode, when it left, or whether its return failed. That a
 bridge should be back but isn't is about running the site, so it is a ⚠ on its
 hub for operators and admins only, laid over the failure flags by ``flags_for``,
 in place of a stored one on the same hub until it goes (#230).
+Which outside links someone chose to keep a bridge in for (``kept`` on the same
+entry, cut by ``bridge_kept``) goes to the same people as why one is out: the hub
+that linked out and the outside node, never who chose it or when (#317).
 So is an open hub's ⚠ for a node it drops that keeps coming back, or for a
 node of ours that doesn't answer and so holds up its watch: operators' and
 admins' on hubs they may control, laid over the flags by ``open_hub_flags``
@@ -229,7 +232,7 @@ from __future__ import annotations
 
 import functools
 from collections import Counter
-from collections.abc import Awaitable, Callable, Collection, Mapping
+from collections.abc import Awaitable, Callable, Collection, Iterable, Mapping
 from datetime import tzinfo
 from typing import Any
 
@@ -355,6 +358,13 @@ def bridge_out(drop: BridgeDrop, held: bool) -> dict[str, str]:
     #230): its hub, and while ``held`` the hub that linked out and the outside node, which the map shows
     everyone anyway. Never its mode, when it left, or whether its return failed."""
     return {"hub": drop.hub, "source": drop.source, "remote": drop.remote} if held else {"hub": drop.hub}
+
+
+def bridge_kept(links: Iterable[tuple[str, str]]) -> list[dict[str, str]]:
+    """What every page is told of a bridge someone chose to keep in while its hub links out (the ``network`` message's
+    ``kept``, #317): each such link, as the hub that dialed and the outside node, which the map shows everyone anyway.
+    Never who chose it, or when."""
+    return [{"source": source, "remote": remote} for source, remote in links]
 
 
 def may_watch_favorites(request: web.Request) -> bool:

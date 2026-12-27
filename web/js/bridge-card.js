@@ -36,6 +36,8 @@
 // hub's (bridgeOutOf): in that hub's band on the map, with no line to it and a dashed edge, and in its List tab's row,
 // not in the "Not on a hub" band; in the strip its note says "Out of Hub". onBridgeNetwork draws the maps again as that
 // changes, since the map's own message comes apart from it.
+// The same line says what it is kept in for, by someone's choice (#317), from the message's kept: "Kept in while Hub is
+// linked to 1983". It is in its hub then, so nothing else on the card or the map changes.
 //
 // The talkgroup line (#228): on a bridge with a DVSwitch side (the startup data's dvswitch), always
 // there, so a card never changes height as its talkgroup comes, goes or changes. An RX lamp, lit while someone on the
@@ -229,12 +231,19 @@ function bridgeOutText(id) {
   return `Out of ${hub} while ${nodeLabel(out.source) || out.source} is linked to ${out.remote}`;
 }
 
+// Which outside links it is kept in for, from the network message: "" for none.
+function bridgeKeptText(id) {
+  const kept = state.network?.bridges?.[String(id)]?.kept || [];
+  const links = kept.map(({ source, remote }) => `${nodeLabel(source) || source} is linked to ${remote}`);
+  return links.length ? `Kept in while ${links.join(" and ")}` : "";
+}
+
 // The line after the talkgroup's, made and dropped as the reason comes and goes, so .bcard-lines with nothing in it hides.
 function paintBridgeOut(card) {
   const id = card.dataset.card || card.dataset.bridge || card.dataset.sampleOf;
   const lines = card.querySelector(".bcard-lines");
   let line = lines.querySelector(".bcard-out");
-  const text = bridgeOutText(id);
+  const text = bridgeOutText(id) || bridgeKeptText(id);
   if (!text) {
     line?.remove();
   } else {

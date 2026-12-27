@@ -6,7 +6,8 @@
 // on each hub connection.
 // The server plans every verb, asks a question back for Link to, Add, Remove and
 // Disconnect, and for an Undo that would leave a repeater in no hub (answered
-// inline, here), and keeps the Undo.
+// inline, here), and keeps the Undo. A Link to's question has a box when that link
+// would take a bridge out of its hub: ticked, the bridge is kept in (#317).
 // A repeater's Link to is the server's ``move``, a hub's its ``link``. A bridge's card has Link to… and Disconnect
 // too (js/bridge-card.js): its Link to is ``add`` on the hub picked.
 //
@@ -168,10 +169,11 @@ async function runVerb(verb, body, askHost, button = null) {
   let working = verbToast("Working…", { lasting: true });
   try {
     let data = await api(`/api/network/${verb}`, { method: "POST", body });
-    // The Yes goes back with the question it answers. When the links changed meanwhile, the server asks another one.
+    // The Yes goes back with the question it answers, and with what its box said. When the links changed meanwhile, the
+    // server asks another one.
     while (data.confirm) {
       working.remove();
-      const question = data.confirm;
+      const { confirm: question, keep: tick = "" } = data;
       // Fork feature (hubs with nothing linked share one row, #214): while the server answered, the
       // slot may have left the screen with its box (the hub linked, its panel changed): the question shows in the hub's
       // box that is on it, or with nowhere to show it is answered Cancel.
@@ -180,9 +182,10 @@ async function runVerb(verb, body, askHost, button = null) {
         verbToast(`Not done: there was nowhere to ask “${question}”`, { failed: true });
         return null;
       }
-      if (!await askInline(host, question)) return null;
+      const answer = await askInline(host, question, tick);
+      if (!answer) return null;
       working = verbToast("Working…", { lasting: true });
-      data = await api(`/api/network/${verb}`, { method: "POST", body: { ...body, confirm: question } });
+      data = await api(`/api/network/${verb}`, { method: "POST", body: { ...body, confirm: question, keep: answer.keep, keep_asked: tick } });
     }
     // Whatever happened, the server's Undo now belongs to this change, or is gone.
     for (const old of document.querySelectorAll(".verb-toast.undoable")) old.remove();
@@ -209,8 +212,9 @@ function verbAskHost(slot, node) {
   return networkRole(node) === "hub" ? hubAskSlot(node) : null;
 }
 
-// An inline question with Yes / Cancel, in place of the slot's content until answered.
-function askInline(host, question) {
+// An inline question with Yes / Cancel, in place of the slot's content until answered: false for Cancel, { keep } for
+// Yes. `tick` is the text of a tick box below the question, never ticked at first, and keep whether it is.
+function askInline(host, question, tick = "") {
   return new Promise((resolve) => {
     host.querySelector(".verb-ask")?.dispatchEvent(new Event("cancel"));
     const box = document.createElement("div");
@@ -226,14 +230,25 @@ function askInline(host, question) {
     yes.type = "button";
     yes.className = "danger tiny";
     yes.textContent = "Yes";
-    yes.addEventListener("click", () => done(true));
+    yes.addEventListener("click", () => done({ keep: Boolean(box.querySelector("input")?.checked) }));
     const no = document.createElement("button");
     no.type = "button";
     no.className = "ghost tiny";
     no.textContent = "Cancel";
     no.addEventListener("click", () => done(false));
     box.addEventListener("cancel", () => done(false));
-    box.append(text, yes, no);
+    box.append(text);
+    if (tick) {
+      const label = document.createElement("label");
+      label.className = "verb-keep";
+      const input = document.createElement("input");
+      input.type = "checkbox";
+      label.append(input, tick);
+      box.append(label);
+      // The focus starts on Yes, past the box, so a screen reader is told of it as the question opens.
+      box.setAttribute("aria-label", `${question} ${tick}`);
+    }
+    box.append(yes, no);
     host.append(box);
     yes.focus();
   });
