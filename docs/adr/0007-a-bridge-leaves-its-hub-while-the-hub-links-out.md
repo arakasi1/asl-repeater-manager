@@ -1,6 +1,6 @@
 # 7. A bridge leaves its hub while the hub links out
 
-Date: 2026-12-18. Status: accepted. Settled with Cody; the radio side is in repeater-lab's research/07 §10. Amended 2026-12-20: a bridge can be moved between hubs (#277).
+Date: 2026-12-18. Status: accepted. Settled with Cody; the radio side is in repeater-lab's research/07 §10. Amended 2026-12-20: a bridge can be moved between hubs (#277). Amended 2026-12-27: a person can keep a bridge in for one outside link, and a scheduled link can move a bridge.
 
 ## Context
 
@@ -16,6 +16,22 @@ The rule behind it is that digital never goes through analog to reach digital. E
 - **The dashboard enforces it by watching live links,** not only its own actions, so a link made by DTMF, Allmon3 or the Asterisk console counts too. When the dashboard makes the outgoing link itself (Link to, Add, a scheduled link), it drops the bridge first.
 - **A bridge's hub is whichever of our hubs it dials, and it can be moved** (#277, decided with Cody on 2026-12-20). Add, from a hub's Link to with the map on, has the bridge's own node dial the new hub, and then the end that dialed the link to the old hub drops it (app_rpt may redial a permanent link the other end dropped), as a repeater moves; Undo puts it back. Any of our hubs can take it, a partner's included. A hub that has a Linked session, or is joined to one that has, can't: the move is refused with the reason, and nothing is sent, so the bridge never lands where it would at once be dropped. The watcher decides that by its own rule, the one above. A move forgets a saved drop for the old hub, so the bridge is never returned there; from then on it leaves and returns with its new hub. Scheduled links don't move bridges.
 
+## Amendment, 2026-12-27: a bridge can be kept in, by choice
+
+Settled with Cody. The rule above stays the default: with nobody choosing otherwise, a bridge leaves while its hub links out. What changes is that a person may decide otherwise for one outside link, knowing that the digital side will be heard there. Where this section and the Decision disagree, this section holds.
+
+- **The choice belongs to one outside link,** and ends with it. It survives a restart of the dashboard and a short drop and reconnect of that link. A bridge stays only while every outside link that reaches it was chosen for, so a link made by DTMF, Allmon3, the console, Advanced controls or a scheduled raw command still takes it out: nobody was asked.
+- **It is asked where the link is made.** The question for a hub's Link to has a box, off by default, when that link would take a bridge out: one to an outside node, or one that joins the bridge's hub to a hub that links out. A hub's scheduled link has the same box, and scheduled links from before it keep the default.
+- **Moving into a hub that links out warns and asks, in place of the refusal** above. That is also how a bridge that has already left is brought back while the link is up. A hub that isn't answering is still a reason to refuse.
+- **A bridge has a Link to and a Disconnect of its own.** Its Link to offers our hubs only, never an outside node.
+- **A scheduled link can move a bridge into one of our hubs,** and puts it back at the end, unless someone moved it by hand meanwhile. If the target links out at the start and the bridge wasn't set to be kept in, it stays where it is and moves when that link ends, if the window is still open. Set to be kept in, it stays for the whole window, whatever outside link reaches it there, since that was chosen for the window. A bridge that has left the target for an outside link is still on its scheduled link, not moved by hand. It has no alerts: speech on the talkgroup would be heard far beyond our repeaters.
+- **Operators may choose it,** if they may control the bridge and the hubs. The action log says who did, and the bridge's card says that it is kept in and for which link, to everyone who sees why a bridge is out.
+
+Not chosen:
+
+- **A switch on the bridge** that keeps it in until turned off. A forgotten one would take away the protection for every later link.
+- **A list of outside nodes where a bridge may never be kept in,** because they carry the same talkgroup. The warning is enough until one loops.
+
 ## Considered options
 
 - **The hub dials the bridge.** Every Link to the hub makes would then drop the bridge as one of its dialed-out links and restore it afterwards. That includes joining another of our hubs, where the bridge should stay. It would need exceptions throughout ADR 0006.
@@ -26,5 +42,6 @@ The rule behind it is that digital never goes through analog to reach digital. E
 
 - A link made outside the dashboard is seen after it is up, so outside AllStar audio can reach the talkgroup for a second or two before the bridge drops.
 - Who dropped the bridge has to be remembered across a restart of the dashboard, so that it is restored only when it was the dashboard that dropped it.
-- An admin can still link the bridge by hand; it is dropped again if the hub is linked out.
+- An admin can still link the bridge by hand, outside the page's Link to; it is dropped again if the hub is linked out.
+- A bridge kept in sends its talkgroup out through a vocoder pass, without callsigns, and loops if the outside node carries the same talkgroup. The dashboard can't tell; it only warns.
 - Our DVSwitch bridge links only our own analog to our own digital. A bridge made to carry a digital talkgroup into an outside AllStar link would be a later idea, with a rule of its own.
