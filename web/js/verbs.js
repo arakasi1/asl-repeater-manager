@@ -488,15 +488,15 @@ async function pick(target, button) {
   const dialog = verbPicker();
   const job = dialog.job;
   const { verb, body } = pickRequest(job, target); // js/hub-link-ours.js: Add for one of ours, and for a bridge
-  // Fork feature (stats and buttons in the hub box, #211): a hub's Add and Link to ask in its box, so
-  // the picker closes as soon as a node is picked. A bridge's asks on its card: over the picker, the reason a hub that
-  // links out can't take it would be hidden.
+  // It asks on the card it came from, so the picker closes as soon as a node is picked: the toast that says why it was
+  // refused would be hidden behind an open one.
   const slot = hubPickSlot(job); // js/hub-box.js
   if (slot) {
     dialog.close();
     await runVerb(verb, body, slot);
     return;
   }
-  const data = await runVerb(verb, body, dialog.querySelector(".pick-ask"), button);
-  if (data?.ok || data?.error) dialog.close();
+  // The card has left the screen since: the picker asks, then closes whatever came of it, for the same reason.
+  await runVerb(verb, body, dialog.querySelector(".pick-ask"), button);
+  dialog.close();
 }

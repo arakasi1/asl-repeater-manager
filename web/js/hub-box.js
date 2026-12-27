@@ -12,7 +12,7 @@
 //   hubBoxes(id)                      every live box of a hub (never a measuring sample).
 //   paintHubBox(box)                  the day's stats, from networkLive.today; onToday calls it for every box.
 //   hubAskSlot(id)                    the question slot of the hub's box on the screen, or null.
-//   hubPickSlot(job)                  where a picker's Add or Link to asks: the box it came from, or null.
+//   hubPickSlot(job)                  where a pick asks: the card or box its picker came from, or null.
 //
 // A box is built once and patched in place, never rebuilt, so an open menu or question survives; it can be moved, since
 // every verb in it captured its hub when it was built. Its size never depends on the figures: all seven rows are always
@@ -83,15 +83,12 @@ function hubAskSlot(id) {
   return box?.querySelector(".verb-slot") || null;
 }
 
-// Where a picker's Add or Link to asks (js/verbs.js's pick): the box it was opened from while that is on the screen (a
-// joined hub's box on another hub's map included), or the hub's box that is. Null where there is no box: the picker
-// asks itself, as before.
+// Where a pick asks (js/verbs.js's pick): on the card or box its picker was opened from while that is on the screen (a
+// joined hub's box on another hub's map included), else in the hub's box that is. Null where neither is.
 function hubPickSlot(job) {
-  if (job.kind === "bridge") return job.host; // on the bridge's card (js/bridge-card.js)
-  if (job.kind !== "add" && job.kind !== "link") return null;
   const own = job.host?.closest?.(".hub-box");
-  if (own?.dataset.hubBox && own.getClientRects().length) return job.host;
-  return hubAskSlot(job.node);
+  if (own && !own.dataset.hubBox) return hubAskSlot(job.node); // the box is no hub's now
+  return verbAskHost(job.host, job.node); // js/verbs.js
 }
 
 // The day's figures, as the hub card's line had them, each on a row of its own with a dash where there is none.
