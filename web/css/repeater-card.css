@@ -66,8 +66,8 @@
 .tile.rcard .tile-counts dt { font-size: 0.72rem; white-space: nowrap; }
 .tile.rcard .tile-counts dd { text-align: left; font-weight: 600; }
 
-/* On the map a verb's question hangs under the card, over what is below it, so the card keeps its size. */
-.tile.rcard[data-where="map"] > .tile-actions {
+/* On the map a verb's question hangs under the card, over what is below it, so the card keeps its size. A bridge's too. */
+:is(.tile.rcard, .bcard)[data-where="map"] > .tile-actions {
   position: absolute;
   top: calc(100% + 4px);
   left: 0;

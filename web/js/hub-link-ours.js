@@ -44,8 +44,10 @@ function ourFound(job, query, found) {
 }
 
 // The request for a pick: for one of our nodes in a hub's Link to, Add, asking for the question that says which node
-// calls which (Add's own stays where the page has Add); else the picker's own verb.
+// calls which (Add's own stays where the page has Add); for a bridge's own Link to the same, on the hub picked; else the
+// picker's own verb.
 function pickRequest(job, target) {
+  if (job.kind === "bridge") return { verb: "add", body: { node: target, target: job.node, say_who_calls: true } };
   const body = { node: job.node, target };
   return job.ours && addTakes(target) ? { verb: "add", body: { ...body, say_who_calls: true } } : { verb: job.kind, body };
 }

@@ -12,7 +12,7 @@
   cursor: pointer;
   transition: transform var(--slide);
 }
-.netmap-cards > .tile.rcard:is(:focus-within, :has(details[open], .verb-ask)) { z-index: 2; }
+.netmap-cards > :is(.tile.rcard, .bcard):is(:focus-within, :has(details[open], .verb-ask)) { z-index: 2; }
 .netmap-cards > .tile.rcard:hover:not(.talking, .hears) { border-color: var(--accent); }
 .netmap-cards > .tile.rcard:focus-visible { outline: 2px dashed var(--accent); outline-offset: 3px; }
 .netmap-cards > .tile.rcard.connecting { border-style: dashed; }

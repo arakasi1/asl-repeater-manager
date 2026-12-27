@@ -6,7 +6,7 @@
 //
 //   bridgeCard(id, { where, controls })   build a card. where: "strip" (a site with the map off), "map", "list" or
 //                               "alone", as a repeater's card (js/repeater-card.js). controls: false leaves out the ⋯
-//                               (Pop out's page).
+//                               and its question slot (Pop out's page).
 //   bridgeCards(id)             every live card of a bridge. Never a measuring sample (js/netmap-cards.js).
 //   paintBridgeCard(card, snap) patch one card from its snapshot, or from what the map knows ({ id, online }).
 //   renderBridge(snap)          network.js's renderNetworkSnapshot for a bridge.
@@ -15,7 +15,11 @@
 //
 // Its slots: the header's .tile-name (its name and tag) and .tile-number ("Bridge · 1988"); .bcard-about, what the site
 // says it carries (#285); .bcard-lines, for the talkgroup it is on (#228) and why it
-// is out; and .bcard-note, one line: its hub in the strip, the links the map has no line for, offline.
+// is out; .bcard-note, one line: its hub in the strip, the links the map has no line for, offline; and .tile-actions, for
+// the questions of its ⋯, as on a repeater's card.
+//
+// Its ⋯ (#316), for operators and admins who may control it: Link to…, which offers our hubs only and is the server's
+// Add asked from the bridge's side, then Disconnect, then DVSwitch… on a bridge with a DVSwitch side.
 //
 // What it carries (#285): nodes.ini's network, carries and bridged_to on the bridge, from the startup
 // data. A line naming the modes it carries and the network, "DMR link to Demo Net" ("DMR/YSF link" with no network,
@@ -39,7 +43,7 @@
 // follows the bridge from its own receiver;
 // then its mode and talkgroup, "DMR 64999", or that DVSwitch isn't answering. Someone who isn't logged in with
 // public = limited is told the mode and talkgroup only, so a bridge that doesn't answer says nothing to them. Operators
-// and admins who may control it get its DVSwitch panel from the ⋯; a bridge kept for admins shows operators its status.
+// and admins who may control it get its DVSwitch panel from its ⋯; a bridge kept for admins shows operators its status.
 //
 // Who talks (#227): on a bridge that names its talkers (the startup data's names_talkers, from nodes.ini's
 // talkers), that line says who instead of the talkgroup while they talk: "N0CALL via DMR". The name comes with the hubs'
@@ -65,7 +69,8 @@ function bridgeCard(id, { where = "strip", controls = true } = {}) {
     <header><div class="tile-title"><h3 class="tile-name"></h3><p class="tile-number"></p></div></header>
     <div class="bcard-about"></div>
     <div class="bcard-lines"></div>
-    <p class="bcard-note" hidden></p>`;
+    <p class="bcard-note" hidden></p>
+    ${controls ? '<div class="tile-actions"></div>' : ""}`;
   const name = nameParts(id); // js/network.js
   const badge = siteTag(id);
   card.querySelector(".tile-name").replaceChildren(...(name.length ? name : [id]), ...(badge ? [" ", badge] : []));
@@ -78,14 +83,32 @@ function bridgeCard(id, { where = "strip", controls = true } = {}) {
     card.querySelector(".bcard-lines").innerHTML = `
       <p class="bcard-tune"><span class="lamp lamp-rx" title="Someone on the talkgroup is talking">RX</span><span class="bcard-tg"></span></p>`;
     paintBridgeLine(card);
-    if (bridgeDvswitch(id) && controls && canCommand(id)) {
-      const label = nodeLabel(id) || id;
-      const menu = actionsMenu(card, id, "tile", `DVSwitch on ${label}`); // js/verbs.js
-      menu.querySelector(".menu-panel").append(menuItem("DVSwitch…", `The mode, talkgroup and status of ${label}`, menu,
-        () => openDvswitchOn(id))); // js/app.js
-    }
   }
+  if (controls) fillBridgeMenu(card, id);
   return card;
+}
+
+function fillBridgeMenu(card, id) {
+  if (!canCommand(id)) return;
+  const label = nodeLabel(id) || id;
+  const slot = card.querySelector(".tile-actions");
+  const dvswitch = bridgeDvswitch(id);
+  const menu = actionsMenu(card, id, "tile", `Link or disconnect ${label}${dvswitch ? ", or its DVSwitch" : ""}`); // js/verbs.js
+  menu.querySelector(".menu-panel").append(
+    menuItem("Link to…", `Link ${label} to another of our hubs instead`, menu,
+      () => openPicker({ kind: "bridge", node: id, title: `Link ${nodeName(id)} to…`, host: slot })),
+    menuItem("Disconnect", `Take ${label} off every link, until someone links it again`, menu,
+      (item) => runVerb("disconnect", { node: id }, slot, item)),
+    ...(dvswitch ? [menuItem("DVSwitch…", `The mode, talkgroup and status of ${label}`, menu, () => openDvswitchOn(id))] : []), // js/app.js
+  );
+}
+
+// The hubs its Link to… offers: ours, partners' included, without the one it is in and those the person may not control
+// (the server refuses those). One that links out is still listed: the server says why it can't take the bridge.
+function bridgePicks(id) {
+  const linked = linkedTo(id); // js/verbs.js; a bridge this page doesn't follow has its hubs from the network message
+  for (const hub of state.network?.bridges?.[String(id)]?.hubs || []) linked.add(String(hub));
+  return (state.network?.hubs || []).filter((hub) => !linked.has(hub) && canCommand(hub));
 }
 
 // What the site says it carries, one entry per line ({ text, kind }, kind its class), or [] where it says nothing.

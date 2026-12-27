@@ -87,6 +87,7 @@ function hubAskSlot(id) {
 // joined hub's box on another hub's map included), or the hub's box that is. Null where there is no box: the picker
 // asks itself, as before.
 function hubPickSlot(job) {
+  if (job.kind === "bridge") return job.host; // on the bridge's card (js/bridge-card.js)
   if (job.kind !== "add" && job.kind !== "link") return null;
   const own = job.host?.closest?.(".hub-box");
   if (own?.dataset.hubBox && own.getClientRects().length) return job.host;

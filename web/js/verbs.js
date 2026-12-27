@@ -7,7 +7,8 @@
 // The server plans every verb, asks a question back for Link to, Add, Remove and
 // Disconnect, and for an Undo that would leave a repeater in no hub (answered
 // inline, here), and keeps the Undo.
-// A repeater's Link to is the server's ``move``, a hub's its ``link``.
+// A repeater's Link to is the server's ``move``, a hub's its ``link``. A bridge's card has Link to… and Disconnect
+// too (js/bridge-card.js): its Link to is ``add`` on the hub picked.
 //
 // Loaded after network.js and before app.js; uses their globals (state, $,
 // api, canCommand, networkNode, nodeLabel, labeled, nodeName, ...) only when
@@ -274,7 +275,7 @@ function verbToast(text, { undo = 0, failed = false, lasting = false, hub = "" }
   return box;
 }
 
-// ---- The picker: our hubs (or, for Add, our repeaters and hubs), favorites, then the node directory.
+// ---- The picker: our hubs (or, for Add, our repeaters and hubs), favorites, then the node directory. A bridge's has our hubs alone.
 // A hub's Link to… has our hubs last, behind a button ----
 
 function verbPicker() {
@@ -345,7 +346,8 @@ function openPicker(job) {
   const hubs = (state.network?.hubs || []).filter((hub) => hub !== job.node);
   // Between two club hubs the one picked dials this one, so it's offered only to those who may use its own Link to….
   const joinable = (hub) => isPartnerHub(hub) || isPartnerHub(job.node) || canCommand(hub);
-  const ours = job.ours ? ourPicks(job.node, linked) // Fork feature (Link to replaces Add): js/hub-link-ours.js
+  const ours = job.kind === "bridge" ? bridgePicks(job.node) // js/bridge-card.js
+    : job.ours ? ourPicks(job.node, linked) // js/hub-link-ours.js: with the map on, Link to… brings in our nodes too
     : job.kind !== "add"
     ? hubs.filter((hub) => !linked.has(hub))
     : [...Object.keys(state.network?.repeaters || {}), ...hubs.filter(joinable)].filter((id) => !linked.has(id));
@@ -353,13 +355,14 @@ function openPicker(job) {
   pickGroups(dialog, Boolean(job.ours));
   const note = dialog.querySelector(".pick-note");
   note.textContent = fromHubs ? "Its links are made from the hubs, so it can only be linked to a hub."
+    : job.kind === "bridge" && !ours.length ? "There is no other hub you may link it to."
     : job.kind === "add" && !ours.length ? "Every repeater and hub you may add is already linked here."
     : job.ours && !ours.length ? OURS_NONE : ""; // Fork feature (Link to replaces Add): js/hub-link-ours.js
   note.hidden = !note.textContent;
-  dialog.querySelector(".pick-more").hidden = fromHubs;
+  dialog.querySelector(".pick-more").hidden = fromHubs || job.kind === "bridge";
   // Fork feature (per-node favorites, #134): [general] entries, plus this node's own section only.
   const offered = (item) => !item.only || String(item.only) === String(job.node);
-  const favorites = job.kind === "add" ? [] : state.favorites
+  const favorites = ["add", "bridge"].includes(job.kind) ? [] : state.favorites
     .filter((item) => item.node && NODE_NUMBER.test(item.node) && !linked.has(item.node) && !networkNode(item.node))
     .filter(offered)
     .map((item) => ({ id: item.node, parts: pickActivity(pickLine(item.node, item.call, item.detail || item.label)) }));
@@ -484,9 +487,10 @@ async function searchPicker(dialog, query) {
 async function pick(target, button) {
   const dialog = verbPicker();
   const job = dialog.job;
-  const { verb, body } = pickRequest(job, target); // Fork feature (Link to replaces Add): Add for one of ours, js/hub-link-ours.js
+  const { verb, body } = pickRequest(job, target); // js/hub-link-ours.js: Add for one of ours, and for a bridge
   // Fork feature (stats and buttons in the hub box, #211): a hub's Add and Link to ask in its box, so
-  // the picker closes as soon as a node is picked.
+  // the picker closes as soon as a node is picked. A bridge's asks on its card: over the picker, the reason a hub that
+  // links out can't take it would be hidden.
   const slot = hubPickSlot(job); // js/hub-box.js
   if (slot) {
     dialog.close();

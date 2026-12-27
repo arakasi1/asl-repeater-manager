@@ -44,6 +44,8 @@ the hub would cut the bridge too, goes through ``cutting`` before that.
   it to another hub, dialing from its own node, and ``keeps_out`` refuses one
   that this rule would keep it out of. Once it has dialed the new hub, ``moved``
   forgets a drop saved for another, so it is never brought back there.
+- **Disconnect on a bridge** (#316) forgets its saved drop (``staying_out``), so
+  it stays out until someone links it again.
 - A drop is sent again once ``RETRY`` seconds have passed without the bridge
   leaving, and a return once they have passed without its link coming up, for as
   long as the links still call for it.
@@ -66,8 +68,10 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import sqlite3
 import time
-from collections.abc import Awaitable, Callable, Iterable, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Mapping
+from contextlib import asynccontextmanager
 from dataclasses import replace
 from typing import Any, NamedTuple
 
@@ -262,6 +266,23 @@ class BridgeWatch:
                         self.store.bridge_back(bridge, drop.hub)
             if again is not None:
                 self.store.bridge_dropped(again)
+        await self._round()  # the pages are told at once
+
+    @asynccontextmanager
+    async def staying_out(self, bridge: str) -> AsyncIterator[None]:
+        """Around the commands of a bridge's Disconnect (#316): forgets its saved drop first, so it isn't brought back.
+
+        No round runs meanwhile: one that had read the bridge in its hub could save a drop again after that, and one that
+        found the drop still there could dial it back. Raises VerbError, before anything is sent, when it can't be forgotten.
+        """
+        async with self._lock:
+            try:
+                for drop in self.store.bridge_drops(node=bridge):
+                    self.store.bridge_back(bridge, drop.hub)
+            except sqlite3.Error as exc:
+                raise VerbError(f"it couldn't be saved that {self.verbs.name(bridge)} is to stay out, so nothing was sent: "
+                                f"{exc}") from exc
+            yield
         await self._round()  # the pages are told at once
 
     async def not_dialed(self, dials: Iterable[tuple[str, str]]) -> None:

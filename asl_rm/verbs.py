@@ -24,9 +24,10 @@ before the old one is dropped. Undo makes the same check.
 Add is Link to from the other side: one of our repeaters or hubs joins the hub
 it is pressed on. Between two club hubs the one picked dials, by ``Verbs.link``,
 so no Add gives a hub a second dialed-out link. A bridge moves by Add alone
-(#277): its own node dials the hub, the end that dialed its link
-to the one it was in drops that, and a hub that links out, or is joined to one
-that does, can't take it (ADR 0007).
+(#277), also when it is asked on the bridge's own card (#316): its own node
+dials the hub, the end that dialed its link to the one it was in drops that, and
+a hub that links out, or is joined to one that does, can't take it (ADR 0007).
+Disconnect takes a bridge too, and forgets a saved drop, so it stays out.
 
 Each dropped link is kept as it was: its mode, and whether it was permanent
 (``read_permanence``). Undo puts every one back that way. app_rpt 3.10.9 and
@@ -187,6 +188,9 @@ class Change:
     # alone: the drop to save once it is done, so the bridge waits to go back there as it did.
     out_of: BridgeDrop | None = None
     saves_again: BridgeDrop | None = None
+    # A bridge's Disconnect (#316): its saved drop is forgotten before anything is sent, so the watcher doesn't bring
+    # it back. ``out_of`` has that drop, for Undo.
+    stays_out: bool = False
 
 
 @dataclass
@@ -351,7 +355,7 @@ class Verbs:
     def _route(self, link: Link, code: int) -> Step:
         """The command for one link, sent where the repeater's control mode says."""
         repeater = link.a if link.a in self.repeaters else link.b if link.b in self.repeaters else None
-        if repeater is None:
+        if repeater is None or link.a in self.bridges:  # a bridge has a login of its own, whatever its far end's mode
             return Step(link.a, link.b, code)
         other = link.b if repeater == link.a else link.a
         if self.repeaters[repeater].control == "direct":
@@ -801,12 +805,7 @@ class Verbs:
         if hub in links:
             raise VerbError(f"{self.name(bridge)} is already linked to {self.name(hub)}")
         hubs = self._hubs_in(links)
-        # Each dropped from the end that dialed it: app_rpt may redial a permanent link that the other end dropped.
-        dialed_it = [other for other in self.hubs if other in links and _direction(links[other]) == "IN"]
-        replaced = await self.as_they_are(bridge, {other: links[other] for other in self.hubs
-                                                   if other in links and other not in dialed_it})
-        for other in dialed_it:
-            replaced += await self.as_they_are(other, {bridge: self._turned(links[other])})
+        replaced = await self._bridge_links(bridge, {other: links[other] for other in self.hubs if other in links})
         # One that is out of its hub while the hub links out has its link as it was in its saved drop.
         out_of = None if replaced else saved
         mode = replaced[0].mode if replaced else out_of.mode if out_of else "Transceive"
@@ -817,6 +816,15 @@ class Verbs:
         if out_of is not None:  # the hub it was to go back to is changed too; its Undo keeps these (``undo``)
             change.touches.add(out_of.hub)
         return change
+
+    async def _bridge_links(self, bridge: str, links: Mapping[str, dict]) -> list[Link]:
+        """``as_they_are`` for these links of a bridge, each to be dropped from the end that dialed it when that is one of
+        our hubs: app_rpt may redial a permanent link that the other end dropped."""
+        dialed_it = [other for other in links if other in self.hubs and _direction(links[other]) == "IN"]
+        found = await self.as_they_are(bridge, {other: conn for other, conn in links.items() if other not in dialed_it})
+        for other in dialed_it:
+            found += await self.as_they_are(other, {bridge: self._turned(links[other])})
+        return found
 
     def _bridge_join(self, link: Link) -> tuple[str, str] | None:
         """Fork feature (move a bridge, #277): (bridge, hub) when the link joins a bridge to one of our
@@ -861,9 +869,11 @@ class Verbs:
                 before[partner] = self._hubs_in(await self._links(partner))
         return self._change(hub, node, f"Removed {self.name(node)} from {self.name(hub)}", [], dropped, confirm, before)
 
-    async def disconnect(self, repeater: Any) -> Change:
-        """Drop all of a repeater's links: every one with ``direct`` control, its hubs with ``hub``. Always asks first."""
-        repeater = self._repeater(repeater)
+    async def disconnect(self, node: Any) -> Change:
+        """Drop all links of a repeater or a bridge: every one, or with ``control = hub`` a repeater's hubs. Always asks first."""
+        if str(node or "").strip() in self.bridges:
+            return await self._disconnect_bridge(str(node).strip())
+        repeater = self._repeater(node)
         links = await self._links(repeater)
         direct = self.repeaters[repeater].control == "direct"
         reach = {other: conn for other, conn in links.items()
@@ -877,6 +887,38 @@ class Verbs:
                    else f"Disconnect {self.name(repeater)} from every link?")
         change = self._change(repeater, "", f"Disconnected {self.name(repeater)}", [], dropped, confirm, {repeater: hubs})
         change.cleared = True
+        return change
+
+    async def _disconnect_bridge(self, bridge: str) -> Change:
+        """Disconnect for a bridge (#316): drops every link it has, one to a hub from the end that dialed it.
+
+        While it is out of its hub for an outside link there may be none to drop: its saved drop is forgotten then, so it
+        stays out when that link ends, and its Undo saves the drop again.
+        """
+        saved = self.bridge_watch.saved_drop(bridge) if self.bridge_watch is not None else None
+        own, (held, silent) = await asyncio.gather(self.answering(bridge), self._held_by_hubs(bridge))
+        links = {other: conn for other, conn in self._both_ends(own, held).items() if NODE_RE.fullmatch(other)}
+        for hub in filter(silent.__contains__, self.hubs):
+            if hub in links and _direction(links[hub]) == "IN":
+                raise Unread(f"{self.name(hub)} isn't answering, so it can't drop {self.name(bridge)}")
+            # One that may be redialing it unseen is no reason to leave the links that do show.
+            if not links and saved is None:
+                raise Unread(f"{self.name(hub)} isn't answering, so it can't be told whether {self.name(bridge)} "
+                             "is linked to it")
+        if not links and saved is None:
+            raise VerbError(f"{self.name(bridge)} has no links to drop")
+        hubs = self._hubs_in(links)
+        confirm = f"Disconnect {self.name(bridge)}"
+        if saved is not None:
+            confirm += f"? It won't go back to {self.name(saved.hub)}."
+        else:
+            confirm += "? It will be in no hub." if hubs else " from every link?"
+        change = self._change(bridge, "", f"Disconnected {self.name(bridge)}", [], await self._bridge_links(bridge, links),
+                              confirm, {bridge: hubs})
+        change.cleared = change.stays_out = True
+        change.out_of = saved
+        if saved is not None:  # the hub it was to go back to is changed too
+            change.touches.add(saved.hub)
         return change
 
     def last_change(self, user: str) -> Change | None:
@@ -1008,11 +1050,15 @@ class Verbs:
 
         Fork feature (move a bridge, #277): once a change has linked a bridge into a hub, the watcher is
         told (``BridgeWatch.moved``) to forget its drop for any other hub, and to save ``saves_again``. The links have
-        changed by then, so a failure there is logged and the outcome, with its Undo, stands.
+        changed by then, so a failure there is logged and the outcome, with its Undo, stands. A bridge's Disconnect
+        goes the other way round (``BridgeWatch.staying_out``): its drop is forgotten first, and nothing sent if it can't be.
         """
         dials = [(step.local, step.remote) for step in change.connects]
         if self.bridge_watch is None:
             return await self._send_change(change, patience)
+        if change.stays_out:
+            async with self.bridge_watch.staying_out(change.node):
+                return await self._send_change(change, patience)
         outcome = None
         try:
             outcome = await self._send_change(change, patience)
