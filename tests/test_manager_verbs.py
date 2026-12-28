@@ -144,7 +144,7 @@ class VerbCase(AioHTTPTestCase):
         self.engine.verbs.confirm_poll = self.engine.verbs.left_seconds = 0.05
         self.sent = []
         self.on_send = self.on_lstats = None
-        answer = self.engine.run_command
+        answer = self.engine.node_io.send
 
         async def recorded(command, local):
             if command.startswith("rpt lstats "):
@@ -156,7 +156,7 @@ class VerbCase(AioHTTPTestCase):
                     return reply
             return await answer(command, local)
 
-        self.engine.run_command = recorded
+        self.engine.node_io.send = recorded
         self.tokens = {name: auth.create_session(auth.get_user(name)) for name in ("ada", "op", "vra", "vic")}
         app = web.Application(middlewares=[guard])
         app["engine"] = self.engine

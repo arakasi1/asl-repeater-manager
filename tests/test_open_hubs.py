@@ -1369,13 +1369,13 @@ class HubDemoTests(BareEngineCase):
         engine = await self.engine(settings=load_settings(HUB_DEMO))
         self.assertIsNotNone(engine.open_hubs)
         sent = []
-        answer = engine.run_command
+        answer = engine.node_io.send
 
         async def recorded(command, local):
             sent.append(command)
             return await answer(command, local)
 
-        engine.run_command = recorded
+        engine.node_io.send = recorded
         start = at("19:00")
         for step in range(0, int(demo_network.CROWD_CYCLE), 2):
             engine.clock = lambda: start + step

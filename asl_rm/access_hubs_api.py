@@ -24,7 +24,7 @@ from aiohttp import web
 from . import access
 from .actions import DONE, FAILED, REFUSED
 from .ami import AmiError, AmiNotSent, AmiRejected
-from .commands import NODE_RE, action_command
+from .commands import NODE_RE, drop
 from .server import AUDIT_LABELS, _access_node, _access_role, _check_operators_change, _is_hub, _json, _log, _require
 
 if TYPE_CHECKING:
@@ -236,10 +236,10 @@ async def drop_denied(request: web.Request, local: str, target: str) -> Dropped 
     if target not in _linked(engine, local):
         return None
     try:
-        answer = await engine.run_command(action_command("disconnect", local, target), local)
-        dropped = Dropped(why=answer[6:].strip()) if answer.startswith("Error:") else Dropped(answer)
-    except (AmiError, ValueError) as exc:
-        dropped = Dropped(why=str(exc) or "no answer")
+        result = await engine.send_command(drop(local, target), local)
+        dropped = Dropped(result.answer) if result.taken else Dropped(why=result.why_in_full)
+    except ValueError as exc:
+        dropped = Dropped(why=str(exc))
     detail = " · ".join(filter(None, ["denied while linked", dropped.why]))
     _log(request, "disconnect", node=local, target=target, detail=detail, result=dropped.result)
     return dropped

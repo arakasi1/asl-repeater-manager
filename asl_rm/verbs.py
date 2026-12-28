@@ -87,9 +87,10 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any, NamedTuple
 
-from .ami import AmiError, AmiNotSent
+from .ami import AmiError
 from .auth import User
-from .commands import NODE_RE, check_command, ilink
+from .command_result import Kind, Result
+from .commands import NODE_RE, LinkCommand, check_command, drop as drop_link, link as make_link
 from .config import NodeInfo
 from .link_class import OUTGOING
 from .network import is_established
@@ -113,9 +114,6 @@ TRUSTED_SECONDS = 600.0
 BUSY_SECONDS = 120.0
 # What every change that joins two of our hubs holds beside its nodes. Two of them can close a loop without sharing a node.
 HUB_LINKS = "hub links"
-# app_rpt's ilink codes; the permanent form is 10 more.
-MODE_CODES = {"Transceive": 3, "Monitor": 2, "Local Monitor": 8}
-PERMANENT = 10
 # Where ``rpt lstats`` puts its RECONNECTS column in the app_rpt versions that mark permanent links: the change
 # that added "(permanent)" also widened PEER from 20 to 39 characters. Earlier versions put it at 30.
 MARKS_PERMANENT_AT = 49
@@ -156,20 +154,10 @@ class Link:
 
 @dataclass(frozen=True)
 class Step:
-    """One link command: ``local`` is the node whose AMI login sends it.
+    """One link command. ``wait`` is whether a connect has to be established before going on."""
 
-    ``wait`` is whether a connect has to be established before going on.
-    """
-
-    local: str
-    remote: str
-    code: int
+    command: LinkCommand
     wait: bool = True
-
-    @property
-    def command(self) -> str:
-        """The ``rpt cmd`` line sent through ``local``'s AMI login."""
-        return ilink(self.local, self.code, self.remote)
 
 
 class TakenOut(NamedTuple):
@@ -248,14 +236,6 @@ class Outcome:
     unheard: bool = False
 
 
-class Reply(NamedTuple):
-    """Asterisk's ``error`` for a command, "" when it was accepted, and whether the command ``reached`` it: None when
-    the answer was lost, so it may have."""
-
-    error: str = ""
-    reached: bool | None = True
-
-
 def listed(names: Iterable[str]) -> str:
     """Names in a sentence: "Hub", "Hub and 1981", "Hub, 1981 and 1982"."""
     *most, last = names
@@ -299,6 +279,11 @@ def _direction(conn: Mapping[str, Any]) -> str:
     return str(conn.get("direction") or "").upper()
 
 
+def turned(conn: Mapping[str, Any]) -> dict[str, Any]:
+    """A link as the other end has it: what one dialed, the other received."""
+    return {**conn, "direction": {"OUT": "IN", "IN": "OUT"}.get(_direction(conn), "")}
+
+
 def find_loop(link: Link, links: Iterable[Link]) -> list[str]:
     """The nodes round the loop that ``link`` would close beside ``links``, from ``link.a`` on; empty when it closes none."""
     joined: dict[str, list[str]] = {}
@@ -323,14 +308,14 @@ class Verbs:
 
     ``display`` has the labels of those that share theirs with another one (``shared_labels``).
 
-    ``run(command, local)`` sends one command through ``local``'s AMI login and
-    returns Asterisk's answer; ``read(node)`` polls one node's snapshot now.
+    ``send(command, local)`` sends one command through ``local``'s AMI login and
+    returns what came of it; ``read(node)`` polls one node's snapshot now.
     """
 
     def __init__(
         self,
         roles: Mapping[str, NodeInfo],
-        run: Callable[[str, str], Awaitable[str]],
+        send: Callable[[str, str], Awaitable[Result]],
         read: Callable[[str], Awaitable[dict]],
         clock: Callable[[], float] = time.monotonic,
         display: Mapping[str, str] | None = None,
@@ -344,7 +329,7 @@ class Verbs:
         self.bridges = {node for node, info in roles.items() if info.role == "bridge"}
         # Fork feature (bridges, #229): the engine's BridgeWatch, told of each link before it is dialed; None without one.
         self.bridge_watch: Any = None
-        self.run = run
+        self.send = send
         self.read = read
         self.clock = clock
         self.confirm_seconds = CONFIRM_SECONDS
@@ -388,28 +373,26 @@ class Verbs:
             raise VerbError(f"{node} is not one of the hubs")
         return node
 
-    def _route(self, link: Link, code: int) -> Step:
-        """The command for one link, sent where the repeater's control mode says."""
+    def _route(self, link: Link) -> tuple[str, str]:
+        """The ends of a link, first the one whose login is sent its command, as the repeater's control mode says."""
         repeater = link.a if link.a in self.repeaters else link.b if link.b in self.repeaters else None
         if repeater is None or link.a in self.bridges:  # a bridge has a login of its own, whatever its far end's mode
-            return Step(link.a, link.b, code)
+            return link.a, link.b
         other = link.b if repeater == link.a else link.a
         if self.repeaters[repeater].control == "direct":
-            return Step(repeater, other, code)
+            return repeater, other
         if other not in self.hubs:
             raise VerbError(
                 f"{self.name(repeater)}'s links are made from the hubs (control = hub), "
                 "so it can only join or leave a hub"
             )
-        return Step(other, repeater, code)
+        return other, repeater
 
     def _connect(self, link: Link) -> Step:
-        code = MODE_CODES.get(link.mode, MODE_CODES["Transceive"])
-        step = self._route(link, code if link.permanent is False else code + PERMANENT)
-        return replace(step, wait=link.up)
+        return Step(make_link(*self._route(link), link.mode, link.permanent), link.up)
 
     def _drop(self, link: Link) -> Step:
-        return self._route(link, 11)
+        return Step(drop_link(*self._route(link)))
 
     def _change(self, node: str, target: str, message: str, add: list[Link], drop: list[Link],
                 confirm: str = "", hubs_before: Mapping[str, list[str]] | None = None) -> Change:
@@ -468,7 +451,7 @@ class Verbs:
                 silent.add(hub)
             conn = _conns(snapshot).get(node)
             if conn is not None:
-                found[hub] = self._turned(conn)
+                found[hub] = turned(conn)
         return found, silent
 
     def _hubs_in(self, links: dict[str, dict]) -> list[str]:
@@ -513,7 +496,7 @@ class Verbs:
     async def _permanence(self, node: str) -> dict[str, bool]:
         """``read_permanence`` of a node now; a login that can't or may not ask tells nothing."""
         try:
-            return read_permanence(await self.run(check_command(f"rpt lstats {node}"), node))
+            return read_permanence((await self.send(check_command(f"rpt lstats {node}"), node)).text())
         except AmiError:
             return {}
 
@@ -684,13 +667,8 @@ class Verbs:
         conn = _conns(await self._read(hub)).get(node)
         if conn is None and self._moves(node):
             conn = _conns(await self._read(node)).get(hub)
-            return conn and self._turned(conn)
+            return conn and turned(conn)
         return conn
-
-    @staticmethod
-    def _turned(conn: dict) -> dict:
-        """A link as the other end has it: what one dialed, the other received."""
-        return {**conn, "direction": {"OUT": "IN", "IN": "OUT"}.get(_direction(conn), "")}
 
     async def _stays_away(self, there: Callable[[], Awaitable[bool]], wait: float = 0.0) -> bool:
         deadline = self.clock() + wait
@@ -724,7 +702,7 @@ class Verbs:
     async def found_in(self, hub: str, node: str) -> Link | None:
         """The node's link to a hub, as that hub shows it now; None when it shows none. Raises Unread."""
         conn = (await self.answering(hub)).get(node)
-        return None if conn is None else (await self.as_they_are(node, {hub: self._turned(conn)}))[0]
+        return None if conn is None else (await self.as_they_are(node, {hub: turned(conn)}))[0]
 
     # ---- the verbs ----
 
@@ -957,7 +935,7 @@ class Verbs:
         dialed_it = [other for other in links if other in self.hubs and _direction(links[other]) == "IN"]
         found = await self.as_they_are(bridge, {other: conn for other, conn in links.items() if other not in dialed_it})
         for other in dialed_it:
-            found += await self.as_they_are(other, {bridge: self._turned(links[other])})
+            found += await self.as_they_are(other, {bridge: turned(links[other])})
         return found
 
     def _bridge_join(self, link: Link) -> tuple[str, str] | None:
@@ -1182,8 +1160,8 @@ class Verbs:
         return outcome
 
     async def _dial_out(self, change: Change, patience: float) -> Outcome:
-        """Fork feature (bridges, #229): ``_send_change``, a bridge brought back at once when the new links aren't made.
-        Each link's command drops it first (``Engine.run_command``); one Asterisk took that never came up ends here.
+        """``_send_change``, a bridge brought back at once when the new links aren't made (#229).
+        Each link's command drops it first (``Engine.send_command``); one Asterisk took that never came up ends here.
 
         Once a change has linked a bridge into a hub (#277), the watcher is told (``BridgeWatch.moved``) to forget its drop
         for any other hub, and to save ``saves_again``; until then it doesn't return the bridge (``BridgeWatch.moving``).
@@ -1196,7 +1174,7 @@ class Verbs:
         link no longer reaches it, once that shows: forgotten while the bridge is still seen in, it would be dropped by
         the watcher, and so brought back.
         """
-        dials = [(step.local, step.remote) for step in change.connects]
+        dials = [(step.command.local, step.command.remote) for step in change.connects]
         if self.bridge_watch is None:
             return await self._send_change(change, patience)
         change.kept_before = self._kept_before(change)
@@ -1256,15 +1234,9 @@ class Verbs:
         return [keep for keep in self.bridge_watch.keeps()
                 if joins or keep.node in moved or frozenset((keep.source, keep.remote)) in dropped]
 
-    async def _send(self, step: Step, sent: list[str]) -> Reply:
-        command = step.command
+    async def _send(self, command: LinkCommand, sent: list[str]) -> Result:
         sent.append(command)
-        try:
-            reply = await self.run(command, step.local)
-        except AmiError as exc:
-            return Reply(str(exc) or "Asterisk did not answer", False if isinstance(exc, AmiNotSent) else None)
-        first = reply.strip().splitlines()[0] if reply.strip() else ""
-        return Reply(first[7:] or "command was rejected") if first.startswith("Error: ") else Reply()
+        return await self.send(command, command.local)
 
     async def _comes_up(self, step: Step, patience: float = 0.0) -> bool | None:
         """Whether the link a connect step made is established within ``confirm_seconds``, to which ``patience`` adds
@@ -1273,10 +1245,10 @@ class Verbs:
         blind = 0.0
         while True:
             try:
-                snapshot = await self._read(step.local)
+                snapshot = await self._read(step.command.local)
             except AmiError:
                 snapshot = None
-            if is_established(_conns(snapshot).get(step.remote)):
+            if is_established(_conns(snapshot).get(step.command.remote)):
                 return True
             now = self.clock()
             silent = not (snapshot and snapshot.get("online"))
@@ -1289,34 +1261,35 @@ class Verbs:
 
     async def _send_change(self, change: Change, patience: float = 0.0) -> Outcome:
         sent: list[str] = []
-        made: list[Step] = []
+        made: list[LinkCommand] = []
 
         async def take_back() -> None:
             # A permanent link keeps redialing, so take it back rather than let it land later.
-            for step in made:
-                await self._send(Step(step.local, step.remote, 11), sent)
+            for link in made:
+                await self._send(drop_link(link.local, link.remote), sent)
 
         for step in change.connects:
-            error, reached = await self._send(step, sent)
-            if error and reached is not None:
+            link = step.command
+            result = await self._send(link, sent)
+            if not result.taken and result.kind is not Kind.NO_ANSWER:
                 await take_back()
                 kept = " Nothing was dropped." if change.drops else ""
-                return Outcome(False, change.message, sent, f"{self.name(step.local)} refused the link: {error}.{kept}",
-                               change=change, unheard=not reached)
+                return Outcome(False, change.message, sent, f"{self.name(link.local)} refused the link: {result.why}.{kept}",
+                               change=change, unheard=result.kind is Kind.NOT_SENT)
             # With its answer lost the command may have been carried out all the same, so the links tell.
-            made.append(step)
+            made.append(link)
             if step.wait and not (up := await self._comes_up(step, patience)):
                 await take_back()
                 return Outcome(False, change.message, sent,
-                               f"The link from {self.name(step.local)} to {self.name(step.remote)} did not come up "
+                               f"The link from {self.name(link.local)} to {self.name(link.remote)} did not come up "
                                f"within {self.confirm_seconds:.0f} s. It was canceled and nothing was dropped.",
-                               change=change, unheard=up is None or reached is None)
+                               change=change, unheard=up is None or result.kind is Kind.NO_ANSWER)
         for at, step in enumerate(change.drops):
-            error = (await self._send(step, sent)).error
-            if error:
+            result = await self._send(step.command, sent)
+            if not result.taken:
                 kept = " The new link is up, so it is now on both." if change.connects else ""
                 return Outcome(False, change.message, sent,
-                               f"{self.name(step.local)} could not drop {self.name(step.remote)}: {error}.{kept}",
+                               f"{self.name(step.command.local)} could not drop {self.name(step.command.remote)}: {result.why}.{kept}",
                                connected=True, change=self._as_far_as(change, at))
         return Outcome(True, change.message, sent, connected=True, change=change)
 

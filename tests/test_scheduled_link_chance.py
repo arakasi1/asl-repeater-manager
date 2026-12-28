@@ -104,7 +104,7 @@ class Round(RunnerCase):
         verbs = self.engine.verbs
         verbs.clock = asyncio.get_running_loop().time
         verbs.confirm_poll, verbs.confirm_seconds, verbs.left_seconds = CONFIRM_POLL, CONFIRM_SECONDS, LEFT_SECONDS
-        poll, send = self.engine._poll_node, self.engine.run_command
+        poll, send = self.engine._poll_node, self.engine._run_command
 
         async def seen(node):
             await asyncio.sleep(0.05)
@@ -154,7 +154,7 @@ class Round(RunnerCase):
                 await asyncio.sleep(3600)
             return reply
 
-        self.engine._poll_node, self.engine.run_command = seen, sent
+        self.engine._poll_node, self.engine._run_command = seen, sent
 
     def dialed(self):
         """What the node dialed or, as it sits in one hub, is in."""
@@ -264,7 +264,7 @@ class OutageRound(Round):
     def start_service(self):
         super().start_service()
         self.faults = False
-        poll, send = self.engine._poll_node, self.engine.run_command
+        poll, send = self.engine._poll_node, self.engine._run_command
 
         def out(node):
             return any(node in nodes and begins <= self.now < ends for nodes, begins, ends in self.outages)
@@ -285,7 +285,7 @@ class OutageRound(Round):
                 return "OK"  # and it isn't even dialed
             return await send(command, local)
 
-        self.engine._poll_node, self.engine.run_command = seen, sent
+        self.engine._poll_node, self.engine._run_command = seen, sent
 
     def __init__(self, seed, control):
         super().__init__(seed, f"{control} outage")
@@ -554,7 +554,7 @@ class KeptBridgeRound(BridgeRound):
 
     def start_service(self):
         super().start_service()
-        send = self.engine.run_command
+        send = self.engine._run_command
 
         async def sent(command, local):
             # Only the watcher drops it from there while the run is on: the runner's own drop comes after that, or takes
@@ -565,7 +565,7 @@ class KeptBridgeRound(BridgeRound):
                 self.taken_out = f"it was taken out of its target while {on[0].phase}"
             return await send(command, local)
 
-        self.engine.run_command = sent
+        self.engine._run_command = sent
 
     def wrong_now(self, moved):
         if not self.bad_luck and not moved and at("19:45:30") < self.now < at("19:52") and EVENT_2 not in self.linked(BRIDGE):

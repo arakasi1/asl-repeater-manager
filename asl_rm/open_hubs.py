@@ -79,7 +79,7 @@ from typing import Any
 from . import callsigns, demo, socket_messages
 from .actions import DONE, FAILED
 from .ami import AmiError
-from .commands import ilink
+from .commands import drop
 from .link_class import MEMBER, VISITOR
 from .network import is_established
 from .sessions import elapsed_seconds
@@ -597,13 +597,7 @@ class OpenHubWatch:
             return
         unshown = self._sent.get((hub, remote))  # #249: a drop sent before that hasn't shown yet
         self._sent[(hub, remote)] = now
-        try:
-            reply = await self.verbs.run(ilink(hub, 11, remote), hub)
-        except AmiError as exc:
-            error = str(exc) or "Asterisk did not answer"
-        else:
-            first = reply.strip().splitlines()[0] if reply.strip() else ""
-            error = (first[7:] or "command was rejected") if first.startswith("Error: ") else ""
+        error = (await self.verbs.send(drop(hub, remote), hub)).why
         if error:
             log.warning("open hubs: dropping %s from %s failed: %s", remote, hub, error)
         elif self.reason is not None:  # Fork feature (open hubs, #251): the session that ends says why

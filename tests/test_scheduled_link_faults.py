@@ -891,7 +891,7 @@ class TogetherTests(FaultCase):
     async def test_a_scheduled_move_waits_for_a_start_on_the_same_hub(self):
         self.schedule(CANYON, EVENT_1)
         job = self.engine.schedule.add(Job(node=MESA, action="move", at="19:45", days=[SUNDAY], owner="ada", target=EVENT_1))
-        answer, going = self.engine.run_command, asyncio.Event()
+        answer, going = self.engine._run_command, asyncio.Event()
 
         async def slow(command, local):
             if command.endswith(f"ilink 13 {CANYON}"):
@@ -899,7 +899,7 @@ class TogetherTests(FaultCase):
                 await asyncio.sleep(0.1)
             return await answer(command, local)
 
-        self.engine.run_command = slow
+        self.engine._run_command = slow
         self.now = at("19:45")
         tick = asyncio.create_task(self.engine.link_runner.tick(self.now))
         await going.wait()

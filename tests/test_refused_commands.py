@@ -105,7 +105,7 @@ class DisconnectFirstCase(CommandCase):
 
     async def get_application(self):
         app = await super().get_application()
-        recorded = self.engine.run_command
+        recorded = self.engine.node_io.send
 
         self.answers = []
 
@@ -116,7 +116,7 @@ class DisconnectFirstCase(CommandCase):
             self.answers.append(result)
             return result
 
-        self.engine.run_command = answer
+        self.engine.node_io.send = answer
         for number in self.ours:
             self.engine.hub.snapshots[number] = {"conns": [{"node": "1995"}]}
         return app

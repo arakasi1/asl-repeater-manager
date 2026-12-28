@@ -298,7 +298,7 @@ class StoreAndRunTests(unittest.TestCase):
         async def rejected(command, local):
             return "Error: no such node"
 
-        self.engine.run_command = rejected
+        self.engine.node_io.send = rejected
         self.assertTrue(asyncio.run(self.engine.run_scheduled(saved)).startswith("failed"))
         self.assertEqual(self.log.recent()[0]["result"], "failed")
 

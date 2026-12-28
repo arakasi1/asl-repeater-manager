@@ -35,7 +35,7 @@ def bridge(number=BRIDGE, label="DMR Bridge", operator=""):
 class BridgeCase(RunnerCase):
     """The scheduled-links harness with the bridge on the site, dialed into the hub (permanent, transceive).
 
-    ``sent`` has each command as it leaves, after ``Engine.run_command`` has dropped a bridge before its hub dials out
+    ``sent`` has each command as it leaves, after ``Engine.send_command`` has dropped a bridge before its hub dials out
     (#229), so it has them in the order they went; a reply ``on_send`` makes up still goes through that.
     """
 

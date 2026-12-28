@@ -401,7 +401,7 @@ class AuditHttpTests(AioHTTPTestCase):
         async def broken(command, local):
             raise AmiError("connection refused")
 
-        self.engine.run_command = broken
+        self.engine.node_io.send = broken
         body = {"node": "1998", "action": "connect", "target": "2000"}
         response = await self.client.post("/api/command", json=body, headers=self.as_user("op"))
         self.assertEqual(response.status, 502)
@@ -413,7 +413,7 @@ class AuditHttpTests(AioHTTPTestCase):
         async def rejected(command, local):
             return "Error: no such node"
 
-        self.engine.run_command = rejected
+        self.engine.node_io.send = rejected
         body = {"node": "1998", "action": "connect", "target": "2000"}
         response = await self.client.post("/api/command", json=body, headers=self.as_user("op"))
         self.assertEqual(response.status, 200)

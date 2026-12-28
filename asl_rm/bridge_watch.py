@@ -14,7 +14,7 @@ seen only once it is there, so outside audio can reach the talkgroup until then.
 
 The dashboard's own outgoing links (#229) go through ``dialing``
 first, which drops the bridge before the hub dials, so none goes out at all:
-``Engine.run_command`` calls it for every ``rpt cmd N ilink`` connect the
+``Engine.send_command`` calls it for every ``rpt cmd N ilink`` connect the
 dashboard sends, from the verbs (Link to, Add, a scheduled link's start, Undo
 and a scheduled link's end putting a link back), Advanced controls and
 Admin's Schedule tab alike. Advanced controls' Disconnect first, whose ``ilink 6`` on
@@ -97,11 +97,11 @@ from typing import Any, NamedTuple
 from . import limited_view, socket_messages
 from .actions import DONE, FAILED
 from .ami import AmiError
-from .commands import ilink
+from .commands import LinkCommand, drop as drop_link, link as make_link
 from .link_class import LINKED, OUTGOING
 from .network import is_established
 from .scheduled_links import BridgeDrop, BridgeKeep, RunLink, ScheduledLinkStore
-from .verbs import MODE_CODES, PERMANENT, Link, TakenOut, Unread, VerbError, Verbs
+from .verbs import Link, TakenOut, Unread, VerbError, Verbs, turned
 
 log = logging.getLogger("asl_rm")
 
@@ -147,11 +147,6 @@ def _without(links: Mapping[str, dict], dropped: Iterable[Link]) -> dict[str, di
     gone = {frozenset((link.a, link.b)) for link in dropped}
     return {node: {other: conn for other, conn in conns.items() if frozenset((node, other)) not in gone}
             for node, conns in links.items()}
-
-
-def _turned(conn: Mapping[str, Any]) -> dict[str, Any]:
-    """A link as the other end has it: what one dialed, the other received."""
-    return {**conn, "direction": {"OUT": "IN", "IN": "OUT"}.get(str(conn.get("direction") or "").upper(), "")}
 
 
 async def cut_first(watch: BridgeWatch | None, hub: str, target: str) -> Callable[[], Awaitable[None]]:
@@ -467,7 +462,7 @@ class BridgeWatch:
             now = self.clock()
             for bridge in (node for node in self.verbs.roles if node in self.verbs.bridges):
                 own, hubs = await self._links(bridge) or {}, await self._links(hub) or {}
-                conn = own[hub] if hub in own else _turned(hubs[bridge]) if bridge in hubs else None
+                conn = own[hub] if hub in own else turned(hubs[bridge]) if bridge in hubs else None
                 if conn is None or self.store.bridge_drops(node=bridge, hub=hub):
                     continue
                 await self._leave(bridge, hub, conn, Outside(hub, ""), now, None,
@@ -617,7 +612,7 @@ class BridgeWatch:
     def _in_hubs(self, bridge: str, links: Mapping[str, dict]) -> dict[str, dict]:
         """The bridge's links to our hubs, as the bridge has them, or else as the hub does."""
         own = links.get(bridge, {})
-        return {hub: own[hub] if hub in own else _turned(links[hub][bridge]) for hub in self.verbs.hubs
+        return {hub: own[hub] if hub in own else turned(links[hub][bridge]) for hub in self.verbs.hubs
                 if hub in own or bridge in links.get(hub, {})}
 
     async def _tell(self, bridges: list[str], links: Mapping[str, dict], groups: Mapping[str, frozenset[str]],
@@ -702,18 +697,16 @@ class BridgeWatch:
             drop = BridgeDrop(bridge, hub, link.mode, link.permanent, cause.source, cause.remote, now)
         self.store.bridge_dropped(drop)
         why = why or f"while {self.verbs.name(cause.source)} is linked to {self.verbs.name(cause.remote)}"
-        if not await self._send(LEAVE, drop, ilink(bridge, 11, hub), why):
+        if not await self._send(LEAVE, drop, drop_link(bridge, hub), why):
             self._left_now.add((bridge, hub))
 
     async def _return(self, drop: BridgeDrop, now: float, kept_for: list[Outside]) -> None:
         if not self._due(drop.node, drop.hub, RETURN, now):
             return
-        code = MODE_CODES.get(drop.mode, MODE_CODES["Transceive"])
-        code += 0 if drop.permanent is False else PERMANENT
         # The join may have ended rather than the outside link, so this says only what is sure.
         why = f"it is kept in {self.verbs.while_linked(kept_for)}" if kept_for else f"{self.verbs.name(drop.hub)} no longer links out"
         why += f"; {self._left(drop)}"
-        await self._send(RETURN, drop, ilink(drop.node, code, drop.hub), why)
+        await self._send(RETURN, drop, make_link(drop.node, drop.hub, drop.mode, drop.permanent), why)
 
     def _left(self, drop: BridgeDrop) -> str:
         """Why the bridge left, from its saved drop: one with no outside node left before Disconnect first (``cutting``)."""
@@ -721,15 +714,9 @@ class BridgeWatch:
             return f"it left before {self.verbs.name(drop.hub)} dropped all its links"
         return f"it left while {self.verbs.name(drop.source)} was linked to {self.verbs.name(drop.remote)}"
 
-    async def _send(self, action: str, drop: BridgeDrop, command: str, why: str) -> str:
+    async def _send(self, action: str, drop: BridgeDrop, command: LinkCommand, why: str) -> str:
         """Send one command to the bridge's own node, and log it; what it failed with, "" when it was taken."""
-        try:
-            reply = await self.verbs.run(command, drop.node)
-        except AmiError as exc:
-            error = str(exc) or "Asterisk did not answer"
-        else:
-            first = reply.strip().splitlines()[0] if reply.strip() else ""
-            error = (first[7:] or "command was rejected") if first.startswith("Error: ") else ""
+        error = (await self.verbs.send(command, drop.node)).why
         if error:
             log.warning("bridges: %s %s %s failed: %s", action, drop.node, drop.hub, error)
         if action == RETURN:  # what the hub's ⚠ says, should the bridge not come back

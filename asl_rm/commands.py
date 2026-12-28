@@ -17,6 +17,13 @@ if TYPE_CHECKING:  # Fork feature (Advanced drawer): refuses_advanced's types on
 
 NODE_RE = re.compile(r"^[0-9]{1,8}$")
 DTMF_RE = re.compile(r"^[0-9*#A-Da-d]+$")
+# How ``rpt cmd N ilink`` makes a link in each mode a snapshot shows; the permanent form is 10 more.
+MODE_CODES = {"Transceive": 3, "Monitor": 2, "Local Monitor": 8}
+PERMANENT = 10
+# A raw command that links two nodes, in any mode, permanently or not.
+LINKS_TO = re.compile(r"rpt cmd (\d+) ilink 1?[238] (\d+)")
+# The names of the link commands.
+LINK, DROP, DROP_ALL = "link", "drop", "drop all"
 ALLOWED_PREFIXES = ("rpt ", "voter ", "database ", "iax2 ", "core show ", "susb ", "radio ")
 _FORBIDDEN = set(";|&\n\r`$")
 
@@ -58,16 +65,48 @@ def expand_template(template: str, local: str, remote: str | None) -> str:
     return check_command(text)
 
 
-def ilink(local: str, code: int, target: str | None = None) -> str:
-    local = _node(local, "local node")
-    if code not in {1, 2, 3, 6, 8, 11, 12, 13, 18}:
-        raise CommandError("unknown link code")
-    if code == 6:
-        return check_command(f"rpt cmd {local} ilink 6")
-    if not target:
+class LinkCommand(str):
+    """The text of a link command, which also knows its ``name`` (LINK, DROP or DROP_ALL), the node ``local`` whose AMI
+    login sends it and the one at the far end, ``remote`` ("" for DROP_ALL). ``link``, ``drop`` and ``drop_all`` make one."""
+
+    name: str
+    local: str
+    remote: str
+
+    def __new__(cls, name: str, local: str, code: int, remote: str = "") -> LinkCommand:
+        command = super().__new__(cls, check_command(f"rpt cmd {local} ilink {code} {remote}"))
+        command.name, command.local, command.remote = name, local, remote
+        return command
+
+
+def _far_end(value: str | None) -> str:
+    if not value:
         raise CommandError("target node is required")
-    target = _node(target, "target node")
-    return check_command(f"rpt cmd {local} ilink {code} {target}")
+    return _node(value, "target node")
+
+
+def link(local: str, remote: str | None, mode: str = "Transceive", permanent: bool | None = None) -> LinkCommand:
+    """Link ``local`` to ``remote``. One not known to be permanent or not is made so: it is then redialed after an outage."""
+    code = MODE_CODES.get(mode, MODE_CODES["Transceive"]) + (0 if permanent is False else PERMANENT)
+    return LinkCommand(LINK, _node(local, "local node"), code, _far_end(remote))
+
+
+def drop(local: str, remote: str | None) -> LinkCommand:
+    """Drop ``local``'s link to ``remote``, a permanent one too."""
+    return LinkCommand(DROP, _node(local, "local node"), 11, _far_end(remote))
+
+
+def drop_all(local: str) -> LinkCommand:
+    """Drop every link of ``local``."""
+    return LinkCommand(DROP_ALL, _node(local, "local node"), 6)
+
+
+def dialed(command: str) -> tuple[str, str] | None:
+    """The two nodes a command links, the one that dials first; None for any other. A raw one is known by its text."""
+    if isinstance(command, LinkCommand):
+        return (command.local, command.remote) if command.name == LINK else None
+    made = LINKS_TO.fullmatch(" ".join(command.split()))
+    return (made[1], made[2]) if made else None
 
 
 def dtmf(local: str, digits: str) -> str:
@@ -87,19 +126,18 @@ def action_command(
     digits: str | None = None,
     template: str | None = None,
 ) -> str:
-    """Map a dashboard action onto one manager command."""
+    """Map a dashboard action onto one manager command: a ``LinkCommand``, but for "dtmf" and "custom"."""
     name = action.strip().lower()
-    extra = 10 if permanent else 0
     if name == "connect":
-        return ilink(local, 3 + extra, target)
+        return link(local, target, "Transceive", bool(permanent))
     if name == "monitor":
-        return ilink(local, 2 + extra, target)
+        return link(local, target, "Monitor", bool(permanent))
     if name == "local_monitor":
-        return ilink(local, 8 + extra, target)
+        return link(local, target, "Local Monitor", bool(permanent))
     if name == "disconnect":
-        return ilink(local, 11, target)
+        return drop(local, target)
     if name == "disconnect_all":
-        return ilink(local, 6)
+        return drop_all(local)
     if name == "dtmf":
         return dtmf(local, digits or "")
     if name == "custom":

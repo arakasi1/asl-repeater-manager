@@ -79,7 +79,7 @@ CROWD_APPS = (
     "N0XUL", "N0XJE", "N0XPO", "N0XMI", "N0XDA", "N0XYT",
 )
 
-# What run_command shows for "Response: Error" with no output, which is what
+# What a command's answer reads for "Response: Error" with no output, which is what
 # a login without the command privilege gets back.
 REFUSED = "Error: command was rejected"
 

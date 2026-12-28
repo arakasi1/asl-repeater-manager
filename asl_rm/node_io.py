@@ -5,7 +5,7 @@
 this is a demo.
 
 What the engine tells the bridge watch and the scheduled link runner about a command stays above it, in
-``Engine.run_command``, which is the one caller of ``send``: a command sent here directly would go past both.
+``Engine.send_command``, which is the one caller of ``send``: a command sent here directly would go past both.
 """
 
 from __future__ import annotations
@@ -19,6 +19,7 @@ from typing import Any, Protocol
 from . import demo, demo_network
 from .ami import AmiDown, AmiError, AmiPool
 from .astdb import NodeDirectory
+from .command_result import ERROR
 from .config import NodeConfig, Settings
 from .parser import build_snapshot, node_status, parse_voter, tx_state
 
@@ -229,7 +230,7 @@ def _answer(raw: str) -> str:
     text = "\n".join(lines).strip()
     if "response: error" in raw.lower():
         # A refusal with no output gives its reason in Message: (#54).
-        return "Error: " + (text or "\n".join(filter(None, messages)) or "command was rejected")
+        return ERROR + (text or "\n".join(filter(None, messages)) or "command was rejected")
     return text or "OK"
 
 

@@ -1977,7 +1977,7 @@ class BridgeOutTests(SiteApp, AioHTTPTestCase):
             return "OK"
 
         self.engine._poll_node = answer
-        self.engine.run_command = accepted
+        self.engine.node_io.send = accepted
         app.router.add_get("/ws", websocket)
         return app
 
@@ -2061,7 +2061,7 @@ class OpenHubWarningTests(SiteApp, AioHTTPTestCase):
             return "OK"
 
         self.engine._poll_node = answer
-        self.engine.run_command = accepted
+        self.engine.node_io.send = accepted
         app.router.add_get("/ws", websocket)
         return app
 

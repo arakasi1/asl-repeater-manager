@@ -244,14 +244,14 @@ class OnNowTests(HubScheduleCase):
     def hold(self, *nodes):
         """Each of these nodes' start waits, once sent, until the returned event is set."""
         release = asyncio.Event()
-        answer = self.engine.run_command
+        answer = self.engine._run_command
 
         async def held(command, local):
             if any(command.endswith(f"{EVENT_1} ilink 13 {node}") for node in nodes):
                 await release.wait()
             return await answer(command, local)
 
-        self.engine.run_command = held
+        self.engine._run_command = held
         self.addCleanup(release.set)  # before the engine closes, whatever the test found
         return release
 

@@ -162,10 +162,9 @@ async def run_link(verbs: Verbs, job: Job, command: str) -> str:
             return IN_PLACE
     except VerbError:
         pass
-    reply = (await verbs.run(command, job.node)).strip()
-    first = reply.splitlines()[0] if reply else "OK"
-    if first.startswith("Error: "):
-        return "failed: " + first[7:]
+    result = await verbs.send(command, job.node)
+    if not result.taken:
+        return f"failed: {result.why}"
     why = ""
 
     async def done() -> bool:
@@ -176,4 +175,4 @@ async def run_link(verbs: Verbs, job: Job, command: str) -> str:
     settled, unread = await _settles(verbs, done)
     if not settled and not unread:
         return f"failed: sent, but reading the links back, {why} · {command}"
-    return f"ran {command} ({first})" + (f", but {unread}" if unread else "")
+    return f"ran {command} ({result.said})" + (f", but {unread}" if unread else "")

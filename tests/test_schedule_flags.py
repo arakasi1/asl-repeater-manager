@@ -88,7 +88,7 @@ class FlagApp:
         async def refused(_command, _local):
             return f"Error: {reason}"
 
-        self.engine.run_command = refused
+        self.engine.node_io.send = refused
 
     async def open_page(self, user):
         """A page's live connection, subscribed, with the flags of its replay."""
@@ -139,7 +139,7 @@ class FailureFlagTests(FlagApp, AioHTTPTestCase):
         async def broken(_command, _local):
             raise OSError("disk full")
 
-        self.engine.run_command = broken
+        self.engine.node_io.send = broken
         self.job()
         with self.assertLogs("asl_rm", "ERROR"):
             await self.engine.run_due(DUE)

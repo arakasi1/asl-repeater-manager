@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import re
 import sqlite3
 import time
 from collections import defaultdict
@@ -31,7 +30,8 @@ from . import node_io
 from .favorites_viewers import FavoritesViewers  # Fork fix (favorites on demand)
 from .airtime import AirTimeReader  # Fork feature (air time)
 from .actions import DONE, FAILED, REFUSED, ActionLog
-from .commands import NODE_RE, action_command, check_command, refuses_advanced
+from .command_result import Result
+from .commands import NODE_RE, action_command, check_command, dialed, refuses_advanced
 from . import limited_view  # Fork feature (next scheduled link)
 from . import bridge_tunes  # Fork feature (bridges, #228)
 from . import schedule_verbs  # Fork feature (scheduled verbs)
@@ -85,8 +85,6 @@ log = logging.getLogger("asl_rm")
 
 POLITE_POLL = 0.5
 POLITE_CLEAR = 1.5
-# Fork feature (scheduled links): a command that links two nodes, in any mode, permanently or not.
-LINKS_TO = re.compile(r"rpt cmd (\d+) ilink 1?[238] (\d+)")
 # Fork feature (scheduled verbs): how long Run now waits for a play before answering that it's still waiting.
 RUN_NOW_WAIT = 5.0
 SEND_TIMEOUT = 2.0
@@ -501,7 +499,7 @@ class Engine:
         self.demo_links = demo.demo_network.LiveLinks(links=demo.demo_network.RUNNING_LINKS, gates=demo.demo_network.GATES)
         self.verbs = Verbs(
             {node: settings.node_info(node) for node in settings.monitored_ids()},
-            run=lambda command, local: self.run_command(command, local),
+            send=lambda command, local: self.send_command(command, local),
             read=lambda node: self._poll_node(node),
             display=display_labels(settings),  # Fork feature (shared labels)
         )
@@ -1654,13 +1652,12 @@ class Engine:
             check_command(built)
             if job.action != "command" and self.settings.has_roles():  # Fork feature (scheduled verbs): read back.
                 return await schedule_verbs.run_link(self.verbs, job, built)
-            output = await self.run_command(built, job.node)
+            result = await self.send_command(built, job.node)
         except StayedBusy as exc:  # Fork feature (scheduled messages): one that isn't to play any more didn't fail.
             return self._barred_waiting(job, before) or f"failed: {exc}"
         except (AmiError, ValueError) as exc:
             return f"failed: {exc}"
-        first = output.strip().splitlines()[0] if output.strip() else "OK"
-        return "failed: " + first[7:] if first.startswith("Error: ") else f"ran {built} ({first})"
+        return f"ran {built} ({result.said})" if result.taken else f"failed: {result.why}"
 
     async def access_lists(self, local: str, strict: bool = False) -> dict:
         """The node's allow and deny lists.
@@ -1869,26 +1866,34 @@ class Engine:
         return done
 
     async def run_command(self, command: str, local: str) -> str:
-        """Fork feature (scheduled links): ``_run_command``, and the runner told of each link someone makes.
+        """``send_command`` for one whose output is wanted: Asterisk's answer as text, also when it refused. Raises AmiError
+        when there is none."""
+        return (await self.send_command(command, local)).text()
 
-        Fork feature (bridges, #229): every command the dashboard sends comes here, so a link one of our hubs dials drops
-        the bridge it would take out of its hub first, and a refused one brings it back (``BridgeWatch.dialing``).
+    async def send_command(self, command: str, local: str) -> Result:
+        """Send a command, named (``commands.LinkCommand``) or raw, through ``local``'s AMI login; what came of it.
+
+        Every command the dashboard sends comes here, so a link one of our hubs dials drops the bridge it would take out
+        of its hub first, and one that isn't made brings it back (``BridgeWatch.dialing``, #229). The scheduled link runner
+        is told of each link someone makes.
         """
-        made = LINKS_TO.fullmatch(" ".join(command.split()))
-        watch = self.bridge_watch if made else None
+        dial = dialed(command)
+        watch = self.bridge_watch if dial else None
         if watch is not None:
-            await watch.dialing([made.groups()])
+            await watch.dialing([dial])
         try:
-            reply = await self._run_command(command, local)
+            result = Result.read(await self._run_command(command, local))
+        except AmiError as exc:
+            result = Result.unanswered(exc)
         except Exception:
             if watch is not None:
-                await watch.not_dialed([made.groups()])
+                await watch.not_dialed([dial])
             raise
-        if watch is not None and reply.startswith("Error: "):
-            await watch.not_dialed([made.groups()])
-        if made and self.link_runner is not None and not reply.startswith("Error: "):
-            self.link_runner.linked_by_hand(*made.groups())
-        return reply
+        if watch is not None and not result.taken:
+            await watch.not_dialed([dial])
+        if dial and result.taken and self.link_runner is not None:
+            self.link_runner.linked_by_hand(*dial)
+        return result
 
     async def _run_command(self, command: str, local: str) -> str:
         return await self.node_io.send(command, local)

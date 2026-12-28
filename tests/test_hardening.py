@@ -20,6 +20,7 @@ from live_page import ANYONE
 from asl_rm import ami
 from asl_rm.admin import tail_lines
 from asl_rm.auth import AuthStore, User
+from asl_rm.command_result import Result
 from asl_rm.monitor import Hub
 from asl_rm.server import SECURITY_HEADERS, _recent_failures, command, guard, headers, health, websocket
 
@@ -453,7 +454,8 @@ class WebHardeningTests(AioHTTPTestCase):
                 subscribe=lambda ws, nodes: self.subscribed.append(nodes),
                 replay=mock.AsyncMock(),
             ),
-            run_command=mock.AsyncMock(return_value="OK"),
+            run_command=(sent := mock.AsyncMock(return_value=Result.read("OK"))),
+            send_command=sent,  # one mock, whichever way a command goes
             record=lambda *args, **kwargs: None,
             bridge_watch=None,  # Fork feature (bridges, #229): a site without a bridge
         )

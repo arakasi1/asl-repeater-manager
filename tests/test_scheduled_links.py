@@ -366,14 +366,14 @@ class HubControlTests(RunnerCase):
         self.schedule(EVENT_1, OUTSIDE, name="Slow")
         self.schedule(EVENT_2, OTHER, name="Quick")
         release = asyncio.Event()
-        answer = self.engine.run_command
+        answer = self.engine._run_command
 
         async def slow(command, local):
             if command.endswith(f"ilink 13 {OUTSIDE}"):
                 await release.wait()
             return await answer(command, local)
 
-        self.engine.run_command = slow
+        self.engine._run_command = slow
         self.now = at("19:45")
         first = asyncio.create_task(self.engine.link_runner.tick(self.now))
         while OTHER not in self.linked(EVENT_2):
@@ -571,7 +571,7 @@ class RestartTests(RunnerCase):
                                 raise asyncio.CancelledError
                         return demo.command_result(command, local, self.links, self.now)
 
-                    self.engine.run_command = stop
+                    self.engine._run_command = stop
                     for clock in ("19:45", "21:00"):
                         self.now = at(clock)
                         self.hear_silence()

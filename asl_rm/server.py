@@ -27,7 +27,7 @@ from .admin import ASTERISK_ACTIONS, POWER_ACTIONS, AdminError
 from .ami import AmiError
 from .astdb import search_directory
 from .auth import User, setup_code, setup_code_matches
-from .commands import NODE_RE, CommandError, action_command, check_command, refuses_advanced, refuses_schedule
+from .commands import NODE_RE, CommandError, action_command, check_command, drop_all, refuses_advanced, refuses_schedule
 from .favorites import GENERAL, Favorite, add_favorite, list_files, load_file, remove_favorite, save_file
 from .favorites_version import StaleFavorites, load_current, read_versioned  # Fork feature (favorites version check)
 from .favorites_edit import add_heading, move_entry, remove_entry, rename_entry, show_on, target as entry_target  # Fork feature (favorites Edit list)
@@ -2294,29 +2294,29 @@ async def command(request: web.Request) -> web.Response:
     if body.get("disconnect_first") and action in {"connect", "monitor", "local_monitor"}:
         current = engine.hub.snapshots.get(local) or {}
         if current.get("conns"):
-            drop = action_command("disconnect_all", local)
-            # Fork feature (bridges, #229): ilink 6 would cut the hub's bridge too, so it leaves first and comes back.
+            drop = drop_all(local)
+            # ilink 6 would cut the hub's bridge too (#229), so it leaves first and comes back.
             not_cut = await cut_first(engine.bridge_watch, local, target)
-            refusal = (await engine.run_command(drop, local)).strip()
-            # Fork fix (#54): linking anyway would stack the new link on the old ones.
-            if refusal.startswith("Error: "):
-                await not_cut()  # Fork feature (bridges, #229)
+            emptied = await engine.send_command(drop, local)
+            refusal = emptied.text().strip()
+            # Linking anyway would stack the new link on the old ones (#54).
+            if not emptied.taken:
+                await not_cut()
                 extra = "permanent" if body.get("permanent") else ""
                 _log(request, _command_label(body), node=local, target=target or "",
-                     detail=" · ".join(filter(None, [extra, drop, refusal.splitlines()[0]])), result=FAILED)
+                     detail=" · ".join(filter(None, [extra, drop, emptied.said])), result=FAILED)
                 detail = f"{refusal}\nDisconnect all was refused, so the old links are still up and {target} was not linked."
                 return web.json_response({"ok": True, "command": built, "detail": detail[:4000]})
             _log(request, "disconnect all", node=local, detail=f"before {action.replace('_', ' ')} {target}")
             await asyncio.sleep(0.5)
-    detail = await engine.run_command(built, local)
-    # Fork feature (action log): the same name a refusal is logged by, and a rejected command logged as failed.
+    result = await engine.send_command(built, local)
+    detail = result.text()  # raises when there was no answer
+    # The same name a refusal is logged by, and a rejected command logged as failed.
     label = _command_label(body)
     extra = "permanent" if body.get("permanent") and action in {"connect", "monitor", "local_monitor"} else ""
-    # Asterisk answers a command it rejects with an "Error: " line, not an AMI error.
-    first = detail.strip().splitlines()[0] if detail.strip() else ""
-    rejected = first.startswith("Error: ")
-    _log(request, label, node=local, target=target or "", detail=" · ".join(filter(None, [extra, built, rejected and first])),
-         result=FAILED if rejected else DONE)
+    _log(request, label, node=local, target=target or "",
+         detail=" · ".join(filter(None, [extra, built, not result.taken and result.said])),
+         result=DONE if result.taken else FAILED)
     return web.json_response({"ok": True, "command": built, "detail": detail[:4000]})
 
 

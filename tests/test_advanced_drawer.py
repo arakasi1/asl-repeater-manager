@@ -72,13 +72,13 @@ class CommandCase(AioHTTPTestCase):
         directory = NodeDirectory(data / "astdb.txt", data / "asdb.txt", "", 15)
         self.engine = Engine(settings, auth, directory, None, self.log, self.store)
         self.sent = []
-        answer = self.engine.run_command
+        answer = self.engine.node_io.send
 
         async def recorded(text, local):
             self.sent.append((local, text))
             return await answer(text, local)
 
-        self.engine.run_command = recorded
+        self.engine.node_io.send = recorded
         self.tokens = {name: auth.create_session(auth.get_user(name)) for name in ("ada", "op")}
         app = web.Application(middlewares=[guard])
         app["engine"] = self.engine
