@@ -86,7 +86,7 @@ import math
 import time
 from collections import deque
 from collections.abc import Awaitable, Callable, Collection, Iterable, Iterator, Mapping, Set
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, contextmanager, nullcontext
 from dataclasses import dataclass, field, replace
 from enum import Enum, auto
 from functools import partial
@@ -373,10 +373,16 @@ class NoBridgeWatch:
     async def make(self, _change: Change, send: Callable[[], Awaitable[Outcome]]) -> Outcome:
         return await send()
 
+    def planning(self, _change: Change) -> AbstractContextManager[None]:
+        return nullcontext()
+
     async def leaves_for_good(self, _bridge: str, _hub: str, take_out: Callable[[], Awaitable[bool]]) -> bool:
         return await take_out()
 
     def saved_drop(self, _bridge: str) -> None:
+        return None
+
+    def coming_home(self, _bridge: str) -> None:
         return None
 
     async def may_join(self, bridge: str, _hub: str, asks: Asks, kept: Collection[BridgeKeep] = (), *,
@@ -989,7 +995,8 @@ class Verbs:
         Refused too, with nothing sent, when a hub that isn't answering may hold the bridge or would have to drop it."""
         if answer.verdict is not Verdict.WAITS:  # an outside link to wait for is told last, after what else is in the way
             answer.or_raise()
-        saved = self.bridge_watch.saved_drop(bridge)
+        # Both before the links are read: a round that sees the bridge back meanwhile forgets them.
+        saved, coming = self.bridge_watch.saved_drop(bridge), self.bridge_watch.coming_home(bridge)
         own, (held, silent) = await asyncio.gather(self.answering(bridge), self._held_by_hubs(bridge))
         # Whichever end dialed it: a hub that dialed the bridge would otherwise keep it, in two hubs.
         links = self._both_ends(own, held)
@@ -1005,12 +1012,14 @@ class Verbs:
             raise VerbError(f"{self.name(bridge)} is already linked to {self.name(hub)}")
         hubs = self._hubs_in(links)
         replaced = await self.bridge_links(bridge, {other: links[other] for other in self.hubs if other in links})
+        confirm = self._ask_to_link(bridge, hub, replaced) + self._heard_there(bridge, hub, answer.heard_on)
+        if coming is not None and coming.hub != hub and coming.hub not in links:
+            # Its link home may be there and not show yet (#343), so it is dropped as if it did. The question doesn't name it.
+            replaced.append(Link(bridge, coming.hub, coming.mode, coming.permanent))
         # One that is out of its hub while the hub links out has its link as it was in its saved drop.
         out_of = None if replaced else saved
         mode = replaced[0].mode if replaced else out_of.mode if out_of else "Transceive"
-        change = self._change(bridge, hub, "", [Link(bridge, hub, mode)], replaced,
-                              self._ask_to_link(bridge, hub, replaced) + self._heard_there(bridge, hub, answer.heard_on),
-                              {bridge: hubs})
+        change = self._change(bridge, hub, "", [Link(bridge, hub, mode)], replaced, confirm, {bridge: hubs})
         answer.or_raise()
         change.cleared = True
         change.keeps = list(answer.keeps)
@@ -1206,7 +1215,8 @@ class Verbs:
         acts on, and that plan is the one sent: the links the first was made from
         may have changed meanwhile. So whatever a change needs to go ahead (the
         user's rights, the answer to its question) belongs in ``plan``, which
-        raises to send nothing.
+        raises to send nothing. From that second plan on the bridge watch brings
+        no bridge that the change moves back to another hub (``BridgeWatch.planning``).
 
         With ``undo`` False (a change the schedule makes) that user's Undo is left as it is.
         While another change to one of the nodes runs, this waits up to ``wait`` seconds, and then raises VerbBusy. It
@@ -1214,11 +1224,13 @@ class Verbs:
         called just before anything is sent.
         """
         deadline = self.clock() + wait
-        nodes = self._holds(await plan())
+        change = await plan()
+        nodes = self._holds(change)
         while True:
             try:
                 with self.hold(nodes):
-                    change = await plan()
+                    with self.bridge_watch.planning(change):
+                        change = await plan()
                     if self._holds(change) <= nodes:
                         sending()
                         outcome = await self.bridge_watch.make(change, partial(self._send_change, change, wait))

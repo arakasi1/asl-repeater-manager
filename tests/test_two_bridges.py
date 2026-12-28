@@ -7,9 +7,11 @@ guest's net, Event 2 and Valley Hub link out to nothing.
 """
 
 import asyncio
+import itertools
 import unittest
 from unittest import mock
 
+from test_bridge_change import HubFreeMeanwhile
 from test_bridge_kept import KeptCase
 from test_bridge_schedule import ScheduleCase
 from test_bridge_watch import BRIDGE as DMR, NET, bridge
@@ -306,7 +308,7 @@ class OneKeptTests(TwoCase):
                     await self.round("19:20", [back(other, HUB)], **{named(one): now, named(other): HUB})
 
 
-class OneChangedTests(TwoCase):
+class OneChangedTests(HubFreeMeanwhile, TwoCase):
     """One is moved or disconnected while the other is out for an outside link."""
 
     CASES = [(one, OTHER_ONE[one], how, undone)
@@ -360,6 +362,23 @@ class OneChangedTests(TwoCase):
                 await asyncio.gather(*rounds)
                 self.assertEqual((len(rounds), self.sent), (1, [into(one, PARTNER_HUB), back(other, HUB)]))
                 await self.round("19:10", [], **{named(one): PARTNER_HUB, named(other): HUB})
+
+    async def test_that_link_ends_at_any_step_of_the_ones_move(self):
+        for one in (DMR, YSF):
+            for step in itertools.count():
+                with self.subTest(one, step=step):
+                    other = OTHER_ONE[one]
+                    await self.begin(*SAME)
+                    self.dial(HUB, STATEWIDE)
+                    await self.watch("19:05")
+                    rounds = self.frees_the_hub_at(step)
+                    self.assertTrue((await self.engine.verbs.carry_out(lambda: self.engine.verbs.add(EVENT_2, one), "ada")).ok)
+                    if not rounds:
+                        break
+                    await asyncio.gather(*rounds)
+                    await self.watch("19:10")
+                    await self.round("19:15", [], **{named(one): EVENT_2, named(other): HUB})
+            self.assertGreater(step, 15)
 
     async def test_in_a_hub_that_link_doesnt_reach(self):
         for one, other, how, undone in self.CASES:

@@ -6,12 +6,13 @@ by what is sent, where the bridge is, and what the watcher's next rounds do; ``w
 """
 
 import asyncio
+import itertools
 import sqlite3
 import unittest
 
 from test_bridge_schedule import ScheduleCase
 from test_bridge_watch import BRIDGE, NET, BridgeCase
-from test_scheduled_links import EVENT_1, EVENT_2, EVENT_GUEST, HUB, STATEWIDE, RunnerCase
+from test_scheduled_links import EVENT_1, EVENT_2, EVENT_GUEST, HUB, STATEWIDE, RunnerCase, at
 
 from asl_rm.verbs import VerbError
 
@@ -456,6 +457,210 @@ class UndoOfAMoveWhileOutTests(ChangeCase):
                 self.assertTrue((await self.change("undo", "ada")).ok)
                 self.assertEqual(self.sent, [LEAVES_EVENT_2])
                 await self.goes_back_to_its_hub()
+
+
+class HubFreeMeanwhile:
+    """The bridge is out of its hub for an outside link that ends just as something takes it to another hub (#343)."""
+
+    async def begins_out(self):
+        await self.again()
+        self.dial(HUB, STATEWIDE)
+        await self.watch()
+        self.assertEqual((self.linked(BRIDGE), self.out()), ({}, OUT_FOR_STATEWIDE))
+
+    def frees_the_hub_at(self, step):
+        """At the read or command after ``step`` more, the outside link ends and a round of the watcher comes, as far as one
+        may run then. Returns the rounds that came: empty when there weren't that many steps."""
+        read, send, left, rounds = self.scripted.read, self.scripted.send, [step], []
+
+        async def look():
+            left[0] -= 1
+            if left[0] == -1:
+                self.drop(HUB, STATEWIDE)
+                rounds.append(asyncio.create_task(self.engine.bridge_watch.tick(self.now)))
+                for _ in range(200):
+                    await asyncio.sleep(0)
+
+        async def reads(node):
+            await look()
+            return await read(node)
+
+        async def sends(command, local):
+            await look()
+            return await send(command, local)
+
+        self.scripted.read, self.scripted.send = reads, sends
+        return rounds
+
+    async def return_is_on_its_way(self, *, answered=True):
+        """The hub is free and a round has sent the return, whose link no read shows until the bridge gets another command."""
+        self.drop(HUB, STATEWIDE)
+        if not answered:
+            self.scripted.stop_after(0, carried_out=True)
+        await self.watch()
+        self.scripted.answer_again()
+        self.assertEqual(self.sent, [RETURNS])
+        self.sent.clear()
+
+        def hides(node, snapshot):
+            gone = {BRIDGE: HUB, HUB: BRIDGE}.get(node) if not self.sent else None
+            return {**snapshot, "conns": [conn for conn in snapshot["conns"] if str(conn["node"]) != gone]}
+
+        self.scripted.on_read = hides
+
+
+class MoveAsItsHubIsFreeTests(HubFreeMeanwhile, ScheduleCase, ChangeCase):
+    async def test_at_every_step_it_ends_in_the_one_hub_it_was_moved_to_and_undo_takes_it_home(self):
+        for step in itertools.count():
+            with self.subTest(step=step):
+                await self.begins_out()
+                rounds = self.frees_the_hub_at(step)
+                outcome = await self.change("add", EVENT_2, BRIDGE)
+                if not rounds:
+                    break
+                await asyncio.gather(*rounds)
+                self.assertEqual((outcome.ok, outcome.undo), (True, True), outcome)
+                self.is_left({EVENT_2})
+                await self.round([])
+                self.is_left({EVENT_2})
+                self.assertTrue((await self.change("undo", "ada")).ok)
+                await self.watch()
+                await self.watch()
+                self.is_left({HUB})
+        self.assertGreater(step, 15)
+
+    async def test_with_the_return_sent_and_its_link_not_showing_yet_that_link_is_dropped_too(self):
+        for answered in (True, False):
+            with self.subTest(answered=answered):
+                await self.begins_out()
+                await self.return_is_on_its_way(answered=answered)
+                outcome = await self.change("add", EVENT_2, BRIDGE)
+                self.assertEqual((outcome.ok, outcome.undo, self.sent), (True, True, [f"{BRIDGE} ilink 13 {EVENT_2}", LEAVES]))
+                await self.round([])
+                self.is_left({EVENT_2})
+                self.assertTrue((await self.change("undo", "ada")).ok)
+                self.assertEqual(self.sent, [RETURNS, LEAVES_EVENT_2])
+                await self.round([])
+                self.is_left({HUB})
+
+    async def test_the_question_names_only_a_link_that_shows(self):
+        """So a Yes to it from before the return holds."""
+        await self.begins_out()
+        asked = (await self.engine.verbs.add(EVENT_2, BRIDGE)).confirm
+        await self.return_is_on_its_way()
+        self.assertEqual((await self.engine.verbs.add(EVENT_2, BRIDGE)).confirm, asked)
+
+    async def test_over_the_page_it_is_moved_or_asked_about_again_and_never_in_two_hubs(self):
+        """Home before the plan that is sent was begun, the question is another one, as whenever the links changed."""
+        ask = {"node": EVENT_2, "target": BRIDGE, "say_who_calls": True}
+        moved = []
+        for step in itertools.count():
+            with self.subTest(step=step):
+                await self.begins_out()
+                _status, asked = await self.call("/api/network/add", **ask)
+                rounds = self.frees_the_hub_at(step)
+                _status, data = await self.call("/api/network/add", confirm=asked["confirm"], **ask)
+                if not rounds:
+                    break
+                await asyncio.gather(*rounds)
+                await self.round([])
+                moved.append(data["ok"])
+                self.is_left({EVENT_2} if data["ok"] else {HUB})
+                if not data["ok"]:
+                    self.assertIn("DMR Bridge is linked to Hub.", data["confirm"])
+        self.assertEqual(moved, sorted(moved))  # once the last plan has begun, always moved
+        self.assertIn(True, moved)
+
+    async def test_a_round_that_is_sending_the_return_as_the_move_is_planned(self):
+        await self.begins_out()
+        self.drop(HUB, STATEWIDE)
+        send, answered, asked = self.scripted.send, asyncio.Event(), asyncio.Event()
+
+        async def slowly(command, local):
+            if command.endswith(RETURNS):
+                asked.set()
+                await answered.wait()
+            return await send(command, local)
+
+        self.scripted.send = slowly
+        sending = asyncio.create_task(self.engine.bridge_watch.tick(self.now))
+        await asked.wait()
+        moving = asyncio.create_task(self.change("add", EVENT_2, BRIDGE))
+        for _ in range(200):
+            await asyncio.sleep(0)
+        answered.set()
+        self.assertTrue((await moving).ok)
+        await sending
+        await self.round([])
+        self.is_left({EVENT_2})
+
+    async def test_a_return_that_was_refused_leaves_nothing_to_drop(self):
+        await self.begins_out()
+        self.drop(HUB, STATEWIDE)
+        self.dials_fail("refused")
+        await self.round([RETURNS])
+        self.on_send = None
+        self.assertTrue((await self.change("add", EVENT_2, BRIDGE)).ok)
+        self.assertEqual(self.sent, [f"{BRIDGE} ilink 13 {EVENT_2}"])
+        self.assertTrue((await self.change("undo", "ada")).ok)
+        self.assertEqual(self.sent, [LEAVES_EVENT_2])  # its next return is due RETRY seconds after the one refused
+        self.is_left((), OUT_FOR_STATEWIDE)
+
+    async def test_a_plan_that_sends_nothing_leaves_it_to_the_next_round(self):
+        """A plan that is refused, or whose question isn't answered, leaves the bridge to the next round."""
+        await self.begins_out()
+
+        async def plan():
+            change = await self.engine.verbs.add(EVENT_2, BRIDGE)
+            if changes:
+                self.drop(HUB, STATEWIDE)
+                await self.engine.bridge_watch.tick(self.now)
+                raise VerbError("asks again")
+            changes.append(change)
+            return change
+
+        changes = []
+        self.sent.clear()
+        with self.assertRaisesRegex(VerbError, "asks again"):
+            await self.engine.verbs.carry_out(plan, "ada")
+        self.assertEqual(self.sent, [])
+        await self.round([RETURNS])
+        self.is_left({HUB}, OUT_FOR_STATEWIDE)
+
+
+class ScheduledStartAsItsHubIsFreeTests(HubFreeMeanwhile, ScheduleCase):
+    async def goes_home_at_the_end(self, link):
+        await self.watch("19:46")
+        await self.tick("19:46")
+        self.assertEqual((self.sent, set(self.linked(BRIDGE)), self.out()), ([], {EVENT_2}, []))
+        await self.tick("21:00")
+        await self.watch("21:01")
+        self.assertEqual((self.outcome(link), self.out(), self.store.runs()), (({HUB}, "ended, back on Hub", {}), [], []))
+
+    async def test_at_every_step_it_ends_in_the_target_only_and_goes_home_at_the_end(self):
+        for keep_in in (False, True):
+            for step in itertools.count():
+                with self.subTest(step=step, keep_in=keep_in):
+                    await self.begins_out()
+                    link = self.schedule(BRIDGE, EVENT_2, keep_in=keep_in)
+                    rounds = self.frees_the_hub_at(step)
+                    await self.tick("19:45")
+                    if not rounds:
+                        break
+                    await asyncio.gather(*rounds)
+                    await self.goes_home_at_the_end(link)
+            self.assertGreater(step, 30)
+
+    async def test_with_the_return_sent_and_its_link_not_showing_yet(self):
+        for keep_in in (False, True):
+            with self.subTest(keep_in=keep_in):
+                await self.begins_out()
+                link = self.schedule(BRIDGE, EVENT_2, keep_in=keep_in)
+                self.now = at("19:44:59")
+                await self.return_is_on_its_way()
+                await self.tick("19:45")
+                self.assertEqual(self.sent, [f"{BRIDGE} ilink 13 {EVENT_2}", LEAVES])
+                await self.goes_home_at_the_end(link)
 
 
 class ScheduledEndTests(ScheduleCase):

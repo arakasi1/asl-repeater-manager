@@ -666,6 +666,7 @@ class ScheduledLinkRunner:
         """What takes the node to the target, the silent hubs that it may be in, and what the bridge watcher said of a bridge
         that goes there and stays, or that it brings there itself."""
         for _ in range(5):
+            coming = self.verbs.bridge_watch.coming_home(run.node)
             links, silent = await self.verbs.placed(run.node, run.target)
             silent -= {run.target}
             if run.target in links:
@@ -701,6 +702,8 @@ class ScheduledLinkRunner:
             replaces = set(self.verbs.dialed_out(run.node, links))
             if bridge:
                 replaces &= set(self.verbs.hubs)  # its Link to leaves any other link it has
+                if coming is not None:
+                    replaces.add(coming.hub)  # and drops the one home that a round has just dialed, which may not show yet
             if {link.b for link in planned.dropped} == replaces:
                 if resumed:
                     self._leave_if_moved(run, planned.dropped)
