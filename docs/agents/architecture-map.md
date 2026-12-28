@@ -50,6 +50,9 @@ One fact per line: keep it so, and add a fact under the module that a reader cha
 - `netmapGroups` (who goes in which band) serves both forms.
 - On a panel's map `netmapGroups` homes a repeater only in a hub of the panel. Else it goes to the last band, "Not on a hub" (`netmapLooseName`), and its card names the hub it is in that the page leaves out.
 - With the panel's `loose` set given, a hub with nothing linked is a band after the linked ones, unless it holds a bridge kept out of it. For hubs `loose` decides only this order; it also names the repeaters "Not on a hub" may have.
+- Hubs joined to one hub are below it in the page's order, each with those under it; `netmapUncross` changes their places where brackets would cross, for as few crossings as it finds, on List too (`hubListOrder`), but not on a site without roles.
+- It never takes a hub out from under the one it is joined through, so some crossings stay, as with four hubs all joined to each other.
+- The gap between two bands is taller where two or more brackets cross it on their way round cards (`netmapBandGap`, by the spacing's `turn`).
 - `netmapSlim` gives a hub's box its slim "idle" form: any hub with nothing linked and no card in its band.
 - `netmapPlaceBox` places every box of pills; `lined` (wide) and `single` (phone) are its two forms for maps with cards.
 

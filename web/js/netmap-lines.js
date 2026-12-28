@@ -55,7 +55,7 @@ const NETMAP_LINE = {
 
 // NETMAP_JOIN (js/netmap-layout.js) for the brackets here. clear: also from one to a card beside it; end: past the round
 // corner of a hub's box; head: above a hub's first card line, from the first of the brackets that meet it there to the last.
-const NETMAP_JOIN_LINE = { reach: 16, lane: 12, end: 14, clear: 8, head: 36, lined: true };
+const NETMAP_JOIN_LINE = { reach: 16, lane: 12, end: 14, clear: 8, turn: 12, head: 36, lined: true };
 // The arrowheads on a join's line. phone: how wide on a phone, beside another lane, and slim: with the lanes closest;
 // apart: between the two of them with a talker on each side.
 const NETMAP_JOIN_WAY = { long: 11, wide: 15, phone: 13, slim: 11, apart: 6 };

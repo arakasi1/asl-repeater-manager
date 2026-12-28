@@ -256,6 +256,11 @@ function placesOf(nodes, cards, stages) {
   }))]));
 }
 
+// The hubs of a state from the top band down, on a wide map, or on that of one `hub`.
+function bandOrder(name, nodes, cards, hub) {
+  return stateLayout({ ...stateData(name, nodes, cards), hub }, nodes, cards, mapSizes(cards, false), 922, 0).bands.map(({ id }) => id);
+}
+
 function scrollMost(layout, key) {
   const box = layout.boxes.get(key);
   return box?.scroll ? Math.floor(box.scroll.full - netmapCrowdView(box).height) : 0;

@@ -45,8 +45,9 @@ const NETMAP_COMPACT = 12; // a box with more pills than this shows callsigns al
 const NETMAP_INDENT = 22; // a repeater's own links hang under its card, this far in
 const NETMAP_HANG = 14; // and their box's line this far, with room left of it for a talker's (NETMAP_TALKER.own)
 // A bracket between two joined rails. reach: from the rail to the nearest one; lane: from one to the next, side by side
-// or along a rail's edge; end: from a rail's end to the first; clear: from one to a card's line, or past the last lane.
-const NETMAP_JOIN = { reach: 16, lane: 9, end: 8, clear: 6 };
+// or along a rail's edge; end: from a rail's end to the first; clear: from one to a card's line, or past the last lane; turn:
+// between two that cross the gap between two bands.
+const NETMAP_JOIN = { reach: 16, lane: 9, end: 8, clear: 6, turn: 6 };
 
 // The network map's layout: what netmap.js's netmapDraw draws. `data` is the server's netmap message with the far nodes
 // apart from the rest, in `branches`, and each node with what the page knows of it (netmapNear): everything live is placed
@@ -108,7 +109,7 @@ function netmapLayout(data, stage, center, size) {
     out.bands.push({ id: band.id, y, height: placed, ...(band.hub ? {} : { title: { x: cardX, y: y + 12 } }) });
     // Open branches can reach below the hub's box, and then there is already room for the line between the two boxes.
     const beside = joins.some((join) => join.straight && join.upper === index);
-    y += Math.max(placed + NETMAP_BAND_GAP, beside ? live + wire : 0);
+    y += Math.max(placed + netmapBandGap(brackets, index, spacing), beside ? live + wire : 0);
   });
   netmapPlaceStraightJoins(out, joins, columns);
   netmapPlaceJoins(out, brackets, columns, spacing);
@@ -176,7 +177,8 @@ function netmapGroups(data, center, only = "", panel = null) {
   }
   const joins = data.links.filter((link) => order.has(link.a) && order.has(link.b));
   const bands = [];
-  const sorted = panel ? netmapPanelOrder(panel, hubs, order) : only ? netmapJoined(only, hubs, joins, order) : netmapNest(hubs, joins, order);
+  const roles = ours.some(({ role }) => role);
+  const sorted = panel ? netmapPanelOrder(panel, hubs, order) : only ? netmapJoined(only, hubs, joins, order, roles) : netmapNest(hubs, joins, order, roles);
   const listed = new Set(panel ? sorted.map((hub) => hub.id) : []);
   const idle = [];
   for (const hub of sorted) {
@@ -218,7 +220,8 @@ function netmapPanelOrder({ hubs: ids, joins }, hubs, order) {
 
 // The hubs in band order: the page's, but one joined to another goes below it, under any that joined it earlier in the
 // order and whatever is joined to those. The hub that dialed is the one below; with that unknown, the later of the two.
-function netmapNest(hubs, joins, order) {
+// `roles`: whether the site has any; one without keeps the page's order whatever crosses (ADR 0003), here and below.
+function netmapNest(hubs, joins, order, roles) {
   const over = new Map();
   const ends = joins.map((link) => {
     const [first, second] = [link.a, link.b].sort((a, b) => order.get(a) - order.get(b));
@@ -237,18 +240,14 @@ function netmapNest(hubs, joins, order) {
     }
     if (at === id) over.delete(id);
   }
-  const sorted = [];
-  const add = (hub) => {
-    sorted.push(hub);
-    hubs.filter(({ id }) => over.get(id) === hub.id).forEach(add);
-  };
-  hubs.filter(({ id }) => !over.has(id)).forEach(add);
-  return sorted;
+  const under = new Map(hubs.map(({ id }) => [id, hubs.filter((hub) => over.get(hub.id) === id).map((hub) => hub.id)]));
+  const tops = hubs.filter(({ id }) => !over.has(id)).map(({ id }) => id);
+  return netmapUncross(tops, under, roles ? joins : []).map((id) => hubs[order.get(id)]);
 }
 
 // One hub, then every hub joined to it, each below the one it is reached through, whoever dialed; none for an id that
 // isn't one of ours. As in netmapNest, one it can reach over a finished join isn't put under one still connecting.
-function netmapJoined(only, hubs, joins, order) {
+function netmapJoined(only, hubs, joins, order, roles = true) {
   if (!order.has(only)) return [];
   const places = ({ a, b }) => [order.get(a), order.get(b)].sort((x, y) => x - y);
   const ends = [...joins].sort((a, b) => (a.mode === "connecting") - (b.mode === "connecting")
@@ -261,8 +260,34 @@ function netmapJoined(only, hubs, joins, order) {
     under.get(above).push(below);
     under.set(below, []);
   }
+  return netmapUncross([only], under, roles ? joins : []).map((id) => hubs[order.get(id)]);
+}
+
+// The hubs of `tops` in band order, each followed by those `under` it, as they are listed there. Where brackets would cross,
+// hubs under the same one change places as far as that leaves fewer crossings: beside the rails there is no way round one.
+function netmapUncross(tops, under, joins) {
   const down = (id) => [id, ...under.get(id).flatMap(down)];
-  return down(only).map((id) => hubs[order.get(id)]);
+  const crossings = () => {
+    const place = new Map(tops.flatMap(down).map((id, index) => [id, index]));
+    const ends = joins.filter(({ a, b }) => place.has(a) && place.has(b)).map(({ a, b }) => [place.get(a), place.get(b)].sort((x, y) => x - y));
+    return ends.reduce((sum, [upper, lower]) => sum + ends.filter(([other, foot]) => upper < other && other < lower && lower < foot).length, 0);
+  };
+  let least = crossings();
+  for (let moved = true; moved && least; ) {
+    moved = false;
+    for (const [id, list] of under) {
+      let best = list;
+      for (const from of list.keys()) for (const to of list.keys()) {
+        const next = [...list];
+        next.splice(to, 0, ...next.splice(from, 1));
+        under.set(id, next);
+        const count = crossings();
+        if (count < least) [least, best, moved] = [count, next, true];
+      }
+      under.set(id, best);
+    }
+  }
+  return tops.flatMap(down);
 }
 
 // Each join as a bracket from its upper band to its lower, and how many leave each band's foot. One that would cross
@@ -332,10 +357,21 @@ function netmapPlaceJoins(out, joins, columns, spacing) {
   }
 }
 
+// The brackets that cross the gap below band `index` on their way round the cards.
+function netmapThrough(joins, index) {
+  return joins.filter((join) => join.round && (join.upper === index || join.lower === index + 1));
+}
+
+// How tall that gap is: more than usual where its brackets, evenly spaced in it, would be too close together.
+function netmapBandGap(joins, index, { turn }) {
+  const through = netmapThrough(joins, index).length;
+  return through > 1 ? Math.max(NETMAP_BAND_GAP, turn * (through + 1)) : NETMAP_BAND_GAP;
+}
+
 // How far down a bracket crosses the gap below band `index` on its way round the cards. The ones that leave the rail
 // above turn first, outermost highest; the ones going to the rail below follow, outermost lowest, so none cross.
 function netmapJoinGap(out, joins, join, index) {
-  const through = joins.filter((other) => other.round && (other.upper === index || other.lower === index + 1));
+  const through = netmapThrough(joins, index);
   const rank = ({ upper, side }) => (upper === index ? -side - 1 : side + 1);
   through.sort((a, b) => rank(a) - rank(b));
   const { y, height } = out.bands[index];
