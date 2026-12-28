@@ -97,7 +97,12 @@ function leads(line, from, to, fail) {
 // "one line" and "talker listens" are about traffic lines, which only a map with cards has.
 const CARDS_CHECKS = { ...pick(RULES, "set up", "crossing", "gap", "one line", "talker listens"), ...LAYOUT_RULES };
 const SECTION_CHECKS = {
-  ...pick(RULES, "set up"), ...LAYOUT_RULES, ...SECTION_RULES,
+  ...LAYOUT_RULES, ...SECTION_RULES,
+  // A repeater with links of its own is to them what a hub is to its own.
+  "set up": (drawing, ...rest) => {
+    const cards = drawing.nodes.filter(({ box }) => !box).map(({ id, rect }) => ({ name: id, rect, words: "" }));
+    RULES["set up"]({ ...drawing, hubs: [...drawing.hubs, ...cards] }, ...rest);
+  },
   crossing: (drawing, ...rest) => RULES.crossing(withoutSharedLane(drawing), ...rest),
   gap: (drawing, ...rest) => RULES.gap(withoutSharedLane(drawing), ...rest),
 };
@@ -133,8 +138,9 @@ function pick(rules, ...names) {
 
 // What no state of the map check has: links of a repeater's own with a branch open, a repeater without a label (`plain`) or
 // `offline`, a bridge the dashboard keeps `out` of a hub, who is keyed `beyond` the node a hub dialed out to, and the map of one
-// `hub` alone. The rules are about the lines of hubs, so these are laid out for placesOf only.
-const OWN = { hubs: { 1993: { cards: ["1991", "1992"], dialed: ["1983"], nodes: ["1981"] }, 1991: { nodes: ["1957", "1958"], apps: ["N0XAA"] } } };
+// `hub` alone. The map check's rules are about the lines of hubs, so these are laid out for placesOf only.
+const ownLinks = (group) => ({ hubs: { 1993: { cards: ["1991", "1992"], dialed: ["1983"], nodes: ["1981"] }, 1991: group } });
+const OWN = ownLinks({ nodes: ["1957", "1958"], apps: ["N0XAA"] });
 const MORE_STATES = {
   "own-links": { ...OWN, talk: ["1957"], open: { 1957: ["1975", "1980"] }, plain: ["1991"], offline: ["1992"] },
   "bridge-out": { ...OWN, out: { 1988: "1993" }, beyond: { 1983: { id: "1950", desc: "N0NET", count: 2 } }, talk: ["1983"] },
@@ -147,6 +153,12 @@ const SECTION_STATES = {
   "crowd-apart": { ...only({ ...HUB, apps: crowdOf(60).slice(30), dialed: crowdOf(30) }), scroll: "1993:apps", talk: ["N0XGA", "N0XHB"] },
   "crowd-below": { ...only({ ...HUB, apps: crowdOf(60).slice(30), dialed: crowdOf(30) }), scroll: "1993:apps", talk: ["N0XGB", "N0XHB"] },
   "crowd-after": { ...only({ ...HUB, apps: crowdOf(60).slice(1), dialed: crowdOf(1) }), scroll: "1993:apps", talk: ["N0XGA"] },
+  // Someone talks in a repeater's own links with a branch open there: their own, the one of who is beside them, of who is above
+  // them, and with nobody after them in the box. Only on a phone (`narrow`) does such a branch have a line.
+  "own-talks": { narrow: true, ...OWN, talk: ["1957"], open: { 1957: ["1975", "1980"] } },
+  "own-beside": { narrow: true, ...OWN, talk: ["N0XAA"], open: { 1957: ["1975", "1980"] } },
+  "own-above": { narrow: true, ...ownLinks({ dialed: ["1957", "1958"], nodes: ["1959", "1974"] }), talk: ["1959"], open: { 1958: ["1975", "1980"] } },
+  "own-last": { narrow: true, ...ownLinks({ dialed: ["1957", "1958"], nodes: ["1959"] }), talk: ["1959"], open: { 1957: ["1975"], 1958: ["1980"] } },
 };
 const ALL_STATES = { ...STATES, ...MORE_STATES, ...SECTION_STATES };
 
@@ -213,6 +225,7 @@ function checkLayouts(nodes, cards, stages) {
       };
       const first = layoutAt(0);
       forms[stage].add(first.phone ? "phone" : "wide");
+      if (ALL_STATES[name].narrow && !first.phone) continue;
       const most = scrollMost(first, asked.expected.scroll);
       // At its top, with the first row cut, halfway and at its foot; on the section map all the way down.
       const close = cards ? [] : Array.from({ length: Math.ceil(most / CLOSE_STEP) }, (_, index) => CLOSE_STEP * index);

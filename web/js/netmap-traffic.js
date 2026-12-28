@@ -26,11 +26,10 @@ const NETMAP_TIP = 5;
 
 // Give each talker in `box` its line. `way(leave, pill, index)` returns it, from the pill to the hub: leave("left") or
 // leave("right") is the line's start, out of the pill and level with where it crosses that side of the box.
-// js/netmap-layout.js and js/netmap-phone.js know the way on from there.
-function netmapTalkerLines(out, box, way) {
+// js/netmap-layout.js and js/netmap-phone.js know the way on from there. `taken`: the heights between two rows where another line is.
+function netmapTalkerLines(out, box, way, taken = new Set()) {
   const pills = box.pills.map((key) => out.pills.get(key));
   const talking = pills.filter((pill) => pill.sends);
-  const taken = new Set();
   const exits = new Map();
   talking.forEach((pill, index) => {
     pill.line = way((side) => {

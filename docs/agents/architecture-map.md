@@ -117,6 +117,7 @@ Entered from `netmapPhoneLayout` when `size.cards` is set. `css/netmap-spine.css
 - A band reads top to bottom: cards, the hub as a bar (`netmapDrawBar`), then its boxes, with the wide form's marks.
 - It shares `netmapPlaceJoins`, `netmapWire` and `netmapDrawBox` with the wide form, and reads no DOM.
 - `netmapPhoneBelow` (the stage width under which either kind of map stacks), `NETMAP_PHONE` and `netmapPhoneBranches` are here, and maps with cards use them too.
+- `netmapPhonePast` takes a talker's line in a box of own links right and past the open branches under it, where the box's line moves over for it. The branches' lines have the box's left padding.
 
 ## `netmap-traffic.js`
 

@@ -30,6 +30,7 @@ const NETMAP_PHONE = {
   // How far in the boxes are where there are two, and left of them the second one's line and its talkers'.
   second: { inset: 19, lane: 14, talker: 5 },
   talker: 9, // from the line of a box of own links to its talkers'
+  past: 3, // that line and its talkers' past an open branch: each so far from where the box's runs alone, as there is room for no more
   line: 44, more: 4, note: 15, // a bar's height: with its name alone, more with a first line under it, and for each after it
   pill: { height: 36, gap: 8, under: true }, // as NETMAP_PILL: taller, for a finger, and 44 from one row to the next; a talker's timer goes under its words
   far: { height: 32, gap: 12 }, // as NETMAP_FAR_NODE: smaller than a live pill, and 44 again
@@ -204,17 +205,36 @@ function netmapPhoneOwn(out, cards, top, down, { x, room, size, data }) {
   for (const { right, bottom, box, middle, end } of placed) {
     box.line.push([middle, row]);
     const lane = middle + talker;
+    if (bottom > end) {
+      netmapPhonePast(out, box, right - indent / 2, [lane, row]);
+      continue;
+    }
     const level = end - NETMAP_BOX.pad / 2;
-    // Past its open branches with the box's line.
-    const past = bottom > end ? [[right - indent / 2, level], [right - indent / 2, bottom], [lane, bottom]] : [[lane, level]];
     netmapTalkerLines(out, box, (leave, at) => {
       const foot = at.y + at.height;
       const x = Math.min(Math.max(lane, at.x + NETMAP_TALKER.corner), at.x + at.width - NETMAP_TALKER.corner);
       const exit = foot + NETMAP_BOX.pad >= end ? [[x, foot], [x, level]] : netmapTurn(leave("left"), box.x + NETMAP_BOX.pad / 2, level);
-      return [...exit, ...past, [lane, row]];
+      return [...exit, [lane, level], [lane, row]];
     });
   }
   return row;
+}
+
+// The talkers' lines of a box of own links with open branches under it, to `to` at its card. The branches' own lines have the
+// left, so these go right, and past the branches beside the box's line, which runs down at `x` and moves over for them.
+function netmapPhonePast(out, box, x, to) {
+  const { past } = NETMAP_PHONE;
+  const pills = box.pills.map((key) => out.pills.get(key));
+  if (!pills.some((pill) => pill.sends)) return;
+  const [start, corner, over, foot] = box.line;
+  box.line = [[x - past, start[1]], [x - past, corner[1] - past], [over[0], over[1] - past], foot];
+  // Under a row where a branch's line leaves a pill there is no room for a talker's too.
+  const taken = new Set(box.pills.flatMap((key, index) => {
+    const under = pills[index].y + pills[index].height;
+    const [[, from]] = out.branches.get(key)?.line || [[]];
+    return from === under ? [under + box.gap / 2] : [];
+  }));
+  netmapTalkerLines(out, box, (leave) => [...netmapTurn(leave("right"), x + past, corner[1] + past), [to[0], corner[1] + past], to], taken);
 }
 
 // A hub's bar; `marked` is how many of its joins it has a line of words for.
