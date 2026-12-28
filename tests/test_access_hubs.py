@@ -9,7 +9,7 @@ from unittest import mock
 import test_operator_allowlist as single
 from test_advanced_drawer import CANYON, EVENT_1, HUB, node
 
-from asl_rm import access_hubs_api
+from asl_rm import access_hubs_api, node_io
 from asl_rm.config import NodeConfig, NodeInfo, Settings
 from asl_rm.monitor import Engine
 from asl_rm.server import create_app
@@ -109,6 +109,7 @@ class HubsCase(single.AccessCase):
             self.addCleanup(server.server.close)
         app = await super().get_application()
         self.engine.settings.demo = False
+        self.engine.node_io = node_io.for_engine(self.engine)
         access_hubs_api.add_routes(app)
         return app
 

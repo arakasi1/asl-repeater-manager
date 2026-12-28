@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo
 
 from aiohttp import FormData, web
 from aiohttp.test_utils import TestClient, TestServer
+from scripted_nodes import ScriptedNodes
 
 from asl_rm import backup, demo, demo_network, server
 from asl_rm.actions import ActionLog
@@ -21,6 +22,7 @@ from asl_rm.config import NodeConfig, NodeInfo, Settings
 from asl_rm.demo_network import Link as DemoLink, LiveLinks
 from asl_rm.link_alerts import ALERTS, OFF, Say
 from asl_rm.monitor import Engine
+from asl_rm.node_io import DemoNodes
 from asl_rm.schedule import ScheduleStore
 from asl_rm.scheduled_links import ScheduledLink, ScheduledLinkStore
 from asl_rm.scheduled_links_api import ROUTES
@@ -53,11 +55,12 @@ def nodes(control="hub"):
 
 
 class RunnerCase(unittest.IsolatedAsyncioTestCase):
-    """A demo engine on the test's clock, with steady links: the three repeaters in the hub, Event 1 on its guest net."""
+    """A demo engine on the test's clock, with steady links: the three repeaters in the hub, Event 1 on its guest net.
+
+    ``scripted`` stands between the engine and the demo's nodes, for a test that needs one to fail; ``sent`` is its.
+    """
 
     control = "hub"
-    # The engine method that ``sent`` records at; BridgeCase's is under the one that drops a bridge first (#229).
-    recorded_at = "run_command"
 
     async def asyncSetUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -70,8 +73,15 @@ class RunnerCase(unittest.IsolatedAsyncioTestCase):
         read_only = demo_network.READ_ONLY if self.control == "hub" else frozenset({PARTNER})
         self.links = LiveLinks(connect_seconds=0, read_only=read_only)
         self.links.links = [link for link in self.links.links if link.window is None]
+        self.scripted = ScriptedNodes(DemoNodes(lambda: self.links, lambda: self.now))
+        self.scripted.on_send = lambda command, local: self.answer(command, local)
+        self.sent = self.scripted.sent
         self.now = at("19:00")
         self.start_service()
+
+    def answer(self, command, local):
+        """What a node answers to a command it doesn't carry out, None for one that it does: ``on_send``, when set."""
+        return self.on_send(command, local) if self.on_send else None
 
     def more_stores(self):
         """The other stores the engine gets, opened again with every start."""
@@ -90,22 +100,12 @@ class RunnerCase(unittest.IsolatedAsyncioTestCase):
                              actions=self.log, schedule=ScheduleStore(self.data / "schedule.db"), scheduled_links=self.store,
                              **self.more_stores())
         # The network itself doesn't restart with the dashboard.
-        self.engine.demo_links = self.links
+        self.engine.demo_links, self.engine.node_io = self.links, self.scripted
         self.engine.clock = lambda: self.now
         self.engine.verbs.confirm_poll = self.engine.verbs.left_seconds = 0.01
         self.engine.verbs.confirm_seconds = 0.05
-        self.sent = []
+        self.sent.clear()
         self.on_send = None
-        answer = getattr(self.engine, self.recorded_at)
-
-        async def recorded(command, local):
-            if command.startswith("rpt lstats "):
-                return await answer(command, local)
-            self.sent.append(command.removeprefix("rpt cmd "))
-            reply = self.on_send(command, local) if self.on_send else None
-            return await answer(command, local) if reply is None else reply
-
-        setattr(self.engine, self.recorded_at, recorded)
 
     async def restart(self):
         await self.engine.close()

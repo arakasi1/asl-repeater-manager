@@ -5,6 +5,7 @@ import unittest
 from aiohttp.test_utils import AioHTTPTestCase
 from test_public_limited import STOCK, SiteApp
 
+from asl_rm import node_io
 from asl_rm.config import NodeConfig, load_settings
 from asl_rm.server import index, system_database, system_info
 
@@ -20,6 +21,7 @@ class AdminPage(SiteApp):
     async def get_application(self):
         app = await super().get_application()
         self.engine.settings.demo = True  # so Asterisk's part of the answers comes from the demo, not a connection
+        self.engine.node_io = node_io.for_engine(self.engine)
         app.router.add_get("/", index)
         app.router.add_get("/api/system", system_info)
         app.router.add_get("/api/system/database", system_database)

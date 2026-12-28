@@ -8,6 +8,7 @@ import unittest
 from aiohttp.test_utils import AioHTTPTestCase
 from test_public_limited import STOCK, SiteApp
 
+from asl_rm import node_io
 from asl_rm.config import NodeConfig, load_settings
 from asl_rm.server import (
     admin_action, admin_backup_compare, admin_backups, admin_file_get, admin_file_save, admin_info, admin_log, admin_restore, settings_backup, settings_inspect, settings_restore,
@@ -30,6 +31,7 @@ class Maintenance(SiteApp):
     async def get_application(self):
         app = await super().get_application()
         self.engine.settings.demo = self.engine.admin.demo = self.demo
+        self.engine.node_io = node_io.for_engine(self.engine)
         self.engine.admin.enabled = self.demo
         app.router.add_get("/api/admin", admin_info)
         app.router.add_get("/api/admin/file", admin_file_get)

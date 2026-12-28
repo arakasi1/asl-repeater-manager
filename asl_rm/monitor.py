@@ -26,6 +26,7 @@ import aiohttp
 from . import access, demo
 from . import repeater_health  # Fork feature (repeater health)
 from . import netmap  # Fork feature (network map)
+from . import node_io
 from .favorites_viewers import FavoritesViewers  # Fork fix (favorites on demand)
 from .airtime import AirTimeReader  # Fork feature (air time)
 from .actions import DONE, FAILED, REFUSED, ActionLog
@@ -53,7 +54,7 @@ from .admin import ASTERISK_ACTIONS, AdminTools
 from .dvswitch import DVSwitch
 from .sounds import POLITE_WAIT, SCOPES, Sounds
 from .wording import NodeWords  # Fork feature (message wording)
-from .ami import AmiDown, AmiError, AmiNotSent, AmiPool, AmiRejected, apart  # Fork feature (Who can connect on several hubs, #155): AmiRejected
+from .ami import AmiError, AmiNotSent, AmiPool, AmiRejected, apart  # AmiRejected: Who can connect on several hubs (#155)
 from .astdb import NodeDirectory
 from .auth import AuthStore
 from .config import Settings
@@ -73,13 +74,12 @@ from .shared_labels import display_labels  # Fork feature (shared labels)
 from .sessions import CLASS_METRICS, SessionStore, SessionTracker, parse_allowlist
 from .network import NetworkTracker, is_echo, transmissions
 from .open_hubs import OpenHubWatch  # Fork feature (open hubs, #245)
-from .parser import build_snapshot, describe_node, node_status, parse_voter, tx_state
+from .parser import describe_node
 from .stats import RETRY_AFTER_MAX, STATS_NODE_URL, Sample, StatsCache, StatsLimiter, parse_stats_payload
 from .verbs import Verbs, refused
 
 log = logging.getLogger("asl_rm")
 
-_UPTIME_RE = re.compile(r"(\d+)")
 POLITE_POLL = 0.5
 POLITE_CLEAR = 1.5
 # Fork feature (scheduled links): a command that links two nodes, in any mode, permanently or not.
@@ -531,38 +531,6 @@ def _heard_for(nodes: set[str], done: list[dict], live: list[dict]) -> dict:
     return {"type": "heard", "done": pick(done), "live": pick(live)}
 
 
-def _offline(node: str, desc: str, message: str) -> dict:
-    return {
-        "node": node,
-        "desc": desc,
-        "rx_keyed": False,
-        "tx_keyed": False,
-        "tx_extra": False,
-        "remote_keyed": False,
-        "remote_keyed_node": None,
-        "uptime": None,
-        "vars": {},
-        "status": {},
-        "conns": [],
-        "direct": 0,
-        "linked": 0,
-        "tree": [],  # Fork feature (open hubs, #244)
-        "online": False,
-        "error": message,
-        "tx": "idle",
-    }
-
-
-def _parse_uptime(raw: str) -> int | None:
-    for line in raw.replace("\r", "").split("\n"):
-        if "uptime" not in line.lower():
-            continue
-        match = _UPTIME_RE.search(line)
-        if match:
-            return int(match.group(1))
-    return None
-
-
 class StayedBusy(ValueError):
     """Fork feature (scheduled verbs): the node wasn't unkeyed for a moment within POLITE_WAIT, so nothing played."""
 
@@ -704,6 +672,8 @@ class Engine:
         # Fork feature (directory tones): off unless [database] tones is set.
         self.tones = tones.ToneDirectory.for_site(settings)
         self.pool = AmiPool()
+        self.echolink: dict[str, tuple[str, float]] = {}  # EchoLink nodes' names, and when each was found
+        self.node_io = node_io.for_engine(self)
         # Fork feature (RX level meter): repeaters' RxAudioStats while keyed, on connections of its own.
         self.rx_meter = RxMeter(self.hub.publish_rx_level, ask=self._demo_rx_stats if settings.demo else None)
         self.stats = StatsCache()
@@ -715,9 +685,6 @@ class Engine:
         self.http: aiohttp.ClientSession | None = None
         self.favorite_file = "favorites.ini"
         self.stop = asyncio.Event()
-        self._uptime: dict[str, int | None] = {}
-        self._ticks: dict[str, int] = {}
-        self._echolink: dict[str, tuple[str, float]] = {}
         self._tasks: list[asyncio.Task] = []
         self._held: dict[tuple[str, ...], float] = {}
         self._polite: dict[str, asyncio.Task] = {}
@@ -727,7 +694,7 @@ class Engine:
         self.login_lockouts: dict[str, float] = {}
 
     def describe(self, node: str) -> str:
-        names = {key: value for key, (value, _stamp) in self._echolink.items()}
+        names = {key: value for key, (value, _stamp) in self.echolink.items()}
         rows = dict(self.directory.rows)
         if self.settings.demo:
             # Fork feature (hub demo network): the configured demo nodes' names.
@@ -1383,101 +1350,10 @@ class Engine:
         return merged
 
     async def _poll_node(self, node_id: str) -> dict:
-        if self.settings.demo:
-            # Fork feature (manager verbs): the demo's links, as link commands left them.
-            snapshot = demo.snapshot(node_id, self.clock(), links=self.demo_links)
-            snapshot["tx"] = tx_state(snapshot)
-            snapshot["status"] = node_status(snapshot["vars"])
-            return snapshot
-        cfg = self.settings.node_by_id(node_id)
-        desc = self.describe(node_id)
-        if cfg is None:
-            return _offline(node_id, desc, "node is not configured")
-        self._ticks[node_id] = self._ticks.get(node_id, 0) + 1
-        tick = self._ticks[node_id]
-
-        async def read(client):
-            xstat = await client.rpt_status(node_id, "XStat")
-            saw = await client.rpt_status(node_id, "SawStat")
-            uptime = self._uptime.get(node_id)
-            if tick % 10 == 1:
-                uptime = _parse_uptime(await client.command("core show uptime seconds"))
-                self._uptime[node_id] = uptime
-            return xstat, saw, uptime
-
-        try:
-            xstat, saw, uptime = await self.pool.call(cfg.ami(), read)
-        except AmiError as exc:
-            # The failed connect was already logged; skip the repeats while waiting to retry.
-            (log.debug if isinstance(exc, AmiDown) else log.warning)("AMI poll failed for %s: %s", node_id, exc)
-            return _offline(node_id, desc, "Asterisk manager is not answering")
-        if "response: error" in xstat.lower() and "conn:" not in xstat.lower():
-            return _offline(node_id, desc, "node did not return status")
-        await self._remember_echolink(cfg, xstat)
-        snapshot = build_snapshot(
-            node_id,
-            xstat,
-            saw,
-            desc=self.describe(node_id),
-            database={**self.directory.rows},
-            overrides=self.settings.overrides,
-            echolink={key: value for key, (value, _stamp) in self._echolink.items()},
-            uptime=uptime,
-        )
-        snapshot["tx"] = tx_state(snapshot)
-        return snapshot
-
-    async def _remember_echolink(self, cfg, xstat: str) -> None:
-        now = time.time()
-        needed = []
-        for line in xstat.splitlines():
-            match = re.search(r"\b(3\d{6})\b", line)
-            if not match:
-                continue
-            node = match.group(1)
-            cached = self._echolink.get(node)
-            if cached and now - cached[1] < 300:
-                continue
-            needed.append(node)
-        for node in needed[:3]:
-            el_id = node[-6:].lstrip("0") or "0"
-
-            async def lookup(client, el_id=el_id):
-                return await client.command(f"echolink dbget nodename {el_id}")
-
-            try:
-                raw = await self.pool.call(cfg.ami(), lookup)
-            except AmiError:
-                return
-            name = "EchoLink"
-            for row in raw.splitlines():
-                if "|" in row:
-                    parts = row.split("|")
-                    if len(parts) > 1 and parts[1].strip():
-                        name = parts[1].strip() + " · EchoLink"
-                        break
-            self._echolink[node] = (name, now)
+        return await self.node_io.read(node_id)
 
     async def _poll_voter(self, node_id: str) -> dict:
-        if self.settings.demo:
-            return demo.voter(node_id)
-        cfg = self.settings.node_by_id(node_id) or next(
-            (item for item in self.settings.nodes if node_id in item.voters),
-            None,
-        )
-        if cfg is None:
-            return {"node": node_id, "voted": None, "clients": [], "error": "voter is not configured"}
-
-        async def read(client):
-            return await client.request(["ACTION: VoterStatus", f"NODE: {node_id}"])
-
-        try:
-            raw = await self.pool.call(cfg.ami(), read)
-        except AmiError:
-            return {"node": node_id, "voted": None, "clients": [], "error": "voter status unavailable"}
-        payload = parse_voter(raw)
-        payload["node"] = node_id
-        return payload
+        return await self.node_io.read_voter(node_id)
 
     async def _stats_loop(self) -> None:
         while not self.stop.is_set():
@@ -2135,34 +2011,4 @@ class Engine:
         return reply
 
     async def _run_command(self, command: str, local: str) -> str:
-        if self.settings.demo:
-            # Fork feature (manager verbs): link commands change the demo's links.
-            return demo.command_result(command, local, self.demo_links, self.clock())
-        cfg = self.settings.node_by_id(local)
-        if cfg is None:
-            raise AmiError("node is not configured")
-
-        async def send(client):
-            return await client.command(command)
-
-        raw = await self.pool.call(cfg.ami(), send)
-        lines = []
-        messages = []
-        for line in raw.replace("\r", "").split("\n"):
-            line = line.strip()
-            if line.lower().startswith("message:"):
-                message = line.split(":", 1)[1].strip()
-                # The Command action's header for its output, even an empty one: not a reason.
-                if message.lower() != "command output follows":
-                    messages.append(message)
-                continue
-            if not line or line.lower().startswith(("response:", "actionid:", "privilege:")):
-                continue
-            if line.lower().startswith("output:"):
-                line = line.split(":", 1)[1].strip()
-            lines.append(line)
-        text = "\n".join(lines).strip()
-        if "response: error" in raw.lower():
-            # Fork fix (#54): a refusal with no output gives its reason in Message:.
-            return "Error: " + (text or "\n".join(filter(None, messages)) or "command was rejected")
-        return text or "OK"
+        return await self.node_io.send(command, local)

@@ -469,31 +469,12 @@ class StopTests(ScheduleCase):
                 with self.subTest(sent_first=sent_first, stop_at=stop_at):
                     await self.again()
                     link = self.schedule(BRIDGE, EVENT_2)
-                    count = 0
-
-                    def stopping():
-                        send = self.engine._run_command
-
-                        async def stop(command, local):
-                            nonlocal count
-                            if " ilink " not in command:
-                                return await send(command, local)
-                            count += 1
-                            if count == stop_at + 1:
-                                if sent_first:
-                                    await send(command, local)
-                                raise asyncio.CancelledError
-                            return await send(command, local)
-
-                        self.engine._run_command = stop
-
-                    stopping()
+                    self.scripted.stop_after(stop_at, carried_out=sent_first, error=asyncio.CancelledError)
                     for clock in ("19:45", "19:45:10", "21:00", "21:00:10"):
                         try:
                             await self.tick(clock)
                         except asyncio.CancelledError:
                             await self.restart()
-                            stopping()
                             await self.tick(clock)
                         await self.engine.bridge_watch.tick(self.now)
                         self.assertEqual(set(self.linked(BRIDGE)), {EVENT_2 if clock < "21" else HUB})
@@ -503,14 +484,12 @@ class StopTests(ScheduleCase):
         self.drop(BRIDGE, HUB)
         self.dial(HUB, BRIDGE)
         self.schedule(BRIDGE, EVENT_2)
-        send = self.engine._run_command
 
-        async def stop(command, local):
+        def stop(command, local):
             if local == HUB and " ilink 11 " in command:
                 raise asyncio.CancelledError
-            return await send(command, local)
 
-        self.engine._run_command = stop
+        self.on_send = stop
         with self.assertRaises(asyncio.CancelledError):
             await self.tick("19:45")
         await self.restart()

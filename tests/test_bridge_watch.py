@@ -35,11 +35,9 @@ def bridge(number=BRIDGE, label="DMR Bridge", operator=""):
 class BridgeCase(RunnerCase):
     """The scheduled-links harness with the bridge on the site, dialed into the hub (permanent, transceive).
 
-    ``sent`` records each command as it leaves, after ``Engine.run_command`` has dropped a bridge before its hub dials
-    out (#229), so it has them in the order they went; a reply ``on_send`` makes up still goes through that.
+    ``sent`` has each command as it leaves, after ``Engine.run_command`` has dropped a bridge before its hub dials out
+    (#229), so it has them in the order they went; a reply ``on_send`` makes up still goes through that.
     """
-
-    recorded_at = "_run_command"
 
     def site_nodes(self):
         return [*super().site_nodes(), bridge()]
@@ -61,13 +59,7 @@ class BridgeCase(RunnerCase):
 
     def silence(self, *nodes):
         """These nodes stop answering, until ``silence()`` again."""
-        poll = getattr(self, "_poll", None) or self.engine._poll_node
-        self._poll = poll
-
-        async def silent(node):
-            return {"node": node, "online": False, "conns": []} if node in nodes else await poll(node)
-
-        self.engine._poll_node = silent
+        self.scripted.silent = set(nodes)
 
 
 class LeaveAndReturnTests(BridgeCase):
@@ -238,17 +230,15 @@ class LeftAloneTests(BridgeCase):
         self.dial(BRIDGE, HUB, mode="Monitor", permanent=False)
         self.dial(HUB, STATEWIDE)
         await self.watch()
-        poll = self.engine._poll_node
 
-        async def as_app_rpt(node):
+        def as_app_rpt(_node, snapshot):
             # app_rpt lists a link that is still connecting as mode C, which the parser calls Connecting.
-            snapshot = await poll(node)
             for conn in snapshot["conns"]:
                 if conn["state"] != "ESTABLISHED":
                     conn["mode"] = "Connecting"
             return snapshot
 
-        self.engine._poll_node = as_app_rpt
+        self.scripted.on_read = as_app_rpt
         self.drop(HUB, STATEWIDE)
         self.links.connect_seconds = 60
         await self.watch()  # dialing back in

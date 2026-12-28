@@ -5,6 +5,7 @@ import unittest
 from types import SimpleNamespace
 from unittest import mock
 
+from asl_rm import node_io
 from asl_rm.config import NodeConfig, Settings
 from asl_rm.monitor import Engine
 from test_advanced_drawer import CANYON, HUB, CommandCase, stock
@@ -61,6 +62,7 @@ class GateRefusalCase(CommandCase):
         app = await super().get_application()
         # Through run_command's reading of the AMI reply, not the demo's canned answer.
         self.engine.settings.demo = False
+        self.engine.node_io = node_io.for_engine(self.engine)
         self.reason = ""
 
         async def gate(ami, send):

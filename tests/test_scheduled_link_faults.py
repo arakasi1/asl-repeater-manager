@@ -16,6 +16,7 @@ from test_scheduled_links import (
 )
 
 from asl_rm.ami import AmiNotSent
+from asl_rm.node_io import offline
 from asl_rm.schedule import Job
 from asl_rm.verbs import VerbError
 
@@ -29,32 +30,37 @@ class FaultCase(RunnerCase):
         self.redialing = set()
         self.empty_reads = {}  # how many more reads of a node come back with no links
         self.engine.verbs.left_seconds = 0.05  # several reads
-        poll, send = self.engine._poll_node, self.engine.run_command
+        self.scripted.on_read = self.seen
 
-        async def seen(node):
-            snapshot = await poll(node)
+    @property
+    def silent(self):
+        """The nodes that don't answer just now, whether or not the dashboard starts again."""
+        return self.scripted.silent
+
+    @silent.setter
+    def silent(self, nodes):
+        self.scripted.silent = nodes
+
+    def seen(self, node, snapshot):
+        conns = []
+        for conn in snapshot["conns"]:
+            if {node, conn["node"]} in self.redialing:
+                if conn["direction"] != "OUT":
+                    continue
+                conn["state"] = "CONNECTING"
+            conns.append(conn)
+        if self.empty_reads.get(node):
+            self.empty_reads[node] -= 1
             conns = []
-            for conn in snapshot["conns"]:
-                if {node, conn["node"]} in self.redialing:
-                    if conn["direction"] != "OUT":
-                        continue
-                    conn["state"] = "CONNECTING"
-                conns.append(conn)
-            if self.empty_reads.get(node):
-                self.empty_reads[node] -= 1
-                conns = []
-            return {**snapshot, "conns": conns}
+        return {**snapshot, "conns": conns}
 
-        async def sent(command, local):
-            words = command.split()
-            if words[2:3] and words[-2:-1] == ["11"] and {local, words[-1]} in self.redialing:
-                if self.linked(local).get(words[-1], ("",))[0] != "OUT":
-                    self.sent.append(command.removeprefix("rpt cmd "))
-                    return "OK"  # there is no such link at this end, so nothing happens
-                self.redialing.discard(frozenset({local, words[-1]}))
-            return await send(command, local)
-
-        self.engine._poll_node, self.engine.run_command = seen, sent
+    def answer(self, command, local):
+        words = command.split()
+        if words[2:3] and words[-2:-1] == ["11"] and {local, words[-1]} in self.redialing:
+            if self.linked(local).get(words[-1], ("",))[0] != "OUT":
+                return "OK"  # there is no such link at this end, so nothing happens
+            self.redialing.discard(frozenset({local, words[-1]}))
+        return super().answer(command, local)
 
     def blip(self, a, b):
         self.redialing.add(frozenset({a, b}))
@@ -114,16 +120,11 @@ class BlipTests(FaultCase):
         self.schedule(CANYON, EVENT_1)
         await self.tick("19:45")
         self.blip(EVENT_1, CANYON)
-        poll = self.engine._poll_node
-
-        async def silent(node):
-            return {"node": node, "online": False, "conns": []} if node == EVENT_1 else await poll(node)
-
-        self.engine._poll_node = silent
+        self.silent = {EVENT_1}
         await self.tick("21:00")
         self.assertEqual(len(self.store.runs()), 1)
         self.assertIn("Event 1 isn't answering, so it can't be told whether Canyon Point is linked to it", self.flags()[CANYON])
-        self.engine._poll_node = poll
+        self.silent = set()
         await self.tick("21:10")
         self.assertEqual((set(self.linked(CANYON)), self.store.runs()), ({HUB}, []))
 
@@ -157,22 +158,11 @@ class UnreadableNodeTests(FaultCase):
 
     def start_service(self):
         super().start_service()
-        self.silent = getattr(self, "silent", set())
         self.reads, self.misses = 0, set()
-        poll, send = self.engine._poll_node, self.engine.run_command
 
-        async def seen(node):
-            self.reads += 1
-            if node in self.silent or self.reads in self.misses:
-                return {"node": node, "online": False, "conns": []}
-            return await poll(node)
-
-        async def sent(command, local):
-            if local in self.silent:
-                raise AmiNotSent("no connection")
-            return await send(command, local)
-
-        self.engine._poll_node, self.engine.run_command = seen, sent
+    def seen(self, node, snapshot):
+        self.reads += 1
+        return offline(node, node, "no answer") if self.reads in self.misses else super().seen(node, snapshot)
 
     def up_but_unseen(self, *, hub=HUB, node=CANYON):
         """The hub dialed the node, and both its login and the link go away."""
@@ -432,13 +422,7 @@ class NextLinkTests(FaultCase):
     async def cut_off(self):
         """Event 1 goes away with Canyon Point's link to it, until after the next net, to Event 2, has ended too."""
         link = await self.two(CANYON, EVENT_1, EVENT_2)
-        poll = self.engine._poll_node
         self.silent = {EVENT_1}
-
-        async def seen(node):
-            return {"node": node, "online": False, "conns": []} if node in self.silent else await poll(node)
-
-        self.engine._poll_node = seen
         self.blip(EVENT_1, CANYON)
         for clock in ("21:00", "22:00", "22:01:40"):
             await self.tick(clock)
@@ -487,13 +471,7 @@ class NextLinkTests(FaultCase):
 
     async def test_its_return_while_the_old_link_is_still_owed_strands_nobody(self):
         await self.two(CANYON, EVENT_1, EVENT_2)
-        poll = self.engine._poll_node
         self.silent = {EVENT_1}
-
-        async def seen(node):
-            return {"node": node, "online": False, "conns": []} if node in self.silent else await poll(node)
-
-        self.engine._poll_node = seen
         self.blip(EVENT_1, CANYON)
         for clock in ("21:00", "22:00", "22:01:40"):
             await self.tick(clock)
@@ -508,13 +486,7 @@ class NextLinkTests(FaultCase):
     async def test_a_hub_unseen_at_the_start_does_not_keep_a_node_that_was_put_back_into_another(self):
         self.schedule(CANYON, EVENT_1, name="First")
         self.dial(PARTNER_HUB, CANYON)  # where someone put it while Hub was away, as below
-        poll = self.engine._poll_node
         self.silent = {HUB}
-
-        async def seen(node):
-            return {"node": node, "online": False, "conns": []} if node in self.silent else await poll(node)
-
-        self.engine._poll_node = seen
         self.drop(CANYON, HUB)
         self.dial(HUB, CANYON)
         self.blip(HUB, CANYON)
@@ -525,18 +497,7 @@ class NextLinkTests(FaultCase):
         await self.tick("21:30")
         self.assertEqual((set(self.linked(CANYON)), self.store.runs()), ({PARTNER_HUB}, []))
 
-    def silence(self):
-        """Nodes in ``self.silent`` don't answer from here on."""
-        poll = self.engine._poll_node
-        self.silent = set()
-
-        async def seen(node):
-            return {"node": node, "online": False, "conns": []} if node in self.silent else await poll(node)
-
-        self.engine._poll_node = seen
-
     async def test_the_hub_it_goes_back_to_was_silent_too_and_keeps_it(self):
-        self.silence()
         await self.two(CANYON, EVENT_1, EVENT_2)
         self.refuse(f"{HUB} ilink 13 {CANYON}")
         await self.tick("21:00")
@@ -556,7 +517,6 @@ class NextLinkTests(FaultCase):
         self.assertEqual(self.store.runs(), [])
 
     async def test_a_third_net_that_finds_the_first_ones_link_still_puts_the_node_back(self):
-        self.silence()
         await self.two(CANYON, EVENT_1, EVENT_2)
         link = self.schedule(CANYON, EVENT_1, "23:10", "23:40", name="Third")
         self.silent = {EVENT_1}
@@ -578,7 +538,6 @@ class NextLinkTests(FaultCase):
         self.assertEqual((set(self.linked(CANYON)), self.store.runs()), ({HUB}, []))
 
     async def test_a_hub_that_had_it_from_someone_and_went_silent_is_waited_for(self):
-        self.silence()
         self.schedule(CANYON, EVENT_1)
         await self.tick("19:45")
         self.silent = {EVENT_1}
@@ -598,13 +557,7 @@ class NextLinkTests(FaultCase):
     async def test_one_that_turns_up_before_the_node_is_put_back_keeps_it(self):
         self.schedule(CANYON, EVENT_1, name="First")
         self.dial(PARTNER_HUB, CANYON)
-        poll = self.engine._poll_node
         self.silent = {HUB}
-
-        async def seen(node):
-            return {"node": node, "online": False, "conns": []} if node in self.silent else await poll(node)
-
-        self.engine._poll_node = seen
         self.drop(CANYON, HUB)
         self.dial(HUB, CANYON)
         self.blip(HUB, CANYON)
@@ -788,16 +741,11 @@ class FailedStartTests(FaultCase):
         self.drop(CANYON, HUB)
         self.dial(HUB, CANYON)
         self.blip(HUB, CANYON)
-        poll = self.engine._poll_node
-
-        async def silent(node):
-            return {"node": node, "online": False, "conns": []} if node == HUB else await poll(node)
-
         self.schedule(CANYON, EVENT_1)
-        self.engine._poll_node = silent
+        self.silent = {HUB}
         await self.tick("19:45")
         self.assertEqual(self.sent, [])
-        self.engine._poll_node = poll
+        self.silent = set()
         await self.tick("19:45:30")
         self.assertEqual(set(self.linked(CANYON)), {EVENT_1})
         await self.tick("21:00")
