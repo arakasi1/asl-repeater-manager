@@ -1,3 +1,16 @@
+asl-repeater-manager (1.1.2) unstable; urgency=medium
+
+  * Fixed: a bridge could stay in two hubs when it was moved and its old link could not be dropped, or the dashboard stopped partway. The dashboard now finishes the move by itself, and says so on the page and in the action log. A second link that you made by hand is never touched.
+  * Fixed: Undo of something done with a bridge while it was out of its hub could, in rare cases, leave it out for good. When what Undo needs can't be saved, it now says so and sends nothing.
+  * Fixed: a bridge that you disconnected while it was out of its hub could go back in, if the hub's outside link ended at that moment.
+  * Network map: with four or more hubs joined, the lines between them no longer cross where another order of the hubs avoids it. The hubs can change places on the map and in List for that.
+  * Network map: the lines of three or more open branches keep clear of the map's edge and of the stations.
+  * Network map on a site without hubs: two people talking in one crowded box each have a line of their own, and on a phone a talker's line no longer lies on the line of an open branch.
+  * Fixed: the schedule and scheduled links answered an id that is too big with an error 500 instead of "not found".
+  * The docs now say that limiting an admin to certain nodes only guards against mistakes, since an admin can change any account. For a limit that holds, use an operator account.
+
+ -- Cody Anderson <70287898+arakasi1@users.noreply.github.com>  Mon, 28 Dec 2026 16:07:36 -0700
+
 asl-repeater-manager (1.1.1) unstable; urgency=medium
 
   * A page left open no longer goes on getting live data after its login ends. The server closes its connection within 10 seconds of a logout in another tab, the login running out, a password change that ends it, or the user's removal. Before, a connection could go on receiving callsign names, repeaters' health and favorites activity, and with public = none everything else, until it was closed. A page with unsaved work still keeps it until you have copied it.
