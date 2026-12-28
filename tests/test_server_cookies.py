@@ -1,11 +1,19 @@
+import tempfile
 import unittest
+from http.cookies import SimpleCookie
+from pathlib import Path
 from types import SimpleNamespace
 
 from aiohttp import web
 from aiohttp.test_utils import AioHTTPTestCase, make_mocked_request
 from multidict import CIMultiDict
 
-from asl_rm.server import _cookie_name, _session_tokens, forwarded
+from asl_rm.actions import ActionLog
+from asl_rm.astdb import NodeDirectory
+from asl_rm.auth import AuthStore
+from asl_rm.config import Settings
+from asl_rm.monitor import Engine
+from asl_rm.server import _cookie_name, _session_tokens, forwarded, guard, login, logout
 
 
 class CookieTests(unittest.TestCase):
@@ -65,6 +73,50 @@ class UntrustedForwardedTests(ForwardedTests):
     async def test_no_headers_keeps_peer(self):
         data = await (await self.client.get("/")).json()
         self.assertEqual(data["scheme"], "http")
+
+
+class LogoutTests(AioHTTPTestCase):
+    """The routes, over plain HTTP and behind a proxy that has HTTPS."""
+
+    async def get_application(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        data = Path(tmp.name)
+        self.auth = AuthStore(data / "asl-rm.db")
+        self.addCleanup(self.auth.close)
+        self.auth.create_user("op", "long-password", "operator")
+        self.engine = Engine(Settings(demo=True, data_dir=data), self.auth, NodeDirectory(data / "astdb.txt", data / "asdb.txt", "", 15), None,
+                             ActionLog(data / "actions.db"), None)
+        app = web.Application(middlewares=[forwarded, guard])
+        app["engine"] = self.engine
+        app.router.add_post("/api/login", login)
+        app.router.add_post("/api/logout", logout)
+        return app
+
+    async def asyncTearDown(self):
+        await super().asyncTearDown()
+        await self.engine.close()
+
+    async def cookie(self, path, scheme, body, sent=""):
+        """The one cookie that the answer sets."""
+        response = await self.client.post(path, json=body, headers={"X-Forwarded-Proto": scheme, "Cookie": sent})
+        self.assertEqual(response.status, 200)
+        header, = response.headers.getall("Set-Cookie")
+        cookie, = SimpleCookie(header).values()
+        return cookie
+
+    async def test_logging_out_ends_the_login_and_removes_its_cookie(self):
+        for scheme, name, secure in (("http", "asl-rm", ""), ("https", "__Secure-asl-rm", True)):
+            with self.subTest(scheme):
+                made = await self.cookie("/api/login", scheme, {"username": "op", "password": "long-password"})
+                self.assertIsNotNone(self.auth.user_for_token(made.value))
+                gone = await self.cookie("/api/logout", scheme, {}, f"{made.key}={made.value}")
+                self.assertIsNone(self.auth.user_for_token(made.value))
+                self.assertEqual((gone.value, gone["max-age"]), ("", "0"))
+                # A browser ignores a removal without Secure of a cookie that has it.
+                for cookie in (made, gone):
+                    self.assertEqual((cookie.key, cookie["path"], cookie["domain"], cookie["secure"], cookie["httponly"], cookie["samesite"]),
+                                     (name, "/", "", secure, True, "Lax"))
 
 
 if __name__ == "__main__":

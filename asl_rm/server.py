@@ -800,9 +800,9 @@ def _cookie_name(request: web.Request) -> str:
     return SECURE_COOKIE if request.secure else COOKIE
 
 
-def _set_cookie(response: web.Response, request: web.Request, token: str) -> None:
+def _set_cookie(response: web.Response, request: web.Request, token: str, max_age: int = 12 * 3600) -> None:
     response.set_cookie(
-        _cookie_name(request), token, max_age=12 * 3600, httponly=True, samesite="Lax", secure=request.secure, path="/",
+        _cookie_name(request), token, max_age=max_age, httponly=True, samesite="Lax", secure=request.secure, path="/",
     )
 
 
@@ -869,7 +869,8 @@ async def logout(request: web.Request) -> web.Response:
         _log(request, "log out")
     engine.auth.drop_session(request["token"])
     response = web.json_response({"ok": True})
-    response.del_cookie(_cookie_name(request), path="/", secure=request.secure)
+    # Not del_cookie: Debian 12's aiohttp (3.8.4) can't make it Secure, and over HTTPS a browser ignores it without that.
+    _set_cookie(response, request, "", max_age=0)
     return response
 
 
