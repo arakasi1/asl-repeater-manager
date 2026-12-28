@@ -64,6 +64,10 @@ class ChangeCase(BridgeCase):
         self.assertEqual((set(self.linked(BRIDGE)), self.out(), [(keep.source, keep.remote) for keep in self.store.bridge_keeps()]),
                          (set(hubs), list(out), list(keeps)))
 
+    def drop_shows_late(self, hub):
+        """Asterisk takes the bridge's drop from this hub, and the link shows until the test drops it."""
+        self.on_send = lambda command, local: "OK" if command.endswith(f"{BRIDGE} ilink 11 {hub}") else None
+
     async def round(self, sent, clock=None):
         await self.watch(clock)
         self.assertEqual(self.sent, sent)
@@ -322,12 +326,13 @@ class UndoOfAMoveWhileOutTests(ChangeCase):
         await self.round([])
         self.is_left({HUB})
 
-    async def stays_where_it_was_moved(self):
-        """Left in Event 2, whatever becomes of the hub's outside link."""
+    async def stays_where_it_was_moved(self, after=0):
+        """Left in Event 2, whatever becomes of the hub's outside link; its drop is gone ``after`` that many seconds."""
         await self.round([])
         self.assertEqual(set(self.linked(BRIDGE)), {EVENT_2})
         self.drop(HUB, STATEWIDE)
         await self.round([])
+        self.now += after
         await self.round([])
         self.is_left({EVENT_2})
 
@@ -395,7 +400,10 @@ class UndoOfAMoveWhileOutTests(ChangeCase):
                         self.assertEqual(self.sent, [LEAVES_EVENT_2])
                         if restart:
                             await self.restart()
-                        await (self.goes_back_to_its_hub if carried_out else self.stays_where_it_was_moved)()
+                        if carried_out:
+                            await self.goes_back_to_its_hub()
+                        else:  # with the answer lost, that link could still go for as long as a drop has to show (#345)
+                            await self.stays_where_it_was_moved(RETRY if how == "no answer" and not restart else 0)
 
     async def test_no_round_acts_between_the_steps(self):
         """Not one that finds the hub free again, which would have it in two, nor one that finds Event 2 linked out, whose
@@ -458,6 +466,137 @@ class UndoOfAMoveWhileOutTests(ChangeCase):
                 self.assertTrue((await self.change("undo", "ada")).ok)
                 self.assertEqual(self.sent, [LEAVES_EVENT_2])
                 await self.goes_back_to_its_hub()
+
+    async def undone_with_its_hub_free(self):
+        """The Undo's drop was taken, and the new link still shows in the rounds after it (#345)."""
+        self.drop(HUB, STATEWIDE)
+        self.drop_shows_late(EVENT_2)
+        self.assertTrue((await self.change("undo", "ada")).ok)
+        self.on_send = None
+        self.assertEqual(self.sent, [LEAVES_EVENT_2])
+        await self.round([])
+        self.is_left({EVENT_2}, OUT_FOR_STATEWIDE)
+
+    async def test_with_its_hub_free_and_the_dropped_link_still_showing_it_goes_back_once_that_is_gone(self):
+        await self.undone_with_its_hub_free()
+        self.drop(BRIDGE, EVENT_2)
+        await self.round([RETURNS])
+        await self.round([])
+        self.is_left({HUB})
+
+    async def test_with_the_dropped_link_still_there_much_later_it_stays_in_that_one_hub(self):
+        await self.undone_with_its_hub_free()
+        self.now += RETRY + 1
+        await self.round([])
+        self.is_left({EVENT_2})
+
+    async def test_linked_to_another_hub_by_hand_while_the_dropped_link_still_shows_it_stays_there(self):
+        await self.undone_with_its_hub_free()
+        self.dial(BRIDGE, EVENT_1)
+        self.drop(EVENT_1, EVENT_GUEST)
+        await self.round([])
+        self.drop(BRIDGE, EVENT_2)
+        await self.round([])
+        self.is_left({EVENT_1})
+
+
+class UndoOfAMoveBackInWhileOutTests(ChangeCase):
+    """The Undo of a Link to that brought the bridge back into its own hub while that links out (#345): it waits outside
+    again, with its drop saved, or stays in."""
+
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        self.dial(HUB, STATEWIDE)
+        await self.round([LEAVES])
+        self.assertTrue((await self.change("add", HUB, BRIDGE)).undo)
+        self.is_left({HUB}, keeps=[(HUB, STATEWIDE)])
+
+    async def again(self):
+        await self.engine.close()
+        await self.asyncSetUp()
+
+    async def is_in_or_comes_back(self):
+        """In its hub, or out with a drop that brings it back; and in there once the hub links out no more."""
+        for _ in range(2):
+            await self.watch()
+            self.assertTrue(self.linked(BRIDGE) or self.out())
+        self.drop(HUB, STATEWIDE)
+        await self.watch()
+        self.now += RETRY + 1
+        await self.watch()
+        self.is_left({HUB}, keeps=[(HUB, STATEWIDE)] if self.store.bridge_keeps() else [])
+
+    async def test_it_waits_outside_until_the_hub_is_free(self):
+        self.assertTrue((await self.change("undo", "ada")).ok)
+        self.assertEqual(self.sent, [LEAVES])
+        await self.round([])
+        self.is_left((), OUT_FOR_STATEWIDE)
+        self.drop(HUB, STATEWIDE)
+        await self.round([RETURNS])
+
+    async def test_cut_short_or_with_its_answer_lost_it_is_in_or_comes_back_also_after_a_restart(self):
+        for how in ("canceled", "no answer"):
+            for carried_out in (False, True):
+                for restart in (False, True):
+                    with self.subTest(how, carried_out=carried_out, restart=restart):
+                        await self.again()
+                        if how == "canceled":
+                            await self.canceled("undo", "ada", carried_out=carried_out)
+                        else:
+                            self.scripted.stop_after(0, carried_out=carried_out)
+                            self.assertFalse((await self.change("undo", "ada")).ok)
+                            self.scripted.answer_again()
+                        self.assertEqual(self.sent, [LEAVES])
+                        if restart:
+                            await self.restart()
+                        await self.is_in_or_comes_back()
+
+    async def test_a_drop_that_cant_be_saved_is_told_and_leaves_it_in_with_its_undo(self):
+        self.failing("bridge_dropped")
+        with self.assertRaisesRegex(VerbError, "^it couldn't be saved that DMR Bridge is to go back to Hub, so nothing was "
+                                               "sent: disk full$"):
+            await self.change("undo", "ada")
+        self.mend()
+        self.assertEqual(self.sent, [])
+        await self.round([])
+        self.is_left({HUB}, keeps=[(HUB, STATEWIDE)])
+        self.assertTrue((await self.change("undo", "ada")).ok)
+        self.is_left((), OUT_FOR_STATEWIDE)
+
+    async def test_refused_it_stays_in_and_kept_in(self):
+        self.on_send = lambda command, local: "Error: try later"
+        self.assertFalse((await self.change("undo", "ada")).ok)
+        self.on_send = None
+        await self.round([])
+        self.is_left({HUB}, keeps=[(HUB, STATEWIDE)])
+
+    async def test_no_round_takes_the_drop_as_over_before_the_link_is_dropped(self):
+        send, rounds = self.scripted.send, []
+
+        async def sends(command, local):
+            if command.endswith(LEAVES):
+                rounds.append(asyncio.create_task(self.engine.bridge_watch.tick(self.now)))
+                for _ in range(100):
+                    await asyncio.sleep(0)
+            return await send(command, local)
+
+        self.scripted.send = sends
+        self.assertTrue((await self.change("undo", "ada")).ok)
+        await asyncio.gather(*rounds)
+        self.assertEqual((len(rounds), self.sent), (1, [LEAVES]))
+        self.is_left((), OUT_FOR_STATEWIDE)
+
+    async def test_with_its_hub_free_and_the_dropped_link_still_showing_it_goes_back_once_that_is_gone(self):
+        self.drop(HUB, STATEWIDE)
+        self.drop_shows_late(HUB)
+        self.assertTrue((await self.change("undo", "ada")).ok)
+        self.on_send = None
+        await self.round([])
+        self.is_left({HUB}, OUT_FOR_STATEWIDE)
+        self.drop(BRIDGE, HUB)
+        await self.round([RETURNS])
+        await self.round([])
+        self.is_left({HUB})
 
 
 class HubFreeMeanwhile:
@@ -742,6 +881,107 @@ class DisconnectAsItsHubIsFreeTests(HubFreeMeanwhile, ScheduleCase, ChangeCase):
         await self.round([RETURNS])
         await self.round([])
         self.is_left({HUB})
+
+
+class UndoOfADisconnectWhileOutTests(HubFreeMeanwhile, ScheduleCase, ChangeCase):
+    """A bridge out of its hub was disconnected; the Undo saves its drop again (#345)."""
+
+    async def disconnected(self, beside="", returning=False):
+        """Disconnected while out, also from a node ``beside`` it that it was linked to by hand, or while it is ``returning``."""
+        await self.begins_out()
+        if beside:
+            self.dial(BRIDGE, beside)
+        if returning:
+            await self.return_is_on_its_way()
+        self.assertTrue((await self.change("disconnect", BRIDGE)).undo)
+        self.scripted.on_read = None
+        await self.round([])
+        self.is_left(())
+
+    async def test_a_drop_that_cant_be_saved_is_told_and_sends_nothing_and_its_undo_stands(self):
+        for more, dials in (({}, []), ({"beside": EVENT_2}, [f"{BRIDGE} ilink 13 {EVENT_2}"]), ({"returning": True}, [RETURNS])):
+            with self.subTest(**more):
+                await self.disconnected(**more)
+                self.failing("bridge_dropped")
+                with self.assertRaisesRegex(VerbError, "^it couldn't be saved that DMR Bridge is to go back to Hub, so nothing "
+                                                       "was sent: disk full$"):
+                    await self.change("undo", "ada")
+                self.mend()
+                self.assertEqual(self.sent, [])
+                self.is_left(())
+                self.assertTrue((await self.change("undo", "ada")).ok)
+                self.assertEqual(self.sent, dials)
+
+    async def test_it_waits_outside_again_or_is_dialed_home(self):
+        await self.disconnected()
+        self.assertTrue((await self.change("undo", "ada")).ok)
+        self.is_left((), OUT_FOR_STATEWIDE)
+        self.drop(HUB, STATEWIDE)
+        await self.round([RETURNS])
+        await self.disconnected(returning=True)
+        self.assertTrue((await self.change("undo", "ada")).ok)
+        await self.round([])
+        self.is_left({HUB})
+
+    async def test_dialed_home_right_after_its_dropped_link_was_seen_there_it_is_back_at_once(self):
+        """So its drop is over: someone who takes it out of there after this isn't undone."""
+        await self.begins_out()
+        await self.return_is_on_its_way()
+        self.drop_shows_late(HUB)
+        self.assertTrue((await self.change("disconnect", BRIDGE)).undo)
+        self.on_send = None
+        self.drop(BRIDGE, HUB)
+        self.assertTrue((await self.change("undo", "ada")).ok)
+        self.assertEqual(self.sent, [RETURNS])
+        self.is_left({HUB})
+
+    async def test_with_a_hub_beside_it_goes_back_there_and_waits_for_its_own(self):
+        await self.disconnected(beside=EVENT_2)
+        self.assertTrue((await self.change("undo", "ada")).ok)
+        await self.round([])
+        self.is_left({EVENT_2}, OUT_FOR_STATEWIDE)
+
+    async def test_no_round_brings_it_home_while_its_other_link_is_dialed(self):
+        """Once the hub is free the saved drop would, and it would be linked to both."""
+        for beside in (EVENT_2, NET):
+            with self.subTest(beside=beside):
+                await self.disconnected(beside=beside)
+                dials, send, rounds = f"{BRIDGE} ilink 13 {beside}", self.scripted.send, []
+
+                async def sends(command, local):
+                    if command.endswith(dials):
+                        self.drop(HUB, STATEWIDE)
+                        rounds.append(asyncio.create_task(self.engine.bridge_watch.tick(self.now)))
+                        for _ in range(200):
+                            await asyncio.sleep(0)
+                    return await send(command, local)
+
+                self.scripted.send = sends
+                self.assertTrue((await self.change("undo", "ada")).ok)
+                await asyncio.gather(*rounds)
+                self.assertEqual((len(rounds), self.sent), (1, [dials]))
+                await self.round([])
+                self.is_left({beside})
+
+    async def test_a_dial_that_fails_leaves_it_disconnected(self):
+        for how in ("refused", "never up"):
+            with self.subTest(how):
+                await self.disconnected(returning=True)
+                self.dials_fail(how)
+                self.assertFalse((await self.change("undo", "ada")).ok)
+                self.on_send = None
+                self.is_left(())
+                await self.round([])
+
+    async def test_a_stop_while_it_is_dialed_home_leaves_a_drop_that_brings_it_there(self):
+        for carried_out in (False, True):
+            with self.subTest(carried_out=carried_out):
+                await self.disconnected(returning=True)
+                await self.canceled("undo", "ada", carried_out=carried_out)
+                await self.restart()
+                await self.watch()
+                await self.watch()
+                self.is_left({HUB})
 
 
 class ScheduledStartAsItsHubIsFreeTests(HubFreeMeanwhile, ScheduleCase):
