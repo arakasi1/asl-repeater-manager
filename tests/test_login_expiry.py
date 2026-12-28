@@ -5,15 +5,16 @@ import time
 from pathlib import Path
 from unittest import mock
 
-from aiohttp import web
+from aiohttp import WSMsgType, web
 from aiohttp.test_utils import AioHTTPTestCase
 
+from asl_rm import monitor
 from asl_rm.actions import ActionLog
 from asl_rm.astdb import NodeDirectory
 from asl_rm.auth import SESSION_TTL, AuthStore
 from asl_rm.config import NodeConfig, Settings
 from asl_rm.monitor import Engine
-from asl_rm.server import bootstrap, command, guard, heard
+from asl_rm.server import bootstrap, command, guard, heard, websocket
 
 
 class LoginExpiryTests(AioHTTPTestCase):
@@ -34,6 +35,7 @@ class LoginExpiryTests(AioHTTPTestCase):
         app.router.add_get("/api/bootstrap", bootstrap)
         app.router.add_get("/api/heard", heard)
         app.router.add_post("/api/command", command)
+        app.router.add_get("/ws", websocket)
         return app
 
     async def asyncTearDown(self):
@@ -104,3 +106,13 @@ class LoginExpiryTests(AioHTTPTestCase):
         reply = await self.boot(token)
         self.assertEqual(reply["user"]["name"], "vic")
         self.assertIn("login_expires", reply)
+
+    async def test_a_running_server_closes_the_live_connection_of_a_login_that_ended(self):
+        # #323. What the check does is in test_public_limited.py; here the server runs it by itself.
+        self.assertLess(monitor.LOGIN_CHECK + monitor.SEND_TIMEOUT, 10)
+        token = self.log_in()
+        socket = await self.client.ws_connect("/ws", headers={"Cookie": f"asl-rm={token}"})
+        with mock.patch.object(monitor, "LOGIN_CHECK", 0.01):
+            await self.engine.start()
+            self.auth.drop_session(token)
+            self.assertEqual((await socket.receive(timeout=30)).type, WSMsgType.CLOSE)

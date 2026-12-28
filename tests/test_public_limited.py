@@ -10,13 +10,13 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from aiohttp import WSServerHandshakeError, web
+from aiohttp import WSMsgType, WSServerHandshakeError, web
 from aiohttp.test_utils import AioHTTPTestCase
 
 from asl_rm import message_schedule_api, messages_api, netmap_far, server, site_logo, site_logo_api, wording
 from asl_rm.airtime import TxCounters
 from asl_rm.astdb import NodeDirectory
-from asl_rm.auth import AuthStore
+from asl_rm.auth import SESSION_TTL, AuthStore
 from asl_rm.bridge_watch import BACK_WITHIN, BridgeWatch
 from asl_rm.config import GroupConfig, NodeConfig, NodeInfo, load_settings
 from asl_rm.dvswitch import DVSwitch
@@ -378,6 +378,136 @@ class LiveFavoritesActivityTests(HistoryApp, AioHTTPTestCase):
             self.assertFalse(await self.showing(public, viewer), public)
             self.assertTrue(await self.showing(public, operator), public)
             self.assertTrue(await self.showing(public, admin), public)
+
+
+class LoginEndTests(HistoryApp, AioHTTPTestCase):
+    """A live connection opened with a login is closed once that login has ended (#323), under every public value. The
+    page then connects again as anyone does. The tests run the engine's check themselves."""
+
+    PUBLIC = ("read", "limited", "none")
+
+    async def get_application(self):
+        app = await super().get_application()
+        app.router.add_post("/api/account/password", server.account_password)
+        app.router.add_post("/api/users/{name}", server.users_update)
+        app.router.add_delete("/api/users/{name}", server.users_delete)
+        return app
+
+    def log_in_as(self, name):
+        self.auth.create_user(name, "long-password", "viewer")
+        return self.auth.create_session(self.auth.get_user(name))
+
+    async def end(self, method, path, body, token):
+        status, text = await self.call(method, path, body, self.engine.settings.public, token)
+        self.assertEqual(status, 200, text)
+
+    async def pong(self, socket):
+        """The messages up to the answer to a ping: the connection is still there."""
+        await socket.send_json({"action": "ping"})
+        return await self.read_until(socket, {"type": "pong"})
+
+    async def assert_closed(self, socket):
+        self.assertEqual((await socket.receive(timeout=5)).type, WSMsgType.CLOSE)
+
+    async def test_it_closes_however_the_login_ended(self):
+        admin = self.log_in("admin")
+        self.auth.create_user("vic", "long-password", "viewer")
+
+        async def log_out(token):
+            self.auth.drop_session(token)  # as the route does
+
+        async def change_password(_token):
+            other = self.auth.create_session(self.auth.get_user("vic"))
+            await self.end("POST", "/api/account/password", {"current": "long-password", "password": "long-password"}, other)
+
+        async def reset_password(_token):
+            await self.end("POST", "/api/users/vic", {"password": "long-password"}, admin)
+
+        async def remove_user(_token):
+            await self.end("DELETE", "/api/users/vic", None, admin)
+            self.auth.create_user("vic", "long-password", "viewer")
+
+        for public in self.PUBLIC:
+            for way in (log_out, change_password, reset_password, remove_user):
+                with self.subTest(public=public, way=way.__name__):
+                    token = self.auth.create_session(self.auth.get_user("vic"))
+                    socket, _ = await self.open(public, token)
+                    await self.engine.hub.close_ended_logins()
+                    await self.pong(socket)
+                    await way(token)
+                    await self.engine.hub.close_ended_logins()
+                    await self.assert_closed(socket)
+
+
+    async def test_it_closes_when_the_login_runs_out(self):
+        socket, _ = await self.open("limited", self.log_in("viewer"))
+        ends = time.time() + SESSION_TTL
+        with mock.patch("asl_rm.auth.time.time", return_value=ends - 60):
+            await self.engine.hub.close_ended_logins()
+            await self.pong(socket)
+        with mock.patch("asl_rm.auth.time.time", return_value=ends + 60):
+            await self.engine.hub.close_ended_logins()
+            await self.assert_closed(socket)
+
+    async def test_one_opened_without_a_login_stays_open(self):
+        for public in ("read", "limited"):
+            with self.subTest(public):
+                socket, _ = await self.open(public)
+                stale, _ = await self.open(public, "a-cookie-from-an-ended-login")
+                await self.engine.hub.close_ended_logins()
+                await self.engine.hub.publish_today({"public": public})
+                self.assertEqual(await self.pong(socket), ["today", "pong"])
+                self.assertEqual(await self.pong(stale), ["today", "pong"])
+                await socket.close()
+                await stale.close()
+
+    async def test_a_changed_role_or_list_of_nodes_keeps_it_open(self):
+        admin, token = self.log_in("admin"), self.log_in("operator")
+        socket, _ = await self.open("limited", token)
+        for change in ({"nodes": ["1991"]}, {"role": "viewer"}):
+            await self.end("POST", "/api/users/operator", change, admin)
+            await self.engine.hub.close_ended_logins()
+            await self.pong(socket)
+        await socket.close()
+
+    async def test_nothing_is_sent_to_it_after_the_check(self):
+        for public in self.PUBLIC:
+            with self.subTest(public):
+                token = self.log_in_as(f"viewer-{public}")
+                other, _ = await self.open(public, self.log_in_as(f"other-{public}"))
+                socket, _ = await self.open(public, token)
+                hub = self.engine.hub
+                self.auth.drop_session(token)
+                # A message on its way to every socket as the check runs, and one after it.
+                await asyncio.gather(hub.close_ended_logins(), hub.publish_names({"N0CALL": {"name": public}}))
+                await hub.publish_stats({"node": "1950", "keyed": 1})
+                await self.assert_closed(socket)
+                self.assertEqual(await self.pong(other), ["names", "stats", "pong"])
+                await other.close()
+
+    async def test_the_page_that_comes_back_counts_toward_the_cap(self):
+        token = self.log_in("viewer")
+        socket, _ = await self.open("limited", token)
+        visitors = [(await self.open("limited"))[0] for _ in range(SOCKETS_PER_ADDRESS - 1)]
+        self.auth.drop_session(token)
+        await self.engine.hub.close_ended_logins()
+        await self.assert_closed(socket)
+        visitors.append((await self.open("limited", token))[0])
+        with self.assertRaises(WSServerHandshakeError) as refused:
+            await self.open("limited", token)
+        self.assertEqual(refused.exception.status, 429)
+        for visitor in visitors:
+            await visitor.close()
+
+    async def test_with_none_the_page_that_comes_back_is_refused(self):
+        token = self.log_in("viewer")
+        socket, _ = await self.open("none", token)
+        self.auth.delete_user("viewer")
+        await self.engine.hub.close_ended_logins()
+        await self.assert_closed(socket)
+        with self.assertRaises(WSServerHandshakeError) as refused:
+            await self.open("none", token)
+        self.assertEqual(refused.exception.status, 401)
 
 
 class LiveRxLevelTests(HistoryApp, AioHTTPTestCase):

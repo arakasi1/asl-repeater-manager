@@ -1,9 +1,10 @@
 // Fork fix (login expiry, #107). A login lasts a fixed time,
 // and the page only learns who is logged in from the startup data, so an open
 // tab used to keep showing the user's name and controls after the server had
-// let the login go. Two things now notice: a request refused with 401 while
-// the page thinks someone is logged in, and the login's end time
-// (login_expires in the startup data). Either one asks the startup data;
+// let the login go. Three things now notice: a request refused with 401 while
+// the page thinks someone is logged in, the login's end time (login_expires in
+// the startup data), and the live connection closing, which the server does
+// when its login ends (#323). Each one asks the startup data;
 // only an answer with nobody logged in counts, since a logged-in viewer is
 // refused operator actions with 401 too, and the page's clock may be off.
 // The page then reloads, which is the logged-out view (the login screen with
@@ -50,6 +51,11 @@ async function throwRefused(response) {
 function askLoginStillValid() {
   loginCheck ||= loginStillValid().finally(() => { loginCheck = null; });
   return loginCheck;
+}
+
+// The live connection closed. Bound so a hung startup request cannot block connecting again; a late answer still counts.
+function loginStandsAfterClose() {
+  return Promise.race([askLoginStillValid(), new Promise((resolve) => setTimeout(resolve, 5000, true))]);
 }
 
 async function loginStillValid() {

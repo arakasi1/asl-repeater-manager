@@ -87,6 +87,8 @@ LINKS_TO = re.compile(r"rpt cmd (\d+) ilink 1?[238] (\d+)")
 # Fork feature (scheduled verbs): how long Run now waits for a play before answering that it's still waiting.
 RUN_NOW_WAIT = 5.0
 SEND_TIMEOUT = 2.0
+# How often live connections are checked for a login that has ended. With SEND_TIMEOUT to close one, under 10 seconds.
+LOGIN_CHECK = 5.0
 LOOP_RETRY = 5.0
 # Fork feature (last heard by origin): how far around a key-up to look for the
 # rest of its transmission, and the poll interval repeaters get.
@@ -109,6 +111,8 @@ class Hub:
     def __init__(self):
         self.clients: dict[Any, set[str]] = {}
         self.transports: dict[Any, Any] = {}
+        # The sockets opened with a login, each with what says whether that login still stands.
+        self.logins: dict[Any, Callable[[], bool]] = {}
         self.snapshots: dict[str, dict] = {}
         # Keyed by (watched node, voter id); a voter id need not be a node anyone subscribes to.
         self.voters: dict[tuple[str, str], dict] = {}
@@ -168,6 +172,28 @@ class Hub:
         if transport is not None:
             self.transports[ws] = transport
 
+    def close_with_login(self, ws: Any, stands: Callable[[], bool]) -> None:
+        """This socket was opened with a login: ``close_ended_logins`` closes it once ``stands`` says that has ended."""
+        if ws in self.clients:
+            self.logins[ws] = stands
+
+    async def close_ended_logins(self) -> None:
+        """Close each socket whose login has ended, however it ended. The page connects again as anyone does."""
+        ended = [(ws, self.transports.get(ws)) for ws, stands in self.logins.items() if not stands()]
+        for ws, _transport in ended:
+            self.remove(ws)  # all of them before the first wait, so none is sent anything more
+        await asyncio.gather(*(self._close(ws, transport) for ws, transport in ended))
+
+    async def _close(self, ws: Any, transport: Any) -> None:
+        try:
+            async with asyncio.timeout(SEND_TIMEOUT):
+                await ws.close(code=aiohttp.WSCloseCode.POLICY_VIOLATION, message=b"login ended")
+        except asyncio.TimeoutError:
+            if transport is not None:  # it stopped reading, or never answered the close
+                transport.abort()
+        except (ConnectionError, RuntimeError, OSError):
+            pass  # it left meanwhile
+
     def hide_activities(self, ws: Any) -> None:
         """Fork feature (public limited): no favorites activity for this socket, live or replayed."""
         if ws in self.clients:
@@ -219,6 +245,7 @@ class Hub:
     def remove(self, ws: Any) -> None:
         self.clients.pop(ws, None)
         self.transports.pop(ws, None)
+        self.logins.pop(ws, None)
         self.without_activities.discard(ws)
         self.host_viewers.discard(ws)  # Fork feature (repeater health)
         self.name_viewers.discard(ws)  # Fork feature (callsign names)
@@ -244,6 +271,8 @@ class Hub:
         return found
 
     async def _send(self, ws: Any, payload: dict) -> bool:
+        if ws not in self.clients:  # its login ended while a message or its replay was under way
+            return False
         try:
             async with asyncio.timeout(SEND_TIMEOUT):
                 await ws.send_json(payload)
@@ -752,6 +781,7 @@ class Engine:
             asyncio.create_task(self._stats_loop(), name="stats"),
             asyncio.create_task(self._directory_loop(), name="directory"),
             asyncio.create_task(self._schedule_loop(), name="schedule"),
+            asyncio.create_task(self._logins_loop(), name="logins"),
         ]
         if self.link_runner is not None:  # Fork feature (scheduled links)
             self._tasks.append(asyncio.create_task(self._scheduled_links_loop(), name="scheduled links"))
@@ -1453,6 +1483,14 @@ class Engine:
             except Exception:
                 log.exception("directory tones refresh failed")
             await asyncio.sleep(30)
+
+    async def _logins_loop(self) -> None:
+        while not self.stop.is_set():
+            await asyncio.sleep(LOGIN_CHECK)
+            try:
+                await self.hub.close_ended_logins()
+            except Exception:
+                log.exception("live connections: could not check their logins; retrying")
 
     async def _schedule_loop(self) -> None:
         last = time.time()

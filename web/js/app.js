@@ -1796,10 +1796,11 @@ function connectSocket() {
   });
   socket.addEventListener("close", async () => {
     if (state.socket !== socket) return;
-    if (!opened && await socketNeedsLogin()) {
-      if (loggedIn()) loginExpired(); // Fork fix (login expiry): js/expiry.js
-      return;
-    }
+    if (loggedIn()) {
+      // The server closes the connection when its login ends (#323). While unsaved work holds off the reload, the page
+      // connects again as anyone does, unless that takes a login.
+      if (!await loginStandsAfterClose() && (!loginHeldBy || state.boot.public === "none")) return; // js/expiry.js
+    } else if (!opened && await socketNeedsLogin()) return;
     const wait = Math.min(state.socketRetry * 2 || SOCKET_RETRY_MIN, SOCKET_RETRY_MAX);
     state.socketRetry = wait;
     setTimeout(connectSocket, wait * (0.75 + Math.random() * 0.5));
@@ -1925,9 +1926,16 @@ function wireDialogs() {
     $("login-dialog").showModal();
   });
   $("logout-btn").addEventListener("click", async () => {
+    // The server closes this page's connection too, maybe before it answers. That isn't an expired login.
+    const live = state.socket?.readyState === WebSocket.OPEN ? state.socket : null;
+    if (live) state.socket = null;
     try {
       await api("/api/logout", { method: "POST", body: {} });
     } catch (error) {
+      if (live) {
+        live.close();
+        connectSocket();
+      }
       showResult("Log out", error.message);
       return;
     }

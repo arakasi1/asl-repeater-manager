@@ -10,6 +10,8 @@ The control bar shows only for operators and admins, and lists only the nodes th
 
 A login lasts 12 hours. When it runs out, an open page says "Your login has expired. Log in again.", shows the logged-out view and opens the login dialog; nothing you tried is sent again by itself. A dialog with unsaved typing in it stays open until you close it, and a tab of the [Admin page](admin.md) with unsaved edits stays until you leave it, so you can copy your work first ([Expired logins](features.md#expired-logins-general-fix)).
 
+An open page's live data ends with its login, on every site: within 10 seconds of a login running out, a logout in another tab, a changed password or the user's removal, the server closes the page's live connection. The page then does the same as when a login runs out, and goes on as someone who isn't logged in, or shows the login screen with `public = none`. Changing a user's role or nodes doesn't close it.
+
 The username can be typed in capitals or lower case when logging in, so a callsign works either way; the password must match exactly. The account keeps the name it was added with, and a new one can't differ from another only in capitals ([Usernames in any case](features.md#usernames-in-any-case-general-fix)).
 
 Anyone logged in can change their own password with **Account** in the header. It asks for the current password, and logs out every other browser signed in as that user.

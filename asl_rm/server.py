@@ -2458,6 +2458,8 @@ async def websocket(request: web.Request) -> web.WebSocketResponse:
     socket = web.WebSocketResponse(heartbeat=20)
     await socket.prepare(request)
     engine.hub.add(socket, request.transport)
+    if request["user"] is not None:
+        engine.hub.close_with_login(socket, lambda: limited_view.login_stands(request))
     # Fork feature (public limited): no favorites activity for someone not logged in with limited.
     # Decided once here; logging in reloads the page, which opens a new socket.
     if limited_view.applies(request):

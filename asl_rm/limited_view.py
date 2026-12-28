@@ -226,6 +226,10 @@ Upstream's handlers ask the questions here through small edits marked
 the page doesn't show is still published if it is sent. The live connection's
 handler is wrapped by ``capped`` so one client can't tie up the hub; an IPv6
 client counts per /64 (``limit_key``, #64).
+
+A live connection opened with a login is closed within 10 seconds of that login
+ending (``login_stands``, #323), so what was decided when it opened never
+outlasts the login. The page connects again as someone who isn't logged in.
 """
 
 from __future__ import annotations
@@ -258,6 +262,15 @@ SOCKETS_PER_ADDRESS = 10
 def applies(request: web.Request) -> bool:
     """True when this request gets the limited view: public = limited and nobody is logged in."""
     return request.app["engine"].settings.public == "limited" and request["user"] is None
+
+
+def login_stands(request: web.Request) -> bool:
+    """Whether the login this live connection was opened with still stands, under every public value (#323).
+
+    It is read again each time, so it ends with a logout, its end time, a changed password or the user's removal. A
+    changed role or list of nodes doesn't end it.
+    """
+    return request.app["engine"].auth.user_for_token(request["token"]) is not None
 
 
 def needs_login(request: web.Request) -> bool:
@@ -304,7 +317,8 @@ def open_hub_marks_for(request: web.Request, marks: dict[str, dict[str, Any]]) -
     """The open hubs' ``marks`` (#248) this socket's user may see now: those of the hubs they may
     control, as with the open hub's ⚠ (``open_hub_flags``), so none for a viewer.
 
-    The login is read again each time, since a socket outlives a logout, a login's end and a change to the account.
+    The login is read again each time: a change to the account doesn't close the socket, and a login's end does only
+    within 10 seconds (#323).
     """
     engine = request.app["engine"]
     user = engine.auth.user_for_token(request["token"])
@@ -334,7 +348,7 @@ def may_see_bridge_status(request: web.Request) -> bool:
 
     On a site with node roles, the only sites with bridges, the host facts' rule: logged-in users always may; someone
     who isn't logged in only with public = read, so a new value fails closed. The login is read again each time, since
-    a socket outlives a logout and a login's end.
+    a socket is only closed within 10 seconds of its login's end (#323).
     """
     engine = request.app["engine"]
     logged_in = request["user"] is not None and engine.auth.user_for_token(request.get("token")) is not None
@@ -400,7 +414,8 @@ def flagged_kinds(user: Any) -> tuple[str, ...]:
 def schedule_flags(request: web.Request) -> dict[str, dict[str, Any]]:
     """The failure flags this socket's user may see now and hasn't: only on nodes they may control.
 
-    The login is read again each time, since a socket outlives a logout, a login's end and a change to the account.
+    The login is read again each time: a change to the account doesn't close the socket, and a login's end does only
+    within 10 seconds (#323).
     """
     engine = request.app["engine"]
     user = engine.auth.user_for_token(request["token"])
@@ -445,7 +460,7 @@ def may_see_scheduled_links(request: web.Request) -> bool:
     """Whether this socket may carry scheduled links' names (``link_names`` messages) and when those end (``link_ends``,
     #172): a logged-in user's, on a site with node roles, under every public value (#148).
 
-    The login is read again each time, since a socket outlives a logout and a login's end.
+    The login is read again each time, since a socket is only closed within 10 seconds of its login's end (#323).
     """
     engine = request.app["engine"]
     return (request["user"] is not None and engine.settings.has_roles() and engine.link_runner is not None
@@ -456,7 +471,8 @@ def may_see_next_links(request: web.Request) -> bool:
     """Whether this socket may carry each hub's next scheduled link (``next_links`` messages), on a site with node roles:
     a logged-in user's, and anyone's who may see the network's activity without logging in (#150).
 
-    The login is read again each time, since a socket outlives a logout and a login's end. A new public value fails closed.
+    The login is read again each time, since a socket is only closed within 10 seconds of its login's end (#323).
+    A new public value fails closed.
     """
     engine = request.app["engine"]
     return (engine.settings.has_roles() and engine.scheduled_links is not None
@@ -482,7 +498,8 @@ def may_see_hub_schedule(request: web.Request) -> bool:
     """Whether this socket may carry each hub's schedule line (``hub_schedule`` messages, #268): as
     ``next_links``, on a site with node roles and the map on, whose hub boxes show it.
 
-    The login is read again each time, since a socket outlives a logout and a login's end. A new public value fails closed.
+    The login is read again each time, since a socket is only closed within 10 seconds of its login's end (#323).
+    A new public value fails closed.
     """
     return may_see_next_links(request) and map_is_on(request.app["engine"].settings)
 

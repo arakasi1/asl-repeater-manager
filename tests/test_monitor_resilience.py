@@ -28,6 +28,11 @@ class FakeSocket:
             await asyncio.sleep(60)
         self.sent.append(payload)
 
+    async def close(self, *, code, message):
+        if self.stall:
+            await asyncio.sleep(60)
+        self.sent.append("closed")
+
 
 class HubTests(unittest.IsolatedAsyncioTestCase):
     async def test_stalled_client_is_aborted_and_others_still_get_updates(self):
@@ -44,6 +49,59 @@ class HubTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(fast.sent), 1)
         self.assertNotIn(slow, hub.clients)
         self.assertNotIn(slow, hub.transports)
+
+    async def test_a_stalled_client_whose_login_ended_is_aborted_and_holds_up_no_other(self):
+        hub = Hub()
+        slow, ended, other = FakeSocket(stall=True), FakeSocket(), FakeSocket()
+        transport = mock.Mock()
+        hub.add(slow, transport)
+        for socket in (ended, other):
+            hub.add(socket)
+        hub.close_with_login(slow, lambda: False)
+        hub.close_with_login(ended, lambda: False)
+        hub.close_with_login(other, lambda: True)
+        check = asyncio.create_task(hub.close_ended_logins())
+        while ended.sent != ["closed"]:
+            await asyncio.sleep(0)
+        await hub.publish_today({"1998": {}})
+        self.assertEqual([item["type"] for item in other.sent], ["today"])
+        self.assertFalse(check.done())  # still closing the stalled one
+        check.cancel()
+        await asyncio.gather(check, return_exceptions=True)
+
+        hub.add(slow, transport)
+        hub.close_with_login(slow, lambda: False)
+        with mock.patch.object(monitor, "SEND_TIMEOUT", 0.05):
+            await hub.close_ended_logins()
+        transport.abort.assert_called_once()
+        self.assertEqual(ended.sent, ["closed"])
+
+    async def test_a_message_or_replay_under_way_as_a_login_ends_goes_no_further(self):
+        class SlowSocket(FakeSocket):
+            async def send_json(self, payload):
+                await super().send_json(payload)
+                await go_on.wait()
+
+        go_on = asyncio.Event()
+        hub = Hub()
+        await hub.publish_network({})
+        await hub.publish_today({"1998": {}})
+        replayed, published = SlowSocket(), FakeSocket()
+        hub.add(replayed)
+        hub.close_with_login(replayed, lambda: False)
+        replay = asyncio.create_task(hub.replay(replayed))
+        while not replayed.sent:
+            await asyncio.sleep(0)
+        hub.add(published)
+        hub.close_with_login(published, lambda: False)
+        hub.show_names(published)
+        publish = asyncio.create_task(hub.publish_names({"N0CALL": {"name": "Made Up"}}))
+        # The check runs once the message's sockets are picked, before any is sent it.
+        await asyncio.gather(publish, hub.close_ended_logins())
+        go_on.set()
+        await replay
+        told = [[item if item == "closed" else item["type"] for item in socket.sent] for socket in (replayed, published)]
+        self.assertEqual(told, [["network", "closed"], ["closed"]])
 
     async def test_voter_with_its_own_id_reaches_the_watching_node(self):
         hub = Hub()
