@@ -182,11 +182,17 @@ function netmapLinedBranch(pill, pills, open) {
   const under = going.filter((other) => row.indexOf(other) < last);
   const over = [...going.filter((other) => other === row[last]), ...[...under].reverse(), ...going.filter((other) => row.indexOf(other) > last)];
   const share = (list, at) => (list.length - list.indexOf(at)) / (list.length + 1);
-  const level = pill.y - NETMAP_LINE.branch * share(over, pill);
+  const { branch } = NETMAP_LINE;
+  const { clear, lane, few } = NETMAP_BRANCH;
+  // Over a box's first row there is only its name, further up: with more than a few open they keep clear of the row there.
+  const first = !pills.some(([, other]) => other.box === pill.box && other.y < pill.y);
+  const step = Math.min(lane, (branch - clear) / Math.max(1, over.length - 1));
+  const higher = first && open.length > few ? clear + step * (over.length - 1 - over.indexOf(pill)) : branch * share(over, pill);
+  const level = pill.y - higher;
   const more = netmapMoreSpot(pill);
   const x = pill.x + more.x + more.width / 2;
   if (!under.includes(pill)) return [[x, pill.y + NETMAP_MORE.inset], [x, level]];
-  const low = pill.y + pill.height + NETMAP_LINE.branch * share(under, pill);
+  const low = pill.y + pill.height + branch * share(under, pill);
   const down = [[x, pill.y + netmapChipRow(pill) - NETMAP_MORE.inset], [x, low]];
   const next = row[last + 1];
   if (!next) return down;

@@ -73,7 +73,14 @@ tools/map-check.sh 8701 --theme light --reduced --shots /tmp/map   # a theme, re
 
 It prints each failure with its width, state, rule and lines, and exits 1 if there are any, or 2 if it couldn't check: wrong usage, or a demo or browser it can't use. A state that can't be set up on the page is a failure too. A line starting with `known` is a fault we know of, with the reason, and doesn't count; one that got worse, or is on other lines, does. The demo's own traffic doesn't matter, since the page gets the made-up messages in its place.
 
-The test suite checks part of this without a browser, on every commit: `tests/test_map_layout.py` runs the map's layout scripts in plain `node`, in all of the map check's states at the same three widths, for a map with cards and for the section map of a site without hubs. It skips without `node`.
+The test suite checks part of this without a browser, on every commit: `tests/test_map_layout.py` runs the map's layout scripts in plain `node`, for a map with cards and for the section map of a site without hubs. It skips without `node`. The states and widths:
+
+- all of the map check's states, at the same three widths, on both maps;
+- on the section map also `SECTION_STATES` (`tests/map_layout/check.js`), two talkers in a box that scrolls and a talker beside an open branch, some for the phone form alone, and with each crowded box scrolled all the way down in small steps;
+- `branches-three` at more widths of the map, where its lines have the least room (`BRANCH_STAGES` in the test);
+- and only for where each node is, not for the rules: `MORE_STATES` in `check.js`.
+
+What each kind of check is for:
 
 - **The node tests check** where things go: no two lines cross, share a stretch or come too near each other or a card; each repeater, box and talker has the lines it should, and they lead to its hub; nothing sticks out of the map or is on top of something else; and a crowded box scrolled to a place has the lines a new layout there has. A fault that is known and not fixed yet is in the test's `KNOWN`, and one that no longer happens fails until it is taken out.
 - **The map check is still needed** for what only a browser has: the real fonts and the cards' real sizes (the node tests use fixed ones), colors, arrowheads and joints, dashes that move, slides, and what the CSS does to all of it. The section map has no check in a browser, so look at that yourself.

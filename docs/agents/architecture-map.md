@@ -79,6 +79,7 @@ One fact per line: keep it so, and add a fact under the module that a reader cha
 - `netmapLinedRoom` adds room for those where a row has more talkers than the gap always holds.
 - In a crowded box, once its pill is out of view, a talker's line starts at the box's edge, `apart` from the others there.
 - A branch's line from a pill not last in its row leaves over the row, or under the talkers where a further talker's line is in the way (`netmapLinedBranch`).
+- Several such lines share the room over the row; over a box's first row, with more than `NETMAP_BRANCH.few` branches open, they keep `clear` of it.
 
 ### Cards and a pill alone (#287)
 
@@ -168,6 +169,8 @@ Entered from `netmapPhoneLayout` when `size.cards` is set. `css/netmap-spine.css
 - A "+N" opens its node's branch through the socket's `netmap-more` action; the server keeps which are open, for every page.
 - A branch goes beside what it hangs from where it fits the map's width, else on a new row below; on a phone, under what it hangs from.
 - Far nodes are never live: no talker, no audio; one its stats show keyed has a dotted ring.
+- With more than `NETMAP_BRANCH.few` branches open, their lines to rows below stay `edge` from the map's edge (`netmapBranchesSpread`): closer together and, beside full boxes, with up to `spare` of those boxes' right padding. No pill moves.
+- With fewer, or on a site without roles, the lines are only squeezed into the map's padding (`netmapBranchesDown`), and can come 3 px from the edge.
 - On maps with cards a pill's "+N" sits in room kept right of it, outside its plate, where its branch's line leaves (`netmapMoreApart`, `netmapMoreSpot`, `netmapMorePlate`, #255). A far node's stays inside.
 - The layout puts that room on each pill (`netmapMoreRooms`): `chipRoom`, and `moreRoom`, what its words leave free for any "+N".
 - `netmapFarLine` shows the stats' age, and leaves the key of a map with cards alone.

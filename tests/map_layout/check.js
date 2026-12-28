@@ -206,22 +206,22 @@ function stateLayout({ data, expected, hub = "" }, nodes, cards, size, width, by
 
 // ---- Checking ----
 
-// Every state at each of `stages`, { name: how wide the stage is }. Returns { failures, forms }: { stage, state, rule, lines,
-// why, at } for each thing wrong, `at` how far the box was scrolled at the first of it, and which form each stage gets.
-function checkLayouts(nodes, cards, stages) {
+// Every state, or those `names`, at each of `stages`, { name: how wide the stage is }. Returns { failures, forms }: { stage, state,
+// rule, lines, why, at } for each thing wrong, `at` how far the box was scrolled at the first of it, and which form each stage gets.
+function checkLayouts(nodes, cards, stages, names = Object.keys(cards ? STATES : { ...STATES, ...SECTION_STATES })) {
   const failures = [];
   const forms = {};
   for (const [stage, width] of Object.entries(stages)) {
     forms[stage] = new Set();
-    for (const name of Object.keys(cards ? STATES : { ...STATES, ...SECTION_STATES })) {
+    for (const name of names) {
       const size = mapSizes(cards, Boolean(ALL_STATES[name].open)); // as in the map check (tools/map-check/run.js's prepareState)
       const asked = stateData(name, nodes, cards);
       const layoutAt = (by) => stateLayout(asked, nodes, cards, size, width, by);
       const found = new Map();
       const add = (at, rule, why, lines = []) => {
-        const names = lines.map((line) => line.name).sort().join(" / ");
-        const text = [rule, names, why].join(": ");
-        if (!found.has(text)) found.set(text, { stage, state: name, rule, lines: names, why, at });
+        const of = lines.map((line) => line.name).sort().join(" / ");
+        const text = [rule, of, why].join(": ");
+        if (!found.has(text)) found.set(text, { stage, state: name, rule, lines: of, why, at });
       };
       const first = layoutAt(0);
       forms[stage].add(first.phone ? "phone" : "wide");

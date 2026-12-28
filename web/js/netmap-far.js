@@ -25,8 +25,10 @@
 // netmap-layout.js call in here for anything far, only when called.
 
 const NETMAP_FAR_NODE = { height: 22, gap: 5, max: 180, rows: 10, columns: [2, 4] }; // columns: as many as keep to `rows`
-// title: as a live box's; lane: between two lines side by side; clear: from a box to a line that passes it
-const NETMAP_BRANCH = { pad: 8, title: 24, lane: 5, clear: 8 };
+// title: as a live box's; lane: between two lines side by side; clear: from a box to a line that passes it. With more than a
+// `few` open, their lines (netmapBranchesSpread): edge: from one to the map's edge; close: between two, before the boxes they
+// pass give up `spare` of their right padding.
+const NETMAP_BRANCH = { pad: 8, title: 24, lane: 5, clear: 8, few: 2, edge: 4, close: 3, spare: 4 };
 // The "+N" inside a pill's end, and the room it takes there: kept whether there is one or not, since the stats come in
 // one node at a time and each would otherwise widen its pill and wrap the box again.
 const NETMAP_MORE = { width: 32, inset: 3, room: 32, gap: 4 }; // gap: #255's, netmapMoreApart
@@ -120,7 +122,7 @@ function netmapPlaceBranches(out, band, top, { railX, boxX, room }, data, size) 
     edge: Math.max(...live.map((item) => item.x + Math.max(item.width, item.most || 0))), // the same during a key-up
     bottom: Math.max(top - NETMAP_STACK, ...live.filter((item) => item.pills && item.x > railX).map((item) => item.y + item.height)),
   }, data, size);
-  const { clear, lane } = NETMAP_BRANCH;
+  const { clear, lane, few } = NETMAP_BRANCH;
   // Each row's right edge, and where the line down to it is: a line goes right of the row it starts in, and of every row
   // it passes with that row's line.
   const rows = [{ edge: first.edge, down: 0 }];
@@ -128,16 +130,19 @@ function netmapPlaceBranches(out, band, top, { railX, boxX, room }, data, size) 
   const lines = [];
   let { bottom } = first;
   while (waiting.length) {
-    const { key, pill, on, from, line } = waiting.pop();
+    const { key, pill, on, from, line, box: source } = waiting.pop();
     const box = netmapPlaceBranch(out, { key, of: pill.id, on, band, x: boxX, y: bottom + NETMAP_STACK, room }, data, size);
-    const down = on ? 0 : Math.max(...rows.slice(from).map((row) => row.edge + clear), ...rows.slice(from + 1).map((row) => row.down + lane));
-    if (!on) lines.push({ box, line, down });
+    const least = Math.max(...rows.slice(from).map((row) => row.edge + clear));
+    const down = on ? 0 : Math.max(least, ...rows.slice(from + 1).map((row) => row.down + lane));
+    if (!on) lines.push({ box, source, line, least, down });
     const row = netmapBranchesBeside(out, { ...at, top: box.y }, netmapChipOpeners(out, box, size),
       { edge: box.x + box.width, bottom: box.y + box.height }, data, size);
     waiting.push(...row.below.map((item) => ({ ...item, from: rows.length })));
     rows.push({ edge: row.edge, down });
     bottom = row.bottom;
   }
+  // A site without roles keeps its drawing (ADR 0003).
+  if (data.branches.size > few && data.nodes.some(({ role }) => role)) netmapBranchesSpread(lines, limit, [...out.boxes.values(), ...out.branches.values()].filter(inBand));
   netmapBranchesDown(lines, limit);
   return Math.ceil(bottom - top);
 }
@@ -192,6 +197,30 @@ function netmapOpenBranches(out, spots, data) {
   });
   netmapCrowdBranches(found); // js/netmap-crowd.js
   return found.sort((a, b) => Boolean(a.on) - Boolean(b.on) || a.level - b.level);
+}
+
+// The lines of more than a few open branches, where the outermost would be too near the map's edge: move them in, with as
+// much between them as there is room for. Beside boxes that leave too little, those give up some of their right padding, so
+// what is in them stays where it is. `least`: the nearest a line may be to the boxes it passes.
+function netmapBranchesSpread(lines, limit, boxes) {
+  const { clear, lane, edge, close, spare } = NETMAP_BRANCH;
+  const end = limit + NETMAP_PAD - edge;
+  const lanes = [...new Set(lines.map(({ down }) => down))].sort((a, b) => b - a); // the outermost first
+  if (!lanes.length || lanes[0] <= end) return;
+  // The most there can be between two lanes with every line at its least place, or up to `more` past it.
+  const step = (more) => Math.min(lane, ...lines.filter(({ down }) => down < lanes[0]).map(({ least, down }) => (end - least + more) / lanes.indexOf(down)));
+  const apart = step(0) >= close ? step(0) : Math.min(close, step(spare));
+  for (const item of lines) {
+    item.down = Math.min(item.down, end - apart * lanes.indexOf(item.down));
+    const [from, most] = [item.line.at(-1)[1], item.down - clear];
+    for (const box of boxes) {
+      const right = box.x + box.width;
+      if (right <= most || box.y >= item.box.y || box.y + box.height <= from) continue;
+      box.width = most - box.x;
+      // One whose pill is scrolled out of sight starts at that edge.
+      for (const { source, line } of lines) if (source === box && line[0][0] === right) line[0] = [most, line[0][1]];
+    }
+  }
 }
 
 // The lines to the rows below: each has come out of its box and goes `down` to its branch. Past `limit` there is only the

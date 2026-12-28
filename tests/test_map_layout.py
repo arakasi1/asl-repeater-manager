@@ -23,14 +23,13 @@ STAGES = {
     "section": {"1440": 824, "390": 350, "360": 320},
 }
 
+# Wide maps on which three open branches (`branches-three`) each have a row of their own, and their lines little room: beside a box
+# as wide as the map, over the first row of pills, and in windows of 1250 to 1330 px.
+BRANCH_STAGES = {"cards": [826, 850, 1000, 1100, 1174, 1400], "section": [530, 560, 657, 808, 890]}
+
 # What the rules find wrong today and isn't fixed yet: (map, windows, state, rule, lines, what the rule says). One that no
 # longer fails is an error too: take it out.
-ALL = ("1440", "390", "360")
-KNOWN = [
-    # Three open branches in one row, on rows of their own below: their lines are squeezed into the map's padding. With the
-    # browser's fonts it shows in windows of 1250 to 1330 px (tools/map-check/states.js).
-    ("cards", ("1440",), "branches-three", "gap", "branch 1993|1957", "3 px from the map's edge, under 4"),
-]
+KNOWN: list[tuple[str, tuple[str, ...], str, str, str, str]] = []
 
 
 def demo_nodes() -> list[dict[str, str]]:
@@ -56,6 +55,11 @@ class MapLayoutTests(unittest.TestCase):
                 {"name": "cards", "cards": True, "nodes": nodes, "stages": STAGES["cards"]},
                 {"name": "section", "cards": False, "nodes": without_hubs, "stages": STAGES["section"]},
             ],
+            "branches": {
+                "cards": [nodes, True, {str(width): width for width in BRANCH_STAGES["cards"]}],
+                "section": [without_hubs, False, {str(width): width for width in BRANCH_STAGES["section"]}],
+                "no roles": [no_roles, False, {"675": 675}],
+            },
             # The nodes, whether the map has cards, and the one hub it is for.
             "orders": {
                 "cards": [nodes, True, ""], "section": [without_hubs, False, ""], "one hub": [without_hubs, False, "1993"],
@@ -121,6 +125,16 @@ class MapLayoutTests(unittest.TestCase):
                 for state, place in places.items():
                     with self.subTest(map=name, stage=stage, state=state):
                         self.assertEqual(place, wanted[state])
+
+    def test_the_lines_of_three_open_branches_keep_clear(self) -> None:
+        """#336: they were squeezed against the map's edge, and into the room over a row of pills."""
+        found = {
+            name: [f"{one['stage']} px: {one['lines']}: {one['why']}" for one in checked["failures"] if one["rule"] != "set up"]
+            for name, checked in self.answer["branches"].items()
+        }
+        # A site without roles keeps its drawing.
+        kept = ["675 px: branch 1993|1981: 3 px from the map's edge, under 4"]
+        self.assertEqual(found, {"cards": [], "section": [], "no roles": kept})
 
     def test_hubs_are_in_an_order_that_keeps_their_brackets_from_crossing(self) -> None:
         """#335: 1993 is joined to the other three, and 1994 to 1995 and 1997, so 1994 goes between those two."""

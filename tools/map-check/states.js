@@ -122,7 +122,4 @@ const STATES = {
 // for one rule in one state, at `widths` from the first to the last, on just these `lines` (in the order of their names),
 // and only as bad as it is known to be: `says` is what the rule says of them, and the number in it is at least `least`.
 // Anything else is a failure. Take an entry out once the drawing is fixed.
-const KNOWN = [
-  { state: "branches-three", rule: "gap", lines: "branch 1993|1958", says: /^([\d.]+) px from 1981, under 8$/, least: 5.3, widths: [1798, 1980], why: "the lines of several open branches in one row share the room over it" },
-  { state: "branches-three", rule: "gap", lines: "branch 1993|1957", says: /^([\d.]+) px from the map's edge, under 4$/, least: 3.8, widths: [1250, 1330], why: "the lines of several open branches share the room beside their boxes" },
-];
+const KNOWN = [];
