@@ -2191,7 +2191,10 @@ def _schedule_job(request: web.Request, way: Way) -> Job:
         job_id = int(request.match_info["id"])
     except ValueError as exc:
         raise ValueError("unknown scheduled action") from exc
-    job = _schedule(engine).get(job_id)
+    try:
+        job = _schedule(engine).get(job_id)
+    except OverflowError:  # more than SQLite holds (#341)
+        job = None
     if job is None:
         raise web.HTTPNotFound(text=json.dumps({"error": "that scheduled action is gone"}), content_type="application/json")
     _may(request, way, job)

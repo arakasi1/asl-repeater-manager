@@ -780,6 +780,12 @@ class SetupTests(SiteCase):
         self.assertEqual([entry[0] for entry in self.entries()][:5], [
             "add scheduled link", "edit scheduled link", "pause scheduled link", "resume scheduled link", "remove scheduled link"])
 
+    async def test_an_id_too_big_to_store_is_a_link_that_is_gone(self):
+        path = f"/{2 ** 63}"  # one past what SQLite holds (#341)
+        for method, sent in (("PUT", self.NET), ("POST", {"enabled": True}), ("DELETE", {})):
+            with self.subTest(method=method):
+                self.assertEqual(await self.call(method, path, **sent), (404, {"error": "that scheduled link is gone"}))
+
     async def test_what_is_missing_or_wrong_is_named(self):
         for text, changes in (
             ("give it a name", {"name": "  "}),

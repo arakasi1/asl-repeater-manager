@@ -410,6 +410,15 @@ class HubNetworkScheduleTests(CommandCase):
         self.assertEqual(status, 403)
         self.assertEqual(self.sent, [])
 
+    async def test_an_id_too_big_to_store_is_an_action_that_is_gone(self):
+        path = f"/api/schedule/{2 ** 63}"  # one past what SQLite holds (#341)
+        for method, where, sent in (("POST", path, {"enabled": True}), ("PUT", path, self.body), ("DELETE", path, None),
+                                    ("POST", f"{path}/run", None)):
+            with self.subTest(method=method, path=where):
+                self.assertEqual(await self.call(method, where, "ada", sent),
+                                 (404, {"error": "that scheduled action is gone"}))
+        self.assertEqual(self.sent, [])
+
     async def test_an_operator_cannot_resume_or_pause_an_admins_disconnect_all(self):
         # A resumed job runs as its owner, so this would let an operator run it as the admin.
         saved = self.job("ada")

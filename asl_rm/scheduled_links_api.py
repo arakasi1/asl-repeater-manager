@@ -86,6 +86,8 @@ def _scheduled_link(request: web.Request) -> ScheduledLink:
     user = _linker(request)
     try:
         link = engine.scheduled_links.get(int(request.match_info["id"]))
+    except OverflowError:  # more than SQLite holds (#341)
+        link = None
     except ValueError as exc:
         raise ValueError("unknown scheduled link") from exc
     if link is None:
