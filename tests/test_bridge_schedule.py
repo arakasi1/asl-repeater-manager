@@ -137,15 +137,15 @@ class WaitTests(ScheduleCase):
     async def test_a_link_out_made_as_the_start_is_planned_makes_it_wait(self):
         self.drop(EVENT_1, EVENT_GUEST)
         self.schedule(BRIDGE, EVENT_1)
-        watch, keeps_out = self.engine.bridge_watch, self.engine.bridge_watch.keeps_out
+        watch, may_join = self.engine.bridge_watch, self.engine.bridge_watch.may_join
 
-        async def then_dialed(*args):
-            found = await keeps_out(*args)
+        async def then_dialed(*args, **more):
+            found = await may_join(*args, **more)
             if EVENT_GUEST not in self.linked(EVENT_1):
                 self.dial(EVENT_1, EVENT_GUEST)
             return found
 
-        watch.keeps_out = then_dialed
+        watch.may_join = then_dialed
         await self.tick("19:45")
         self.assertEqual((self.sent, watch.keeps(), set(self.linked(BRIDGE)), self.flags()), ([], [], {HUB}, {}))
 

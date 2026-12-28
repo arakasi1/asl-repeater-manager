@@ -45,10 +45,11 @@ and what no round may do meanwhile. The order of that is told there and nowhere 
   ``not_dialed`` says it failed, or ``HOLD`` seconds pass. So the bridge isn't
   brought back in between, and a dial that fails brings it back at once.
 - **A bridge's hub is whichever it dials** (#277): Add moves
-  it to another hub, dialing from its own node. ``heard_on`` says which outside
-  links it would be heard on there, for the question's warning, and it is then
-  kept in for those (#318), also in the hub it is out of; an Undo asks nothing, so
-  what ``keeps_out`` says of the hub refuses it. Once it has dialed the hub,
+  it to another hub, dialing from its own node. Whether it may go there is
+  decided by ``may_join`` alone (#333), for everyone who wants it in a hub but
+  the rounds: a person is warned where it will be heard, and it is then kept in
+  for those links (#318), also in the hub it is out of; an Undo is refused; a
+  scheduled link waits, or leaves it to the rounds. Once it has dialed the hub,
   a drop saved for another is forgotten, so it is never brought back there.
 - **Disconnect on a bridge** (#316) forgets its saved drop, so
   it stays out until someone links it again.
@@ -96,6 +97,7 @@ import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Iterable, Iterator, Mapping
 from contextlib import asynccontextmanager, contextmanager
 from dataclasses import replace
+from functools import partial
 from typing import Any, NamedTuple
 
 from . import limited_view, socket_messages
@@ -105,7 +107,7 @@ from .commands import LinkCommand, drop as drop_link, link as make_link
 from .link_class import LINKED, OUTGOING
 from .network import is_established
 from .scheduled_links import BridgeDrop, BridgeKeep, RunLink, ScheduledLinkStore
-from .verbs import Change, Link, Outcome, TakenOut, Unread, VerbError, Verbs, turned
+from .verbs import Answer, Asks, Change, Link, Outcome, TakenOut, Unread, VerbError, Verbs, Verdict, turned
 
 log = logging.getLogger("asl_rm")
 
@@ -287,7 +289,61 @@ class BridgeWatch:
         self._dialing.update(dict.fromkeys(held, until))
         await self._round()
 
-    async def heard_on(self, bridge: str, hub: str) -> dict[BridgeKeep, bool]:
+    async def may_join(self, bridge: str, hub: str, asks: Asks, kept: Collection[BridgeKeep] = (), *,
+                       coming: bool = False) -> Answer:
+        """Whether the bridge may go into ``hub`` as the links are now, for whoever ``asks`` (ADR 0007). Sends and saves
+        nothing, so a plan may ask it again. Raises Unread when the hub, or a hub joined to it, can't be read, as it may
+        link out.
+
+        A round's own rule says which outside links reach the bridge there and which it is kept in for. ``kept`` are choices
+        that count beside those: a start's and the way home's are what hubs' scheduled links keep it in for (#319), an
+        Undo's are those it puts back. ``coming`` is for a start that found the bridge without any link and its saved drop
+        for this hub, so that the rounds bring it there once they may.
+
+        - **A person** is warned of every link that reaches it, and a Yes is a choice for each (#318). Refused only when
+          nothing keeps the bridge out of the hub it left: the rounds bring it back, and a move would only be its Undo.
+        - **A start** waits for a link that isn't in ``kept`` (#320). A choice from before doesn't count, as it wasn't about
+          this move. One with the box goes whatever links there are (#321).
+        - **An Undo** is refused for a link nobody chose. A saved drop for the hub is no reason: it goes with the change.
+        - **The way home** is left to the rounds while such a link is up, or when they are to bring it there already.
+        """
+        reach = await self._heard_on(bridge, hub)
+        saved = self.saved_drop(bridge)
+        dropped = saved is not None and saved.hub == hub
+        heard_on, kept = tuple(reach), tuple(kept)
+        against = tuple(keep for keep, chosen in reach.items() if not chosen and keep not in kept)
+        chooses = asks in (Asks.PERSON, Asks.STAYING_START)
+        answer = partial(Answer, heard_on=heard_on, against=against,
+                         controls=frozenset(keep.source for keep in heard_on) if chooses else frozenset())
+        name, its_hub = self.verbs.name(bridge), self.verbs.name(hub)
+        on_its_way = f"{name} is on its way back to {its_hub}"
+
+        if asks is Asks.UNDO:
+            if against:
+                return answer(Verdict.REFUSED, self._linked_out(bridge, hub, against[0]))
+            return answer(Verdict.GOES, keeps=kept)
+        if asks is Asks.WAY_HOME:
+            if against:
+                first = against[0]  # the rounds see to the others too
+                why = f"{name} goes back to {its_hub} once {self.verbs.name(first.source)} is no longer linked to " \
+                      f"{self.verbs.name(first.remote)}"
+                return answer(Verdict.LATER, why, keeps=kept, drop_for=None if dropped else first)
+            return answer(Verdict.LATER, on_its_way, keeps=kept) if dropped else answer(Verdict.GOES, keeps=kept)
+        if coming and (asks is Asks.STAYING_START or (kept and not against)):
+            return answer(Verdict.LATER, f"{name} goes back to {its_hub}", keeps=kept)
+        if dropped and all(reach.values()):
+            return answer(Verdict.REFUSED if asks is Asks.PERSON else Verdict.LATER, on_its_way)
+        if asks is Asks.START and (unasked := against or [keep for keep in heard_on if keep not in kept]):
+            return answer(Verdict.WAITS, self._linked_out(bridge, hub, unasked[0]))
+        return answer(Verdict.GOES, keeps=() if asks is Asks.STAYING_START else heard_on)
+
+    def _linked_out(self, bridge: str, hub: str, cause: BridgeKeep) -> str:
+        """Why the bridge can't join the hub now: ``cause``, an outside link of the hub or of one joined to it."""
+        name = self.verbs.name
+        via = "" if cause.source == hub else f" is joined to {name(cause.source)}, which"
+        return f"{name(hub)}{via} is linked out to {name(cause.remote)}, so {name(bridge)} can't join it until that link ends"
+
+    async def _heard_on(self, bridge: str, hub: str) -> dict[BridgeKeep, bool]:
         """Every outside link the bridge would be heard on in ``hub`` now, the hub's own first, each as the choice that
         keeps it in for that link, and whether it is kept in for it already (#318). Raises Unread when the hub, or a hub
         joined to it, can't be read: it may have one."""
@@ -297,12 +353,6 @@ class BridgeWatch:
         if silent:
             raise Unread(f"{self.verbs.name(silent[0])} isn't answering, so whether it links out can't be told")
         return {BridgeKeep(bridge, *link): self._covered(bridge, hub, link) for link in self._outside(hub, groups, links)}
-
-    async def keeps_out(self, bridge: str, hub: str, also: Collection[BridgeKeep] = ()) -> list[Outside]:
-        """Every outside link that would keep the bridge out of ``hub`` now, by the rule a round uses: those of
-        ``heard_on`` it isn't kept in for. ``also`` are choices to be saved with the change (#277)."""
-        heard_on = await self.heard_on(bridge, hub)
-        return [Outside(keep.source, keep.remote) for keep, kept in heard_on.items() if not kept and keep not in also]
 
     async def would_take_out(self, hub: str, target: str, dropping: Iterable[Link], *, also_out: bool = False) -> list[TakenOut]:
         """The bridges that ``hub`` dialing ``target``, and then dropping its links ``dropping``, would take out of their

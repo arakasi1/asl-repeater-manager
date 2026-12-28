@@ -29,7 +29,8 @@ link of its own (``take``, #320): its own node
 dials the hub, and the end that dialed its link to the one it was in drops that.
 Into a hub that links out, or is joined to one that does, the question warns where
 it will be heard, and a Yes keeps it in for those links (ADR 0007, #318). A
-scheduled link has nobody to ask, so it waits (``KeptOut``).
+scheduled link has nobody to ask, so it waits (``KeptOut``). Whether the bridge may
+go there, and by whose choice, is the watcher's to say (``BridgeWatch.may_join``, #333).
 Disconnect takes a bridge too, and forgets a saved drop, so it stays out.
 
 Each dropped link is kept as it was: its mode, and whether it was permanent
@@ -87,6 +88,7 @@ from collections import deque
 from collections.abc import Awaitable, Callable, Collection, Iterable, Iterator, Mapping, Set
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
+from enum import Enum, auto
 from functools import partial
 from typing import TYPE_CHECKING, Any, NamedTuple
 
@@ -99,7 +101,7 @@ from .link_class import OUTGOING
 from .network import is_established
 
 if TYPE_CHECKING:  # scheduled_links imports this module
-    from .bridge_watch import BridgeWatch, Outside
+    from .bridge_watch import BridgeWatch
     from .scheduled_links import BridgeDrop, BridgeKeep
 
 log = logging.getLogger("asl_rm")
@@ -131,8 +133,8 @@ class Unread(VerbError):
 
 
 class KeptOut(VerbError):
-    """A bridge can't join a hub yet (ADR 0007): the hub links out, or that just ended and the bridge is on its way back
-    there. It can once that is over, so a scheduled link waits for it (#320)."""
+    """A bridge's own scheduled link can't start yet (ADR 0007): the hub links out, or that just ended and the bridge is on
+    its way back there. It can once that is over, so the start waits for it (#320)."""
 
 
 class VerbBusy(VerbError):
@@ -175,6 +177,50 @@ class TakenOut(NamedTuple):
     def controls(self) -> set[str]:
         """What someone has to be allowed to control to keep it in: the bridge, its hub and each hub that links out."""
         return {self.bridge, self.hub, *(keep.source for keep in self.keeps)}
+
+
+class Asks(Enum):
+    """Who wants a bridge in a hub (``BridgeWatch.may_join``), as that decides what an outside link there leads to."""
+
+    PERSON = auto()  # by Link to or Add, which warns: a Yes keeps the bridge in for every link it names (#318)
+    START = auto()  # its own scheduled link, with nobody to ask (#320)
+    STAYING_START = auto()  # the same with its box, which chose for the whole window (#321)
+    UNDO = auto()  # of a change that took it out of there: nobody is asked about a link made since
+    WAY_HOME = auto()  # its own scheduled link's end, which leaves it to the watcher
+
+
+class Verdict(Enum):
+    GOES = auto()
+    WAITS = auto()  # it can once an outside link ends, and whoever asks has to ask again then
+    LATER = auto()  # the bridge watcher brings it there, once a drop is saved for that
+    REFUSED = auto()
+
+
+@dataclass(frozen=True)
+class Answer:
+    """Whether a bridge may go into a hub now (``BridgeWatch.may_join``), and ``why`` not, or not yet, in words.
+
+    ``heard_on`` is every outside link it would be heard on there, the hub's own first, each as the choice that keeps it in
+    for that link, and ``against`` those of them that nobody chose. ``keeps`` are the choices to save with the change: none
+    for a start with its box, as the run itself keeps the bridge in. ``controls`` are the nodes that whoever makes a choice
+    by this needs the right to, beside the bridge and the hub: those that dialed the links it is heard on. ``drop_for`` is
+    the link to save a drop for so that the watcher brings it there later, None when it has one.
+    """
+
+    verdict: Verdict
+    why: str = ""
+    heard_on: tuple[BridgeKeep, ...] = ()
+    against: tuple[BridgeKeep, ...] = ()
+    keeps: tuple[BridgeKeep, ...] = ()
+    controls: frozenset[str] = frozenset()
+    drop_for: BridgeKeep | None = None
+
+    def or_raise(self) -> None:
+        """Nothing when it goes; else KeptOut for what can be waited for, and VerbError for a refusal."""
+        if self.verdict is Verdict.REFUSED:
+            raise VerbError(self.why)
+        if self.verdict is not Verdict.GOES:
+            raise KeptOut(self.why)
 
 
 @dataclass
@@ -331,12 +377,15 @@ class NoBridgeWatch:
     def saved_drop(self, _bridge: str) -> None:
         return None
 
-    async def heard_on(self, bridge: str, _hub: str) -> dict[BridgeKeep, bool]:
-        """Nothing would take the bridge out again, so it isn't moved."""
-        raise VerbError(f"{self.name(bridge)} is a bridge. It links itself into its hub")
+    async def may_join(self, bridge: str, _hub: str, asks: Asks, kept: Collection[BridgeKeep] = (), *,
+                       coming: bool = False) -> Answer:
+        """Nothing would take the bridge out again, so it isn't moved: only put back where it was.
 
-    async def keeps_out(self, _bridge: str, _hub: str, _also: Collection[BridgeKeep] = ()) -> list[Outside]:
-        return []
+        A move raises VerbError here, where ``BridgeWatch.may_join`` answers ``Verdict.REFUSED``: the start of a bridge's
+        scheduled link that finds it in the hub already doesn't look for a refusal in the answer."""
+        if asks in (Asks.UNDO, Asks.WAY_HOME):
+            return Answer(Verdict.GOES, keeps=tuple(kept))
+        raise VerbError(f"{self.name(bridge)} is a bridge. It links itself into its hub")
 
     async def would_take_out(self, _hub: str, _target: str, _dropping: Iterable[Link], *, also_out: bool = False) -> list[TakenOut]:
         return []
@@ -641,10 +690,12 @@ class Verbs:
             return self._from_its_end(await self._take_bridge(*self.check_bridge(node, target), kept))
         return await (self.move if self._moves(node) else self.link)(node, target)
 
-    async def take_to_stay(self, bridge: str, hub: str) -> Change:
+    async def take_to_stay(self, bridge: str, hub: str) -> tuple[Change, Answer]:
         """``take`` for a bridge whose scheduled link keeps it in for its window (#321): a hub that links out is no reason
-        to wait. Whether its owner may choose that, for the change's ``keeps``, is the runner's to check."""
-        return self._from_its_end(await self._move_bridge(*self.check_bridge(bridge, hub)))
+        to wait. With what the bridge watcher said, as whether the owner may choose that is the runner's to check."""
+        bridge, hub = self.check_bridge(bridge, hub)
+        answer = await self.bridge_watch.may_join(bridge, hub, Asks.STAYING_START)
+        return self._from_its_end(await self._move_bridge(bridge, hub, answer)), answer
 
     def plan(self, node: str, target: str, message: str, *, add: Iterable[Link] = (), drop: Iterable[Link] = ()) -> Change:
         """A change that makes and drops just these links, each sent from where the node's control mode says."""
@@ -893,10 +944,10 @@ class Verbs:
             raise VerbError("a hub can't be added to itself")
         if self._moves(node):
             change = await self.move(node, hub)
-        elif node in self.bridges:  # Fork feature (move a bridge, #277)
-            change = await self._move_bridge(node, hub)
-            # It is a choice about the links of the hubs that dialed them, so those are for the person's rights too.
-            change.touches |= {keep.source for keep in change.keeps}
+        elif node in self.bridges:  # move a bridge (#277)
+            answer = await self.bridge_watch.may_join(node, hub, Asks.PERSON)
+            change = await self._move_bridge(node, hub, answer)
+            change.touches |= answer.controls
         elif hub in self.partner_hubs and node in self.hubs:
             change = await self.move(hub, node)
         elif node in self.hubs:
@@ -919,31 +970,24 @@ class Verbs:
 
     async def _take_bridge(self, bridge: str, hub: str, kept: Collection[BridgeKeep]) -> Change:
         """``_move_bridge`` with nobody to ask (#320): KeptOut while the hub links out, or is joined to one that does,
-        since the change would keep the bridge in for that link and no one chose it, except in ``kept`` (#319)."""
-        # Before anything else that is in the way, as this is what a start waits for as long as its window is open.
-        await self._refuse_linked_out(bridge, hub, kept)
-        change = await self._move_bridge(bridge, hub)
-        for keep in change.keeps:
-            if keep not in kept:  # dialed since, or kept in for by a choice from before, which isn't about this move
-                raise KeptOut(self._linked_out(bridge, hub, keep))
-        return change
+        except for a link in ``kept`` (#319)."""
+        first = await self.bridge_watch.may_join(bridge, hub, Asks.START, kept)
+        if first.against:  # before anything else in the way, as a start waits for this as long as its window is open
+            first.or_raise()
+        # The plan has an answer of its own, so that a link dialed while the hubs were read for the first has it wait too.
+        return await self._move_bridge(bridge, hub, await self.bridge_watch.may_join(bridge, hub, Asks.START, kept))
 
-    async def _move_bridge(self, bridge: str, hub: str) -> Change:
-        """Add for a bridge (#277). Its own node dials the hub, in the mode it had and permanent, and then the link to the
-        hub it was in is dropped by the end that dialed it.
+    async def _move_bridge(self, bridge: str, hub: str, answer: Answer) -> Change:
+        """Add for a bridge (#277), as far as the bridge watcher's ``answer`` lets it. Its own node dials the hub, in the mode
+        it had and permanent, and then the link to the hub it was in is dropped by the end that dialed it.
 
         Where the hub, or a hub joined to it, links out (#318), the question names every outside link the bridge would be
-        heard on, and the change keeps it in for each (``keeps``). That is also how one that is out for such a link is
-        brought back into its own hub meanwhile.
+        heard on. That is also how one that is out for such a link is brought back into its own hub meanwhile.
 
-        Refused, with nothing sent, when it is on its way back to that hub, and when a hub that isn't answering may link
-        out, may hold the bridge or would have to drop it. Without a watcher nothing would take it out again, so it isn't
-        moved."""
-        heard_on = await self.bridge_watch.heard_on(bridge, hub)
+        Refused too, with nothing sent, when a hub that isn't answering may hold the bridge or would have to drop it."""
+        if answer.verdict is not Verdict.WAITS:  # an outside link to wait for is told last, after what else is in the way
+            answer.or_raise()
         saved = self.bridge_watch.saved_drop(bridge)
-        if saved is not None and saved.hub == hub and all(heard_on.values()):
-            # Nothing keeps it out, so the watcher brings it back; a move there would only be its Undo.
-            raise KeptOut(f"{self.name(bridge)} is on its way back to {self.name(hub)}")
         own, (held, silent) = await asyncio.gather(self.answering(bridge), self._held_by_hubs(bridge))
         # Whichever end dialed it: a hub that dialed the bridge would otherwise keep it, in two hubs.
         links = self._both_ends(own, held)
@@ -963,9 +1007,11 @@ class Verbs:
         out_of = None if replaced else saved
         mode = replaced[0].mode if replaced else out_of.mode if out_of else "Transceive"
         change = self._change(bridge, hub, "", [Link(bridge, hub, mode)], replaced,
-                              self._ask_to_link(bridge, hub, replaced) + self._heard_there(bridge, hub, heard_on), {bridge: hubs})
+                              self._ask_to_link(bridge, hub, replaced) + self._heard_there(bridge, hub, answer.heard_on),
+                              {bridge: hubs})
+        answer.or_raise()
         change.cleared = True
-        change.keeps = list(heard_on)
+        change.keeps = list(answer.keeps)
         change.out_of = out_of
         if out_of is not None:  # the hub it was to go back to is changed too; its Undo keeps these (``undo``)
             change.touches.add(out_of.hub)
@@ -986,20 +1032,6 @@ class Verbs:
             if bridge in self.bridges and hub in self.hubs:
                 return bridge, hub
         return None
-
-    async def _refuse_linked_out(self, bridge: str, hub: str, also: Iterable[BridgeKeep] = ()) -> None:
-        """Raise VerbError, saying why, when an Undo would put the bridge into a hub that links out, or is joined to one
-        that does, by the bridge watcher's own rule: nobody was asked about that link. One it is kept in for is no
-        reason, by a choice there is or one of ``also``, to be saved with the change.
-        """
-        for cause in await self.bridge_watch.keeps_out(bridge, hub, list(also)):
-            raise KeptOut(self._linked_out(bridge, hub, cause))
-
-    def _linked_out(self, bridge: str, hub: str, cause: BridgeKeep | Outside) -> str:
-        """Why the bridge can't join the hub now: ``cause``, an outside link of the hub or of one joined to it."""
-        via = "" if cause.source == hub else f" is joined to {self.name(cause.source)}, which"
-        return (f"{self.name(hub)}{via} is linked out to {self.name(cause.remote)}, "
-                f"so {self.name(bridge)} can't join it until that link ends")
 
     def check_remove(self, hub: Any, node: Any) -> tuple[str, str]:
         """The hub and node of a Remove, refusing one that could never be made, whatever is linked now."""
@@ -1126,7 +1158,7 @@ class Verbs:
         # undone from the hub). Without a watcher nothing keeps it out, so that Undo is as it was.
         kept_before = done.for_watch.kept_before
         for join in filter(None, map(self.bridge_join, add)):
-            await self._refuse_linked_out(*join, kept_before)
+            (await self.bridge_watch.may_join(*join, Asks.UNDO, kept_before)).or_raise()
         message = f"Undid: {done.message[0].lower()}{done.message[1:]}"
         change = self._change(done.node, done.target, message, add, drop, hubs_before=hubs_now)
         change.out_of = done.out_of
