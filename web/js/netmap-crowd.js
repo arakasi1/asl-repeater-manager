@@ -18,8 +18,8 @@
 // neither the page nor netmapState.
 
 // rows: how many are whole; lead: what shows above the first row, for its ring and glow; bar: more room for the scroll bar
-// than the box's padding has.
-const NETMAP_CROWD = { rows: 5, lead: 5, bar: 5 };
+// than the box's padding has; apart: between the lines of two talkers at the box's edge, and so between their joints on the hub.
+const NETMAP_CROWD = { rows: 5, lead: 5, bar: 5, apart: 10 };
 
 // ---- Layout ----
 
@@ -54,15 +54,30 @@ function netmapCrowdSight({ y, height }) {
   return { top: y + NETMAP_BOX.title, bottom: y + height - NETMAP_BOX.pad };
 }
 
-// The start of a talker's line (netmapTalkerExit's `exit`), as its box is scrolled. With the pill out of sight it is a
-// point on that `side` of the box: beside its name, or at its foot.
-function netmapCrowdTalker(pill, box, side, exit) {
-  if (!box.scroll) return exit;
+// The starts of the talkers' lines of a box that scrolls, as it is scrolled, by pill. `exits` has the `side` each leaves by
+// and its `exit` there with the box at its top (netmapTalkerExit). With the pill out of sight, or no room left for the line
+// beside its row, it is a point on that side of the box, by its name or at its foot: a line held in view would run behind the
+// pills of the row. Those on one side keep their order and their distance there.
+function netmapCrowdTalkers(box, exits) {
+  const { lead, apart } = NETMAP_CROWD;
   const { top, bottom } = netmapCrowdSight(box);
-  const middle = pill.y + pill.height / 2 - box.scroll.by;
-  pill.away = middle < top || middle > bottom;
-  if (pill.away) return [[side === "left" ? box.x : box.x + box.width, middle < top ? top - NETMAP_CROWD.lead : bottom + NETMAP_BOX.pad / 2]];
-  return exit.map(([x, y]) => [x, Math.min(Math.max(y - box.scroll.by, top - box.gap / 2), bottom + box.gap / 2)]);
+  const { by } = box.scroll;
+  const starts = new Map();
+  for (const side of ["left", "right"]) {
+    const levels = [...exits].filter(([, leaves]) => leaves.side === side)
+      .map(([pill, { exit }]) => ({ pill, exit, level: exit.at(-1)[1] - by })).sort((a, b) => a.level - b.level);
+    levels.forEach(({ pill, exit, level }, nth) => {
+      const highest = top - lead + apart * nth;
+      const lowest = bottom + NETMAP_BOX.pad / 2 - apart * (levels.length - 1 - nth);
+      const middle = pill.y + pill.height / 2 - by;
+      const held = middle < top ? highest : middle > bottom ? lowest : Math.min(Math.max(level, highest), lowest);
+      // Straight out of its pill it can leave anywhere down the pill's end; over or under the row only at its own height.
+      const reach = exit.length > 1 ? 0 : pill.height / 2 - lead;
+      pill.away = middle < top || middle > bottom || Math.abs(held - level) > reach;
+      starts.set(pill, pill.away ? [[side === "left" ? box.x : box.x + box.width, held]] : exit.map(([x, y]) => [x, y - by + held - level]));
+    });
+  }
+  return starts;
 }
 
 // The same for the `open` branches of the wide form (netmapOpenBranches): those of one box keep their order down its side,

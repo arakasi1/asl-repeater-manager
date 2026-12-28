@@ -29,10 +29,22 @@ const NETMAP_TIP = 5;
 // js/netmap-layout.js and js/netmap-phone.js know the way on from there.
 function netmapTalkerLines(out, box, way) {
   const pills = box.pills.map((key) => out.pills.get(key));
+  const talking = pills.filter((pill) => pill.sends);
   const taken = new Set();
-  pills.filter((pill) => pill.sends).forEach((pill, index) => {
-    // Fork feature (traffic lines, #288): in a hub's box on a map with cards, js/netmap-lines.js says where.
-    pill.line = way((side) => (box.lined ? netmapLinedExit(pill, box, pills) : netmapCrowdTalker(pill, box, side, netmapTalkerExit(pill, pills, side, box.gap, taken))), pill, index);
+  const exits = new Map();
+  talking.forEach((pill, index) => {
+    pill.line = way((side) => {
+      if (box.lined) return netmapLinedExit(pill, box, pills); // in a hub's box on a map with cards (js/netmap-lines.js)
+      const exit = netmapTalkerExit(pill, pills, side, box.gap, taken);
+      exits.set(pill, { side, exit });
+      return exit;
+    }, pill, index);
+  });
+  if (!box.scroll || box.lined) return;
+  // Where one starts in a box that scrolls depends on the others, so all their exits have to be known first.
+  const starts = netmapCrowdTalkers(box, exits);
+  talking.forEach((pill, index) => {
+    pill.line = way(() => starts.get(pill), pill, index);
   });
 }
 

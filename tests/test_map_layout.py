@@ -27,7 +27,6 @@ STAGES = {
 # longer fails is an error too: take it out.
 ALL = ("1440", "390", "360")
 BRACKETS = "join 1993-1995 / join 1994-1997"
-TALKERS = "line of 1993|N0XGA / line of 1993|N0XHA"
 KNOWN = [
     # Five joins between four hubs: two brackets cross, and in the wide form two turn in one gap between two bands.
     ("cards", ALL, "four-hubs", "crossing", BRACKETS, "cross"),
@@ -37,14 +36,6 @@ KNOWN = [
     # Three open branches in one row, on rows of their own below: their lines are squeezed into the map's padding. With the
     # browser's fonts it shows in windows of 1250 to 1330 px (tools/map-check/states.js).
     ("cards", ("1440",), "branches-three", "gap", "branch 1993|1957", "3 px from the map's edge, under 4"),
-    # Two talkers in one crowded box of the section map. Out of view they have one line between them, and with their row cut
-    # the second one's runs over the first one's pill.
-    ("section", ALL, "crowd-two", "crossing", TALKERS, "share a stretch"),
-    ("section", ALL, "crowd-two", "gap", TALKERS, "0 px apart, under 6"),
-    ("section", ALL, "crowd-two", "gap", "line of 1993|N0XHA", "runs over N0XGA"),
-    ("section", ALL, "crowd-two", "gap", "line of 1993|N0XHA", "runs over N0XHA"),
-    # On a phone they share the lane left of the second box, in view too.
-    ("section", ("390", "360"), "crowd-two", "crossing", TALKERS, "cross"),
 ]
 
 

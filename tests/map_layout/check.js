@@ -17,6 +17,7 @@ const CHARACTER = {
 };
 
 const SCROLL_STEP = 97; // px: no multiple of a row of pills, so rows are seen whole, cut and gone
+const CLOSE_STEP = 7; // px: on the section map, where a line starts at its pill or at the box's edge by a few px of scrolling
 
 const LAYOUT_RULES = {
   // Nothing sticks out of the map, and nothing is on top of something else: what is in a box or branch is wholly in it, and on
@@ -95,7 +96,34 @@ function leads(line, from, to, fail) {
 
 // "one line" and "talker listens" are about traffic lines, which only a map with cards has.
 const CARDS_CHECKS = { ...pick(RULES, "set up", "crossing", "gap", "one line", "talker listens"), ...LAYOUT_RULES };
-const SECTION_CHECKS = { ...pick(RULES, "set up", "crossing", "gap"), ...LAYOUT_RULES, ...SECTION_RULES };
+const SECTION_CHECKS = {
+  ...pick(RULES, "set up"), ...LAYOUT_RULES, ...SECTION_RULES,
+  crossing: (drawing, ...rest) => RULES.crossing(withoutSharedLane(drawing), ...rest),
+  gap: (drawing, ...rest) => RULES.gap(withoutSharedLane(drawing), ...rest),
+};
+
+// On a phone the talkers in a hub's second box have one lane between them (docs/features.md, "The path"), from where their
+// lines meet up to the hub, and nothing else. So all but the one that comes in nearest to the hub end just short of the next here.
+function withoutSharedLane(drawing) {
+  if (!drawing.phone) return drawing;
+  const lines = [...drawing.lines];
+  for (const { name } of drawing.hubs) {
+    const [, second] = drawing.boxes.filter((box) => box.name.startsWith(`${name}:`));
+    if (!second) continue;
+    const talkers = drawing.nodes.filter(({ box }) => box === second.name).map(({ id }) => `line of ${name}|${id}`);
+    const lane = (line) => line.points.at(-1);
+    const turn = (line) => line.points.at(-2)[1];
+    const sharing = lines.filter((line) => talkers.includes(line.name)).sort((a, b) => turn(a) - turn(b));
+    sharing.slice(1).forEach((line, index) => {
+      const nearer = sharing[index];
+      if (lane(line).join() !== lane(nearer).join()) return;
+      const end = [lane(line)[0], Math.min(turn(line), turn(nearer) + SECTION_LEAST.lines)];
+      const last = line.pieces.at(-1);
+      lines[lines.indexOf(line)] = { ...line, points: [...line.points.slice(0, -1), end], pieces: [...line.pieces.slice(0, -1), [last[0], end]] };
+    });
+  }
+  return { ...drawing, lines };
+}
 
 function pick(rules, ...names) {
   return Object.fromEntries(names.map((name) => [name, rules[name]]));
@@ -112,7 +140,15 @@ const MORE_STATES = {
   "bridge-out": { ...OWN, out: { 1988: "1993" }, beyond: { 1983: { id: "1950", desc: "N0NET", count: 2 } }, talk: ["1983"] },
   "one-hub": { ...OWN, hub: "1993" },
 };
-const ALL_STATES = { ...STATES, ...MORE_STATES };
+// What the rules are held to on the section map alone: two talkers in a box that is the hub's only one, two that are out of view at
+// either end of the box or both at its foot, and one with somebody before them in their row. Whoever the hub dialed comes first.
+const SECTION_STATES = {
+  "crowd-only": { ...only({ apps: crowdOf(60) }), scroll: "1993:apps", talk: ["N0XGA", "N0XHA"] },
+  "crowd-apart": { ...only({ ...HUB, apps: crowdOf(60).slice(30), dialed: crowdOf(30) }), scroll: "1993:apps", talk: ["N0XGA", "N0XHB"] },
+  "crowd-below": { ...only({ ...HUB, apps: crowdOf(60).slice(30), dialed: crowdOf(30) }), scroll: "1993:apps", talk: ["N0XGB", "N0XHB"] },
+  "crowd-after": { ...only({ ...HUB, apps: crowdOf(60).slice(1), dialed: crowdOf(1) }), scroll: "1993:apps", talk: ["N0XGA"] },
+};
+const ALL_STATES = { ...STATES, ...MORE_STATES, ...SECTION_STATES };
 
 // What a map measures with, on a site that `crawls` AllStarLink or not, which decides if its pills keep room for a +N.
 function mapSizes(cards, crawls) {
@@ -165,8 +201,8 @@ function checkLayouts(nodes, cards, stages) {
   const forms = {};
   for (const [stage, width] of Object.entries(stages)) {
     forms[stage] = new Set();
-    for (const name of Object.keys(STATES)) {
-      const size = mapSizes(cards, Boolean(STATES[name].open)); // as in the map check (tools/map-check/run.js's prepareState)
+    for (const name of Object.keys(cards ? STATES : { ...STATES, ...SECTION_STATES })) {
+      const size = mapSizes(cards, Boolean(ALL_STATES[name].open)); // as in the map check (tools/map-check/run.js's prepareState)
       const asked = stateData(name, nodes, cards);
       const layoutAt = (by) => stateLayout(asked, nodes, cards, size, width, by);
       const found = new Map();
@@ -178,8 +214,9 @@ function checkLayouts(nodes, cards, stages) {
       const first = layoutAt(0);
       forms[stage].add(first.phone ? "phone" : "wide");
       const most = scrollMost(first, asked.expected.scroll);
-      // At its top, with the first row cut, halfway and at its foot.
-      for (const by of new Set([0, Math.min(9, most), Math.round(most / 2), most])) {
+      // At its top, with the first row cut, halfway and at its foot; on the section map all the way down.
+      const close = cards ? [] : Array.from({ length: Math.ceil(most / CLOSE_STEP) }, (_, index) => CLOSE_STEP * index);
+      for (const by of new Set([0, Math.min(9, most), Math.round(most / 2), most, ...close])) {
         const drawing = layoutDrawing(layoutAt(by), asked.data, asked.expected.talk);
         for (const [rule, check] of Object.entries(cards ? CARDS_CHECKS : SECTION_CHECKS)) check(drawing, asked.expected, (why, ...lines) => add(by, rule, why, lines));
       }

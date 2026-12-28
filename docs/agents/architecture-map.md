@@ -130,6 +130,7 @@ Entered from `netmapPhoneLayout` when `size.cards` is set. `css/netmap-spine.css
 
 - A box of pills with more than `NETMAP_CROWD.rows` rows stops growing and scrolls, its pills in an HTML element over its frame. A repeater's own links and every box on the map-only page show whole.
 - The layout gets each box's scroll position (`stage.scrolled`) and works out the lines again as it scrolls.
+- `netmapCrowdTalkers` has the starts of all its talkers' lines at once: one whose pill is out of sight, or whose line has no room left beside its row, starts at the box's edge, `NETMAP_CROWD.apart` from the others there. A `lined` box has `netmapLinedExit` for it.
 - A key-up scrolls its box to the talker (`netmapCrowdFollow`).
 - The scrolling element is never moved in the DOM once inserted, as that would scroll it to its top.
 
