@@ -748,9 +748,11 @@ class NextScheduledLinkTests(HistoryApp, AioHTTPTestCase):
                         self.assertNotIn(secret, json.dumps(others))
 
     async def test_no_route_tells_someone_not_logged_in_of_any(self):
+        # Made-up figures: the machine's own, such as an uptime of 519813.44 s, can have a secret's digits in them.
+        figures = mock.patch.object(server, "_host_facts", return_value={"uptime": 3600.0, "cores": 4})
         for public in ("read", "limited", "none"):
             for path in self.ROUTES:
-                with self.subTest(public=public, path=path):
+                with self.subTest(public=public, path=path), figures:
                     _, text = await self.call("GET", path, None, public)
                     for secret in ("Evening Net", *self.SECRETS):
                         self.assertNotIn(secret, text)
