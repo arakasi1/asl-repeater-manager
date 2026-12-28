@@ -106,7 +106,7 @@ function fillBridgeMenu(card, id) {
 }
 
 // The hubs its Link to… offers: ours, partners' included, without the one it is in and those the person may not control
-// (the server refuses those). One that links out is still listed: the server says why it can't take the bridge.
+// (the server refuses those). One that links out is listed too: the server's question says where the bridge will be heard (#318).
 function bridgePicks(id) {
   const linked = linkedTo(id); // js/verbs.js; a bridge this page doesn't follow has its hubs from the network message
   for (const hub of state.network?.bridges?.[String(id)]?.hubs || []) linked.add(String(hub));

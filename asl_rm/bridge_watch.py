@@ -41,10 +41,11 @@ the hub would cut the bridge too, goes through ``cutting`` before that.
   ``not_dialed`` says it failed, or ``HOLD`` seconds pass. So the bridge isn't
   brought back in between, and a dial that fails brings it back at once.
 - **A bridge's hub is whichever it dials** (#277): Add moves
-  it to another hub, dialing from its own node, and ``keeps_out`` says what of
-  this rule would keep it out of one, which is then refused. Once it has dialed
-  the new hub, ``moved`` forgets a drop saved for another, so it is never brought
-  back there.
+  it to another hub, dialing from its own node. ``heard_on`` says which outside
+  links it would be heard on there, for the question's warning, and it is then
+  kept in for those (#318), also in the hub it is out of; an Undo asks nothing, so
+  what ``keeps_out`` says of the hub refuses it. Once it has dialed the hub,
+  ``moved`` forgets a drop saved for another, so it is never brought back there.
 - **Disconnect on a bridge** (#316) forgets its saved drop (``staying_out``), so
   it stays out until someone links it again.
 - **A bridge can be kept in for one outside link, by choice** (#317): a saved ``BridgeKeep`` says for
@@ -199,6 +200,8 @@ class BridgeWatch:
         self._asked: set[BridgeKeep] = set()
         self._gone: dict[BridgeKeep, float] = {}
         self._ending: dict[BridgeKeep, float] = {}
+        # Bridges that a change is dialing into a hub: no round brings one back to another hub meanwhile.
+        self._moving: set[str] = set()
         # Each (bridge, hub) whose drop this round sent and its node took: out already, though the links read show it in.
         self._left_now: set[tuple[str, str]] = set()
         # Each hub with a bridge that should be back but isn't: its ⚠, {at, reason, kind, bridge}.
@@ -269,16 +272,22 @@ class BridgeWatch:
         self._dialing.update(dict.fromkeys(held, until))
         await self._round()
 
-    async def keeps_out(self, bridge: str, hub: str, also: Collection[BridgeKeep] = ()) -> list[Outside]:
-        """Every outside link that would keep the bridge out of ``hub`` now, the hub's own first, by the rule a round
-        uses, so without those it is kept in for; ``also`` are choices to be saved with the move (#277). Raises Unread
-        when the hub, or a hub joined to it, can't be read: it may have one."""
+    async def heard_on(self, bridge: str, hub: str) -> dict[BridgeKeep, bool]:
+        """Every outside link the bridge would be heard on in ``hub`` now, the hub's own first, each as the choice that
+        keeps it in for that link, and whether it is kept in for it already (#318). Raises Unread when the hub, or a hub
+        joined to it, can't be read: it may have one."""
         async with self._lock:
             links, groups = await self._read(self.verbs.hubs, self.clock())
         silent = [member for member in self.verbs.hubs if member in groups[hub] and member not in links]
         if silent:
             raise Unread(f"{self.verbs.name(silent[0])} isn't answering, so whether it links out can't be told")
-        return [cause for cause in self._against(bridge, hub, groups, links) if BridgeKeep(bridge, *cause) not in also]
+        return {BridgeKeep(bridge, *link): self._covered(bridge, link) for link in self._outside(hub, groups, links)}
+
+    async def keeps_out(self, bridge: str, hub: str, also: Collection[BridgeKeep] = ()) -> list[Outside]:
+        """Every outside link that would keep the bridge out of ``hub`` now, by the rule a round uses: those of
+        ``heard_on`` it isn't kept in for. ``also`` are choices to be saved with the change (#277)."""
+        heard_on = await self.heard_on(bridge, hub)
+        return [Outside(keep.source, keep.remote) for keep, kept in heard_on.items() if not kept and keep not in also]
 
     async def would_take_out(self, hub: str, target: str, dropping: Iterable[Link]) -> list[TakenOut]:
         """The bridges that ``hub`` dialing ``target``, and then dropping its links ``dropping``, would take out of their
@@ -326,6 +335,16 @@ class BridgeWatch:
         finally:
             self._asked.difference_update(keeps)
 
+    @contextmanager
+    def moving(self, bridges: Collection[str]) -> Iterator[None]:
+        """While a change dials these bridges into a hub and ``moved`` notes it, no round returns one of them: what kept it
+        out can end just then, and it would be in two hubs."""
+        self._moving.update(bridges)
+        try:
+            yield
+        finally:
+            self._moving.difference_update(bridges)
+
     async def end(self, keeps: Iterable[BridgeKeep]) -> None:
         """These choices end as soon as a read shows that their link doesn't reach the bridge, without the ``HOLD``: the
         link wasn't made, or someone took it or the bridge away. Not before, or a link that is still going would have
@@ -334,6 +353,14 @@ class BridgeWatch:
         if ending := dict.fromkeys(keeps, until):
             self._ending.update(ending)
             await self._round()
+
+    def forget(self, keeps: Collection[BridgeKeep]) -> None:
+        """Forget these choices now, for a bridge that is to be out of the hub they keep it in: while its drop is saved,
+        ``end`` would take the link to reach it still, and the next round would dial it back in (#318)."""
+        try:
+            self.store.forget_keeps(keeps)
+        except sqlite3.Error:
+            log.exception("bridges: could not forget what a bridge was to be kept in for")
 
     def saved_drop(self, bridge: str) -> BridgeDrop | None:
         """The bridge's saved drop, while it is out of its hub; None when it isn't."""
@@ -348,6 +375,8 @@ class BridgeWatch:
                 for drop in self.store.bridge_drops(node=bridge):
                     if drop.hub != hub:
                         self.store.bridge_back(bridge, drop.hub)
+                # It was dialed since, so it isn't still leaving: a drop saved for this hub goes as the round sees it in.
+                self._sent.pop((bridge, hub), None)
             if again is not None:
                 self.store.bridge_dropped(again)
         await self._round()  # the pages are told at once
@@ -502,6 +531,8 @@ class BridgeWatch:
             if causes := self._against(bridge, hub, groups, links):
                 if not coming and Outside(drop.source, drop.remote) not in causes:  # still out, for another link now
                     self.store.bridge_dropped(replace(drop, source=causes[0].source, remote=causes[0].remote))
+            elif bridge in self._moving:
+                pass  # that drop is for the change to forget, or stands when the bridge isn't moved after all (#318)
             elif any(other != hub for other in own):  # someone linked it somewhere else: it stays there
                 self.store.bridge_back(bridge, hub)
             else:

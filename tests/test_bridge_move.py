@@ -1,7 +1,7 @@
 """Moving a bridge between hubs (#277): a hub's Link to… → Our nodes, through the server's Add.
 
-The bridge's own node leaves the hub it dials and dials the new one; a hub that links out, or is joined to one that
-does, can't take it (ADR 0007). The demo engine on the test's clock with the bridge 1988 dialed into the hub, and Event 1
+The bridge's own node leaves the hub it dials and dials the new one; for a hub that links out, or is joined to one that
+does, the question warns of it (ADR 0007; what a Yes then does is in test_bridge_warned.py). The demo engine on the test's clock with the bridge 1988 dialed into the hub, and Event 1
 on its guest's net, through the verb routes as the page calls them.
 """
 
@@ -211,10 +211,10 @@ class WhileOutTests(HttpCase):
         self.assertEqual((status, data.get("error")), (400, "DMR Bridge is on its way back to Hub"))
         self.assertEqual((self.sent, self.out()), ([], [(HUB, HUB, STATEWIDE)]))
 
-    async def test_while_that_hub_still_links_out_the_reason_is_the_link(self):
+    async def test_while_that_hub_still_links_out_it_asks_naming_the_link(self):
         status, data = await self.call("/api/network/add", node=HUB, target=BRIDGE, say_who_calls=True)
-        self.assertEqual((status, data.get("error")),
-                         (400, f"Hub is linked out to {STATEWIDE}, so DMR Bridge can't join it until that link ends"))
+        self.assertEqual((status, data), (200, {"ok": False, "confirm": f"DMR Bridge will call into Hub. Hub is linked out to "
+                                                f"{STATEWIDE}. DMR Bridge will be heard there. Go ahead?"}))
 
     async def test_only_someone_who_may_command_the_hub_it_was_to_go_back_to(self):
         self.auth.create_user("bo", "long-password", "operator", [BRIDGE, HUB, EVENT_2])
@@ -266,35 +266,39 @@ class WithoutRolesTests(Http, RunnerCase):
 
 
 class LinkedOutTests(HttpCase):
-    """A hub that links out, or is joined to one that does, can't take the bridge: refused, with why, and nothing sent."""
+    """A hub that links out, or is joined to one that does: it asks, naming who would hear the bridge (#318)."""
 
-    async def refused(self, hub):
+    async def asked(self, hub):
         status, data = await self.call("/api/network/add", node=hub, target=BRIDGE, say_who_calls=True)
-        self.assertEqual(status, 400, data)
         self.assertEqual((self.sent, set(self.linked(BRIDGE))), ([], {HUB}))
-        return data["error"]
+        self.assertEqual((status, set(data)), (200, {"ok", "confirm"}), data)
+        return data["confirm"]
 
     async def test_a_hub_linked_out(self):
-        self.assertEqual(await self.refused(EVENT_1),
-                         f"Event 1 is linked out to {EVENT_GUEST}, so DMR Bridge can't join it until that link ends")
+        self.assertEqual(await self.asked(EVENT_1),
+                         f"DMR Bridge is linked to Hub. It will call into Event 1 instead. Event 1 is linked out to {EVENT_GUEST}. "
+                         "DMR Bridge will be heard there. Go ahead?")
 
     async def test_a_hub_joined_to_one_linked_out(self):
         self.dial(EVENT_2, EVENT_1)
-        self.assertEqual(await self.refused(EVENT_2), f"Event 2 is joined to Event 1, which is linked out to {EVENT_GUEST}, "
-                                                      "so DMR Bridge can't join it until that link ends")
+        self.assertEqual(await self.asked(EVENT_2),
+                         "DMR Bridge is linked to Hub. It will call into Event 2 instead. Event 2 is joined to Event 1, which is "
+                         f"linked out to {EVENT_GUEST}. DMR Bridge will be heard there. Go ahead?")
 
-    async def test_a_hub_in_the_group_that_isnt_answering(self):
+    async def test_a_hub_in_the_group_that_isnt_answering_is_still_a_refusal(self):
         self.dial(EVENT_2, EVENT_1)
         self.silence(EVENT_1)
-        self.assertEqual(await self.refused(EVENT_2), "Event 1 isn't answering, so whether it links out can't be told")
+        status, data = await self.call("/api/network/add", node=EVENT_2, target=BRIDGE, say_who_calls=True)
+        self.assertEqual((status, data), (400, {"error": "Event 1 isn't answering, so whether it links out can't be told"}))
+        self.assertEqual((self.sent, set(self.linked(BRIDGE))), ([], {HUB}))
 
     async def test_a_link_out_the_dashboard_is_still_dialing(self):
         await self.engine.bridge_watch.dialing([(EVENT_2, STATEWIDE)])  # sent, not showing yet
-        self.assertIn(f"linked out to {STATEWIDE}", await self.refused(EVENT_2))
+        self.assertIn(f"linked out to {STATEWIDE}", await self.asked(EVENT_2))
 
     async def test_a_link_out_still_being_dialed(self):
         self.dial(EVENT_2, STATEWIDE, made=self.now, connecting=60)
-        self.assertIn(f"linked out to {STATEWIDE}", await self.refused(EVENT_2))
+        self.assertIn(f"linked out to {STATEWIDE}", await self.asked(EVENT_2))
 
 
 if __name__ == "__main__":

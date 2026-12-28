@@ -26,7 +26,7 @@ const OURS_NONE = "Every repeater, bridge and hub you may bring in is already li
 
 // Our nodes for a hub's Link to, as Add's picker had them: our repeaters, then our bridges, then our other hubs, leaving
 // out those already linked to it and those the person may not control (the server refuses a change on any of our nodes
-// it touches). A bridge that a hub linked out can't take is still listed: the server says why it is refused.
+// it touches). A hub that links out lists the bridges too: the server's question says where they will be heard (#318).
 function ourPicks(hub, linked) {
   const hubs = (state.network?.hubs || []).filter((id) => id !== hub);
   return [...Object.keys(state.network?.repeaters || {}), ...Object.keys(state.network?.bridges || {}), ...hubs]

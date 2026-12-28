@@ -25,8 +25,9 @@ Add is Link to from the other side: one of our repeaters or hubs joins the hub
 it is pressed on. Between two club hubs the one picked dials, by ``Verbs.link``,
 so no Add gives a hub a second dialed-out link. A bridge moves by Add alone
 (#277), also when it is asked on the bridge's own card (#316): its own node
-dials the hub, the end that dialed its link to the one it was in drops that, and
-a hub that links out, or is joined to one that does, can't take it (ADR 0007).
+dials the hub, and the end that dialed its link to the one it was in drops that.
+Into a hub that links out, or is joined to one that does, the question warns where
+it will be heard, and a Yes keeps it in for those links (ADR 0007, #318).
 Disconnect takes a bridge too, and forgets a saved drop, so it stays out.
 
 Each dropped link is kept as it was: its mode, and whether it was permanent
@@ -733,11 +734,28 @@ class Verbs:
         return self._ask_replacing(node, replaced, f"Link {self.name(node)} to {self.name(target)}?",
                                    f"Link it to {self.name(target)} instead?{warning}")
 
-    def _ask_to_call(self, node: str, hub: str, replaced: Iterable[Link]) -> str:
+    def _ask_to_call(self, node: str, hub: str, replaced: Iterable[Link], warning: str = "") -> str:
         """Add's question when the page asks who calls (#270): ``node`` calls into ``hub``, naming the
         links it replaces as Link to does."""
         call = f"will call into {self.name(hub)}"
-        return self._ask_replacing(node, replaced, f"{self.name(node)} {call}. Go ahead?", f"It {call} instead. Go ahead?")
+        return self._ask_replacing(node, replaced, f"{self.name(node)} {call}.{warning} Go ahead?",
+                                   f"It {call} instead.{warning} Go ahead?")
+
+    def _heard_there(self, bridge: str, hub: str, keeps: Iterable[BridgeKeep]) -> str:
+        """The warning in the question before a bridge joins a hub that links out, or is joined to one that does (#318):
+        each outside link of ``keeps``, and that the bridge will be heard there. "" when there are none."""
+        dialed: dict[str, list[str]] = {}
+        for keep in keeps:
+            dialed.setdefault(keep.source, []).append(self.name(keep.remote))
+        if not dialed:
+            return ""
+        said = []
+        for source, far in dialed.items():
+            via = "" if source == hub else f" joined to {self.name(source)}, which is"
+            said.append(f"{'It' if said else self.name(hub)} is{via} linked out to {listed(far)}.")
+        everywhere = list(dict.fromkeys(name for far in dialed.values() for name in far))
+        where = "there" if len(everywhere) == 1 else f"on {listed(everywhere)}"
+        return f" {' '.join(said)} {self.name(bridge)} will be heard {where}."
 
     def _ask_replacing(self, node: str, replaced: Iterable[Link], alone: str, instead: str) -> str:
         """``alone`` when ``node`` replaces no link, else the links ``replaced`` named, then ``instead``."""
@@ -833,18 +851,27 @@ class Verbs:
                             f"Use Link to… to link {self.name(hub)} to it")
         change.message = f"Added {self.name(change.node)} to {self.name(change.target)}"
         if say_who_calls:
-            change.confirm = self._ask_to_call(change.node, change.target, change.dropped)
+            change.confirm = self._ask_to_call(change.node, change.target, change.dropped,
+                                               self._heard_there(change.node, change.target, change.keeps))
         return change
 
     async def _move_bridge(self, bridge: str, hub: str) -> Change:
-        """Fork feature (move a bridge, #277): Add for a bridge. Its own node dials the hub, in the mode
-        it had and permanent, and then the link to the hub it was in is dropped by the end that dialed it.
+        """Add for a bridge (#277). Its own node dials the hub, in the mode it had and permanent, and then the link to the
+        hub it was in is dropped by the end that dialed it.
 
-        Refused, with nothing sent, when the hub can't take it (``_refuse_linked_out``), when it is on its way back to
-        that hub, and when a hub that isn't answering may hold it or would have to drop it."""
-        await self._refuse_linked_out(bridge, hub)
+        Where the hub, or a hub joined to it, links out (#318), the question names every outside link the bridge would be
+        heard on, and the change keeps it in for each (``keeps``). That is also how one that is out for such a link is
+        brought back into its own hub meanwhile.
+
+        Refused, with nothing sent, when it is on its way back to that hub, and when a hub that isn't answering may link
+        out, may hold the bridge or would have to drop it. Without a watcher nothing would take it out again, so it isn't
+        moved."""
+        if self.bridge_watch is None:
+            raise VerbError(f"{self.name(bridge)} is a bridge. It links itself into its hub")
+        heard_on = await self.bridge_watch.heard_on(bridge, hub)
         saved = self.bridge_watch.saved_drop(bridge)
-        if saved is not None and saved.hub == hub:  # the watcher brings it back; a move there would only be its Undo
+        if saved is not None and saved.hub == hub and all(heard_on.values()):
+            # Nothing keeps it out, so the watcher brings it back; a move there would only be its Undo.
             raise VerbError(f"{self.name(bridge)} is on its way back to {self.name(hub)}")
         own, (held, silent) = await asyncio.gather(self.answering(bridge), self._held_by_hubs(bridge))
         # Whichever end dialed it: a hub that dialed the bridge would otherwise keep it, in two hubs.
@@ -865,8 +892,11 @@ class Verbs:
         out_of = None if replaced else saved
         mode = replaced[0].mode if replaced else out_of.mode if out_of else "Transceive"
         change = self._change(bridge, hub, "", [Link(bridge, hub, mode)], replaced,
-                              self._ask_to_link(bridge, hub, replaced), {bridge: hubs})
+                              self._ask_to_link(bridge, hub, replaced) + self._heard_there(bridge, hub, heard_on), {bridge: hubs})
         change.cleared = True
+        change.keeps = list(heard_on)
+        # It is a choice about the links of the hubs that dialed them, so those are for the person's rights too.
+        change.touches |= {keep.source for keep in heard_on}
         change.out_of = out_of
         if out_of is not None:  # the hub it was to go back to is changed too; its Undo keeps these (``undo``)
             change.touches.add(out_of.hub)
@@ -890,13 +920,10 @@ class Verbs:
         return None
 
     async def _refuse_linked_out(self, bridge: str, hub: str, also: Iterable[BridgeKeep] = ()) -> None:
-        """Raise VerbError, saying why, when the hub or a hub joined to it links out: the bridge never sits there then,
-        unless it is kept in for that link, by a choice there is or one of ``also``, to be saved with the change.
-
-        The bridge watcher decides that, by its own rule; without one nothing keeps the bridge out, so it isn't moved.
+        """Raise VerbError, saying why, when an Undo would put the bridge into a hub that links out, or is joined to one
+        that does, by the bridge watcher's own rule: nobody was asked about that link. One it is kept in for is no
+        reason, by a choice there is or one of ``also``, to be saved with the change.
         """
-        if self.bridge_watch is None:
-            raise VerbError(f"{self.name(bridge)} is a bridge. It links itself into its hub")
         for cause in await self.bridge_watch.keeps_out(bridge, hub, list(also)):
             via = "" if cause.source == hub else f" is joined to {self.name(cause.source)}, which"
             raise VerbError(f"{self.name(hub)}{via} is linked out to {self.name(cause.remote)}, "
@@ -1105,10 +1132,11 @@ class Verbs:
         """Fork feature (bridges, #229): ``_send_change``, a bridge brought back at once when the new links aren't made.
         Each link's command drops it first (``Engine.run_command``); one Asterisk took that never came up ends here.
 
-        Fork feature (move a bridge, #277): once a change has linked a bridge into a hub, the watcher is
-        told (``BridgeWatch.moved``) to forget its drop for any other hub, and to save ``saves_again``. The links have
-        changed by then, so a failure there is logged and the outcome, with its Undo, stands. A bridge's Disconnect
-        goes the other way round (``BridgeWatch.staying_out``): its drop is forgotten first, and nothing sent if it can't be.
+        Once a change has linked a bridge into a hub (#277), the watcher is told (``BridgeWatch.moved``) to forget its drop
+        for any other hub, and to save ``saves_again``; until then it doesn't return the bridge (``BridgeWatch.moving``).
+        The links have changed by then, so a failure there is logged and the outcome, with its Undo, stands. A bridge's
+        Disconnect goes the other way round (``BridgeWatch.staying_out``): its drop is forgotten first, and nothing sent if
+        it can't be.
 
         The choices to keep a bridge in (#317) are saved first, or the drop before the dial would take it out. When the
         links aren't made they end. Those of a bridge that was moved, disconnected or taken out of a hub end where their
@@ -1124,22 +1152,27 @@ class Verbs:
                 outcome = await self._send_change(change, patience)
             await self._end_choices(change)
             return outcome
-        outcome = None
-        try:
-            with self.bridge_watch.keeping(change.keeps):
-                outcome = await self._send_change(change, patience)
-        finally:
-            if outcome is None or not outcome.connected:
-                await self.bridge_watch.end(change.keeps)
-            if dials and (outcome is None or not outcome.connected):
-                await self.bridge_watch.not_dialed(dials)
         joins = list(filter(None, (self._bridge_join(Link(*dial)) for dial in dials)))
-        again = change.saves_again if outcome.ok else None
-        if outcome.connected and (joins or again):
+        with self.bridge_watch.moving({bridge for bridge, _hub in joins}):
+            outcome = None
             try:
-                await self.bridge_watch.moved(joins, again)
-            except Exception:
-                log.exception("bridges: could not note the hub a bridge is in after: %s", change.message)
+                with self.bridge_watch.keeping(change.keeps):
+                    outcome = await self._send_change(change, patience)
+            finally:
+                if outcome is None or not outcome.connected:
+                    if change.node in self.bridges:  # not moved after all, so the watcher isn't to bring it in either (#318)
+                        self.bridge_watch.forget([keep for keep in change.keeps if keep not in change.kept_before])
+                    await self.bridge_watch.end(change.keeps)
+                if dials and (outcome is None or not outcome.connected):
+                    await self.bridge_watch.not_dialed(dials)
+            again = change.saves_again if outcome.ok else None
+            if outcome.connected and (joins or again):
+                try:
+                    if again:  # it waits outside again, which a choice made with the move would end
+                        self.bridge_watch.forget(change.ends)
+                    await self.bridge_watch.moved(joins, again)
+                except Exception:
+                    log.exception("bridges: could not note the hub a bridge is in after: %s", change.message)
         if outcome.connected:
             await self._end_choices(change)
         return outcome
@@ -1150,8 +1183,8 @@ class Verbs:
         try:
             await self.bridge_watch.end([*change.ends, *(keep for keep in self.bridge_watch.keeps()
                                                          if keep.node in moved and keep not in change.keeps)])
-            if change.ends:  # the link an Undo took back isn't being dialed any more either
-                await self.bridge_watch.not_dialed([(keep.source, keep.remote) for keep in change.ends])
+            if change.ends:  # a link an Undo took back isn't being dialed any more either
+                await self.bridge_watch.not_dialed([(link.a, link.b) for link in change.dropped])
         except Exception:  # the links have changed by then, so the outcome stands, as after ``moved``
             log.exception("bridges: could not end what a bridge was kept in for after: %s", change.message)
 
