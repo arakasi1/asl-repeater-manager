@@ -47,6 +47,12 @@ LOGO = bytes.fromhex(  # a 2 by 3 pixel PNG
 LEFT_OUT = {"admin_tools", "needs_setup", "setup_code_file"}
 
 
+def without_clock(messages) -> str:
+    """Messages as text, without their clock values: one such as 1798446273.731981 can have a node number's digits in it.
+    A node number is never sent as a float, so one that is told of stays."""
+    return json.dumps(json.loads(json.dumps(messages), parse_float=lambda figure: "a time"))
+
+
 class PublicSettingTests(unittest.TestCase):
     def load(self, value):
         with tempfile.TemporaryDirectory() as tmp:
@@ -745,7 +751,7 @@ class NextScheduledLinkTests(HistoryApp, AioHTTPTestCase):
                     # hub_schedule tells the end time (#268), which "21:07" now reads the same as; its own test checks the rest
                     others = [message for message in messages if message["type"] != "hub_schedule"]
                     for secret in self.SECRETS:
-                        self.assertNotIn(secret, json.dumps(others))
+                        self.assertNotIn(secret, without_clock(others))
 
     async def test_no_route_tells_someone_not_logged_in_of_any(self):
         # Made-up figures: the machine's own, such as an uptime of 519813.44 s, can have a secret's digits in them.
@@ -846,7 +852,7 @@ class HubScheduleTests(HistoryApp, AioHTTPTestCase):
                                          (None, {"name", "into", "start", "start_label"}))
                         self.assertEqual((nodes["1991"]["next"]["name"], nodes["1991"]["next"]["into"]), ("Mesa Net", None))
                         for secret in (*self.SECRETS, "1981"):
-                            self.assertNotIn(secret, json.dumps(nodes))
+                            self.assertNotIn(secret, without_clock(nodes))
 
     async def test_a_bridges_scheduled_link_is_on_the_line_of_the_hub_it_goes_into_without_the_bridge(self):
         bridge = "1988"  # the hub demo's, whose nodes this site has (#320)
@@ -857,7 +863,7 @@ class HubScheduleTests(HistoryApp, AioHTTPTestCase):
                 message = (await self.told(public, token))[-1]
                 self.assertIn("Bridge Net", {entry["name"] for entry in message["data"][self.HUB]["upcoming"]})
                 self.assertEqual(sorted(message["nodes"]), ["1990", "1991"])
-                self.assertNotIn(bridge, json.dumps(message))
+                self.assertNotIn(bridge, without_clock(message))
 
     async def test_with_none_it_takes_a_login(self):
         with self.assertRaises(WSServerHandshakeError):

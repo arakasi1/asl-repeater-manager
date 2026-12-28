@@ -1,5 +1,6 @@
 """tools/demo.sh: a demo stops by itself (#294). Run through the script's own command line."""
 
+import http.server
 import os
 import re
 import shutil
@@ -7,6 +8,7 @@ import signal
 import socket
 import subprocess
 import tempfile
+import threading
 import time
 import unittest
 from collections.abc import Callable
@@ -25,11 +27,13 @@ if sys.orig_argv[1:3] == ["-m", "asl_rm"]:
 """
 
 
-def free_port() -> int:
-    """A port nothing listens on now."""
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        return sock.getsockname()[1]
+def hold_port(test: unittest.TestCase) -> int:
+    """A port nothing listens on, held until the test ends: a demo can listen on it, and nobody else is given it."""
+    sock = socket.socket()
+    test.addCleanup(sock.close)
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)  # as the demo's own has, or it couldn't listen
+    sock.bind(("127.0.0.1", 0))
+    return sock.getsockname()[1]
 
 
 def port_answers(port: int) -> bool:
@@ -62,7 +66,7 @@ class DemoStopTests(unittest.TestCase):
             "PYTHONPATH": temp.name,
             "TIME_LEFT_FILE": str(self.time_left),
         }
-        self.port = free_port()
+        self.port = hold_port(self)
         self.addCleanup(self.end_all)
 
     def demo(self, *args: object) -> subprocess.CompletedProcess:
@@ -171,6 +175,25 @@ class DemoStopTests(unittest.TestCase):
         (folder / "demo.pid").write_text(f"{other.pid}\n")
         self.start()
         self.assertIsNone(other.poll())
+
+    def test_another_program_that_answers_on_the_port_is_not_taken_for_the_demo(self):
+        class Answers(http.server.BaseHTTPRequestHandler):
+            def do_GET(self) -> None:
+                self.send_response(200)
+                self.end_headers()
+
+            def log_message(self, *args: object) -> None:
+                pass
+
+        other = http.server.ThreadingHTTPServer(("127.0.0.1", self.port), Answers)
+        self.addCleanup(other.server_close)
+        threading.Thread(target=other.serve_forever, daemon=True).start()
+        self.addCleanup(other.shutdown)
+        result = self.demo("start", "stock", self.port)
+        self.assertEqual((result.returncode, result.stdout), (1, ""), result.stderr)
+        self.assertIn("demo exited; last log lines:", result.stderr)
+        self.assertIn(str(self.port), result.stderr)
+        self.assertTrue(port_answers(self.port))
 
     def test_the_usage_text_covers_the_limit(self):
         result = self.demo()

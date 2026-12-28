@@ -35,6 +35,14 @@ running() {
   [[ "$args" == *"asl_rm "*"--port $(basename "$1") "* ]]
 }
 
+# Whether the process itself listens on the port: another program can answer there, and the demo then ends.
+listens() {
+  local sockets
+  sockets="$(awk -v port="$2" 'BEGIN { port = sprintf(":%04X$", port) }
+    $4 == "0A" && $2 ~ port { print "socket:[" $10 "]" }' /proc/net/tcp)"
+  [[ -n "$sockets" ]] && grep -qxF "$sockets" < <(readlink "/proc/$1/fd/"* 2>/dev/null)
+}
+
 # A section holds no dot or ], a key no = or : (configparser splits at either) and can't begin like a comment or header.
 SETTING='^[^].=]*[^].=[:space:]][^].=]*\.[[:space:]]*[^=:#;[:space:][][^=:]*='
 
@@ -147,7 +155,7 @@ os.execvp("python3", ["python3", "-m", "asl_rm", *sys.argv[2:]])'
   (cd "$REPO"; nohup python3 -c "$launch" "$seconds" --config "$ini" --port "$port" --listen 127.0.0.1 \
     > "$dir/demo.log" 2>&1 & echo $! > "$dir/demo.pid")
   for _ in $(seq 1 100); do
-    if curl -sf "http://127.0.0.1:$port/api/health" > /dev/null; then
+    if listens "$(cat "$dir/demo.pid")" "$port" && curl -sf "http://127.0.0.1:$port/api/health" > /dev/null; then
       echo "$kind demo on http://127.0.0.1:$port/ (pid $(cat "$dir/demo.pid"), dir $dir)"
       if [[ "${seconds%.*}" -gt 0 ]]; then
         printf 'it stops by itself at %(%Y-%m-%d %H:%M:%S)T\n' "$((started + ${seconds%.*}))"
