@@ -73,7 +73,16 @@ tools/map-check.sh 8701 --theme light --reduced --shots /tmp/map   # a theme, re
 
 It prints each failure with its width, state, rule and lines, and exits 1 if there are any, or 2 if it couldn't check: wrong usage, or a demo or browser it can't use. A state that can't be set up on the page is a failure too. A line starting with `known` is a fault we know of, with the reason, and doesn't count; one that got worse, or is on other lines, does. The demo's own traffic doesn't matter, since the page gets the made-up messages in its place.
 
-To add a state, name who is on which hub in `tools/map-check/states.js`; to add a rule, write a function in `tools/map-check/rules.js`. Look at the `--shots` picture of a new state: the rules can't tell that it shows what you meant. Widths far over 1920 px leave nothing to wrap or scroll, so those states fail there.
+The test suite checks part of this without a browser, on every commit: `tests/test_map_layout.py` runs the map's layout scripts in plain `node`, in all of the map check's states at the same three widths, for a map with cards and for the section map of a site without hubs. It skips without `node`.
+
+- **The node tests check** where things go: no two lines cross, share a stretch or come too near each other or a card; each repeater, box and talker has the lines it should, and they lead to its hub; nothing sticks out of the map or is on top of something else; and a crowded box scrolled to a place has the lines a new layout there has. A fault that is known and not fixed yet is in the test's `KNOWN`, and one that no longer happens fails until it is taken out.
+- **The map check is still needed** for what only a browser has: the real fonts and the cards' real sizes (the node tests use fixed ones), colors, arrowheads and joints, dashes that move, slides, and what the CSS does to all of it. The section map has no check in a browser, so look at that yourself.
+
+```bash
+python3 tests/run_file.py test_map_layout.py               # a few seconds
+```
+
+To add a state, name who is on which hub in `tools/map-check/states.js`, and both check it; to add a rule, write a function in `tools/map-check/rules.js`, or in `tests/map_layout/check.js` for one about the layout alone. Look at the `--shots` picture of a new state: the rules can't tell that it shows what you meant. Widths far over 1920 px leave nothing to wrap or scroll, so those states fail there.
 
 ### What a change did to the page
 

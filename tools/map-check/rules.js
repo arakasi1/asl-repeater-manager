@@ -4,7 +4,8 @@
 // message.js) that calls fail(why, ...lines) for each thing wrong. The rules say nothing about how the page gets there, and
 // the same ones hold in the wide form and on a phone.
 
-// The least distances, in pixels from the middle of a line (spec #286).
+// The least distances, in pixels from the middle of a line (spec #286), where `expected.least` doesn't have others: the layout's
+// tests (tests/map_layout/check.js) hold these rules to the section map too.
 const LEAST = {
   beside: 8, // to a card, box or pill that it runs along
   edge: 4, // to the map's edge
@@ -68,12 +69,13 @@ const RULES = {
   // No line runs too near a card, box or pill, over one, along the map's edge, or beside another line.
   gap(drawing, expected, fail) {
     const { lines, nodes, boxes, hubs, chips, branches, stage } = drawing;
+    const limits = expected.least || LEAST;
     const solid = [
       ...nodes.filter(({ shows }) => shows !== "none").map(({ id, rect, view }) => ({ name: id, rect: view ? { ...rect, t: Math.max(rect.t, view.t), b: Math.min(rect.b, view.b) } : rect })),
       ...hubs, ...chips.map(({ name, rect }) => ({ name: `the +N of ${name}`, of: name, rect })),
     ];
     const frames = [...boxes, ...branches.map(({ name, rect }) => ({ name: `the branch beyond ${name}`, of: name, rect }))];
-    const least = (line, distance, name, wanted = LEAST.beside) => {
+    const least = (line, distance, name, wanted = limits.beside) => {
       if (distance < wanted - NEAR.slack) fail(distance < 0 ? `runs over ${name}` : `${round(distance)} px from ${name}, under ${wanted}`, line);
     };
     for (const line of lines) {
@@ -89,14 +91,14 @@ const RULES = {
           const distance = distanceBeside(piece, rect);
           if (distance !== null) least(line, distance < 0 ? distanceInside(piece, rect) : distance, name);
         }
-        least(line, distanceInside(piece, stage), "the map's edge", LEAST.edge);
+        least(line, distanceInside(piece, stage), "the map's edge", limits.edge);
       }
     }
     for (const [index, one] of lines.entries()) {
       for (const other of lines.slice(index + 1)) {
         const branches = [one, other].filter(({ role }) => role === "branch").length;
         if (mayMeet(one, other) || branches === 2) continue;
-        const wanted = branches ? LEAST.branch : LEAST.lines;
+        const wanted = branches ? limits.branch : limits.lines;
         const distances = one.pieces.flatMap((a) => other.pieces.map((b) => distanceApart(a, b))).filter((distance) => distance !== null);
         const distance = Math.min(...distances);
         if (distance < wanted - NEAR.slack) fail(`${round(distance)} px apart, under ${wanted}`, one, other);

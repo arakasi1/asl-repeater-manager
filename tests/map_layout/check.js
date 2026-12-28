@@ -1,0 +1,192 @@
+// Puts the map's layout in each of the map check's states and holds rules to it: the map check's own (tools/map-check/rules.js)
+// that say where things are, and those of LAYOUT_RULES. test_map_layout.py says which site, maps and widths.
+
+// What the browser measures of a repeater's card and a hub's box, on a map with cards: how wide it needs to be, and how tall it
+// is in the wide form and on a phone.
+const CARD = { width: 290, wide: 148, phone: 121 };
+const HUB_BOX = { width: 169, wide: 242, phone: 116 };
+
+// The section map is drawn closer than LEAST, which is for the traffic lines of a map with cards: pills are 6 px apart, and the
+// lines of up to two neighbors share that; a bracket is 6 px from a card's line.
+const SECTION_LEAST = { beside: 2, edge: 4, lines: 6, branch: 7 };
+
+const SCROLL_STEP = 97; // px: no multiple of a row of pills, so rows are seen whole, cut and gone
+
+const LAYOUT_RULES = {
+  // Nothing sticks out of the map, and nothing is on top of something else: what is in a box or branch is wholly in it, and on
+  // nothing else in it.
+  places({ nodes, hubs, boxes, branches, far, stage }, expected, fail) {
+    const shown = ({ rect, view }) => (view ? { ...rect, t: Math.max(rect.t, view.t), b: Math.min(rect.b, view.b) } : rect);
+    const solid = [
+      ...nodes.filter(({ shows }) => shows !== "none").map((node) => ({ name: `${node.id} on ${node.hub || "no hub"}`, rect: shown({ ...node, rect: node.reach }), within: node.box })),
+      ...hubs.map(({ name, rect }) => ({ name: `hub ${name}`, rect })),
+      ...far.map(({ name, of, rect }) => ({ name: `${name} beyond ${of}`, rect, within: of })),
+    ];
+    const frames = [...boxes.map(({ name, rect }) => ({ name, rect })), ...branches.map(({ key, rect }) => ({ name: key, rect }))];
+    const inside = (one, other) => one.l >= other.l && one.r <= other.r && one.t >= other.t && one.b <= other.b;
+    const meet = (one, other) => overlap(one.l, one.r, other.l, other.r) > 0 && overlap(one.t, one.b, other.t, other.b) > 0;
+    // On a phone with cards an open branch is in the box of its pill, and so is what is in it.
+    const holds = (box, { name }) => boxes.some((item) => item.name === box.name) && branches.some(({ key }) => key === name) && inside(frames.find((item) => item.name === name).rect, box.rect);
+    for (const { name, rect } of [...solid, ...frames]) if (!inside(rect, stage)) fail(`${name} sticks out of the map`);
+    solid.forEach((one, index) => {
+      for (const other of solid.slice(index + 1)) if (meet(one.rect, other.rect)) fail(`${one.name} is on top of ${other.name}`);
+      const own = frames.find(({ name }) => name === one.within);
+      if (own && !inside(one.rect, own.rect)) fail(`${one.name} isn't inside ${own.name}`);
+      for (const frame of frames) {
+        if (frame !== own && !(own && holds(frame, own)) && meet(one.rect, frame.rect)) fail(`${one.name} is on top of ${frame.name}`);
+      }
+    });
+    frames.forEach((one, index) => {
+      for (const other of frames.slice(index + 1)) if (meet(one.rect, other.rect) && !holds(one, other)) fail(`${one.name} is on top of ${other.name}`);
+    });
+  },
+
+  // A join's line goes from the one hub to the other, and a branch's from its pill, or the box that pill is scrolled out of
+  // sight in, to the branch.
+  "both ends"({ lines, nodes, hubs, boxes, branches }, expected, fail) {
+    const rectOf = (list, name) => list.find((item) => item.name === name)?.rect;
+    for (const line of lines.filter(({ role }) => role === "join")) {
+      const [to, from] = line.name.replace("join ", "").split("-");
+      leads(line, [rectOf(hubs, from)], [rectOf(hubs, to)], fail);
+    }
+    for (const line of lines.filter(({ role }) => role === "branch")) {
+      const [owner, id, ...further] = line.name.replace("branch ", "").split("|");
+      if (further.length) continue; // one opened in a branch starts at a far node, whose place the box's `far` has
+      const from = nodes.filter((node) => node.id === id && node.hub === owner).flatMap(({ reach, view, box }) => (view ? [reach, rectOf(boxes, box)] : [reach]));
+      leads(line, from, [branches.find(({ key }) => key === `${owner}|${id}`)?.rect], fail);
+    }
+  },
+};
+
+// The section map: a card and a box have one line each, straight to their hub, and so has whoever the hub hears in a box.
+// The others in it have none, as the box's is for them.
+const SECTION_RULES = {
+  "own lines"({ lines, nodes, hubs, boxes }, expected, fail) {
+    const known = new Set();
+    const check = (name, wanted, from, hub) => {
+      const found = lines.filter((line) => line.name === `line of ${name}`);
+      found.forEach((line) => known.add(line));
+      if (found.length !== wanted) fail(`${name} has ${found.length} lines, not ${wanted}`, ...found);
+      const to = [...hubs.map(({ name: id, rect }) => ({ id, rect })), ...nodes.filter(({ box }) => !box)].find(({ id }) => id === hub)?.rect;
+      for (const line of found) leads(line, from, [to], fail);
+    };
+    for (const { name, rect } of boxes) check(name, 1, [rect], name.split(":")[0]);
+    for (const { id, hub, box, reach, view } of nodes) {
+      if (!box) check(id, hub ? 1 : 0, [reach], hub);
+      else check(`${hub}|${id}`, expected.audio.includes(`${id}>${hub}`) ? 1 : 0, view ? [reach, boxes.find(({ name }) => name === box).rect] : [reach], hub);
+    }
+    for (const line of lines) if (["node", "box", "listeners"].includes(line.role) && !known.has(line)) fail("leads to nobody", line);
+  },
+};
+
+// Whether a line starts at one of the rects `from` and ends at one of `to`.
+function leads(line, from, to, fail) {
+  const [start, end] = ends(line);
+  for (const [point, rects, how] of [[start, from, "start"], [end, to, "end"]]) {
+    if (!rects.some((rect) => rect && distanceTo(point, rect) <= NETMAP_LINE.clear)) fail(`doesn't ${how} at what it is for`, line);
+  }
+}
+
+// "one line" and "talker listens" are about traffic lines, which only a map with cards has.
+const CARDS_CHECKS = { ...pick(RULES, "set up", "crossing", "gap", "one line", "talker listens"), ...LAYOUT_RULES };
+const SECTION_CHECKS = { ...pick(RULES, "set up", "crossing", "gap"), ...LAYOUT_RULES, ...SECTION_RULES };
+
+function pick(rules, ...names) {
+  return Object.fromEntries(names.map((name) => [name, rules[name]]));
+}
+
+// ---- A state's layout ----
+
+function mapSizes(cards) {
+  const size = netmapSizes(probed(NETMAP_FONTS));
+  if (!cards) return size;
+  const height = (box) => (_node, at) => (at.phone ? box.phone : box.wide);
+  return {
+    ...size, wire: NETMAP_HTML_WIRE, cardBounds: NETMAP_HTML_CARD, card: () => CARD.width, cardHeight: height(CARD),
+    railBounds: NETMAP_HUB_BOX, rail: () => HUB_BOX.width, railHeight: height(HUB_BOX),
+  };
+}
+
+// What the server sends for a state, as the map's data, and what the map should show of it.
+function stateData(name, nodes, cards) {
+  const { messages, expected } = mapMessage(STATES[name], { nodes: nodes.map(({ id }) => ({ id, desc: "" })), snapshots: [] }, 1);
+  const { data } = messages.find(({ type }) => type === "netmap");
+  if (!cards) { // a filter hides a talker too, whom the count names in its place
+    const kinds = new Map(expected.links.map(({ id, kind }) => [id, kind]));
+    expected.talk = expected.talk.filter((id) => !expected.hide.includes(kinds.get(id)));
+    expected.least = SECTION_LEAST;
+  }
+  return { data: netmapNear(data), expected };
+}
+
+// The layout of it on a stage this wide, with its crowded box scrolled `by`: js/netmap.js's netmapPlan for the page's one map.
+function stateLayout({ data, expected }, nodes, cards, size, width, by) {
+  const hubs = nodes.filter(({ role }) => role === "hub").map(({ id }) => id);
+  const joins = expected.joins.filter(({ a, b }) => data.links.some((link) => link.a === a && link.b === b && link.mode !== "connecting"));
+  const panel = cards ? { hubs, joins, loose: new Set(nodes.map(({ id }) => id)) } : null;
+  return netmapLayout(data, { width, hidden: new Set(expected.hide), talking: cards, hub: "", panel, scrolled: new Map([[expected.scroll, by]]) }, "", size);
+}
+
+// ---- Checking ----
+
+// Every state at each of `stages`, { name: how wide the stage is }. Returns { failures, forms }: { stage, state, rule, lines,
+// why, at } for each thing wrong, `at` how far the box was scrolled at the first of it, and which form each stage gets.
+function checkLayouts(nodes, cards, stages) {
+  const size = mapSizes(cards);
+  const failures = [];
+  const forms = {};
+  for (const [stage, width] of Object.entries(stages)) {
+    forms[stage] = new Set();
+    for (const name of Object.keys(STATES)) {
+      asksAllStarLink(Boolean(STATES[name].open)); // as in the map check (tools/map-check/run.js's prepareState)
+      const asked = stateData(name, nodes, cards);
+      const layoutAt = (by) => stateLayout(asked, nodes, cards, size, width, by);
+      const found = new Map();
+      const add = (at, rule, why, lines = []) => {
+        const names = lines.map((line) => line.name).sort().join(" / ");
+        const text = [rule, names, why].join(": ");
+        if (!found.has(text)) found.set(text, { stage, state: name, rule, lines: names, why, at });
+      };
+      const first = layoutAt(0);
+      forms[stage].add(first.phone ? "phone" : "wide");
+      const most = scrollMost(first, asked.expected.scroll);
+      // At its top, with the first row cut, halfway and at its foot.
+      for (const by of new Set([0, Math.min(9, most), Math.round(most / 2), most])) {
+        const drawing = layoutDrawing(layoutAt(by), asked.data, asked.expected.talk);
+        for (const [rule, check] of Object.entries(cards ? CARDS_CHECKS : SECTION_CHECKS)) check(drawing, asked.expected, (why, ...lines) => add(by, rule, why, lines));
+      }
+      if (most) checkScrolling(asked, first, layoutAt, most, (by, why) => add(by, "scrolling", why));
+      failures.push(...found.values());
+    }
+    forms[stage] = [...forms[stage]];
+  }
+  return { failures, forms };
+}
+
+function scrollMost(layout, key) {
+  const box = layout.boxes.get(key);
+  return box?.scroll ? Math.floor(box.scroll.full - netmapCrowdView(box).height) : 0;
+}
+
+// Scrolling a box changes the lines of the layout the map was drawn from, in place. At each place, down to the box's foot and
+// back to its top, they are those of a new layout there. The page makes that new layout itself for the lines of single pills
+// and of branches (js/netmap-crowd.js's netmapCrowdScrolled), except on a phone with cards.
+function checkScrolling({ data, expected }, layout, layoutAt, most, fail) {
+  const crowd = { scrollTop: 0 };
+  const map = { drawn: { data, layout }, crowds: new Map([[expected.scroll, crowd]]), items: new Map() };
+  const linesOf = (from) => layoutDrawing(from, data, expected.talk).lines
+    .filter(({ role, name }) => layout.spine || role === "listeners" || (role !== "branch" && !name.includes("|")))
+    .map(({ name, points, merges }) => JSON.stringify([name, points, merges])).sort();
+  const down = [...Array.from({ length: Math.ceil(most / SCROLL_STEP) }, (_, index) => SCROLL_STEP * index), most];
+  const anew = new Map(down.map((by) => [by, linesOf(layoutAt(by))]));
+  for (const by of [...down, ...[...down].reverse()]) {
+    crowd.scrollTop = by;
+    if (layout.spine) netmapSpineScrolled(map);
+    else netmapLinedScrolled(map, layout);
+    layout.boxes.get(expected.scroll).scroll.by = by; // how far its pills and the lines among them are moved up
+    const [now, wanted] = [linesOf(layout), anew.get(by)];
+    if (now.join() === wanted.join()) continue;
+    const wrong = now.find((line) => !wanted.includes(line)) || wanted.find((line) => !now.includes(line));
+    return fail(by, `the lines aren't those of a new layout: ${wrong}`);
+  }
+}

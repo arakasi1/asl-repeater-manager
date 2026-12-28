@@ -14,6 +14,8 @@ One fact per line: keep it so, and add a fact under the module that a reader cha
 
 ## Rules across modules
 
+- `tests/test_map_layout.py` lays out every map check state in plain node, with cards and as the section map; `tests/map_layout/page.js` holds all its stubs of the page, so a new thing the layout reads of the page fails there first.
+- `tools/map-check/rules.js` serves both the map check, on what is drawn, and those tests, on a layout in the same shape (`tests/map_layout/drawing.js`); `tests/map_layout/check.js` names which of its rules a layout is held to, and has the ones for layouts alone.
 - Anything new drawn in an item's body must go in its `sign` (`netmapBody`), or it won't redraw.
 - Cards, hub boxes, bridge cards, the details box, the talker banner and each crowded box's scrolling element are HTML; the rest of the map is SVG.
 - One element per repeater or hub per place: patch them, never rebuild.
