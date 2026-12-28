@@ -8,7 +8,7 @@ the schedule, or an operator before that was for admins, counts as well.
 Operators keep these, whoever added them, and no other scheduled action.
 
 ``may_schedule`` is the one rule for who may. The routes ask it before every
-change (message_schedule_api.py), and ``Engine._barred`` asks it about the owner
+change (message_schedule_api.py), and ``ScheduledActions`` asks it about the owner
 when one comes due.
 
 A message with blanks to fill in (#197) is scheduled with the

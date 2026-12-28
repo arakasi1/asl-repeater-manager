@@ -72,8 +72,9 @@ _PRIVATE = re.compile("|".join((
     rf"(?<![0-9A-Za-z])(?:{_HEX}{{4}}:|(?:{_HEX}{{0,4}}:){{2}}){_HEX}*…",
 )))
 
-# Why something scheduled didn't run, where that is its owner's account: Engine.owner_barred and _barred, run_verb, and a
-# refused resume of a scheduled link. Whoever words one of them another way changes it here too (a test fails until then).
+# Why something scheduled didn't run, where that is its owner's account: Engine.owner_barred, ScheduledActions._barred,
+# run_verb, and a refused resume of a scheduled link. Whoever words one of them another way changes it here too (a test
+# fails until then).
 OWNER_MAY_NOT = "its owner may no longer run it"
 _ACCOUNT = r"[A-Za-z0-9_.-]+"
 

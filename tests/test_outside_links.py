@@ -188,10 +188,10 @@ class ScheduledSoundTests(PlayCase):
         await self.engine.run_due(DUE)
         self.assertIn("skipped", await self.result(saved))
         self.assertIn("skipped", await self.result(once))
-        await self.until(lambda: not self.engine._plays)  # a finished play leaves a moment after its result is saved
+        await self.until(lambda: not self.engine.scheduled_actions.plays)  # a finished play leaves a moment after its result is saved
         self.hang_up(EVENT_1, EVENT_GUEST)
         await self.engine.run_due(DUE + timedelta(minutes=1))
-        self.assertEqual((self.heard(), self.engine._plays), ([], {}))
+        self.assertEqual((self.heard(), self.engine.scheduled_actions.plays), ([], {}))
         await self.engine.run_due(DUE + timedelta(days=7))
         await self.until(lambda: self.store.get(saved.id).last_result == PLAYED)
         self.assertEqual(self.heard(), [(EVENT_1, True)])
@@ -206,7 +206,7 @@ class ScheduledSoundTests(PlayCase):
 
 class DuringAScheduledLinkTests(AlertCase):
     async def test_a_sound_is_skipped_while_a_scheduled_link_has_the_hub_on_an_outside_node(self):
-        store = self.engine.schedule = ScheduleStore(self.engine.settings.data_dir / "schedule.db")
+        store = self.engine.schedule = self.engine.scheduled_actions.store = ScheduleStore(self.engine.settings.data_dir / "schedule.db")
         self.addCleanup(store.close)
         saved = store.add(Job(node=EVENT_2, action="play", at="20:00", days=[1], owner="ada", sound=SOUND, scope="links"))
         with mock.patch.object(monitor, "POLITE_POLL", 0.01), mock.patch.object(monitor, "POLITE_CLEAR", 0.03):

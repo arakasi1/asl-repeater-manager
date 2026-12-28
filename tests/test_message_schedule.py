@@ -307,7 +307,7 @@ class MessageScheduleCase(AnnounceCase):
     async def run_at(self, day, clock):
         """Let the schedule run the minute, and whatever it started finish."""
         await self.engine.run_due(datetime.fromisoformat(f"{day} {clock}"))
-        await asyncio.gather(*self.engine._plays.values())
+        await asyncio.gather(*self.engine.scheduled_actions.plays.values())
 
     def jobs(self):
         return self.engine.schedule.jobs()
@@ -349,7 +349,7 @@ class ScheduleMessageTests(MessageScheduleCase):
         await asyncio.sleep(0.1)
         self.assertEqual(self.sent, [])
         busy.clear()
-        await asyncio.gather(*self.engine._plays.values())
+        await asyncio.gather(*self.engine.scheduled_actions.plays.values())
         self.assertEqual(len(self.sent), 1)
 
     async def test_one_removed_while_it_waits_does_not_play_though_it_is_scheduled_again_for_later(self):
@@ -365,7 +365,7 @@ class ScheduleMessageTests(MessageScheduleCase):
         await self.ask("DELETE", f"/api/message-schedules/{made['id']}")
         await self.schedule(days=[5])
         busy.clear()
-        await asyncio.gather(*self.engine._plays.values())
+        await asyncio.gather(*self.engine.scheduled_actions.plays.values())
         self.assertEqual((self.sent, (await self.coming())[0]["last_result"]), ([], ""))
 
     async def test_the_dates_shown_first_are_the_next_ones_it_plays(self):
@@ -711,7 +711,7 @@ class FailedMessageTests(MessageScheduleCase):
             await change(made)
             if not busy_for:
                 busy.clear()
-            await asyncio.gather(*self.engine._plays.values())
+            await asyncio.gather(*self.engine.scheduled_actions.plays.values())
         row = self.log.recent()[0]
         self.assertEqual((row["action"], row["node"], row["target"], self.sent), ("scheduled play sound", EVENT_1, NET, []))
         for job in self.jobs():

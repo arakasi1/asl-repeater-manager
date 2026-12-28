@@ -4,7 +4,7 @@ Read at review time. Mechanical rules are enforced by the hooks in `.githooks/` 
 
 ## Gate parity
 
-Every route that sends, arms, schedules, enables or replays a command passes the same permission gate as its siblings. When a diff adds or tightens a check on one path, look for the others that reach the same effect: `/api/command`, schedule add, edit, pause/resume and Run now, the run-time check in `Engine._run_job`, the network verbs and Undo. A rule lives in one helper (for example `commands.refuses_advanced`) that every path calls. A check copied inline at each path drifts.
+Every route that sends, arms, schedules, enables or replays a command passes the same permission gate as its siblings. When a diff adds or tightens a check on one path, look for the others that reach the same effect: `/api/command`, the schedule's routes (`ScheduledActions.check`, with a `Way` for each) and its check when an action runs (`ScheduledActions._barred`), a message scheduled in Announce (`message_schedule.may_schedule`), the network verbs and Undo. A rule lives in one helper (for example `commands.refuses_advanced`) that every path calls. A check copied inline at each path drifts.
 
 ## Private fields per row
 

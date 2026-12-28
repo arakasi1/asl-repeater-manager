@@ -30,7 +30,7 @@ MADE = {
         {f"{which} {what}" for which in LISTS for what in ("add", "remove")},
     ("access_hubs_api", "_label", """f"{access.log_name(body.get('list'))} {action if action in ACTIONS else 'change'}" """):
         {f"{which} {what}" for which in LISTS for what in access_hubs_api.ACTIONS},
-    ("monitor", "run_scheduled", 'f"scheduled {ACTIONS.get(job.action, job.action).lower()}"'):
+    ("scheduled_actions", "run", 'f"scheduled {ACTIONS.get(job.action, job.action).lower()}"'):
         {f"scheduled {label.lower()}" for label in schedule.ACTIONS.values()},
     ("server", "_record_unfinished", "label"): set(),  # what guard calls each route: routes() reads those
 }

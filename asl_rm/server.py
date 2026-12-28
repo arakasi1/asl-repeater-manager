@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import csv
 import io
 import json
@@ -12,7 +13,7 @@ import re
 import shutil
 import socket
 import time
-from collections.abc import Awaitable, Callable, Iterable, Mapping
+from collections.abc import Awaitable, Callable, Iterable, Iterator, Mapping
 from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
@@ -27,7 +28,7 @@ from .admin import ASTERISK_ACTIONS, POWER_ACTIONS, AdminError
 from .ami import AmiError
 from .astdb import search_directory
 from .auth import User, setup_code, setup_code_matches
-from .commands import NODE_RE, CommandError, action_command, check_command, drop_all, refuses_advanced, refuses_schedule
+from .commands import NODE_RE, CommandError, action_command, check_command, drop_all, refuses_advanced
 from .favorites import GENERAL, Favorite, add_favorite, list_files, load_file, remove_favorite, save_file
 from .favorites_version import StaleFavorites, load_current, read_versioned  # Fork feature (favorites version check)
 from .favorites_edit import add_heading, move_entry, remove_entry, rename_entry, show_on, target as entry_target  # Fork feature (favorites Edit list)
@@ -35,7 +36,8 @@ from .hearers import WouldHear  # Fork feature (outside links)
 from .message_schedule import AskToDelete  # Fork feature (scheduled messages)
 from .monitor import Engine
 from . import schedule_verbs  # Fork feature (scheduled verbs)
-from .schedule import ACTIONS as SCHEDULE_ACTIONS, VERB_ACTIONS, Job, validate
+from .schedule import ACTIONS as SCHEDULE_ACTIONS, VERB_ACTIONS, Job
+from .scheduled_actions import Refused, Way, Why
 from .schedule_flags import ACTION, LINK, MESSAGE  # Fork feature (failure flags)
 from .sessions import CLASSES as SESSION_CLASSES, PRIVATE as SESSION_PRIVATE, STATES as SESSION_STATES, public_view
 from .sessions import Private as SessionPrivate
@@ -2073,10 +2075,9 @@ def _schedule(engine: Engine):
 
 async def schedule_get(request: web.Request) -> web.Response:
     engine: Engine = request.app["engine"]
-    user = _require(request, "operator")
-    if user is None:
-        raise web.HTTPUnauthorized(text=json.dumps({"error": "operator required"}), content_type="application/json")
-    _refuse_schedule(request)  # Fork feature (scheduled links)
+    with _refusals():
+        engine.scheduled_actions.check_user(request["user"])
+    user = request["user"]
     # Fork feature (node roles): config order once roles are set.
     nodes = [node for node in engine.settings.display_order() if user.can_command(node)]
     now = datetime.now().astimezone()
@@ -2091,7 +2092,7 @@ async def schedule_get(request: web.Request) -> web.Response:
             if key not in VERB_ACTIONS or engine.settings.has_roles()
         ],
         "commands": [{"label": item.label, "command": item.command} for item in engine.settings.commands],
-        "sounds": _schedulable_sounds(engine),  # Fork feature (messages with blanks)
+        "sounds": engine.schedulable_sounds(),
         "timezone": now.tzname() or "",
         "now": now.strftime("%H:%M"),
         "weekday": now.weekday(),
@@ -2128,28 +2129,18 @@ async def schedule_seen(request: web.Request) -> web.Response:
     return web.json_response({"ok": True})
 
 
-def _schedulable_sounds(engine: Engine) -> list[str]:
-    """What a Play sound action can be set to. Fork feature (messages with blanks): the form can't ask for what to fill in,
-    and a message that has lost its file can still be spoken."""
-    if engine.messages is None:
-        return [entry["name"] for entry in engine.sounds.library()]
-    return engine.messages.offered()
-
-
 async def _job_from_body(request: web.Request) -> Job:
-    """A validated job from the request, owned by the user saving it."""
-    _refuse_schedule(request)  # Fork feature (scheduled links)
-    engine: Engine = request.app["engine"]
+    """The job a request describes, owned by the user asking, who may save it."""
+    _refuse_operators(request)
     body = await _json(request)
-    node = str(body.get("node") or "").strip()
-    user = _access_node(request, node, "operator")
+    user = request["user"]
     days = body.get("days")
     job = Job(
-        node=node,
+        node=str(body.get("node") or "").strip(),
         action=str(body.get("action") or ""),
         at=str(body.get("at") or "").strip(),
         days=days if isinstance(days, list) else [],
-        owner=user.name,
+        owner=user.name if user is not None else "",
         target=str(body.get("target") or ""),
         permanent=bool(body.get("permanent")),
         sound=str(body.get("sound") or ""),
@@ -2158,22 +2149,8 @@ async def _job_from_body(request: web.Request) -> Job:
         note=str(body.get("note") or ""),
         date=str(body.get("date") or ""),
     )
-    validate(
-        job,
-        nodes=engine.settings.monitored_ids(),
-        commands={item.command for item in engine.settings.commands},
-        sounds=set(_schedulable_sounds(engine)),  # Fork feature (messages with blanks)
-        verbs=engine.settings.has_roles(),
-    )
-    _refuse_job(request, user, job)  # Fork feature (scheduled verbs).
-    engine.check_message(job)  # Fork feature (message wording)
+    _may(request, Way.SAVE, job)
     return job
-
-
-def _refuse_job(request: web.Request, user: User, job: Job) -> None:
-    """Fork feature (scheduled verbs): answer 403 when ``user``, an admin kept to some nodes, may not save, resume or
-    run this action."""
-    _refuse_nodes(user, schedule_verbs.check(request.app["engine"].verbs, job))
 
 
 def _job_summary(job: Job) -> str:
@@ -2192,7 +2169,7 @@ async def schedule_add(request: web.Request) -> web.Response:
 
 async def schedule_edit(request: web.Request) -> web.Response:
     engine: Engine = request.app["engine"]
-    old = _schedule_job(request)
+    old = _schedule_job(request, Way.EDIT)
     if not old.plain:  # Fork feature (scheduled messages): the form would lose its other times, its last date or what was filled in.
         raise ValueError("this form can't hold all that is set for it: remove it, and schedule the message again in Announce")
     job = await _job_from_body(request)
@@ -2203,8 +2180,9 @@ async def schedule_edit(request: web.Request) -> web.Response:
     return web.json_response({"job": engine.schedule.get(job.id).as_dict()})
 
 
-def _schedule_job(request: web.Request):
-    _refuse_schedule(request)  # Fork feature (scheduled links)
+def _schedule_job(request: web.Request, way: Way) -> Job:
+    """The job a request names, which the user asking may do this with."""
+    _refuse_operators(request)
     engine: Engine = request.app["engine"]
     try:
         job_id = int(request.match_info["id"])
@@ -2213,20 +2191,17 @@ def _schedule_job(request: web.Request):
     job = _schedule(engine).get(job_id)
     if job is None:
         raise web.HTTPNotFound(text=json.dumps({"error": "that scheduled action is gone"}), content_type="application/json")
-    user = _require(request, "operator")
-    if user is None or not user.allows("admin"):
-        _access_node(request, job.node, "operator")
+    _may(request, way, job)
     return job
 
 
 async def schedule_update(request: web.Request) -> web.Response:
     engine: Engine = request.app["engine"]
-    job = _schedule_job(request)
+    job = _schedule_job(request, Way.PAUSE)  # which needs the least
     body = await _json(request)
     enabled = bool(body.get("enabled"))
-    if enabled:  # Fork feature (scheduled verbs): nor a Link to or Remove they couldn't save; pausing one sends nothing.
-        _refuse_job(request, request["user"], job)
-        engine.check_message(job)  # Fork feature (messages with blanks)
+    if enabled:
+        _may(request, Way.RESUME, job)
     engine.schedule.set_enabled(job.id, enabled)
     # Fork feature (action log): the same name a refusal is logged by.
     # Fork feature (scheduled messages): in words, when its days and one time can't say it all.
@@ -2237,7 +2212,7 @@ async def schedule_update(request: web.Request) -> web.Response:
 
 async def schedule_delete(request: web.Request) -> web.Response:
     engine: Engine = request.app["engine"]
-    job = _schedule_job(request)
+    job = _schedule_job(request, Way.REMOVE)
     engine.schedule.delete(job.id)
     _log(request, "remove schedule", node=job.node, target=f"#{job.id}",
          detail=_job_summary(job))
@@ -2246,9 +2221,8 @@ async def schedule_delete(request: web.Request) -> web.Response:
 
 async def schedule_run(request: web.Request) -> web.Response:
     engine: Engine = request.app["engine"]
-    job = _schedule_job(request)
-    _refuse_job(request, request["user"], job)
-    result = await engine.run_now(job, by=request["user"].name, peer=request.remote or "")  # Fork feature (scheduled verbs)
+    job = _schedule_job(request, Way.RUN)
+    result = await engine.scheduled_actions.run_now(job, by=request["user"].name, peer=request.remote or "")
     return web.json_response({"result": result, "job": engine.schedule.get(job.id).as_dict()})
 
 
@@ -2323,15 +2297,36 @@ async def command(request: web.Request) -> web.Response:
 # Fork feature (Advanced controls): commands.refuses_advanced decides; this is what a refusal says.
 ADVANCED_REFUSED = "admin required: this is under Advanced controls…, in an admin's menu"
 
-# Fork feature (scheduled links): commands.refuses_schedule decides; this is what a refusal says.
-SCHEDULE_REFUSED = "admin required: this is under Admin → Schedule. Use Scheduled links…, or Schedule… on a message in Announce"
+# ScheduledActions decides; this is what a refusal answers.
+SCHEDULE_REFUSALS = {
+    Why.NOT_OPERATOR: (web.HTTPUnauthorized, "operator required"),
+    Why.ADMINS_ONLY: (web.HTTPForbidden,
+                      "admin required: this is under Admin → Schedule. Use Scheduled links…, or Schedule… on a message in Announce"),
+    Why.NODE: (web.HTTPForbidden, "not allowed on this node"),
+}
 
 
-def _refuse_schedule(request: web.Request) -> None:
-    """Answer 403 to an operator on a hub network, where the schedule is for admins."""
-    user = _require(request, "operator")
-    if user is not None and refuses_schedule(request.app["engine"].settings, user):
-        raise web.HTTPForbidden(text=json.dumps({"error": SCHEDULE_REFUSED}), content_type="application/json")
+@contextlib.contextmanager
+def _refusals() -> Iterator[None]:
+    """Answer what ScheduledActions refuses."""
+    try:
+        yield
+    except Refused as refusal:
+        error, text = SCHEDULE_REFUSALS[refusal.why]
+        raise error(text=json.dumps({"error": text}), content_type="application/json") from refusal
+
+
+def _may(request: web.Request, way: Way, job: Job) -> None:
+    with _refusals():
+        request.app["engine"].scheduled_actions.check(request["user"], way, job)
+
+
+def _refuse_operators(request: web.Request) -> None:
+    """Answer an operator on a hub network, where the schedule is for admins, before looking at what they ask for. Someone
+    who isn't even an operator hears so once it was looked at (``_may``)."""
+    if _require(request, "operator") is not None:
+        with _refusals():
+            request.app["engine"].scheduled_actions.check_user(request["user"])
 
 
 # Fork feature (manager verbs): Link to, Add, Remove, Disconnect and Undo, only

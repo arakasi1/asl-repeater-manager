@@ -29,15 +29,14 @@ from . import netmap  # Fork feature (network map)
 from . import node_io
 from .favorites_viewers import FavoritesViewers  # Fork fix (favorites on demand)
 from .airtime import AirTimeReader  # Fork feature (air time)
-from .actions import DONE, FAILED, REFUSED, ActionLog
+from .actions import REFUSED, ActionLog
 from .command_result import Result
-from .commands import NODE_RE, action_command, check_command, dialed, refuses_advanced
+from .commands import NODE_RE, check_command, dialed
 from . import limited_view  # Fork feature (next scheduled link)
 from . import bridge_tunes  # Fork feature (bridges, #228)
-from . import schedule_verbs  # Fork feature (scheduled verbs)
 from . import socket_messages
-from .message_schedule import MessageSchedules, is_message_schedule, may_schedule  # Fork feature (scheduled messages)
-from .schedule import ACTIONS, VERB_ACTIONS, Job, ScheduleStore, due_minutes  # Fork feature (scheduled verbs): two more
+from .message_schedule import MessageSchedules  # scheduled messages
+from .schedule import Job, ScheduleStore, due_minutes
 # Fork feature (scheduled links), with their pause, alerts and run summaries.
 from .end_wait import Ear, EndWait
 from .gate_speaker import QUICK, GateSpeaker
@@ -48,9 +47,10 @@ from .link_ends import link_ends  # Fork feature (scheduled link countdown)
 from .run_summaries import RunSummaries
 from .bridge_watch import BridgeWatch  # Fork feature (bridges, #224)
 from .messages import Messages, MessageStore  # Fork feature (saved messages)
-from .schedule_flags import ACTION, LINK, MESSAGE  # Fork feature (failure flags)
+from .schedule_flags import ACTION, LINK  # failure flags
 from .scheduled_links import Run, ScheduledLinkStore, next_on_hubs
 from .hub_schedule import on_now, up_next  # Fork feature (hub schedule, #268)
+from .scheduled_actions import ScheduledActions, StayedBusy
 from .scheduled_links_runner import ScheduledLinkRunner
 from .admin import ASTERISK_ACTIONS, AdminTools
 from .dvswitch import DVSwitch
@@ -85,8 +85,6 @@ log = logging.getLogger("asl_rm")
 
 POLITE_POLL = 0.5
 POLITE_CLEAR = 1.5
-# Fork feature (scheduled verbs): how long Run now waits for a play before answering that it's still waiting.
-RUN_NOW_WAIT = 5.0
 SEND_TIMEOUT = 2.0
 # How often live connections are checked for a login that has ended. With SEND_TIMEOUT to close one, under 10 seconds.
 LOGIN_CHECK = 5.0
@@ -400,14 +398,6 @@ def _heard_for(nodes: set[str], done: list[dict], live: list[dict]) -> dict:
     return {"type": "heard", "done": pick(done), "live": pick(live)}
 
 
-class StayedBusy(ValueError):
-    """Fork feature (scheduled verbs): the node wasn't unkeyed for a moment within POLITE_WAIT, so nothing played."""
-
-
-class ChangedByHand(Exception):
-    """Fork feature (scheduled messages): somebody paused, removed or edited a scheduled play while it waited, so it doesn't play."""
-
-
 def _keyed(snapshot: dict) -> bool:
     """Fork feature (scheduled verbs): whether someone is talking on the node, on its own receiver or on a link."""
     return bool(snapshot.get("rx_keyed") or snapshot.get("remote_keyed"))
@@ -527,6 +517,12 @@ class Engine:
             actions=lambda: schedule.jobs() if schedule is not None else (),
             wait=EndWait(self.ear, self.verbs, pause=pause, local_after=settings.end_local_minutes * 60,
                          limit=settings.end_limit_minutes * 60))
+        self.scheduled_actions = ScheduledActions(
+            schedule, settings, self.verbs, account=lambda name: self.auth.get_user(name), barred=self.owner_barred,
+            send=lambda command, local: self.send_command(command, local), record=self.record, flag=self.flag_failure,
+            make_way=self._make_way, sounds=self.schedulable_sounds, sayable=self.check_message,
+            ready=lambda job: self.saved_sound(job.sound, job.node, words=job.words),
+            clear=lambda node: self.wait_until_clear(node), play=self._play_scheduled)
         self.run_summaries = self._summaries()  # Fork feature (run summaries)
         # Fork feature (bridges, #224): drops a bridge from its hub while the hub links out; None without a bridge.
         self.bridge_watch = BridgeWatch.for_engine(self)
@@ -557,7 +553,6 @@ class Engine:
         self._tasks: list[asyncio.Task] = []
         self._held: dict[tuple[str, ...], float] = {}
         self._polite: dict[str, asyncio.Task] = {}
-        self._plays: dict[int | None, asyncio.Task[str]] = {}  # Fork feature (scheduled verbs): waiting, by job id
         self.login_failures: dict[str, list[float]] = {}
         # Fork feature (action log): when each address's current login lockout was logged.
         self.login_lockouts: dict[str, float] = {}
@@ -671,7 +666,7 @@ class Engine:
     async def close(self) -> None:
         self.stop.set()
         # Fork feature (scheduled links): a change cut short here is taken up again at the next start.
-        waiting = [*self._polite.values(), *self._plays.values(), *self._link_ticks]
+        waiting = [*self._polite.values(), *self.scheduled_actions.plays.values(), *self._link_ticks]
         for task in [*self._tasks, *waiting]:
             task.cancel()
         await asyncio.gather(*self._tasks, *waiting, return_exceptions=True)
@@ -1466,104 +1461,28 @@ class Engine:
         self._hub_schedule_failing = False
         await self.hub.tell(socket_messages.HUB_SCHEDULE, schedule, nodes=nodes)
 
+    # Tests replace the first, which the loop above calls, and run one action by the second.
     async def run_due(self, moment: datetime) -> None:
-        """Run every job set for this minute; a one-time job turns itself off."""
-        # Materialize first so a mid-scan store error cannot leave some jobs done
-        # and still retry the whole minute.
-        jobs = list(self.schedule.jobs())
-        for job in jobs:
-            if not job.runs_at(moment):
-                continue
-            try:
-                if self.link_runner is not None:  # Fork feature (scheduled links): one that ends now goes first.
-                    await self.link_runner.make_way(job, self.clock())
-                if self._plays_when_clear(job):  # Fork feature (scheduled verbs): the other actions don't wait for it.
-                    self.start_play(job)
-                else:
-                    await self.run_scheduled(job)
-            except Exception:
-                log.exception("schedule: job %s failed", job.id)
-                await self._flag_job(job, "failed: unexpected error, see the service's log")  # Fork feature (failure flags)
-            finally:
-                if job.date and moment.strftime("%H:%M") == job.times[-1]:  # Fork feature (scheduled messages): the last of its times
-                    try:
-                        self.schedule.set_enabled(job.id, False)
-                    except Exception:
-                        log.exception("schedule: could not disable one-time job %s", job.id)
+        await self.scheduled_actions.run_due(moment)
 
-    def _plays_when_clear(self, job: Job) -> bool:
-        """Fork feature (scheduled verbs): with node roles, a scheduled play waits until its node is unkeyed."""
-        return job.action == "play" and self.settings.has_roles()
+    async def run_scheduled(self, job: Job) -> str:
+        return await self.scheduled_actions.run(job)
 
-    def start_play(self, job: Job, *, by: str = "", peer: str = "schedule") -> asyncio.Task[str]:
-        """Fork feature (scheduled verbs): run a play that waits in the background; the task holds its result.
+    async def _make_way(self, job: Job) -> None:
+        """Let a scheduled link that ends now go before a scheduled action."""
+        if self.link_runner is not None:
+            await self.link_runner.make_way(job, self.clock())
 
-        A play still waiting from an earlier start isn't started again.
-        """
-        async def run() -> str:
-            try:
-                return await self.run_scheduled(job, by=by, peer=peer)
-            except Exception:
-                log.exception("schedule: job %s failed", job.id)
-                result = "failed: unexpected error, see the service's log"
-                await self._flag_job(job, result)
-                return result
+    def schedulable_sounds(self) -> list[str]:
+        """What a Play sound action can be set to. The form can't ask for what to fill in, and a message that has lost its
+        file can still be spoken."""
+        if self.messages is None:
+            return [entry["name"] for entry in self.sounds.library()]
+        return self.messages.offered()
 
-        task = self._plays.get(job.id)
-        if task is None:
-            task = self._plays[job.id] = asyncio.create_task(run(), name=f"play-{job.id}")
-            task.add_done_callback(lambda _task: self._plays.pop(job.id, None))
-        return task
-
-    async def run_now(self, job: Job, *, by: str, peer: str) -> str:
-        """Fork feature (scheduled verbs): ``run_scheduled`` for Run now, which doesn't wait out a busy node."""
-        if not self._plays_when_clear(job):
-            return await self.run_scheduled(job, by=by, peer=peer)
-        task = self.start_play(job, by=by, peer=peer)
-        done, _ = await asyncio.wait({task}, timeout=RUN_NOW_WAIT)
-        if done:
-            return task.result()
-        return f"waiting for {self.verbs.name(job.node)} to be unkeyed; Last run will say how it went"
-
-    async def run_scheduled(self, job: Job, *, by: str = "", peer: str = "schedule") -> str:
-        """Run one job as its owner, store the result, and log it."""
-        stopped, expected = None, False
-        try:
-            result = await self._run_job(job, by)
-        except WouldHear as exc:  # Fork feature (outside links): nothing has to be put right, so it isn't flagged.
-            result, expected = f"skipped: {exc}", True
-        except ChangedByHand as exc:  # Fork feature (scheduled messages): the same.
-            result, expected = str(exc), True
-        except asyncio.CancelledError as exc:
-            # Fork feature (scheduled verbs): a play may have waited for minutes, so say it never played.
-            if not self.settings.has_roles():
-                raise
-            result, stopped = "failed: the dashboard was stopped while this ran", exc
-        self.schedule.finished(job.id, time.time(), result)
-        what = job.target or job.sound or job.template
-        log.info("schedule: job %s (%s %s on %s) %s", job.id, job.action, what, job.node, result)
-        self.record(
-            by or job.owner,
-            f"scheduled {ACTIONS.get(job.action, job.action).lower()}",
-            node=job.node,
-            target=what,
-            detail=" · ".join(filter(None, [job.note, result])),
-            peer=peer,
-            # Fork feature (action log): a skipped job is refused, one Asterisk rejected failed.
-            result=REFUSED if result.startswith("skipped") else FAILED if result.startswith("failed") else DONE,
-        )
-        if result.startswith(("skipped", "failed")) and not expected:
-            await self._flag_job(job, result)  # Fork feature (failure flags)
-        if stopped is not None:
-            raise stopped
-        return result
-
-    async def _flag_job(self, job: Job, result: str) -> None:
-        """Fork feature (failure flags): flag the node of a job that failed or was skipped."""
-        # Fork feature (scheduled messages): operators keep these, so they get their flags.
-        kind = MESSAGE if is_message_schedule(self.settings, job) else ACTION
-        what = " ".join(filter(None, [ACTIONS.get(job.action, job.action), job.target or job.sound or job.template]))
-        await self.flag_failure(job.node, f"{what}: {result}", kind=kind)
+    async def _play_scheduled(self, job: Job) -> None:
+        path, _ = await self.saved_sound(job.sound, job.node, words=job.words)
+        await self.play_sound(job.node, path, job.scope, job.owner)
 
     async def flag_failure(self, node: str, reason: str, when: float | None = None, kind: str = ACTION) -> None:
         """Fork feature (failure flags): something scheduled on ``node`` failed or was skipped, with the reason to show.
@@ -1586,78 +1505,6 @@ class Engine:
         nodes, ours = list(nodes), self.settings.monitored_ids()
         barred = next((node for node in nodes if node not in ours), "") or refused(owner, nodes)
         return f"{name} may not control {barred}" if barred else ""
-
-    def _barred(self, job: Job) -> str:
-        """Why the job's owner may not run it now; "" when they may."""
-        if barred := self.owner_barred(job.owner, [job.node]):
-            return f"skipped: {barred}"
-        owner = self.auth.get_user(job.owner)
-        if is_message_schedule(self.settings, job):  # Fork feature (scheduled messages): the rule they are added by.
-            return "" if may_schedule(self.settings, owner, job.node) else f"skipped: {job.owner} may not control {job.node}"
-        # Fork feature (Advanced drawer): rechecked when it runs, for jobs saved before roles were set. Not
-        # refuses_schedule: an operator's other actions keep running.
-        if refuses_advanced(self.settings, owner, job.action):
-            return f"skipped: only admins may schedule {ACTIONS.get(job.action, job.action).lower()} on a hub network"
-        return ""
-
-    def _changed_waiting(self, job: Job, before: Job | None) -> str:
-        """Fork feature (scheduled verbs): why a play that waited must not go out now; "" when it still may.
-
-        ``before`` is the job as stored when the wait began.
-        """
-        now = self.schedule.get(job.id)
-        if now is None:
-            return "skipped: it was removed while it waited to play"
-        if any(getattr(now, key) != getattr(job, key) for key in ("node", "action", "sound", "scope", "owner", "words")):
-            return "skipped: it was edited while it waited to play"
-        # A one-time job due meanwhile (Run now pressed just before) turned itself off: nobody paused it.
-        over = now.date and now.next_run(time.time()) is None
-        if before is not None and before.enabled and not now.enabled and not over:
-            return "skipped: it was paused while it waited to play"
-        return ""
-
-    def _barred_waiting(self, job: Job, before: Job | None) -> str:
-        """Fork feature (scheduled messages): why the job's owner may not play it any more; raises ChangedByHand when
-        ``_changed_waiting`` has a reason."""
-        if changed := self._changed_waiting(job, before):
-            raise ChangedByHand(changed)
-        return self._barred(self.schedule.get(job.id))
-
-    async def _run_job(self, job: Job, by: str = "") -> str:
-        if barred := self._barred(job):
-            return barred
-        if job.action in VERB_ACTIONS:  # Fork feature (scheduled verbs): checked for whoever pressed Run now too.
-            users = [user for name in (job.owner, by) if name and (user := self.auth.get_user(name))]
-            # Run now doesn't wait for another change to its nodes: whoever pressed it can press it again.
-            return await schedule_verbs.run_verb(self.verbs, job, users, **({"wait": 0.0} if by else {}))
-        try:
-            if job.action == "play":
-                if self._plays_when_clear(job):  # Fork feature (scheduled verbs): minutes may pass, so check again.
-                    before = self.schedule.get(job.id)
-                    # Fork feature (message wording): spoken now, so it is ready once the node is clear, and asked for
-                    # again then, as the message may have been edited meanwhile.
-                    await self.saved_sound(job.sound, job.node, words=job.words)
-                    await self.wait_until_clear(job.node)
-                    if changed := self._barred_waiting(job, before):
-                        return changed
-                path, _ = await self.saved_sound(job.sound, job.node, words=job.words)  # Fork feature (message wording)
-                await self.play_sound(job.node, path, job.scope, job.owner)
-                return f"played {job.sound}"
-            if job.action == "command":
-                if job.template not in {item.command for item in self.settings.commands}:
-                    return "skipped: that command is no longer in commands.ini"
-                built = action_command("custom", job.node, job.target or None, template=job.template)
-            else:
-                built = action_command(job.action, job.node, job.target or None, permanent=job.permanent)
-            check_command(built)
-            if job.action != "command" and self.settings.has_roles():  # Fork feature (scheduled verbs): read back.
-                return await schedule_verbs.run_link(self.verbs, job, built)
-            result = await self.send_command(built, job.node)
-        except StayedBusy as exc:  # Fork feature (scheduled messages): one that isn't to play any more didn't fail.
-            return self._barred_waiting(job, before) or f"failed: {exc}"
-        except (AmiError, ValueError) as exc:
-            return f"failed: {exc}"
-        return f"ran {built} ({result.said})" if result.taken else f"failed: {result.why}"
 
     async def access_lists(self, local: str, strict: bool = False) -> dict:
         """The node's allow and deny lists.

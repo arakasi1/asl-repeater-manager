@@ -11,7 +11,7 @@ as it would leave them, mode included, it sends nothing. app_rpt would announce
 asked, so the result says what happened, not only that Asterisk took the command.
 
 A result starts with "skipped" or "failed" when the change wasn't made, as
-``Engine.run_scheduled`` expects.
+``ScheduledActions.run`` expects.
 """
 
 from __future__ import annotations

@@ -9,7 +9,7 @@ from unittest import mock
 import test_advanced_drawer as drawer
 from test_manager_verbs import CANYON, EVENT_1, EVENT_2, HUB, MESA, OUTSIDE, PARTNER, PARTNER_HUB, RIDGE, STATEWIDE, VerbCase
 
-from asl_rm import monitor
+from asl_rm import monitor, scheduled_actions
 from asl_rm.demo_network import Link
 from asl_rm.schedule import Job, ScheduleStore
 from asl_rm.server import schedule_add, schedule_edit, schedule_get, schedule_run, schedule_update
@@ -24,7 +24,7 @@ class ScheduleCase(VerbCase):
 
     async def get_application(self):
         app = await super().get_application()
-        self.store = self.engine.schedule = ScheduleStore(self.engine.settings.data_dir / "schedule.db")
+        self.store = self.engine.schedule = self.engine.scheduled_actions.store = ScheduleStore(self.engine.settings.data_dir / "schedule.db")
         # Only links that stay up by themselves, so nothing comes or goes mid-test.
         self.links.links = [link for link in self.links.links if link.window is None]
         app.router.add_get("/api/schedule", schedule_get)
@@ -159,7 +159,7 @@ class ScheduledMoveTests(ScheduleCase):
 
     async def test_run_now_does_not_wait_for_another_change(self):
         with self.engine.verbs.hold({CANYON}):
-            result = await self.engine.run_now(self.job("move", CANYON, EVENT_1), by="ada", peer="")
+            result = await self.engine.scheduled_actions.run_now(self.job("move", CANYON, EVENT_1), by="ada", peer="")
         self.assertEqual(result, "failed: a change to Canyon Point is still running")
 
 
@@ -336,7 +336,7 @@ class ScheduledPlayTests(ScheduleCase):
     async def test_run_now_answers_while_it_waits_and_never_plays_twice(self):
         self.keyed = {"rx_keyed": True}
         saved = self.play()
-        with mock.patch.object(monitor, "RUN_NOW_WAIT", 0.05):
+        with mock.patch.object(scheduled_actions, "RUN_NOW_WAIT", 0.05):
             for _ in range(2):
                 _, data = await self.call("POST", f"/api/schedule/{saved.id}/run", body={})
                 self.assertEqual(data["result"], "waiting for Hub to be unkeyed; Last run will say how it went")
