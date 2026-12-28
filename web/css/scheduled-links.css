@@ -15,6 +15,7 @@
 .links-item .verb-slot { flex-basis: 100%; }
 .links-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 0 0.6rem; }
 .links-fields label[hidden] { display: none; }
+.links-keep[hidden] { display: none; }
 /* What it says on the air (js/link-alerts.js). */
 .links-alerts { margin: 0.8rem 0 0; min-width: 0; padding: 0.4rem 0.7rem 0.6rem; border: 1px solid var(--line); border-radius: 8px; }
 .links-alerts .hint { margin: 0.2rem 0 0.4rem; }
@@ -35,5 +36,6 @@
 .tile-hubs { overflow-wrap: anywhere; }
 @media (max-width: 640px) {
   .links-actions button.tiny { min-height: 44px; min-width: 44px; padding-inline: 0.9rem; font-size: 0.95rem; }
+  .links-keep { min-height: 44px; }
   .scheduled-link-tag { max-width: 100%; }
 }

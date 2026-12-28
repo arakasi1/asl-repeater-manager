@@ -3,6 +3,7 @@
 // links… in its menu: a named window during which the node is linked somewhere
 // and then put back. The dialog lists them and adds, edits, pauses and removes
 // them. The server checks every one, works out the next run and carries it out.
+// On a site with a bridge, a hub's has a box to keep the bridge in (#319).
 //
 // While one is linked, people who are logged in see its name: in place of
 // Linked on the hub's row for an outside node, on the line below a row between
@@ -124,6 +125,7 @@ function scheduledLinksDialog() {
         <label>Link it to <select name="hub"></select></label>
         <label class="links-number">Node number <input name="number" inputmode="numeric" pattern="[0-9]{1,8}" maxlength="8" autocomplete="off"></label>
       </div>
+      <label class="check links-keep" hidden><input type="checkbox" name="keep"> <span></span></label>
       <div class="links-fields">
         <label>Start <input name="start" type="time" required></label>
         <label>End <input name="end" type="time" required></label>
@@ -232,6 +234,11 @@ function linkGroups(links) {
   return [...groups.values()];
 }
 
+// The site's bridges by name, which a hub's link can keep in; "" on a site with none.
+function linksBridges() {
+  return (linksDialog.info.bridges || []).map((id) => nodeLabel(id) || id).join(" and ");
+}
+
 function nextRunLine(link) {
   return link?.next_run_label ? [linksText("div", "muted small", `Next: ${link.next_run_label}`)] : [];
 }
@@ -267,6 +274,7 @@ function scheduledLinkItem(link, inGroup = false) {
       linksText("div", "", `${link.when}${off}`),
       ...nextRunLine(link),
     ]),
+    ...(link.keep_in && linksBridges() ? [linksText("div", "small", `Keeps ${linksBridges()} in`)] : []),
     linksText("div", "muted small", `${ran} · added by ${link.owner}`),
   );
   const actions = document.createElement("div");
@@ -334,10 +342,23 @@ function updateLinksForm() {
   form.querySelector(".links-number").hidden = !other;
   form.number.disabled = !other;
   form.number.required = other;
+  updateLinksKeep(form);
   const once = form.repeat.value === "once";
   for (const box of form.querySelectorAll("input[name=day]")) box.disabled = once;
   form.date.disabled = !once;
   form.querySelector(".links-overnight").hidden = !(form.start.value && form.end.value && form.end.value < form.start.value);
+}
+
+// The box to keep the bridge in. Who may not control every bridge gets it only on a link that has it, to turn it off.
+function updateLinksKeep(form) {
+  const { bridges = [], links } = linksDialog.info;
+  const had = links.some((link) => link.id === linksDialog.editing && link.keep_in);
+  const box = form.querySelector(".links-keep");
+  box.hidden = !state.network?.hubs?.includes(form.node.value) || !bridges.length || !(had || bridges.every(canCommand));
+  if (box.hidden) return;
+  const where = form.hub.value === OTHER_NODE ? linksTarget(form) || "the outside node"
+    : `any outside node that ${nodeLabel(form.hub.value) || form.hub.value} is linked to`;
+  box.querySelector("span").textContent = `Keep ${linksBridges()} in. ${bridges.length > 1 ? "They" : "It"} will be heard on ${where}.`;
 }
 
 function editScheduledLink(link) {
@@ -359,6 +380,7 @@ function editScheduledLink(link) {
     form.start.value = link.start;
     form.end.value = link.end;
     form.repeat.value = link.date ? "once" : "weekly";
+    form.keep.checked = link.keep_in;
   }
   for (const box of form.querySelectorAll("input[name=day]")) {
     box.checked = link ? link.days.includes(Number(box.value)) : Number(box.value) === info.weekday;
@@ -394,6 +416,7 @@ async function saveScheduledLink(event) {
         days: once ? [] : [...form.querySelectorAll("input[name=day]:checked")].map((box) => Number(box.value)),
         date: once ? form.date.value : "",
         alerts: linkAlertsBody(),
+        ...(form.querySelector(".links-keep").hidden ? {} : { keep_in: form.keep.checked }),
       },
     });
     const running = editing ? stillRunning(link) : "";

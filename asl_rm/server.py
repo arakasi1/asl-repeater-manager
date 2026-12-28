@@ -2355,7 +2355,7 @@ class _Question(Exception):
 
 def _may_keep(user: User, taken: TakenOut) -> bool:
     """Whether the user may have this bridge kept in: they may control it, its hub and each hub that links out."""
-    return not refused(user, {taken.bridge, taken.hub, *(keep.source for keep in taken.keeps)})
+    return not refused(user, taken.controls)
 
 
 async def _run_change(request: web.Request, action: str, user: User, plan: Callable[[], Awaitable[Change]],

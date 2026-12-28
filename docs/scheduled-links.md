@@ -11,7 +11,7 @@ Each one has a name, a node, where to link it, a start and an end, and the days 
 
 - **At the start** the node is linked as [Link to](features.md#manager-verbs-link-to-add-remove-disconnect-undo) does it. The new link comes up first, then every link the node had dialed out is dropped. Links dialed into it stay. If the new link is refused or doesn't come up, the node stays where it was. An old link that can't be dropped bridges two hubs, so that is tried again every 10 seconds for as long as the node is on its target, and the node gets a **⚠**.
 - **At the end** it [waits for a pause](#the-end-waits-for-a-pause), so it doesn't cut a conversation short. The scheduled link is dropped, and then the old links are made again as they were: transceive or monitor, permanent or not. The node is alone for a moment in between, so it is never in two hubs at once. A node that had no link before has none again. A repeater with `control = direct` dials its old hub itself, also when it was the hub that had dialed it, so a gate in front of that repeater must allow the hub as a link target.
-- **A hub with a [bridge](features.md#a-bridge-leaves-its-hub-while-the-hub-links-out)** that is linked to an outside node, or joined to a hub that is, has the bridge dropped before the start dials, and the bridge dials back in after the end, even one that is [kept in](features.md#a-bridge-kept-in-by-choice) for another link. The drop and the return are sent to the bridge's own node: the scheduled link never takes the bridge for one of the hub's links to replace or put back.
+- **A hub with a [bridge](features.md#a-bridge-leaves-its-hub-while-the-hub-links-out)** that is linked to an outside node, or joined to a hub that is, has the bridge dropped before the start dials, and the bridge dials back in after the end, even one that is [kept in](features.md#a-bridge-kept-in-by-choice) for another link. Tick [the box to keep it in](#keeping-a-bridge-in) and it stays. The drop and the return are sent to the bridge's own node: the scheduled link never takes the bridge for one of the hub's links to replace or put back.
 - **Already there at the start?** Nothing is sent, and the end leaves that link alone. If the node is linked to its target in some other way (as a monitor, or while it is in another hub too), nothing is sent either, and after 2 minutes the start is skipped with a message that says how.
 - **Moved by hand during the window?** It stays where it was put. That also goes for a move made while the dashboard was stopped, and for one made while the end is being tried again, even back onto the target. An old link that someone links again during the window stays too.
 - **A link that drops for a moment** is still there. A node has left its target only when its link has been missing for a few seconds, at both ends where both are yours, and isn't being redialed.
@@ -31,6 +31,17 @@ While a scheduled link is up, people who are logged in see its name:
 Anyone else sees only the tag and the hub. A link that someone made by hand, or that was there before the start, has no name, with one exception: when someone takes the node off its target by hand and links it there again before the end time, the scheduled link goes on with that link. It has the name and the end, and is dropped at the end like the first one.
 
 A net made of several links is several scheduled links. Give them the same name, days and times, and the dialog lists them under one heading. Each keeps its own **Edit**, **Pause** and **Remove**.
+
+## Keeping a bridge in
+
+On a site with a [bridge](features.md#a-bridge-leaves-its-hub-while-the-hub-links-out), the form has a box for a hub's scheduled link: "Keep DMR Bridge in. It will be heard on 1986." It is not ticked, and the bridge then leaves its hub while the hub is linked out, as always. It is off for every scheduled link made before the box was there.
+
+- **Ticked,** each run keeps in every bridge that its link would have taken out: one in the hub that is linked, or in a hub joined to it. That is the choice Link to offers ([a bridge kept in](features.md#a-bridge-kept-in-by-choice)), saved before the hub dials, so the bridge isn't dropped even for a moment. Its card says "Kept in while Hub is linked to 1986".
+- **A bridge that is out at the start** of a hub the link reaches is chosen for too, and comes back in once no other link keeps it out. So is one that is out because the hub was on the target already: the hub is sent nothing then, and the bridge comes in. One that someone disconnected stays out.
+- **Linked to another of your hubs,** it is for the outside nodes that hub, or one joined to it, is linked to at the start. A link one of them makes later in the window takes the bridge out, as does any other outside link nobody chose it for.
+- **It ends with the link:** at the end of the window, or before when the link is gone for 30 seconds. An old link to an outside node that the end puts back takes the bridge out. When the hub was on the target already, the end leaves that link, and the bridge stays in until it ends.
+- **The list** says "Keeps DMR Bridge in" on each one that has it. A change is for the next start: a run in progress goes on as it started.
+- **Who may:** someone who may control every bridge of the site. Others don't get the box, except to turn it off, and may not resume one that has it. The owner's right is looked at again at each start, for each bridge, the hub it is in and the hub that is linked out: without it the hub is linked all the same and the bridge leaves. The action log says which bridge was kept in for which outside node, or why it wasn't ("DMR Bridge not kept in: bo may not control 1988").
 
 ## The end waits for a pause
 
@@ -244,7 +255,7 @@ Paused ones don't count until they are resumed.
 These never touch a run in progress. It ends as it would have, by the end time it started with, and the node is put back. To end it sooner, move the node by hand.
 
 - **Pause** keeps it without running it. Windows that pass while it is paused are not reported as missed.
-- **Edit** changes it from the next start, and turns it on again. A run in progress keeps the alerts it started with.
+- **Edit** changes it from the next start, and turns it on again. A run in progress keeps the alerts it started with, and [keeps the bridge in](#keeping-a-bridge-in) or not as it started.
 - **Remove** asks first.
 
 ## What was heard during each run

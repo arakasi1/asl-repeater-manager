@@ -28,6 +28,9 @@ if TYPE_CHECKING:
     from .monitor import Engine
 
 
+KEEPS = " · keeps the bridge in"
+
+
 def _linker(request: web.Request) -> User:
     """The operator asking; scheduled links don't exist without roles."""
     engine: Engine = request.app["engine"]
@@ -67,6 +70,8 @@ async def scheduled_links_get(request: web.Request) -> web.Response:
         "nodes": [node for node in engine.settings.display_order()
                   # Fork feature (bridges, #223): never a bridge, which a scheduled link can't move.
                   if user.can_command(node) and engine.settings.node_info(node).role in ("hub", "repeater")],
+        # The bridges a hub's link may keep in (#319), only on a site with one.
+        **({"bridges": sorted(engine.verbs.bridges)} if engine.bridge_watch is not None else {}),
         "timezone": now.tzname() or "",
         "now": now.strftime("%H:%M"),
         "weekday": now.weekday(),
@@ -93,9 +98,24 @@ def _scheduled_link(request: web.Request) -> ScheduledLink:
 
 def _check_rights(request: web.Request, link: ScheduledLink) -> None:
     """The person asking must be able to make this link themselves, whoever its owner is, an admin kept to some nodes
-    included. With the right to play on the node, as for the sounds API."""
+    included. With the right to play on the node, as for the sounds API. One that keeps bridges in could keep any bridge
+    of the site by the time it runs, so it takes the right to control them all."""
+    verbs = request.app["engine"].verbs
     user = _access_node(request, link.node, "operator")
-    _refuse_nodes(user, request.app["engine"].verbs.allows(link.node, link.target))
+    _refuse_nodes(user, verbs.allows(link.node, link.target))
+    if link.keep_in and (bridge := refused(user, verbs.bridges)):
+        raise web.HTTPForbidden(text=json.dumps({"error": f"you may not control {verbs.name(bridge)}, so you can't have it "
+                                                          "kept in"}), content_type="application/json")
+
+
+def _keeps_in(engine: Engine, body: dict, link: ScheduledLink, old: ScheduledLink | None) -> bool:
+    """Whether the link being saved keeps bridges in: as the request says, or as the ``old`` one did when it doesn't."""
+    can = engine.bridge_watch is not None and link.node in engine.verbs.hubs
+    if "keep_in" not in body:
+        return can and old is not None and old.keep_in
+    if body["keep_in"] is True and not can:
+        raise ValueError("only a scheduled link of a hub can keep a bridge in, on a site that has one")
+    return body["keep_in"] is True
 
 
 def _check_scheduled_link(request: web.Request, link: ScheduledLink, now: float) -> None:
@@ -152,7 +172,8 @@ async def scheduled_links_alerts(request: web.Request) -> web.Response:
 async def _link_from_body(request: web.Request, *, edits: bool = False) -> tuple[ScheduledLink, ScheduledLink | None, float]:
     """A scheduled link from the request, owned by the user saving it, and checked at the time given with it.
 
-    With ``edits`` it changes the one the request names, given too. Alerts the request doesn't name stay as they are there.
+    With ``edits`` it changes the one the request names, given too. Alerts, and whether to keep bridges in, stay as they
+    are there when the request doesn't name them.
     """
     engine: Engine = request.app["engine"]
     user = _linker(request)
@@ -178,6 +199,7 @@ async def _link_from_body(request: web.Request, *, edits: bool = False) -> tuple
         if old and old.node == link.node and (offer.why or offer.no_sounds):
             # Its sounds can't be listed now, so an edit of something else may leave the ones that are set.
             sounds |= {say.sound: 0.0 for say in old.alerts.values() if say.sound}
+    link.keep_in = _keeps_in(engine, body, link, old)
     now = engine.clock()
     _check_scheduled_link(request, link, now)
     if "alerts" in body:
@@ -205,7 +227,7 @@ async def _link_reply(request: web.Request, link_id: int) -> web.Response:
 async def scheduled_links_add(request: web.Request) -> web.Response:
     link, _old, now = await _link_from_body(request)
     request.app["engine"].scheduled_links.add(link, now)
-    _log(request, "add scheduled link", node=link.node, target=link.target, detail=f"{link.name} · {link.when()}")
+    _log(request, "add scheduled link", node=link.node, target=link.target, detail=f"{link.name} · {link.when()}" + (KEEPS if link.keep_in else ""))
     return await _link_reply(request, link.id)
 
 
@@ -214,7 +236,8 @@ async def scheduled_links_edit(request: web.Request) -> web.Response:
     request.app["engine"].scheduled_links.update(link, now)
     _log(request, "edit scheduled link", node=link.node, target=link.target,
          detail=f"was {old.name} · {old.node} to {old.target} · {old.when()}; now {link.name} · {link.when()}"
-         + (" · alerts changed" if link.alerts != old.alerts else ""))
+         + (" · alerts changed" if link.alerts != old.alerts else "")
+         + ("" if link.keep_in == old.keep_in else KEEPS if link.keep_in else " · no longer keeps the bridge in"))
     return await _link_reply(request, link.id)
 
 

@@ -57,6 +57,7 @@ class ScheduledLink:
     ``alerts`` are what it says on the air (link_alerts.py), and ``warned`` is the
     start whose warning has been dealt with, so that it never plays twice.
     ``broken`` is a saved one that is on but can't be read; it counts as off.
+    ``keep_in`` is whether bridges are kept in (#319) that its runs would take out of their hubs.
     """
 
     name: str
@@ -75,6 +76,7 @@ class ScheduledLink:
     alerts: dict[str, Say] = field(default_factory=lambda: load(""))
     warned: float | None = None
     broken: bool = False
+    keep_in: bool = False
 
     def next_start(self, after: float, zone: tzinfo | None = None) -> float | None:
         """When it next starts after the minute of ``after``, or None. A window the clocks skip whole has no start."""
@@ -99,10 +101,10 @@ class ScheduledLink:
         ends = next_run(EVERY_DAY, "", self.end, begins - 60, zone)
         return begins if ends is None else ends
 
-    def settings(self) -> tuple[str, ...]:
+    def settings(self) -> tuple[str | int, ...]:
         """What someone set, in the order the store keeps it: all but whether it is on and how its runs went."""
         return (self.name, self.node, self.target, self.start, self.end, ",".join(map(str, self.days)), self.date, self.owner,
-                dump(self.alerts))
+                dump(self.alerts), int(self.keep_in))
 
     def when(self) -> str:
         """Its days and times in words: "Sun 19:45 to 21:00"."""
@@ -127,6 +129,7 @@ class ScheduledLink:
             "next_run": upcoming,
             "next_run_label": "" if upcoming is None else run_label(upcoming, zone),
             "alerts": {which: asdict(say) for which, say in self.alerts.items()},
+            "keep_in": self.keep_in,
         }
 
 
@@ -211,6 +214,7 @@ class Run:
     broken: str = ""
     start: str = ""
     unread: dict[str, bool] = field(default_factory=dict)
+    keep_in: bool = False
 
     def remember(self, links: Iterable[Link]) -> None:
         """Add links being dropped, beside any a start that was cut short or an earlier run had dropped already."""
@@ -427,7 +431,9 @@ class ScheduledLinkStore(SQLiteStore):
                               ("runs", "alerts TEXT NOT NULL DEFAULT ''"), ("runs", "gone INTEGER NOT NULL DEFAULT 0"),
                               ("dropped", "gone INTEGER NOT NULL DEFAULT 0"),
                               ("dropped", "unread INTEGER NOT NULL DEFAULT 0"),
-                              ("runs", "start TEXT NOT NULL DEFAULT ''")):  # #201
+                              ("runs", "start TEXT NOT NULL DEFAULT ''"),  # #201
+                              ("links", "keep_in INTEGER NOT NULL DEFAULT 0"),  # #319
+                              ("runs", "keep_in INTEGER NOT NULL DEFAULT 0")):
             if column.split()[0] not in {row["name"] for row in self._db.execute(f"PRAGMA table_info({table})")}:
                 self._db.execute(f"ALTER TABLE {table} ADD COLUMN {column}")
 
@@ -472,7 +478,7 @@ class ScheduledLinkStore(SQLiteStore):
             fields["alerts"] = load(fields["alerts"])
         except (AttributeError, TypeError, ValueError):
             fields |= {"days": [], "date": "", "alerts": load(""), "broken": bool(fields["enabled"]), "enabled": False}
-        fields["enabled"] = bool(fields["enabled"])
+        fields |= {"enabled": bool(fields["enabled"]), "keep_in": bool(fields["keep_in"])}
         return ScheduledLink(**fields)
 
     def links(self) -> list[ScheduledLink]:
@@ -487,8 +493,8 @@ class ScheduledLinkStore(SQLiteStore):
             raise ValueError(f"there are already {MAX_LINKS} scheduled links")
         with self._db:
             added = self._db.execute(
-                "INSERT INTO links (name, node, target, start, end, days, date, owner, alerts, checked)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", (*link.settings(), now))
+                "INSERT INTO links (name, node, target, start, end, days, date, owner, alerts, keep_in, checked)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", (*link.settings(), now))
         link.id, link.checked = added.lastrowid, now
         return link
 
@@ -498,7 +504,7 @@ class ScheduledLinkStore(SQLiteStore):
         with self._db:
             self._db.execute(
                 "UPDATE links SET name = ?, node = ?, target = ?, start = ?, end = ?, days = ?, date = ?, owner = ?, alerts = ?,"
-                " checked = ?, warned = CASE WHEN node = ? AND target = ? THEN warned END, enabled = 1 WHERE id = ?",
+                " keep_in = ?, checked = ?, warned = CASE WHEN node = ? AND target = ? THEN warned END, enabled = 1 WHERE id = ?",
                 (*link.settings(), now, link.node, link.target, link.id))
 
     def set_enabled(self, link_id: int, enabled: bool, now: float) -> None:
@@ -568,7 +574,8 @@ class ScheduledLinkStore(SQLiteStore):
             started, ends, broken = started or 0.0, 0.0, "its times can't be read, so it ends now"
         start = row["start"] if isinstance(row["start"], str) and TIME_RE.fullmatch(row["start"]) else ""
         return Run(row["link"], row["name"], row["node"], row["target"], row["owner"], started, ends, row["phase"],
-                   bool(row["made"]), tried, dropped, row["id"], alerts, bool(row["gone"]), broken, start, unread)
+                   bool(row["made"]), tried, dropped, row["id"], alerts, bool(row["gone"]), broken, start, unread,
+                   bool(row["keep_in"]))
 
     def under_way(self) -> list[Run]:
         """The runs that aren't over: without those that only watch a silent hub."""
@@ -606,9 +613,9 @@ class ScheduledLinkStore(SQLiteStore):
     def _write_run(self, run: Run) -> None:
         written = self._db.execute(
             "INSERT OR REPLACE INTO runs (id, link, name, node, target, owner, started, ends, phase, made, tried, alerts, gone,"
-            " start) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " start, keep_in) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (run.id, run.link_id, run.name, run.node, run.target, run.owner, run.started, run.ends, run.phase,
-             int(run.made), run.tried, dump(run.alerts), int(run.gone), run.start))
+             int(run.made), run.tried, dump(run.alerts), int(run.gone), run.start, int(run.keep_in)))
         run.id = written.lastrowid
         self._db.execute("DELETE FROM dropped WHERE run = ? AND unread = 0", (run.id,))
         self._db.executemany(

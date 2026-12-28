@@ -48,14 +48,15 @@ the hub would cut the bridge too, goes through ``cutting`` before that.
   ``moved`` forgets a drop saved for another, so it is never brought back there.
 - **Disconnect on a bridge** (#316) forgets its saved drop (``staying_out``), so
   it stays out until someone links it again.
-- **A bridge can be kept in for one outside link, by choice** (#317): a saved ``BridgeKeep`` says for
-  which bridge, the hub that dialed and the outside node. ``_covered`` is the one place that asks whether a link is
-  covered, so a round, the drop before a dial, the verbs and the ⚠ agree; any other outside link still takes the
-  bridge out. ``would_take_out`` says which bridges a Link to would take out, for its question, and ``keeping`` saves
-  the choices before the dial. One ends once a read has shown for ``HOLD`` seconds that its link is gone, or no longer
-  reaches the bridge (it was moved, disconnected or its hub unjoined), and at once after ``end``. While that can't be
-  told, because a hub isn't answering, it stays. A link the dashboard dials with nobody asked (Advanced controls, a
-  scheduled command) is a new one: a choice left from an earlier link to the same node is forgotten first.
+- **A bridge can be kept in for one outside link, by choice** (#317): a saved ``BridgeKeep`` says for which bridge,
+  the hub that dialed and the outside node. ``_covered`` is the one place that asks whether a link is covered, so a
+  round, the drop before a dial, the verbs and the ⚠ agree; any other outside link still takes the bridge out.
+  ``would_take_out`` says which bridges a Link to would take out, for its question or a scheduled link's start (#319),
+  and ``keeping`` saves the choices before the dial. One ends once a read has shown for ``HOLD`` seconds that its link
+  is gone, or no longer reaches the bridge (it was moved, disconnected or its hub unjoined), and at once after
+  ``end``. While that can't be told, because a hub isn't answering, it stays. A link the dashboard dials with nobody
+  asked (Advanced controls, a scheduled command) is a new one: a choice left from an earlier link to the same node is
+  forgotten first.
 - A drop is sent again once ``RETRY`` seconds have passed without the bridge
   leaving, and a return once they have passed without its link coming up, for as
   long as the links still call for it.
@@ -132,6 +133,13 @@ def _dialed(links: Mapping[str, dict], hub: str, other: str) -> dict[str, dict]:
     if other in links:
         more[other] = {**links[other], hub: {"node": hub, "direction": "IN", "state": "CONNECTING"}}
     return {**links, **more}
+
+
+def _without(links: Mapping[str, dict], dropped: Iterable[Link]) -> dict[str, dict]:
+    """``links`` as they are once these are dropped."""
+    gone = {frozenset((link.a, link.b)) for link in dropped}
+    return {node: {other: conn for other, conn in conns.items() if frozenset((node, other)) not in gone}
+            for node, conns in links.items()}
 
 
 def _turned(conn: Mapping[str, Any]) -> dict[str, Any]:
@@ -289,28 +297,30 @@ class BridgeWatch:
         heard_on = await self.heard_on(bridge, hub)
         return [Outside(keep.source, keep.remote) for keep, kept in heard_on.items() if not kept and keep not in also]
 
-    async def would_take_out(self, hub: str, target: str, dropping: Iterable[Link]) -> list[TakenOut]:
+    async def would_take_out(self, hub: str, target: str, dropping: Iterable[Link], *, also_out: bool = False) -> list[TakenOut]:
         """The bridges that ``hub`` dialing ``target``, and then dropping its links ``dropping``, would take out of their
         hubs, each with the outside links it would be heard on if it stayed: also one that goes as the change ends.
 
         A new link needs a choice of its own, so one left from an earlier link to the same node doesn't count. A bridge
-        that is out already, or about to leave for another link, isn't taken out by this one.
+        that is out already, or about to leave for another link, isn't taken out by this one. With ``also_out`` it counts
+        all the same, in the hub it is to go back to, and so does a link to ``target`` that is there already (#319).
         """
         async with self._lock:
             bridges = [node for node in self.verbs.roles if node in self.verbs.bridges]
             now, _groups = await self._read([*self.verbs.hubs, *bridges], self.clock())
+            out = {drop.node: [drop.hub] for drop in self.store.bridge_drops()} if also_out else {}
         during = _dialed(now, hub, target)
-        gone = {frozenset((link.a, link.b)) for link in dropping}
-        after = {node: {other: conn for other, conn in conns.items() if frozenset((node, other)) not in gone}
-                 for node, conns in during.items()}
+        after = _without(during, dropping)
+        if also_out:
+            now = _without(now, [Link(hub, target)])
         groups, groups_during, groups_after = (joined_hubs(self.verbs.hubs, links) for links in (now, during, after))
         found = []
         for bridge in bridges:
-            for own in self._in_hubs(bridge, now):
+            for own in self._in_hubs(bridge, now) or out.get(bridge, []):
                 before = self._outside(own, groups, now)
                 heard_on = [cause for cause in self._outside(own, groups_during, during) if cause not in before]
                 lasting = set(self._outside(own, groups_after, after))
-                if not self._against(bridge, own, groups, now) and lasting.intersection(heard_on):
+                if (also_out or not self._against(bridge, own, groups, now)) and lasting.intersection(heard_on):
                     found.append(TakenOut(bridge, own, tuple(BridgeKeep(bridge, *cause) for cause in heard_on)))
         return found
 

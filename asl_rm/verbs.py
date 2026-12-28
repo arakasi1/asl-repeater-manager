@@ -172,6 +172,11 @@ class TakenOut(NamedTuple):
     hub: str
     keeps: tuple[BridgeKeep, ...]
 
+    @property
+    def controls(self) -> set[str]:
+        """What someone has to be allowed to control to keep it in: the bridge, its hub and each hub that links out."""
+        return {self.bridge, self.hub, *(keep.source for keep in self.keeps)}
+
 
 @dataclass
 class Change:
