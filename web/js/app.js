@@ -2438,7 +2438,9 @@ function renderScheduleList() {
   const only = schedule_state.node; // Fork feature (Admin page)
   const jobs = (schedule_state.info?.jobs || []).filter((job) => !only || job.node === only);
   if (!jobs.length) {
-    const none = only ? `Nothing is scheduled on ${nodeName(only)}.` : "Nothing is scheduled yet.";
+    // The address can name a node whose actions the server leaves out for this account.
+    const none = !only ? "Nothing is scheduled yet."
+      : canCommand(only) ? `Nothing is scheduled on ${nodeName(only)}.` : `Your account cannot control node ${only}.`;
     list.replaceChildren(Object.assign(document.createElement("p"), { className: "muted small", textContent: none }));
     return;
   }

@@ -1,11 +1,11 @@
-// Fork feature (Admin page, #300): the Schedule tab, every scheduled action of the site, with a filter by
-// node in the address. On a site with node roles it took the place of Schedule (advanced)… in each node's menu.
+// The Admin page's Schedule tab (#300): every scheduled action on the nodes the account may control, with a
+// filter by node in the address. On a site with node roles it took the place of Schedule (advanced)… in each node's menu.
 //
 // The list and the form are the ones of the Schedule dialog (app.js), which the control bar of a site with no roles still
 // opens, for operators too. The tab takes them out of the dialog; a page with the tab has no control bar to open it from.
 //
 // Loaded after js/pages.js, whose addPageTab lists it, and before app.js. Uses app.js's globals (state, api, nodeName,
-// schedule_state, schedulePart, showSchedule, editJob, scheduleStatus) only when called.
+// canCommand, schedule_state, schedulePart, showSchedule, editJob, scheduleStatus) only when called.
 
 // opened: the tab has loaded since it was opened. typed: the form holds something not saved.
 const scheduleTab = { opened: false, typed: false };
@@ -55,10 +55,11 @@ addPageTab("admin", {
   unsaved: () => (scheduleTab.typed ? "Discard the scheduled action you haven't saved?" : ""),
 });
 
-// The site's nodes, any other that has an action, such as one since taken off the site, and the one asked for.
+// The site's nodes that the account may control, any other that has an action, such as one since taken off the site, and
+// the one asked for.
 function fillScheduleNodes() {
   const asked = pageParam("node");
-  const ids = new Set([...state.boot.nodes.map((item) => item.id), ...(schedule_state.info?.jobs || []).map((job) => job.node), asked]);
+  const ids = new Set([...state.boot.nodes.map((item) => item.id).filter(canCommand), ...(schedule_state.info?.jobs || []).map((job) => job.node), asked]);
   ids.delete("");
   const select = document.getElementById("schedule-node");
   select.replaceChildren(new Option("All nodes", ""), ...[...ids].map((id) => new Option(nodeName(id), id)));

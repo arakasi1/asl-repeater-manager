@@ -433,6 +433,17 @@ class ScheduledVerbRouteTests(ScheduleCase):
         _, info = await self.call("GET", "/api/schedule", "kept")
         self.assertEqual([item["nodes"] for item in info["actions"] if item["id"] == "move"], [[CANYON]])
 
+    async def test_the_list_has_the_actions_on_the_nodes_the_account_may_control(self):
+        # One on a node since taken off the site stays there for an admin of all nodes, who can still remove it.
+        for node in (CANYON, EVENT_2, "1998"):
+            self.job("connect", node, OUTSIDE)
+        for who, nodes in (("ada", [CANYON, EVENT_2, "1998"]), ("kept", [CANYON])):
+            _, info = await self.call("GET", "/api/schedule", who)
+            self.assertCountEqual([job["node"] for job in info["jobs"]], nodes)
+        gone = next(job for job in self.store.jobs() if job.node == "1998")
+        for who, status in (("kept", 403), ("ada", 200)):
+            self.assertEqual((await self.call("POST", f"/api/schedule/{gone.id}", who, {"enabled": False}))[0], status)
+
     async def test_they_schedule_and_run_what_their_buttons_could_do(self):
         self.links.links = []
         status, data = await self.call("POST", "/api/schedule", "kept", self.body())

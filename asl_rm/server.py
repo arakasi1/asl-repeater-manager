@@ -2083,7 +2083,9 @@ async def schedule_get(request: web.Request) -> web.Response:
     nodes = [node for node in engine.settings.display_order() if user.can_command(node)]
     now = datetime.now().astimezone()
     return web.json_response({
-        "jobs": [job.as_dict() for job in _schedule(engine).jobs() if job.node in nodes or user.allows("admin")],
+        # An admin also gets those on a node since taken off the site.
+        "jobs": [job.as_dict() for job in _schedule(engine).jobs()
+                 if job.node in nodes or (user.allows("admin") and user.can_command(job.node))],
         "nodes": nodes,
         "actions": [
             {"id": key, "label": label,

@@ -141,10 +141,11 @@ class ScheduledActions:
         One to be saved is tidied up on the way (``schedule.validate``).
         """
         self.check_user(user)
-        # An admin kept to some nodes may still change, resume and run what is there on the others.
-        if way is Way.SAVE or not user.allows("admin"):
-            if job.node not in self.settings.monitored_ids() or not user.can_command(job.node):
-                raise Refused(Why.NODE)
+        if not user.can_command(job.node):
+            raise Refused(Why.NODE)
+        # An admin may still change or remove one on a node that was taken off the site since.
+        if (way is Way.SAVE or not user.allows("admin")) and job.node not in self.settings.monitored_ids():
+            raise Refused(Why.NODE)
         if way is Way.SAVE:
             validate(job, nodes=self.settings.monitored_ids(), commands={item.command for item in self.settings.commands},
                      sounds=set(self.sounds()), verbs=self.settings.has_roles())

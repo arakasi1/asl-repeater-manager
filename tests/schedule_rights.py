@@ -97,10 +97,9 @@ class Site:
 
 
 NOBODY = {"nobody": "LLLLLLLG", "viewer": "LLLLLLLN"}
-# An admin kept to other nodes may still change, resume and run what another admin put on this one, unless it is a Link to
-# or a Remove from hub. That is what the code does, not something that was decided.
-ADMINS = {"admin": "++++++++", "admin here": "++N+++++", "admin elsewhere": "NN+++++N"}
-BOTH_ENDS = {"admin": "++++++++", "admin here": "NNN+NN+N", "admin elsewhere": "NN++NN+N"}
+# It runs as the admin who added it, so an admin kept to other nodes may do nothing with it (#338).
+ADMINS = {"admin": "++++++++", "admin here": "++N+++++", "admin elsewhere": "NNNNNNNN"}
+BOTH_ENDS = {"admin": "++++++++", "admin here": "NNN+NN+N", "admin elsewhere": "NNNNNNNN"}
 
 NETWORK = Site([node(HUB, "hub"), node(EVENT_1, "hub"), node(EVENT_2, "hub"), node(CANYON, "repeater")], HUB, CANYON, EVENT_2, EVENT_1, (
     # An operator's own from before the schedule was for admins still run, but not what was never for operators here.
@@ -122,5 +121,5 @@ STOCK = Site([node(FIRST), node(SECOND)], FIRST, FIRST, SECOND, SECOND, (
     # Left from when the site had roles: it can only be paused, removed or edited into something else.
     (("move", "remove"), {
         **NOBODY, "operator": "??++??+?", "operator here": "??N+??+?", "operator elsewhere": "NNNNNNNN",
-        "admin": "??++??+?", "admin here": "??N+??+?", "admin elsewhere": "NN++??+N"}),
+        "admin": "??++??+?", "admin here": "??N+??+?", "admin elsewhere": "NNNNNNNN"}),
 ), dict.fromkeys(WHO, "0000"))

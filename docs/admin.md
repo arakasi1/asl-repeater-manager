@@ -10,7 +10,7 @@ The accounts, with each one's role, nodes and last login, and where you add, edi
 
 ### Schedule
 
-Every [scheduled action](schedule.md) of the site, with a filter by node. [Scheduled links](scheduled-links.md) are in each node's menu instead.
+Every [scheduled action](schedule.md) on the nodes you may control, with a filter by node. [Scheduled links](scheduled-links.md) are in each node's menu instead.
 
 ### Site
 
