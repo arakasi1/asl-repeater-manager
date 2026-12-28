@@ -16,7 +16,7 @@ import re
 import time
 from typing import Any
 
-from . import dvswitch, limited_view
+from . import dvswitch, socket_messages
 
 # A talkgroup typed by hand that a card may name as it is: anything else may hold a password or a host.
 PLAIN_TALKGROUP = re.compile(r"[0-9#*A-Za-z]{1,16}")
@@ -95,5 +95,4 @@ def current(engine: Any) -> dict[str, dict[str, Any]]:
 
 async def publish(engine: Any) -> None:
     """Send every page the bridges' entries when they changed, cut for those who may not see whether one answers."""
-    tunes = current(engine)
-    await engine.hub.publish_bridge_tunes(tunes, limited_view.public_bridge_tunes(tunes))
+    await engine.hub.tell(socket_messages.BRIDGE_TUNES, current(engine))

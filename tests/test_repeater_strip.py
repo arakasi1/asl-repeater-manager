@@ -5,6 +5,8 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
+from live_page import ANYONE
+
 from asl_rm import server
 from asl_rm.config import NodeConfig, NodeInfo, Settings, load_settings
 from asl_rm.monitor import Engine
@@ -224,7 +226,7 @@ class EngineLiveViewTests(unittest.IsolatedAsyncioTestCase):
     async def test_hub_demo_sends_the_live_view_to_a_page_watching_only_the_hub(self):
         engine = Engine(load_settings(HUB_DEMO), auth=None, directory=None)
         socket = Socket()
-        engine.hub.add(socket)
+        engine.hub.add(socket, request=ANYONE)
         engine.hub.subscribe(socket, {"1993"})
 
         def complete():
@@ -245,7 +247,7 @@ class EngineLiveViewTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(all(a != b for a, b in zip(views, views[1:])))
 
         late = Socket()
-        engine.hub.add(late)
+        engine.hub.add(late, request=ANYONE)
         engine.hub.subscribe(late, {"1990"})
         await engine.hub.replay(late)
         self.assertEqual(late.of("network_view")[-1]["data"], engine.hub.network_view)
@@ -255,7 +257,7 @@ class EngineLiveViewTests(unittest.IsolatedAsyncioTestCase):
                  for node in ("1998", "1999")]
         engine = Engine(Settings(demo=True, nodes=nodes), auth=None, directory=None)
         socket = Socket()
-        engine.hub.add(socket)
+        engine.hub.add(socket, request=ANYONE)
         engine.hub.subscribe(socket, {"1998"})
         await self.run_until(engine, lambda: len(socket.of("snapshot")) >= 2)
         await engine.hub.replay(socket)

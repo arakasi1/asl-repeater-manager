@@ -19,6 +19,8 @@ from unittest import mock
 from aiohttp import web
 from aiohttp.test_utils import AioHTTPTestCase
 
+from live_page import ANYONE
+
 from asl_rm.astdb import NodeDirectory
 from asl_rm.auth import AuthStore
 from asl_rm.config import NodeConfig, load_settings
@@ -354,7 +356,7 @@ class HubDemoTests(unittest.IsolatedAsyncioTestCase):
         await engine.refresh_members()
         nodes = set(engine.settings.monitored_ids())
         socket = Socket()
-        engine.hub.add(socket)
+        engine.hub.add(socket, request=ANYONE)
         engine.hub.subscribe(socket, nodes)
         for group in engine._host_groups(nodes):
             await engine._poll_group(group, nodes)

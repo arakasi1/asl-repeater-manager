@@ -5,6 +5,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
+from live_page import PageRequest
+
 from asl_rm import demo_network
 from asl_rm.config import Settings, load_settings
 from asl_rm.monitor import Engine
@@ -132,9 +134,8 @@ class EngineTests(unittest.IsolatedAsyncioTestCase):
 
     def page(self, nodes, sees_host=True):
         page = Page()
-        self.built.hub.add(page)
-        if sees_host:
-            self.built.hub.show_host(page)
+        self.built.settings.public = "read" if sees_host else "limited"
+        self.built.hub.add(page, request=PageRequest(self.built))
         self.built.hub.subscribe(page, set(nodes))
         return page
 

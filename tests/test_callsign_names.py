@@ -12,7 +12,7 @@ from unittest import mock
 from aiohttp import web
 from aiohttp.test_utils import AioHTTPTestCase, TestServer
 
-from asl_rm import callsigns
+from asl_rm import callsigns, socket_messages
 from asl_rm.astdb import NodeDirectory
 from asl_rm.auth import AuthStore
 from asl_rm.config import NodeConfig, load_settings
@@ -479,7 +479,7 @@ class ReplayTests(unittest.IsolatedAsyncioTestCase):
         hub = Hub()
         with mock.patch.object(callsigns, "MAX_NAMES", 2):
             for key in (APP, GUEST, APP, OUTSIDE):
-                await hub.publish_names({key: {"name": key, "place": ""}})
+                await hub.tell(socket_messages.NAMES, {key: {"name": key, "place": ""}})
         self.assertEqual(set(hub.names), {APP, OUTSIDE})
 
 

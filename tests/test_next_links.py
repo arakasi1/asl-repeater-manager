@@ -11,7 +11,7 @@ from pathlib import Path
 from aiohttp import FormData, WSServerHandshakeError, web
 from aiohttp.test_utils import TestClient, TestServer
 
-from asl_rm import backup, server
+from asl_rm import backup, server, socket_messages
 from asl_rm.astdb import NodeDirectory
 from asl_rm.auth import AuthStore
 from asl_rm.config import NodeConfig, Settings
@@ -175,7 +175,7 @@ class WhoTests(NextLinkCase):
             self.engine.settings.public = public
             for user in (None, "vic", "op", "ada"):
                 with self.subTest(public=public, user=user):
-                    await self.engine.hub.publish_next_links({})
+                    await self.engine.hub.tell(socket_messages.NEXT_LINKS, {})
                     socket, told = await self.open(user)
                     self.assertEqual(told, [{}])
                     await self.engine.publish_next_links()
@@ -193,7 +193,7 @@ class WhoTests(NextLinkCase):
         await self.engine.publish_next_links()
         self.assertEqual(await self.messages(socket), [self.expected])
         self.auth.delete_user("vic")
-        await self.engine.hub.publish_next_links({})
+        await self.engine.hub.tell(socket_messages.NEXT_LINKS, {})
         self.assertEqual(await self.messages(socket), [])
 
     async def test_a_public_value_this_does_not_know_tells_only_people_who_are_logged_in(self):

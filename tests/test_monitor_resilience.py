@@ -11,8 +11,11 @@ from unittest import mock
 from aiohttp import ClientConnectionError, ClientPayloadError, ClientSession, ServerDisconnectedError, web
 from aiohttp.test_utils import TestServer
 
-from asl_rm import monitor
+from live_page import ANYONE, PageRequest, site
+
+from asl_rm import monitor, socket_messages
 from asl_rm.astdb import NodeDirectory
+from asl_rm.auth import User
 from asl_rm.config import NodeConfig, Settings
 from asl_rm.monitor import Engine, Hub
 from asl_rm.stats import StatsCache
@@ -39,8 +42,8 @@ class HubTests(unittest.IsolatedAsyncioTestCase):
         hub = Hub()
         slow, fast = FakeSocket(stall=True), FakeSocket()
         transport = mock.Mock()
-        hub.add(slow, transport)
-        hub.add(fast)
+        hub.add(slow, transport, request=ANYONE)
+        hub.add(fast, request=ANYONE)
         hub.subscribe(slow, {"1998"})
         hub.subscribe(fast, {"1998"})
         with mock.patch.object(monitor, "SEND_TIMEOUT", 0.05):
@@ -54,22 +57,22 @@ class HubTests(unittest.IsolatedAsyncioTestCase):
         hub = Hub()
         slow, ended, other = FakeSocket(stall=True), FakeSocket(), FakeSocket()
         transport = mock.Mock()
-        hub.add(slow, transport)
+        hub.add(slow, transport, request=ANYONE)
         for socket in (ended, other):
-            hub.add(socket)
+            hub.add(socket, request=ANYONE)
         hub.close_with_login(slow, lambda: False)
         hub.close_with_login(ended, lambda: False)
         hub.close_with_login(other, lambda: True)
         check = asyncio.create_task(hub.close_ended_logins())
         while ended.sent != ["closed"]:
             await asyncio.sleep(0)
-        await hub.publish_today({"1998": {}})
+        await hub.tell(socket_messages.TODAY, {"1998": {}})
         self.assertEqual([item["type"] for item in other.sent], ["today"])
         self.assertFalse(check.done())  # still closing the stalled one
         check.cancel()
         await asyncio.gather(check, return_exceptions=True)
 
-        hub.add(slow, transport)
+        hub.add(slow, transport, request=ANYONE)
         hub.close_with_login(slow, lambda: False)
         with mock.patch.object(monitor, "SEND_TIMEOUT", 0.05):
             await hub.close_ended_logins()
@@ -84,18 +87,17 @@ class HubTests(unittest.IsolatedAsyncioTestCase):
 
         go_on = asyncio.Event()
         hub = Hub()
-        await hub.publish_network({})
-        await hub.publish_today({"1998": {}})
+        await hub.tell(socket_messages.NETWORK, {})
+        await hub.tell(socket_messages.TODAY, {"1998": {}})
         replayed, published = SlowSocket(), FakeSocket()
-        hub.add(replayed)
+        hub.add(replayed, request=ANYONE)
         hub.close_with_login(replayed, lambda: False)
         replay = asyncio.create_task(hub.replay(replayed))
         while not replayed.sent:
             await asyncio.sleep(0)
-        hub.add(published)
+        hub.add(published, request=PageRequest(site(), User("viewer", "viewer", None), "token"))
         hub.close_with_login(published, lambda: False)
-        hub.show_names(published)
-        publish = asyncio.create_task(hub.publish_names({"N0CALL": {"name": "Made Up"}}))
+        publish = asyncio.create_task(hub.tell(socket_messages.NAMES, {"N0CALL": {"name": "Made Up"}}))
         # The check runs once the message's sockets are picked, before any is sent it.
         await asyncio.gather(publish, hub.close_ended_logins())
         go_on.set()
@@ -106,13 +108,13 @@ class HubTests(unittest.IsolatedAsyncioTestCase):
     async def test_voter_with_its_own_id_reaches_the_watching_node(self):
         hub = Hub()
         socket = FakeSocket()
-        hub.add(socket)
+        hub.add(socket, request=ANYONE)
         hub.subscribe(socket, {"2000"})
         await hub.publish_voter("2000", "2001", {"node": "2001", "voted": None, "clients": []})
         self.assertEqual([(item["type"], item["node"]) for item in socket.sent], [("voter", "2001")])
 
         late = FakeSocket()
-        hub.add(late)
+        hub.add(late, request=ANYONE)
         hub.subscribe(late, {"2000"})
         await hub.replay(late)
         self.assertEqual([(item["type"], item["node"]) for item in late.sent], [("voter", "2001")])
@@ -121,7 +123,7 @@ class HubTests(unittest.IsolatedAsyncioTestCase):
         node = NodeConfig(node="2000", host="demo", port=0, user="demo", password="", voters=["2001"])
         engine = Engine(Settings(demo=True, nodes=[node]), auth=None, directory=None)
         socket = FakeSocket()
-        engine.hub.add(socket)
+        engine.hub.add(socket, request=ANYONE)
         engine.hub.subscribe(socket, {"2000"})
         await engine._poll_group(["2000"], {"2000"})
         voters = [item for item in socket.sent if item["type"] == "voter"]

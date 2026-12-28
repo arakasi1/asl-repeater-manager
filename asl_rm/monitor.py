@@ -15,7 +15,8 @@ import re
 import sqlite3
 import time
 from collections import defaultdict
-from collections.abc import Awaitable, Callable, Collection, Coroutine, Iterable  # Fork feature (scheduled link countdown, #172): Coroutine; (outside links): Collection
+from collections.abc import Awaitable, Callable, Collection, Coroutine, Iterable, Iterator  # Coroutine: scheduled link countdown (#172); Collection: outside links
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from functools import partial  # Fork feature (failure flags)
@@ -34,6 +35,7 @@ from .commands import NODE_RE, action_command, check_command, refuses_advanced
 from . import limited_view  # Fork feature (next scheduled link)
 from . import bridge_tunes  # Fork feature (bridges, #228)
 from . import schedule_verbs  # Fork feature (scheduled verbs)
+from . import socket_messages
 from .message_schedule import MessageSchedules, is_message_schedule, may_schedule  # Fork feature (scheduled messages)
 from .schedule import ACTIONS, VERB_ACTIONS, Job, ScheduleStore, due_minutes  # Fork feature (scheduled verbs): two more
 # Fork feature (scheduled links), with their pause, alerts and run summaries.
@@ -52,6 +54,7 @@ from .hub_schedule import on_now, up_next  # Fork feature (hub schedule, #268)
 from .scheduled_links_runner import ScheduledLinkRunner
 from .admin import ASTERISK_ACTIONS, AdminTools
 from .dvswitch import DVSwitch
+from .socket_messages import SocketMessage
 from .sounds import POLITE_WAIT, SCOPES, Sounds
 from .wording import NodeWords  # Fork feature (message wording)
 from .ami import AmiError, AmiNotSent, AmiPool, AmiRejected, apart  # AmiRejected: Who can connect on several hubs (#155)
@@ -105,10 +108,24 @@ ALLOWLIST_REFRESH = 300.0
 SESSIONS_FLUSH = 60.0
 
 
+@dataclass
+class _Page:
+    """What the hub knows of one page on the live connection, for the messages of ``socket_messages``."""
+
+    request: Any
+    may_get: frozenset[SocketMessage]  # those whose rule let it in as it connected
+    parts: dict[SocketMessage, Any] = field(default_factory=dict)  # what it was last sent of those cut for its user
+
+
 class Hub:
     """One websocket fan-out. Status is public; commands are not on this socket."""
 
-    def __init__(self):
+    def __init__(self, messages: Iterable[SocketMessage] = socket_messages.MESSAGES):
+        # What each kind of message last said, in the order they are replayed, and what went beside it.
+        self.kept: dict[SocketMessage, Any] = {message: message.start for message in messages}
+        self.beside: dict[SocketMessage, dict[str, Any]] = {message: {name: {} for name in message.beside} for message in self.kept}
+        self.pages: dict[Any, _Page] = {}
+        self.clock: Callable[[], float] = time.time  # the dashboard's, which a page counts by
         self.clients: dict[Any, set[str]] = {}
         self.transports: dict[Any, Any] = {}
         # The sockets opened with a login, each with what says whether that login still stands.
@@ -116,58 +133,38 @@ class Hub:
         self.snapshots: dict[str, dict] = {}
         # Keyed by (watched node, voter id); a voter id need not be a node anyone subscribes to.
         self.voters: dict[tuple[str, str], dict] = {}
-        self.activities: dict[str, dict] = {}
-        # Fork feature (last heard by origin): live transmissions, each with the nodes that hear it.
+        # Live transmissions, each with the nodes that hear it.
         self.live_heard: list[dict] = []
-        self.network: dict | None = None
-        self.network_view: dict | None = None
-        self.today: dict | None = None
-        # Fork feature (public limited): sockets that get no favorites activity, live or replayed.
-        self.without_activities: set[Any] = set()
-        # Fork feature (repeater health): each repeater's dot, sent only to sockets that may see host figures.
-        self.repeater_health: dict[str, dict] = {}
-        self.host_viewers: set[Any] = set()
-        # Fork feature (callsign names): names known so far, sent only to sockets that may see them.
-        self.names: dict[str, dict] = {}
-        self.name_viewers: set[Any] = set()
-        # Fork feature (network map): sockets with the map open, and the map they were last sent.
+        # Sockets with the map open, and the map they were last sent.
         self.map_viewers: set[Any] = set()
         self.netmap: dict | None = None
         # When each snapshot was read, and since when each receiver keyed now was; never on the socket as they are.
         self.polled: dict[str, float] = {}
         self.rx_since: dict[str, float] = {}
-        # Fork fix (favorites on demand): sockets whose page shows favorites; the stats loop runs only for them.
+        # Sockets whose page shows favorites; the stats loop runs only for them.
         self.favorites = FavoritesViewers()
-        # Fork feature (failure flags): sockets that may get flags, each with what reads its user's and what it was sent.
-        self.flag_viewers: dict[Any, Callable[[], dict]] = {}
-        self.flags_sent: dict[Any, dict] = {}
-        # Fork feature (scheduled links): the links scheduled links made, by name, and the sockets that may get them,
-        # each with what says whether its user still may.
-        self.link_names: dict[str, dict[str, str]] = {}
-        self.link_name_viewers: dict[Any, Callable[[], bool]] = {}
-        # Fork feature (scheduled link countdown, #172): when those links end, for the same sockets, and
-        # the dashboard's clock, which a page counts by.
-        self.link_ends: dict[str, dict[str, dict]] = {}
-        self.clock: Callable[[], float] = time.time
-        # Fork feature (next scheduled link): each hub's, and the same for the sockets that may get it.
-        self.next_links: dict[str, dict[str, str]] = {}
-        self.next_link_viewers: dict[Any, Callable[[], bool]] = {}
-        # Fork feature (hub schedule, #268): each hub box's schedule line, and the sockets that may get it.
-        self.hub_schedule: dict[str, dict[str, Any]] = {}
-        self.node_schedule: dict[str, dict[str, Any]] = {}  # Fork feature (a repeater's own line, #284)
-        self.hub_schedule_viewers: dict[Any, Callable[[], bool]] = {}
-        # Fork feature (bridges, #228): each bridge's mode and talkgroup, as everyone gets them and with whether it
-        # answers, for the sockets that may know that.
-        self.bridge_tunes: dict[str, dict] = {}
-        self.public_bridge_tunes: dict[str, dict] = {}
-        self.bridge_status_viewers: dict[Any, Callable[[], bool]] = {}
-        # Fork feature (open hubs, #248): what managers see of the open hubs' links, and the sockets that may get some,
-        # each with what cuts it to its user's hubs and what it was sent.
-        self.open_hub_marks: dict[str, dict[str, Any]] = {}
-        self.open_hub_mark_viewers: dict[Any, Callable[[dict], dict]] = {}
-        self.open_hub_marks_sent: dict[Any, dict] = {}
 
-    def add(self, ws: Any, transport: Any = None) -> None:
+    # What tests read of the messages kept.
+
+    @property
+    def network(self) -> dict | None:
+        return self.kept[socket_messages.NETWORK]
+
+    @property
+    def network_view(self) -> dict | None:
+        return self.kept[socket_messages.NETWORK_VIEW]
+
+    @property
+    def names(self) -> dict[str, dict]:
+        return self.kept[socket_messages.NAMES]
+
+    @property
+    def bridge_tunes(self) -> dict[str, dict]:
+        return self.kept[socket_messages.BRIDGE_TUNES]
+
+    def add(self, ws: Any, transport: Any = None, *, request: Any) -> None:
+        """A page connected. ``request`` is what the messages' rules are asked with."""
+        self.pages[ws] = _Page(request, frozenset(message for message in self.kept if message.may_get(request)))
         self.clients[ws] = set()
         if transport is not None:
             self.transports[ws] = transport
@@ -194,71 +191,57 @@ class Hub:
         except (ConnectionError, RuntimeError, OSError):
             pass  # it left meanwhile
 
-    def hide_activities(self, ws: Any) -> None:
-        """Fork feature (public limited): no favorites activity for this socket, live or replayed."""
-        if ws in self.clients:
-            self.without_activities.add(ws)
+    def _may_get(self, ws: Any, message: SocketMessage) -> bool:
+        page = self.pages.get(ws)
+        return page is not None and message in page.may_get and (message.once or message.may_get(page.request))
 
-    def show_host(self, ws: Any) -> None:
-        """Fork feature (repeater health): this socket may get repeaters' health dots (``limited_view.may_see_host``)."""
-        if ws in self.clients:
-            self.host_viewers.add(ws)
+    def _payload(self, message: SocketMessage, data: Any, node: str | None = None) -> dict:
+        now = {"now": self.clock()} if message.timed else {}
+        return {"type": message.name, **({"node": node} if message.by_node else {}), "data": data, **self.beside[message], **now}
 
-    def show_names(self, ws: Any) -> None:
-        """Fork feature (callsign names): this socket may get names (``limited_view.may_see_names``)."""
-        if ws in self.clients:
-            self.name_viewers.add(ws)
+    async def tell(self, message: SocketMessage, data: Any, *, node: str | None = None, **beside: Any) -> None:
+        """A message's new value: kept for the replay, and sent to each page that may get it, if it changed anything.
+        ``node`` is whose it is, for a message kept by node; ``beside`` its fields beside the data."""
+        kept = self.kept[message]
+        if message.by_node:
+            new = {key: value for key, value in {**kept, node: data}.items() if value is not None}
+        else:
+            new = data if message.add is None else message.add(kept, data)
+        if (new, beside) == (kept, self.beside[message]) and not message.repeats:
+            return
+        self.kept[message], self.beside[message] = new, beside
+        if message.cut is not None:
+            await self.cut_again(message)
+            return
+        viewers = {ws for ws in self.clients if self._may_get(ws, message)}
+        await self.publish(self._payload(message, data, node), only=node, skip=set(self.clients) - viewers)
+        if message.others is not None:
+            await self.publish(self._payload(message, message.others(data)), skip=viewers)
 
-    def show_flags(self, ws: Any, current: Callable[[], dict]) -> None:
-        """Fork feature (failure flags): this socket may get flags; ``current`` reads the ones its user may see now."""
-        if ws in self.clients:
-            self.flag_viewers[ws] = current
+    async def cut_again(self, message: SocketMessage) -> None:
+        """Send each page its user's part of a message where that changed: for a change to what the cut goes by."""
+        await asyncio.gather(*(self._send_part(ws, message) for ws in list(self.pages) if self._may_get(ws, message)))
 
-    def show_bridge_status(self, ws: Any, allowed: Callable[[], bool]) -> None:
-        """Fork feature (bridges, #228): this socket's bridge_tunes say whether each bridge answers while ``allowed`` says
-        so."""
-        if ws in self.clients:
-            self.bridge_status_viewers[ws] = allowed
-
-    def show_link_names(self, ws: Any, allowed: Callable[[], bool]) -> None:
-        """Fork feature (scheduled links): this socket may get their names while ``allowed`` says so."""
-        if ws in self.clients:
-            self.link_name_viewers[ws] = allowed
-
-    def show_next_links(self, ws: Any, allowed: Callable[[], bool]) -> None:
-        """Fork feature (next scheduled link): this socket may get each hub's while ``allowed`` says so."""
-        if ws in self.clients:
-            self.next_link_viewers[ws] = allowed
-
-    def show_hub_schedule(self, ws: Any, allowed: Callable[[], bool]) -> None:
-        """Fork feature (hub schedule, #268): this socket may get each hub's schedule line while
-        ``allowed`` says so."""
-        if ws in self.clients:
-            self.hub_schedule_viewers[ws] = allowed
-
-    def show_open_hub_marks(self, ws: Any, cut: Callable[[dict], dict]) -> None:
-        """Fork feature (open hubs, #248): this socket may get the open hubs' marks, as ``cut`` leaves them for its user
-        now."""
-        if ws in self.clients:
-            self.open_hub_mark_viewers[ws] = cut
+    async def _send_part(self, ws: Any, message: SocketMessage, replayed: bool = False) -> bool:
+        page = self.pages.get(ws)
+        if page is None:  # it left while others were being sent theirs
+            return False
+        part = message.cut(page.request, self.kept[message])
+        if not replayed and page.parts.get(message) == part:
+            return True
+        page.parts[message] = part
+        if await self._send(ws, self._payload(message, part)):
+            return True
+        self.remove(ws)
+        return False
 
     def remove(self, ws: Any) -> None:
         self.clients.pop(ws, None)
+        self.pages.pop(ws, None)
         self.transports.pop(ws, None)
         self.logins.pop(ws, None)
-        self.without_activities.discard(ws)
-        self.host_viewers.discard(ws)  # Fork feature (repeater health)
-        self.name_viewers.discard(ws)  # Fork feature (callsign names)
-        self.map_viewers.discard(ws)  # Fork feature (network map)
-        self.favorites.drop(ws)  # Fork fix (favorites on demand)
-        self.flag_viewers.pop(ws, None)  # Fork feature (failure flags)
-        self.flags_sent.pop(ws, None)
-        self.link_name_viewers.pop(ws, None)  # Fork feature (scheduled links)
-        self.next_link_viewers.pop(ws, None)  # Fork feature (next scheduled link)
-        self.hub_schedule_viewers.pop(ws, None)  # Fork feature (hub schedule, #268)
-        self.bridge_status_viewers.pop(ws, None)  # Fork feature (bridges, #228)
-        self.open_hub_mark_viewers.pop(ws, None)  # Fork feature (open hubs, #248)
-        self.open_hub_marks_sent.pop(ws, None)
+        self.map_viewers.discard(ws)
+        self.favorites.drop(ws)
 
     def subscribe(self, ws: Any, nodes: set[str]) -> None:
         if ws in self.clients:
@@ -288,7 +271,6 @@ class Hub:
             return False
 
     async def publish(self, payload: dict, only: str | None = None, skip: set[Any] | frozenset[Any] = frozenset()) -> None:
-        # Fork feature (public limited): ``skip`` keeps favorites activity off some sockets.
         targets = [ws for ws, nodes in list(self.clients.items()) if (only is None or only in nodes) and ws not in skip]
         if not targets:
             return
@@ -311,10 +293,6 @@ class Hub:
         self.voters[(owner, node)] = payload
         await self.publish({"type": "voter", "node": node, "data": payload}, only=owner)
 
-    async def publish_stats(self, payload: dict) -> None:
-        self.activities[payload["node"]] = payload
-        await self.publish({"type": "stats", "data": payload}, skip=self.without_activities)
-
     async def publish_heard(self, done: list[dict], live: list[dict]) -> None:
         """Send finished and live transmissions to each page watching a node that heard them."""
         before = self.live_heard
@@ -328,42 +306,9 @@ class Hub:
             if not ok:
                 self.remove(ws)
 
-    async def publish_network(self, payload: dict) -> None:
-        """Fork feature (node roles): send every page the hubs each repeater is in."""
-        self.network = payload
-        await self.publish({"type": "network", "data": payload})
-
-    async def publish_network_view(self, view: dict) -> None:
-        """Fork feature (repeater strip): each hub's talkers and the repeaters needing a card, on change only."""
-        if view == self.network_view:
-            return
-        self.network_view = view
-        await self.publish({"type": "network_view", "data": view})
-
     async def publish_rx_level(self, node: str, level: dict | None) -> None:
         """Fork feature (RX level meter): a repeater's RX level to the pages watching it; None clears it."""
         await self.publish({"type": "rx_level", "node": node, "data": level}, only=node)
-
-    async def publish_repeater_health(self, node: str, health: dict | None) -> None:
-        """Fork feature (repeater health): a repeater's dot to the pages watching it that may see host figures, on
-        change only; None clears it."""
-        if self.repeater_health.get(node) == health:
-            return
-        if health is None:
-            self.repeater_health.pop(node, None)
-        else:
-            self.repeater_health[node] = health
-        hidden = set(self.clients) - self.host_viewers
-        await self.publish({"type": "repeater_health", "node": node, "data": health}, only=node, skip=hidden)
-
-    async def publish_names(self, names: dict) -> None:
-        """Fork feature (callsign names): new names to the sockets that may see them, kept for the replay."""
-        for key, name in names.items():
-            self.names.pop(key, None)  # to the end, so the oldest go first
-            self.names[key] = name
-        for key in list(self.names)[: max(0, len(self.names) - callsigns.MAX_NAMES)]:
-            del self.names[key]
-        await self.publish({"type": "names", "data": names}, skip=set(self.clients) - self.name_viewers)
 
     async def open_map(self, ws: Any, current: dict) -> None:
         """Fork feature (network map): send this socket the map, ``current`` at once and then each change."""
@@ -387,115 +332,22 @@ class Hub:
         await self.publish({"type": "netmap", "data": payload}, skip=set(self.clients) - self.map_viewers)
         return True
 
-    async def _send_flags(self, ws: Any) -> None:
-        if ws not in self.flag_viewers:  # it left while others were being sent theirs
-            return
-        self.flags_sent[ws] = data = self.flag_viewers[ws]()
-        if not await self._send(ws, {"type": "schedule_flags", "data": data}):
-            self.remove(ws)
-
-    async def publish_flags(self) -> None:
-        """Fork feature (failure flags): each socket that may get flags its own user's, on change only."""
-        changed = [ws for ws, current in self.flag_viewers.items() if current() != self.flags_sent.get(ws)]
-        await asyncio.gather(*(self._send_flags(ws) for ws in changed))
-
-    # Fork feature (scheduled links): ``viewers`` are the sockets that may get a message, each with what says whether its
-    # user still may.
-
-    @staticmethod
-    def _may_get(viewers: dict[Any, Callable[[], bool]], ws: Any) -> bool:
-        return ws in viewers and viewers[ws]()
-
-    async def _publish_to(self, viewers: dict[Any, Callable[[], bool]], payload: dict) -> None:
-        await self.publish(payload, skip={ws for ws in self.clients if not self._may_get(viewers, ws)})
-
-    async def publish_link_names(self, names: dict[str, dict[str, str]]) -> None:
-        """Fork feature (scheduled links): {node: {far end: name}} to the sockets that may see it, on change only."""
-        if names == self.link_names:
-            return
-        self.link_names = names
-        await self._publish_to(self.link_name_viewers, {"type": "link_names", "data": names})
-
-    async def publish_link_ends(self, ends: dict[str, dict[str, dict]]) -> None:
-        """Fork feature (scheduled link countdown): when those links end, to the sockets that get the names, on change only."""
-        if ends == self.link_ends:
-            return
-        self.link_ends = ends
-        await self._publish_to(self.link_name_viewers, self._link_ends_message())
-
-    def _link_ends_message(self) -> dict:
-        # ``now`` is beside the data, which would never stay the same with it.
-        return {"type": "link_ends", "data": self.link_ends, "now": self.clock()}
-
-    async def publish_next_links(self, links: dict[str, dict[str, str]]) -> None:
-        """Fork feature (next scheduled link): {hub: {name, start}} to the sockets that may see it, on change only."""
-        if links == self.next_links:
-            return
-        self.next_links = links
-        await self._publish_to(self.next_link_viewers, {"type": "next_links", "data": links})
-
-    async def publish_hub_schedule(self, schedule: dict[str, dict[str, Any]], nodes: dict[str, dict[str, Any]]) -> None:
-        """Fork feature (hub schedule, #268): each hub's schedule line to the sockets that may see it,
-        with each repeater's own (``nodes``, #284), on change only."""
-        if (schedule, nodes) == (self.hub_schedule, self.node_schedule):
-            return
-        self.hub_schedule = schedule
-        self.node_schedule = nodes
-        await self._publish_to(self.hub_schedule_viewers, self._hub_schedule_message())
-
-    def _hub_schedule_message(self) -> dict:
-        # ``now`` is beside the data, which would never stay the same with it: a page counts "in 4 h" by it.
-        return {"type": "hub_schedule", "data": self.hub_schedule, "nodes": self.node_schedule, "now": self.clock()}
-
-    async def publish_bridge_tunes(self, tunes: dict, public: dict) -> None:
-        """Fork feature (bridges, #228): each bridge's card line, on change only; ``public`` to the sockets that may not
-        know whether it answers."""
-        if tunes == self.bridge_tunes:
-            return
-        self.bridge_tunes, self.public_bridge_tunes = tunes, public
-        viewers = {ws for ws in self.clients if self._may_get(self.bridge_status_viewers, ws)}
-        await self.publish({"type": "bridge_tunes", "data": tunes}, skip=set(self.clients) - viewers)
-        await self.publish({"type": "bridge_tunes", "data": public}, skip=viewers)
-
-    async def publish_open_hub_marks(self, marks: dict[str, dict[str, Any]]) -> None:
-        """Fork feature (open hubs, #248): ``open_hubs.marks`` to the sockets that may see some, each cut to its user's
-        hubs, on change only."""
-        if marks == self.open_hub_marks:
-            return
-        self.open_hub_marks = marks
-        await asyncio.gather(*(self._send_open_hub_marks(ws) for ws in list(self.open_hub_mark_viewers)))
-
-    def _open_hub_marks_message(self, ws: Any) -> dict:
-        self.open_hub_marks_sent[ws] = data = self.open_hub_mark_viewers[ws](self.open_hub_marks)
-        return {"type": "open_hub_marks", "data": data}
-
-    async def _send_open_hub_marks(self, ws: Any) -> None:
-        if ws not in self.open_hub_mark_viewers:  # it left while others were being sent theirs
-            return
-        sent = self.open_hub_marks_sent.get(ws)
-        message = self._open_hub_marks_message(ws)
-        if message["data"] != sent and not await self._send(ws, message):
-            self.remove(ws)
-
-    async def publish_today(self, payload: dict) -> None:
-        """Fork feature (daily totals): today's counters for every node, on change only."""
-        if payload == self.today:
-            return
-        self.today = payload
-        await self.publish({"type": "today", "data": payload})
+    def _kept_for(self, ws: Any, messages: Iterable[SocketMessage]) -> Iterator[dict | SocketMessage]:
+        """The replay's messages for one page. One cut for its user comes as itself, to be cut as it is sent: a change told
+        meanwhile would otherwise be followed by what it replaced."""
+        for message in messages:
+            kept, may_get = self.kept[message], self._may_get(ws, message)
+            if message.cut is not None:
+                if may_get:
+                    yield message
+            elif kept is not None and (may_get or message.others is not None):
+                for data in message.replay(kept):
+                    yield self._payload(message, data if may_get else message.others(data))
 
     async def replay(self, ws: Any) -> None:
         nodes = self.clients.get(ws, set())
-        messages = []
-        if self.network is not None:
-            messages.append({"type": "network", "data": self.network})
-        if self.network_view is not None:
-            messages.append({"type": "network_view", "data": self.network_view})
-        if self.today is not None:
-            messages.append({"type": "today", "data": self.today})
-        if self.bridge_tunes:  # Fork feature (bridges, #228)
-            tunes = self.bridge_tunes if self._may_get(self.bridge_status_viewers, ws) else self.public_bridge_tunes
-            messages.append({"type": "bridge_tunes", "data": tunes})
+        by_node = [message for message in self.kept if message.by_node and self._may_get(ws, message)]
+        messages = [*self._kept_for(ws, (message for message in self.kept if message.ahead))]
         heard = _heard_for(nodes, [], self.live_heard)
         if heard["live"]:
             messages.append(heard)
@@ -505,28 +357,18 @@ class Hub:
             for (owner, voter), payload in list(self.voters.items()):
                 if owner == node:
                     messages.append({"type": "voter", "node": voter, "data": payload})
-            if node in self.repeater_health and ws in self.host_viewers:  # Fork feature (repeater health)
-                messages.append({"type": "repeater_health", "node": node, "data": self.repeater_health[node]})
-        if self.names and ws in self.name_viewers:  # Fork feature (callsign names)
-            messages.append({"type": "names", "data": dict(self.names)})
-        if self._may_get(self.link_name_viewers, ws):  # Fork feature (scheduled links): an empty one too, so a page drops old names
-            messages.append({"type": "link_names", "data": self.link_names})
-            messages.append(self._link_ends_message())  # Fork feature (scheduled link countdown)
-        if self._may_get(self.next_link_viewers, ws):  # Fork feature (next scheduled link): likewise
-            messages.append({"type": "next_links", "data": self.next_links})
-        if self._may_get(self.hub_schedule_viewers, ws):  # Fork feature (hub schedule, #268): likewise
-            messages.append(self._hub_schedule_message())
-        if ws in self.open_hub_mark_viewers:  # Fork feature (open hubs, #248): likewise, its user's hubs only
-            messages.append(self._open_hub_marks_message(ws))
-        if ws not in self.without_activities:  # Fork feature (public limited)
-            for payload in list(self.activities.values()):
-                messages.append({"type": "stats", "data": payload})
+            for message in by_node:
+                if node in self.kept[message]:
+                    messages.append(self._payload(message, self.kept[message][node], node))
+        messages += self._kept_for(ws, (message for message in self.kept if not (message.ahead or message.by_node)))
         for message in messages:
-            if not await self._send(ws, message):
+            if isinstance(message, SocketMessage):
+                sent = await self._send_part(ws, message, replayed=True)
+            else:
+                sent = await self._send(ws, message)
+            if not sent:
                 self.remove(ws)
                 return
-        if ws in self.flag_viewers:  # Fork feature (failure flags): read as it is sent, an empty one too, so a page drops old flags
-            await self._send_flags(ws)
 
 
 def _without_addresses(snapshot: dict) -> dict:
@@ -697,7 +539,7 @@ class Engine:
         self._hub_schedule_failing = False  # Fork feature (hub schedule, #268): logged once until it works
         # Fork feature (callsign names): off unless [database] callsign_lookup is set.
         self.callsigns = callsigns.CallsignNames.for_site(
-            settings, self.hub.publish_names, lambda key: callsigns.directory_call(self.directory, key))
+            settings, partial(self.hub.tell, socket_messages.NAMES), lambda key: callsigns.directory_call(self.directory, key))
         # Fork feature (directory tones): off unless [database] tones is set.
         self.tones = tones.ToneDirectory.for_site(settings)
         self.pool = AmiPool()
@@ -976,12 +818,12 @@ class Engine:
             await self._publish_health(snapshot)
             # Fork feature (node roles): hub membership.
             if self.network.observe(snapshot, time.time()):
-                await self.hub.publish_network(self.network.payload())
+                await self.hub.tell(socket_messages.NETWORK, self.network.payload())
             if self.network.active and node_id in self.network.nodes():
                 # Fork feature (not since joining): forget links that left; last key-ups only while Last heard records them.
                 self.last_keyups.seen(snapshot)
                 last_keyup = self.last_keyups.lookup if self._recording() else None
-                await self.hub.publish_network_view(self.network.live_view(time.time(), last_keyup))
+                await self.hub.tell(socket_messages.NETWORK_VIEW, self.network.live_view(time.time(), last_keyup))
             await self._record(snapshot)
             # Fork feature (air time): app_rpt's TX time, every nodestat_seconds.
             self._read_air_time(snapshot)
@@ -1170,7 +1012,7 @@ class Engine:
     async def _publish_health(self, snapshot: dict) -> None:
         node_id = str(snapshot.get("node"))
         if node_id in self.network.repeaters:
-            await self.hub.publish_repeater_health(node_id, repeater_health.summary(snapshot.get("vars") or {}))
+            await self.hub.tell(socket_messages.REPEATER_HEALTH, repeater_health.summary(snapshot.get("vars") or {}), node=node_id)
 
     # Fork feature (RX level meter): read a metered repeater's RX level while its RX is keyed and a page watches it.
     def _meter_rx(self, snapshot: dict, watched: set[str]) -> None:
@@ -1203,7 +1045,7 @@ class Engine:
     async def _publish_today(self, now: float) -> None:
         payload = self.today_counters(now)
         if payload is not None:
-            await self.hub.publish_today(payload)
+            await self.hub.tell(socket_messages.TODAY, payload)
 
     # Fork feature (repeater tile figures): shared with the startup data, so tiles show the counters at once.
     def today_counters(self, now: float) -> dict | None:
@@ -1407,7 +1249,7 @@ class Engine:
                 if not self.hub.favorites:  # Fork fix (favorites on demand): the last page hid them while we waited
                     continue
                 activity = await self._fetch_stats(node)
-                await self.hub.publish_stats(activity.as_dict())
+                await self.hub.tell(socket_messages.STATS, activity.as_dict())
             except Exception:
                 log.exception("stats: update for %s failed; retrying in %.0f seconds", node, LOOP_RETRY)
                 await asyncio.sleep(LOOP_RETRY)
@@ -1574,7 +1416,7 @@ class Engine:
     async def publish_link_names(self) -> None:
         """Fork feature (scheduled links): tell pages which links a scheduled link made, where limited_view allows it."""
         if self.link_runner is not None:
-            await self.hub.publish_link_names(self.link_runner.link_names())
+            await self.hub.tell(socket_messages.LINK_NAMES, self.link_runner.link_names())
             await self.publish_link_ends()  # Fork feature (scheduled link countdown)
 
     async def publish_link_ends(self) -> None:
@@ -1586,7 +1428,7 @@ class Engine:
         except Exception:  # never a reason to hold up the links themselves
             log.exception("scheduled links: could not tell when they end; retrying")
             return
-        await self.hub.publish_link_ends(ends)
+        await self.hub.tell(socket_messages.LINK_ENDS, ends)
 
     async def publish_bridge_tunes(self) -> None:
         """Fork feature (bridges, #228): tell pages each bridge's mode and talkgroup when they changed."""
@@ -1598,7 +1440,7 @@ class Engine:
         if self.scheduled_links is None or not self.settings.has_roles():
             return
         found = next_on_hubs(self.scheduled_links.links(), self.verbs.hubs, self.clock())
-        await self.hub.publish_next_links(limited_view.public_next_links(found))
+        await self.hub.tell(socket_messages.NEXT_LINKS, limited_view.public_next_links(found))
         await self.publish_hub_schedule()  # Fork feature (hub schedule, #268): at the same moments
 
     async def publish_hub_schedule(self) -> None:
@@ -1624,7 +1466,7 @@ class Engine:
             self._hub_schedule_failing = True
             return
         self._hub_schedule_failing = False
-        await self.hub.publish_hub_schedule(schedule, nodes)
+        await self.hub.tell(socket_messages.HUB_SCHEDULE, schedule, nodes=nodes)
 
     async def run_due(self, moment: datetime) -> None:
         """Run every job set for this minute; a one-time job turns itself off."""
@@ -1734,7 +1576,7 @@ class Engine:
             return
         try:
             self.schedule.flags.add(node, reason, time.time() if when is None else when, kind)
-            await self.hub.publish_flags()
+            await self.hub.cut_again(socket_messages.SCHEDULE_FLAGS)
         except sqlite3.Error as exc:
             log.warning("schedule: could not flag %s: %s", node, exc)
 

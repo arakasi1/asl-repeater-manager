@@ -9,6 +9,8 @@ from pathlib import Path
 from aiohttp import web
 from aiohttp.test_utils import AioHTTPTestCase
 
+from live_page import ANYONE
+
 from asl_rm.config import NodeConfig, NodeInfo, Settings, load_settings
 from asl_rm.history import HistoryStore, Keyup
 from asl_rm.monitor import HEARD_PASSES, HEARD_ROW_BUDGET, Engine
@@ -295,7 +297,7 @@ class HeardFeedTests(unittest.IsolatedAsyncioTestCase):
         self.hub_page = HeardFeedSocket()
         self.mesa_page = HeardFeedSocket()
         for socket, node in ((self.hub_page, HUB), (self.mesa_page, MESA)):
-            self.engine.hub.add(socket)
+            self.engine.hub.add(socket, request=ANYONE)
             self.engine.hub.subscribe(socket, {node})
 
     async def asyncTearDown(self):
@@ -327,7 +329,7 @@ class HeardFeedTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_a_relay_the_hub_missed_reaches_its_pages_when_it_ends(self):
         canyon_page = HeardFeedSocket()
-        self.engine.hub.add(canyon_page)
+        self.engine.hub.add(canyon_page, request=ANYONE)
         self.engine.hub.subscribe(canyon_page, {CANYON})
         await self.poll(CANYON, rx=True, links=[(HUB, False)])
         self.engine.keys.open[(CANYON, "local")].started -= 0.3
@@ -350,7 +352,7 @@ class HeardFeedTests(unittest.IsolatedAsyncioTestCase):
         await self.poll(RIDGE, rx=True)
         await self.poll(HUB, links=[(RIDGE, True)])
         late = HeardFeedSocket()
-        self.engine.hub.add(late)
+        self.engine.hub.add(late, request=ANYONE)
         self.engine.hub.subscribe(late, {HUB})
         await self.engine.hub.replay(late)
         [message] = late.heard()
@@ -359,7 +361,7 @@ class HeardFeedTests(unittest.IsolatedAsyncioTestCase):
     async def test_stock_node_feed_still_reaches_its_page(self):
         engine = Engine(stock_settings(), auth=None, directory=None, history=self.history)
         page = HeardFeedSocket()
-        engine.hub.add(page)
+        engine.hub.add(page, request=ANYONE)
         engine.hub.subscribe(page, {"1999"})
         await engine._record({"node": "1998", "online": True, "rx_keyed": True, "conns": []})
         self.assertEqual(page.heard(), [])

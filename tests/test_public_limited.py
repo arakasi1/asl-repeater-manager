@@ -13,7 +13,7 @@ from unittest import mock
 from aiohttp import WSMsgType, WSServerHandshakeError, web
 from aiohttp.test_utils import AioHTTPTestCase
 
-from asl_rm import message_schedule_api, messages_api, netmap_far, server, site_logo, site_logo_api, wording
+from asl_rm import message_schedule_api, messages_api, netmap_far, server, site_logo, site_logo_api, socket_messages, wording
 from asl_rm.airtime import TxCounters
 from asl_rm.astdb import NodeDirectory
 from asl_rm.auth import SESSION_TTL, AuthStore
@@ -329,13 +329,13 @@ class LiveFavoritesActivityTests(HistoryApp, AioHTTPTestCase):
 
     async def live(self, sockets):
         """The types each socket got from a favorites activity sample, up to a counters update everyone gets."""
-        await self.engine.hub.publish_stats({"node": "1991", "busy_pct": 12, "links": 3})
+        await self.engine.hub.tell(socket_messages.STATS, {"node": "1991", "busy_pct": 12, "links": 3})
         today = {"type": "today", "data": {"day": "sample"}}
-        await self.engine.hub.publish_today(today["data"])
+        await self.engine.hub.tell(socket_messages.TODAY, today["data"])
         return [await self.read_until(socket, today) for socket in sockets]
 
     async def test_not_logged_in_gets_no_favorites_activity_with_limited_on_connect_or_later(self):
-        await self.engine.hub.publish_stats({"node": self.NODE, "busy_pct": 5, "links": 1})
+        await self.engine.hub.tell(socket_messages.STATS, {"node": self.NODE, "busy_pct": 5, "links": 1})
         anonymous, replayed = await self.open("limited")
         viewer, viewer_replayed = await self.open("limited", self.log_in("viewer"))
         self.assertNotIn("stats", replayed)
@@ -347,7 +347,7 @@ class LiveFavoritesActivityTests(HistoryApp, AioHTTPTestCase):
             await socket.close()
 
     async def test_read_and_logged_in_sockets_get_favorites_activity_as_before(self):
-        await self.engine.hub.publish_stats({"node": self.NODE, "busy_pct": 5, "links": 1})
+        await self.engine.hub.tell(socket_messages.STATS, {"node": self.NODE, "busy_pct": 5, "links": 1})
         sockets = []
         for public, token in (("read", None), ("read", self.log_in("viewer")), ("limited", self.log_in("operator"))):
             socket, replayed = await self.open(public, token)
@@ -455,7 +455,7 @@ class LoginEndTests(HistoryApp, AioHTTPTestCase):
                 socket, _ = await self.open(public)
                 stale, _ = await self.open(public, "a-cookie-from-an-ended-login")
                 await self.engine.hub.close_ended_logins()
-                await self.engine.hub.publish_today({"public": public})
+                await self.engine.hub.tell(socket_messages.TODAY, {"public": public})
                 self.assertEqual(await self.pong(socket), ["today", "pong"])
                 self.assertEqual(await self.pong(stale), ["today", "pong"])
                 await socket.close()
@@ -479,8 +479,8 @@ class LoginEndTests(HistoryApp, AioHTTPTestCase):
                 hub = self.engine.hub
                 self.auth.drop_session(token)
                 # A message on its way to every socket as the check runs, and one after it.
-                await asyncio.gather(hub.close_ended_logins(), hub.publish_names({"N0CALL": {"name": public}}))
-                await hub.publish_stats({"node": "1950", "keyed": 1})
+                await asyncio.gather(hub.close_ended_logins(), hub.tell(socket_messages.NAMES, {"N0CALL": {"name": public}}))
+                await hub.tell(socket_messages.STATS, {"node": "1950", "keyed": 1})
                 await self.assert_closed(socket)
                 self.assertEqual(await self.pong(other), ["names", "stats", "pong"])
                 await other.close()
@@ -537,13 +537,13 @@ class LiveRepeaterHealthTests(HistoryApp, AioHTTPTestCase):
 
     async def live(self, sockets):
         """The types each socket got from a health dot change, up to a counters update everyone gets."""
-        await self.engine.hub.publish_repeater_health(self.NODE, {**self.HEALTH, "disk_pct": 62})
+        await self.engine.hub.tell(socket_messages.REPEATER_HEALTH, {**self.HEALTH, "disk_pct": 62}, node=self.NODE)
         today = {"type": "today", "data": {"day": "sample"}}
-        await self.engine.hub.publish_today(today["data"])
+        await self.engine.hub.tell(socket_messages.TODAY, today["data"])
         return [await self.read_until(socket, today) for socket in sockets]
 
     async def test_not_logged_in_gets_no_dot_with_limited_on_connect_or_later(self):
-        await self.engine.hub.publish_repeater_health(self.NODE, self.HEALTH)
+        await self.engine.hub.tell(socket_messages.REPEATER_HEALTH, self.HEALTH, node=self.NODE)
         anonymous, replayed = await self.open("limited")
         self.assertNotIn("repeater_health", replayed)
         self.assertEqual(await self.live([anonymous]), [["today"]])
@@ -552,7 +552,7 @@ class LiveRepeaterHealthTests(HistoryApp, AioHTTPTestCase):
         self.assertNotIn("67.2", json.dumps(startup))
 
     async def test_read_and_logged_in_sockets_get_the_dot(self):
-        await self.engine.hub.publish_repeater_health(self.NODE, self.HEALTH)
+        await self.engine.hub.tell(socket_messages.REPEATER_HEALTH, self.HEALTH, node=self.NODE)
         sockets = []
         for public, token in (("read", None), ("limited", self.log_in("viewer")), ("read", self.log_in("operator"))):
             socket, replayed = await self.open(public, token)
@@ -563,7 +563,7 @@ class LiveRepeaterHealthTests(HistoryApp, AioHTTPTestCase):
             await socket.close()
 
     async def test_the_dot_carries_the_summary_only(self):
-        await self.engine.hub.publish_repeater_health(self.NODE, self.HEALTH)
+        await self.engine.hub.tell(socket_messages.REPEATER_HEALTH, self.HEALTH, node=self.NODE)
         self.engine.settings.public = "read"
         socket = await self.client.ws_connect("/ws")
         await socket.send_json({"action": "subscribe", "nodes": [self.NODE]})
@@ -586,7 +586,7 @@ class ScheduleFlagTests(HistoryApp, AioHTTPTestCase):
         """The types the socket got from a new flag, up to a counters update everyone gets."""
         await self.engine.flag_failure(self.NODE, reason, kind=LINK)
         today = {"type": "today", "data": {"day": reason}}
-        await self.engine.hub.publish_today(today["data"])
+        await self.engine.hub.tell(socket_messages.TODAY, today["data"])
         return await self.read_until(socket, today)
 
     async def test_only_operators_and_admins_get_flags_on_connect_and_later(self):
@@ -624,7 +624,7 @@ class ScheduledLinkNameTests(HistoryApp, AioHTTPTestCase):
                 with self.subTest(public=public, role=role):
                     socket, replayed = await self.open(public, token)
                     self.assertEqual("link_names" in replayed, token is not None)
-                    await self.engine.hub.publish_link_names({self.NODE: {"1981": f"{public} {role}"}})
+                    await self.engine.hub.tell(socket_messages.LINK_NAMES, {self.NODE: {"1981": f"{public} {role}"}})
                     await socket.send_json({"action": "ping"})
                     self.assertEqual("link_names" in await self.read_until(socket, {"type": "pong"}), token is not None)
                     await socket.close()
@@ -642,10 +642,10 @@ class ScheduledLinkNameTests(HistoryApp, AioHTTPTestCase):
                 if public == "none" and token is None:
                     continue  # no live connection at all
                 with self.subTest(public=public, role=role):
-                    await self.engine.hub.publish_link_ends(ends("linked"))
+                    await self.engine.hub.tell(socket_messages.LINK_ENDS, ends("linked"))
                     socket, replayed = await self.open(public, token)
                     self.assertEqual("link_ends" in replayed, token is not None)
-                    await self.engine.hub.publish_link_ends(ends("waiting"))
+                    await self.engine.hub.tell(socket_messages.LINK_ENDS, ends("waiting"))
                     await socket.send_json({"action": "ping"})
                     self.assertEqual(await self.read_until(socket, {"type": "pong"}),
                                      ["link_ends", "pong"] if token else ["pong"])
@@ -656,7 +656,7 @@ class ScheduledLinkNameTests(HistoryApp, AioHTTPTestCase):
                 socket, replayed = await self.open(public, token)
                 self.assertIn("link_ends", replayed)
                 self.auth.drop_session(token)
-                await self.engine.hub.publish_link_ends(ends(f"leaving {public}"))
+                await self.engine.hub.tell(socket_messages.LINK_ENDS, ends(f"leaving {public}"))
                 await socket.send_json({"action": "subscribe", "nodes": [self.NODE]})
                 await socket.send_json({"action": "ping"})
                 self.assertNotIn("link_ends", await self.read_until(socket, {"type": "pong"}))
@@ -1713,7 +1713,7 @@ class NoRolesHistoryTests(HistoryApp, AioHTTPTestCase):
         return NoRolesSiteTests.settings(self)
 
     async def test_read_is_unchanged_and_limited_keeps_history_and_favorites(self):
-        await self.engine.hub.publish_stats({"node": "1998", "busy_pct": 5, "links": 1})
+        await self.engine.hub.tell(socket_messages.STATS, {"node": "1998", "busy_pct": 5, "links": 1})
         _, read = await self.ask("/api/bootstrap", "read")
         self.assertEqual((read["sessions"], read["favorites"]), (True, ["favorites.ini"]))
         _, limited = await self.ask("/api/bootstrap", "limited")

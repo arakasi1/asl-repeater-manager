@@ -13,12 +13,13 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from live_page import PageRequest
 from test_bridge_watch import BRIDGE, bridge
 from test_manager_verbs import network
 from test_node_roles import load_logged
 from test_scheduled_links import CANYON, EVENT_1, EVENT_2, EVENT_GUEST, HUB, PARTNER_HUB, RunnerCase, at, nodes
 
-from asl_rm import demo, demo_network, limited_view
+from asl_rm import demo, demo_network, limited_view, socket_messages
 from asl_rm.actions import ActionLog
 from asl_rm.astdb import NodeDirectory
 from asl_rm.auth import AuthStore
@@ -912,10 +913,11 @@ class RedialTests(OpenHubCase):
     async def test_pages_are_told_only_as_it_changes(self):
         told = []
 
-        async def publish_flags():
-            told.append({hub: [flag["node"] for flag in flags] for hub, flags in self.engine.open_hubs.warnings.items()})
+        async def cut_again(message):
+            if message is socket_messages.SCHEDULE_FLAGS:
+                told.append({hub: [flag["node"] for flag in flags] for hub, flags in self.engine.open_hubs.warnings.items()})
 
-        self.engine.hub.publish_flags = publish_flags
+        self.engine.hub.cut_again = cut_again
         self.dial(STATEWIDE, EVENT_2)
         await self.settle()
         for minute in range(1, 4):
@@ -1179,8 +1181,8 @@ class MarkCase(OpenHubCase):
     async def asyncSetUp(self):
         await super().asyncSetUp()
         self.page = Page()
-        self.engine.hub.add(self.page)
-        self.engine.hub.show_open_hub_marks(self.page, lambda marks: marks)
+        admin = self.auth.get_user("ada")
+        self.engine.hub.add(self.page, request=PageRequest(self.engine, admin, self.auth.create_session(admin)))
 
     def told(self):
         """The last ``open_hub_marks`` message the page was sent, {} for none."""

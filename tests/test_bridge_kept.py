@@ -7,6 +7,7 @@ the bridge 1988 dialed into the hub; ``watch()`` is one round of the bridge watc
 import sqlite3
 import unittest
 
+from live_page import ANYONE
 from test_bridge_dial_first import Http, HttpCase
 from test_bridge_out import Page
 from test_bridge_watch import BRIDGE, NET, bridge
@@ -473,7 +474,7 @@ class ToldTests(KeptCase):
     async def asyncSetUp(self):
         await super().asyncSetUp()
         self.page = Page()
-        self.engine.hub.add(self.page)
+        self.engine.hub.add(self.page, request=ANYONE)
 
     def told(self):
         networks = [message["data"] for message in self.page.messages if message["type"] == "network"]

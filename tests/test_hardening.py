@@ -15,6 +15,8 @@ from unittest import mock
 from aiohttp import web
 from aiohttp.test_utils import AioHTTPTestCase
 
+from live_page import ANYONE
+
 from asl_rm import ami
 from asl_rm.admin import tail_lines
 from asl_rm.auth import AuthStore, User
@@ -445,9 +447,7 @@ class WebHardeningTests(AioHTTPTestCase):
             settings=settings,
             auth=SimpleNamespace(user_for_token=lambda token: None),
             hub=SimpleNamespace(
-                add=lambda ws, transport=None: None,
-                show_host=lambda ws: None,
-                show_names=lambda ws: None,
+                add=lambda ws, transport=None, request=None: None,
                 remove=lambda ws: None,
                 snapshots={},
                 subscribe=lambda ws, nodes: self.subscribed.append(nodes),
@@ -845,7 +845,7 @@ class PollGroupIsolationTests(unittest.IsolatedAsyncioTestCase):
         ]
         engine = Engine(Settings(demo=True, nodes=nodes), auth=None, directory=None)
         socket = SnapshotSocket()
-        engine.hub.add(socket)
+        engine.hub.add(socket, request=ANYONE)
         engine.hub.subscribe(socket, {"1998", "1999"})
         return engine, socket
 

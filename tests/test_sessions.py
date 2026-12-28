@@ -16,6 +16,8 @@ from unittest import mock
 from aiohttp import web
 from aiohttp.test_utils import AioHTTPTestCase
 
+from live_page import ANYONE
+
 from asl_rm import demo
 from asl_rm.auth import User
 
@@ -600,7 +602,7 @@ class SnapshotPrivacyTests(unittest.IsolatedAsyncioTestCase):
     async def test_websocket_snapshots_carry_no_link_addresses(self):
         engine = Engine(demo_settings(), auth=None, directory=None)
         socket = Socket()
-        engine.hub.add(socket)
+        engine.hub.add(socket, request=ANYONE)
         engine.hub.subscribe(socket, {"1998"})
         await engine._poll_group(["1998"], {"1998"})
         await engine.hub.replay(socket)
@@ -615,7 +617,7 @@ class SnapshotPrivacyTests(unittest.IsolatedAsyncioTestCase):
         engine = Engine(load_settings(HUB_DEMO), auth=None, directory=None)
         nodes = set(engine.settings.monitored_ids())
         socket = Socket()
-        engine.hub.add(socket)
+        engine.hub.add(socket, request=ANYONE)
         engine.hub.subscribe(socket, nodes)
         for group in engine._host_groups(nodes):
             await engine._poll_group(group, nodes)

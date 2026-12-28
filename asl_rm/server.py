@@ -44,6 +44,7 @@ from .verbs import UNDO_SECONDS, Change, TakenOut, Verbs, refused
 from . import access  # Fork fix (callsigns in the lists)
 from . import action_kinds  # Fork feature (operators' Action log)
 from .bridge_watch import cut_first  # Fork feature (bridges, #229)
+from . import socket_messages
 from . import sysinfo
 from . import limited_view  # Fork feature (public limited)
 from . import netmap  # Fork feature (network map)
@@ -1097,11 +1098,12 @@ async def favorites_get(request: web.Request) -> web.Response:
         return web.json_response({"error": "favorites file was not found"}, status=404)
     except ValueError as exc:
         return web.json_response({"error": str(exc)}, status=400)
+    activities = engine.hub.kept[socket_messages.STATS]
     return web.json_response({
         "file": name,
         "version": version,  # Fork feature (favorites version check)
         "items": [_favorites_mark_locked(request, _favorite_view(engine, item), item) for item in items],
-        "stats": {node: engine.hub.activities.get(node) for node in (item.node for item in items if item.node) if node in engine.hub.activities},
+        "stats": {item.node: activities[item.node] for item in items if item.node and item.node in activities},
     })
 
 
@@ -2122,7 +2124,7 @@ async def schedule_seen(request: web.Request) -> web.Response:
     elif not user.allows("admin"):
         kinds = (LINK,)
     _schedule(engine).flags.see(user.name, nodes, upto, kinds)
-    await engine.hub.publish_flags()
+    await engine.hub.cut_again(socket_messages.SCHEDULE_FLAGS)
     return web.json_response({"ok": True})
 
 
@@ -2457,37 +2459,9 @@ async def websocket(request: web.Request) -> web.WebSocketResponse:
         raise web.HTTPUnauthorized(text="login required")
     socket = web.WebSocketResponse(heartbeat=20)
     await socket.prepare(request)
-    engine.hub.add(socket, request.transport)
+    engine.hub.add(socket, request.transport, request=request)  # who gets which message: the rules in socket_messages
     if request["user"] is not None:
         engine.hub.close_with_login(socket, lambda: limited_view.login_stands(request))
-    # Fork feature (public limited): no favorites activity for someone not logged in with limited.
-    # Decided once here; logging in reloads the page, which opens a new socket.
-    if limited_view.applies(request):
-        engine.hub.hide_activities(socket)
-    # Fork feature (repeater health): repeaters' health dots follow the header pill's rule.
-    if limited_view.may_see_host(request):
-        engine.hub.show_host(socket)
-    # Fork feature (callsign names): names only where limited_view allows them.
-    if limited_view.may_see_names(request):
-        engine.hub.show_names(socket)
-    # Fork feature (bridges, #228): whether each bridge answers, only where limited_view allows it.
-    if limited_view.may_see_bridge_status(request):
-        engine.hub.show_bridge_status(socket, lambda: limited_view.may_see_bridge_status(request))
-    # Fork feature (failure flags): a scheduled action's ⚠ only where limited_view allows it.
-    if limited_view.may_see_schedule_flags(request):
-        engine.hub.show_flags(socket, lambda: limited_view.schedule_flags(request))
-    # Fork feature (scheduled links): which links they made and when those end, only for a logged-in user.
-    if limited_view.may_see_scheduled_links(request):
-        engine.hub.show_link_names(socket, lambda: limited_view.may_see_scheduled_links(request))
-    # Fork feature (next scheduled link): each hub's name and start time, for whoever may watch the network.
-    if limited_view.may_see_next_links(request):
-        engine.hub.show_next_links(socket, lambda: limited_view.may_see_next_links(request))
-    # Fork feature (hub schedule, #268): each hub box's schedule line, for whoever may watch the network.
-    if limited_view.may_see_hub_schedule(request):
-        engine.hub.show_hub_schedule(socket, lambda: limited_view.may_see_hub_schedule(request))
-    # Fork feature (open hubs, #248): who brings what to an open hub, only for those who may control it.
-    if limited_view.may_see_open_hub_marks(request):
-        engine.hub.show_open_hub_marks(socket, lambda marks: limited_view.open_hub_marks_for(request, marks))
     clicks = netmap_far.Clicks()  # Fork feature (network map far rings): this socket's "+N" clicks, throttled
     try:
         async for message in socket:

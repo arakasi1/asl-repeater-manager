@@ -3,6 +3,7 @@
 import asyncio
 import unittest
 
+from live_page import ANYONE
 from test_link_classes import HUB, ClassApp, conn, snap
 from test_manager_verbs import VerbCase, network, node
 from test_network import ROLES, NetworkSocket
@@ -204,7 +205,7 @@ class BridgeNetworkMessageTests(unittest.IsolatedAsyncioTestCase):
     async def test_the_hub_demo_places_its_bridge_in_the_hub(self):
         engine = Engine(load_settings(HUB_DEMO), auth=None, directory=None)
         socket = NetworkSocket()
-        engine.hub.add(socket)
+        engine.hub.add(socket, request=ANYONE)
         engine.hub.subscribe(socket, {HUB})
 
         def placed():

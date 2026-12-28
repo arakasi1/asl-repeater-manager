@@ -36,13 +36,13 @@ class DemoStatsLoopTests(unittest.IsolatedAsyncioTestCase):
                     ticks += 1
                     await asyncio.sleep(0)
 
-            async def publish(payload):
+            async def tell(_message, payload):
                 published.append((payload["node"], ticks))
                 # Stops a loop that never yields too, so a regression fails instead of hanging.
                 if len(published) >= 6:
                     engine.stop.set()
 
-            engine.hub.publish_stats = publish
+            engine.hub.tell = tell
             beat = asyncio.create_task(ticker())
             try:
                 await asyncio.wait_for(engine._stats_loop(), 5)

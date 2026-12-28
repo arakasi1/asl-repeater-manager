@@ -4,6 +4,8 @@ import asyncio
 import unittest
 from pathlib import Path
 
+from live_page import ANYONE
+
 from asl_rm.config import NodeConfig, NodeInfo, Settings, load_settings
 from asl_rm.monitor import Engine
 from asl_rm.network import NetworkTracker
@@ -144,7 +146,7 @@ class EngineNetworkTests(unittest.IsolatedAsyncioTestCase):
         engine = Engine(load_settings(HUB_DEMO), auth=None, directory=None)
         self.assertTrue(engine.network.active)
         socket = NetworkSocket()
-        engine.hub.add(socket)
+        engine.hub.add(socket, request=ANYONE)
         engine.hub.subscribe(socket, {"1993"})
 
         def placed():
@@ -161,7 +163,7 @@ class EngineNetworkTests(unittest.IsolatedAsyncioTestCase):
 
         # A page that joins later gets the current membership straight away.
         late = NetworkSocket()
-        engine.hub.add(late)
+        engine.hub.add(late, request=ANYONE)
         engine.hub.subscribe(late, {"1990"})
         await engine.hub.replay(late)
         self.assertEqual(late.of("network")[-1]["data"], engine.network.payload())
@@ -172,7 +174,7 @@ class EngineNetworkTests(unittest.IsolatedAsyncioTestCase):
         engine = Engine(Settings(demo=True, nodes=nodes), auth=None, directory=None)
         self.assertFalse(engine.network.active)
         socket = NetworkSocket()
-        engine.hub.add(socket)
+        engine.hub.add(socket, request=ANYONE)
         engine.hub.subscribe(socket, {"1998"})
         await self.run_until(engine, lambda: len(socket.of("snapshot")) >= 2)
         self.assertEqual(socket.of("network"), [])

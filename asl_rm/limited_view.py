@@ -221,7 +221,9 @@ says what the site had planned and who was linked where, so under every public
 value only logged-in users get it (``may_see_runs``). It is in no other answer
 and no socket message (#152).
 
-Upstream's handlers ask the questions here through small edits marked
+The live connection's messages name their rules here in ``socket_messages`` (#329),
+where one without a rule can't be defined and one for everyone says so
+(``everyone``). Upstream's handlers ask the other questions here through small edits marked
 ``Fork feature (public limited)``. Everything is trimmed on the server: what
 the page doesn't show is still published if it is sent. The live connection's
 handler is wrapped by ``capped`` so one client can't tie up the hub; an IPv6
@@ -262,6 +264,12 @@ SOCKETS_PER_ADDRESS = 10
 def applies(request: web.Request) -> bool:
     """True when this request gets the limited view: public = limited and nobody is logged in."""
     return request.app["engine"].settings.public == "limited" and request["user"] is None
+
+
+def everyone(_request: web.Request) -> bool:
+    """The rule of a socket message that goes to whoever has a live connection (``socket_messages``). With public = none
+    that is only logged-in users."""
+    return True
 
 
 def login_stands(request: web.Request) -> bool:
@@ -379,6 +387,12 @@ def bridge_kept(links: Iterable[tuple[str, str]]) -> list[dict[str, str]]:
     ``kept``, #317): each such link, as the hub that dialed and the outside node, which the map shows everyone anyway.
     Never who chose it, or when."""
     return [{"source": source, "remote": remote} for source, remote in links]
+
+
+def may_see_favorites_activity(request: web.Request) -> bool:
+    """Whether this socket may carry favorites activity (``stats`` messages): the host facts' rule, so
+    with limited not someone's who isn't logged in, whose page shows no favorites, and a new value fails closed."""
+    return may_see_host(request)
 
 
 def may_watch_favorites(request: web.Request) -> bool:

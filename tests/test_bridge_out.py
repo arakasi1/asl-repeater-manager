@@ -8,10 +8,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from live_page import ANYONE
 from test_bridge_watch import BRIDGE, BridgeCase
 from test_scheduled_links import EVENT_1, EVENT_2, EVENT_GUEST, HUB, STATEWIDE, RunnerCase
 
-from asl_rm import limited_view
+from asl_rm import limited_view, socket_messages
 from asl_rm.astdb import NodeDirectory
 from asl_rm.auth import AuthStore
 from asl_rm.config import NodeConfig, Settings
@@ -34,7 +35,7 @@ class OutCase(BridgeCase):
     async def asyncSetUp(self):
         await super().asyncSetUp()
         self.page = Page()
-        self.engine.hub.add(self.page)
+        self.engine.hub.add(self.page, request=ANYONE)
 
     def told(self):
         """What the last network message said of the bridge's being out, None for nothing."""
@@ -167,10 +168,11 @@ class OverdueTests(OutCase):
     async def test_pages_are_sent_it_only_as_it_changes(self):
         sent = []
 
-        async def publish_flags():
-            sent.append(dict(self.engine.bridge_watch.overdue))
+        async def cut_again(message):
+            if message is socket_messages.SCHEDULE_FLAGS:
+                sent.append(dict(self.engine.bridge_watch.overdue))
 
-        self.engine.hub.publish_flags = publish_flags
+        self.engine.hub.cut_again = cut_again
         await self.out_and_back_unanswered()
         await self.watch("19:01:02")
         await self.watch("19:01:04")

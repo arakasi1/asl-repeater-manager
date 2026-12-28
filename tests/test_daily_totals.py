@@ -11,6 +11,8 @@ from zoneinfo import ZoneInfo
 from aiohttp import web
 from aiohttp.test_utils import AioHTTPTestCase
 
+from live_page import ANYONE
+
 from asl_rm.config import NodeConfig, NodeInfo, Settings, load_settings
 from asl_rm.history import HistoryStore, Keyup
 from asl_rm.monitor import Engine
@@ -332,7 +334,7 @@ class EngineTests(unittest.IsolatedAsyncioTestCase):
     def engine(self, settings):
         engine = Engine(settings, auth=None, directory=None, history=self.history, totals=self.store)
         page = Page()
-        engine.hub.add(page)
+        engine.hub.add(page, request=ANYONE)
         engine.hub.subscribe(page, set(settings.monitored_ids()))
         return engine, page
 
@@ -357,7 +359,7 @@ class EngineTests(unittest.IsolatedAsyncioTestCase):
         self.assertGreater(engine.daily.today(time.time())["nodes"][RIDGE]["tx_seconds"], 0)
 
         late = Page()
-        engine.hub.add(late)
+        engine.hub.add(late, request=ANYONE)
         engine.hub.subscribe(late, {HUB})
         await engine.hub.replay(late)
         self.assertEqual(late.today()[-1]["nodes"][RIDGE]["keyups"], 1)

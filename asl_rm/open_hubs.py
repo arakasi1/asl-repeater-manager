@@ -72,10 +72,11 @@ import logging
 import time
 from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass, field, replace
+from functools import partial
 from types import SimpleNamespace
 from typing import Any
 
-from . import callsigns, demo
+from . import callsigns, demo, socket_messages
 from .actions import DONE, FAILED
 from .ami import AmiError
 from .commands import ilink
@@ -523,7 +524,8 @@ class OpenHubWatch:
                 engine.session_store.set_drop_reason(hub, remote, why)
 
         return cls(engine.verbs, rules, record=engine.record, clock=lambda: engine.clock(), reason=reason,
-                   told_warnings=lambda: engine.hub.publish_flags(), told_marks=engine.hub.publish_open_hub_marks)
+                   told_warnings=lambda: engine.hub.cut_again(socket_messages.SCHEDULE_FLAGS),
+                   told_marks=partial(engine.hub.tell, socket_messages.OPEN_HUB_MARKS))
 
     async def run(self, stop: asyncio.Event, clock: Callable[[], float]) -> None:
         """``tick`` every ``EVERY`` seconds until ``stop`` is set."""

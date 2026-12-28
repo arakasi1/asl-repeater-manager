@@ -349,7 +349,7 @@ class LimitedTests(PlayCase):
     async def test_a_skip_tells_them_nothing(self):
         self.engine.settings.public = "limited"
         told = []
-        with mock.patch.object(self.engine.hub, "publish_flags", side_effect=lambda: told.append("flags")):
+        with mock.patch.object(self.engine.hub, "cut_again", side_effect=lambda _message: told.append("flags")):
             self.assertIn("skipped", await self.play_on_schedule(EVENT_1))
         self.assertEqual((told, self.flags()), ([], {}))
 

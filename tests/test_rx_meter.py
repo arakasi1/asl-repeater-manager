@@ -12,6 +12,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
+from live_page import ANYONE
+
 from asl_rm import demo_network
 from asl_rm.ami import AmiError
 from asl_rm.config import RX_METER_DRIVERS, Settings, load_settings
@@ -426,8 +428,8 @@ class HubTests(unittest.IsolatedAsyncioTestCase):
     async def test_levels_go_only_to_pages_watching_the_repeater(self):
         hub = Hub()
         watching, elsewhere = mock.AsyncMock(), mock.AsyncMock()
-        hub.add(watching)
-        hub.add(elsewhere)
+        hub.add(watching, request=ANYONE)
+        hub.add(elsewhere, request=ANYONE)
         hub.subscribe(watching, {"1990"})
         hub.subscribe(elsewhere, {"1991"})
         await hub.publish_rx_level("1990", {"avg": -9.0})

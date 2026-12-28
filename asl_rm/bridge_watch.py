@@ -94,7 +94,7 @@ from contextlib import asynccontextmanager, contextmanager
 from dataclasses import replace
 from typing import Any, NamedTuple
 
-from . import limited_view
+from . import limited_view, socket_messages
 from .actions import DONE, FAILED
 from .ami import AmiError
 from .commands import ilink
@@ -238,11 +238,12 @@ class BridgeWatch:
             return None
         watch = cls(engine.verbs, engine.scheduled_links,
                     lambda hub, remote: engine.class_rule.classify(hub, remote, OUTGOING) == LINKED,
-                    record=engine.record, clock=lambda: engine.clock(), told_overdue=lambda: engine.hub.publish_flags())
+                    record=engine.record, clock=lambda: engine.clock(),
+                    told_overdue=lambda: engine.hub.cut_again(socket_messages.SCHEDULE_FLAGS))
 
         async def told_out() -> None:
             engine.network.bridges_out, engine.network.bridges_kept = watch.out, watch.kept
-            await engine.hub.publish_network(engine.network.payload())
+            await engine.hub.tell(socket_messages.NETWORK, engine.network.payload())
 
         watch.told_out = told_out
         engine.network.bridges_out = watch.out  # Fork fix (#242): the saved drops' until the first round
