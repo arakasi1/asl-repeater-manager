@@ -526,7 +526,8 @@ class Engine:
         self.run_summaries = self._summaries()  # Fork feature (run summaries)
         # Fork feature (bridges, #224): drops a bridge from its hub while the hub links out; None without a bridge.
         self.bridge_watch = BridgeWatch.for_engine(self)
-        self.verbs.bridge_watch = self.bridge_watch  # #229: the verbs drop it before they dial out
+        if self.bridge_watch is not None:
+            self.verbs.bridge_watch = self.bridge_watch  # it sends each change of theirs
         # Fork feature (open hubs, #245): drops a visitor that brings too many; None without a hub with max_behind.
         self.open_hubs = OpenHubWatch.for_engine(self)
         self._link_ticks: set[asyncio.Task] = set()

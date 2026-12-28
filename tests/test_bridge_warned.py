@@ -246,7 +246,7 @@ class MovedElsewhereTests(WarnedCase):
 
     async def test_nor_does_one_that_read_the_links_before_it_was_in(self):
         watch, going, read = self.engine.bridge_watch, asyncio.Event(), asyncio.Event()
-        links, moved = watch._links, watch.moved
+        links, moved = watch._links, watch._moved
 
         async def slow(node):
             found = await links(node)
@@ -264,7 +264,7 @@ class MovedElsewhereTests(WarnedCase):
             going.set()
             await moved(*args)
 
-        watch.moved = then_moved
+        watch._moved = then_moved
         self.as_it_is_dialed(round_begins)
         await self.moves(EVENT_2)
         await self.round

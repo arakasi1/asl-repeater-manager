@@ -618,12 +618,11 @@ class ScheduledLinkRunner:
         is a choice for each, so the owner needs the hubs that dialed them, as for its Link to. The same wherever the
         bridge is by then: to be moved, in the target already or to go back there. Raises Unread when one of those hubs
         can't tell. A start that was cut short isn't judged by that again."""
-        watch = self.verbs.bridge_watch
-        if not run.keep_in or run.node not in self.verbs.bridges or watch is None:
+        if not run.keep_in or run.node not in self.verbs.bridges:
             return []
         heard_on, planned.keeps = planned.keeps, []
         if not resumed:
-            heard_on = list(await watch.heard_on(run.node, run.target))
+            heard_on = list(await self.verbs.bridge_watch.heard_on(run.node, run.target))
             planned.touches |= {keep.source for keep in heard_on}
         return heard_on
 
@@ -632,7 +631,7 @@ class ScheduledLinkRunner:
         run keeps bridges in. Returns what the action log is to say of it besides: those that the owner may no longer choose
         it for, and why, or what a bridge's own run keeps it in for (``_window_links``)."""
         watch, not_kept = self.verbs.bridge_watch, []
-        if not run.keep_in or watch is None:
+        if not run.keep_in:
             return not_kept
         if run.node in self.verbs.bridges:
             return [*self.verbs.kept_in(heard_on), f"{self.verbs.name(run.node)} kept in for the whole window"]
@@ -648,7 +647,7 @@ class ScheduledLinkRunner:
         """The choices that hubs' runs in progress make for a bridge coming into ``hub`` (#319): one for each outside link
         that such a run brought there and keeps bridges in for, when its owner may choose that for this one, as at the
         start for a bridge that is there."""
-        found = await self.verbs.bridge_watch.brought_by_runs(bridge, hub) if self.verbs.bridge_watch is not None else {}
+        found = await self.verbs.bridge_watch.brought_by_runs(bridge, hub)
         return [keep for keep, owners in found.items()
                 if any(not self.barred(owner, TakenOut(bridge, hub, (keep,)).controls) for owner in owners)]
 
@@ -1033,39 +1032,34 @@ class ScheduledLinkRunner:
             run, await self.verbs.links_now(run.node, run.target))
 
     def _saved_drop(self, run: Run) -> BridgeDrop | None:
-        watch = self.verbs.bridge_watch
-        return watch.saved_drop(run.node) if watch is not None and run.node in self.verbs.bridges else None
-
-    async def _not_back(self, run: Run) -> None:
-        if run.node in self.verbs.bridges and self.verbs.bridge_watch is not None:
-            await self.verbs.bridge_watch.not_back(run.node, run.target)
+        return self.verbs.bridge_watch.saved_drop(run.node) if run.node in self.verbs.bridges else None
 
     async def _drop_scheduled(self, run: Run, now: float) -> bool:
-        """Drop the link the run made, unless a stop came just after that; False when it is still there, which is told.
-
-        A bridge's drop for the target is forgotten first, so that the watcher doesn't bring it back meanwhile, and
-        again once it has left: the watcher may have dropped it at the same time.
-        """
-        link = Link(run.node, run.target)
-        await self._not_back(run)
+        """Drop the link the run made, unless a stop came just after that; False when it is still there, which is told."""
+        link, commands = Link(run.node, run.target), []
 
         async def plan() -> Change:
             return self.verbs.plan(run.node, run.target, "",
                                    drop=[] if await self.verbs.has_left(run.node, run.target) else [link])
 
-        outcome = await self._carry_out(run, plan)
-        error = outcome.error
-        if outcome.ok and not await self.verbs.has_left(run.node, run.target, self.verbs.confirm_seconds):
-            error = f"{self.verbs.name(run.node)} is still linked to {self.verbs.name(run.target)}"
-        if error:
-            await self._trouble(run, now, error, outcome.commands)
+        async def take_out() -> bool:
+            outcome = await self._carry_out(run, plan)
+            error = outcome.error
+            if outcome.ok and not await self.verbs.has_left(run.node, run.target, self.verbs.confirm_seconds):
+                error = f"{self.verbs.name(run.node)} is still linked to {self.verbs.name(run.target)}"
+            if error:
+                await self._trouble(run, now, error, outcome.commands)
+                return False
+            commands.extend(outcome.commands)
+            return True
+
+        if not await self.verbs.bridge_watch.leaves_for_good(run.node, run.target, take_out):
             return False
-        await self._not_back(run)
         run.gone = True
         self.store.save(run)
-        if outcome.commands:
+        if commands:
             self.dropped(run)
-            self._log(run, END, now, *outcome.commands)
+            self._log(run, END, now, *commands)
             if run.phase == ENDING:
                 self._left[run.id] = self.alerts.clock()
                 if run.node not in self.verbs.repeaters:
@@ -1138,9 +1132,7 @@ class ScheduledLinkRunner:
                 item.back = True
                 continue
             except _BackLater as why:
-                with self.verbs.bridge_watch.keeping(why.keeps):
-                    if why.drop is not None:
-                        await self.verbs.bridge_watch.moved([], why.drop)
+                await self.verbs.bridge_watch.comes_later(why.drop, why.keeps)
                 later.append(str(why))
                 item.back = True
                 continue
@@ -1196,7 +1188,7 @@ class ScheduledLinkRunner:
         """Raise _BackLater when an old link is a bridge's to a hub that it can't join now, as that one links out, or
         that the watcher is to return it to already. Returns the choices to make it with: what hubs' runs keep it in for."""
         watch = self.verbs.bridge_watch
-        if watch is None or run.node not in self.verbs.bridges or item.remote not in self.verbs.hubs:
+        if run.node not in self.verbs.bridges or item.remote not in self.verbs.hubs:
             return []
         keeps = await self._kept_by_hubs(run.node, item.remote)
         causes, saved = await watch.keeps_out(run.node, item.remote, keeps), self._saved_drop(run)
