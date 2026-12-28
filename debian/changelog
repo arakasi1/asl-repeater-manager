@@ -1,3 +1,15 @@
+asl-repeater-manager (1.1.0) unstable; urgency=medium
+
+  * A bridge's own menu now has Link to…, Disconnect and Scheduled links…. Link to… offers only your own hubs, never an outside node. Disconnect takes the bridge out of its hub, and it stays out until someone links it again.
+  * A bridge still leaves its hub while the hub is linked to an outside node, but you can now have it kept in. When a hub's Link to would take a bridge out, the question has a box for that. It is never ticked for you, and it covers only that one outside link. The bridge's card says what it is kept in for, and the action log says who chose it.
+  * Moving a bridge into a hub that is linked out now warns where the bridge will be heard and asks, where it was refused before. That is also how to bring a bridge back in the middle of a net.
+  * Scheduled links: a hub's link has a box that keeps the bridge in, off for every link you have now. A bridge can have scheduled links of its own into your hubs, and goes back to its old hub at the end. If the hub it is to join is linked out, it waits and joins when that link ends, unless you tick the box to join anyway.
+  * Fixed: if an outside link ended just as a bridge was being moved to another hub, the bridge could end up in both hubs.
+  * Fixed: when Link to… on a repeater, or Add or Link to… on a hub card with the map off, was refused, the reason was hidden behind the open list. The list now closes when you pick a node, and the question shows on the card.
+  * With the map off, a bridge's name is no longer cut off on its card. On the map, the details that show on hover no longer cover an open question.
+
+ -- Cody Anderson <70287898+arakasi1@users.noreply.github.com>  Sun, 27 Dec 2026 19:21:14 -0700
+
 asl-repeater-manager (1.0.2) unstable; urgency=medium
 
   * Fixed: on Debian 12, the dashboard could hang when it was stopped or restarted, until systemd killed it. Debian 13 was not affected.
