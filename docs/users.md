@@ -22,6 +22,7 @@ Admins manage the accounts in the [Admin page](admin.md)'s **Users** tab, the fi
 
 - **Add user** and **Edit** each open a small form. Edit changes the role and the nodes, and can set a new password (leave it blank to keep the current one); a new password asks first and logs that user out everywhere.
 - **Nodes they may control** is **All nodes**, or **Only these nodes** with at least one ticked. A node in someone's limit that isn't on the site any more says so and stays in the limit until you untick it.
+- **A limit on an admin** guards against mistakes, not against someone who means to get around it. The dashboard refuses an admin the nodes outside their limit, but they still manage every account, their own included, so they can lift the limit or give another account more nodes than they have. With the [admin tools](admin.md#admin-tools) on they can also edit the config files and restore backups. For a limit that holds, make the account an operator.
 - **Last login** comes from the successful logins in the [action log](action-log.md), so an account with none there says how far back that goes, "none in 90 days". A login lasts 12 hours and counts once, when it was made. The first admin account is logged in as it is created, which isn't in the log as a login.
 - **Remove** asks first; that user's scheduled actions stop running. The last admin cannot be removed or turned into an operator or viewer.
 
