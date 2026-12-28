@@ -1090,9 +1090,10 @@ class Verbs:
         """Disconnect for a bridge (#316): drops every link it has, one to a hub from the end that dialed it.
 
         While it is out of its hub for an outside link there may be none to drop: its saved drop is forgotten then, so it
-        stays out when that link ends, and its Undo saves the drop again.
+        stays out when that link ends, and its Undo saves the drop again. One whose return was just sent is dropped again.
         """
-        saved = self.bridge_watch.saved_drop(bridge)
+        # Both before the links are read, as in ``_move_bridge``.
+        saved, coming = self.bridge_watch.saved_drop(bridge), self.bridge_watch.coming_home(bridge)
         own, (held, silent) = await asyncio.gather(self.answering(bridge), self._held_by_hubs(bridge))
         links = {other: conn for other, conn in self._both_ends(own, held).items() if NODE_RE.fullmatch(other)}
         for hub in filter(silent.__contains__, self.hubs):
@@ -1110,8 +1111,11 @@ class Verbs:
             confirm += f"? It won't go back to {self.name(saved.hub)}."
         else:
             confirm += "? It will be in no hub." if hubs else " from every link?"
-        change = self._change(bridge, "", f"Disconnected {self.name(bridge)}", [], await self.bridge_links(bridge, links),
-                              confirm, {bridge: hubs})
+        dropped = await self.bridge_links(bridge, links)
+        if coming is not None and coming.hub not in links:
+            # Its link home may be there and not show yet (#347), so it is dropped as if it did.
+            dropped.append(Link(bridge, coming.hub, coming.mode, coming.permanent))
+        change = self._change(bridge, "", f"Disconnected {self.name(bridge)}", [], dropped, confirm, {bridge: hubs})
         change.cleared = change.for_watch.stays_out = True
         change.out_of = saved
         if saved is not None:  # the hub it was to go back to is changed too
@@ -1216,7 +1220,7 @@ class Verbs:
         may have changed meanwhile. So whatever a change needs to go ahead (the
         user's rights, the answer to its question) belongs in ``plan``, which
         raises to send nothing. From that second plan on the bridge watch brings
-        no bridge that the change moves back to another hub (``BridgeWatch.planning``).
+        no bridge that the change moves back to another hub, nor one that it disconnects (``BridgeWatch.planning``).
 
         With ``undo`` False (a change the schedule makes) that user's Undo is left as it is.
         While another change to one of the nodes runs, this waits up to ``wait`` seconds, and then raises VerbBusy. It

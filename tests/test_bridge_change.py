@@ -14,6 +14,7 @@ from test_bridge_schedule import ScheduleCase
 from test_bridge_watch import BRIDGE, NET, BridgeCase
 from test_scheduled_links import EVENT_1, EVENT_2, EVENT_GUEST, HUB, STATEWIDE, RunnerCase, at
 
+from asl_rm.bridge_watch import RETRY
 from asl_rm.verbs import VerbError
 
 LEAVES, RETURNS = f"{BRIDGE} ilink 11 {HUB}", f"{BRIDGE} ilink 13 {HUB}"
@@ -460,7 +461,7 @@ class UndoOfAMoveWhileOutTests(ChangeCase):
 
 
 class HubFreeMeanwhile:
-    """The bridge is out of its hub for an outside link that ends just as something takes it to another hub (#343)."""
+    """The bridge is out of its hub for an outside link that ends just as something else is done with it (#343, #347)."""
 
     async def begins_out(self):
         await self.again()
@@ -507,6 +508,28 @@ class HubFreeMeanwhile:
             return {**snapshot, "conns": [conn for conn in snapshot["conns"] if str(conn["node"]) != gone]}
 
         self.scripted.on_read = hides
+
+    async def a_return_is_being_sent(self, refused_before=False):
+        """The hub is free and a round is sending the return, which is carried out once ``answered`` is set; with
+        ``refused_before`` one before it was refused. Returns that round and ``answered``."""
+        self.drop(HUB, STATEWIDE)
+        if refused_before:
+            self.dials_fail("refused")
+            await self.round([RETURNS])
+            self.on_send = None
+            self.now += RETRY + 1
+        send, answered, asked = self.scripted.send, asyncio.Event(), asyncio.Event()
+
+        async def slowly(command, local):
+            if command.endswith(RETURNS):
+                asked.set()
+                await answered.wait()
+            return await send(command, local)
+
+        self.scripted.send = slowly
+        sending = asyncio.create_task(self.engine.bridge_watch.tick(self.now))
+        await asked.wait()
+        return sending, answered
 
 
 class MoveAsItsHubIsFreeTests(HubFreeMeanwhile, ScheduleCase, ChangeCase):
@@ -573,18 +596,7 @@ class MoveAsItsHubIsFreeTests(HubFreeMeanwhile, ScheduleCase, ChangeCase):
 
     async def test_a_round_that_is_sending_the_return_as_the_move_is_planned(self):
         await self.begins_out()
-        self.drop(HUB, STATEWIDE)
-        send, answered, asked = self.scripted.send, asyncio.Event(), asyncio.Event()
-
-        async def slowly(command, local):
-            if command.endswith(RETURNS):
-                asked.set()
-                await answered.wait()
-            return await send(command, local)
-
-        self.scripted.send = slowly
-        sending = asyncio.create_task(self.engine.bridge_watch.tick(self.now))
-        await asked.wait()
+        sending, answered = await self.a_return_is_being_sent()
         moving = asyncio.create_task(self.change("add", EVENT_2, BRIDGE))
         for _ in range(200):
             await asyncio.sleep(0)
@@ -626,6 +638,110 @@ class MoveAsItsHubIsFreeTests(HubFreeMeanwhile, ScheduleCase, ChangeCase):
         self.assertEqual(self.sent, [])
         await self.round([RETURNS])
         self.is_left({HUB}, OUT_FOR_STATEWIDE)
+
+
+class DisconnectAsItsHubIsFreeTests(HubFreeMeanwhile, ScheduleCase, ChangeCase):
+    """Disconnect of the bridge while it is out, so that it stays out (#347)."""
+
+    async def stays_out_until_undone(self):
+        for later in (0, RETRY + 1):
+            self.now += later
+            await self.round([])
+            self.is_left(())
+        self.assertTrue((await self.change("undo", "ada")).ok)
+        await self.watch()
+        await self.watch()
+        self.is_left({HUB})
+
+    async def test_at_every_step_it_stays_out_and_undo_takes_it_home(self):
+        for step in itertools.count():
+            with self.subTest(step=step):
+                await self.begins_out()
+                rounds = self.frees_the_hub_at(step)
+                outcome = await self.change("disconnect", BRIDGE)
+                if not rounds:
+                    break
+                await asyncio.gather(*rounds)
+                self.assertEqual((outcome.ok, outcome.undo), (True, True), outcome)
+                await self.stays_out_until_undone()
+        self.assertGreater(step, 9)
+
+    async def test_with_the_return_sent_and_its_link_not_showing_yet_that_link_is_dropped(self):
+        for answered in (True, False):
+            with self.subTest(answered=answered):
+                await self.begins_out()
+                asked = (await self.engine.verbs.disconnect(BRIDGE)).confirm
+                await self.return_is_on_its_way(answered=answered)
+                self.assertEqual((await self.engine.verbs.disconnect(BRIDGE)).confirm, asked)
+                outcome = await self.change("disconnect", BRIDGE)
+                self.assertEqual((outcome.ok, outcome.undo, self.sent), (True, True, [LEAVES]))
+                await self.stays_out_until_undone()
+
+    async def test_over_the_page_it_stays_out_or_is_asked_about_again(self):
+        done = []
+        for step in itertools.count():
+            with self.subTest(step=step):
+                await self.begins_out()
+                _status, asked = await self.call("/api/network/disconnect", node=BRIDGE)
+                rounds = self.frees_the_hub_at(step)
+                _status, data = await self.call("/api/network/disconnect", node=BRIDGE, confirm=asked["confirm"])
+                if not rounds:
+                    break
+                await asyncio.gather(*rounds)
+                await self.round([])
+                done.append(data["ok"])
+                self.is_left(() if data["ok"] else {HUB})
+        self.assertEqual(done, sorted(done))  # once the last plan has begun, always out
+        self.assertIn(True, done)
+
+    async def test_a_round_that_is_sending_the_return_as_it_is_planned(self):
+        for refused_before in (False, True):
+            with self.subTest(refused_before=refused_before):
+                await self.begins_out()
+                sending, answered = await self.a_return_is_being_sent(refused_before)
+                leaving = asyncio.create_task(self.change("disconnect", BRIDGE))
+                for _ in range(200):
+                    await asyncio.sleep(0)
+                answered.set()
+                self.assertTrue((await leaving).ok)
+                await sending
+                await self.stays_out_until_undone()
+
+    async def test_a_round_that_is_still_reading_when_the_plan_is_made(self):
+        await self.begins_out()
+        self.drop(HUB, STATEWIDE)
+        read, answered, asked = self.scripted.read, asyncio.Event(), asyncio.Event()
+
+        async def slowly(node):
+            if not asked.is_set():
+                asked.set()
+                await answered.wait()
+            return await read(node)
+
+        self.scripted.read = slowly
+        reading = asyncio.create_task(self.engine.bridge_watch.tick(self.now))
+        await asked.wait()
+        leaving = asyncio.create_task(self.change("disconnect", BRIDGE))
+        for _ in range(200):
+            await asyncio.sleep(0)
+        self.assertFalse(leaving.done())  # it waits for that round
+        answered.set()
+        self.assertTrue((await leaving).ok)
+        await reading
+        self.assertEqual(self.sent, [])
+        await self.stays_out_until_undone()
+
+    async def test_a_plan_that_sends_nothing_leaves_it_to_the_next_round(self):
+        await self.begins_out()
+        self.drop(HUB, STATEWIDE)
+        self.failing("bridge_back")
+        with self.assertRaisesRegex(VerbError, "so nothing was sent: disk full$"):
+            await self.change("disconnect", BRIDGE)
+        self.mend()
+        self.assertEqual(self.sent, [])
+        await self.round([RETURNS])
+        await self.round([])
+        self.is_left({HUB})
 
 
 class ScheduledStartAsItsHubIsFreeTests(HubFreeMeanwhile, ScheduleCase):

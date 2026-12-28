@@ -380,6 +380,23 @@ class OneChangedTests(HubFreeMeanwhile, TwoCase):
                     await self.round("19:15", [], **{named(one): EVENT_2, named(other): HUB})
             self.assertGreater(step, 15)
 
+    async def test_that_link_ends_at_any_step_of_the_ones_disconnect(self):
+        for one in (DMR, YSF):
+            for step in itertools.count():
+                with self.subTest(one, step=step):
+                    other = OTHER_ONE[one]
+                    await self.begin(*SAME)
+                    self.dial(HUB, STATEWIDE)
+                    await self.watch("19:05")
+                    rounds = self.frees_the_hub_at(step)
+                    self.assertTrue((await self.engine.verbs.carry_out(lambda: self.engine.verbs.disconnect(one), "ada")).ok)
+                    if not rounds:
+                        break
+                    await asyncio.gather(*rounds)
+                    await self.watch("19:10")
+                    await self.round("19:15", [], **{named(one): "", named(other): HUB})
+            self.assertGreater(step, 9)
+
     async def test_in_a_hub_that_link_doesnt_reach(self):
         for one, other, how, undone in self.CASES:
             with self.subTest(one=one, how=how, undone=undone):

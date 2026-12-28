@@ -217,8 +217,8 @@ class BridgeWatch:
         self._asked: set[BridgeKeep] = set()
         self._gone: dict[BridgeKeep | RunLink, float] = {}
         self._ending: dict[BridgeKeep, float] = {}
-        # Bridges that a change is dialing into a hub: no round brings one back to another hub meanwhile. Before that, each
-        # whose move is being planned, and the hub it is to go to.
+        # Bridges that a change is dialing into a hub, or disconnecting (#347): no round brings one back to a hub meanwhile.
+        # Before that, each whose move or Disconnect is being planned, and the hub it is to go to, "" for none.
         self._moving: set[str] = set()
         self._planned: dict[str, str] = {}
         # Each (bridge, hub) whose drop this round sent and its node took: out already, though the links read show it in.
@@ -439,16 +439,18 @@ class BridgeWatch:
           disconnected or taken out of a hub. Forgotten while it is still seen in, it would be dropped by a round, and so
           brought back.
         - **A bridge's Disconnect** goes the other way round (``_staying_out``): its drop is forgotten first, and no round
-          runs until it is sent. That holds ``_lock``, which isn't reentrant and which a hub's dial takes (``dialing``), so
-          it is only for a change that makes no links, as that Undo is too. Everything else here is sent without it.
+          runs until it is sent. One that was still running then doesn't return it either (#347). That holds ``_lock``,
+          which isn't reentrant and which a hub's dial takes (``dialing``), so it is only for a change that makes no links,
+          as that Undo is too. Everything else here is sent without it.
 
         The links have changed by the last two steps, so what fails there is logged, and the outcome, with its Undo, stands.
         """
         note = change.for_watch
         note.kept_before = self._kept_before(change)
         if note.stays_out:
-            async with self._staying_out(change.node):
-                outcome = await send()
+            with self._moving_in([change.node]):
+                async with self._staying_out(change.node):
+                    outcome = await send()
             await self._end_choices(change)
             return outcome
         dials = [(step.command.local, step.command.remote) for step in change.connects]
@@ -578,13 +580,15 @@ class BridgeWatch:
     @contextmanager
     def planning(self, change: Change) -> Iterator[None]:
         """While ``Verbs.carry_out`` makes the plan it will send, no round returns a bridge that is to be dialed into a hub to
-        another one (#343). What kept the bridge out can end once that plan has read its links: a round would bring it home,
-        and the plan wouldn't know of a link there to drop.
+        another one (#343), nor one that is to be disconnected to any (#347). What kept the bridge out can end once that plan
+        has read its links: a round would bring it home, and the plan wouldn't know of a link there to drop.
 
         ``change`` is the plan from before, so this is on from the first read. ``make`` goes on with it (``_moving_in``), and
         nothing may be awaited in between. A round that had sent the return already is ``coming_home``'s to tell.
         """
         planned = dict(filter(None, map(self.verbs.bridge_join, change.made)))
+        if change.for_watch.stays_out:
+            planned[change.node] = ""
         self._planned.update(planned)
         try:
             yield
@@ -595,7 +599,7 @@ class BridgeWatch:
     @contextmanager
     def _moving_in(self, bridges: Collection[str]) -> Iterator[None]:
         """While a change dials these bridges into a hub and ``_moved`` notes it, no round returns one of them: what kept it
-        out can end just then, and it would be in two hubs."""
+        out can end just then, and it would be in two hubs. Nor while a Disconnect waits for a round that is still running."""
         self._moving.update(bridges)
         try:
             yield
@@ -625,7 +629,8 @@ class BridgeWatch:
 
     def coming_home(self, bridge: str) -> BridgeDrop | None:
         """The bridge's saved drop when a round sent its return less than ``RETRY`` seconds ago and no round has seen it back:
-        its link may be there without showing yet (#343). None when it isn't coming, or that return was refused."""
+        its link may be there without showing yet (#343), also while that is still being sent. None when it isn't
+        coming, or that return was refused."""
         drop = self.saved_drop(bridge)
         if drop is None or (bridge, drop.hub) in self._not_returned:
             return None
@@ -929,6 +934,7 @@ class BridgeWatch:
     async def _return(self, drop: BridgeDrop, now: float, kept_for: list[Outside]) -> None:
         if not self._due(drop.node, drop.hub, RETURN, now):
             return
+        self._not_returned.discard((drop.node, drop.hub))  # until this one is answered it may take, whatever the last did
         # The join may have ended rather than the outside link, so this says only what is sure.
         why = f"it is kept in {self.verbs.while_linked(kept_for)}" if kept_for else f"{self.verbs.name(drop.hub)} no longer links out"
         why += f"; {self._left(drop)}"
