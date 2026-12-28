@@ -309,7 +309,7 @@ function hubTabKey(event) {
 // The map's footer: its key, of what the map shows (js/netmap-key.js).
 function hubMapFoot() {
   const foot = netmapEl("footer", "hub-map-foot");
-  foot.append(netmapKey(true));
+  foot.append(netmapKey(hubNetwork.map.cards));
   return foot;
 }
 

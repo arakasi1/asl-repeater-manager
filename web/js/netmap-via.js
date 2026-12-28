@@ -15,9 +15,9 @@ const NETMAP_VIA = { height: 14, base: 6 }; // the room the line takes, and its 
 
 // ---- Layout ----
 
-// Whether a station's pill gets the line: on a map with cards (`size.railBounds`), where its link names a far talker.
+// Whether a station's pill gets the line: on a map with cards, where its link names a far talker.
 function netmapViaOn({ link }, size) {
-  return Boolean(size.railBounds && link.far_talker);
+  return Boolean(size.cards && link.far_talker);
 }
 
 // A box placed as netmapPlaceBox places it, with each row taller where a pill in it gets the line.
@@ -43,7 +43,7 @@ function netmapViaMore(talker) {
 function netmapViaParts(link) {
   const talker = link?.far_talker;
   if (!talker) return null;
-  return [talker.id, outsideName(talker.id, talker.desc || "")[1] || "", `${netmapViaMore(talker)} · delayed`];
+  return [talker.id, talker.call, `${netmapViaMore(talker)} · delayed`];
 }
 
 // The line's text with the number, the callsign or both.
@@ -52,9 +52,9 @@ function netmapViaText([number, call, after]) {
 }
 
 // The width the line needs, on the maps that draw it: 0 elsewhere.
-function netmapViaWidth(link) {
-  const parts = netmapCardsPage() ? netmapViaParts(link) : null;
-  return parts ? netmapWidth("via", netmapViaText(parts)) : 0;
+function netmapViaWidth(link, { cards, width }) {
+  const parts = cards ? netmapViaParts(link) : null;
+  return parts ? width("via", netmapViaText(parts)) : 0;
 }
 
 // The line in a pill `width` wide with `room` kept at its right end (a "+N"). Where it doesn't fit, the number goes
@@ -73,6 +73,6 @@ function netmapViaLine(link, width, height, room) {
 // What a screen reader hears of it, among the pill's facts.
 function netmapViaSaid(link) {
   const talker = link.far_talker;
-  const name = [talker.id, outsideName(talker.id, talker.desc || "")[1]].filter(Boolean).join(" ");
+  const name = [talker.id, talker.call].filter(Boolean).join(" ");
   return `keyed beyond it: ${name}${netmapViaMore(talker)}, by AllStarLink's stats, delayed`;
 }

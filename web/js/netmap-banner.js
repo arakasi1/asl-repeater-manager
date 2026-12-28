@@ -25,14 +25,14 @@ const NETMAP_BANNER = { strip: 40, far: 18 };
 
 // The room js/netmap-spine.js keeps above the first card: with the second line where the site crawls AllStarLink, the
 // only place a link's `far_talker` comes from (asl_rm/netmap_far.py).
-function netmapBannerStrip() {
-  return NETMAP_BANNER.strip + (state.boot?.network_map === "asl" ? NETMAP_BANNER.far : 0);
+function netmapBannerStrip(crawls) {
+  return NETMAP_BANNER.strip + (crawls ? NETMAP_BANNER.far : 0);
 }
 
 // After each draw of a map: its banner, made empty at the first draw of the phone's form, so its live region is on the
 // page before anything is read out of it (one made and filled at once is often not read).
 function netmapBanner(map, data, talkers) {
-  const on = Boolean(map.overlay && map.phone);
+  const on = map.cards && map.phone;
   if (!map.banner && !on) return;
   const fresh = !map.banner;
   const banner = map.banner || netmapBannerMake(map);

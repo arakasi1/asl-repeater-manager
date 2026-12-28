@@ -12,8 +12,7 @@
 // listen-only link, and a smaller "app" (css/netmap-dialed.css). The ↗ and the headphones take the old marks' places and
 // classes, so nothing else is measured or colored differently.
 //
-// Loaded after netmap-layout.js and before netmap.js; uses their functions, hub-tabs.js's hubTabsOn and netmap-only.js's
-// netmapOnlyCards only when called. The layout half changes neither the page nor netmapState, and reads only what
+// Loaded after netmap-layout.js and before netmap.js; uses their functions only when called. The layout half changes neither the page nor netmapState, and reads only what
 // netmap-layout.js's does.
 
 const NETMAP_DIALED = { height: 34 }; // the pill alone: taller than a box's (NETMAP_PILL), as wide as its words need
@@ -48,15 +47,15 @@ function netmapPlaceHubBox(out, spec, size) {
 function netmapPlaceDialed(out, { owner, band, station, x, y, room }, size) {
   const { node, link, sends = false, talking = false } = station;
   const quiet = node.tx ? { ...node, tx: null } : node;
-  const wider = netmapChipWider(node); // Fork feature (#258): its chip has a keyed count (js/netmap-chips.js)
-  const silent = Math.min(Math.ceil(size.pill(quiet, link, false)) + wider, netmapChipMax(node) + wider, room);
+  const wider = netmapChipWider(node, size); // #258: its chip has a keyed count (js/netmap-chips.js)
+  const silent = Math.min(Math.ceil(size.pill(quiet, link, false)) + wider, netmapChipMax(node, size) + wider, room);
   const most = Math.min(Math.ceil(size.timed(quiet, silent, false)), room);
   const width = node.tx ? most : silent;
   const via = netmapViaOn(station, size) ? NETMAP_VIA.height : 0; // its far talker's line (js/netmap-via.js, #254)
   const height = NETMAP_DIALED.height + via;
   const key = `${owner}:dialed`;
   const pill = `${owner}|${node.id}`;
-  out.pills.set(pill, { id: node.id, owner, link, box: key, compact: false, under: false, sends, talks: talking, line: null, width, height, x, y, alone: true, via: Boolean(via), wide: Boolean(wider) });
+  out.pills.set(pill, { id: node.id, owner, link, box: key, compact: false, under: false, sends, talks: talking, line: null, width, height, x, y, alone: true, via: Boolean(via), ...netmapMoreRooms(node, size, Boolean(wider)) });
   // Fork feature (traffic lines, #288): talking, but on another hub, it has no line to this one.
   const unheard = talking && !sends;
   const box = { x, y, owner, band, kind: "dialed", pills: [pill], gap: NETMAP_PILL.gap, line: null, width, height, most, alone: true, via, unheard };
@@ -70,12 +69,6 @@ function netmapBoxWire(box) {
 }
 
 // ---- Drawing ----
-
-// Whether this page's maps have cards, and so the newer marks: every map on a page has them or none has
-// (js/netmap-cards.js's netmapCardsWire).
-function netmapCardsPage() {
-  return hubTabsOn() || netmapOnlyCards();
-}
 
 // The box of a pill alone: no plate and no name, only the line to the rail, with the audio going in while the pill
 // talks and out while the hub sends it the audio. A listen-only link has the arrowhead at the end that listens.
@@ -113,6 +106,6 @@ function netmapPhones(x, y, away) {
 }
 
 // The "app" mark's frame: its padding beside the word, and its height in a pill and over a phone's timer.
-function netmapAppFrame() {
-  return netmapCardsPage() ? { pad: 7, height: 13, under: 12 } : { pad: 10, height: 16, under: 14 };
+function netmapAppFrame({ cards }) {
+  return cards ? { pad: 7, height: 13, under: 12 } : { pad: 10, height: 16, under: 14 };
 }

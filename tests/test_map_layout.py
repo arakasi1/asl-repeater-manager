@@ -1,8 +1,9 @@
 """Where the network map puts its cards, boxes and lines (#327), in plain node: no browser and no npm packages.
 
 The states are the map check's (tools/map-check/states.js), so one added there is tested here too. tests/map_layout/ has the
-rest: page.js the stubs for the page, drawing.js what a layout draws, and check.js the rules. Real fonts, colors, slides and
-CSS are left to tools/map-check.sh, in a browser.
+rest: page.js loads the map's scripts, drawing.js has what a layout draws, and check.js the rules and what the layout is given.
+There is no page: a layout that reads one fails every test here (#328). Real fonts, colors, slides and CSS are left to
+tools/map-check.sh, in a browser.
 """
 
 import json
@@ -105,6 +106,30 @@ class MapLayoutTests(unittest.TestCase):
         for name, checked in self.answer["maps"].items():
             with self.subTest(map=name):
                 self.assertEqual(checked["forms"], {"1440": ["wide"], "390": ["phone"], "360": ["phone"]})
+
+    def test_each_node_is_in_its_place_in_what_the_map_check_leaves_out(self) -> None:
+        """Links of a repeater's own, a bridge kept out of its hub, and the map of one hub (check.js's MORE_STATES)."""
+        for name, checked in self.answer["maps"].items():
+            no_links = {"1994": [], "1995": [], "1997": []}
+            # Only a map with cards sets the node a hub dialed out to apart, and says who is keyed beyond it.
+            linked = {"1993:dialed": ["1983"], "1993:nodes": ["1981"]} if name == "cards" else {"1993:nodes": ["1983", "1981"]}
+            beyond = {**linked, "1993:dialed": ["1983 via"]} if name == "cards" else linked
+            own, talking = {"1991:own": ["N0XAA", "1957", "1958"]}, {"1991:own": ["1957", "N0XAA", "1958"]}
+            wanted = {
+                "own-links": {
+                    "bands": {"1993": ["1991", "1992"], **no_links, "": ["1990", "1996", "1988"]}, "unlinked": [],
+                    "boxes": {**linked, **talking}, "branches": {"1991|1957": ["1975", "1980"]},
+                },
+                "bridge-out": {
+                    "bands": {"1993": ["1991", "1992", "1988"], **no_links, "": ["1990", "1996"]}, "unlinked": ["1988"],
+                    "boxes": {**beyond, **own}, "branches": {},
+                },
+                "one-hub": {"bands": {"1993": ["1991", "1992"]}, "unlinked": [], "boxes": {**linked, **own}, "branches": {}},
+            }
+            for stage, places in checked["places"].items():
+                for state, place in places.items():
+                    with self.subTest(map=name, stage=stage, state=state):
+                        self.assertEqual(place, wanted[state])
 
     def test_a_shortened_line_ends_on_the_line(self) -> None:
         """#296: a talker's joint sat 5 px above or below its line, which was askew by what was left of a slide."""

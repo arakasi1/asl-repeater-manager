@@ -31,20 +31,18 @@ function netmapTalkerLines(out, box, way) {
   const pills = box.pills.map((key) => out.pills.get(key));
   const taken = new Set();
   pills.filter((pill) => pill.sends).forEach((pill, index) => {
-    const beside = netmapMoreBeside(pill, box); // Fork feature (map while talking, #255): js/netmap-far.js
     // Fork feature (traffic lines, #288): in a hub's box on a map with cards, js/netmap-lines.js says where.
-    pill.line = way((side) => (box.lined ? netmapLinedExit(pill, box, pills) : netmapCrowdTalker(pill, box, side, netmapTalkerExit(pill, pills, side, box.gap, taken, beside))), pill, index);
+    pill.line = way((side) => (box.lined ? netmapLinedExit(pill, box, pills) : netmapCrowdTalker(pill, box, side, netmapTalkerExit(pill, pills, side, box.gap, taken))), pill, index);
   });
 }
 
 // Straight out of the pill at that end of its row. Any other leaves through its top into the space above the row, or
-// through its bottom where another talker's line has that one, so no line runs over a pill. `beside` is the room of a
-// "+N" right of it, which a line on the right passes the same way (#255).
-function netmapTalkerExit(pill, pills, side, gap, taken, beside = 0) {
+// through its bottom where another talker's line has that one, so no line runs over a pill.
+function netmapTalkerExit(pill, pills, side, gap, taken) {
   const left = side === "left";
-  const edge = left ? pill.x : pill.x + pill.width - beside;
+  const edge = left ? pill.x : pill.x + pill.width;
   const last = !pills.some((other) => other.y === pill.y && (left ? other.x < pill.x : other.x > pill.x));
-  if (last && (left || !beside)) return [[edge, pill.y + pill.height / 2]];
+  if (last) return [[edge, pill.y + pill.height / 2]];
   const ways = [[pill.y, pill.y - gap / 2], [pill.y + pill.height, pill.y + pill.height + gap / 2]];
   const [from, level] = ways.find(([, to]) => !taken.has(to)) || ways[0];
   taken.add(level);

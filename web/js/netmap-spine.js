@@ -43,7 +43,7 @@ const NETMAP_SPINE = {
 function netmapSpineLayout(net, joins, data, stage, size) {
   const { least, pad } = NETMAP_PHONE;
   const { edge } = NETMAP_SPINE;
-  const hidden = netmapHiding(stage);
+  const hidden = netmapHiding(stage, size);
   const width = Math.max(stage.width, least);
   const out = { phone: true, spine: true, ...netmapBlank(stage, width) };
   // By the site's hubs and not by the joins there are now, so nothing moves sideways when two hubs join.
@@ -55,7 +55,7 @@ function netmapSpineLayout(net, joins, data, stage, size) {
   const x = talk + lane;
   const audio = new Set((data.audio || []).map(([from, to]) => `${from}>${to}`));
   const space = { x, talk, hear, room: room({ apart, lane }), apart, lane, hidden, size, data, audio };
-  let y = pad + netmapBannerStrip(); // Fork feature (map while talking, #260): the talker banner's room
+  let y = pad + netmapBannerStrip(size.crawls); // #260: the talker banner's room
   net.bands.forEach((band, index) => {
     const bottom = band.hub ? netmapSpineBand(out, band, index, joins, y, space) : netmapSpineLoose(out, band, y + NETMAP_HEADING, space);
     out.bands.push({ id: band.id, y, height: bottom - y, ...(band.hub ? {} : { title: { x, y: y + 12 } }) });

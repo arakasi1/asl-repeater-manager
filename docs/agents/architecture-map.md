@@ -7,15 +7,15 @@ One fact per line: keep it so, and add a fact under the module that a reader cha
 
 - **Maps with cards** are the Network card's (map on and at least one hub, `hubTabsOn()`, `body.map-main`) and the map-only page's on a site with a hub (`netmapOnlyCards()`). `netmapCardsWire` gives both bodies `map-cards`.
 - **The section map** (no cards) is the "Network map" section of a site without hubs, on its map-only page too.
-- Three tests tell a map with cards. The layout asks `size.railBounds`. `netmap.js` asks `map.overlay` where it draws cards, rails and the key.
-- `netmapCardsPage()` (`netmap-dialed.js`) goes by the page: for the marks, the timers and the "+N"'s room, which the layout measures with it too (`netmap-far.js`, `netmap-chips.js`).
+- `map.cards` says whether a map has cards: set once by `netmapCreate`, and `size.cards` in the layout and in what the drawing shares with it. Ask nothing else.
 - Wide form: `netmap-layout.js`, plus the lines of `netmap-lines.js` on maps with cards.
 - Phone (stacked) form: `netmap-spine.js` on maps with cards, `netmap-phone.js` on the section map.
 
 ## Rules across modules
 
-- `tests/test_map_layout.py` lays out every map check state in plain node, with cards and as the section map; `tests/map_layout/page.js` holds all its stubs of the page, so a new thing the layout reads of the page fails there first.
+- `tests/test_map_layout.py` lays out every map check state in plain node, with cards and as the section map; there is no page and no stub of one, so whatever the layout or `netmapSizes` reads of a page fails every test there (#328).
 - `tools/map-check/rules.js` serves both the map check, on what is drawn, and those tests, on a layout in the same shape (`tests/map_layout/drawing.js`); `tests/map_layout/check.js` names which of its rules a layout is held to, and has the ones for layouts alone.
+- `check.js`'s `MORE_STATES` are what the map check has no state for (a repeater's own links, a bridge kept out, one hub's map): only who is where is tested, by `placesOf`.
 - Anything new drawn in an item's body must go in its `sign` (`netmapBody`), or it won't redraw.
 - Cards, hub boxes, bridge cards, the details box, the talker banner and each crowded box's scrolling element are HTML; the rest of the map is SVG.
 - One element per repeater or hub per place: patch them, never rebuild.
@@ -36,6 +36,8 @@ One fact per line: keep it so, and add a fact under the module that a reader cha
 
 ## `netmap.js`
 
+- What the layout needs of the page reaches it as arguments: `netmapNear` puts `netmapAbout`'s facts on each node (`role`, `call`, `name`, `number`, `tag`, `frequency`, `outOf`), and `netmapSize` gives it `cards`, `crawls` (`network_map = asl`) and `width(font, text)`, a canvas's.
+- `netmapSizes` makes the size functions from those three alone, so the tests call it with fixed widths. The drawing has them as `live.size` or `map.size`.
 - Draws what the layout returns: one object per map from `netmapCreate()`, plus the shared `netmapState`.
 - A map's `hub` reaches the layout as `stage.hub`. Only the map-only page's `hub=` sets it, and with it `hubs()`, the panel of that hub and those joined to it.
 - `netmapGroups` takes its hubs from the panel, so there `stage.hub` only leaves out the "Not on a hub" band.
@@ -92,7 +94,7 @@ One fact per line: keep it so, and add a fact under the module that a reader cha
 
 ## `netmap-spine.js` (phone form with cards, #259, #290)
 
-Entered from `netmapPhoneLayout` when `size.railBounds` is set. `css/netmap-spine.css` styles its arrowheads.
+Entered from `netmapPhoneLayout` when `size.cards` is set. `css/netmap-spine.css` styles its arrowheads.
 
 - Each hub's band is one column: its cards, the hub, then the hub's boxes. The talkers' lines run left of it, the listeners' line right of it.
 - The joins' lanes are left of the talkers' (room for one always, with two hubs or more). All lanes are spaced by `NETMAP_SPINE`, its `tight` where the column would be under `least`.
@@ -161,14 +163,15 @@ Entered from `netmapPhoneLayout` when `size.railBounds` is set. `css/netmap-spin
 - A "+N" opens its node's branch through the socket's `netmap-more` action; the server keeps which are open, for every page.
 - A branch goes beside what it hangs from where it fits the map's width, else on a new row below; on a phone, under what it hangs from.
 - Far nodes are never live: no talker, no audio; one its stats show keyed has a dotted ring.
-- On maps with cards a pill's "+N" sits in room kept right of it, outside its plate, where its branch's line leaves (`netmapMoreApart`, `netmapMoreSpot`, `netmapMorePlate`, `netmapMoreBeside`, #255). A far node's stays inside.
+- On maps with cards a pill's "+N" sits in room kept right of it, outside its plate, where its branch's line leaves (`netmapMoreApart`, `netmapMoreSpot`, `netmapMorePlate`, #255). A far node's stays inside.
+- The layout puts that room on each pill (`netmapMoreRooms`): `chipRoom`, and `moreRoom`, what its words leave free for any "+N".
 - `netmapFarLine` shows the stats' age, and leaves the key of a map with cards alone.
 
 ## `netmap-chips.js` (branches as chips on maps with cards, #258)
 
 `css/netmap-chips.css` styles them. The section map keeps the "+N" and nested boxes.
 
-- A pill's "+N" is a chip, "+22 · 1 keyed", in that room (`netmapChipRooms`: `narrow` in a box, `wide` beside the pill alone, which `netmapPlaceDialed` marks `wide`), as tall as the pill's words (`netmapChipRow`, also where its line leaves).
+- A pill's "+N" is a chip, "+22 · 1 keyed", in that room (`netmapChipRooms`, as `size.chip`: `narrow` in a box, `wide` beside the pill alone), as tall as the pill's words (`netmapChipRow`, also where its line leaves).
 - The keyed count beyond a hub's Linked node is the link's `far_talker.count`, open or closed (`netmapChipCounted`), so the chip, the branch name and the via line agree.
 - Elsewhere the count is the far nodes' flags while the branch is open.
 - A count shows only above 0: always on the open branch box's name (`box.keyed`), and on the chip where it fits.

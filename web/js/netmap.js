@@ -65,7 +65,7 @@
 // Loaded after netmap-layout.js, netmap-phone.js, netmap-traffic.js, netmap-crowd.js, netmap-timer.js and netmap-lines.js and before netmap-far.js and app.js; uses app.js's globals
 // (state, $, networkNode, nodeLabel, nodeName, nodeTag, endsInNumber,
 // allNodeIds) and network.js's (outsideName, tintSiteTag, networkRole),
-// netmap-details.js's, hub-tabs.js's, and verbs.js's menuItem and actionsMenu, only when
+// netmap-details.js's, hub-tabs.js's, bridge-card.js's bridgeOutOf, and verbs.js's menuItem and actionsMenu, only when
 // called. app.js calls wireNetmap, onNetmap and netmapResume, and inserts
 // node cards before netmapBelowCards(); network.js calls netmapMenu once per
 // tile and hub card. js/netmap-watch.js tells the server whether a map is open.
@@ -171,7 +171,7 @@ function netmapSection() {
   const popOut = netmapPopOutButton(); // Fork feature (map-only page): js/netmap-only.js
   if (popOut) summary.append(popOut);
   const head = netmapEl("header", "netmap-head");
-  const air = netmapEl("p", `netmap-air${map.overlay ? " visually-hidden" : ""}`, "Quiet"); // Fork feature (a slimmer panel)
+  const air = netmapEl("p", `netmap-air${map.cards ? " visually-hidden" : ""}`, "Quiet"); // beside cards it is only read out (#212)
   air.setAttribute("aria-live", "polite");
   const scope = netmapEl("p", "netmap-scope muted");
   const whole = netmapEl("button", "ghost netmap-whole", "Hide it");
@@ -183,7 +183,7 @@ function netmapSection() {
   });
   scope.append(netmapEl("span", "netmap-shown"), whole, netmapEl("span", "netmap-asof"));
   head.append(air, scope);
-  section.append(summary, head, netmapFilters(), map.stage, netmapKey(Boolean(map.overlay))); // #261: js/netmap-key.js
+  section.append(summary, head, netmapFilters(), map.stage, netmapKey(map.cards)); // #261: js/netmap-key.js
   map.screen.observe(head); // who is talking is in there, so it counts as the map's
   if (netmapAfterHubs()) $("network").after(section);
   else $("nodes").append(section);
@@ -227,12 +227,14 @@ function netmapBelowCards() {
 // its markers' ids start with: an id is the whole page's, and a url() takes the first of two alike.
 // inView: its parts that are on the screen, which `screen` keeps (js/netmap-watch.js). crowds: the elements of the boxes that
 // scroll, by the box's key. talking: the key-ups those have gone to their talker for (js/netmap-crowd.js).
+// cards: whether it has cards, the one answer to that: the layout has it as size.cards. size: what its last layout measured with
+// (netmapSizes), which the drawing goes by too.
 function netmapCreate({ panel, hub = "", shown, here = () => true, around = null, cards = false, controls = true, hubs = null }) {
   netmapState.made += 1;
   const map = {
-    panel, hub, shown, here, around, controls, hubs, stage: netmapEl("div", "netmap-stage"), inView: new Set(), mark: `netmap-${netmapState.made}-arrow`,
+    panel, hub, shown, here, around, cards, controls, hubs, stage: netmapEl("div", "netmap-stage"), inView: new Set(), mark: `netmap-${netmapState.made}-arrow`,
     root: "", selected: "", reveal: "", drawn: null, width: 0, phone: false, items: new Map(), bands: new Map(), holder: new Map(), opening: null,
-    crowds: new Map(), talking: new Set(),
+    crowds: new Map(), talking: new Set(), size: null,
   };
   const svg = netmapSvg("svg", { class: "netmap-svg", role: "group" });
   const defs = netmapSvg("defs");
@@ -285,8 +287,8 @@ function netmapKey(cards = false) {
   item("Talking, and for how long", "talker", netmapSvg("rect", { x: 3, y: 1, width: 22, height: 12, rx: 3, class: "key-talker" }));
   item("The audio's path", "path", ...["key-path", "key-audio"].map((name) => netmapSvg("path", { d: "M1 7H27", class: name })));
   item("Gets the audio", "hears", netmapSvg("rect", { x: 3, y: 1, width: 22, height: 12, rx: 3, class: "key-hears" }));
-  item("Listens only", "listens", netmapListens(5, 7, false));
-  if (allNodeIds().some(networkRole)) item("Dialed out", "leads", netmapLeads(6, 7)); // only a site with roles has link classes
+  item("Listens only", "listens", netmapListens(5, 7, false, cards));
+  if (allNodeIds().some(networkRole)) item("Dialed out", "leads", netmapLeads(6, 7, cards)); // only a site with roles has link classes
   item("Connecting", "connecting", netmapSvg("rect", { x: 3, y: 1, width: 22, height: 12, rx: 3, class: "key-connecting" }));
   item("Node", "node", netmapSvg("rect", { x: 3, y: 1, width: 22, height: 12, rx: 3, class: "key-pill" }));
   item("App user", "app", netmapSvg("rect", { x: 3, y: 1, width: 22, height: 12, rx: 6, class: "key-pill" }));
@@ -296,8 +298,8 @@ function netmapKey(cards = false) {
 
 // The listen-only mark, 18 wide from `x`: an arrow toward the pill's own station when it is the one that only listens,
 // away from it when the hub only listens to it.
-function netmapListens(x, y, away) {
-  if (netmapCardsPage()) return netmapPhones(x, y, away); // Fork feature (map while talking, #256): headphones
+function netmapListens(x, y, away, cards) {
+  if (cards) return netmapPhones(x, y, away); // #256: headphones
   return netmapSvg("path", {
     class: "listens", d: away ? `M${x + 18} ${y}H${x + 7}M${x} ${y}l8 -4.5v9z` : `M${x} ${y}H${x + 11}M${x + 18} ${y}l-8 -4.5v9z`,
   });
@@ -305,8 +307,8 @@ function netmapListens(x, y, away) {
 
 // The mark of a node ours dialed out to, 13 wide from `x`: before its name, with an open head, so it doesn't read as the
 // listen-only mark that follows one.
-function netmapLeads(x, y) {
-  if (netmapCardsPage()) return netmapUpRight(x, y); // Fork feature (map while talking, #256): a small ↗
+function netmapLeads(x, y, cards) {
+  if (cards) return netmapUpRight(x, y); // #256: a small ↗
   return netmapSvg("path", { class: "leads", d: `M${x} ${y}h12M${x + 7.5} ${y - 4.5}l4.5 4.5l-4.5 4.5` });
 }
 
@@ -375,22 +377,29 @@ function onNetmap(data) {
 function netmapKind(node) {
   if (node.app) return "app";
   if (!node.ours) return "outside";
-  return networkRole(node.id) || "node";
+  return node.role || "node";
 }
 
-// What a node's pill, or an unlabeled rail, calls it beside its number: its callsign, "" when its description has none.
-function netmapCall(node) {
-  return node.app ? node.id : outsideName(node.id, node.desc)[1] || "";
+// What the page knows of a node of the message, or of one a link names, and the layout can't look up. role: ours, by nodes.ini.
+// call: what its pill, or a rail without a label, says beside its number: its callsign, "" when its description has none. name,
+// number, tag and frequency: what a card or rail says, by its label, else by its number with its callsign after it. outOf: the
+// hub the dashboard keeps this bridge out of, or "" (js/bridge-card.js).
+function netmapAbout({ id, desc, app }) {
+  const label = nodeLabel(id);
+  const call = app ? id : outsideName(id, desc)[1] || "";
+  return {
+    role: networkRole(id), call, name: label || id, number: !label ? call : endsInNumber(label, id) ? "" : id, tag: label ? nodeTag(id) : "",
+    frequency: networkNode(id)?.frequency || "", outOf: bridgeOutOf(id),
+  };
 }
 
 // ---- Drawing ----
 
 // Where everything on the map goes, for a stage this wide.
 function netmapPlan(map, data, width) {
-  // Fork feature (a slimmer panel, #212): on a map with cards, a talker shows in a box the filters hide.
-  const talking = Boolean(map.overlay);
   const panel = map.hubs?.() || null; // Fork feature (joined hubs share one map, #213): js/hub-panels.js
-  return netmapLayout(data, { width, hidden: netmapHidden(), talking, hub: map.hub, panel, scrolled: netmapScrolled(map) }, map.root, netmapSize(map));
+  map.size = netmapSize(map);
+  return netmapLayout(data, { width, hidden: netmapHidden(), hub: map.hub, panel, scrolled: netmapScrolled(map) }, map.root, map.size);
 }
 
 // `still` places everything without sliding: a new width, or a map that just came to show.
@@ -408,7 +417,7 @@ function netmapDraw(map, still = false) {
     empty.textContent = "Waiting for the nodes' first polls…";
     return;
   }
-  const data = hubPanelData(map, netmapNear(netmapState.data)); // Fork feature (joined hubs): js/hub-panels.js
+  const data = hubPanelData(map, netmapNear(netmapState.data, netmapAbout)); // js/hub-panels.js
   const layout = netmapPlan(map, data, width);
   const phone = Boolean(layout.phone);
   // A message can be drawn before the ResizeObserver tells of a new width: that places everything too, as any change of form does.
@@ -440,7 +449,7 @@ function netmapDraw(map, still = false) {
   const talkers = new Map((data.talkers || []).filter((item) => (!map.hub && !map.hubs) || drawn.has(item.node)).map((item) => [item.node, item.kind]));
   const audio = data.audio || [];
   const live = {
-    map, nodes: new Map(data.nodes.map((node) => [node.id, node])), branches: data.branches, talkers,
+    map, size: map.size, nodes: new Map(data.nodes.map((node) => [node.id, node])), branches: data.branches, talkers,
     carrying: new Set(audio.flat()), audio: new Set(audio.map(([from, to]) => `${from}>${to}`)), hearing: new Set(audio.map(([, to]) => to)),
   };
   netmapDrawBands(svg.querySelector(".netmap-bands"), data, layout, live);
@@ -470,10 +479,14 @@ function netmapPlural(count, noun) {
 
 // The map without the far nodes AllStarLink's stats add with network_map = asl, so nothing live counts or draws them.
 // They are in `branches`, by the node each hangs from (js/netmap-far.js); `known` has every node, far ones too.
-function netmapNear(data) {
+// Each node, and who is keyed beyond a link, also has what `about(node)` says of it (netmapAbout).
+function netmapNear(data, about) {
+  const told = (node) => ({ ...node, ...about(node) });
+  const nodes = data.nodes.map(told);
+  const links = data.links.map((link) => (link.far_talker ? { ...link, far_talker: told(link.far_talker) } : link));
   return {
-    ...data, nodes: netmapTimed(data, data.nodes.filter((node) => !node.far)), links: data.links.filter((link) => !link.far),
-    branches: netmapBranches(data), known: new Map(data.nodes.map((node) => [node.id, node])),
+    ...data, nodes: netmapTimed(data, nodes.filter((node) => !node.far)), links: links.filter((link) => !link.far),
+    branches: netmapBranches({ nodes, links }), known: new Map(nodes.map((node) => [node.id, node])),
   };
 }
 
@@ -604,7 +617,7 @@ function netmapItem(map, key) {
     element.append(...(kind === "pill" ? [] : [wire]), netmapSvg("rect", { class: "halo" }), netmapSvg("rect", { class: "ring" }),
       netmapSvg("rect", { class: "plate" }), netmapSvg("g", { class: "body" }));
     // Fork feature (full repeater cards on the map): a repeater's HTML card over it takes the focus and the clicks.
-    if (map.overlay && kind === "node" && netmapBoxed(id)) return netmapUnderCard(map, key, element); // a hub's box too (#211)
+    if (map.cards && kind === "node" && netmapBoxed(id)) return netmapUnderCard(map, key, element); // a hub's box too (#211)
     element.setAttribute("tabindex", "0");
     element.setAttribute("role", "button");
     netmapPress(element, () => netmapDetailsKeep(map, element)); // js/netmap-details.js
@@ -763,16 +776,9 @@ function netmapText(role, text, x, y) {
 // Where a card's and a rail's words go, and the space kept right of them.
 const NETMAP_FACE = { card: 46, rail: 11, pill: 9, end: 10, part: 6 };
 
-// A repeater's two lines: its label, then its number and, where there's room, its frequency. One with no label goes by
-// its number, and its callsign follows.
-function netmapCardFace(node) {
-  const label = nodeLabel(node.id);
-  const number = !label ? netmapCall(node) : endsInNumber(label, node.id) ? "" : node.id;
-  return { name: label || node.id, number, frequency: networkNode(node.id)?.frequency || "" };
-}
-
+// A repeater's card has two lines: its name, then its number and, where there's room, its frequency (netmapAbout).
 function netmapDrawCard(element, node, at, live) {
-  if (live.map.overlay) { // Fork feature (full repeater cards on the map): the card is HTML, over its line, glow and ring
+  if (live.map.cards) { // the card is HTML, over its line, glow and ring
     netmapPlate(element, at, 8);
     netmapDrawCardLine(element, node, at, live);
     element.classList.add("under-card");
@@ -782,20 +788,20 @@ function netmapDrawCard(element, node, at, live) {
     netmapDrawPhoneCard(element, node, at, live);
     return;
   }
-  const { name, number, frequency } = netmapCardFace(node);
+  const { name, number, frequency } = node;
   const room = at.width - NETMAP_FACE.card - NETMAP_FACE.end;
   const second = [number, frequency].filter(Boolean).join("  ");
   const note = netmapNote(node, at, live);
   // The talker's timer takes the end of the second line: the frequency goes where there isn't room for both, then the
   // number, which the name and the details have.
-  const left = room - (node.tx ? netmapTxWidth() + NETMAP_FACE.part : 0);
+  const left = room - (node.tx ? netmapTxWidth(live.size) + NETMAP_FACE.part : 0);
   const sub = netmapWidth("number", second) <= left ? second : node.tx && netmapWidth("number", number) > left ? "" : number;
   netmapPlate(element, at, 8);
   netmapBody(element, JSON.stringify([name, sub, note, at.width, node.tx]), () => [
     netmapTower(),
     netmapText("name", netmapFit("name", name, room), NETMAP_FACE.card, 20),
     netmapText("number", netmapFit("number", sub, left), NETMAP_FACE.card, 36),
-    ...(node.tx ? [netmapTxMark(node.tx, sub ? at.width - NETMAP_FACE.end - netmapTxWidth() : NETMAP_FACE.card, 33)] : []),
+    ...(node.tx ? [netmapTxMark(node.tx, sub ? at.width - NETMAP_FACE.end - netmapTxWidth(live.size) : NETMAP_FACE.card, 33, live.size)] : []),
     ...(note.parts.length ? [netmapNoteText(note, at.width - 2 * NETMAP_FACE.end)] : []),
   ]);
   netmapDrawCardLine(element, node, at, live);
@@ -807,24 +813,23 @@ function netmapDrawCardLine(element, node, at, live) {
   element.querySelector(":scope > .wire").classList.toggle("none", !at.line);
   if (!at.line) return;
   if (at.spine) netmapDrawSpineTalker(live.map, element, at, at); // Fork feature (traffic lines, #290): js/netmap-spine.js
-  else if (live.map.overlay) netmapDrawCardTraffic(element, node.id, at, live); // Fork feature (traffic lines, #287): js/netmap-lines.js
+  else if (live.map.cards) netmapDrawCardTraffic(element, node.id, at, live); // #287: js/netmap-lines.js
   else netmapWire(live.map, element, at, at.line, { link: at.link, flow: netmapFlow(live.audio, at.band, node.id) });
 }
 
 function netmapDescribeCard(element, node, at, live) {
-  const { name, number, frequency } = netmapCardFace(node);
+  const { name, number, frequency } = node;
   // Fork feature (bridges, #230): a bridge the dashboard keeps out is drawn in its hub's band.
   const inHub = at.band ? `${at.out ? "out of" : "in"} ${nodeLabel(at.band) || at.band}` : "not in a hub";
   netmapDescribe(element, node, "card", [name, number, frequency], [inHub, netmapMode(at.link, node.id), netmapNote(node, at, live).said], live);
 }
 
 // A link a repeater's band draws no line for, in words. Two hubs at once is a fault (ADR 0006).
-function netmapAlso(band, { id, link }) {
-  const name = nodeLabel(id) || id;
+function netmapAlso(band, { node: { name, role }, link }) {
   if (link.mode === "connecting") return { said: `connecting to ${name}`, warn: false };
   // Fork feature (bridges, #223): a link to a bridge is no second hub either. Fork feature (idle hubs on
   // the one map, #272): one in no hub on the map is in a hub that the page leaves out.
-  return isRepeaterOrBridge(id) ? { said: `linked to ${name}`, warn: false } : { said: `${band ? "also in" : "in"} ${name}`, warn: Boolean(band) };
+  return ["repeater", "bridge"].includes(role) ? { said: `linked to ${name}`, warn: false } : { said: `${band ? "also in" : "in"} ${name}`, warn: Boolean(band) };
 }
 
 // A card's third line, in parts: that it is offline, the links its band draws no line for, and the counts of the boxes
@@ -852,7 +857,7 @@ function netmapCounts(hidden, { talkers, nodes }) {
   return hidden.map(({ kind, ids, shown }) => {
     const said = netmapPlural(ids.length, kind === "apps" ? "app" : "node");
     const talker = shown ? null : ids.find((id) => talkers.has(id));
-    return { text: talker ? netmapCall(nodes.get(talker)) || talker : said, said: talker ? `${said}, ${talker} talking` : said, keyed: Boolean(talker) };
+    return { text: talker ? nodes.get(talker).call || talker : said, said: talker ? `${said}, ${talker} talking` : said, keyed: Boolean(talker) };
   });
 }
 
@@ -890,15 +895,13 @@ function netmapTower() {
   return tower;
 }
 
-// A rail's two lines: its label, then its tag and number. One with no label goes by its number and callsign.
-function netmapRailFace(node) {
-  const label = nodeLabel(node.id);
-  const number = !label ? netmapCall(node) : endsInNumber(label, node.id) ? "" : node.id;
-  return { name: label || node.id, tag: label ? nodeTag(node.id) : "", number: node.online ? number : "offline" };
+// A rail's two lines: its name, then its tag and number (netmapAbout).
+function netmapRailFace({ name, tag, number, online }) {
+  return { name, tag, number: online ? number : "offline" };
 }
 
 function netmapDrawRail(element, node, at, live) {
-  if (live.map.overlay && netmapBoxed(node.id)) { // Fork feature (hub box, #211): the box says it all, over its brackets
+  if (live.map.cards && netmapBoxed(node.id)) { // #211: the box says it all, over its brackets
     netmapPlate(element, at, HUB_BOX_ROUND); // js/hub-box.js (#257)
     element.querySelector(":scope > .wire").classList.add("none");
     netmapDrawJoins(element, at, live);
@@ -922,7 +925,7 @@ function netmapDrawRail(element, node, at, live) {
       ...(badge ? [badge] : []),
       ...(netmapWidth("number", number) <= left ? [netmapText("number", number, NETMAP_FACE.rail + taken, 42)] : []),
       ...(at.idle ? [netmapText("note apart", "No links", at.idle.x - at.x, at.idle.y - at.y + 4)] : []), // beside the rail, not on it
-      ...(node.tx ? [netmapTxMark(node.tx, NETMAP_FACE.rail, NETMAP_RAIL.timer)] : []),
+      ...(node.tx ? [netmapTxMark(node.tx, NETMAP_FACE.rail, NETMAP_RAIL.timer, live.size)] : []),
       // Under the number, where the hidden boxes' lines met the rail.
       ...counts.map(({ text, keyed }, index) => netmapText(`note${keyed ? " keyed" : ""}`, netmapFit("note", text, room),
         NETMAP_FACE.rail, netmapRailCount(node) + NETMAP_RAIL.step * index)),
@@ -999,7 +1002,7 @@ function netmapTag(text, x, y, room) {
 // callsign and an "app" mark, then the listen-only arrow. A `compact` one has its callsign alone, or the number of a node
 // without one; its box says which are nodes and which app users.
 function netmapPillParts(node, link, compact) {
-  const call = netmapCall(node);
+  const { call } = node;
   const parts = compact || !call ? [["call", call || node.id]] : node.app ? [["call", call], ["app", "app"]] : [["number", node.id], ["call", call]];
   if (link.class === "linked") parts.unshift(["leads", ""]);
   if (link.mode === "monitor" && link.listener) parts.push(["listens", link.listener === node.id ? "to" : "away"]);
@@ -1008,51 +1011,52 @@ function netmapPillParts(node, link, compact) {
 }
 
 // A part's width: the arrows' are fixed, and "app" has its frame's padding.
-function netmapPartWidth([role, text]) {
+function netmapPartWidth([role, text], size) {
   if (role === "leads") return 13;
-  if (role === "tx") return netmapTxWidth();
-  return role === "listens" ? 18 : netmapWidth(role, text) + (role === "app" ? netmapAppFrame().pad : 0); // Fork feature (#256)
+  if (role === "tx") return netmapTxWidth(size);
+  return role === "listens" ? 18 : size.width(role, text) + (role === "app" ? netmapAppFrame(size).pad : 0); // #256
 }
 
-function netmapPillWidth(node, link, compact) {
-  const parts = netmapPillParts(node, link, compact).map(netmapPartWidth);
+function netmapPillWidth(node, link, compact, size) {
+  const parts = netmapPillParts(node, link, compact).map((part) => netmapPartWidth(part, size));
   const words = parts.reduce((sum, width) => sum + width + NETMAP_FACE.part, 2 * NETMAP_FACE.pill - NETMAP_FACE.part);
-  return Math.max(words, netmapViaWidth(link) + 2 * NETMAP_FACE.pill) + netmapMoreRoom(node); // a far talker's line: #254
+  return Math.max(words, netmapViaWidth(link, size) + 2 * NETMAP_FACE.pill) + netmapMoreRoom(node, size); // a far talker's line: #254
 }
 
 function netmapDrawPill(element, node, at, live) {
   const { link, compact } = at;
+  const { size } = live;
   // On a phone a talker's timer is under its words, so they have the top of the pill.
   const under = at.under && Boolean(node.tx);
   const worded = under ? { ...node, tx: null } : node;
   // Fork feature (map while talking, #255): short of a "+N" beside it (js/netmap-far.js).
   netmapPlate(element, netmapMorePlate(node, at, live.branches), node.app ? at.height / 2 : 5);
-  const spare = netmapMoreSpare(node, live.branches);
+  const spare = netmapMoreSpare(node, at, live.branches);
   // Fork feature (map while talking, #254): the line naming a far talker, under the words (js/netmap-via.js).
   const via = at.via ? netmapViaParts(link) : null;
   netmapBody(element, JSON.stringify([netmapPillParts(node, link, compact), at.width, at.height, spare, under, via]), () => {
-    const wide = Math.max(0, netmapPillWidth(worded, via ? { ...link, far_talker: null } : link, compact) - at.width - spare);
-    const [parts, over] = netmapMoreParts(node, ...netmapTxParts(netmapPillParts(worded, link, compact), wide));
+    const wide = Math.max(0, netmapPillWidth(worded, via ? { ...link, far_talker: null } : link, compact, size) - at.width - spare);
+    const [parts, over] = netmapMoreParts(at, ...netmapTxParts(netmapPillParts(worded, link, compact), wide, size), size);
     const middle = under ? 10 : (at.height - (via ? NETMAP_VIA.height : 0)) / 2;
-    const app = netmapAppFrame(); // Fork feature (map while talking, #256): smaller on maps with cards
+    const app = netmapAppFrame(size); // #256: smaller on maps with cards
     const frame = under ? app.under : app.height; // clear of the timer
     let x = NETMAP_FACE.pill;
     const words = parts.flatMap(([role, text]) => {
       // Only a callsign is ever cut, for a name longer than a pill may be.
       const shown = role === "call" && over ? netmapFit(role, text, netmapWidth(role, text) - over) : text;
       const from = x;
-      const width = netmapPartWidth([role, shown]);
+      const width = netmapPartWidth([role, shown], size);
       x += width + NETMAP_FACE.part;
-      if (role === "leads") return [netmapLeads(from, middle)];
-      if (role === "tx") return [netmapTxMark(text, from, middle)];
-      if (role === "listens") return [netmapListens(from, middle, text === "away")];
+      if (role === "leads") return [netmapLeads(from, middle, size.cards)];
+      if (role === "tx") return [netmapTxMark(text, from, middle, size)];
+      if (role === "listens") return [netmapListens(from, middle, text === "away", size.cards)];
       if (role !== "app") return [netmapText(role, shown, from, middle + 4)];
       return [netmapSvg("rect", { class: "netmap-app-frame", x: from, y: middle - frame / 2, width, height: frame, rx: 4 }), netmapText(role, shown, from + app.pad / 2, middle + 4)];
     });
-    const line = via ? [netmapViaLine(link, at.width, at.height, netmapMoreRoom(node) && netmapMoreRoomAt(at))] : []; // #258: its chip's
-    return under ? [...words, netmapTxMark(node.tx, netmapTxUnder(node, at.width), 26), ...line] : [...words, ...line];
+    const line = via ? [netmapViaLine(link, at.width, at.height, at.moreRoom && netmapMoreRoomAt(at))] : []; // #258: its chip's
+    return under ? [...words, netmapTxMark(node.tx, netmapTxUnder(at, size), 26, size), ...line] : [...words, ...line];
   });
-  const call = netmapCall(node);
+  const { call } = node;
   const owner = nodeLabel(at.owner) || at.owner;
   netmapDescribe(element, node, "pill", node.app ? [node.id] : [node.id, call],
     [`on ${owner}`, link.class === "linked" ? `${owner} dialed it` : "", netmapMode(link, node.id), via ? netmapViaSaid(link) : ""], live);
@@ -1116,40 +1120,42 @@ function netmapProbe() {
 // What the layout measures with: the width each card, rail, pill and box name needs, in the fonts as they are now (a
 // theme can bring its own).
 function netmapSize(map) {
-  if (map.overlay) { // Fork feature (full repeater cards on the map)
-    const base = netmapSizes(map);
-    return { ...base, ...netmapCardSizes(map, base) };
-  }
-  return netmapSizes(map);
-}
-
-function netmapSizes(map) {
   const probe = map.stage.querySelector(".netmap-probe");
   netmapState.measure ||= { context: document.createElement("canvas").getContext("2d"), fonts: {} };
   NETMAP_FONTS.forEach((role, index) => {
     const { fontStyle, fontWeight, fontSize, fontFamily } = getComputedStyle(probe.children[index]);
     netmapState.measure.fonts[role] = `${fontStyle} ${fontWeight} ${fontSize} ${fontFamily}`;
   });
-  return {
-    card: (node) => {
-      const { name, number, frequency } = netmapCardFace(node);
+  const base = netmapSizes({ cards: map.cards, crawls: state.boot?.network_map === "asl", width: netmapWidth });
+  return map.cards ? { ...base, ...netmapCardSizes(map, base) } : base; // js/netmap-cards.js
+}
+
+// The same from its arguments alone, but for what a map with `cards` measures its own by (js/netmap-cards.js's netmapCardSizes).
+// crawls: whether the site asks AllStarLink, so a pill can get a "+N". width(role, text): how wide a text is in one of
+// NETMAP_FONTS. The drawing cuts and places its words by these three too.
+function netmapSizes({ cards, crawls, width }) {
+  const size = {
+    cards, crawls, width, chip: cards ? netmapChipRooms(width) : null, // js/netmap-chips.js
+    card: ({ name, number, frequency }) => {
       const second = [number, frequency].filter(Boolean).join("  ");
-      return NETMAP_FACE.card + Math.max(netmapWidth("name", name), netmapWidth("number", second)) + NETMAP_FACE.end;
+      return NETMAP_FACE.card + Math.max(width("name", name), width("number", second)) + NETMAP_FACE.end;
     },
     rail: (node) => {
       const { name, tag: mark, number } = netmapRailFace(node);
-      const second = (mark ? netmapWidth("tag", mark) + 10 + NETMAP_FACE.part : 0) + netmapWidth("number", number);
-      return NETMAP_FACE.rail + Math.max(netmapWidth("name", name), second) + NETMAP_FACE.end;
+      const second = (mark ? width("tag", mark) + 10 + NETMAP_FACE.part : 0) + width("number", number);
+      return NETMAP_FACE.rail + Math.max(width("name", name), second) + NETMAP_FACE.end;
     },
-    pill: netmapPillWidth,
-    phone: netmapPhoneSize,
-    timed: netmapTxPillWidth,
-    title: (kind, count) => netmapWidth("title", NETMAP_BOX_NAMES[kind]) + NETMAP_FACE.part + netmapWidth("count", String(count)),
-    far: netmapFarWidth,
-    branch: (node, on, count) => netmapWidth("far-title", netmapBranchTitle(node, on)) + NETMAP_FACE.part + netmapWidth("far-number", netmapBranchCount(node, count)),
+    pill: (node, link, compact) => netmapPillWidth(node, link, compact, size),
+    timed: (node, silent, under) => netmapTxPillWidth(node, silent, under, size),
+    title: (kind, count) => width("title", NETMAP_BOX_NAMES[kind]) + NETMAP_FACE.part + width("count", String(count)),
+    far: (node, link) => netmapFarWidth(node, link, size),
+    branch: (node, on, count) => width("far-title", netmapBranchTitle(node, on)) + NETMAP_FACE.part + width("far-number", netmapBranchCount(node, count)),
   };
+  size.phone = netmapPhoneSize(size);
+  return size;
 }
 
+// A text's width in one of the map's fonts, as a canvas of the page has it.
 function netmapWidth(role, text) {
   const { context, fonts } = netmapState.measure;
   context.font = fonts[role];
@@ -1157,10 +1163,10 @@ function netmapWidth(role, text) {
 }
 
 // As much of a text as fits, cut with an ellipsis; its whole text is in the item's name and its details.
-function netmapFit(role, text, room) {
-  if (netmapWidth(role, text) <= room) return text;
+function netmapFit(role, text, room, width = netmapWidth) {
+  if (width(role, text) <= room) return text;
   let cut = text.length - 1;
-  while (cut > 1 && netmapWidth(role, `${text.slice(0, cut)}…`) > room) cut -= 1;
+  while (cut > 1 && width(role, `${text.slice(0, cut)}…`) > room) cut -= 1;
   return `${text.slice(0, cut).trimEnd()}…`;
 }
 
@@ -1172,7 +1178,7 @@ function netmapAround(map, { data, layout, talkers }) {
   map.panel.classList.toggle("netmap-phone", map.phone);
   netmapFarLine(map, data, layout);
   netmapBanner(map, data, talkers); // Fork feature (map while talking, #260): js/netmap-banner.js
-  if (map.overlay) netmapKeyShown(map); // Fork feature (map while talking, #261): js/netmap-key.js
+  if (map.cards) netmapKeyShown(map); // #261: js/netmap-key.js
 }
 
 function netmapSectionAround(map, drawn) {
@@ -1189,7 +1195,7 @@ function netmapRole(node) {
 
 // The talker line, with each one's timer, and what the map shows. Fork feature (a slimmer panel, #212):
 // beside cards the line is only read out, so it has no timer, whose seconds a screen reader would read.
-function netmapHead({ panel, root, hub, overlay }, data, talkers, count) {
+function netmapHead({ panel, root, hub, cards }, data, talkers, count) {
   const air = panel.querySelector(".netmap-air");
   const names = [...talkers].map(([id, kind]) => {
     const node = data.nodes.find((item) => item.id === id) || { id };
@@ -1197,7 +1203,7 @@ function netmapHead({ panel, root, hub, overlay }, data, talkers, count) {
     // Fork feature (bridges, #228): a bridge's talk didn't come in on a radio (js/bridge-card.js).
     // Fork feature (digital talkers, #227): who that is, where the bridge's log says.
     const digital = digitalTalker(data.talkers.find((item) => item.node === id)?.digital);
-    return [digital ? `${name} · ${digital}` : kind === "rf" && onRadio(id) ? `${name} RF in` : name, overlay ? null : node.tx];
+    return [digital ? `${name} · ${digital}` : kind === "rf" && onRadio(id) ? `${name} RF in` : name, cards ? null : node.tx];
   });
   const sign = JSON.stringify(names);
   if (air.dataset.names !== sign) {

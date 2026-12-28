@@ -34,7 +34,7 @@ async function checkMap(page, { port, cookie, width, cases, theme, reduced, shot
     const themes = await tab.evaluate((id) => (!id || themeById(id) ? null : [...BUILT_IN_THEMES, ...siteThemes()].map((item) => item.id)), theme);
     if (themes) return unusable(`no theme "${theme}"; there is ${themes.join(", ")}`);
     try {
-      await tab.waitForFunction(() => netmapState.data && [...netmapState.maps].some((map) => map.overlay && map.shown())
+      await tab.waitForFunction(() => netmapState.data && [...netmapState.maps].some((map) => map.cards && map.shown())
         && state.selected.every((id) => state.nodes.has(id)), null, { timeout: SETTLE_LIMIT });
     } catch {
       return unusable(`the demo on port ${port} has no map with cards: start it with "tools/demo.sh start hub ${port}"`);

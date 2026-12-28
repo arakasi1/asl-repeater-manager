@@ -10,6 +10,12 @@ const HUB_BOX = { width: 169, wide: 242, phone: 116 };
 // lines of up to two neighbors share that; a bracket is 6 px from a card's line.
 const SECTION_LEAST = { beside: 2, edge: 4, lines: 6, branch: 7 };
 
+// How wide a character is in each of the map's fonts: about its average in the default theme.
+const CHARACTER = {
+  name: 7, number: 6.9, note: 5.3, tag: 6.9, call: 8, app: 6, title: 6.4, count: 6.6, "tx-text": 6.2,
+  "far-number": 6.3, "far-call": 6.7, "far-title": 6.1, via: 4.9,
+};
+
 const SCROLL_STEP = 97; // px: no multiple of a row of pills, so rows are seen whole, cut and gone
 
 const LAYOUT_RULES = {
@@ -97,8 +103,20 @@ function pick(rules, ...names) {
 
 // ---- A state's layout ----
 
-function mapSizes(cards) {
-  const size = netmapSizes(probed(NETMAP_FONTS));
+// What no state of the map check has: links of a repeater's own with a branch open, a repeater without a label (`plain`) or
+// `offline`, a bridge the dashboard keeps `out` of a hub, who is keyed `beyond` the node a hub dialed out to, and the map of one
+// `hub` alone. The rules are about the lines of hubs, so these are laid out for placesOf only.
+const OWN = { hubs: { 1993: { cards: ["1991", "1992"], dialed: ["1983"], nodes: ["1981"] }, 1991: { nodes: ["1957", "1958"], apps: ["N0XAA"] } } };
+const MORE_STATES = {
+  "own-links": { ...OWN, talk: ["1957"], open: { 1957: ["1975", "1980"] }, plain: ["1991"], offline: ["1992"] },
+  "bridge-out": { ...OWN, out: { 1988: "1993" }, beyond: { 1983: { id: "1950", desc: "N0NET", count: 2 } }, talk: ["1983"] },
+  "one-hub": { ...OWN, hub: "1993" },
+};
+const ALL_STATES = { ...STATES, ...MORE_STATES };
+
+// What a map measures with, on a site that `crawls` AllStarLink or not, which decides if its pills keep room for a +N.
+function mapSizes(cards, crawls) {
+  const size = netmapSizes({ cards, crawls, width: (font, text) => CHARACTER[font] * text.length });
   if (!cards) return size;
   const height = (box) => (_node, at) => (at.phone ? box.phone : box.wide);
   return {
@@ -109,22 +127,33 @@ function mapSizes(cards) {
 
 // What the server sends for a state, as the map's data, and what the map should show of it.
 function stateData(name, nodes, cards) {
-  const { messages, expected } = mapMessage(STATES[name], { nodes: nodes.map(({ id }) => ({ id, desc: "" })), snapshots: [] }, 1);
+  const { out = {}, beyond = {}, plain = [], offline = [] } = ALL_STATES[name];
+  const { messages, expected } = mapMessage(ALL_STATES[name], { nodes: nodes.map(({ id }) => ({ id, desc: "" })), snapshots: [] }, 1);
   const { data } = messages.find(({ type }) => type === "netmap");
   if (!cards) { // a filter hides a talker too, whom the count names in its place
     const kinds = new Map(expected.links.map(({ id, kind }) => [id, kind]));
     expected.talk = expected.talk.filter((id) => !expected.hide.includes(kinds.get(id)));
     expected.least = SECTION_LEAST;
   }
-  return { data: netmapNear(data), expected };
+  for (const node of data.nodes) if (offline.includes(node.id)) node.online = false;
+  for (const link of data.links) if (beyond[link.b]) link.far_talker = beyond[link.b];
+  const site = nodes.map((node) => ({ ...node, label: plain.includes(node.id) ? "" : node.label, outOf: out[node.id] || "" }));
+  return { data: netmapNear(data, (node) => aboutNode(node, site)), expected, hub: ALL_STATES[name].hub };
+}
+
+// What a page knows of a node of the message (js/netmap.js's netmapAbout), from the site's `nodes`.
+function aboutNode({ id, desc = "", app = false }, nodes) {
+  const { role = "", label = "", operator = "", outOf = "" } = nodes.find((node) => node.id === id) || {};
+  const call = app ? id : desc.split(" ")[0];
+  return { role, call, name: label || id, number: label ? id : call, tag: label && operator, frequency: "", outOf };
 }
 
 // The layout of it on a stage this wide, with its crowded box scrolled `by`: js/netmap.js's netmapPlan for the page's one map.
-function stateLayout({ data, expected }, nodes, cards, size, width, by) {
+function stateLayout({ data, expected, hub = "" }, nodes, cards, size, width, by) {
   const hubs = nodes.filter(({ role }) => role === "hub").map(({ id }) => id);
   const joins = expected.joins.filter(({ a, b }) => data.links.some((link) => link.a === a && link.b === b && link.mode !== "connecting"));
-  const panel = cards ? { hubs, joins, loose: new Set(nodes.map(({ id }) => id)) } : null;
-  return netmapLayout(data, { width, hidden: new Set(expected.hide), talking: cards, hub: "", panel, scrolled: new Map([[expected.scroll, by]]) }, "", size);
+  const panel = cards && !hub ? { hubs, joins, loose: new Set(nodes.map(({ id }) => id)) } : null;
+  return netmapLayout(data, { width, hidden: new Set(expected.hide), hub, panel, scrolled: new Map([[expected.scroll, by]]) }, "", size);
 }
 
 // ---- Checking ----
@@ -132,13 +161,12 @@ function stateLayout({ data, expected }, nodes, cards, size, width, by) {
 // Every state at each of `stages`, { name: how wide the stage is }. Returns { failures, forms }: { stage, state, rule, lines,
 // why, at } for each thing wrong, `at` how far the box was scrolled at the first of it, and which form each stage gets.
 function checkLayouts(nodes, cards, stages) {
-  const size = mapSizes(cards);
   const failures = [];
   const forms = {};
   for (const [stage, width] of Object.entries(stages)) {
     forms[stage] = new Set();
     for (const name of Object.keys(STATES)) {
-      asksAllStarLink(Boolean(STATES[name].open)); // as in the map check (tools/map-check/run.js's prepareState)
+      const size = mapSizes(cards, Boolean(STATES[name].open)); // as in the map check (tools/map-check/run.js's prepareState)
       const asked = stateData(name, nodes, cards);
       const layoutAt = (by) => stateLayout(asked, nodes, cards, size, width, by);
       const found = new Map();
@@ -161,6 +189,21 @@ function checkLayouts(nodes, cards, stages) {
     forms[stage] = [...forms[stage]];
   }
   return { failures, forms };
+}
+
+// Where the nodes are in each of MORE_STATES at each of `stages`: for each band its cards, those `unlinked` to its hub, and the
+// boxes with their pills, a pill with a second line for who is keyed beyond it marked "via", and the open branches.
+function placesOf(nodes, cards, stages) {
+  const places = (layout) => ({
+    bands: Object.fromEntries(layout.bands.map(({ id }) => [id, [...layout.cards].filter(([, at]) => at.band === id).map(([card]) => card)])),
+    unlinked: [...layout.cards].filter(([card, at]) => at.band && !at.line && !layout.rails.get(at.band).lines?.some(({ beyond }) => beyond.includes(card))).map(([card]) => card),
+    boxes: Object.fromEntries([...layout.boxes].map(([key, box]) => [key, box.pills.map((pill) => layout.pills.get(pill)).map(({ id, via }) => (via ? `${id} via` : id))])),
+    branches: Object.fromEntries([...layout.branches].map(([key, { nodes: far }]) => [key, far.map((name) => layout.far.get(name).id)])),
+  });
+  return Object.fromEntries(Object.entries(stages).map(([stage, width]) => [stage, Object.fromEntries(Object.keys(MORE_STATES).map((name) => {
+    const asked = stateData(name, nodes, cards);
+    return [name, places(stateLayout(asked, nodes, cards, mapSizes(cards, true), width, 0))];
+  }))]));
 }
 
 function scrollMost(layout, key) {

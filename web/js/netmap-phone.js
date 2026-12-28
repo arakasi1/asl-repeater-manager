@@ -56,9 +56,9 @@ function netmapPhoneBelow(card, rail, wire = NETMAP_WIRE) {
 // size.phone.needs(node) is the width a card's words need `beside` its tower and with it `above` them, and
 // size.phone.lines(node, card) how many lines its name and its notes take on that card.
 function netmapPhoneLayout(net, joins, data, stage, size) {
-  if (size.railBounds) return netmapSpineLayout(net, joins, data, stage, size); // Fork feature (map while talking, #259)
+  if (size.cards) return netmapSpineLayout(net, joins, data, stage, size); // #259
   const { least, pad, edge, wire } = NETMAP_PHONE;
-  const hidden = netmapHiding(stage); // Fork feature (a slimmer panel): js/netmap-layout.js
+  const hidden = netmapHiding(stage, size); // js/netmap-layout.js
   const width = Math.max(stage.width, least);
   const out = { phone: true, ...netmapBlank(stage, width) };
   // By the site's hubs and not by the joins there are now, so nothing moves sideways when two hubs join.
@@ -68,9 +68,7 @@ function netmapPhoneLayout(net, joins, data, stage, size) {
     ...band, repeaters: band.repeaters.map((item) => ({ ...item, own: item.stations.filter((station) => netmapShows(station, hidden)) })),
   }));
   const needs = net.repeaters.map((node) => size.phone.needs(node));
-  // Fork feature (full repeater cards on the map, #209): an HTML card has a row of its own.
-  const grid = size.cardHeight ? { ...netmapPhoneFit(bands.filter((band) => band.hub), 0, space.room, 1), above: false }
-    : netmapPhoneGrid(bands, { beside: Math.max(0, ...needs.map((need) => need.beside)), above: Math.max(0, ...needs.map((need) => need.above)) }, space.room);
+  const grid = netmapPhoneGrid(bands, { beside: Math.max(0, ...needs.map((need) => need.beside)), above: Math.max(0, ...needs.map((need) => need.above)) }, space.room);
   let y = pad;
   bands.forEach((band, index) => {
     const top = y;
@@ -140,10 +138,6 @@ function netmapPhoneCards(out, band, top, { count, width, gap, above }, { x, hid
         out: item.out, // Fork feature (bridges, #230): js/bridge-card.js
         x: left + index * (width + gap), y, width, height: 0,
       };
-      if (size.cardHeight) { // Fork feature (full repeater cards on the map): measured, its line from its foot
-        card.height = Math.ceil(size.cardHeight(item.node, card));
-        return { item, card };
-      }
       const lines = size.phone.lines(item.node, card);
       card.height = netmapPhoneHeight(lines.name, lines.notes, above, item.node.online);
       return { item, card };
@@ -224,14 +218,12 @@ function netmapPhoneOwn(out, cards, top, down, { x, room, size, data }) {
 }
 
 // A hub's bar; `marked` is how many of its joins it has a line of words for.
-function netmapPhoneBar(out, band, marked, y, { x, room, hidden, size }) {
+function netmapPhoneBar(out, band, marked, y, { x, room, hidden }) {
   const { line, more, note } = NETMAP_PHONE;
   const shut = netmapShut(band.stations, hidden);
   const lines = marked + (shut.length ? 1 : 0) + (band.linked ? 0 : 1);
-  // Fork feature (hub box, #211): a hub's box is as tall as its content.
   const slim = netmapSlim(band); // Fork feature (idle hubs on the one map, #272): js/netmap-layout.js
-  const box = size.railHeight?.(band.hub, { phone: true, width: room, idle: !band.linked, slim, hidden: shut, marked }) || 0;
-  const height = box || line + (lines ? more + note * (lines - 1) : 0);
+  const height = line + (lines ? more + note * (lines - 1) : 0);
   out.rails.set(band.id, {
     phone: true, x, y, width: room, height, band: band.id, hidden: shut, idle: band.linked ? null : { x, y }, slim,
     joins: [], // netmapPlaceJoins fills it
@@ -281,7 +273,7 @@ function netmapPhoneBranches(out, box, { band, on, x, y, room }, { size, data })
     branch.line = [...exit, [lane, exit.at(-1)[1]], [lane, level], [branch.x, level]];
     if (out.spine) branch.line = netmapChipPhoneLine(box, at, branch, index, open.length); // Fork feature (#258): js/netmap-chips.js
     // Fork feature (map while talking, #258): where branches are chips, one opened in a branch is in its box.
-    y = netmapChipsLaid(size) ? branch.y + branch.height
+    y = size.cards ? branch.y + branch.height
       : netmapPhoneBranches(out, branch, { band, on: "", x: branch.x, y: branch.y + branch.height, room: room - indent }, { size, data });
   });
   return y;
@@ -322,7 +314,7 @@ function netmapDrawBar(element, node, at, live) {
   const room = at.width - left - NETMAP_FACE.end;
   const joins = at.joins.filter((join) => netmapMode(join.link, node.id)).map((join) => netmapJoinLine(node.id, join, room));
   const lines = joins.length + (at.idle ? 1 : 0) + (counts.length ? 1 : 0);
-  const timer = node.tx ? netmapTxWidth() + gap : 0;
+  const timer = node.tx ? netmapTxWidth(live.size) + gap : 0;
   netmapPlate(element, at, 8);
   netmapBody(element, JSON.stringify(["bar", name, mark, number, at.width, joins, at.idle !== null, counts, node.tx]), () => {
     const base = netmapPhoneLine(lines);
@@ -337,7 +329,7 @@ function netmapDrawBar(element, node, at, live) {
       netmapText("name", shown, left, base), ...(badge ? [badge] : []), netmapText("number", number, next + taken, base),
       ...notes.map((text, index) => netmapText("note", text, left, netmapPhoneLine(lines, index))),
       ...(counts.length ? [netmapHiddenLine(counts, left, netmapPhoneLine(lines, notes.length), room)] : []),
-      ...(node.tx ? [netmapTxMark(node.tx, at.width - NETMAP_FACE.end - netmapTxWidth(), base - 4)] : []),
+      ...(node.tx ? [netmapTxMark(node.tx, at.width - NETMAP_FACE.end - netmapTxWidth(live.size), base - 4, live.size)] : []),
     ];
   });
   element.querySelector(":scope > .wire").classList.add("none");
@@ -383,51 +375,52 @@ function netmapPhoneFont(above) {
 
 // The widths a card needs: its whole name beside the tower; under it the name's longest word, since there it can take
 // several lines. Both have room for the timer, so a card is no wider while its repeater talks.
-function netmapPhoneNeeds(node) {
+function netmapPhoneNeeds(node, size) {
   const { face, end, side } = NETMAP_PHONE;
-  const { name } = netmapCardFace(node);
-  const timer = netmapTxWidth();
-  const word = Math.max(...name.split(" ").map((part) => netmapWidth(netmapPhoneFont(true), part)));
+  const timer = netmapTxWidth(size);
+  const word = Math.max(...node.name.split(" ").map((part) => size.width(netmapPhoneFont(true), part)));
   return {
-    beside: Math.ceil(face + Math.max(timer, netmapWidth(netmapPhoneFont(false), name)) + end),
+    beside: Math.ceil(face + Math.max(timer, size.width(netmapPhoneFont(false), node.name)) + end),
     above: Math.ceil(2 * side + Math.max(timer, word)),
   };
 }
 
 // A text in as many lines as its words need, of which one longer than a line is cut.
-function netmapWrap(role, text, room) {
+function netmapWrap(role, text, room, { width }) {
   const lines = [];
   for (const word of text.split(" ")) {
     const longer = `${lines.at(-1)} ${word}`;
-    if (lines.length && netmapWidth(role, longer) <= room) lines[lines.length - 1] = longer;
+    if (lines.length && width(role, longer) <= room) lines[lines.length - 1] = longer;
     else lines.push(word);
   }
-  return lines.map((line) => netmapFit(role, line, room));
+  return lines.map((line) => netmapFit(role, line, room, width));
 }
 
 // A card's name and notes in lines, and the width they have. The counts of hidden boxes follow them, a line each.
-function netmapPhoneWords(node, at) {
+function netmapPhoneWords(node, at, size) {
   const { face, end, side } = NETMAP_PHONE;
   const room = at.width - (at.above ? 2 * side : face + end);
   return {
-    room, name: netmapWrap(netmapPhoneFont(at.above), netmapCardFace(node).name, room),
-    notes: netmapPhoneNotes(node, at).flatMap((note) => netmapWrap("note", note.text, room).map((text) => ({ ...note, text }))),
+    room, name: netmapWrap(netmapPhoneFont(at.above), node.name, room, size),
+    notes: netmapPhoneNotes(node, at).flatMap((note) => netmapWrap("note", note.text, room, size).map((text) => ({ ...note, text }))),
   };
 }
 
 // What the layout needs to know of a card's words (netmapPhoneLayout).
-const netmapPhoneSize = {
-  needs: netmapPhoneNeeds,
-  lines: (node, at) => {
-    const { name, notes } = netmapPhoneWords(node, at);
-    return { name: name.length, notes: notes.length + at.hidden.length };
-  },
-};
+function netmapPhoneSize(size) {
+  return {
+    needs: (node) => netmapPhoneNeeds(node, size),
+    lines: (node, at) => {
+      const { name, notes } = netmapPhoneWords(node, at, size);
+      return { name: name.length, notes: notes.length + at.hidden.length };
+    },
+  };
+}
 
 // The words are in the middle of the card's height; the talker's timer comes between the name and the notes.
 function netmapDrawPhoneCard(element, node, at, live) {
   const { name: line, note, timer, tower: mast, face, side } = NETMAP_PHONE;
-  const { room, name, notes } = netmapPhoneWords(node, at);
+  const { room, name, notes } = netmapPhoneWords(node, at, live.size);
   const lines = [...notes, ...netmapCounts(at.hidden, live).map((count) => ({ ...count, text: netmapFit("note", count.text, room) }))];
   netmapPlate(element, at, 8);
   netmapBody(element, JSON.stringify(["phone", at.above, name, lines, at.width, at.height, node.tx]), () => {
@@ -446,7 +439,7 @@ function netmapDrawPhoneCard(element, node, at, live) {
     const after = under + (node.tx ? timer : 0);
     return [
       tower, ...name.map((text, index) => words(netmapPhoneFont(at.above), text, names + 12 + line * index)),
-      ...(node.tx ? [netmapTxMark(node.tx, at.above ? left - netmapTxWidth() / 2 : left, under + timer / 2 + 1)] : []),
+      ...(node.tx ? [netmapTxMark(node.tx, at.above ? left - netmapTxWidth(live.size) / 2 : left, under + timer / 2 + 1, live.size)] : []),
       ...lines.map(({ text, warn, keyed }, index) => words(`note${warn ? " warn" : keyed ? " keyed" : ""}`, text, after + 11 + note * index)),
     ];
   });

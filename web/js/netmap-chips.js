@@ -1,7 +1,6 @@
-// Fork feature (map while talking, #258): on a map with cards (the maps of js/netmap-dialed.js) a
-// branch is a chip, "+22 · 1 keyed", where the "+N" was: beside its pill, as tall as the pill's words, its line leaving
-// from it, with an arrow that turns down while it is open. Branches start closed. A chip opens and closes its branch
-// through the server's `expand`, as the "+N" did.
+// On a map with cards a branch is a chip (#258), "+22 · 1 keyed", where the "+N" was: beside its pill, as tall as the
+// pill's words, its line leaving from it, with an arrow that turns down while it is open. Branches start closed. A chip
+// opens and closes its branch through the server's `expand`, as the "+N" did.
 //
 // The keyed count is only ever from stats the crawl fetched, and shows only where it is above 0: on a hub's Linked link
 // the server's `far_talker` count (#254), open or closed, so the chip, its open branch's name and the "via" line always
@@ -22,42 +21,28 @@ const NETMAP_CHIP = { pad: 7, arrow: 13, gap: 4, indent: 14, title: 20 };
 
 // ---- Layout ----
 
-// Whether a layout's branches are chips: on a map with cards (its size has the hub box's bounds, js/netmap-cards.js).
-function netmapChipsLaid(size) {
-  return Boolean(size?.railBounds);
-}
-
 // The far nodes of a branch box whose own branches get places of their own: none where they are chips, whose branches
 // are lists in the box.
 function netmapChipOpeners(out, box, size) {
-  return netmapChipsLaid(size) ? [] : box.nodes.map((node) => [node, out.far.get(node)]);
+  return size.cards ? [] : box.nodes.map((node) => [node, out.far.get(node)]);
 }
 
 // The room a chip takes: `narrow` beside a pill in a box, which holds "+99"; `wide` beside the node a hub dialed out to
-// alone, which also holds "· 9 keyed"; `keyed` is " · 9 keyed" in a branch box's name. Measured in their fonts once
-// those are known.
-function netmapChipRooms() {
-  const font = netmapState.measure?.fonts["far-title"] || "";
-  const cache = netmapChipRooms.cache;
-  if (cache?.font === font) return cache;
+// alone, which also holds "· 9 keyed"; `keyed` is " · 9 keyed" in a branch box's name. A map with cards has them as size.chip.
+function netmapChipRooms(width) {
   const { pad, arrow, gap } = NETMAP_CHIP;
-  const room = (text) => Math.ceil(netmapWidth("far-title", text)) + 2 * pad + arrow + gap;
-  netmapChipRooms.cache = font
-    ? { font, narrow: room("+99"), wide: room("+99 · 9 keyed"), keyed: Math.ceil(netmapWidth("far-number", " · 9 keyed")) }
-    : { font, narrow: 50, wide: 100, keyed: 70 };
-  return netmapChipRooms.cache;
+  const room = (text) => Math.ceil(width("far-title", text)) + 2 * pad + arrow + gap;
+  return { narrow: room("+99"), wide: room("+99 · 9 keyed"), keyed: Math.ceil(width("far-number", " · 9 keyed")) };
 }
 
 // How much more a pill alone takes for its wide chip (js/netmap-dialed.js's netmapPlaceDialed).
-function netmapChipWider(node) {
-  if (!netmapCardsPage() || !netmapMoreRoom(node)) return 0;
-  const { narrow, wide } = netmapChipRooms();
-  return wide - narrow;
+function netmapChipWider(node, size) {
+  return size.cards && netmapMoreRoom(node, size) ? size.chip.wide - size.chip.narrow : 0;
 }
 
 // How far in the deepest list of a branch box is: the box is that much wider, so its lists' nodes are as wide as its own.
 function netmapChipDepth(of, data, size) {
-  if (!netmapChipsLaid(size)) return 0;
+  if (!size.cards) return 0;
   const deepest = (id, seen) => Math.max(0, ...data.branches.get(id).filter(({ node }) => data.branches.has(node.id) && !seen.has(node.id))
     .map(({ node }) => 1 + deepest(node.id, new Set([...seen, node.id]))));
   return deepest(of, new Set([of])) * NETMAP_CHIP.indent;
@@ -66,12 +51,12 @@ function netmapChipDepth(of, data, size) {
 // The room a branch box's name keeps for " · 9 keyed" (netmapChipBranchKeyed), whether it shows or not, so the box
 // doesn't change its width as the stats come and go.
 function netmapChipTitleKeyed(size) {
-  return netmapChipsLaid(size) ? netmapChipRooms().keyed : 0;
+  return size.cards ? size.chip.keyed : 0;
 }
 
 // The widest a pill may be: a chip's room beside it is on top of what its words may take.
-function netmapChipMax(node) {
-  return NETMAP_PILL.max + Math.max(0, netmapMoreRoom(node) - NETMAP_MORE.room);
+function netmapChipMax(node, size) {
+  return NETMAP_PILL.max + Math.max(0, netmapMoreRoom(node, size) - NETMAP_MORE.room);
 }
 
 // A spot's words' row: the pill short of a far talker's line under it (js/netmap-via.js). A far node's `via` is
@@ -82,15 +67,15 @@ function netmapChipRow(at) {
 
 // Whether the server counts who is keyed beyond the pill `at` (`far_talker`, #254): the node a hub dialed out to, which
 // is in its hub's "dialed" box (js/netmap-dialed.js), as it is in any rail's that isn't a hub's.
-function netmapChipCounted(at) {
-  return Boolean(at?.box?.endsWith(":dialed")) && networkRole(at.owner) === "hub";
+function netmapChipCounted(at, data) {
+  return Boolean(at?.box?.endsWith(":dialed")) && data.known.get(at.owner).role === "hub";
 }
 
 // The keyed count a chip shows, from fetched stats only: beyond the node a hub dialed out to the server's count, open or
 // closed, as its "via" line has it; else the far nodes' flags in its open branch. 0 where nobody is keyed or nothing is
 // known.
 function netmapChipKeyed(node, at, data) {
-  if (netmapChipCounted(at)) return at.link.far_talker?.count || 0;
+  if (netmapChipCounted(at, data)) return at.link.far_talker?.count || 0;
   return data.branches.has(node.id) ? data.branches.get(node.id).filter(({ node: far }) => far.keyed).length : 0;
 }
 
@@ -152,7 +137,7 @@ function netmapChipPhoneLine(box, at, branch, place, count) {
 
 // " · 1 keyed" after a branch box's count, on a map with cards, where its stats show any of its own nodes keyed.
 function netmapChipBranchKeyed(at) {
-  return netmapCardsPage() && at.keyed ? ` · ${at.keyed} keyed` : "";
+  return at.keyed ? ` · ${at.keyed} keyed` : "";
 }
 
 // A chip: "+22 · 1 keyed", or "+22" where that doesn't fit, after an arrow that says open or closed.

@@ -53,21 +53,26 @@ function netmapBranches(data) {
   return branches;
 }
 
-function netmapMoreRoom(node) {
-  if (state.boot?.network_map !== "asl" || netmapKind(node) !== "outside") return 0;
-  return netmapCardsPage() ? netmapChipRooms().narrow : NETMAP_MORE.room; // Fork feature (#258): a chip's, js/netmap-chips.js
+// The room a node's pill keeps for a "+N", whether there is one or not: 0 where there never is.
+function netmapMoreRoom(node, { cards, crawls, chip }) {
+  if (!crawls || netmapKind(node) !== "outside") return 0;
+  return cards ? chip.narrow : NETMAP_MORE.room; // #258: a chip's, js/netmap-chips.js
 }
 
-// The room beside the pill `at`: Fork feature (map while talking, #258), wider for a pill alone's chip.
+// What a pill's place says of that, for the lines and the drawing: moreRoom, netmapMoreRoom's, and chipRoom, that of the chip
+// beside it on a map with cards, else 0. `wide` is for a pill alone's (#258).
+function netmapMoreRooms(node, size, wide = false) {
+  return { moreRoom: netmapMoreRoom(node, size), chipRoom: size.cards ? size.chip[wide ? "wide" : "narrow"] : 0 };
+}
+
 function netmapMoreRoomAt(at) {
-  return at.wide ? netmapChipRooms().wide : netmapMoreApart(at) ? netmapChipRooms().narrow : NETMAP_MORE.room;
+  return at.chipRoom || NETMAP_MORE.room;
 }
 
-// Fork feature (map while talking, #255): on a page whose maps have cards a pill's "+N" is not in the
-// pill but beside it, in that room, where its branch's line leaves; the pill's plate stops short of it, so the talker's
+// On a map with cards a pill's "+N" is not in the pill but beside it (#255), in that room, where its branch's line leaves; the pill's plate stops short of it, so the talker's
 // fill holds only its own marks, words and time. `gap` is between the two. A far node's stays inside its own.
 function netmapMoreApart(at) {
-  return Boolean(at.owner) && netmapCardsPage(); // js/netmap-dialed.js
+  return Boolean(at.chipRoom);
 }
 
 // Where a "+N" is in the place `at` of its pill or far node: from its left, and how wide.
@@ -77,28 +82,23 @@ function netmapMoreSpot(at) {
   return netmapMoreApart(at) ? { x: at.width - room + gap, width: room - gap } : { x: at.width - width - inset, width };
 }
 
-// The room a "+N" beside a pill takes at its right end, whether it shows or not, by the pill's box: app users have none.
-function netmapMoreBeside(pill, box) {
-  return netmapMoreApart(pill) && state.boot?.network_map === "asl" && box.kind !== "apps" ? netmapMoreRoomAt(pill) : 0;
-}
-
 // A pill's place, short of a "+N" beside it: where its plate, glow and ring go.
 function netmapMorePlate(node, at, branches) {
-  const beside = netmapMoreApart(at) && netmapMoreRoom(node) && (node.more || branches.has(node.id));
+  const beside = netmapMoreApart(at) && at.moreRoom && (node.more || branches.has(node.id));
   return beside ? { ...at, width: at.width - netmapMoreRoomAt(at) } : at;
 }
 
 // That room as far as it is empty: words that would be cut may run into it.
-function netmapMoreSpare(node, branches) {
-  return node.more || branches.has(node.id) ? 0 : netmapMoreRoom(node);
+function netmapMoreSpare(node, at, branches) {
+  return node.more || branches.has(node.id) ? 0 : at.moreRoom;
 }
 
 // A pill's parts, and how far they are too wide for it. Where a "+N" would cut the callsign (a repeater's own links
 // hang in a narrow box) the number goes instead: it is in the pill's name and the details.
-function netmapMoreParts(node, parts, over) {
+function netmapMoreParts(at, parts, over, size) {
   const number = parts.find(([role]) => role === "number");
-  if (!over || !number || !netmapMoreRoom(node)) return [parts, over];
-  return [parts.filter((part) => part !== number), Math.max(0, over - netmapPartWidth(number) - NETMAP_FACE.part)];
+  if (!over || !number || !at.moreRoom) return [parts, over];
+  return [parts.filter((part) => part !== number), Math.max(0, over - netmapPartWidth(number, size) - NETMAP_FACE.part)];
 }
 
 // ---- Layout ----
@@ -243,22 +243,26 @@ function netmapBranchShape({ of, on }, data, size, room = Infinity, phone = fals
   }
   const wanted = Math.min(Math.max(Math.ceil(list.length / rows), fewest), most, list.length);
   const columns = Math.max(1, Math.min(wanted, Math.floor((inner + gap) / (widest + gap))));
-  const title = Math.ceil(size.branch(data.known.get(of), on, list.length)) + netmapChipTitleKeyed(size); // #258
+  const title = Math.ceil(size.branch(data.known.get(of), netmapBranchOn(on, data), list.length)) + netmapChipTitleKeyed(size); // #258
   const lists = netmapChipDepth(of, data, size); // Fork feature (#258): room for the lists opened in it
   return { list, columns, cell: widest, width: Math.min(Math.max(columns * (widest + gap) - gap + lists, title), inner) + 2 * NETMAP_BRANCH.pad };
 }
 
-// `on` is the repeater whose own link the branch hangs from, else "".
+// `on` is the repeater whose own link the branch hangs from, else "". What the branch's name calls it is the box's `on`.
+function netmapBranchOn(on, data) {
+  return on && data.known.get(on).name;
+}
+
 // `room` is the width it may take, all of which it fills in the phone's form.
 function netmapPlaceBranch(out, { key, of, on, band, x, y, room }, data, size) {
   const { pad, title } = NETMAP_BRANCH;
   const { height, gap } = out.phone ? NETMAP_PHONE.far : NETMAP_FAR_NODE;
   const { list, columns, cell, width } = netmapBranchShape({ of, on }, data, size, room, out.phone);
-  if (netmapChipsLaid(size)) { // Fork feature (map while talking, #258): js/netmap-chips.js
+  if (size.cards) { // #258: js/netmap-chips.js
     const { nodes, lists, count, keyed: flags, height: tall } = netmapChipRows(out, { key, of, x, y, width, list, columns, cell }, data, size, out.phone);
     const pill = out.pills.get(key); // beyond the node a hub dialed out to, the count its chip and "via" line have
-    const keyed = netmapChipCounted(pill) ? pill.link.far_talker?.count || 0 : flags;
-    const box = { x, y, band, of: data.known.get(of), on, nodes, lists, count, keyed, line: null, width, height: tall };
+    const keyed = netmapChipCounted(pill, data) ? pill.link.far_talker?.count || 0 : flags;
+    const box = { x, y, band, of: data.known.get(of), on: netmapBranchOn(on, data), nodes, lists, count, keyed, line: null, width, height: tall };
     out.branches.set(key, box);
     return box;
   }
@@ -271,7 +275,7 @@ function netmapPlaceBranch(out, { key, of, on, band, x, y, room }, data, size) {
     return name;
   });
   const box = {
-    x, y, band, of: data.known.get(of), on, nodes, line: null, width,
+    x, y, band, of: data.known.get(of), on: netmapBranchOn(on, data), nodes, line: null, width,
     height: title + Math.ceil(list.length / columns) * (height + gap) - gap + pad,
   };
   out.branches.set(key, box);
@@ -360,7 +364,7 @@ function netmapMoreLinks(count) {
 }
 
 function netmapBranchTitle(node, on) {
-  return ["Beyond", node.id, netmapCall(node), on && `on ${nodeLabel(on) || on}`].filter(Boolean).join(" ");
+  return ["Beyond", node.id, node.call, on && `on ${on}`].filter(Boolean).join(" ");
 }
 
 // How many nodes a branch holds; on a full map also how many there are.
@@ -386,37 +390,36 @@ function netmapDrawBranch(element, at) {
 
 // A far node's parts, as a pill's (netmapPillParts), in the far rings' own smaller fonts.
 function netmapFarParts(node, link) {
-  const call = netmapCall(node);
   const parts = [["far-number", node.id]];
-  if (call) parts.push(["far-call", call]);
+  if (node.call) parts.push(["far-call", node.call]);
   if (link.mode === "monitor" && link.listener) parts.push(["listens", link.listener === node.id ? "to" : "away"]);
   return parts;
 }
 
-function netmapFarWidth(node, link) {
-  return netmapFarParts(node, link).reduce((sum, part) => sum + netmapPartWidth(part) + NETMAP_FACE.part, NETMAP_FACE.pill + NETMAP_MORE.width + NETMAP_MORE.inset);
+function netmapFarWidth(node, link, size) {
+  return netmapFarParts(node, link).reduce((sum, part) => sum + netmapPartWidth(part, size) + NETMAP_FACE.part, NETMAP_FACE.pill + NETMAP_MORE.width + NETMAP_MORE.inset);
 }
 
 function netmapDrawFar(map, element, at) {
   const { node, link } = at;
   netmapPlate(element, at, 5);
   netmapBody(element, JSON.stringify([netmapFarParts(node, link), at.width]), () => {
-    const over = Math.max(0, netmapFarWidth(node, link) - at.width);
+    const over = Math.max(0, netmapFarWidth(node, link, map.size) - at.width);
     let x = NETMAP_FACE.pill;
     return netmapFarParts(node, link).map(([role, text]) => {
       const shown = role === "far-call" && over ? netmapFit(role, text, netmapWidth(role, text) - over) : text;
       const from = x;
-      x += netmapPartWidth([role, shown]) + NETMAP_FACE.part;
-      return role === "listens" ? netmapListens(from, at.height / 2, text === "away") : netmapText(role, shown, from, at.height / 2 + 4);
+      x += netmapPartWidth([role, shown], map.size) + NETMAP_FACE.part;
+      return role === "listens" ? netmapListens(from, at.height / 2, text === "away", map.cards) : netmapText(role, shown, from, at.height / 2 + 4);
     });
   });
-  const named = netmapCardsPage() && netmapFarTalkers().has(node.id); // Fork feature (#258): the one a "via" line names
+  const named = map.cards && netmapFarTalkers().has(node.id); // #258: the one a "via" line names
   element.setAttribute("class", [
     "netmap-node netmap-far", link.mode === "connecting" && "connecting", node.keyed && "delayed-keyed",
     node.id === map.selected && "selected", named && "far-talker",
   ].filter(Boolean).join(" "));
   netmapSay(element, [
-    node.id, netmapCall(node), netmapRole(node), `linked to ${at.via}`, netmapMode(link, node.id),
+    node.id, node.call, netmapRole(node), `linked to ${at.via}`, netmapMode(link, node.id),
     node.keyed ? `keyed as of ${whenLabel(node.asof)}` : "", named ? "named on the link it is beyond" : "",
   ].filter(Boolean).join(", "));
 }
@@ -487,7 +490,7 @@ function netmapKeepInView(map, key, find = () => map.items.get(`branch ${key}`)?
 
 // Above the map (under a hub card's), while it draws anything the stats say: how old they are (the oldest of the answers it draws from),
 // and on a full map a way to the rest.
-function netmapFarLine({ panel, hub, root, overlay }, data, layout) {
+function netmapFarLine({ panel, hub, root, cards }, data, layout) {
   const drawn = [...layout.pills.values(), ...layout.far.values()].map(({ id }) => data.known.get(id));
   const from = drawn.filter((node) => node.far || node.more || data.branches.has(node.id));
   const read = from.filter((node) => node.asof).map((node) => node.asof);
@@ -498,7 +501,7 @@ function netmapFarLine({ panel, hub, root, overlay }, data, layout) {
   }
   panel.querySelector(".netmap-asof").replaceChildren(...parts);
   // Fork feature (map while talking, #261): a map with cards has its key's entries from js/netmap-key.js.
-  if (!overlay) for (const item of panel.querySelectorAll(".netmap-key-far")) item.hidden = !layout.far.size;
+  if (!cards) for (const item of panel.querySelectorAll(".netmap-key-far")) item.hidden = !layout.far.size;
 }
 
 // The key's entries for what is in a branch, hidden while none is drawn.

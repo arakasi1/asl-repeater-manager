@@ -19,13 +19,10 @@
 // A card or a rail is one of our nodes and is drawn once. A pill is one link,
 // so a station linked to two of our hubs has a pill on each.
 //
-// Loaded before netmap.js; uses its netmapKind and netmapCall, netmap-phone.js's
+// Loaded before netmap.js; uses its netmapKind, netmap-phone.js's
 // netmapPhoneBelow and netmapPhoneLayout, netmap-traffic.js's netmapTalkerLines and netmapTurn, netmap-crowd.js's netmapCrowd, netmap-timer.js's NETMAP_TX, netmap-far.js's netmapPlaceBranches and netmap-dialed.js's netmapHubKinds, netmapPlaceHubBox and netmapBoxWire and netmap-lines.js's netmapGroupLines, netmapLinedRoom and netmapPlaceStraightJoins, only when called. It changes
-// neither the page nor netmapState. Besides its arguments it reads only what holds for every map on the page: whether
-// the site crawls AllStarLink (state.boot.network_map), whether the page's maps have cards (netmap-dialed.js's
-// netmapCardsPage, through netmap-far.js's netmapMoreApart: #255), and since #258 how wide a branch's
-// chip is in the map's fonts (netmap-chips.js's netmapChipRooms, from netmapState.measure) and which node is a hub
-// (network.js's networkRole). So on one page the same arguments always give the same layout.
+// neither the page nor netmapState, and reads only its arguments (#328), so the same ones always give the same layout:
+// tests/test_map_layout.py runs it without a page, and fails on anything else it reads.
 
 // All in CSS pixels: the drawing is laid out at its own size, so text never scales down.
 const NETMAP_PAD = 14; // from the stage's edges
@@ -52,23 +49,22 @@ const NETMAP_HANG = 14; // and their box's line this far, with room left of it f
 const NETMAP_JOIN = { reach: 16, lane: 9, end: 8, clear: 6 };
 
 // The network map's layout: what netmap.js's netmapDraw draws. `data` is the server's netmap message with the far nodes
-// apart from the rest, in `branches` (netmapNear): everything live is placed without them, then the open branches go
-// beside it or below (js/netmap-far.js, #189), never past `stage.width`; `stage` the width to fill; `center` the node the page was asked for, or "". `size` measures without drawing:
+// apart from the rest, in `branches`, and each node with what the page knows of it (netmapNear): everything live is placed
+// without them, then the open branches go
+// beside it or below (js/netmap-far.js, #189), never past `stage.width`; `stage` the width to fill; `center` the node the page was asked for, or "". `size` measures without drawing (netmap.js's netmapSizes):
+// cards says whether the map has cards, the one answer to that for all of the layout, and crawls whether the site asks AllStarLink;
 // card(node), rail(node) and pill(node, link, compact) give the width each needs, title(kind, count) the width
 // of a box's name, timed(node, width, under) what a talker's pill needs with its timer; far(node, link) and branch(node, on, count) do the same for a branch. docs/features.md says what each case does.
-// Fork feature (full repeater cards on the map, #209): where the cards are HTML (js/netmap-cards.js), size
-// also has cardBounds, the least and most a card's column may be, and cardHeight(node, card), the height of a card placed
+// With cards, which are HTML (js/netmap-cards.js, #209), size also has cardBounds, the least and most a card's column may be, and cardHeight(node, card), the height of a card placed
 // at card.width in its form (card.phone), with its links (also) and hidden boxes (hidden). Its line meets it halfway down.
 // Fork feature (map while talking, #257): there size.wire is the line between two columns, in NETMAP_WIRE's
 // place.
 // Without them a card is the SVG one: NETMAP_CARD tall, its line level with its first two lines.
-// Fork feature (hub box, #211): size may also have railBounds, the least and most a rail's column may be,
-// and railHeight(node, rail), the least height of a hub's box placed at rail.width in its form (rail.phone), with its
+// With cards it also has railBounds (#211), the least and most a rail's column may be, and railHeight(node, rail), the least height of a hub's box placed at rail.width in its form (rail.phone), with its
 // note lines (idle, hidden, and on a phone `marked` joins); 0 for a rail drawn as before.
 // stage.hidden is the set of kinds the page's filters hide ("nodes", "apps"): their boxes aren't drawn, and the rail or
-// card they belong to carries a count in their place (#164). Fork feature (a slimmer panel,
-// #212): with stage.talking, a station talking in a hidden box keeps its pill there, in a box of its own
-// talkers, so a filter never hides who is on the air; the count stays as it was.
+// card they belong to carries a count in their place (#164). On a map with cards a station talking in a hidden box
+// keeps its pill there (#212), in a box of its own talkers, so a filter never hides who is on the air; the count stays as it was.
 // stage.hub is the hub to draw for, or "" for the whole map (#182): its band comes first, then those of
 // the hubs joined to it, directly or through another, and nothing else. Both forms get it through netmapGroups.
 // Fork feature (joined hubs share one map, #213): stage.panel, where given, says which: { hubs, joins },
@@ -81,11 +77,11 @@ const NETMAP_JOIN = { reach: 16, lane: 9, end: 8, clear: 6 };
 // stage.scrolled is how far each crowded box is scrolled, by its key, or null where every box shows all its pills
 // (js/netmap-crowd.js, #190).
 function netmapLayout(data, stage, center, size) {
-  const hidden = netmapHiding(stage);
+  const hidden = netmapHiding(stage, size);
   const net = netmapGroups(data, center, stage.hub, stage.panel);
   // Fork feature (traffic lines, #289): on a map with cards two joined neighbors have a straight line
   // between them, and any other join a bracket spaced as those lines are (js/netmap-lines.js).
-  const lines = Boolean(size.railBounds);
+  const lines = size.cards;
   const joins = netmapPlanJoins(net, lines);
   const brackets = joins.filter((join) => !join.straight);
   const spacing = lines ? NETMAP_JOIN_LINE : NETMAP_JOIN;
@@ -170,11 +166,11 @@ function netmapGroups(data, center, only = "", panel = null) {
     const peers = links.get(node.id).filter((item) => isRepeater.has(item.node?.id));
     // Fork feature (bridges, #230): a bridge the dashboard keeps out of its hub stays in that hub's band,
     // with no line to it (js/bridge-card.js).
-    const out = found.length || !homes(bridgeOutOf(node.id)) ? "" : bridgeOutOf(node.id);
+    const out = found.length || !homes(node.outOf) ? "" : node.outOf;
     home.set(node.id, {
       node, hub: into[0]?.node.id || out, link: into[0]?.link || null, out: Boolean(out),
       // Links a band has no line for, named on the card instead: a second hub (ADR 0006), another repeater.
-      also: [...found.filter((item) => !into.includes(item)), ...peers].map(({ node: other, link }) => ({ id: other.id, link })),
+      also: [...found.filter((item) => !into.includes(item)), ...peers].map(({ node: other, link }) => ({ node: other, link })),
       stations: stations(node.id),
     });
   }
@@ -364,10 +360,10 @@ function netmapHubBand(out, band, top, columns, size, hidden) {
   }
   let right = top;
   // Fork feature (map while talking, #256): on a map with cards the nodes it dialed come first, one alone.
-  for (const [kind, list] of netmapHubKinds(band.stations, hidden, Boolean(size.railBounds))) {
+  for (const [kind, list] of netmapHubKinds(band.stations, hidden, size.cards)) {
     // Fork feature (traffic lines, #288): on a map with cards a box of pills has a listeners' line under
     // each row in place of the box's one line (js/netmap-lines.js).
-    const box = netmapPlaceHubBox(out, { owner: id, band: id, kind, list, x: columns.boxX, y: right, room: columns.room, lined: Boolean(size.railBounds) }, size);
+    const box = netmapPlaceHubBox(out, { owner: id, band: id, kind, list, x: columns.boxX, y: right, room: columns.room, lined: size.cards }, size);
     const wire = right + netmapBoxWire(box);
     if (box.lined) netmapGroupLines(out, box, edge.right);
     else if (!box.unheard) box.line = [[box.x, wire], [edge.right, wire]];
@@ -438,7 +434,7 @@ function netmapPlaceCard(out, item, band, y, columns, hidden, size) {
     x: columns.cardX, y, width: columns.card, height: NETMAP_CARD.height + (noted ? NETMAP_CARD.note : 0),
     band, link: item.link, also: item.also, hidden: shut, line: null, out: item.out, // out: js/bridge-card.js
   };
-  if (size.cardHeight) { // Fork feature (full repeater cards on the map)
+  if (size.cards) { // measured, as they are HTML (#209)
     card.height = Math.ceil(size.cardHeight(item.node, card));
     card.middle = card.height / 2;
   }
@@ -490,9 +486,9 @@ function netmapStation(node) {
   return node.app ? "apps" : "nodes";
 }
 
-// The kinds the filters hide, and whether a talker among them still shows (stage.talking, Fork feature (a slimmer panel)).
-function netmapHiding({ hidden = new Set(), talking = false }) {
-  return Object.assign(new Set(hidden), { talking });
+// The kinds the filters hide, and whether a talker among them still shows (with cards, #212).
+function netmapHiding({ hidden = new Set() }, { cards }) {
+  return Object.assign(new Set(hidden), { talking: cards });
 }
 
 // Whether a station of a node's (netmapGroups's) has its pill: its kind isn't hidden, or it talks where talkers show.
@@ -524,7 +520,7 @@ function netmapPlaceBox(out, spec, size) {
   const sorted = [...list].sort(netmapPillOrder);
   if (lined) sorted.sort((a, b) => Boolean(b.sends) - Boolean(a.sends)); // one talking on another hub isn't heard here
   const compact = !single && list.length > NETMAP_COMPACT; // one to a row has room for its number
-  const measure = (node, link) => Math.min(Math.ceil(size.pill(node, link, compact)), netmapChipMax(node), inner); // #258
+  const measure = (node, link) => Math.min(Math.ceil(size.pill(node, link, compact)), netmapChipMax(node, size), inner); // #258
   // A talker's timer comes on top, and only its own pill pays for it: the columns stay as wide as they were.
   const quiet = sorted.map(({ node, link }) => ({ node: node.tx ? { ...node, tx: null } : node, link }));
   const silent = quiet.map(({ node, link }) => measure(node, link));
@@ -548,7 +544,7 @@ function netmapPlaceBox(out, spec, size) {
     const width = Math.min(placed[index], inner);
     if (left + width > inner) [row, left] = [row + 1, 0];
     const pill = `${owner}|${node.id}`;
-    out.pills.set(pill, { id: node.id, owner, link, box: key, compact, under, sends, talks: talking, line: null, width, height, x: x + pad + lane + left, y: y + title + lead + row * (height + rows), lined });
+    out.pills.set(pill, { id: node.id, owner, link, box: key, compact, under, sends, talks: talking, line: null, width, height, x: x + pad + lane + left, y: y + title + lead + row * (height + rows), lined, ...netmapMoreRooms(node, size) });
     pills.push(pill);
     left += width + gap;
     used = Math.max(used, left - gap);
@@ -581,7 +577,7 @@ function netmapBoxMost(silent, timed, { column, fit, gap, inner }) {
 // A node ours dialed out to (class Linked) first, then who is talking, then who was heard last, newest first. The rest
 // by callsign, then the nodes whose description has none, by number.
 function netmapPillOrder(a, b) {
-  const [first, second] = [a, b].map(({ node }) => netmapCall(node));
+  const [first, second] = [a, b].map(({ node }) => node.call);
   return (b.link.class === "linked") - (a.link.class === "linked") || b.talking - a.talking
     || (b.node.heard || 0) - (a.node.heard || 0)
     || !first - !second || first.localeCompare(second) || a.node.id.localeCompare(b.node.id, undefined, { numeric: true });

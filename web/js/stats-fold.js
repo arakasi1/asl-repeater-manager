@@ -67,7 +67,7 @@ function statsPageForm(id) {
 function statsPhone() {
   if (!hubTabsOn()) return false; // js/hub-tabs.js
   // One drawn at the width it has now: a resize reaches this before the map's own draw does.
-  const drawn = [...netmapState.maps].find((map) => map.overlay && map.width && map.width === map.stage.clientWidth && map.shown());
+  const drawn = [...netmapState.maps].find((map) => map.cards && map.width && map.width === map.stage.clientWidth && map.shown());
   if (drawn) return drawn.phone;
   return statsStageWidth() < (statsStackAt || netmapPhoneBelow(NETMAP_HTML_CARD.max, NETMAP_HUB_BOX.max, NETMAP_HTML_WIRE));
 }

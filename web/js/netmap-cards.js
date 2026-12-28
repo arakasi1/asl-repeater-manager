@@ -127,8 +127,8 @@ function netmapCardKind(id) {
 // After each draw of a map with cards: every element in its place and at its size, in order, and those gone removed.
 // New ones are placed before they are on the page, so they don't slide in from its corner.
 function netmapPlaceOverlay(map, layout, live) {
-  const overlay = map.overlay;
-  if (!overlay) return;
+  if (!map.cards) return;
+  const { overlay } = map;
   const entries = netmapOverlayEntries(map, layout, live);
   const keep = new Set(entries.map(({ key }) => key));
   for (const [key, element] of overlay.items) {
@@ -185,7 +185,7 @@ function netmapOverlayDrop(element) {
 
 // Draw a map again on the next frame, once however often it is asked.
 function netmapDrawSoon(map) {
-  if (!map?.overlay || map.overlay.soon) return;
+  if (!map?.cards || map.overlay.soon) return;
   map.overlay.soon = requestAnimationFrame(() => {
     map.overlay.soon = 0;
     netmapDraw(map);
