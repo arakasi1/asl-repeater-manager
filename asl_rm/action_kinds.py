@@ -37,7 +37,7 @@ ALLOWED = frozenset({
     # DVSwitch
     "dvswitch mode", "dvswitch tune", "dvswitch restart",
     # What the dashboard does by itself
-    "bridge leave", "bridge return", "open hub drop",
+    "bridge leave", "bridge return", "bridge move finish", "open hub drop",
 })
 
 # Names that entries from before a rename still have. Nothing records them now.

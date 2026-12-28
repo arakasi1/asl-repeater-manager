@@ -104,6 +104,8 @@ class RunnerCase(unittest.IsolatedAsyncioTestCase):
         self.engine.clock = lambda: self.now
         self.engine.verbs.confirm_poll = self.engine.verbs.left_seconds = 0.01
         self.engine.verbs.confirm_seconds = 0.05
+        if self.engine.bridge_watch:
+            self.engine.bridge_watch.settle_seconds = 0.05
         self.sent.clear()
         self.on_send = None
 

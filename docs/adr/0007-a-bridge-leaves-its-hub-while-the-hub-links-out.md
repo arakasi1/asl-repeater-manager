@@ -1,6 +1,6 @@
 # 7. A bridge leaves its hub while the hub links out
 
-Date: 2026-12-18. Status: accepted. Settled with Cody; the radio side is in repeater-lab's research/07 §10. Amended 2026-12-20: a bridge can be moved between hubs (#277). Amended 2026-12-27: a person can keep a bridge in for one outside link, and a scheduled link can move a bridge.
+Date: 2026-12-18. Status: accepted. Settled with Cody; the radio side is in repeater-lab's research/07 §10. Amended 2026-12-20: a bridge can be moved between hubs (#277). Amended 2026-12-27: a person can keep a bridge in for one outside link, and a scheduled link can move a bridge. Amended 2026-12-28: the dashboard finishes a move of its own that was cut short (#344).
 
 ## Context
 
@@ -31,6 +31,17 @@ Not chosen:
 
 - **A switch on the bridge** that keeps it in until turned off. A forgotten one would take away the protection for every later link.
 - **A list of outside nodes where a bridge may never be kept in,** because they carry the same talkgroup. The warning is enough until one loops.
+
+## Amendment, 2026-12-28: the dashboard finishes its own move, and only that
+
+Settled with Cody (#344). A move links the new hub before it drops the old link, so a drop that fails, or a stop of the dashboard in between, leaves the bridge in two hubs. Each move is therefore saved before the dial, and while a saved move is unfinished the new hub wins: once its link is up, the watcher has the end that dialed the old link drop it, again and again while it shows.
+
+- **A second link without a saved move stays.** Someone made it by hand, with DTMF or at the console, and that is how the two are told apart. A saved move ends as soon as what can be read shows that either of its links is gone, when its dial fails, with the next move of that bridge, its Undo included, and with a Disconnect or Remove that dropped one of its links, so a link made by hand later is never taken for part of it. A hub that dialed the bridge and doesn't answer may be redialing it unseen, so that link isn't gone until the hub says so.
+- **The old link of an unfinished move doesn't come back.** Whatever is done with the bridge before the move is finished drops that link too, but the Undo of that, or the end of its scheduled link, brings the bridge back to one hub, the one that the move was to. A second link without a saved move is put back with the other.
+- **The rule for a hub that links out comes first.** When the new hub links out by then and nobody chose to keep the bridge in, the bridge leaves that one and stays in the old hub. The move is finished only while the bridge's link to the new hub is up and nothing takes it out of there, so it never ends in no hub.
+- **Nothing counts on a link that was told to go.** It can still show for a moment, or the answer to its drop be lost. An Undo, a move, a Remove or a scheduled link's end that would leave the bridge there waits until it is gone, was refused, or still shows 30 seconds later. Gone, the bridge is linked there anew where it is to be there, and a Remove from the only hub it is left in is refused once.
+
+Not chosen: taking the bridge out of any second hub, whoever linked it there.
 
 ## Considered options
 

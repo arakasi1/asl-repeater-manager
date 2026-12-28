@@ -33,7 +33,8 @@ and what no round may do meanwhile. The order of that is told there and nowhere 
   carry the hubs' audio, and the dashboard drops the bridge before it dials.
 - **The drop and the return are commands to the bridge's own node,** never to the
   hub, so nothing Link to, Add, Undo or a scheduled link does with the hub's links
-  ever touches the bridge, and no change on the hub is held up.
+  ever touches the bridge, and no change on the hub is held up. Only the finish of
+  a move (below) may be sent to a hub: to one that dialed the bridge.
 - **Each drop is saved before it is sent** (``ScheduledLinkStore.bridge_drops``),
   so it survives a restart, and kept until the bridge is seen back in its hub.
   Only a saved drop is ever returned. A bridge someone has linked elsewhere by then
@@ -51,6 +52,18 @@ and what no round may do meanwhile. The order of that is told there and nowhere 
   for those links (#318), also in the hub it is out of; an Undo is refused; a
   scheduled link waits, or leaves it to the rounds. Once it has dialed the hub,
   a drop saved for another is forgotten, so it is never brought back there.
+- **A move that was cut short is finished** (#344). The new hub is linked before the old link is dropped, so a drop that
+  fails, or a stop in between, leaves the bridge in both. Each move is saved before its dial (``BridgeMove``), and a round
+  that finds both links there, the new one up, drops the old one, every ``RETRY`` seconds while it shows. A second link
+  without a saved move was made by someone else and stays. The move is over as soon as what can be read shows that either
+  link is gone, or that one now there was dialed from the other end, so by someone since (``_is_over``); with the next
+  move of that bridge, and a Disconnect or Remove that dropped one of the two; and when its dial fails. A change made
+  before that drops the old link too, and neither its Undo nor its scheduled link's end puts it back (``taking_out``).
+- **A link that was told to go isn't counted on,** by a round or a change, until it is seen gone, was refused, or still
+  shows ``RETRY`` seconds later (``_told``, from the one record ``_let_go``). It may go at any moment, and the bridge
+  would be in no hub. So a change that would leave the bridge on such a link first waits (``settled``), and then goes by
+  the links there are. No finish is sent meanwhile, so that takes ``RETRY`` seconds at most. A link that a round drops as
+  the hub links out isn't one of these: its saved drop brings the bridge back.
 - **Disconnect on a bridge** (#316) forgets its saved drop, so
   it stays out until someone links it again.
 - **A bridge can be kept in for one outside link, by choice** (#317): a saved ``BridgeKeep`` says for which bridge,
@@ -94,6 +107,7 @@ import asyncio
 import logging
 import sqlite3
 import time
+from collections import Counter
 from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Iterable, Iterator, Mapping
 from contextlib import asynccontextmanager, contextmanager
 from dataclasses import replace
@@ -104,11 +118,11 @@ from . import limited_view, socket_messages
 from .actions import DONE, FAILED
 from .ami import AmiError
 from .command_result import Kind
-from .commands import LinkCommand, drop as drop_link, link as make_link
+from .commands import DROP, LinkCommand, drop as drop_link, link as make_link
 from .link_class import LINKED, OUTGOING
 from .network import is_established
-from .scheduled_links import BridgeDrop, BridgeKeep, RunLink, ScheduledLinkStore
-from .verbs import Answer, Asks, Change, Link, Outcome, TakenOut, Unread, VerbError, Verbs, Verdict, turned
+from .scheduled_links import BridgeDrop, BridgeKeep, BridgeMove, RunLink, ScheduledLinkStore
+from .verbs import Answer, Asks, Change, Link, Outcome, Settled, TakenOut, Unread, VerbError, Verbs, Verdict, listed, turned
 
 log = logging.getLogger("asl_rm")
 
@@ -119,7 +133,7 @@ RETRY = 30.0
 # How long a link the dashboard is about to dial counts as made without showing (#229).
 HOLD = 30.0
 # The action log's entries, and the name they go under.
-LEAVE, RETURN = "bridge leave", "bridge return"
+LEAVE, RETURN, FINISH = "bridge leave", "bridge return", "bridge move finish"
 BY = "dashboard"
 # How long a bridge may still be out once nothing keeps it out, before its hub's ⚠ says it should be back: time for the
 # return and the one sent again RETRY seconds later to take, so the ⚠ means two tries didn't.
@@ -133,6 +147,15 @@ class Outside(NamedTuple):
 
     source: str
     remote: str
+
+
+class ToldToGo(NamedTuple):
+    """That a change, or a round that finishes one, told a bridge's link to a hub to go, and when. ``may_go`` is False once
+    that was refused, or the link had its time and is there still."""
+
+    at: float
+    may_go: bool = True
+    by_round: bool = False
 
 
 def _outgoing(conn: Mapping[str, Any]) -> bool:
@@ -221,6 +244,13 @@ class BridgeWatch:
         # Before that, each whose move or Disconnect is being planned, and the hub it is to go to, "" for none.
         self._moving: set[str] = set()
         self._planned: dict[str, str] = {}
+        # Bridges whose links changes are about to change, or wait for, and how many do: no round finishes an earlier move of
+        # one meanwhile (#344).
+        self._changing: Counter[str] = Counter()
+        # Each (bridge, hub) link that a change, or a round that finishes one, last told to go, until it is seen gone.
+        self._let_go: dict[tuple[str, str], ToldToGo] = {}
+        # How long ``settled`` waits for one. On the engine's clock it has had its time by then.
+        self.settle_seconds = RETRY
         # Each (bridge, hub) whose drop this round sent and its node took: out already, though the links read show it in.
         self._left_now: set[tuple[str, str]] = set()
         # Each hub with a bridge that should be back but isn't: its ⚠, {at, reason, kind, bridge}.
@@ -428,6 +458,8 @@ class BridgeWatch:
           noted for the Undo before that.
         - **No round returns a bridge that the change dials into a hub** (#277), from before the dial until its drop for any
           other hub is forgotten: it would be in two hubs. ``planning`` has seen to that since before its links were read (#343).
+        - **A bridge's move from one hub to another** is saved before it is sent, by ``_moving_out`` around ``send`` (#344), so
+          that the rounds can finish it.
         - **When the new links aren't made,** or the change is cut short, the choices end, and a bridge that left for a link
           Asterisk took but that never came up is brought back at once (#229). One that was to be moved isn't to be brought
           in by the watcher either, so its choices are forgotten first (#318).
@@ -447,6 +479,7 @@ class BridgeWatch:
         """
         note = change.for_watch
         note.kept_before = self._kept_before(change)
+        send = partial(self._moving_out, change, send)
         if note.stays_out:
             with self._moving_in([change.node]):
                 async with self._staying_out(change.node):
@@ -483,6 +516,147 @@ class BridgeWatch:
         if outcome.connected:
             await self._end_choices(change)
         return outcome
+
+    async def _moving_out(self, change: Change, send: Callable[[], Awaitable[Outcome]]) -> Outcome:
+        """Send a change with the moves of bridges in it saved first (#344), so that the rounds finish one whose old link
+        isn't dropped. Raises VerbError, before anything is sent, when they can't be saved.
+
+        The saved ones take the place of the same bridges' earlier ones once the new links are up. Until then those stand beside
+        them, the new ones first, so that a stop before the dial leaves an unfinished move to be finished.
+        """
+        moves, bridges, name = self._moves_of(change), self._bridges_of(change), self.verbs.name
+        earlier = [move for move in self.store.bridge_moves() if move.node in bridges]
+        if moves:
+            try:
+                self.store.save_moves([*moves, *earlier])
+            except sqlite3.Error as exc:
+                raise VerbError(f"it couldn't be saved that {name(moves[0].node)} is to leave "
+                                f"{listed(name(move.hub) for move in moves)}, so nothing was sent: {exc}") from exc
+        with self._no_finish(bridges):
+            outcome = await send()
+        self._note_told(change, outcome)
+        if not outcome.connected:
+            if moves:
+                try:
+                    self.store.save_moves(earlier, instead_of=moves)
+                except sqlite3.Error:  # a round ends them, as there is no link to the new hub
+                    log.exception("bridges: could not forget a move that wasn't made: %s", change.message)
+            return outcome
+        if not moves:
+            self._end_moves(earlier, outcome.change)
+        elif earlier:
+            try:
+                self.store.save_moves(moves)
+            except sqlite3.Error:  # the rounds end them, or finish them after the new ones
+                log.exception("bridges: could not forget a move that is over: %s", change.message)
+        if not outcome.ok and (still := self._still_in(moves, outcome)):
+            leaves = f"be taken out of {listed(name(move.hub) for move in still)}."
+            node, target = name(still[0].node), name(still[0].target)
+            outcome.error += f" {node} will {leaves}" if change.connects else f" {node} is still in {target} too, and will {leaves}"
+        return outcome
+
+    def _note_told(self, change: Change, outcome: Outcome) -> None:
+        """Note which links of bridges to hubs a change told to go: its drops, the ones not sent as refused, or else what it
+        took back."""
+        now = self.clock()
+        if not outcome.connected:
+            taken_back = [Link(command.local, command.remote) for command in outcome.commands if command.name == DROP]
+            self._let_go |= {join: ToldToGo(now) for join in map(self.verbs.bridge_join, taken_back) if join}
+            return
+        done = outcome.change
+        may_go = [*done.dropped, *(done.kept[:1] if outcome.unsure else ())]
+        self._let_go |= {join: ToldToGo(now, link in may_go) for link in change.dropped
+                             if (join := self.verbs.bridge_join(link))}
+
+    def _end_moves(self, moves: Iterable[BridgeMove], done: Change) -> None:
+        """End those of these moves whose bridge a change linked anew, or took out of one of the two hubs: where it is to be
+        was decided since. Not left to the rounds, which can't tell while a hub is silent."""
+        dropped = set(map(self.verbs.bridge_join, done.dropped))
+        dialed = {join[0] for join in map(self.verbs.bridge_join, done.made) if join}
+        for move in moves:
+            if move.node in dialed or not dropped.isdisjoint({(move.node, move.hub), (move.node, move.target)}):
+                try:
+                    self.store.forget_move(move)
+                except sqlite3.Error:  # the links have changed, so the outcome stands
+                    log.exception("bridges: could not forget a move that is over: %s", done.message)
+
+    def _moves_of(self, change: Change) -> list[BridgeMove]:
+        """The moves of bridges from one hub to another in a change: each link to a hub that it drops while it makes one to
+        another, or, in an Undo, leaves one there. A Remove leaves one too, but takes the bridge nowhere."""
+        made = sorted(zip(change.made, change.connects, strict=True), key=lambda pair: not pair[0].up)
+        to = [(link, step.command.local) for link, step in made] + [(link, link.a) for link in change.for_watch.stays]
+        targets: dict[str, tuple[str, bool]] = {}
+        for link, dialer in to:
+            if join := self.verbs.bridge_join(link):
+                targets.setdefault(join[0], (join[1], dialer == join[1]))
+        moves = []
+        for link, step in zip(change.dropped, change.drops, strict=True):
+            join = self.verbs.bridge_join(link)
+            if join and join[0] in targets:
+                target, target_dialed = targets[join[0]]
+                moves.append(BridgeMove(*join, target, step.command.local == join[1], target_dialed))
+        return moves
+
+    def _still_in(self, moves: Iterable[BridgeMove], outcome: Outcome) -> list[BridgeMove]:
+        """Those of these moves whose old link the change couldn't drop."""
+        kept = set(map(self.verbs.bridge_join, outcome.change.kept if outcome.change else ()))
+        return [move for move in moves if (move.node, move.hub) in kept]
+
+    @contextmanager
+    def _no_finish(self, bridges: Collection[str]) -> Iterator[None]:
+        """No round finishes an earlier move of these bridges while a change to their links is planned and sent (#344): one
+        that takes a bridge out of the hub it was moved to would leave it in none."""
+        self._changing.update(bridges)
+        try:
+            yield
+        finally:
+            self._changing.subtract(bridges)
+
+    def is_moving(self, bridge: str) -> bool:
+        """Whether a move of the bridge is saved, so that its old link may have to go yet (``taking_out``)."""
+        return bool(self.store.bridge_moves(node=bridge))
+
+    def taking_out(self, bridge: str, links: Mapping[str, dict]) -> set[str]:
+        """The hubs that a saved move of the bridge has yet to take it out of (#344), by its ``links`` as a change has just read
+        them. That change drops those links too, but neither its Undo nor its scheduled link's end puts them back: the bridge
+        goes back to the hub it was moved to alone.
+
+        None unless the link there is up, as in ``_finish``: without it the old hub is the bridge's still. Nor when the hub it
+        was moved to is one that a later move takes it out of."""
+        hubs: set[str] = set()
+        for move in self.store.bridge_moves(node=bridge):
+            if (move.hub in links and is_established(links.get(move.target)) and move.target not in hubs
+                    and not self._is_over(move, {bridge: links})):
+                hubs.add(move.hub)
+        return hubs
+
+    async def settled(self, bridge: str, *hubs: str) -> Settled:
+        """Wait until none of the bridge's links to our hubs, or only to ``hubs``, is going any more (``_told``): before the
+        links are read for a change that may leave the bridge on one of them. No finish is sent meanwhile, and a round that
+        has sent one holds ``_lock`` until it has the answer, so that is waited for too. Without such a link nothing is read.
+
+        One that was never seen to go has had its time after ``settle_seconds``, and counts as there again. So a drop that has
+        no effect holds up a change once, and refuses none."""
+        def told() -> dict[str, ToldToGo]:
+            return {hub: what for (node, hub), what in self._let_go.items() if node == bridge and (not hubs or hub in hubs)}
+
+        if not (asked := told()):
+            return Settled()
+        until, shown = self.verbs.clock() + self.settle_seconds, set()
+        with self._no_finish([bridge]):
+            while True:
+                async with self._lock:
+                    now = self.clock()
+                    links, _groups = await self._read([*self.verbs.hubs, bridge], now)
+                    self._see_gone(bridge, links)
+                    left = told()
+                    going = [hub for hub in left if self._told(bridge, hub, now)]
+                    if not going or self.verbs.clock() >= until:
+                        self._let_go.update({(bridge, hub): left[hub]._replace(may_go=False) for hub in going})
+                        gone = frozenset(hub for hub, was in asked.items() if hub not in left and (was.by_round or hub in shown))
+                        return Settled(gone, frozenset(left))
+                    shown.update(going)
+                await asyncio.sleep(self.verbs.confirm_poll)
 
     async def _waiting_again(self, drop: BridgeDrop, ends: Collection[BridgeKeep], send: Callable[[], Awaitable[Outcome]]) -> Outcome:
         """Send the Undo that takes a bridge out of the hub it was moved to while it was out, so that it waits for ``drop``
@@ -583,6 +757,8 @@ class BridgeWatch:
         another one (#343), nor one that is to be disconnected to any (#347). What kept the bridge out can end once that plan
         has read its links: a round would bring it home, and the plan wouldn't know of a link there to drop.
 
+        Nor does one finish an earlier move of a bridge that the change moves or takes out of a hub (``_no_finish``, #344).
+
         ``change`` is the plan from before, so this is on from the first read. ``make`` goes on with it (``_moving_in``), and
         nothing may be awaited in between. A round that had sent the return already is ``coming_home``'s to tell.
         """
@@ -591,7 +767,8 @@ class BridgeWatch:
             planned[change.node] = ""
         self._planned.update(planned)
         try:
-            yield
+            with self._no_finish(self._bridges_of(change)):
+                yield
         finally:
             for bridge in planned:
                 del self._planned[bridge]
@@ -810,11 +987,15 @@ class BridgeWatch:
             shown = RETURN if is_established(in_hubs.get(hub)) else LEAVE if hub not in in_hubs else None
             if shown and self._sent.get((bridge, hub), ("", 0.0))[0] == shown:
                 del self._sent[(bridge, hub)]
+        self._see_gone(bridge, links)
         for hub, conn in in_hubs.items():
             if causes := self._against(bridge, hub, groups, links):
                 await self._leave(bridge, hub, conn, causes[0], now, drops.get(hub))
             elif hub in drops and is_established(conn) and not self._leaving(bridge, hub, now):
                 self.store.bridge_back(bridge, hub)
+        for move in self.store.bridge_moves(node=bridge):
+            if await self._finish(move, links, groups, now):
+                drops.pop(move.hub, None)
         for hub, drop in drops.items():
             # Its return still connecting is sent again (``_return`` waits RETRY seconds); one that is up is back.
             coming = hub in in_hubs
@@ -830,6 +1011,65 @@ class BridgeWatch:
                 self.store.bridge_back(bridge, hub)
             else:
                 await self._return(drop, now, self._outside(hub, groups, links))
+
+    async def _finish(self, move: BridgeMove, links: Mapping[str, dict], groups: Mapping[str, frozenset[str]], now: float) -> bool:
+        """Finish a saved move whose old link is still there (#344), or forget it once it is over (``_is_over``). True when that
+        forgot a drop saved for the old hub too, as the bridge is in the new one.
+
+        The old link goes only when the bridge is sure to stay in the new hub: that link is up, and nothing has just told it
+        to go, such as this round when that hub links out. Nor is the old one dropped twice when it is the old hub that does.
+        """
+        bridge, hub, target = move.node, move.hub, move.target
+        if self._changing[bridge] or bridge not in links:
+            return False  # a later round's, when it can be told
+        stays = is_established(links[bridge].get(target))
+        if self._is_over(move, links):
+            self.store.forget_move(move)
+            if hub in self._in_hubs(bridge, links) or not stays or not self.store.bridge_drops(node=bridge, hub=hub):
+                return False
+            self.store.bridge_back(bridge, hub)
+            return True
+        if not stays or any(node not in links for node in (hub, *groups.get(target, {target}))):
+            return False
+        told = self._let_go.get((bridge, hub))
+        if any(self._leaving(bridge, end, now) for end in (target, hub)) or self._told(bridge, target, now) \
+                or (told and now - told.at < RETRY):  # a refused one is sent again no sooner
+            return False
+        self._let_go[(bridge, hub)] = ToldToGo(now, by_round=True)
+        # app_rpt may redial a permanent link that the other end dropped.
+        ends = (hub, bridge) if move.hub_dialed else (bridge, hub)
+        await self._send(FINISH, move, drop_link(*ends),
+                         f"it was moved to {self.verbs.name(target)} but was still in {self.verbs.name(hub)} too")
+        return False
+
+    def _is_over(self, move: BridgeMove, links: Mapping[str, dict]) -> bool:
+        """Whether either link of a saved move is gone, by what can be read, with the bridge itself among that.
+
+        One that the bridge dialed is gone when the bridge doesn't show it, whether its hub answers or not. A hub that dialed
+        may be redialing unseen, so it has to answer. A link that the other end dialed was made by someone since."""
+        in_hubs = self._in_hubs(move.node, links)
+        for hub, hub_dialed in ((move.hub, move.hub_dialed), (move.target, move.target_dialed)):
+            if hub not in in_hubs:
+                if hub in links or not hub_dialed:
+                    return True
+            elif (direction := in_hubs[hub].get("direction")) and (str(direction).upper() != OUTGOING) != hub_dialed:
+                return True
+        return False
+
+    def _told(self, bridge: str, hub: str, now: float) -> bool:
+        """Whether this link may go at any moment: a change, or a round that finishes one, told it to in the last ``RETRY``
+        seconds, that wasn't refused, and it hasn't been seen gone. The one place that says so."""
+        told = self._let_go.get((bridge, hub))
+        return told is not None and told.may_go and now - told.at < RETRY
+
+    def _see_gone(self, bridge: str, links: Mapping[str, dict]) -> None:
+        """Forget which links of the bridge were told to go that are gone by these reads: only when it answers itself, as it
+        may be the one that shows a link."""
+        if bridge in links:
+            in_hubs = self._in_hubs(bridge, links)
+            for hub in self.verbs.hubs:
+                if hub not in in_hubs:
+                    self._let_go.pop((bridge, hub), None)
 
     def _leaving(self, bridge: str, hub: str, now: float) -> bool:
         """Whether a drop was sent in the last ``RETRY`` seconds that hasn't shown yet (#229): the bridge still in its
@@ -946,15 +1186,17 @@ class BridgeWatch:
             return f"it left before {self.verbs.name(drop.hub)} dropped all its links"
         return f"it left while {self.verbs.name(drop.source)} was linked to {self.verbs.name(drop.remote)}"
 
-    async def _send(self, action: str, drop: BridgeDrop, command: LinkCommand, why: str) -> str:
-        """Send one command to the bridge's own node, and log it; what it failed with, "" when it was taken."""
-        result = await self.verbs.send(command, drop.node)
+    async def _send(self, action: str, drop: BridgeDrop | BridgeMove, command: LinkCommand, why: str) -> str:
+        """Send one command to the node it is for, and log it; what it failed with, "" when it was taken."""
+        result = await self.verbs.send(command, command.local)
         error = result.why
         if error:
             log.warning("bridges: %s %s %s failed: %s", action, drop.node, drop.hub, error)
+        may_show = result.taken or result.kind is Kind.NO_ANSWER
+        if action == FINISH and not may_show:
+            self._let_go[(drop.node, drop.hub)] = self._let_go[(drop.node, drop.hub)]._replace(may_go=False)
         if action == RETURN:  # what the hub's ⚠ says, should the bridge not come back
             self._failed[drop.node] = error
-            may_show = result.taken or result.kind is Kind.NO_ANSWER
             (self._not_returned.discard if may_show else self._not_returned.add)((drop.node, drop.hub))
         self.record(BY, action, node=drop.node, target=drop.hub, detail=f"{why}: {error}" if error else why,
                     result=FAILED if error else DONE)

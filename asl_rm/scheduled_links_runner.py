@@ -559,7 +559,8 @@ class ScheduledLinkRunner:
             refusal = self.barred(run.owner, sorted(planned.touches | nodes))
             if refusal:
                 raise VerbError(refusal)
-            run.remember(link for link in planned.dropped if link.b not in leftover)
+            leaving = {join[1] for join in map(self.verbs.bridge_join, planned.leaving) if join}
+            run.remember((link for link in planned.dropped if link.b not in leftover), leaving)
             self._remember_home(run, planned, known)
             # A hub that the node goes back to isn't one that has to let go of it.
             home = {item.remote for item in run.dropped}
@@ -666,6 +667,7 @@ class ScheduledLinkRunner:
         """What takes the node to the target, the silent hubs that it may be in, and what the bridge watcher said of a bridge
         that goes there and stays, or that it brings there itself."""
         for _ in range(5):
+            await self.verbs.bridge_watch.settled(run.node)  # what is about to go is neither in place nor to be put back (#344)
             coming = self.verbs.bridge_watch.coming_home(run.node)
             links, silent = await self.verbs.placed(run.node, run.target)
             silent -= {run.target}
@@ -924,6 +926,7 @@ class ScheduledLinkRunner:
         One that was seen gone and is there again was made by someone, and stays.
         """
         async def plan() -> Change:
+            await self.verbs.bridge_watch.settled(run.node, run.target)
             links = await self.verbs.links_now(run.node, run.target)
             if not is_established(links.get(run.target)):
                 raise _LeftAlone("it isn't on the target now, and one of these may be its only link")
@@ -1101,7 +1104,10 @@ class ScheduledLinkRunner:
 
         def again(item: Dropped) -> Callable[[], Awaitable[Change]]:
             async def plan() -> Change:
+                await self.verbs.bridge_watch.settled(run.node, item.remote)  # one that is about to go isn't back
                 links, silent = await self.verbs.placed(run.node, run.target)
+                # What an unfinished move was to drop and the start couldn't either goes once the bridge is back (#344).
+                old = await self._to_drop(run, [other for other in run.dropped if other.leaving and not other.gone], links)
                 if item.remote not in links and not self._elsewhere(run, links):
                     # Someone may have put it into a hub that went silent since: that one is waited for while its last
                     # read is recent. Otherwise only the old link's hub has to answer.
@@ -1109,7 +1115,7 @@ class ScheduledLinkRunner:
                         raise Unread(f"{self._names(had)} isn't answering, and had {node} when it last did")
                     links = await self.verbs.links_now(run.node, run.target, item.remote)
                 if item.remote in links:
-                    return self.verbs.plan(run.node, run.target, "")
+                    return self.verbs.plan(run.node, run.target, "", drop=old if is_established(links[item.remote]) else [])
                 if run.target in links:
                     raise _LeftAlone(f"{node} has been linked to {target} again since")
                 if elsewhere := self._elsewhere(run, links):
@@ -1117,7 +1123,7 @@ class ScheduledLinkRunner:
                 if why := await self._unwelcome(item.link):
                     raise _LeftAlone(why)
                 keeps = await self._refuse_kept_out(run, item, now)
-                change = self.verbs.plan(run.node, run.target, "", add=[replace(item.link, up=False)])
+                change = self.verbs.plan(run.node, run.target, "", add=[replace(item.link, up=bool(old))], drop=old)
                 change.keeps = keeps
                 return change
 
@@ -1130,7 +1136,7 @@ class ScheduledLinkRunner:
             return
         refused, commands, trying, amiss, later = [], [], [], [], []
         for item in run.dropped:
-            if item.back:
+            if item.back or item.leaving:
                 continue
             try:
                 outcome = await self._carry_out(run, again(item))

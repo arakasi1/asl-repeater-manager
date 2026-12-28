@@ -26,7 +26,7 @@ ADDRESS = "192.0.2.77"
 SHOWN = (
     "connect", "disconnect", "disconnect all", "dtmf", "command", "link to", "undo", "scheduled link to", "schedule message",
     "scheduled link start", "scheduled link alert", "speak", "delete sound", "add favorite", "allow list add", "deny list remove",
-    "dvswitch tune", "bridge leave", "bridge return", "open hub drop", "move", "scheduled move",
+    "dvswitch tune", "bridge leave", "bridge return", "bridge move finish", "open hub drop", "move", "scheduled move",
 )
 HIDDEN = (
     "log in", "log out", "login failed", "login locked out", "create admin account", "change password", "add user", "edit user",

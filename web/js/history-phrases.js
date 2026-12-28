@@ -29,6 +29,7 @@ const ACTION_PHRASES = {
   "undo": "Undo the last change[: {node}][ and {to}]",
   "bridge leave": "Take[ {node}][ out of {to}]",
   "bridge return": "Put[ {node}][ back in {to}]",
+  "bridge move finish": "Finish the move[ of {node}][ out of {to}]",
   "open hub drop": "Drop[ {to}][ from {node}]",
   "allow list add": "Allow[ {to}][ on {node}]",
   "allow list change": "Change the allow list entry[ {to}][ on {node}]",

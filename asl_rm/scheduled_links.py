@@ -20,7 +20,7 @@ from __future__ import annotations
 import sqlite3
 import unicodedata
 from collections.abc import Collection, Iterable, Iterator, Sequence
-from dataclasses import asdict, dataclass, field, replace
+from dataclasses import asdict, astuple, dataclass, field, replace
 from datetime import date, timedelta, tzinfo
 from pathlib import Path
 from typing import Any
@@ -156,12 +156,15 @@ class Dropped:
     """A link a run dropped or is still to drop, as it was.
 
     ``gone`` is set once it was seen gone, so one there after that was made by
-    someone else. ``back`` is set once the end has dealt with it.
+    someone else. ``back`` is set once the end has dealt with it. ``leaving`` is a
+    bridge's link that an unfinished move was to drop (#344): it goes with the
+    others, but doesn't come back.
     """
 
     link: Link
     back: bool = False
     gone: bool = False
+    leaving: bool = False
 
     @property
     def remote(self) -> str:
@@ -195,6 +198,19 @@ class BridgeKeep:
     node: str
     source: str
     remote: str
+
+
+@dataclass(frozen=True)
+class BridgeMove:
+    """A bridge (``node``) that the dashboard is moving out of ``hub`` into ``target`` (#344). It is in both from the moment
+    the new link is up until the old one is dropped. ``hub_dialed`` and ``target_dialed`` are whether that hub dialed its
+    link, rather than the bridge."""
+
+    node: str
+    hub: str
+    target: str
+    hub_dialed: bool = False
+    target_dialed: bool = False
 
 
 @dataclass(frozen=True)
@@ -253,19 +269,20 @@ class Run:
     keep_in: bool = False
     brings: list[tuple[str, str]] = field(default_factory=list)
 
-    def remember(self, links: Iterable[Link]) -> None:
-        """Add links being dropped, beside any a start that was cut short or an earlier run had dropped already."""
+    def remember(self, links: Iterable[Link], leaving: Collection[str] = ()) -> None:
+        """Add links being dropped, beside any a start that was cut short or an earlier run had dropped already. Those to
+        ``leaving`` don't come back."""
         known = {item.remote: item for item in self.dropped}
         for link in links:
             if link.b in known:
                 known[link.b].gone = False  # there again, so to be dropped
             else:
-                self.dropped.append(Dropped(link))
+                self.dropped.append(Dropped(link, leaving=link.b in leaving))
 
     @property
     def unrestored(self) -> list[Dropped]:
         """The links the start dropped that the end has yet to make again."""
-        return [item for item in self.dropped if not item.back]
+        return [item for item in self.dropped if not (item.back or item.leaving)]
 
     def as_dict(self) -> dict[str, Any]:
         return {"link": self.link_id, "name": self.name, "node": self.node, "target": self.target,
@@ -403,8 +420,8 @@ class ScheduledLinkStore(SQLiteStore):
     """``scheduled_links.db``: the scheduled links, the runs in progress and the links each run dropped.
 
     Also the bridges the dashboard dropped from their hubs (``bridge_drops``, #224), which aren't in ``tables``: backups
-    from before them are still good. Nor are the choices to keep a bridge in (``bridge_keeps``, #317), and the outside
-    links that runs keep bridges in for (``run_links``, #319).
+    from before them are still good. Nor are the choices to keep a bridge in (``bridge_keeps``, #317), the outside
+    links that runs keep bridges in for (``run_links``, #319), and the moves of bridges to finish (``bridge_moves``, #344).
     """
 
     tables = ("links", "runs", "dropped")
@@ -463,6 +480,13 @@ class ScheduledLinkStore(SQLiteStore):
                 source TEXT NOT NULL,
                 remote TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS bridge_moves (
+                node TEXT NOT NULL,
+                hub TEXT NOT NULL,
+                target TEXT NOT NULL,
+                hub_dialed INTEGER NOT NULL,
+                target_dialed INTEGER NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS run_links (
                 run INTEGER NOT NULL,
                 source TEXT NOT NULL,
@@ -475,6 +499,7 @@ class ScheduledLinkStore(SQLiteStore):
                               ("runs", "alerts TEXT NOT NULL DEFAULT ''"), ("runs", "gone INTEGER NOT NULL DEFAULT 0"),
                               ("dropped", "gone INTEGER NOT NULL DEFAULT 0"),
                               ("dropped", "unread INTEGER NOT NULL DEFAULT 0"),
+                              ("dropped", "leaving INTEGER NOT NULL DEFAULT 0"),  # #344
                               ("runs", "start TEXT NOT NULL DEFAULT ''"),  # #201
                               ("links", "keep_in INTEGER NOT NULL DEFAULT 0"),  # #319
                               ("runs", "keep_in INTEGER NOT NULL DEFAULT 0"),
@@ -490,8 +515,9 @@ class ScheduledLinkStore(SQLiteStore):
         the backup weren't missed.
         """
         running = self.runs()
-        out = self.bridge_drops()  # Fork feature (bridges, #224): live too, so they come back
+        out = self.bridge_drops()  # live too, so they come back
         kept = self.bridge_keeps()  # and so are the choices to keep one in (#317)
+        moves = self.bridge_moves()  # and the moves to finish (#344)
         super().restore_from(path)
         with self._db:
             self._db.execute("DELETE FROM dropped")
@@ -507,6 +533,8 @@ class ScheduledLinkStore(SQLiteStore):
                 self._write_bridge_drop(drop)
             self._db.execute("DELETE FROM bridge_keeps")
             self._write_bridge_keeps(kept)
+            self._db.execute("DELETE FROM bridge_moves")
+            self._write_bridge_moves(moves)
 
     # ---- the scheduled links ----
 
@@ -614,7 +642,7 @@ class ScheduledLinkStore(SQLiteStore):
                 continue
             permanent = None if row["permanent"] is None else bool(row["permanent"])
             link = Link(nodes.get(row["run"], ""), row["remote"], row["mode"], permanent, bool(row["up"]))
-            dropped.setdefault(row["run"], []).append(Dropped(link, bool(row["back"]), bool(row["gone"])))
+            dropped.setdefault(row["run"], []).append(Dropped(link, bool(row["back"]), bool(row["gone"]), bool(row["leaving"])))
         return [replace(self._run(row, dropped.get(row["id"], []), unread.get(row["id"], {})), brings=brings.get(row["id"], []))
                 for row in rows]
 
@@ -676,9 +704,9 @@ class ScheduledLinkStore(SQLiteStore):
         run.id = written.lastrowid
         self._db.execute("DELETE FROM dropped WHERE run = ? AND unread = 0", (run.id,))
         self._db.executemany(
-            "INSERT INTO dropped (run, remote, mode, permanent, up, back, gone) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO dropped (run, remote, mode, permanent, up, back, gone, leaving) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             [(run.id, item.remote, item.link.mode, None if item.link.permanent is None else int(item.link.permanent),
-              int(item.link.up), int(item.back), int(item.gone)) for item in run.dropped])
+              int(item.link.up), int(item.back), int(item.gone), int(item.leaving)) for item in run.dropped])
 
     def _write_apart(self, run: Run) -> None:
         """What a run is saved with once, as it isn't the runner alone that ends it."""
@@ -774,3 +802,27 @@ class ScheduledLinkStore(SQLiteStore):
         with self._db:
             for keep in keeps:
                 self._delete_bridge_keep(keep)
+
+    # ---- the moves of bridges (#344) ----
+
+    def bridge_moves(self, *, node: str = "") -> list[BridgeMove]:
+        """The moves of bridges whose old link hasn't been seen gone: every one, or a bridge's."""
+        rows = self._db.execute("SELECT node, hub, target, hub_dialed, target_dialed FROM bridge_moves "
+                                "WHERE ? IN ('', node) ORDER BY rowid", (node,))
+        return [BridgeMove(*nodes, bool(hub_dialed), bool(target_dialed)) for *nodes, hub_dialed, target_dialed in rows]
+
+    def save_moves(self, moves: Collection[BridgeMove], *, instead_of: Collection[BridgeMove] = ()) -> None:
+        """Save these moves before their dial, in place of any earlier ones of the same bridges and of ``instead_of``."""
+        with self._db:
+            self._db.executemany("DELETE FROM bridge_moves WHERE node = ?", [(move.node,) for move in (*moves, *instead_of)])
+            self._write_bridge_moves(moves)
+
+    def _write_bridge_moves(self, moves: Iterable[BridgeMove]) -> None:
+        self._db.executemany("INSERT INTO bridge_moves (node, hub, target, hub_dialed, target_dialed) VALUES (?, ?, ?, ?, ?)",
+                             [astuple(move) for move in moves])
+
+    def forget_move(self, move: BridgeMove) -> None:
+        """This move is over: the bridge isn't in both of its hubs."""
+        with self._db:
+            self._db.execute("DELETE FROM bridge_moves WHERE node = ? AND hub = ? AND target = ?",
+                             (move.node, move.hub, move.target))
