@@ -546,6 +546,7 @@ class BridgeWatch:
             leaves = f"be taken out of {listed(name(move.hub) for move in still)}."
             node, target = name(still[0].node), name(still[0].target)
             outcome.error += f" {node} will {leaves}" if change.connects else f" {node} is still in {target} too, and will {leaves}"
+            outcome.finished_later = True
         return outcome
 
     def _note_told(self, change: Change, outcome: Outcome) -> None:

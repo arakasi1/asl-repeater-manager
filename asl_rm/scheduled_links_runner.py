@@ -769,8 +769,10 @@ class ScheduledLinkRunner:
             self.store.report(run.link_id, now, f"linked {until}")
             return
         why = outcome.error if not outcome.ok else f"{self._also_on(run, still)}."
+        # The error of a bridge's move says already that its old link is still to go.
+        why = why.rstrip(".") if outcome.finished_later else f"{why} Dropping that is tried again until it works"
         self._first_time("undropped", run.id)
-        await self._failed(run, START, now, f"{why} Dropping that is tried again until it works", [*outcome.commands, *bridges])
+        await self._failed(run, START, now, why, [*outcome.commands, *bridges])
 
     def _leave_if_moved(self, run: Run, replaced: Iterable[Link]) -> None:
         """Raise _LeftAlone when someone moved the node while a start was cut short: it isn't on the target, nor on

@@ -294,7 +294,8 @@ class Outcome:
     ``connected`` is set once every new link is up, so also when a drop after that failed. ``change`` is what was
     done, as far as it was, and ``undo`` whether the user can undo that. ``unheard`` is set when a new link failed
     only because a node couldn't be asked, not because it refused or the link didn't come up. ``unsure`` is set when a drop
-    failed because its answer was lost, so that the link may be gone all the same.
+    failed because its answer was lost, so that the link may be gone all the same. ``finished_later`` is set when ``error``
+    ends with where the bridge watcher will still take a moved bridge out (#344).
     """
 
     ok: bool
@@ -306,6 +307,7 @@ class Outcome:
     undo: bool = False
     unheard: bool = False
     unsure: bool = False
+    finished_later: bool = False
 
 
 def listed(names: Iterable[str]) -> str:

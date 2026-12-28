@@ -755,6 +755,21 @@ class ScheduledTests(UnfinishedCase):
                 self.is_left({HUB})
                 self.assertEqual(self.moves(), [])
 
+    async def test_a_start_whose_drop_fails_says_once_that_it_is_tried_again(self):
+        link = self.schedule(BRIDGE, EVENT_2)
+        self.drops_fail("refused")
+        await self.tick("19:45")
+        self.assertEqual(self.result(link), "failed: DMR Bridge could not drop Hub: try later. The new link is up, so it is now "
+                                            "on both. DMR Bridge will be taken out of Hub")
+
+    async def test_a_start_whose_drop_has_no_effect_says_that_too(self):
+        """Nothing of the change failed, so only the scheduled link has it to say."""
+        link = self.schedule(BRIDGE, EVENT_2)
+        self.drops_fail("no effect")
+        await self.tick("19:45")
+        self.assertEqual(self.result(link), "failed: DMR Bridge is linked to Event 2, but still to Hub too. Dropping that is "
+                                            "tried again until it works")
+
     async def test_an_end_whose_drop_fails_ends_in_its_own_hub(self):
         self.schedule(BRIDGE, EVENT_2)
         await self.tick("19:45")
