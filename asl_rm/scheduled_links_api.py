@@ -53,7 +53,7 @@ def _may_schedule(engine: Engine, user: User | None, node: str, target: str) -> 
 
 
 def _link_payload(engine: Engine, user: User, link: ScheduledLink) -> dict:
-    return {**link.as_dict(engine.clock()), "editable": user.allows("admin") or _may_schedule(engine, user, link.node, link.target)}
+    return {**link.as_dict(engine.clock()), "waiting": engine.link_runner.waits_for(link), "editable": user.allows("admin") or _may_schedule(engine, user, link.node, link.target)}
 
 
 async def scheduled_links_get(request: web.Request) -> web.Response:
@@ -68,8 +68,7 @@ async def scheduled_links_get(request: web.Request) -> web.Response:
         "links": [_link_payload(engine, user, link) for link in engine.scheduled_links.links() if shown(link)],
         "running": [run.as_dict() for run in engine.scheduled_links.under_way() if shown(run)],
         "nodes": [node for node in engine.settings.display_order()
-                  # Fork feature (bridges, #223): never a bridge, which a scheduled link can't move.
-                  if user.can_command(node) and engine.settings.node_info(node).role in ("hub", "repeater")],
+                  if user.can_command(node) and engine.settings.node_info(node).role in ("hub", "repeater", "bridge")],
         # The bridges a hub's link may keep in (#319), only on a site with one.
         **({"bridges": sorted(engine.verbs.bridges)} if engine.bridge_watch is not None else {}),
         "timezone": now.tzname() or "",
@@ -118,9 +117,9 @@ def _keeps_in(engine: Engine, body: dict, link: ScheduledLink, old: ScheduledLin
     return body["keep_in"] is True
 
 
-def _check_scheduled_link(request: web.Request, link: ScheduledLink, now: float) -> None:
+def _check_scheduled_link(request: web.Request, link: ScheduledLink, now: float, old: ScheduledLink | None = None) -> None:
     """Every check a link passes before it is turned on, by saving or resuming it. Cleans it, and refuses one that would
-    fight another one.
+    fight another one. ``old`` is the link before an edit.
 
     Nothing may be awaited between this and storing the link, or another one could be saved meanwhile.
     """
@@ -133,6 +132,7 @@ def _check_scheduled_link(request: web.Request, link: ScheduledLink, now: float)
         verbs=engine.verbs,
         now=now,
         today=date.fromtimestamp(now),
+        old=old,
     )
 
 
@@ -191,7 +191,8 @@ async def _link_from_body(request: web.Request, *, edits: bool = False) -> tuple
         date=str(body.get("date") or ""),
         id=old.id if old else None,
     )
-    if "alerts" in body:
+    bridge = link.node in engine.verbs.bridges
+    if "alerts" in body and not bridge:
         _check_rights(request, link)
         offer = await engine.link_alerts.offer(link.node)  # a gate can take a while to say
         old = _scheduled_link(request) if edits else None
@@ -201,8 +202,10 @@ async def _link_from_body(request: web.Request, *, edits: bool = False) -> tuple
             sounds |= {say.sound: 0.0 for say in old.alerts.values() if say.sound}
     link.keep_in = _keeps_in(engine, body, link, old)
     now = engine.clock()
-    _check_scheduled_link(request, link, now)
-    if "alerts" in body:
+    _check_scheduled_link(request, link, now, old)
+    if bridge:
+        link.alerts = link_alerts.none_for_a_bridge(body.get("alerts"), engine.verbs.name(link.node))
+    elif "alerts" in body:
         link.alerts = link_alerts.from_page(body["alerts"], link, engine.alert_words, sounds=sounds, gate_chars=offer.max_chars)
         # Fork feature (message wording): a message that can't be said on the node is refused now, not when it is due.
         for which, say in link.alerts.items():
@@ -236,6 +239,7 @@ async def scheduled_links_edit(request: web.Request) -> web.Response:
     request.app["engine"].scheduled_links.update(link, now)
     _log(request, "edit scheduled link", node=link.node, target=link.target,
          detail=f"was {old.name} · {old.node} to {old.target} · {old.when()}; now {link.name} · {link.when()}"
+         + (" · its waiting start was dropped" if old.waiting and not link.keeps_waiting(old, now) else "")
          + (" · alerts changed" if link.alerts != old.alerts else "")
          + ("" if link.keep_in == old.keep_in else KEEPS if link.keep_in else " · no longer keeps the bridge in"))
     return await _link_reply(request, link.id)

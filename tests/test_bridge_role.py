@@ -11,7 +11,7 @@ from test_network_map import MapApp
 from test_network_map import conn as map_conn
 from test_network_map import snap as map_snap
 from test_node_roles import HUB_DEMO, NETWORK, load, load_logged
-from test_scheduled_links import CANYON, EVENT_1, SiteCase
+from test_scheduled_links import CANYON, SiteCase
 
 from asl_rm.archive import member_nodes
 from asl_rm.config import NodeInfo, load_settings
@@ -144,18 +144,12 @@ class BridgeVerbTests(VerbCase):
 
 
 class BridgeScheduledLinkTests(SiteCase):
-    """A bridge is never offered for a scheduled link, and the server refuses one to it."""
+    """Nothing is ever scheduled to be linked to a bridge. A bridge's own scheduled links are in test_bridge_schedule.py."""
 
     def site_nodes(self):
         return [*super().site_nodes(), node(BRIDGE, "bridge", "DMR Bridge")]
 
-    async def test_a_bridge_is_not_among_the_nodes_offered(self):
-        _, listed = await self.call("GET")
-        self.assertNotIn(BRIDGE, listed["nodes"])
-        self.assertIn(HUB, listed["nodes"])
-
-    async def test_a_scheduled_link_of_or_to_a_bridge_is_refused(self):
-        await self.refused("1988 is not one of the hubs", node=BRIDGE, target=EVENT_1)
+    async def test_a_scheduled_link_to_a_bridge_is_refused(self):
         await self.refused("pick a hub or a node outside the network", target=BRIDGE)
         await self.refused("is a bridge", node=HUB, target=BRIDGE)
         self.assertEqual(self.store.links(), [])

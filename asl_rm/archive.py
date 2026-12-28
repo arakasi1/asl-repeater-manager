@@ -1301,6 +1301,8 @@ RENAMED = (
     Renamed(LINKS_DB, "bridge_keeps", "node", "Scheduled links", "kept bridge", "{node}"),
     Renamed(LINKS_DB, "bridge_keeps", "source", "Scheduled links", "kept bridge", "while {node} is linked out"),
     Renamed(LINKS_DB, "bridge_keeps", "remote", "Scheduled links", "kept bridge", "while a hub is linked to {node}"),
+    Renamed(LINKS_DB, "run_links", "source", "Scheduled links", "outside link", "of {node} that a run keeps bridges in for"),
+    Renamed(LINKS_DB, "run_links", "remote", "Scheduled links", "outside link", "to {node} that a run keeps bridges in for"),
 )
 # Per-day highs, not amounts, so a merge keeps the higher of the two.
 HIGHEST = PEAKS | LONGEST

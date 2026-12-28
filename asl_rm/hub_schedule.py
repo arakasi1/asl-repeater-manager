@@ -7,7 +7,7 @@ days, by day (#269). Which hubs a scheduled link is on follows the Next line's r
 on now comes from the runs, never the clock, so a run that waits for a pause before it ends is on until it has ended.
 
 A repeater's card has a line of its own (#284): what is on now and next for the node a scheduled link
-moves, where that isn't a hub (``moving``), since a hub has its box.
+moves, where that isn't a hub (``moving``), since a hub has its box. A bridge's card has none.
 
 ``limited_view.public_hub_schedule`` and ``public_node_schedule`` make the ``hub_schedule`` message from what these find,
 with only what everyone may know.
@@ -81,7 +81,7 @@ def up_next(links: Iterable[ScheduledLink], runs: Iterable[Run], hubs: Collectio
     Which hubs follows the Next line's rule (``next_on_hubs``), paused ones left out, for every start, not just the
     first. A start stays up next until its run is on the target (``on_now``), so the line says it is starting rather
     than jumping to next week: from its time while the runner has yet to make it (a hub may keep it waiting until
-    ``LATE_START``), and while its run is starting, paused or not, as on now follows a run. A start that fails is
+    ``LATE_START``, or an outside link a bridge's until its window closes, #320), and while its run is starting, paused or not, as on now follows a run. A start that fails is
     neither. An event of several links (one name at one time) is one entry, the link that ends last, so that the hub is
     in use until then; of two names at one time, the first by name first. The first ``MAX_UPCOMING`` of them.
     """
@@ -104,7 +104,10 @@ def up_next(links: Iterable[ScheduledLink], runs: Iterable[Run], hubs: Collectio
             # From where the runner has got to with it, as its own ticks read that, but not a start it is too late for.
             dealt_with = now if link.checked is None else min(now, link.checked)
             for begins in link.starts(max(dealt_with, now - LATE_START), now + AHEAD, zone):
-                add(begins, link)
+                if begins != link.waits:
+                    add(begins, link)
+            if link.waiting and link.ends_after(link.waits, zone) > now:
+                add(link.waits, link)
     for run in runs:
         if run.phase == STARTING and run.ends > now and (link := by_id.get(run.link_id)) is not None:
             add(run.started, link)

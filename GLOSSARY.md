@@ -16,7 +16,7 @@ Terms for the network view (issue #25). The DARC network is the first it models,
 _Avoid_: gateway, digital node
 
 **Kept in** (a bridge)
-: A bridge that stays in its hub, or joins one, while that hub or a hub joined to it has a Linked session, because someone chose it for that outside link. The digital side is then heard on the outside node. The choice belongs to that one link and ends with it: any other outside link nobody chose it for still takes the bridge out. Chosen in the bridge's own Scheduled link, it covers that link's window instead.
+: A bridge that stays in its hub, or joins one, while that hub or a hub joined to it has a Linked session, because someone chose it for that outside link. The digital side is then heard on the outside node. The choice belongs to that one link and ends with it: any other outside link nobody chose it for still takes the bridge out. Chosen in a hub's Scheduled link, it also covers a bridge that comes in on a schedule while that one is in progress. Chosen in the bridge's own Scheduled link, it covers that link's window instead.
 _Avoid_: pinned, locked
 
 **Digital talker**

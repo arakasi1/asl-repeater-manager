@@ -9,11 +9,15 @@ what a person did last stands.
 there is to start, or (a hub that has nothing to do with it) all evening. Then every start has to happen as well, also of
 a second scheduled link right after the first, no two hubs stay bridged, and the node ends up where it began.
 
+``BridgeRound`` is a bridge's scheduled link (#320), with the bridge watcher running beside it and outside links that
+come and go on the hub it is in and on its target.
+
 The rounds run on a clock of their own that jumps to whatever is next, so the real waits (12 s for a link to come up)
 take no time, and each round is the same every time. To look for more: ``CHANCE_ROUNDS=1000``, from ``CHANCE_FROM=0``.
 """
 
 import asyncio
+import contextlib
 import contextvars
 import logging
 import os
@@ -22,6 +26,7 @@ import selectors
 import unittest
 from unittest import mock
 
+from test_bridge_watch import BRIDGE, NET, bridge
 from test_scheduled_links import CANYON, EVENT_1, EVENT_2, HUB, OTHER, OUTSIDE, PARTNER_HUB, STATEWIDE, RunnerCase, at
 
 from asl_rm import demo_network
@@ -432,6 +437,73 @@ class HandOverRound(OutageRound):
         return "" if self.dialed() == expected or blind and self.dialed() and self.dialed() <= {hand, home} else f"it should be on {expected} and is on {self.dialed()}"
 
 
+class BridgeRound(Round):
+    """A bridge's scheduled link into a hub, while its hubs link out now and then (ADR 0007)."""
+
+    def site_nodes(self):
+        return [*super().site_nodes(), bridge()]
+
+    async def play(self):
+        luck = self.luck
+        self.node, self.target = BRIDGE, EVENT_2
+        self.links.connect_seconds = 1.0
+        home, permanent = luck.choice([HUB, HUB, HUB, ""]), luck.random() < 0.8
+        if home:
+            mode = luck.choice(["Transceive", "Monitor"])
+            self.dial(*(BRIDGE, HUB) if luck.random() < 0.7 else (HUB, BRIDGE), mode=mode, permanent=permanent)
+        self.stop, expected = asyncio.Event(), {home} - {""}
+        self.schedule(BRIDGE, EVENT_2, "19:45", "19:52")
+        outside = {HUB: STATEWIDE, EVENT_2: NET}
+        ticks, moved = set(), False
+        quiet_from = at("19:52") + luck.choice([-200, -60, 10, 60, 240])
+        meddles, rounds = luck.random() < 0.3, 0
+        await asyncio.sleep(at("19:44") - self.now)
+        while self.now < max(quiet_from, at("19:52")) + 240:
+            self.faults, rounds = self.now < quiet_from, rounds + 1
+            if not self.faults:
+                self.down.clear()
+                self.silent.clear()
+                for hub, far in outside.items():
+                    self.drop(hub, far)
+            elif luck.random() < 0.03:
+                hub = luck.choice([HUB, EVENT_2])
+                up = outside[hub] in self.linked(hub)
+                self.drop(hub, outside[hub]) if up else self.dial(hub, outside[hub])
+                self.tell(f"{hub} {'leaves' if up else 'dials'} {outside[hub]}")
+            elif luck.random() < 0.01:
+                self.silent ^= {luck.choice([BRIDGE, EVENT_2, HUB])}
+            elif meddles and luck.random() < 0.005:
+                with contextlib.suppress(VerbBusy), self.engine.verbs.hold({BRIDGE, PARTNER_HUB}):
+                    self.put(PARTNER_HUB)
+                    moved = True
+            ticks.add(asyncio.create_task(self.engine.bridge_watch.tick(self.now)))
+            if rounds % 5 == 0:
+                self.hear_silence()
+                ticks.add(asyncio.create_task(self.engine.link_runner.tick(self.now)))
+            try:
+                async with asyncio.timeout(2):
+                    await self.stop.wait()
+            except TimeoutError:
+                continue
+            for task in ticks:
+                task.cancel()
+            await asyncio.gather(*ticks, return_exceptions=True)
+            self.tell("stopped")
+            ticks.clear()
+            self.stop.clear()
+            await self.engine.close()
+            self.start_service()
+        await asyncio.gather(*ticks)
+        on = self.dialed()
+        if self.store.under_way():
+            return f"the run never ended: {self.store.under_way()[0]}"
+        if self.store.bridge_drops():
+            return f"a drop is left: {self.store.bridge_drops()}"
+        if not on and not permanent and self.flags():
+            return ""  # a link that isn't permanent is dialed home once, and someone is told when that comes to nothing
+        return "" if on == ({PARTNER_HUB} if moved else expected) else f"it should be on {expected} and is on {on}"
+
+
 class ChanceTests(unittest.TestCase):
     def rounds(self, control, kind=Round):
         logging.disable(logging.CRITICAL)
@@ -461,6 +533,9 @@ class ChanceTests(unittest.TestCase):
 
     def test_with_repeaters_that_dial_for_themselves(self):
         self.rounds("direct")
+
+    def test_a_bridge_whose_hubs_link_out_now_and_then(self):
+        self.rounds("hub", BridgeRound)
 
     def test_every_start_happens_through_an_outage(self):
         for control in ("hub", "direct"):

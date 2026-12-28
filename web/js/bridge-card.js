@@ -19,7 +19,8 @@
 // the questions of its ⋯, as on a repeater's card.
 //
 // Its ⋯ (#316), for operators and admins who may control it: Link to…, which offers our hubs only and is the server's
-// Add asked from the bridge's side, then Disconnect, then DVSwitch… on a bridge with a DVSwitch side.
+// Add asked from the bridge's side, then Disconnect, then Scheduled links… (#320), then DVSwitch… on a bridge with a
+// DVSwitch side. A ⚠ before it says that a scheduled link of the bridge failed or was skipped (js/schedule-flags.js).
 //
 // What it carries (#285): nodes.ini's network, carries and bridged_to on the bridge, from the startup
 // data. A line naming the modes it carries and the network, "DMR link to Demo Net" ("DMR/YSF link" with no network,
@@ -95,14 +96,18 @@ function fillBridgeMenu(card, id) {
   const label = nodeLabel(id) || id;
   const slot = card.querySelector(".tile-actions");
   const dvswitch = bridgeDvswitch(id);
+  card.querySelector("header").append(scheduleFlag(id)); // js/schedule-flags.js
   const menu = actionsMenu(card, id, "tile", `Link or disconnect ${label}${dvswitch ? ", or its DVSwitch" : ""}`); // js/verbs.js
   menu.querySelector(".menu-panel").append(
     menuItem("Link to…", `Link ${label} to another of our hubs instead`, menu,
       () => openPicker({ kind: "bridge", node: id, title: `Link ${nodeName(id)} to…`, host: slot })),
     menuItem("Disconnect", `Take ${label} off every link, until someone links it again`, menu,
       (item) => runVerb("disconnect", { node: id }, slot, item)),
-    ...(dvswitch ? [menuItem("DVSwitch…", `The mode, talkgroup and status of ${label}`, menu, () => openDvswitchOn(id))] : []), // js/app.js
   );
+  scheduledLinksMenu(card, id, "tile"); // js/scheduled-links.js
+  if (!dvswitch) return;
+  menu.querySelector(".menu-panel").append(
+    menuItem("DVSwitch…", `The mode, talkgroup and status of ${label}`, menu, () => openDvswitchOn(id))); // js/app.js
 }
 
 // The hubs its Link to… offers: ours, partners' included, without the one it is in and those the person may not control

@@ -49,6 +49,20 @@ ends (``Verbs.has_left``).
 **Bridges** leave a hub that links out (bridge_watch.py) unless the run keeps them
 in (#319): the start then saves a choice for each one its link would take out, or
 keeps out already, that the owner may choose for. The watcher ends it with the link.
+One that comes into a hub the link reaches while that run is in progress, by its own
+scheduled link or going home from one, gets the choice then, saved before it dials:
+the run keeps what outside links it brought there (``Run.brings``, ``_kept_by_hubs``).
+
+**A bridge** goes into one of our hubs only (#320), and into one that links out
+only when someone chose that (ADR 0007), a hub's run that keeps bridges in included.
+So with a target that does, its start waits (``KeptOut``): the bridge stays where it
+is, the start is saved as waiting (``ScheduledLink.waits``), and it isn't too late
+until its window closes. An edit that leaves that start in place leaves it waiting.
+When someone has put the bridge on the target meanwhile, the end leaves it there. One
+that leaves the target for an outside link during the window wasn't moved by hand: the
+watcher has its drop and brings it back, and the end forgets that drop and sends it
+home all the same. Home is the hub it was in, or was to go back to. While that one
+links out, going home is a saved drop too, and the watcher brings it there.
 
 **Restarts.** A run's phase and dropped links are saved before the commands they
 stand for are sent, and every step first reads the links that are there. So a run
@@ -87,11 +101,12 @@ from .link_alerts import AFTER, BEFORE, GOING_BACK, STANDARD, TEXT, TITLES, Aler
 from .schedule import ACTIONS, LINK_ACTIONS, VERB_ACTIONS, Job, run_label
 from .schedule_verbs import IN_PLACE
 from .scheduled_links import (
-    ENDING, LEAVING, LINKED, LOCAL_WAIT, STARTING, UNDOING, WAITING, WATCHING, Dropped, Run, ScheduledLink, ScheduledLinkStore, seats,
+    ENDING, LEAVING, LINKED, LOCAL_WAIT, STARTING, UNDOING, WAITING, WATCHING, BridgeDrop, BridgeKeep, Dropped, Run, ScheduledLink,
+    ScheduledLinkStore, seats,
 )
 from .network import is_established
 from .sounds import SoundError
-from .verbs import BUSY_SECONDS, Change, Link, Outcome, Unread, VerbBusy, VerbError, Verbs
+from .verbs import BUSY_SECONDS, Change, KeptOut, Link, Outcome, TakenOut, Unread, VerbBusy, VerbError, Verbs
 
 log = logging.getLogger("asl_rm")
 
@@ -128,7 +143,7 @@ ON_TARGET = (LINKED, WAITING, LOCAL_WAIT, LEAVING)
 UNEXPECTED = "an unexpected error, see the service's log"
 
 START, WAIT, END, RESTORE = "scheduled link start", "scheduled link wait", "scheduled link end", "scheduled link restore"
-ALERT = "scheduled link alert"
+ALERT, START_WAIT = "scheduled link alert", "scheduled link start wait"
 
 
 class _LeftAlone(Exception):
@@ -137,6 +152,18 @@ class _LeftAlone(Exception):
 
 class _NotYet(Exception):
     """A start can't be made now, but perhaps in a moment; says why."""
+
+
+class _BackLater(Exception):
+    """A bridge isn't dialed home now: an outside link keeps it out of that hub, so the bridge watcher returns it.
+
+    ``drop`` is what the watcher does that by, still to be saved, or None when it has one. ``keeps`` are the choices it
+    then finds the bridge kept in for, to be saved with it."""
+
+    def __init__(self, why: str, drop: BridgeDrop | None, keeps: Collection[BridgeKeep]):
+        super().__init__(why)
+        self.drop = drop
+        self.keeps = keeps
 
 
 class Upcoming(NamedTuple):
@@ -321,15 +348,22 @@ class ScheduledLinkRunner:
         missed, begins = self._upcoming(link, link.checked, now)
         if missed is not None:
             self.store.checked(link, missed)
-            why = self._waiting.pop(link.id, "") or "the dashboard wasn't running at its start time"
+            why = self._waiting.pop(link.id, "")
+            if missed == link.waits:
+                why = why or f"an outside link kept {self.verbs.name(link.node)} out of {self.verbs.name(link.target)}"
+                why += ". Its window closed first"
+            why = why or "the dashboard wasn't running at its start time"
             await self._skipped(link, now, f"{why} ({run_label(missed, self.zone)})")
         return begins if begins is not None and begins <= now else None
 
     def _upcoming(self, link: ScheduledLink, checked: float, now: float) -> tuple[float | None, float | None]:
         """The link's starts after ``checked``: the last one it is too late for now, and the first one it isn't."""
+        def too_late(begins: float) -> bool:
+            return (link.ends_after(begins, self.zone) if begins == link.waits else begins + LATE_START) <= now
+
         missed = None
         begins = link.next_start(checked, self.zone)
-        while begins is not None and begins <= now - LATE_START:
+        while begins is not None and too_late(begins):
             missed = begins
             begins = link.next_start(begins, self.zone)
         return missed, begins
@@ -355,6 +389,8 @@ class ScheduledLinkRunner:
             if link.enabled and meets(link):
                 checked = now if link.checked is None else min(now, link.checked)
                 begins = self._upcoming(link, checked, now)[1]
+                if begins is not None and begins == link.waits:
+                    begins = link.next_start(begins, self.zone)  # nobody knows when that one comes, so no end is forced for it
                 if begins is not None:
                     yield Upcoming(begins, f'"{link.name}" starts {run_label(begins, self.zone)}')
         for job in self._link_actions():
@@ -413,6 +449,11 @@ class ScheduledLinkRunner:
                 self._working.add(("run", earlier.id))  # its own end leaves it alone meanwhile
             await self._take(run, now, link, earlier, kept)
             self._waiting.pop(link.id, None)
+        except KeptOut as exc:
+            self._waiting[link.id] = str(exc)
+            if link.waits != begins:
+                self.store.waits(link.id, begins)  # so it isn't too late until its window closes
+                self._log(link, START_WAIT, now, str(exc))
         except (_NotYet, Unread, VerbBusy, AmiError) as exc:
             # Looked at again each tick until it is too late (``_due``).
             self._waiting[link.id] = str(exc)
@@ -423,6 +464,13 @@ class ScheduledLinkRunner:
         finally:
             if earlier is not None:
                 self._working.discard(("run", earlier.id))
+
+    def waits_for(self, link: ScheduledLink) -> str:
+        """Since when and for what a start of the link waits, for the list; "" when none does."""
+        if not link.waiting:
+            return ""
+        why = self._waiting.get(link.id) or "an outside link has to end first"  # just started, so no tick has looked
+        return f"Waiting since {run_label(link.waits, self.zone)}: {why}"
 
     async def _make_room(self, link: ScheduledLink, run: Run) -> tuple[Run | None, list[Dropped]]:
         """The earlier run on the node that this start takes the place of, and the links that one still had to make."""
@@ -503,6 +551,7 @@ class ScheduledLinkRunner:
             if refusal:
                 raise VerbError(refusal)
             run.remember(link for link in planned.dropped if link.b not in leftover)
+            self._remember_home(run, planned, known)
             # A hub that the node goes back to isn't one that has to let go of it.
             home = {item.remote for item in run.dropped}
             run.unread = {hub: back or hub in home for hub, back in ({hub: True for hub in sorted(silent)} | unread).items()
@@ -529,7 +578,7 @@ class ScheduledLinkRunner:
                 await self._skipped(run, now, str(moved))
                 await self._over(run, now, "", tell=False)
                 return
-            except (_NotYet, Unread, VerbBusy, AmiError):
+            except (_NotYet, KeptOut, Unread, VerbBusy, AmiError):
                 if resumed:
                     return  # the next tick looks again
                 raise
@@ -566,7 +615,25 @@ class ScheduledLinkRunner:
                 not_kept.append(f"{self.verbs.name(taken.bridge)} not kept in: {barred}")
             else:
                 planned.keeps += taken.keeps
+        run.brings = await watch.brings(run.node, run.target)
         return not_kept
+
+    async def _kept_by_hubs(self, bridge: str, hub: str) -> list[BridgeKeep]:
+        """The choices that hubs' runs in progress make for a bridge coming into ``hub`` (#319): one for each outside link
+        that such a run brought there and keeps bridges in for, when its owner may choose that for this one, as at the
+        start for a bridge that is there."""
+        found = await self.verbs.bridge_watch.brought_by_runs(bridge, hub) if self.verbs.bridge_watch is not None else {}
+        return [keep for keep, owners in found.items()
+                if any(not self.barred(owner, TakenOut(bridge, hub, (keep,)).controls) for owner in owners)]
+
+    @staticmethod
+    def _remember_home(run: Run, planned: Change, known: Collection[str]) -> None:
+        """A bridge that is out of its hub for an outside link goes back to that hub at the end: its move forgets the
+        saved drop. Not when an earlier run took it there (``known``), which has its own links to make again, nor to the
+        target, which it was in only by this start, cut short."""
+        out_of = planned.out_of
+        if out_of is not None and out_of.hub not in {run.target, *known, *(item.remote for item in run.dropped)}:
+            run.dropped.append(Dropped(Link(run.node, out_of.hub, out_of.mode, out_of.permanent), gone=True))
 
     async def _plan_start(self, run: Run, resumed: bool) -> tuple[Change, set[str]]:
         """What takes the node to the target, and the silent hubs that it may be in."""
@@ -575,10 +642,20 @@ class ScheduledLinkRunner:
             silent -= {run.target}
             if run.target in links:
                 return await self._plan_there(run, resumed, links), silent
+            bridge = run.node in self.verbs.bridges
+            kept = await self._kept_by_hubs(run.node, run.target) if bridge else []
+            saved = self._saved_drop(run) if kept and not resumed and not links else None
+            if saved is not None and saved.hub == run.target and not (
+                    await self.verbs.bridge_watch.keeps_out(run.node, run.target, kept)):
+                run.made, run.dropped = False, []  # it belongs there, and the watcher brings it back once the run is saved
+                what = f"{self.verbs.name(run.node)} goes back to {self.verbs.name(run.target)}"
+                planned = self.verbs.plan(run.node, run.target, what)
+                planned.keeps = kept
+                return planned, silent
             if not resumed and not any(hub in links for hub in self.verbs.hubs):
                 self._wait_for(run.node, silent, run)
             try:
-                planned = await self.verbs.take(run.node, run.target)
+                planned = await (self.verbs.take(run.node, run.target, kept) if bridge else self.verbs.take(run.node, run.target))
             except Unread:
                 raise
             except VerbError:
@@ -586,7 +663,10 @@ class ScheduledLinkRunner:
                     continue  # linked just now
                 raise
             # Two reads have to agree on which links it replaces: one it misses would stay, unrecorded.
-            if {link.b for link in planned.dropped} == set(self.verbs.dialed_out(run.node, links)):
+            replaces = set(self.verbs.dialed_out(run.node, links))
+            if bridge:
+                replaces &= set(self.verbs.hubs)  # its Link to leaves any other link it has
+            if {link.b for link in planned.dropped} == replaces:
                 if resumed:
                     self._leave_if_moved(run, planned.dropped)
                 return planned, silent
@@ -598,7 +678,7 @@ class ScheduledLinkRunner:
             # Made before the stop: only the old links are left to drop.
             if not await self.verbs.comes_up(Link(run.node, run.target), BUSY_SECONDS):
                 raise VerbError(f"{self.verbs.name(run.target)} did not come up")
-            return self.verbs.plan(run.node, run.target, "", drop=[item.link for item in run.dropped if item.remote in links])
+            return self.verbs.plan(run.node, run.target, "", drop=await self._to_drop(run, run.dropped, links))
         # It was there before, or someone put it there meanwhile, so the end leaves it.
         try:
             there = await self.verbs.already_moved(run.node, run.target)
@@ -637,7 +717,7 @@ class ScheduledLinkRunner:
         await self.changed()
         bridges = [*self.verbs.kept_in(outcome.change.keeps), *not_kept]
         if not run.made:
-            self._in_place(run, now, bridges)
+            self._in_place(run, now, outcome.message or IN_PLACE, bridges)
             return
         if run.unread:
             hubs = " or ".join(map(self.verbs.name, run.unread))
@@ -663,6 +743,14 @@ class ScheduledLinkRunner:
                              f"on {self._names(sorted(now_on))}")
 
     # ---- old links that the start could not drop ----
+
+    async def _to_drop(self, run: Run, items: Iterable[Dropped], links: dict[str, dict]) -> list[Link]:
+        """Those of these old links that are among the node's ``links``. A bridge's as the end that dialed each has it,
+        since that one has to drop it."""
+        there = [item.link for item in items if item.remote in links]
+        if run.node in self.verbs.bridges:
+            return await self.verbs.bridge_links(run.node, {link.b: links[link.b] for link in there})
+        return there
 
     async def _look_for_undropped(self, run: Run, wait: float = 0.0, *, sent: bool = True) -> list[str]:
         """The far ends of the old links still to drop; the others are noted as gone. They get ``wait`` seconds to go.
@@ -801,7 +889,7 @@ class ScheduledLinkRunner:
             links = await self.verbs.links_now(run.node, run.target)
             if not is_established(links.get(run.target)):
                 raise _LeftAlone("it isn't on the target now, and one of these may be its only link")
-            return self.verbs.plan(run.node, run.target, "", drop=[item.link for item in _undropped(run) if item.remote in links])
+            return self.verbs.plan(run.node, run.target, "", drop=await self._to_drop(run, _undropped(run), links))
 
         if not (before := _undropped(run)):
             return
@@ -822,9 +910,9 @@ class ScheduledLinkRunner:
     def _also_on(self, run: Run, others: Iterable[str]) -> str:
         return f"{self.verbs.name(run.node)} is linked to {self.verbs.name(run.target)}, but still to {self._names(others)} too"
 
-    def _in_place(self, run: Run, now: float, bridges: Iterable[str]) -> None:
-        self._log(run, START, now, IN_PLACE, *bridges)
-        self.store.report(run.link_id, now, IN_PLACE)
+    def _in_place(self, run: Run, now: float, what: str, bridges: Iterable[str]) -> None:
+        self._log(run, START, now, what, *bridges)
+        self.store.report(run.link_id, now, what)
 
     # ---- the end ----
 
@@ -886,13 +974,15 @@ class ScheduledLinkRunner:
         """Drop the scheduled link if the node is still on it, then make the links the start dropped again."""
         if run.phase in ON_TARGET:
             if not run.made:
-                await self._over(run, now, f"{self.verbs.name(run.node)} was on {self.verbs.name(run.target)} before it "
-                                           "started, so it was left there")
+                # A bridge can have got there while its start waited, by hand or brought back by the watcher.
+                how = "without this scheduled link" if run.node in self.verbs.bridges else "before it started"
+                await self._over(run, now, f"{self.verbs.name(run.node)} was on {self.verbs.name(run.target)} {how}, so it "
+                                           "was left there")
                 return
-            if await self.verbs.has_left(run.node, run.target):
+            if await self.verbs.has_left(run.node, run.target) and not await self._out_for_a_link(run):
                 await self._moved_by_hand(run, now)
                 return
-        if run.phase == STARTING and await self.verbs.has_left(run.node, run.target):
+        if run.phase == STARTING and await self.verbs.has_left(run.node, run.target) and not await self._out_for_a_link(run):
             await self._failed(run, START, now, "the dashboard was stopped as it started, and it was not linked before its end")
             run.phase, run.tried = UNDOING, now
         if not run.gone:
@@ -904,9 +994,29 @@ class ScheduledLinkRunner:
             now = max(now, self.alerts.clock())
         await self._put_back(run, now)
 
+    async def _out_for_a_link(self, run: Run) -> bool:
+        """Whether the run's node is a bridge that left the target for an outside link and is to go back there: still on
+        its scheduled link, unless someone linked it somewhere else since."""
+        saved = self._saved_drop(run)
+        return saved is not None and saved.hub == run.target and not self._elsewhere(
+            run, await self.verbs.links_now(run.node, run.target))
+
+    def _saved_drop(self, run: Run) -> BridgeDrop | None:
+        watch = self.verbs.bridge_watch
+        return watch.saved_drop(run.node) if watch is not None and run.node in self.verbs.bridges else None
+
+    async def _not_back(self, run: Run) -> None:
+        if run.node in self.verbs.bridges and self.verbs.bridge_watch is not None:
+            await self.verbs.bridge_watch.not_back(run.node, run.target)
+
     async def _drop_scheduled(self, run: Run, now: float) -> bool:
-        """Drop the link the run made, unless a stop came just after that; False when it is still there, which is told."""
+        """Drop the link the run made, unless a stop came just after that; False when it is still there, which is told.
+
+        A bridge's drop for the target is forgotten first, so that the watcher doesn't bring it back meanwhile, and
+        again once it has left: the watcher may have dropped it at the same time.
+        """
         link = Link(run.node, run.target)
+        await self._not_back(run)
 
         async def plan() -> Change:
             return self.verbs.plan(run.node, run.target, "",
@@ -919,6 +1029,7 @@ class ScheduledLinkRunner:
         if error:
             await self._trouble(run, now, error, outcome.commands)
             return False
+        await self._not_back(run)
         run.gone = True
         self.store.save(run)
         if outcome.commands:
@@ -934,6 +1045,8 @@ class ScheduledLinkRunner:
     async def _moved_by_hand(self, run: Run, now: float) -> None:
         """The node left the target during the window: whoever did that decided where it is now."""
         where = self._names(self.verbs.dialed_out(run.node, await self.verbs.links_now(run.node, run.target)))
+        if not where and (saved := self._saved_drop(run)) is not None:
+            where = self.verbs.name(saved.hub)  # out of it for an outside link just now
         text = (f"{self.verbs.name(run.node)} had already left {self.verbs.name(run.target)}, so it was left "
                 f"{f'on {where}' if where else 'with no link it dialed'}")
         if not where and run.dropped:
@@ -970,7 +1083,10 @@ class ScheduledLinkRunner:
                     raise _LeftAlone(f"{node} has been linked to {self.verbs.name(elsewhere[0])} since")
                 if why := await self._unwelcome(item.link):
                     raise _LeftAlone(why)
-                return self.verbs.plan(run.node, run.target, "", add=[replace(item.link, up=False)])
+                keeps = await self._refuse_kept_out(run, item, now)
+                change = self.verbs.plan(run.node, run.target, "", add=[replace(item.link, up=False)])
+                change.keeps = keeps
+                return change
 
             return plan
 
@@ -979,7 +1095,7 @@ class ScheduledLinkRunner:
             # Dropped and seen gone, so someone has linked it since, while an old link could not be made.
             await self._over(run, now, f"{node} has been linked to {target} again since, so it was left there", tell=True)
             return
-        refused, commands, trying, amiss = [], [], [], []
+        refused, commands, trying, amiss, later = [], [], [], [], []
         for item in run.dropped:
             if item.back:
                 continue
@@ -990,12 +1106,19 @@ class ScheduledLinkRunner:
                 await self._failed(run, RESTORE, now, amiss[-1], target=item.remote)
                 item.back = True
                 continue
+            except _BackLater as why:
+                with self.verbs.bridge_watch.keeping(why.keeps):
+                    if why.drop is not None:
+                        await self.verbs.bridge_watch.moved([], why.drop)
+                later.append(str(why))
+                item.back = True
+                continue
             if not outcome.ok:
                 refused.append(outcome.error)
                 commands += outcome.commands
                 continue
             if outcome.commands:
-                self._log(run, RESTORE, now, *outcome.commands, target=item.remote)
+                self._log(run, RESTORE, now, *outcome.commands, *self.verbs.kept_in(outcome.change.keeps), target=item.remote)
             trying.append(item)
         # One that was still connecting when it was dropped isn't expected to come up now either, only to be dialed.
         up = await asyncio.gather(*(self.verbs.comes_up(item.link, END_PATIENCE) for item in trying if item.link.up))
@@ -1034,8 +1157,29 @@ class ScheduledLinkRunner:
             self._confirming.append(self._work(("confirmation", run.id), self._tell_end(
                 run, AFTER, self._next_after(run, now), AFTER_ALERT)))
         await self._over(run, now, f"ended, but {'; '.join(amiss)}" if amiss
+                         else f"ended, and {'; '.join(later)}" if later
                          else f"ended, back on {back}" if back else "ended, with no link to put back",
                          in_a_hub=any(item.remote in here for item in run.dropped if item.remote in self.verbs.hubs))
+
+    async def _refuse_kept_out(self, run: Run, item: Dropped, now: float) -> list[BridgeKeep]:
+        """Raise _BackLater when an old link is a bridge's to a hub that it can't join now, as that one links out, or
+        that the watcher is to return it to already. Returns the choices to make it with: what hubs' runs keep it in for."""
+        watch = self.verbs.bridge_watch
+        if watch is None or run.node not in self.verbs.bridges or item.remote not in self.verbs.hubs:
+            return []
+        keeps = await self._kept_by_hubs(run.node, item.remote)
+        causes, saved = await watch.keeps_out(run.node, item.remote, keeps), self._saved_drop(run)
+        there = saved is not None and saved.hub == item.remote
+        node, hub = self.verbs.name(run.node), self.verbs.name(item.remote)
+        if causes:
+            first = causes[0]  # the watcher sees to the others too
+            raise _BackLater(f"{node} goes back to {hub} once {self.verbs.name(first.source)} is no longer linked to "
+                             f"{self.verbs.name(first.remote)}", None if there else BridgeDrop(
+                                 run.node, item.remote, item.link.mode, item.link.permanent, first.source, first.remote, now),
+                             keeps)
+        if there:
+            raise _BackLater(f"{node} is on its way back to {hub}", None, keeps)
+        return keeps
 
     async def _unwelcome(self, link: Link) -> str:
         """Why an old link must not be made again as the links are now; "" when it may."""
@@ -1076,7 +1220,7 @@ class ScheduledLinkRunner:
 
     def _to_warn(self, link: ScheduledLink, now: float) -> float | None:
         """The start whose warning is to be got ready now, if there is one."""
-        if link.checked is None or not wanted(link.alerts[BEFORE]) or ("warning", link.id) in self._working:
+        if link.checked is None or BEFORE not in alerts_of(link.node, self.verbs) or not wanted(link.alerts[BEFORE]) or ("warning", link.id) in self._working:
             return None
         begins = self._upcoming(link, link.checked, now)[1]
         return begins if begins is not None and now < begins <= now + self.lead + AHEAD and begins != link.warned else None

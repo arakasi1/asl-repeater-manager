@@ -43,6 +43,10 @@ function setLinkAlerts(form, link) {
 async function refreshLinkAlerts(form) {
   clearTimeout(linkAlerts.timer);
   const asked = ++linkAlerts.asked;
+  // A bridge has none (#320). Turned off as well as hidden, so that words left empty for another node don't stop the saving.
+  const field = form.querySelector(".links-alerts");
+  field.hidden = field.disabled = networkRole(form.node.value) === "bridge";
+  if (field.hidden) return;
   const query = new URLSearchParams({
     name: form.name.value, node: form.node.value, target: linksTarget(form), start: form.start.value,
   });
@@ -179,7 +183,8 @@ function paintLinkAlert(row) {
   else if (set.play === "sound") set.sound = sound.value;
 }
 
-// What the form sends: all that is set, whatever the server last answered. It leaves out those the node doesn't have.
-function linkAlertsBody() {
-  return linkAlerts.set;
+// What the form sends: all that is set, whatever the server last answered. It leaves out those the node doesn't have,
+// but refuses any for a bridge.
+function linkAlertsBody(form) {
+  return form.querySelector(".links-alerts").hidden ? {} : linkAlerts.set;
 }

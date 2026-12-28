@@ -508,10 +508,11 @@ def public_hub_schedule(under_way: Mapping[str, OnNow], upcoming: Mapping[str, l
 
 
 def public_node_schedule(under_way: Mapping[str, OnNow], upcoming: Mapping[str, list[Start]], hubs: Collection[str],
-                         zone: tzinfo | None = None) -> dict[str, dict[str, Any]]:
+                         zone: tzinfo | None = None, *, bridges: Collection[str] = ()) -> dict[str, dict[str, Any]]:
     """Each repeater's own line (#284) as everyone gets it: what moves it on now, or next, as a name,
     times and the hub it goes into, which is one of ``hubs``, or None for an outside node, which isn't told. The node
-    itself is the key: one of ours, on the map. The names as ``public_link_name`` leaves them."""
+    itself is the key: one of ours, on the map. The names as ``public_link_name`` leaves them. Nothing for ``bridges``
+    (#320): their cards have no such line, and the line of the hub each goes into says it."""
     def into(target: str) -> str | None:
         return target if target in hubs else None
 
@@ -525,7 +526,7 @@ def public_node_schedule(under_way: Mapping[str, OnNow], upcoming: Mapping[str, 
 
     return {node: {"now": now_entry(under_way[node]) if node in under_way else None,
                    "next": next_entry(upcoming[node][0]) if upcoming.get(node) else None}
-            for node in sorted({*under_way, *upcoming})}
+            for node in sorted({*under_way, *upcoming} - set(bridges))}
 
 
 def may_see_runs(request: web.Request) -> bool:

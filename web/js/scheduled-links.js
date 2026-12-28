@@ -4,6 +4,8 @@
 // and then put back. The dialog lists them and adds, edits, pauses and removes
 // them. The server checks every one, works out the next run and carries it out.
 // On a site with a bridge, a hub's has a box to keep the bridge in (#319).
+// A bridge has scheduled links of its own (#320): it goes into our hubs only and has no
+// alerts, and one whose start waits for an outside link to end says so here.
 //
 // While one is linked, people who are logged in see its name: in place of
 // Linked on the hub's row for an outside node, on the line below a row between
@@ -126,6 +128,8 @@ function scheduledLinksDialog() {
         <label class="links-number">Node number <input name="number" inputmode="numeric" pattern="[0-9]{1,8}" maxlength="8" autocomplete="off"></label>
       </div>
       <label class="check links-keep" hidden><input type="checkbox" name="keep"> <span></span></label>
+      <p class="links-bridge hint" hidden>If the hub is linked to an outside node at the start, the bridge stays where it is, and moves when that
+        link ends, if that is before the end time. Nothing is said on the air.</p>
       <div class="links-fields">
         <label>Start <input name="start" type="time" required></label>
         <label>End <input name="end" type="time" required></label>
@@ -275,6 +279,7 @@ function scheduledLinkItem(link, inGroup = false) {
       ...nextRunLine(link),
     ]),
     ...(link.keep_in && linksBridges() ? [linksText("div", "small", `Keeps ${linksBridges()} in`)] : []),
+    ...(link.waiting ? [linksText("div", "links-waiting small", link.waiting)] : []),
     linksText("div", "muted small", `${ran} · added by ${link.owner}`),
   );
   const actions = document.createElement("div");
@@ -333,8 +338,10 @@ function updateLinksForm() {
   const node = form.node.value;
   const before = form.hub.value;
   const hubs = (state.network?.hubs || []).filter((hub) => hub !== node);
-  // With control = hub a repeater's links are made from the hubs, so it can only go into one.
-  const hubsOnly = networkNode(node)?.role === "repeater" && networkNode(node)?.control === "hub";
+  // With control = hub a repeater's links are made from the hubs, so it can only go into one. A bridge only ever does.
+  const bridge = networkRole(node) === "bridge";
+  const hubsOnly = bridge || (networkNode(node)?.role === "repeater" && networkNode(node)?.control === "hub");
+  form.querySelector(".links-bridge").hidden = !bridge;
   form.hub.replaceChildren(...hubs.map((hub) => new Option(nodeName(hub), hub)),
     ...(hubsOnly ? [] : [new Option("Another node…", OTHER_NODE)]));
   if ([...form.hub.options].some((option) => option.value === before)) form.hub.value = before;
@@ -415,7 +422,7 @@ async function saveScheduledLink(event) {
         end: form.end.value,
         days: once ? [] : [...form.querySelectorAll("input[name=day]:checked")].map((box) => Number(box.value)),
         date: once ? form.date.value : "",
-        alerts: linkAlertsBody(),
+        alerts: linkAlertsBody(form),
         ...(form.querySelector(".links-keep").hidden ? {} : { keep_in: form.keep.checked }),
       },
     });

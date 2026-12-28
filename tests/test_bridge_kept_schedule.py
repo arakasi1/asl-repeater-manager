@@ -4,10 +4,12 @@ The scheduled-links harness with the bridge 1988 dialed into the hub: ``tick()``
 the bridge watcher, both on the test's clock. The dialog's routes are around the same engine.
 """
 
+import asyncio
 import sqlite3
 import unittest
 from dataclasses import replace
 
+from test_bridge_dial_first import Http
 from test_bridge_watch import BRIDGE, NET, BridgeCase, bridge
 from test_scheduled_links import (
     CANYON, EVENT_1, EVENT_2, EVENT_GUEST, HUB, PARTNER_HUB, STATEWIDE, SiteCase, at,
@@ -152,6 +154,255 @@ class OutAlreadyTests(KeepCase):
         self.assertNotIn("kept in", self.started())
         await self.watch("19:45:02")
         self.assertEqual((self.sent, self.in_hub()), ([], set()))
+
+
+class ArrivalTests(KeepCase):
+    """The bridge comes into a hub that the link reaches while the run is in progress, by its own scheduled link or as one
+    ends."""
+
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        self.drop(EVENT_1, EVENT_GUEST)
+
+    def visit(self, target=EVENT_1, start="19:45", end="21:00", **more):
+        return self.schedule(BRIDGE, target, start, end, **{"name": "Visit", **more})
+
+    async def both(self, clock):
+        await self.tick(clock)
+        await self.watch()
+
+    async def test_home_from_a_visit_that_began_before_or_after_the_start(self):
+        for start in ("19:30", "20:00"):
+            with self.subTest(start=start):
+                await self.again()
+                self.keep(start=start, end="22:00")
+                visit = self.visit()
+                for clock in sorted((start, "19:45")):
+                    await self.both(clock)
+                self.assertEqual(self.in_hub(), {EVENT_1})
+                await self.tick("21:00")
+                self.assertEqual((self.sent, self.result(visit)),
+                                 ([f"{BRIDGE} ilink 11 {EVENT_1}", f"{BRIDGE} ilink 13 {HUB}"], "ended, back on Hub"))
+                self.assertIn(KEPT, self.details()[-2])
+                await self.stays("21:00:02")
+                await self.stays("21:45")
+                self.assertEqual(self.flags(), {})
+                await self.tick("22:00")
+                await self.stays("22:00:02")
+
+    async def test_into_that_hub_at_the_same_time_or_later_whichever_starts_first(self):
+        for order, start in (("hub first", "19:45"), ("bridge first", "19:45"), ("later", "20:00")):
+            with self.subTest(order):
+                await self.again()
+                self.drop(BRIDGE, HUB)
+                self.dial(BRIDGE, EVENT_2)
+                self.keep()
+                self.visit(HUB, start, name="A Visit" if order == "bridge first" else "Visit")  # they start by name
+                for clock in dict.fromkeys(["19:45", start]):
+                    await self.both(clock)
+                self.assertEqual((self.in_hub(), self.flags()), ({HUB}, {}))
+                [detail] = [row["detail"] for row in self.log.recent() if row["action"] == "scheduled link start" and KEPT in row["detail"]]
+                if order == "later":
+                    self.assertTrue(detail.startswith("Visit · "), detail)
+                await self.stays("20:00:02")
+                await self.tick("21:00")
+                await self.both("21:00:10")
+                self.assertEqual((self.in_hub(), self.flags()), ({EVENT_2}, {}))
+
+    async def away(self, hub=HUB, target=STATEWIDE, **more):
+        """The hub's run is in progress, until 22:00, and the bridge is on its visit to Event 2 until 21:00."""
+        link = self.keep(hub, target, start="19:30", end="22:00", **more)
+        self.visit(EVENT_2)
+        await self.both("19:30")
+        await self.both("19:45")
+        self.assertEqual(self.in_hub(), {EVENT_2})
+        return link
+
+    async def comes_home(self):
+        await self.tick("21:00")
+        self.assertEqual(self.in_hub(), {HUB})
+        await self.stays("21:00:02")
+
+    async def waits_out(self, source=HUB, remote=STATEWIDE):
+        await self.both("21:00")
+        self.assertEqual((self.in_hub(), self.out()), (set(), [(HUB, source, remote)]))
+
+    async def test_a_restart_in_between_loses_nothing(self):
+        await self.away()
+        await self.restart()
+        await self.comes_home()
+        await self.restart()
+        await self.stays("21:30")
+
+    async def test_another_outside_link_keeps_it_out_until_that_one_ends(self):
+        await self.away()
+        self.dial(HUB, NET)
+        await self.waits_out(remote=NET)
+        self.drop(HUB, NET)
+        await self.watch("21:30")
+        self.assertEqual((self.sent, self.in_hub()), ([f"{BRIDGE} ilink 13 {HUB}"], {HUB}))
+        await self.stays("21:30:02")
+
+    async def test_one_that_comes_later_takes_it_out(self):
+        await self.away()
+        await self.comes_home()
+        self.dial(HUB, NET)
+        await self.leaves("21:10")
+
+    async def test_not_once_that_link_has_ended_and_someone_made_it_again(self):
+        await self.away()
+        self.drop(HUB, STATEWIDE)
+        await self.watch("20:00")
+        await self.watch("20:00:30")
+        self.dial(HUB, STATEWIDE)
+        await self.waits_out()
+
+    async def test_a_link_down_for_a_moment_is_the_same_one(self):
+        await self.away()
+        self.drop(HUB, STATEWIDE)
+        await self.watch("20:00")
+        self.dial(HUB, STATEWIDE)
+        await self.watch("20:00:20")
+        await self.comes_home()
+
+    async def test_not_once_the_run_is_over(self):
+        self.dial(HUB, STATEWIDE)  # there before the run, so its end leaves it
+        await self.leaves()
+        self.keep(start="19:30", end="20:30")
+        await self.both("19:30")
+        self.assertEqual(self.in_hub(), {HUB})
+        self.visit(EVENT_2)
+        await self.both("19:45")
+        await self.both("20:30")
+        await self.waits_out()
+
+    async def test_by_joining_a_hub_that_links_out_for_what_that_one_was_linked_to_then(self):
+        self.dial(EVENT_1, EVENT_GUEST)
+        await self.away(target=EVENT_1)
+        await self.comes_home()
+        self.dial(EVENT_1, NET)
+        await self.leaves("21:10")
+
+    async def test_not_for_a_link_that_joined_hub_makes_later(self):
+        self.dial(EVENT_1, EVENT_GUEST)
+        await self.away(target=EVENT_1)
+        self.dial(EVENT_1, NET)
+        await self.waits_out(EVENT_1, NET)
+
+    async def test_not_for_one_that_reaches_the_hub_without_the_run(self):
+        self.visit(PARTNER_HUB)
+        await self.both("19:45")
+        self.dial(EVENT_2, HUB)
+        self.dial(EVENT_2, NET)
+        self.keep(target=EVENT_1, start="20:00", end="22:00")  # which brings that link to Event 1, not to the hub
+        await self.both("20:00")
+        await self.waits_out(EVENT_2, NET)
+
+    async def test_out_of_the_hub_it_is_to_visit_for_that_link_it_goes_back_there_and_is_left(self):
+        self.drop(BRIDGE, HUB)
+        self.keep(end="22:00")
+        await self.both("19:45")
+        self.dial(BRIDGE, HUB)  # on the console, so nobody chose it for that link
+        await self.leaves("19:50")
+        visit = self.visit(HUB, "20:00")
+        await self.tick("20:00")
+        self.assertEqual((self.sent, self.result(visit)), ([], "DMR Bridge goes back to Hub"))
+        await self.watch("20:00:02")
+        self.assertEqual(self.sent, [f"{BRIDGE} ilink 13 {HUB}"])
+        await self.stays("20:30")
+        await self.tick("21:00")
+        await self.stays("21:00:02")
+
+    async def test_it_waits_there_for_another_outside_link(self):
+        self.drop(BRIDGE, HUB)
+        self.keep(end="22:00")
+        await self.both("19:45")
+        self.dial(BRIDGE, HUB)
+        self.dial(HUB, NET)
+        await self.leaves("19:50")
+        visit = self.visit(HUB, "20:00")
+        await self.both("20:00")
+        self.assertTrue(self.store.get(visit.id).waiting)
+        self.drop(HUB, NET)
+        await self.both("20:10")
+        await self.stays("20:10:02")
+
+    async def test_a_stop_as_the_bridge_dials_leaves_its_home_what_it_was(self):
+        for stopped, home in (("start", set()), ("start", {HUB}), ("end", {HUB})):
+            with self.subTest(stopped, home=home):
+                await self.again()
+                if not home:
+                    self.drop(BRIDGE, HUB)
+                self.keep(EVENT_1 if stopped == "start" else HUB, start="19:30", end="22:00")
+                self.visit()
+                await self.both("19:30")
+                clock = "19:45"
+                if stopped == "end":
+                    await self.both(clock)
+                    clock = "21:00"
+                send = self.engine._run_command
+
+                async def stop(command, local, send=send):
+                    reply = await send(command, local)
+                    if command.startswith(f"rpt cmd {BRIDGE} ilink 13 "):
+                        raise asyncio.CancelledError
+                    return reply
+
+                self.engine._run_command = stop
+                with self.assertRaises(asyncio.CancelledError):
+                    await self.tick(clock)
+                await self.restart()
+                for later in (clock, f"{clock}:10", f"{clock}:20"):
+                    await self.both(later)
+                self.assertEqual(self.in_hub(), {EVENT_1 if stopped == "start" else HUB})
+                await self.both("21:00:30")
+                await self.both("21:00:40")
+                self.assertEqual((self.in_hub(), self.out(), self.flags()), (home, [], {}))
+
+    async def test_an_owner_who_may_not_control_the_bridge_keeps_none_in(self):
+        self.auth.create_user("bo", "long-password", "operator", [HUB, BRIDGE])
+        await self.away(owner="bo")
+        self.auth.update_user("bo", "operator", [HUB])
+        await self.waits_out()
+
+    async def again(self):
+        await self.engine.close()
+        await self.asyncSetUp()
+
+
+class ByHandTests(Http, KeepCase):
+    """The same while someone changes the links on the dashboard."""
+
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        self.keep(start="19:30", end="22:00")
+        await self.tick("19:30")
+        await self.stays("19:30:02")
+
+    async def test_disconnected_it_isnt_brought_back(self):
+        await self.verb("disconnect", node=BRIDGE)
+        for clock in ("19:40", "20:30"):
+            await self.tick(clock)
+            await self.watch()
+            self.assertEqual((self.sent, self.in_hub()), ([], set()))
+
+    async def test_moving_it_in_still_asks(self):
+        await self.verb("disconnect", node=BRIDGE)
+        self.now = at("19:40")
+        _, data = await self.call("/api/network/add", node=HUB, target=BRIDGE, say_who_calls=True)
+        self.assertEqual(data["confirm"], f"DMR Bridge will call into Hub. Hub is linked out to {STATEWIDE}. DMR Bridge will be "
+                                          "heard there. Go ahead?")
+
+    async def test_a_link_to_the_same_node_made_by_hand_is_another_one(self):
+        self.schedule(BRIDGE, EVENT_2, name="Visit")
+        await self.tick("19:45")
+        await self.watch()
+        await self.verb("remove", node=HUB, target=STATEWIDE)
+        await self.watch("20:00")
+        await self.verb("link", node=HUB, target=STATEWIDE)
+        await self.watch("20:00:05")
+        await self.tick("21:00")
+        self.assertEqual((self.in_hub(), self.out()), (set(), [(HUB, HUB, STATEWIDE)]))
 
 
 class ReachTests(KeepCase):

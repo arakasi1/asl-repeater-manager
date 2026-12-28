@@ -106,15 +106,16 @@ def local(run: Run, verbs: Verbs) -> Traffic | None:
     """The part of that which is the node's own people; None when all of it is.
 
     - A repeater: its own receiver.
+    - A bridge: its digital side, which its node shows as its own receiver.
     - A hub on an outside node: everything but what comes from that node.
     - A hub and a partner hub, whichever of them was linked: everything but what comes over the link between them.
     - Two hubs of our own: everything, since our people are on both sides.
     """
     node, target = run.node, run.target
-    if node in verbs.repeaters:
+    if node in verbs.repeaters or node in verbs.bridges:
         # The hub hears it too, when the repeater itself isn't answering.
         heard_at = frozenset({node, target} & {node, *verbs.hubs})
-        return Traffic(f"{verbs.name(node)}'s own receiver", heard_at, lambda item: _own_receiver(item, node, verbs))
+        return Traffic(f"{verbs.name(node)}'s {'digital side' if node in verbs.bridges else 'own receiver'}", heard_at, lambda item: _own_receiver(item, node, verbs))
     if target in verbs.hubs and not {node, target} & verbs.partner_hubs:
         return None
 
@@ -130,8 +131,8 @@ def local(run: Run, verbs: Verbs) -> Traffic | None:
 
 
 def _own_receiver(item: Mapping[str, Any], node: str, verbs: Verbs) -> bool:
-    """Whether a transmission was made on the repeater ``node``, as it heard it or, when that is missing, a hub did."""
-    return node in verbs.repeaters and (item["source"] == node or (item["node"] == node and item["kind"] == "local"))
+    """Whether a transmission was made on the repeater or bridge ``node``, as it heard it or, when that is missing, a hub did."""
+    return (node in verbs.repeaters or node in verbs.bridges) and (item["source"] == node or (item["node"] == node and item["kind"] == "local"))
 
 
 def in_words(seconds: float) -> str:

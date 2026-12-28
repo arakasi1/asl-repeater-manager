@@ -716,6 +716,17 @@ class HubScheduleTests(HistoryApp, AioHTTPTestCase):
                         for secret in (*self.SECRETS, "1981"):
                             self.assertNotIn(secret, json.dumps(nodes))
 
+    async def test_a_bridges_scheduled_link_is_on_the_line_of_the_hub_it_goes_into_without_the_bridge(self):
+        bridge = "1988"  # the hub demo's, whose nodes this site has (#320)
+        self.engine.scheduled_links.add(ScheduledLink("Bridge Net", bridge, self.HUB, "19:45", "21:07", list(range(7)),
+                                                      "netcontrol"), time.time())
+        for public, token in (("read", None), ("limited", None), ("limited", self.log_in("viewer"))):
+            with self.subTest(public=public, logged_in=bool(token)):
+                message = (await self.told(public, token))[-1]
+                self.assertIn("Bridge Net", {entry["name"] for entry in message["data"][self.HUB]["upcoming"]})
+                self.assertEqual(sorted(message["nodes"]), ["1990", "1991"])
+                self.assertNotIn(bridge, json.dumps(message))
+
     async def test_with_none_it_takes_a_login(self):
         with self.assertRaises(WSServerHandshakeError):
             await self.told("none")

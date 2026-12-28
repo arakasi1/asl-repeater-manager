@@ -63,6 +63,7 @@ const ACTION_PHRASES = {
   "resume scheduled link": "Resume scheduled link[ {node}][ → {to}]",
   "remove scheduled link": "Remove scheduled link[ {node}][ → {to}]",
   "scheduled link start": "Start scheduled link[ {node}][ → {to}]",
+  "scheduled link start wait": "Wait to start scheduled link[ {node}][ → {to}]",
   "scheduled link wait": "Wait to end scheduled link[ {node}][ → {to}]",
   "scheduled link end": "End scheduled link[ {node}][ → {to}]",
   "scheduled link restore": "Put back[ {node}][ → {to}] after a scheduled link",

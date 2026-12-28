@@ -2,8 +2,8 @@
 
 A scheduled link is a named window (days or one date, a start and an end)
 during which one node is linked somewhere and then put back: a hub to an
-outside node or another of our hubs, or a repeater or partner hub into a hub
-or onto an outside node (GLOSSARY.md, ADR 0005). ``scheduled_links_runner.py``
+outside node or another of our hubs, a repeater or partner hub into a hub
+or onto an outside node, or a bridge into a hub (GLOSSARY.md, ADR 0005). ``scheduled_links_runner.py``
 carries them out.
 
 Times are on the dashboard host's clock, placed by ``schedule.next_run``, so a
@@ -44,6 +44,9 @@ LEAVING = "leaving"  # the wait is over, so the end goes ahead; still linked
 ENDING = "ending"  # dropping the scheduled link and making the old ones again
 UNDOING = "undoing"  # the same, after a start that failed
 WATCHING = "watching"  # over, but a hub that isn't answering may still have the node from a scheduled link
+# In SQL, a run that keeps bridges in now: from before it dials until its end has dropped the link, or has failed to.
+KEEPING = (f"keep_in = 1 AND gone = 0 AND (phase IN ('{STARTING}', '{LINKED}', '{WAITING}', '{LOCAL_WAIT}', '{LEAVING}')"
+           f" OR phase = '{ENDING}' AND tried IS NULL)")
 
 
 @dataclass
@@ -56,6 +59,8 @@ class ScheduledLink:
 
     ``alerts`` are what it says on the air (link_alerts.py), and ``warned`` is the
     start whose warning has been dealt with, so that it never plays twice.
+    ``waits`` is a bridge's start that waits for an outside link to end (#320).
+    It is still to be made for as long as its window is open.
     ``broken`` is a saved one that is on but can't be read; it counts as off.
     ``keep_in`` is whether bridges are kept in (#319) that its runs would take out of their hubs.
     """
@@ -75,8 +80,20 @@ class ScheduledLink:
     last_result: str = ""
     alerts: dict[str, Say] = field(default_factory=lambda: load(""))
     warned: float | None = None
+    waits: float | None = None
     broken: bool = False
     keep_in: bool = False
+
+    @property
+    def waiting(self) -> bool:
+        """Whether a start is still to be made that waits for an outside link to end."""
+        return self.enabled and None not in (self.waits, self.checked) and self.checked < self.waits
+
+    def keeps_waiting(self, old: ScheduledLink, now: float, zone: tzinfo | None = None) -> bool:
+        """Whether the start that waits in ``old`` is still one of this link's, which is edited from it: between the same
+        nodes, at that time, in a window that is still open. Nothing came of it yet, so it then goes by the new values."""
+        return (old.waiting and (self.node, self.target) == (old.node, old.target)
+                and self.next_start(old.waits - 60, zone) == old.waits and self.ends_after(old.waits, zone) > now)
 
     def next_start(self, after: float, zone: tzinfo | None = None) -> float | None:
         """When it next starts after the minute of ``after``, or None. A window the clocks skip whole has no start."""
@@ -179,6 +196,21 @@ class BridgeKeep:
     remote: str
 
 
+@dataclass(frozen=True)
+class RunLink:
+    """An outside link that a hub's run keeps bridges in for (#319): ``remote``, which ``source`` dialed. ``run`` is the
+    run's id, ``node`` and ``target`` its own link, through which the outside link reaches other hubs (or which it is),
+    and ``owner`` whose choice it is. ``starting`` is whether the run is still making its link."""
+
+    run: int
+    node: str
+    target: str
+    owner: str
+    starting: bool
+    source: str
+    remote: str
+
+
 @dataclass
 class Run:
     """One window in progress, with its own copy of what it needs to end.
@@ -195,6 +227,9 @@ class Run:
     have to come back at the end. It wouldn't when it is an earlier scheduled
     link's: that has to go even when this run is over (``WATCHING``). They are kept apart from the rest
     (``ScheduledLinkStore.hub_read``), since a link made by hand settles one too.
+
+    ``brings`` are the outside links, as (the hub that dialed, the node), that a hub's run keeping bridges in brought to a
+    hub as it started: what it keeps in one that comes there later for. Kept apart too, as the bridge watcher ends them.
     """
 
     link_id: int
@@ -215,6 +250,7 @@ class Run:
     start: str = ""
     unread: dict[str, bool] = field(default_factory=dict)
     keep_in: bool = False
+    brings: list[tuple[str, str]] = field(default_factory=list)
 
     def remember(self, links: Iterable[Link]) -> None:
         """Add links being dropped, beside any a start that was cut short or an earlier run had dropped already."""
@@ -322,10 +358,11 @@ def refuse_conflicts(link: ScheduledLink, others: Sequence[ScheduledLink], verbs
 
 
 def validate(link: ScheduledLink, *, others: Sequence[ScheduledLink], runs: Sequence[Run], verbs: Verbs, now: float,
-             today: date, zone: tzinfo | None = None) -> ScheduledLink:
+             today: date, zone: tzinfo | None = None, old: ScheduledLink | None = None) -> ScheduledLink:
     """Clean a scheduled link from the API, raising ValueError with a message the page can show.
 
-    ``others`` are every scheduled link but this one, ``runs`` the ones in progress.
+    ``others`` are every scheduled link but this one, ``runs`` the ones in progress. ``old`` is the link before an edit:
+    a one-time one isn't over while its start still waits.
     Who may link these nodes is the caller's to check (``Verbs.allows``).
     """
     link.name = clean_name(link.name)
@@ -352,11 +389,11 @@ def validate(link: ScheduledLink, *, others: Sequence[ScheduledLink], runs: Sequ
         if not link.days:
             raise ValueError("pick at least one day, or a single date")
     begins = link.next_start(now, zone)
-    if begins is None:
+    if begins is None and not (old is not None and link.keeps_waiting(old, now, zone)):
         raise ValueError("that date and time has already passed")
     refuse_conflicts(link, [other for other in others if other.enabled], verbs, today)
     for run in runs:
-        if begins < run.ends and seats(link.node, link.target, verbs) & seats(run.node, run.target, verbs):
+        if begins is not None and begins < run.ends and seats(link.node, link.target, verbs) & seats(run.node, run.target, verbs):
             raise ValueError(f'It would start while "{run.name}" is still running, until {run_label(run.ends, zone)}')
     return link
 
@@ -365,7 +402,8 @@ class ScheduledLinkStore(SQLiteStore):
     """``scheduled_links.db``: the scheduled links, the runs in progress and the links each run dropped.
 
     Also the bridges the dashboard dropped from their hubs (``bridge_drops``, #224), which aren't in ``tables``: backups
-    from before them are still good. Nor are the choices to keep a bridge in (``bridge_keeps``, #317).
+    from before them are still good. Nor are the choices to keep a bridge in (``bridge_keeps``, #317), and the outside
+    links that runs keep bridges in for (``run_links``, #319).
     """
 
     tables = ("links", "runs", "dropped")
@@ -424,6 +462,11 @@ class ScheduledLinkStore(SQLiteStore):
                 source TEXT NOT NULL,
                 remote TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS run_links (
+                run INTEGER NOT NULL,
+                source TEXT NOT NULL,
+                remote TEXT NOT NULL
+            );
             """
         )
         # Alerts (#151), and what was seen gone, came later than these tables.
@@ -433,7 +476,8 @@ class ScheduledLinkStore(SQLiteStore):
                               ("dropped", "unread INTEGER NOT NULL DEFAULT 0"),
                               ("runs", "start TEXT NOT NULL DEFAULT ''"),  # #201
                               ("links", "keep_in INTEGER NOT NULL DEFAULT 0"),  # #319
-                              ("runs", "keep_in INTEGER NOT NULL DEFAULT 0")):
+                              ("runs", "keep_in INTEGER NOT NULL DEFAULT 0"),
+                              ("links", "waits REAL")):  # #320
             if column.split()[0] not in {row["name"] for row in self._db.execute(f"PRAGMA table_info({table})")}:
                 self._db.execute(f"ALTER TABLE {table} ADD COLUMN {column}")
 
@@ -451,11 +495,12 @@ class ScheduledLinkStore(SQLiteStore):
         with self._db:
             self._db.execute("DELETE FROM dropped")
             self._db.execute("DELETE FROM runs")
+            self._db.execute("DELETE FROM run_links")
             self._db.execute("UPDATE links SET checked = NULL")
             for run in running:
                 # The backup may have given the id to another link.
                 self._write_run(replace(run, link_id=0))
-                self._write_unread(run)
+                self._write_apart(run)
             self._db.execute("DELETE FROM bridge_drops")
             for drop in out:
                 self._write_bridge_drop(drop)
@@ -499,13 +544,15 @@ class ScheduledLinkStore(SQLiteStore):
         return link
 
     def update(self, link: ScheduledLink, now: float) -> None:
-        """Save an edited link and turn it on again; its last run stays. A warning played already isn't repeated, unless
-        the link is another one now."""
+        """Save an edited link and turn it on again; its last run stays, and a start that waits goes on waiting unless the
+        edit takes it away. A warning played already isn't repeated, unless the link is another one now."""
+        old = self.get(link.id)
+        checked = old.checked if old is not None and link.keeps_waiting(old, now) else now
         with self._db:
             self._db.execute(
                 "UPDATE links SET name = ?, node = ?, target = ?, start = ?, end = ?, days = ?, date = ?, owner = ?, alerts = ?,"
                 " keep_in = ?, checked = ?, warned = CASE WHEN node = ? AND target = ? THEN warned END, enabled = 1 WHERE id = ?",
-                (*link.settings(), now, link.node, link.target, link.id))
+                (*link.settings(), checked, link.node, link.target, link.id))
 
     def set_enabled(self, link_id: int, enabled: bool, now: float) -> None:
         """Pause or resume a link; the starts it was paused through weren't missed."""
@@ -538,6 +585,11 @@ class ScheduledLinkStore(SQLiteStore):
         with self._db:
             self._db.execute("UPDATE links SET warned = ? WHERE id = ?", (begins, link_id))
 
+    def waits(self, link_id: int, begins: float) -> None:
+        """The start at ``begins`` waits for an outside link to end."""
+        with self._db:
+            self._db.execute("UPDATE links SET waits = ? WHERE id = ?", (begins, link_id))
+
     def report(self, link_id: int, when: float, result: str) -> None:
         """What last happened to the link, for the list."""
         with self._db:
@@ -549,6 +601,9 @@ class ScheduledLinkStore(SQLiteStore):
         dropped: dict[int, list[Dropped]] = {}
         unread: dict[int, dict[str, bool]] = {}
         nodes = {}
+        brings: dict[int, list[tuple[str, str]]] = {}
+        for row in self._db.execute("SELECT * FROM run_links ORDER BY rowid"):
+            brings.setdefault(row["run"], []).append((row["source"], row["remote"]))
         rows = self._db.execute("SELECT * FROM runs ORDER BY id").fetchall()
         for row in rows:
             nodes[row["id"]] = row["node"]
@@ -559,7 +614,8 @@ class ScheduledLinkStore(SQLiteStore):
             permanent = None if row["permanent"] is None else bool(row["permanent"])
             link = Link(nodes.get(row["run"], ""), row["remote"], row["mode"], permanent, bool(row["up"]))
             dropped.setdefault(row["run"], []).append(Dropped(link, bool(row["back"]), bool(row["gone"])))
-        return [self._run(row, dropped.get(row["id"], []), unread.get(row["id"], {})) for row in rows]
+        return [replace(self._run(row, dropped.get(row["id"], []), unread.get(row["id"], {})), brings=brings.get(row["id"], []))
+                for row in rows]
 
     @staticmethod
     def _run(row: sqlite3.Row, dropped: list[Dropped], unread: dict[str, bool]) -> Run:
@@ -589,7 +645,7 @@ class ScheduledLinkStore(SQLiteStore):
         with self._db:
             self._checked(link, run.started)
             self._write_run(run)
-            self._write_unread(run)
+            self._write_apart(run)
             if earlier is not None:
                 self._end(earlier)
 
@@ -602,7 +658,7 @@ class ScheduledLinkStore(SQLiteStore):
                                  (link.checked, int(link.enabled), link.id))
             if earlier is not None:
                 self._write_run(earlier)
-                self._write_unread(earlier)
+                self._write_apart(earlier)
         run.id = None
 
     def save(self, run: Run) -> None:
@@ -623,9 +679,12 @@ class ScheduledLinkStore(SQLiteStore):
             [(run.id, item.remote, item.link.mode, None if item.link.permanent is None else int(item.link.permanent),
               int(item.link.up), int(item.back), int(item.gone)) for item in run.dropped])
 
-    def _write_unread(self, run: Run) -> None:
+    def _write_apart(self, run: Run) -> None:
+        """What a run is saved with once, as it isn't the runner alone that ends it."""
         self._db.executemany("INSERT INTO dropped (run, remote, mode, up, back, unread) VALUES (?, ?, '', 0, ?, 1)",
                              [(run.id, hub, int(not comes_back)) for hub, comes_back in run.unread.items()])
+        self._db.executemany("INSERT INTO run_links (run, source, remote) VALUES (?, ?, ?)",
+                             [(run.id, *link) for link in run.brings])
 
     def hub_read(self, hub: str, *, node: str = "", run: Run | None = None) -> None:
         """It is known now how ``hub`` and a run's node are linked: that run's, or any run's of ``node``."""
@@ -641,6 +700,7 @@ class ScheduledLinkStore(SQLiteStore):
 
     def _end(self, run: Run) -> None:
         self._db.execute("DELETE FROM dropped WHERE run = ?", (run.id,))
+        self._db.execute("DELETE FROM run_links WHERE run = ?", (run.id,))
         self._db.execute("DELETE FROM runs WHERE id = ?", (run.id,))
 
     # ---- fork feature (bridges, #224): the bridges the dashboard dropped ----
@@ -663,6 +723,19 @@ class ScheduledLinkStore(SQLiteStore):
             "INSERT INTO bridge_drops (node, hub, mode, permanent, source, remote, at) VALUES (?, ?, ?, ?, ?, ?, ?)",
             (drop.node, drop.hub, drop.mode, None if drop.permanent is None else int(drop.permanent), drop.source,
              drop.remote, drop.at))
+
+    def run_links(self) -> list[RunLink]:
+        """The outside links that hubs' runs keep bridges in for now (#319): each until it has ended, or its run's end has
+        dropped the run's own link or has failed to."""
+        return [RunLink(row["id"], row["node"], row["target"], row["owner"], row["phase"] == STARTING, row["source"], row["remote"])
+                for row in self._db.execute("SELECT runs.id, node, target, owner, phase, source, remote FROM run_links"
+                                            f" JOIN runs ON runs.id = run WHERE {KEEPING} ORDER BY run_links.rowid")]
+
+    def end_run_links(self, links: Iterable[RunLink]) -> None:
+        """These links ended, so a later one to the same node is one that nobody chose to keep a bridge in for."""
+        with self._db:
+            self._db.executemany("DELETE FROM run_links WHERE run = ? AND source = ? AND remote = ?",
+                                 [(link.run, link.source, link.remote) for link in links])
 
     def bridge_back(self, node: str, hub: str) -> None:
         """Forget a bridge's drop from a hub: it is back, or someone linked it somewhere else."""

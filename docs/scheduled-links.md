@@ -1,11 +1,12 @@
 # Scheduled links
 
-On a site with [node roles](features.md#node-roles-labels-and-hub-membership), a scheduled link takes a node somewhere for a set time and then puts it back: a weekly net, for example. Open **Scheduled links…** from a hub card's **More** menu (with the network map on, its [hub box](features.md#network-map-the-hub-box)'s **⋯**) or a repeater tile's **⋯** menu. The dialog opens with that node picked.
+On a site with [node roles](features.md#node-roles-labels-and-hub-membership), a scheduled link takes a node somewhere for a set time and then puts it back: a weekly net, for example. Open **Scheduled links…** from a hub card's **More** menu (with the network map on, its [hub box](features.md#network-map-the-hub-box)'s **⋯**), or from the **⋯** of a repeater's tile or a [bridge's](#a-bridge-into-one-of-your-hubs) card. The dialog opens with that node picked.
 
 Each one has a name, a node, where to link it, a start and an end, and the days it repeats on or a single date. It can link:
 
 - one of your hubs to an outside node, or to another of your hubs;
-- a repeater or a partner hub into one of your hubs, or to an outside node. A repeater with `control = hub` can only go into a hub, as with Link to.
+- a repeater or a partner hub into one of your hubs, or to an outside node. A repeater with `control = hub` can only go into a hub, as with Link to;
+- a [bridge](#a-bridge-into-one-of-your-hubs) into one of your hubs, never to an outside node.
 
 ## What happens
 
@@ -38,10 +39,24 @@ On a site with a [bridge](features.md#a-bridge-leaves-its-hub-while-the-hub-link
 
 - **Ticked,** each run keeps in every bridge that its link would have taken out: one in the hub that is linked, or in a hub joined to it. That is the choice Link to offers ([a bridge kept in](features.md#a-bridge-kept-in-by-choice)), saved before the hub dials, so the bridge isn't dropped even for a moment. Its card says "Kept in while Hub is linked to 1986".
 - **A bridge that is out at the start** of a hub the link reaches is chosen for too, and comes back in once no other link keeps it out. So is one that is out because the hub was on the target already: the hub is sent nothing then, and the bridge comes in. One that someone disconnected stays out.
+- **A bridge that comes in during the window** is kept in for that link too: by [its own scheduled link](#a-bridge-into-one-of-your-hubs), or going home at the end of one. So a bridge that visits Event 1 while Hub is on a net goes home to Hub on time and stays, and one due in Hub as the net starts joins on time, whichever starts first. Any other outside link there still keeps it out until that one ends. A bridge someone moves in by hand is asked about as always, and one that someone took out isn't brought back.
 - **Linked to another of your hubs,** it is for the outside nodes that hub, or one joined to it, is linked to at the start. A link one of them makes later in the window takes the bridge out, as does any other outside link nobody chose it for.
 - **It ends with the link:** at the end of the window, or before when the link is gone for 30 seconds. An old link to an outside node that the end puts back takes the bridge out. When the hub was on the target already, the end leaves that link, and the bridge stays in until it ends.
 - **The list** says "Keeps DMR Bridge in" on each one that has it. A change is for the next start: a run in progress goes on as it started.
-- **Who may:** someone who may control every bridge of the site. Others don't get the box, except to turn it off, and may not resume one that has it. The owner's right is looked at again at each start, for each bridge, the hub it is in and the hub that is linked out: without it the hub is linked all the same and the bridge leaves. The action log says which bridge was kept in for which outside node, or why it wasn't ("DMR Bridge not kept in: bo may not control 1988").
+- **Who may:** someone who may control every bridge of the site. Others don't get the box, except to turn it off, and may not resume one that has it. The owner's right is looked at again at each start, for each bridge, the hub it is in and the hub that is linked out: without it the hub is linked all the same and the bridge leaves. It is looked at in the same way when a bridge comes in later: without it that bridge waits, as with no box. The action log says which bridge was kept in for which outside node, in the start's entry or in that of the bridge's own start or return, and why one wasn't at the start ("DMR Bridge not kept in: bo may not control 1988").
+
+## A bridge into one of your hubs
+
+A [bridge](features.md#bridges-in-their-hub) can have scheduled links of its own, into one of your hubs, partner hubs included: the talkgroup joins the club hub for the Sunday net and goes back afterward. The form offers only your hubs for it. It moves as its own [Link to…](features.md#a-bridges-own-menu) moves it, and everything above holds, with these differences:
+
+- **A hub that links out makes the start wait,** unless that hub's own scheduled link [keeps the bridge in](#keeping-a-bridge-in) for that outside link. A bridge is only in a hub that is linked to an outside node, or joined to a hub that is, when someone chose that ([why](adr/0007-a-bridge-leaves-its-hub-while-the-hub-links-out.md)), and at the start nobody is there to be asked. So the bridge stays where it is, and moves within 10 seconds of that link's end, for as long as the window is open. The dialog says since when it waits and for what: "Waiting since Sun Dec 20, 19:45 MST: Event 1 is linked out to 1983, so DMR Bridge can't join it until that link ends". If the window closes first, the run is skipped, with that reason and a **⚠** on the bridge's card. A waiting start doesn't hurry the end of another scheduled link on that hub.
+- **Moved into that hub by hand while its start waits,** the bridge stays there at the end: a person decided where it is, so the scheduled link sends nothing.
+- **Editing it while its start waits** keeps the start waiting as long as the edit leaves it in place: the same bridge, hub, day and start time, and an end still to come. It then goes by what you saved. An edit that takes that start away ends the wait, and the action log says "its waiting start was dropped". **Pause** ends it too.
+- **A target that links out during the window** takes the bridge out, as always, and the bridge comes back when that link ends. It is still on its scheduled link meanwhile. If the end comes while it is out, it goes home right away.
+- **Home** is the hub it was in at the start. If it was out of its hub just then, because that hub linked out, home is the hub it was to go back to. If home links out at the end, the bridge waits and goes back when that link ends, as its card says, unless home's own scheduled link [keeps it in](#keeping-a-bridge-in) there. The bridge's own node dials home, also when it was the hub that had dialed it.
+- **A hub that isn't answering** can hold up its start as it does its Link to: any of your hubs may have the bridge without its showing, unless the bridge dialed it. After 2 minutes the start is skipped, unless it was waiting for an outside link already. At the end its home has to answer, since it may be linked out.
+- **After Asterisk restarts** during the window, the bridge is on the link its node makes at startup. It is left there, as any node is.
+- **Nothing is said on the air:** a bridge's scheduled link has no alerts, since they would go out on the talkgroup.
 
 ## The end waits for a pause
 
@@ -58,6 +73,7 @@ Which key-ups count depends on what is linked:
 | --- | --- | --- |
 | A repeater to one of your hubs | everything heard on that hub | the repeater's own receiver |
 | A repeater to an outside node | everything the repeater hears | the repeater's own receiver |
+| A bridge to one of your hubs | everything heard on that hub | what comes from the bridge's digital side |
 | One of your hubs to an outside node | everything heard on your hub | everything except what comes from that outside node |
 | A partner hub to one of your hubs | everything heard on either hub | everything the partner hub hears except what comes from your hub |
 | One of your hubs to a partner hub | everything heard on either hub | everything your hub hears except what comes from the partner hub |
@@ -112,6 +128,8 @@ A scheduled link tells the people on its node what is about to happen. Nothing h
 | One of your hubs to an outside node | on the hub, to its links | nothing: the outside node would hear it | on the hub, to its links, before its old links are made again |
 | One of your hubs to another, or to a partner hub | on the hub that is linked, to its links | nothing | the same |
 | A partner hub to one of your hubs, or to an outside node | on the partner hub, to its links | nothing | the same |
+
+A [bridge](#a-bridge-into-one-of-your-hubs) has none.
 
 They always play on the node that is linked, the one picked under **Node**, never on its target. On a repeater linked to Event 1 they say:
 
@@ -211,7 +229,7 @@ With the network map on, the hub box has a [schedule line](#on-now-and-up-next-i
 With the [network map](features.md#network-map) on, each [hub box](features.md#network-map-the-hub-box), on its map (a hub with nothing linked too) and on **List**, has a schedule line under its name in place of the card's "Next:" line:
 
 - **On now:** "● On now · Sunday Evening Net · until 21:00", in the linked color, while a scheduled link involving the hub is under way. It follows the run, not the clock: while the end [waits for a pause](#the-end-waits-for-a-pause) it says "until a pause", then "ending now" while the end goes ahead, and it goes once the end is done. A run whose node was already on the target at the start counts too. A start that failed doesn't.
-- **Up next:** "Up next · Sun 19:45 · Sunday Evening Net · in 4 h" otherwise: the next start on the hub within the next 7 days, with how soon it is ("in 25 min", "in 4 h", "in 3 d") on the dashboard's clock. Past its start time it says "starting" until the node is on the target and On now takes over (a hub that doesn't answer can hold a start for up to 2 minutes); a start that fails or is missed gives way to the next. A start further off isn't shown, and a hub with nothing in the week has no line.
+- **Up next:** "Up next · Sun 19:45 · Sunday Evening Net · in 4 h" otherwise: the next start on the hub within the next 7 days, with how soon it is ("in 25 min", "in 4 h", "in 3 d") on the dashboard's clock. Past its start time it says "starting" until the node is on the target and On now takes over (a hub that doesn't answer can hold a start for up to 2 minutes, and an outside link [a bridge's](#a-bridge-into-one-of-your-hubs) until its window closes); a start that fails or is missed gives way to the next. A start further off isn't shown, and a hub with nothing in the week has no line.
 - **Which hubs:** as the "Next:" line: the hub a node is brought into and the hub that dials out, so a link between two hubs, a partner's included, is on both boxes. A repeater's link to an outside node is on no hub's box. Several links of one event (the same name, several repeaters into one hub) are told once. Paused ones don't count; a run already under way goes on regardless.
 - **Three rows** that keep the box's size: "Up next · in 4 h" or "● On now", the name, cut short where the box is narrow, then the start ("Sun 19:45") or the end ("until 21:00"). Hover it for the whole line.
 - **The week:** click or tap the line, or press Enter on it, for the hub's agenda: what is on now first, then every start on the hub in the next 7 days (up to 50), under Today, Tomorrow and the date ("Wed Dec 23"), each with its start, end and name. A one-time link is marked **One time**; the rest repeat weekly. A link on several days of the week is on each of them, an event of several links once, and paused ones not at all. With nothing more in the week it says "Nothing scheduled this week". It opens under the line, or as a sheet from the bottom of the screen on a phone, and closes with ✕, Escape or a click outside, which puts you back on the line. It stays up to date while it is open.
@@ -237,7 +255,7 @@ A repeater's card, wherever the map's main view shows it (on the map and on **Li
 - The dashboard looks every 10 seconds, so a start can be up to 10 seconds late, and an end up to 10 seconds after its pause has come.
 - An end earlier than the start is on the next day. The days are the days it starts: Sunday 23:00 to 01:00 ends on Monday.
 - When the clocks change, starts and ends follow the [schedule](schedule.md)'s rules. A window that lies wholly inside the skipped hour doesn't run that day.
-- If the dashboard isn't running at the start, the start is skipped, unless it is back within 2 minutes. If it stops during the window, it carries on when it is back, and does the end even if that time has passed, after [a pause](#the-end-waits-for-a-pause).
+- If the dashboard isn't running at the start, the start is skipped, unless it is back within 2 minutes. A bridge's start that [waits for an outside link](#a-bridge-into-one-of-your-hubs) goes on waiting. If it stops during the window, it carries on when it is back, and does the end even if that time has passed, after [a pause](#the-end-waits-for-a-pause).
 - A one-time link turns itself off as it starts. Edit it to give it a new date.
 
 ## What is refused
@@ -245,6 +263,7 @@ A repeater's card, wherever the map's main view shows it (on the map and on **Li
 Saving or resuming one is refused, with a message that names the other, when:
 
 - it overlaps another scheduled link of the same node. One that starts as another ends is fine, and so are several nodes joining one hub at the same time. A partner hub sits in one hub at a time, so linking one of your hubs to it counts as its own link too;
+- it would link a [bridge](#a-bridge-into-one-of-your-hubs) to anything but one of your hubs, or give it an alert;
 - it would make a loop between your hubs together with others at the same time;
 - it would start while an earlier run on the same node is still going.
 
@@ -255,7 +274,7 @@ Paused ones don't count until they are resumed.
 These never touch a run in progress. It ends as it would have, by the end time it started with, and the node is put back. To end it sooner, move the node by hand.
 
 - **Pause** keeps it without running it. Windows that pass while it is paused are not reported as missed.
-- **Edit** changes it from the next start, and turns it on again. A run in progress keeps the alerts it started with, and [keeps the bridge in](#keeping-a-bridge-in) or not as it started.
+- **Edit** changes it from the next start, and turns it on again. A bridge's start that [waits for an outside link](#a-bridge-into-one-of-your-hubs) goes on waiting, unless the edit takes it away. A run in progress keeps the alerts it started with, and [keeps the bridge in](#keeping-a-bridge-in) or not as it started.
 - **Remove** asks first.
 
 ## What was heard during each run
@@ -304,6 +323,6 @@ The figures come from [Last heard](last-heard.md), so they need it on. They incl
 
 ## When something goes wrong
 
-Every start, wait, end and restored link is in the [action log](action-log.md) as `scheduled link start`, `scheduled link wait`, `scheduled link end` or `scheduled link restore`, with the commands sent and the reason for any failure. The waits say what they wait for, once when the wait begins and once when only local key-ups count. The first `scheduled link end` says why it went then: the pause it found, or what forced it. A start that failed or was skipped, an end that has to be tried again, and an old link that didn't come back put a [**⚠**](features.md#failure-flag-for-scheduled-actions) on the node's hub card or repeater tile. Clicking it opens this dialog.
+Every start, wait, end and restored link is in the [action log](action-log.md) as `scheduled link start`, `scheduled link start wait` (a bridge's, for an outside link), `scheduled link wait`, `scheduled link end` or `scheduled link restore`, with the commands sent and the reason for any failure. The waits say what they wait for, once when the wait begins and once when only local key-ups count. The first `scheduled link end` says why it went then: the pause it found, or what forced it. A start that failed or was skipped, an end that has to be tried again, and an old link that didn't come back put a [**⚠**](features.md#failure-flag-for-scheduled-actions) on the node's hub card, repeater tile or bridge's card. Clicking it opens this dialog.
 
 Scheduled links are kept in `scheduled_links.db`. They are in the accounts part of a [settings backup](backup.md). Restoring one never brings back a run that was in progress when it was made, and leaves a run in progress now alone. The summaries of past runs are with the daily totals in `totals.db`, in the history part, so either part can be restored without the other.

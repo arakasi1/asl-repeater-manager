@@ -65,8 +65,18 @@ def load(stored: str) -> dict[str, Say]:
 
 
 def alerts_of(node: str, verbs: Verbs) -> tuple[str, ...]:
-    """The alerts a scheduled link of ``node`` has."""
+    """The alerts a scheduled link of ``node`` has. A bridge's has none: they would go out on its talkgroup (ADR 0007)."""
+    if node in verbs.bridges:
+        return ()
     return ALERTS if node in verbs.repeaters else (BEFORE, AFTER)
+
+
+def none_for_a_bridge(raw: Any, name: str) -> dict[str, Say]:
+    """The alerts of a bridge's scheduled link: all off. Raises ValueError when someone set one for it anyway."""
+    asked = raw.values() if isinstance(raw, dict) else ()
+    if any(not isinstance(item, dict) or item.get("play") != OFF for item in asked):
+        raise ValueError(f"{name} is a bridge, so its scheduled links have no alerts")
+    return {which: Say(OFF) for which in ALERTS}
 
 
 def from_page(raw: Any, link: LinkFacts, words: AlertWords, *, sounds: Mapping[str, float | None],

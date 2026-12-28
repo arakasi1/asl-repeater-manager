@@ -22,6 +22,8 @@
 .bcard .tile-name, .bcard-note { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .bcard .tile-name { margin: 0; font-size: 0.95rem; line-height: 1.25; }
 .bcard .tile-name .op-tag { vertical-align: 0.08em; }
+/* A strip tile is narrow, so its name wraps, as a repeater's does, rather than being cut short beside the ⋯ and ⚠. */
+.bcard[data-where="strip"] .tile-name { overflow: visible; white-space: normal; }
 .bcard-lines:empty { display: none; }
 /* Fork feature (what a bridge carries, #285): what the site says it carries, under its number. These
    lines wrap, so a long one makes the card taller, never its column wider. */

@@ -1701,7 +1701,8 @@ class Engine:
             schedule = limited_view.public_hub_schedule(on_now(runs, hubs), up_next(links, runs, hubs, now), now)
             # Fork feature (a repeater's own line, #284): by the node each link moves.
             nodes = limited_view.public_node_schedule(on_now(runs, hubs, moving=True),
-                                                      up_next(links, runs, hubs, now, moving=True), hubs)
+                                                      up_next(links, runs, hubs, now, moving=True), hubs,
+                                                      bridges=self.verbs.bridges)
         except Exception:  # never a reason to hold up the links themselves
             # Each tick tries again: once in the log until it works, not a stack trace every 10 seconds.
             if not self._hub_schedule_failing:
