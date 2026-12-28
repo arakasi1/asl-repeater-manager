@@ -428,12 +428,14 @@ class BridgeWatch:
           in by the watcher either, so its choices are forgotten first (#318).
         - **When they are,** a bridge's drop for any other hub is forgotten, and that of an Undo is saved again, which a
           choice made with the move would end. So that choice goes first.
+        - **The Undo of a move to another hub, made while the bridge was out,** saves that drop before anything is sent
+          (``_waiting_again``, #342): once the bridge has left, nothing else would bring it back.
         - **Last, the choices without a link that reaches their bridge end,** once that shows: of a bridge that was moved,
           disconnected or taken out of a hub. Forgotten while it is still seen in, it would be dropped by a round, and so
           brought back.
         - **A bridge's Disconnect** goes the other way round (``_staying_out``): its drop is forgotten first, and no round
           runs until it is sent. That holds ``_lock``, which isn't reentrant and which a hub's dial takes (``dialing``), so
-          it is only for a change that makes no links. Everything else here is sent without it.
+          it is only for a change that makes no links, as that Undo is too. Everything else here is sent without it.
 
         The links have changed by the last two steps, so what fails there is logged, and the outcome, with its Undo, stands.
         """
@@ -446,11 +448,14 @@ class BridgeWatch:
             return outcome
         dials = [(step.command.local, step.command.remote) for step in change.connects]
         joins = list(filter(None, (self.verbs.bridge_join(Link(*dial)) for dial in dials)))
+        # Not one back in its own hub: a round would take the drop for that hub as over while the bridge is still in.
+        again = note.saves_again
+        first = again if again and change.target in self.verbs.hubs and change.target != again.hub else None
         with self._moving_in({bridge for bridge, _hub in joins}):
             outcome = None
             try:
                 with self._keeping(change.keeps):
-                    outcome = await send()
+                    outcome = await (self._waiting_again(first, note.ends, send) if first else send())
             finally:
                 if outcome is None or not outcome.connected:
                     if change.node in self.verbs.bridges:  # not moved after all, so no round is to bring it in either (#318)
@@ -458,7 +463,9 @@ class BridgeWatch:
                     await self._end(change.keeps)
                     if dials:
                         await self.not_dialed(dials)
-            again = note.saves_again if outcome.ok else None
+            if first and outcome.ok:
+                await self._round()  # the pages are told at once
+            again = again if outcome.ok and not first else None
             if outcome.connected and (joins or again):
                 try:
                     if again:  # it waits outside again, which a choice made with the move would end
@@ -468,6 +475,37 @@ class BridgeWatch:
                     log.exception("bridges: could not note the hub a bridge is in after: %s", change.message)
         if outcome.connected:
             await self._end_choices(change)
+        return outcome
+
+    async def _waiting_again(self, drop: BridgeDrop, ends: Collection[BridgeKeep], send: Callable[[], Awaitable[Outcome]]) -> Outcome:
+        """Send the Undo that takes a bridge out of the hub it was moved to while it was out, so that it waits for ``drop``
+        again (#342). Raises VerbError, before anything is sent, when that can't be saved.
+
+        The drop is saved first, so a stop at any moment leaves the bridge where it is or with a drop that brings it back.
+        No round runs from then until it is sent and the choices made with the move (``ends``) are forgotten: one that found
+        this hub linked out would save a drop for it in place of this one, and one that found the bridge kept in by such a
+        choice would dial it back. After a stop in between, a round finds the bridge in one hub and a drop for another, as
+        when someone linked it by hand: it leaves the bridge there, and forgets the drop once it could go back.
+        """
+        name = self.verbs.name
+        async with self._lock:
+            earlier = self.saved_drop(drop.node)  # a round may have just taken it out of the hub it was moved to
+            try:
+                self.store.bridge_dropped(drop)
+            except sqlite3.Error as exc:
+                raise VerbError(f"it couldn't be saved that {name(drop.node)} is to go back to {name(drop.hub)}, so nothing "
+                                f"was sent: {exc}") from exc
+            outcome = await send()
+            if outcome.ok:
+                self._forget(ends)
+            elif not outcome.unsure:  # with its answer lost it may have left, so the drop stands
+                try:
+                    if earlier is not None:
+                        self.store.bridge_dropped(earlier)
+                    else:
+                        self.store.bridge_back(drop.node, drop.hub)
+                except sqlite3.Error:
+                    log.exception("bridges: could not forget again that %s was to go back to %s", drop.node, drop.hub)
         return outcome
 
     async def comes_later(self, drop: BridgeDrop | None, keeps: Collection[BridgeKeep]) -> None:

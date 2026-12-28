@@ -228,8 +228,8 @@ class ForWatch:
     """What ``BridgeWatch.make`` is to do about bridges beside a change's links and its ``keeps``, and what it notes there.
 
     ``stays_out`` is a bridge's Disconnect (#316): its saved drop is forgotten before anything is sent, so the watcher
-    doesn't bring it back. An Undo has the other two: ``saves_again`` is the drop to save once it is done, so that the
-    bridge waits to go back there as it did (#277), and ``ends`` are the choices to keep a bridge in that end then (#317).
+    doesn't bring it back. An Undo has the other two: ``saves_again`` is the drop to save again, so that the bridge waits
+    to go back there as it did (#277), and ``ends`` are the choices to keep a bridge in that end with it (#317).
     ``kept_before`` is the watcher's note, for the Undo to save again: the choices there were on what the change changes.
     """
 
@@ -281,7 +281,8 @@ class Outcome:
 
     ``connected`` is set once every new link is up, so also when a drop after that failed. ``change`` is what was
     done, as far as it was, and ``undo`` whether the user can undo that. ``unheard`` is set when a new link failed
-    only because a node couldn't be asked, not because it refused or the link didn't come up.
+    only because a node couldn't be asked, not because it refused or the link didn't come up. ``unsure`` is set when a drop
+    failed because its answer was lost, so that the link may be gone all the same.
     """
 
     ok: bool
@@ -292,6 +293,7 @@ class Outcome:
     change: Change | None = None
     undo: bool = False
     unheard: bool = False
+    unsure: bool = False
 
 
 def listed(names: Iterable[str]) -> str:
@@ -1289,7 +1291,7 @@ class Verbs:
                 kept = " The new link is up, so it is now on both." if change.connects else ""
                 return Outcome(False, change.message, sent,
                                f"{self.name(step.command.local)} could not drop {self.name(step.command.remote)}: {result.why}.{kept}",
-                               connected=True, change=self._as_far_as(change, at))
+                               connected=True, change=self._as_far_as(change, at), unsure=result.kind is Kind.NO_ANSWER)
         return Outcome(True, change.message, sent, connected=True, change=change)
 
     def _as_far_as(self, change: Change, dropped: int) -> Change:

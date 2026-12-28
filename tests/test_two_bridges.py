@@ -13,7 +13,7 @@ from unittest import mock
 from test_bridge_kept import KeptCase
 from test_bridge_schedule import ScheduleCase
 from test_bridge_watch import BRIDGE as DMR, NET, bridge
-from test_scheduled_links import EVENT_2, HUB, PARTNER_HUB, STATEWIDE
+from test_scheduled_links import EVENT_1, EVENT_2, HUB, PARTNER_HUB, STATEWIDE
 
 from asl_rm import demo_network
 
@@ -460,6 +460,35 @@ class OneChangedTests(TwoCase):
                 self.drop(HUB, STATEWIDE)
                 await self.round("19:20", [back(one, HUB)] if undone else [],
                                  **{named(one): HUB if undone else now, named(other): HUB})
+
+
+class UndoneAtOnceTests(TwoCase):
+    async def test_a_move_undone_while_the_other_moves_goes_back_to_its_hub_alone(self):
+        """Its hub is free again just as it is about to leave the hub it was moved to, its drop saved, and the other's move
+        has rounds of its own (#342)."""
+        for one, other in OTHER_ONE.items():
+            with self.subTest(one=one):
+                await self.begin(**{named(one): HUB, named(other): EVENT_2})
+                await self.takes_out(HUB, STATEWIDE)
+                await self.moves(one, PARTNER_HUB)
+                verbs, send, moving = self.engine.verbs, self.scripted.send, []
+
+                async def sends(command, local):
+                    if command.endswith(leave(one, PARTNER_HUB)):
+                        self.scripted.send = send
+                        self.drop(HUB, STATEWIDE)
+                        moving.append(asyncio.create_task(verbs.carry_out(lambda: verbs.add(EVENT_1, other), "bo")))
+                        for _ in range(200):
+                            await asyncio.sleep(0)
+                    return await send(command, local)
+
+                self.scripted.send = sends
+                self.sent.clear()
+                await self.verb("undo")
+                self.assertTrue((await moving[0]).ok)
+                self.assertEqual([command for command in self.sent if command.startswith(one)],
+                                 [leave(one, PARTNER_HUB), back(one, HUB)])
+                await self.round("19:20", [], **{named(one): HUB, named(other): EVENT_1})
 
 
 class OwnScheduledLinkTests(TwoCase):

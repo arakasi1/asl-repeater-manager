@@ -16,6 +16,7 @@ from test_scheduled_links import EVENT_1, EVENT_2, EVENT_GUEST, HUB, STATEWIDE, 
 from asl_rm.verbs import VerbError
 
 LEAVES, RETURNS = f"{BRIDGE} ilink 11 {HUB}", f"{BRIDGE} ilink 13 {HUB}"
+LEAVES_EVENT_2 = f"{BRIDGE} ilink 11 {EVENT_2}"
 OUT_FOR_STATEWIDE = [(HUB, HUB, STATEWIDE)]
 
 
@@ -279,24 +280,182 @@ class UndoTests(ChangeCase):
         self.assertEqual(self.sent, [f"{HUB} ilink 13 {STATEWIDE}", f"{HUB} ilink 11 {NET}"])
         self.is_left({HUB}, keeps=[(HUB, STATEWIDE)])
 
-    async def test_of_a_move_made_while_it_was_out_that_is_refused_leaves_it_there_with_nothing_to_go_back_to(self):
-        self.dial(HUB, NET)
+
+class UndoOfAMoveWhileOutTests(ChangeCase):
+    """The Undo of a move to Event 2 that was made while the bridge was out of its hub for an outside link (#342): its drop
+    for the hub is saved again, or nothing would bring it back once it has left Event 2."""
+
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        await self.moved()
+
+    async def moved(self, hub=EVENT_2):
+        self.dial(HUB, STATEWIDE)
         await self.round([LEAVES])
-        await self.change("add", EVENT_2, BRIDGE)
+        self.assertTrue((await self.change("add", hub, BRIDGE)).undo)
+        self.assertEqual((set(self.linked(BRIDGE)), self.out()), ({hub}, []))
+
+    async def again(self):
+        await self.engine.close()
+        await self.asyncSetUp()
+
+    def at_the_drop(self, act):
+        """``act`` happens as the command that drops the new link is about to be carried out."""
+        send = self.scripted.send
+
+        async def sends(command, local):
+            if command.endswith(LEAVES_EVENT_2):
+                self.scripted.send = send
+                await act()
+            return await send(command, local)
+
+        self.scripted.send = sends
+
+    async def goes_back_to_its_hub(self):
+        """Out for as long as the hub links out, and then back in that one hub."""
+        await self.round([])
+        self.is_left((), OUT_FOR_STATEWIDE)
+        self.drop(HUB, STATEWIDE)
+        await self.round([RETURNS])
+        await self.round([])
+        self.is_left({HUB})
+
+    async def stays_where_it_was_moved(self):
+        """Left in Event 2, whatever becomes of the hub's outside link."""
+        await self.round([])
+        self.assertEqual(set(self.linked(BRIDGE)), {EVENT_2})
+        self.drop(HUB, STATEWIDE)
+        await self.round([])
+        await self.round([])
+        self.is_left({EVENT_2})
+
+    async def test_the_drop_is_saved_before_the_new_link_is_dropped(self):
+        seen = []
+
+        async def look():
+            seen.append((set(self.linked(BRIDGE)), self.out()))
+
+        self.at_the_drop(look)
+        outcome = await self.change("undo", "ada")
+        self.assertEqual((outcome.ok, self.sent, seen), (True, [LEAVES_EVENT_2], [({EVENT_2}, OUT_FOR_STATEWIDE)]))
+        await self.goes_back_to_its_hub()
+
+    async def test_a_drop_that_cant_be_saved_is_told_and_leaves_it_there_with_its_undo(self):
+        self.failing("bridge_dropped")
+        with self.assertRaisesRegex(VerbError, "^it couldn't be saved that DMR Bridge is to go back to Hub, so nothing was "
+                                               "sent: disk full$"):
+            await self.change("undo", "ada")
+        self.mend()
+        self.assertEqual(self.sent, [])
+        self.is_left({EVENT_2})
+        self.assertTrue((await self.change("undo", "ada")).ok)
+        await self.goes_back_to_its_hub()
+
+    async def test_the_same_once_its_new_link_is_gone(self):
+        self.drop(BRIDGE, EVENT_2)
+        self.failing("bridge_dropped")
+        with self.assertRaisesRegex(VerbError, "so nothing was sent: disk full$"):
+            await self.change("undo", "ada")
+        self.mend()
+        self.assertTrue((await self.change("undo", "ada")).ok)
+        self.assertEqual(self.sent, [])
+        await self.goes_back_to_its_hub()
+
+    async def test_refused_it_stays_there_with_nothing_to_go_back_to(self):
         self.on_send = lambda command, local: "Error: try later"
         self.assertFalse((await self.change("undo", "ada")).ok)
         self.on_send = None
-        self.assertEqual((set(self.linked(BRIDGE)), self.out()), ({EVENT_2}, []))
+        self.is_left({EVENT_2})
+        await self.stays_where_it_was_moved()
 
-    async def test_of_a_move_made_while_it_was_out_whose_drop_cant_be_saved_again_still_undoes_the_link(self):
-        self.dial(HUB, NET)
-        await self.round([LEAVES])
-        await self.change("add", EVENT_2, BRIDGE)
-        self.failing("bridge_dropped")
+    async def test_refused_and_the_drop_cant_be_forgotten_either_it_stays_there(self):
+        self.on_send = lambda command, local: "Error: try later"
+        self.failing("bridge_back")
         with self.assertLogs("asl_rm", "ERROR"):
             outcome = await self.change("undo", "ada")
         self.mend()
-        self.assertEqual((outcome.ok, self.sent), (True, [f"{BRIDGE} ilink 11 {EVENT_2}"]))
+        self.on_send = None
+        self.assertEqual((outcome.ok, outcome.error), (False, "DMR Bridge could not drop Event 2: try later."))
+        await self.stays_where_it_was_moved()
+
+    async def test_cut_short_or_with_its_answer_lost_it_is_there_or_goes_back_also_after_a_restart(self):
+        for how in ("canceled", "no answer"):
+            for carried_out in (False, True):
+                for restart in (False, True):
+                    with self.subTest(how, carried_out=carried_out, restart=restart):
+                        await self.again()
+                        if how == "canceled":
+                            await self.canceled("undo", "ada", carried_out=carried_out)
+                        else:
+                            self.scripted.stop_after(0, carried_out=carried_out)
+                            self.assertFalse((await self.change("undo", "ada")).ok)
+                            self.scripted.answer_again()
+                        self.assertEqual(self.sent, [LEAVES_EVENT_2])
+                        if restart:
+                            await self.restart()
+                        await (self.goes_back_to_its_hub if carried_out else self.stays_where_it_was_moved)()
+
+    async def test_no_round_acts_between_the_steps(self):
+        """Not one that finds the hub free again, which would have it in two, nor one that finds Event 2 linked out, whose
+        drop would bring it back there."""
+        for name, change, sent, back in (("a round", lambda: None, [], False),
+                                         ("the hub is free again", lambda: self.drop(HUB, STATEWIDE), [RETURNS], True),
+                                         ("Event 2 links out", lambda: self.dial(EVENT_2, NET), [], False)):
+            with self.subTest(name):
+                await self.again()
+                rounds = []
+
+                async def meanwhile():
+                    change()
+                    rounds.append(asyncio.create_task(self.engine.bridge_watch.tick(self.now)))
+                    for _ in range(100):
+                        await asyncio.sleep(0)
+
+                self.at_the_drop(meanwhile)
+                self.assertTrue((await self.change("undo", "ada")).ok)
+                await asyncio.gather(*rounds)
+                self.assertEqual(self.sent, [LEAVES_EVENT_2, *sent])
+                if back:
+                    await self.round([])
+                    self.is_left({HUB})
+                else:
+                    await self.goes_back_to_its_hub()
+
+    async def test_a_drop_from_event_2_saved_as_it_is_undone_stands_when_the_undo_is_refused(self):
+        """The watcher takes it out of Event 2 just before: then that is where it goes back to."""
+        watch = self.engine.bridge_watch
+        make = watch.make
+
+        async def left_first(change, send):
+            self.dial(EVENT_2, NET)
+            await watch.tick(self.now)
+            return await make(change, send)
+
+        watch.make = left_first
+        self.on_send = lambda command, local: "Error: not linked" if not self.linked(BRIDGE) else None
+        self.assertFalse((await self.change("undo", "ada")).ok)
+        self.on_send = None
+        self.is_left((), [(EVENT_2, EVENT_2, NET)])
+
+    async def test_a_choice_made_with_the_move_doesnt_bring_it_back_while_its_hub_links_out(self):
+        """Event 2 is joined to the hub, so the choice to keep it in there is for the hub's own outside link."""
+        for fails in (False, True):
+            with self.subTest(fails=fails):
+                await self.engine.close()
+                await super().asyncSetUp()
+                self.dial(EVENT_2, HUB)
+                await self.moved()
+                self.assertEqual([(keep.source, keep.remote) for keep in self.store.bridge_keeps()], [(HUB, STATEWIDE)])
+                if fails:
+                    self.failing("bridge_dropped")
+                    with self.assertRaises(VerbError):
+                        await self.change("undo", "ada")
+                    self.mend()
+                    await self.round([])
+                    self.is_left({EVENT_2}, keeps=[(HUB, STATEWIDE)])
+                self.assertTrue((await self.change("undo", "ada")).ok)
+                self.assertEqual(self.sent, [LEAVES_EVENT_2])
+                await self.goes_back_to_its_hub()
 
 
 class ScheduledEndTests(ScheduleCase):
