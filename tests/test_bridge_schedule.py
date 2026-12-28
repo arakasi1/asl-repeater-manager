@@ -604,13 +604,6 @@ class SetupTests(BridgeSiteCase):
         for say in ({"play": "standard"}, {"play": "text", "text": "Hello"}, {}):
             await self.refused("DMR Bridge is a bridge, so its scheduled links have no alerts", alerts={"before": say})
 
-    async def test_it_does_not_take_a_hubs_box_to_keep_bridges_in(self):
-        await self.refused("only a scheduled link of a hub can keep a bridge in", keep_in=True)
-        _, data = await self.save(node=EVENT_2, target=HUB, keep_in=True)
-        status, data = await self.call("PUT", f"/{data['link']['id']}", **{**self.NET, "node": BRIDGE, "target": EVENT_2,
-                                                                          "alerts": {}})
-        self.assertEqual((status, data["link"]["keep_in"]), (200, False))
-
     async def test_a_repeaters_link_edited_into_a_bridges_loses_its_alerts(self):
         _, data = await self.save(node=CANYON, alerts={"before": {"play": "off"}})
         body = {**self.NET, "node": BRIDGE, "target": EVENT_2}
@@ -663,6 +656,15 @@ class EditTests(BridgeSiteCase):
         self.assertEqual(waiting, "")
         self.assertTrue(logged.endswith("now Sunday Net · Sun 19:30 to 21:00 · its waiting start was dropped"), logged)
         self.assertNotIn("waiting start", (await self.edit())[1])
+
+    async def test_the_box_ticked_meanwhile_has_it_join_at_once(self):
+        await self.waiting()
+        waiting, logged = await self.edit(keep_in=True)
+        self.assertNotIn("waiting start", logged)
+        await self.tick("20:00:10")
+        self.assertEqual((set(self.linked(BRIDGE)), self.flags()), ({EVENT_1}, {}))
+        await self.tick("21:00")
+        self.assertEqual(set(self.linked(BRIDGE)), {HUB})
 
     async def test_a_one_time_link_isnt_over_while_its_start_waits(self):
         await self.waiting(date="2027-01-17", days=[])

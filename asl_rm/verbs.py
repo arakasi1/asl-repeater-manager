@@ -613,6 +613,11 @@ class Verbs:
             return self._from_its_end(await self._take_bridge(*self.check_bridge(node, target), kept))
         return await (self.move if self._moves(node) else self.link)(node, target)
 
+    async def take_to_stay(self, bridge: str, hub: str) -> Change:
+        """``take`` for a bridge whose scheduled link keeps it in for its window (#321): a hub that links out is no reason
+        to wait. Whether its owner may choose that, for the change's ``keeps``, is the runner's to check."""
+        return self._from_its_end(await self._move_bridge(*self.check_bridge(bridge, hub)))
+
     def plan(self, node: str, target: str, message: str, *, add: Iterable[Link] = (), drop: Iterable[Link] = ()) -> Change:
         """A change that makes and drops just these links, each sent from where the node's control mode says."""
         return self._from_its_end(self._change(node, target, message, list(add), list(drop)))
@@ -867,6 +872,8 @@ class Verbs:
             change = await self.move(node, hub)
         elif node in self.bridges:  # Fork feature (move a bridge, #277)
             change = await self._move_bridge(node, hub)
+            # It is a choice about the links of the hubs that dialed them, so those are for the person's rights too.
+            change.touches |= {keep.source for keep in change.keeps}
         elif hub in self.partner_hubs and node in self.hubs:
             change = await self.move(hub, node)
         elif node in self.hubs:
@@ -939,8 +946,6 @@ class Verbs:
                               self._ask_to_link(bridge, hub, replaced) + self._heard_there(bridge, hub, heard_on), {bridge: hubs})
         change.cleared = True
         change.keeps = list(heard_on)
-        # It is a choice about the links of the hubs that dialed them, so those are for the person's rights too.
-        change.touches |= {keep.source for keep in heard_on}
         change.out_of = out_of
         if out_of is not None:  # the hub it was to go back to is changed too; its Undo keeps these (``undo``)
             change.touches.add(out_of.hub)

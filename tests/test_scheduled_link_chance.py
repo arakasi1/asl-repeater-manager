@@ -10,7 +10,10 @@ there is to start, or (a hub that has nothing to do with it) all evening. Then e
 a second scheduled link right after the first, no two hubs stay bridged, and the node ends up where it began.
 
 ``BridgeRound`` is a bridge's scheduled link (#320), with the bridge watcher running beside it and outside links that
-come and go on the hub it is in and on its target.
+come and go on the hub it is in and on its target. ``KeptBridgeRound`` has the box to keep it in (#321): whatever its
+target links out to, the watcher never takes the bridge out of it while the run is on, and with nothing else going wrong
+it is there for the whole window. ``HubKeepsRound`` has a hub's scheduled link beside it that keeps the bridge in (#319),
+whenever it comes there.
 
 The rounds run on a clock of their own that jumps to whatever is next, so the real waits (12 s for a link to come up)
 take no time, and each round is the same every time. To look for more: ``CHANCE_ROUNDS=1000``, from ``CHANCE_FROM=0``.
@@ -440,6 +443,8 @@ class HandOverRound(OutageRound):
 class BridgeRound(Round):
     """A bridge's scheduled link into a hub, while its hubs link out now and then (ADR 0007)."""
 
+    keep_in, bad_luck = False, True
+
     def site_nodes(self):
         return [*super().site_nodes(), bridge()]
 
@@ -452,25 +457,29 @@ class BridgeRound(Round):
             mode = luck.choice(["Transceive", "Monitor"])
             self.dial(*(BRIDGE, HUB) if luck.random() < 0.7 else (HUB, BRIDGE), mode=mode, permanent=permanent)
         self.stop, expected = asyncio.Event(), {home} - {""}
-        self.schedule(BRIDGE, EVENT_2, "19:45", "19:52")
+        self.schedule(BRIDGE, EVENT_2, "19:45", "19:52", keep_in=self.keep_in)
         outside = {HUB: STATEWIDE, EVENT_2: NET}
+        self.another(outside)
         ticks, moved = set(), False
         quiet_from = at("19:52") + luck.choice([-200, -60, 10, 60, 240])
         meddles, rounds = luck.random() < 0.3, 0
         await asyncio.sleep(at("19:44") - self.now)
         while self.now < max(quiet_from, at("19:52")) + 240:
-            self.faults, rounds = self.now < quiet_from, rounds + 1
-            if not self.faults:
+            early, rounds = self.now < quiet_from, rounds + 1
+            self.faults = early and self.bad_luck
+            if wrong := self.wrong_now(moved):
+                return wrong
+            if not early:
                 self.down.clear()
                 self.silent.clear()
                 for hub, far in outside.items():
                     self.drop(hub, far)
             elif luck.random() < 0.03:
-                hub = luck.choice([HUB, EVENT_2])
+                hub = luck.choice(list(outside))
                 up = outside[hub] in self.linked(hub)
                 self.drop(hub, outside[hub]) if up else self.dial(hub, outside[hub])
                 self.tell(f"{hub} {'leaves' if up else 'dials'} {outside[hub]}")
-            elif luck.random() < 0.01:
+            elif self.bad_luck and luck.random() < 0.01:
                 self.silent ^= {luck.choice([BRIDGE, EVENT_2, HUB])}
             elif meddles and luck.random() < 0.005:
                 with contextlib.suppress(VerbBusy), self.engine.verbs.hold({BRIDGE, PARTNER_HUB}):
@@ -502,6 +511,66 @@ class BridgeRound(Round):
         if not on and not permanent and self.flags():
             return ""  # a link that isn't permanent is dialed home once, and someone is told when that comes to nothing
         return "" if on == ({PARTNER_HUB} if moved else expected) else f"it should be on {expected} and is on {on}"
+
+    def another(self, outside):
+        """A scheduled link beside it, if any. ``outside`` is what each hub links out to now and then, for it to change."""
+
+    def wrong_now(self, moved):
+        """What is wrong in the middle of the round, "" for nothing."""
+        return ""
+
+
+class HubKeepsRound(BridgeRound):
+    """The same with a scheduled link to an outside node beside it, on the hub it visits or on its home, that keeps the
+    bridge in (#319), from before it starts, at the same time or later. Unless something doesn't answer, the bridge is
+    never out for that link, whether it was there first or came later."""
+
+    FAR = "1957"  # nothing on the demo network is linked to it
+
+    def __init__(self, seed, control):
+        super().__init__(seed, f"{control} hub keeps")
+        self.control, self.bad_luck = control, seed % 2 == 0
+
+    def another(self, outside):
+        hub = self.luck.choice([HUB, EVENT_2])
+        del outside[hub]  # its end would put that back, and it is made and dropped by hand
+        start, end = self.luck.choice(["19:44", "19:45", "19:46", "19:48"]), self.luck.choice(["19:50", "19:52", "19:54"])
+        self.schedule(hub, self.FAR, start, end, name=self.luck.choice(["A Net", "Z Net"]), keep_in=True)
+        self.tell(f"{hub} to {self.FAR}, {start} to {end}")
+
+    def wrong_now(self, moved):
+        out = [drop for drop in self.store.bridge_drops() if drop.remote == self.FAR]
+        return f"it is out for the link it is kept in for: {out[0]}" if out and not moved and not self.bad_luck else ""
+
+
+class KeptBridgeRound(BridgeRound):
+    """The same with the box to keep the bridge in, for half of the rounds with nothing going wrong."""
+
+    keep_in = True
+
+    def __init__(self, seed, control):
+        super().__init__(seed, f"{control} kept")
+        self.control, self.bad_luck, self.taken_out = control, seed % 2 == 0, ""
+
+    def start_service(self):
+        super().start_service()
+        send = self.engine.run_command
+
+        async def sent(command, local):
+            # Only the watcher drops it from there while the run is on: the runner's own drop comes after that, or takes
+            # back a link that didn't come up.
+            phases = ("linked", "waiting", "waiting locally", *(() if self.bad_luck else ("starting",)))
+            on = [run for run in self.store.runs() if run.phase in phases]
+            if command == f"rpt cmd {BRIDGE} ilink 11 {EVENT_2}" and on:
+                self.taken_out = f"it was taken out of its target while {on[0].phase}"
+            return await send(command, local)
+
+        self.engine.run_command = sent
+
+    def wrong_now(self, moved):
+        if not self.bad_luck and not moved and at("19:45:30") < self.now < at("19:52") and EVENT_2 not in self.linked(BRIDGE):
+            return "it isn't on its target"
+        return "" if moved else self.taken_out
 
 
 class ChanceTests(unittest.TestCase):
@@ -536,6 +605,12 @@ class ChanceTests(unittest.TestCase):
 
     def test_a_bridge_whose_hubs_link_out_now_and_then(self):
         self.rounds("hub", BridgeRound)
+
+    def test_one_that_is_kept_in_for_its_window(self):
+        self.rounds("hub", KeptBridgeRound)
+
+    def test_one_that_a_hubs_link_keeps_in_as_it_comes_and_goes(self):
+        self.rounds("hub", HubKeepsRound)
 
     def test_every_start_happens_through_an_outage(self):
         for control in ("hub", "direct"):

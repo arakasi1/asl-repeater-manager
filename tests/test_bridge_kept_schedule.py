@@ -562,10 +562,9 @@ class DialogTests(DialogCase):
         self.assertTrue(off.endswith(" · no longer keeps the bridge in"), off)
         self.assertTrue(on.endswith(" · keeps the bridge in"), on)
 
-    async def test_only_for_a_hub(self):
-        for node, target in ((CANYON, EVENT_1), (BRIDGE, EVENT_1)):
-            status, _data = await self.save(node=node, target=target, keep_in=True)
-            self.assertEqual((status, self.store.links()), (400, []))
+    async def test_not_for_a_repeater(self):
+        status, _data = await self.save(node=CANYON, target=EVENT_1, keep_in=True)
+        self.assertEqual((status, self.store.links()), (400, []))
         await self.save(keep_in=True)
         # Made a repeater's by someone whose request says nothing of it.
         status, data = await self.call("PUT", "/1", **{**self.NET, "node": CANYON, "target": EVENT_1})

@@ -97,23 +97,25 @@ def _scheduled_link(request: web.Request) -> ScheduledLink:
 
 def _check_rights(request: web.Request, link: ScheduledLink) -> None:
     """The person asking must be able to make this link themselves, whoever its owner is, an admin kept to some nodes
-    included. With the right to play on the node, as for the sounds API. One that keeps bridges in could keep any bridge
-    of the site by the time it runs, so it takes the right to control them all."""
+    included. With the right to play on the node, as for the sounds API. A hub's that keeps bridges in could keep any bridge
+    of the site by the time it runs, so it takes the right to control them all; a bridge's own keeps only that one."""
     verbs = request.app["engine"].verbs
     user = _access_node(request, link.node, "operator")
     _refuse_nodes(user, verbs.allows(link.node, link.target))
-    if link.keep_in and (bridge := refused(user, verbs.bridges)):
+    if link.keep_in and link.node not in verbs.bridges and (bridge := refused(user, verbs.bridges)):
         raise web.HTTPForbidden(text=json.dumps({"error": f"you may not control {verbs.name(bridge)}, so you can't have it "
                                                           "kept in"}), content_type="application/json")
 
 
 def _keeps_in(engine: Engine, body: dict, link: ScheduledLink, old: ScheduledLink | None) -> bool:
-    """Whether the link being saved keeps bridges in: as the request says, or as the ``old`` one did when it doesn't."""
-    can = engine.bridge_watch is not None and link.node in engine.verbs.hubs
+    """Whether the link being saved keeps bridges in: as the request says, or as the ``old`` one did when it doesn't. Not
+    when that was a hub's and this is a bridge's own, or the other way round: it means something else there (#321)."""
+    own = link.node in engine.verbs.bridges
+    can = engine.bridge_watch is not None and (own or link.node in engine.verbs.hubs)
     if "keep_in" not in body:
-        return can and old is not None and old.keep_in
+        return can and old is not None and old.keep_in and own == (old.node in engine.verbs.bridges)
     if body["keep_in"] is True and not can:
-        raise ValueError("only a scheduled link of a hub can keep a bridge in, on a site that has one")
+        raise ValueError("only a scheduled link of a hub or of a bridge can keep a bridge in, on a site that has one")
     return body["keep_in"] is True
 
 

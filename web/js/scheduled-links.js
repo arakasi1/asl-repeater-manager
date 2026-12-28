@@ -5,7 +5,8 @@
 // them. The server checks every one, works out the next run and carries it out.
 // On a site with a bridge, a hub's has a box to keep the bridge in (#319).
 // A bridge has scheduled links of its own (#320): it goes into our hubs only and has no
-// alerts, and one whose start waits for an outside link to end says so here.
+// alerts, and one whose start waits for an outside link to end says so here. Its box (#321) has it join on time
+// all the same, and stay for the whole window.
 //
 // While one is linked, people who are logged in see its name: in place of
 // Linked on the hub's row for an outside node, on the line below a row between
@@ -128,8 +129,8 @@ function scheduledLinksDialog() {
         <label class="links-number">Node number <input name="number" inputmode="numeric" pattern="[0-9]{1,8}" maxlength="8" autocomplete="off"></label>
       </div>
       <label class="check links-keep" hidden><input type="checkbox" name="keep"> <span></span></label>
-      <p class="links-bridge hint" hidden>If the hub is linked to an outside node at the start, the bridge stays where it is, and moves when that
-        link ends, if that is before the end time. Nothing is said on the air.</p>
+      <p class="links-bridge hint" hidden>Not ticked, the bridge is never in the hub while that is linked to an outside node: it stays where it is
+        until that link ends, if that is before the end time. Nothing is said on the air.</p>
       <div class="links-fields">
         <label>Start <input name="start" type="time" required></label>
         <label>End <input name="end" type="time" required></label>
@@ -243,6 +244,12 @@ function linksBridges() {
   return (linksDialog.info.bridges || []).map((id) => nodeLabel(id) || id).join(" and ");
 }
 
+// What the list says of a link that keeps bridges in: a hub's keeps the site's, a bridge's own itself.
+function linksKeepText(link) {
+  if (!link.keep_in || !linksBridges()) return "";
+  return networkRole(link.node) === "bridge" ? `Keeps ${nodeLabel(link.node) || link.node} in for the whole window` : `Keeps ${linksBridges()} in`;
+}
+
 function nextRunLine(link) {
   return link?.next_run_label ? [linksText("div", "muted small", `Next: ${link.next_run_label}`)] : [];
 }
@@ -278,7 +285,7 @@ function scheduledLinkItem(link, inGroup = false) {
       linksText("div", "", `${link.when}${off}`),
       ...nextRunLine(link),
     ]),
-    ...(link.keep_in && linksBridges() ? [linksText("div", "small", `Keeps ${linksBridges()} in`)] : []),
+    ...(linksKeepText(link) ? [linksText("div", "small", linksKeepText(link))] : []),
     ...(link.waiting ? [linksText("div", "links-waiting small", link.waiting)] : []),
     linksText("div", "muted small", `${ran} · added by ${link.owner}`),
   );
@@ -356,13 +363,23 @@ function updateLinksForm() {
   form.querySelector(".links-overnight").hidden = !(form.start.value && form.end.value && form.end.value < form.start.value);
 }
 
-// The box to keep the bridge in. Who may not control every bridge gets it only on a link that has it, to turn it off.
+// The box to keep the bridge in. On a hub's link, who may not control every bridge gets it only on one that has it, to
+// turn it off. A bridge's own link has another one, so a tick made for the one isn't taken for the other.
 function updateLinksKeep(form) {
   const { bridges = [], links } = linksDialog.info;
   const had = links.some((link) => link.id === linksDialog.editing && link.keep_in);
   const box = form.querySelector(".links-keep");
-  box.hidden = !state.network?.hubs?.includes(form.node.value) || !bridges.length || !(had || bridges.every(canCommand));
+  const own = networkRole(form.node.value) === "bridge";
+  box.hidden = !bridges.length || !(own || (state.network?.hubs?.includes(form.node.value) && (had || bridges.every(canCommand))));
   if (box.hidden) return;
+  if (box.dataset.kind !== (own ? "bridge" : "hub")) form.keep.checked = false;
+  box.dataset.kind = own ? "bridge" : "hub";
+  if (own) {
+    const hub = nodeLabel(form.hub.value) || form.hub.value;
+    box.querySelector("span").textContent = `Join ${hub} even if it is linked to an outside node, and stay until the end. `
+      + `${nodeLabel(form.node.value) || form.node.value} will be heard there.`;
+    return;
+  }
   const where = form.hub.value === OTHER_NODE ? linksTarget(form) || "the outside node"
     : `any outside node that ${nodeLabel(form.hub.value) || form.hub.value} is linked to`;
   box.querySelector("span").textContent = `Keep ${linksBridges()} in. ${bridges.length > 1 ? "They" : "It"} will be heard on ${where}.`;

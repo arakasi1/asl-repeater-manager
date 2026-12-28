@@ -64,6 +64,12 @@ watcher has its drop and brings it back, and the end forgets that drop and sends
 home all the same. Home is the hub it was in, or was to go back to. While that one
 links out, going home is a saved drop too, and the watcher brings it there.
 
+**A bridge's run can keep it in** (#321): it joins a target that links out, and stays there
+for whatever outside link reaches it, until the end drops it. No choice is saved for that:
+the run itself says so (``ScheduledLinkStore.window_hubs``), and it is saved before the bridge
+dials. When the bridge is out of the target itself, the start is over with the run saved:
+the watcher then brings it back, and the end leaves it there, by the usual rule.
+
 **Restarts.** A run's phase and dropped links are saved before the commands they
 stand for are sent, and every step first reads the links that are there. So a run
 cut short between any two commands carries on from what it finds. An end that
@@ -525,14 +531,15 @@ class ScheduledLinkRunner:
         leftover = {hub for hub, comes_back in unread.items() if not comes_back}
         owed = list(kept)
         seen: set[str] = set()
-        not_kept: list[str] = []
+        notes: list[str] = []
 
         async def plan() -> Change:
-            nonlocal owed, not_kept
+            nonlocal owed, notes
             if not resumed:
                 # Nothing was sent yet, so only the links there now count.
                 run.made, run.dropped = True, []
             planned, silent = await self._plan_start(run, resumed)
+            heard_on = await self._window_links(run, planned, resumed)
             if earlier is not None and run.target in earlier.unread and (
                     earlier.phase == WATCHING or not earlier.unread[run.target]):
                 run.made = True  # what it found there is left from a scheduled link that is over, so this one's to end
@@ -556,7 +563,7 @@ class ScheduledLinkRunner:
             home = {item.remote for item in run.dropped}
             run.unread = {hub: back or hub in home for hub, back in ({hub: True for hub in sorted(silent)} | unread).items()
                           if run.made or not back}
-            not_kept = await self._keep_in(run, planned)
+            notes = await self._keep_in(run, planned, heard_on)
             return planned
 
         def sending() -> None:
@@ -600,16 +607,35 @@ class ScheduledLinkRunner:
                     else f". {self._names(item.remote for item in kept)} was not linked again: someone has linked "
                          f"{self.verbs.name(run.node)} elsewhere since" if kept and run.made else ""))
                 self._left.pop(earlier.id, None)
-            await self._taken(run, now, outcome, resumed, not_kept)
+            await self._taken(run, now, outcome, resumed, notes)
         finally:
             self._working.discard(working)
 
-    async def _keep_in(self, run: Run, planned: Change) -> list[str]:
+    async def _window_links(self, run: Run, planned: Change, resumed: bool) -> list[BridgeKeep]:
+        """The outside links that a bridge's own run keeps it in for as it starts (#321), for the log; none for other runs.
+
+        The change saves no choices for them, since the run is what keeps the bridge in and they could outlast it. But it
+        is a choice for each, so the owner needs the hubs that dialed them, as for its Link to. The same wherever the
+        bridge is by then: to be moved, in the target already or to go back there. Raises Unread when one of those hubs
+        can't tell. A start that was cut short isn't judged by that again."""
+        watch = self.verbs.bridge_watch
+        if not run.keep_in or run.node not in self.verbs.bridges or watch is None:
+            return []
+        heard_on, planned.keeps = planned.keeps, []
+        if not resumed:
+            heard_on = list(await watch.heard_on(run.node, run.target))
+            planned.touches |= {keep.source for keep in heard_on}
+        return heard_on
+
+    async def _keep_in(self, run: Run, planned: Change, heard_on: Iterable[BridgeKeep]) -> list[str]:
         """Have the change save a choice for each bridge its link would take out, or keep out, of a hub (#319), when the
-        run keeps bridges in. Returns those that the owner may no longer choose it for, and why, for the action log."""
+        run keeps bridges in. Returns what the action log is to say of it besides: those that the owner may no longer choose
+        it for, and why, or what a bridge's own run keeps it in for (``_window_links``)."""
         watch, not_kept = self.verbs.bridge_watch, []
         if not run.keep_in or watch is None:
             return not_kept
+        if run.node in self.verbs.bridges:
+            return [*self.verbs.kept_in(heard_on), f"{self.verbs.name(run.node)} kept in for the whole window"]
         for taken in await watch.would_take_out(run.node, run.target, planned.dropped, also_out=True):
             if barred := self.barred(run.owner, taken.controls):
                 not_kept.append(f"{self.verbs.name(taken.bridge)} not kept in: {barred}")
@@ -643,10 +669,10 @@ class ScheduledLinkRunner:
             if run.target in links:
                 return await self._plan_there(run, resumed, links), silent
             bridge = run.node in self.verbs.bridges
-            kept = await self._kept_by_hubs(run.node, run.target) if bridge else []
-            saved = self._saved_drop(run) if kept and not resumed and not links else None
+            kept = await self._kept_by_hubs(run.node, run.target) if bridge and not run.keep_in else []
+            saved = self._saved_drop(run) if (run.keep_in or kept) and not resumed and not links else None
             if saved is not None and saved.hub == run.target and not (
-                    await self.verbs.bridge_watch.keeps_out(run.node, run.target, kept)):
+                    kept and await self.verbs.bridge_watch.keeps_out(run.node, run.target, kept)):
                 run.made, run.dropped = False, []  # it belongs there, and the watcher brings it back once the run is saved
                 what = f"{self.verbs.name(run.node)} goes back to {self.verbs.name(run.target)}"
                 planned = self.verbs.plan(run.node, run.target, what)
@@ -655,7 +681,12 @@ class ScheduledLinkRunner:
             if not resumed and not any(hub in links for hub in self.verbs.hubs):
                 self._wait_for(run.node, silent, run)
             try:
-                planned = await (self.verbs.take(run.node, run.target, kept) if bridge else self.verbs.take(run.node, run.target))
+                if not bridge:
+                    planned = await self.verbs.take(run.node, run.target)
+                elif run.keep_in:
+                    planned = await self.verbs.take_to_stay(run.node, run.target)
+                else:
+                    planned = await self.verbs.take(run.node, run.target, kept)
             except Unread:
                 raise
             except VerbError:
@@ -699,8 +730,8 @@ class ScheduledLinkRunner:
                 continue  # still out
         return False
 
-    async def _taken(self, run: Run, now: float, outcome: Outcome, resumed: bool, not_kept: Iterable[str]) -> None:
-        """Go on from what came of the start's commands. ``not_kept`` says which bridges it takes out after all."""
+    async def _taken(self, run: Run, now: float, outcome: Outcome, resumed: bool, notes: Iterable[str]) -> None:
+        """Go on from what came of the start's commands. ``notes`` is what the log says of bridges (``_keep_in``)."""
         if not outcome.connected:
             await self._failed(run, START, now, outcome.error, outcome.commands)
             run.phase, run.tried = UNDOING, now
@@ -715,7 +746,7 @@ class ScheduledLinkRunner:
         run.phase = LINKED
         self.store.save(run)
         await self.changed()
-        bridges = [*self.verbs.kept_in(outcome.change.keeps), *not_kept]
+        bridges = [*self.verbs.kept_in(outcome.change.keeps), *notes]
         if not run.made:
             self._in_place(run, now, outcome.message or IN_PLACE, bridges)
             return

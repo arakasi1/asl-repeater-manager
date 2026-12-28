@@ -1886,6 +1886,17 @@ class BridgeOutTests(SiteApp, AioHTTPTestCase):
         self.assertEqual(entry, {"kept": [{"source": self.HUB, "remote": self.OUTSIDE}]})
         self.assertEqual(await self.told("limited", self.log_in("viewer")), [network])
 
+    async def test_nor_that_a_scheduled_link_of_its_own_keeps_it_in(self):
+        store = self.engine.scheduled_links
+        store.bridge_back(self.BRIDGE, self.HUB)
+        link = store.add(ScheduledLink("Secret Net", self.BRIDGE, self.HUB, "19:45", "21:00", [6], "ada", keep_in=True), 0.0)
+        store.begin(link, Run(link.id, link.name, self.BRIDGE, self.HUB, "ada", 0.0, 3600.0, "linked", keep_in=True))
+        self.bridge_in = [self.HUB]
+        await self.engine.bridge_watch.tick(0.0)
+        [network] = await self.told("limited")
+        entry = {key: value for key, value in network["bridges"][self.BRIDGE].items() if key != "hubs"}
+        self.assertEqual(entry, {"kept": [{"source": self.HUB, "remote": self.OUTSIDE}]})
+
     async def test_the_hubs_warning_goes_only_to_operators_and_admins(self):
         self.outside = []
         await self.engine.bridge_watch.tick(0.0)

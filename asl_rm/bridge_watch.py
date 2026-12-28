@@ -60,6 +60,10 @@ the hub would cut the bridge too, goes through ``cutting`` before that.
 - **A hub's run that keeps bridges in** (#319) also saves which outside links its link brings to a hub (``brings``), as a
   bridge may come there later. ``brought_by_runs`` turns them into choices for one that is about to, by its own scheduled
   link or going home from it. They end as a choice does, with their link or the run's own, or with the run.
+- **A bridge's own scheduled link can keep it in for its whole window** (#321): in the hub that link is to, whatever
+  outside link reaches it there, whoever made it. ``ScheduledLinkStore.window_hubs`` tells that from the run in progress,
+  so it is saved nowhere else, survives a restart and is over with the run. ``_covered`` asks it for the hub the bridge
+  is in, so it doesn't go along to another.
 - A drop is sent again once ``RETRY`` seconds have passed without the bridge
   leaving, and a return once they have passed without its link coming up, for as
   long as the links still call for it.
@@ -292,7 +296,7 @@ class BridgeWatch:
         silent = [member for member in self.verbs.hubs if member in groups[hub] and member not in links]
         if silent:
             raise Unread(f"{self.verbs.name(silent[0])} isn't answering, so whether it links out can't be told")
-        return {BridgeKeep(bridge, *link): self._covered(bridge, link) for link in self._outside(hub, groups, links)}
+        return {BridgeKeep(bridge, *link): self._covered(bridge, hub, link) for link in self._outside(hub, groups, links)}
 
     async def keeps_out(self, bridge: str, hub: str, also: Collection[BridgeKeep] = ()) -> list[Outside]:
         """Every outside link that would keep the bridge out of ``hub`` now, by the rule a round uses: those of
@@ -305,8 +309,9 @@ class BridgeWatch:
         hubs, each with the outside links it would be heard on if it stayed: also one that goes as the change ends.
 
         A new link needs a choice of its own, so one left from an earlier link to the same node doesn't count. A bridge
-        that is out already, or about to leave for another link, isn't taken out by this one. With ``also_out`` it counts
-        all the same, in the hub it is to go back to, and so does a link to ``target`` that is there already (#319).
+        that is out already, or about to leave for another link, isn't taken out by this one, nor one whose own scheduled
+        link keeps it in there. With ``also_out`` they count all the same, one that is out in the hub it is to go back to,
+        and so does a link to ``target`` that is there already (#319).
         """
         async with self._lock:
             bridges = [node for node in self.verbs.roles if node in self.verbs.bridges]
@@ -323,7 +328,8 @@ class BridgeWatch:
                 before = self._outside(own, groups, now)
                 heard_on = [cause for cause in self._outside(own, groups_during, during) if cause not in before]
                 lasting = set(self._outside(own, groups_after, after))
-                if (also_out or not self._against(bridge, own, groups, now)) and lasting.intersection(heard_on):
+                leaves = own not in self.store.window_hubs(bridge) and not self._against(bridge, own, groups, now)
+                if (also_out or leaves) and lasting.intersection(heard_on):
                     found.append(TakenOut(bridge, own, tuple(BridgeKeep(bridge, *cause) for cause in heard_on)))
         return found
 
@@ -507,14 +513,15 @@ class BridgeWatch:
         return [Outside(source, remote) for source in order for remote, conn in links.get(source, {}).items()
                 if _outgoing(conn) and self.outside(source, remote)]
 
-    def _covered(self, bridge: str, link: Outside) -> bool:
-        """Whether someone chose to keep the bridge in while this outside link is up."""
-        return BridgeKeep(bridge, *link) in self.store.bridge_keeps()
+    def _covered(self, bridge: str, hub: str, link: Outside) -> bool:
+        """Whether someone chose to keep the bridge in ``hub`` while this outside link, which reaches it, is up: for that
+        link, or for the window of the bridge's own scheduled link there (#321)."""
+        return BridgeKeep(bridge, *link) in self.store.bridge_keeps() or hub in self.store.window_hubs(bridge)
 
     def _against(self, bridge: str, hub: str, groups: Mapping[str, frozenset[str]], links: Mapping[str, dict]) -> list[Outside]:
         """The outside links that take the bridge out of the hub: all that reach it (``_outside``) but those it is kept
         in for."""
-        return [link for link in self._outside(hub, groups, links) if not self._covered(bridge, link)]
+        return [link for link in self._outside(hub, groups, links) if not self._covered(bridge, hub, link)]
 
     async def _forget_stale(self, dials: Iterable[tuple[str, str]]) -> None:
         """Forget each choice for an outside link that these new links bring to its bridge, unless it was made for them:
@@ -665,9 +672,9 @@ class BridgeWatch:
                 if bridge in self.kept:
                     kept[bridge] = self.kept[bridge]
                 continue
-            reach = dict.fromkeys(link for hub in hubs for link in self._outside(hub, groups, links))
-            if reach and bridge not in out and all(self._covered(bridge, link) for link in reach):
-                kept[bridge] = limited_view.bridge_kept(reach)
+            reach = [(hub, link) for hub in hubs for link in self._outside(hub, groups, links)]
+            if reach and bridge not in out and all(self._covered(bridge, hub, link) for hub, link in reach):
+                kept[bridge] = limited_view.bridge_kept(dict.fromkeys(link for _hub, link in reach))
         return kept
 
     def _why_late(self, drop: BridgeDrop) -> str:

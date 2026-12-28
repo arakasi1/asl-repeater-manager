@@ -62,7 +62,8 @@ class ScheduledLink:
     ``waits`` is a bridge's start that waits for an outside link to end (#320).
     It is still to be made for as long as its window is open.
     ``broken`` is a saved one that is on but can't be read; it counts as off.
-    ``keep_in`` is whether bridges are kept in (#319) that its runs would take out of their hubs.
+    ``keep_in`` is whether bridges are kept in (#319) that its runs would take out of their hubs. On a bridge's own link it
+    is whether that one joins its target although it links out, and stays there for the whole window (#321).
     """
 
     name: str
@@ -723,6 +724,11 @@ class ScheduledLinkStore(SQLiteStore):
             "INSERT INTO bridge_drops (node, hub, mode, permanent, source, remote, at) VALUES (?, ?, ?, ?, ?, ?, ?)",
             (drop.node, drop.hub, drop.mode, None if drop.permanent is None else int(drop.permanent), drop.source,
              drop.remote, drop.at))
+
+    def window_hubs(self, node: str) -> set[str]:
+        """The hubs where a bridge's own scheduled link keeps it in now, whatever they link out to (#321): the target of a
+        run of its own that is to do so, until its end has dropped the bridge there or has failed to."""
+        return {row["target"] for row in self._db.execute(f"SELECT target FROM runs WHERE node = ? AND {KEEPING}", (node,))}
 
     def run_links(self) -> list[RunLink]:
         """The outside links that hubs' runs keep bridges in for now (#319): each until it has ended, or its run's end has
