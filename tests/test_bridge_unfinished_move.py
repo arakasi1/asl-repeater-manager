@@ -346,6 +346,19 @@ class LateLinkTests(UnfinishedCase):
                 self.drop(EVENT_1, EVENT_GUEST)
                 await self.ends_in(HUB)
 
+    async def test_the_same_when_the_dashboard_restarts_as_it_leaves_that_hub(self):
+        """No drop is saved for a hub that it isn't to come back to (#353)."""
+        await self.not_taken_back(args=(EVENT_1, BRIDGE), hub=EVENT_1)
+        self.dial(BRIDGE, EVENT_1)
+        self.drop_shows_late(EVENT_1)
+        await self.round([f"{BRIDGE} ilink 11 {EVENT_1}"])
+        await self.restart()
+        self.is_left({HUB, EVENT_1})
+        self.drop(EVENT_1, EVENT_GUEST)
+        await self.watch()
+        self.drop(BRIDGE, EVENT_1)
+        await self.ends_in(HUB)
+
     async def test_a_scheduled_start_whose_link_comes_up_late_leaves_it_in_its_hub(self):
         link = self.schedule(BRIDGE, EVENT_2)
         self.isnt_taken_back("refused", EVENT_2)
@@ -767,6 +780,58 @@ class ToldToGoTests(UnfinishedCase):
         self.assertTrue((await self.change("undo", "ada")).ok)
         await self.ends_in(HUB)
 
+    async def out_and_restarted(self, reads, free=True, clock="19:00"):
+        """A round takes the bridge out of the hub, and the dashboard restarts while that link still shows (#353). It goes
+        after so many reads of the bridge. The hub is ``free`` by then, or links out still."""
+        await self.again()
+        self.now = at(clock)
+        self.dial(HUB, STATEWIDE)
+        self.goes_after(reads)
+        await self.round([LEAVES])
+        await self.restart()
+        self.engine.bridge_watch.settle_seconds = 60
+        if free:
+            self.drop(HUB, STATEWIDE)
+
+    async def test_after_a_restart_nor_does_a_move_count_on_a_link_that_a_round_told_to_go(self):
+        for reads in range(12):
+            with self.subTest(reads=reads):
+                await self.out_and_restarted(reads)
+                self.assertTrue((await self.change("add", EVENT_2, BRIDGE)).ok)
+                await self.round([])
+                self.is_left({EVENT_2})
+                self.assertTrue((await self.change("undo", "ada")).ok)
+                await self.ends_in(HUB)
+
+    async def test_the_same_while_that_hub_still_links_out(self):
+        for reads in range(1, 12, 2):
+            with self.subTest(reads=reads):
+                await self.out_and_restarted(reads, free=False)
+                self.assertTrue((await self.change("add", EVENT_2, BRIDGE)).ok)
+                await self.round([])
+                self.is_left({EVENT_2})
+                self.drop(HUB, STATEWIDE)
+                await self.ends_in(EVENT_2)
+
+    async def test_after_a_restart_added_to_that_hub_it_is_on_its_way_back(self):
+        for reads in range(4):
+            with self.subTest(reads=reads):
+                await self.out_and_restarted(reads)
+                self.assertEqual(await self.tried(("add", HUB, BRIDGE)), "DMR Bridge is on its way back to Hub")
+                await self.ends_in(HUB)
+
+    async def test_after_a_restart_its_scheduled_link_starts_and_ends_as_from_its_hub(self):
+        for reads in range(0, 16, 3):
+            with self.subTest(reads=reads):
+                await self.out_and_restarted(reads, clock="19:44:59")
+                self.schedule(BRIDGE, EVENT_2)
+                await self.tick("19:45")
+                await self.round([])
+                self.is_left({EVENT_2})
+                await self.tick("21:00")
+                await self.tick("21:01")
+                await self.ends_in(HUB)
+
     async def test_the_clock_that_a_change_waits_by_is_that_of_the_rounds(self):
         """The time that a drop has to show is over: the change goes at once."""
         await self.moved_halfway()
@@ -1032,6 +1097,23 @@ class OtherRulesTests(UnfinishedCase):
         self.drop(HUB, STATEWIDE)
         await self.later([])
         self.is_left({EVENT_2})
+
+    async def test_after_a_restart_as_it_leaves_one_of_the_two_it_ends_in_the_other(self):
+        """That hub links out no more, and the dropped link still shows in the first rounds (#353)."""
+        for leaves, stays in ((HUB, EVENT_2), (EVENT_2, HUB)):
+            with self.subTest(leaves=leaves):
+                await self.again()
+                await self.moved_halfway()
+                self.dial(leaves, STATEWIDE)
+                self.drop_shows_late(leaves)
+                await self.round([f"{BRIDGE} ilink 11 {leaves}"])
+                await self.restart()
+                self.drop(leaves, STATEWIDE)
+                await self.round([])
+                self.drop(BRIDGE, leaves)
+                await self.round([])
+                await self.later([])
+                self.is_left({stays})
 
     async def test_a_move_to_a_hub_that_is_no_longer_on_the_site_holds_up_nothing(self):
         self.store.save_moves([BridgeMove(BRIDGE, HUB, "1974")])

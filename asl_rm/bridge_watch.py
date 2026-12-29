@@ -68,7 +68,8 @@ and what no round may do meanwhile. The order of that is told there and nowhere 
   shows ``RETRY`` seconds later (``_going``, from the one record ``_told_to_go``). It may go at any moment, and the bridge
   would be in no hub. So a change that would leave the bridge on such a link first waits (``settled``), and then goes by
   the links there are. No finish is sent meanwhile, so that takes ``RETRY`` seconds at most. A link that a round drops as
-  the hub links out isn't one of these: its saved drop brings the bridge back.
+  the hub links out isn't one of these: its saved drop brings the bridge back. After a restart it is (#353), as nothing
+  else tells then that the bridge isn't back in that hub; but not once a round had seen it gone or dialed it back.
 - **Disconnect on a bridge** (#316) forgets its saved drop, so
   it stays out until someone links it again.
 - **A bridge can be kept in for one outside link, by choice** (#317): a saved ``BridgeKeep`` says for which bridge,
@@ -155,8 +156,8 @@ class Outside(NamedTuple):
 
 
 class ToldToGo(NamedTuple):
-    """That a change, or a round that finishes one, told a bridge's link to a hub to go, and when. ``may_go`` is False once
-    that was refused, or the link had its time and is there still."""
+    """That a change, or a round that finishes one, told a bridge's link to a hub to go, and when; or, from before a restart,
+    any round. ``may_go`` is False once that was refused, or the link had its time and is there still."""
 
     at: float
     may_go: bool = True
@@ -252,8 +253,8 @@ class BridgeWatch:
         # Bridges whose links changes are about to change, or wait for, and how many do: no round finishes an earlier move of
         # one meanwhile (#344).
         self._changing: Counter[str] = Counter()
-        # Each (bridge, hub) link that a change, or a round that finishes one, last told to go, until it is seen gone. Those
-        # of an Undo that saved a drop again are still known after a restart (#351).
+        # Each (bridge, hub) link that a change, or a round that finishes one, last told to go, until it is seen gone. After a
+        # restart, those that were saved with a drop: an Undo's (#351), and a round's own (#353), as ``_sent`` is lost.
         self._told_to_go: dict[tuple[str, str], ToldToGo] = {
             join: ToldToGo(at) for join, at in store.told_to_go().items()}
         # How long ``settled`` waits for one. On the engine's clock it has had its time by then.
@@ -1191,7 +1192,8 @@ class BridgeWatch:
 
     def _going(self, bridge: str, hub: str, now: float) -> bool:
         """Whether this link may go at any moment: a change, or a round that finishes one, told it to in the last ``RETRY``
-        seconds, that wasn't refused, and it hasn't been seen gone. The one place that says so."""
+        seconds, that wasn't refused, and it hasn't been seen gone. The one place that says so. After a restart also one
+        that any round had told to go before it (``_leave``, #353), with nothing known of a refusal."""
         told = self._told_to_go.get((bridge, hub))
         return told is not None and told.may_go and now - told.at < RETRY
 
@@ -1200,9 +1202,17 @@ class BridgeWatch:
         may be the one that shows a link."""
         if bridge in links:
             in_hubs = self._in_hubs(bridge, links)
-            for hub in self.verbs.hubs:
-                if hub not in in_hubs:
-                    self._told_to_go.pop((bridge, hub), None)
+            gone = [(bridge, hub) for hub in self.verbs.hubs if hub not in in_hubs]
+            for join in gone:
+                self._told_to_go.pop(join, None)
+            self._forget_saved(gone)
+
+    def _forget_saved(self, joins: Iterable[tuple[str, str]]) -> None:
+        """After a restart, these links aren't ones that were told to go: they went, or were dialed since."""
+        try:
+            self.store.forget_told(joins)
+        except sqlite3.Error:  # never a reason not to bring the bridge back
+            log.exception("bridges: could not forget which links were told to go")
 
     def _leaving(self, bridge: str, hub: str, now: float) -> bool:
         """Whether a drop was sent in the last ``RETRY`` seconds that hasn't shown yet (#229): the bridge still in its
@@ -1291,7 +1301,8 @@ class BridgeWatch:
 
     async def _leave(self, bridge: str, hub: str, conn: dict, cause: Outside, now: float, earlier: BridgeDrop | None,
                      why: str = "", comes_back: bool = True) -> None:
-        """Drop the bridge from the hub, with that saved first unless it isn't to come back there."""
+        """Drop the bridge from the hub, with that saved first unless it isn't to come back there: also that the link was told
+        to go, which ``_sent`` knows only until a restart (#353)."""
         if not self._due(bridge, hub, LEAVE, now):
             return
         if earlier is not None and not is_established(conn):
@@ -1301,7 +1312,7 @@ class BridgeWatch:
             link = (await self.verbs.as_they_are(bridge, {hub: conn}))[0]
             drop = BridgeDrop(bridge, hub, link.mode, link.permanent, cause.source, cause.remote, now)
         if comes_back:
-            self.store.bridge_dropped(drop)
+            self.store.bridge_dropped(drop, {(bridge, hub): now})
         why = why or f"while {self.verbs.name(cause.source)} is linked to {self.verbs.name(cause.remote)}"
         if not await self._send(LEAVE, drop, drop_link(bridge, hub), why):
             self._left_now.add((bridge, hub))
@@ -1314,6 +1325,8 @@ class BridgeWatch:
         why = f"it is kept in {self.verbs.while_linked(kept_for)}" if kept_for else f"{self.verbs.name(drop.hub)} no longer links out"
         why += f"; {self._left(drop)}"
         await self._send(RETURN, drop, make_link(drop.node, drop.hub, drop.mode, drop.permanent), why)
+        if (join := (drop.node, drop.hub)) not in self._not_returned:  # the old link may show as connecting still
+            self._forget_saved([join])
 
     def _left(self, drop: BridgeDrop) -> str:
         """Why the bridge left, from its saved drop: one with no outside node left before Disconnect first (``cutting``)."""

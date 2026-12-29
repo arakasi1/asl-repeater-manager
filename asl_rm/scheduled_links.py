@@ -437,8 +437,8 @@ class ScheduledLinkStore(SQLiteStore):
     Also the bridges the dashboard dropped from their hubs (``bridge_drops``, #224), which aren't in ``tables``: backups
     from before them are still good. Nor are the choices to keep a bridge in (``bridge_keeps``, #317), the outside
     links that runs keep bridges in for (``run_links``, #319), the moves of bridges to finish (``bridge_moves``, #344),
-    the canceled links of bridges that may come up after all (``bridge_late``, #350), and which links of a bridge an Undo
-    told to go as it saved a drop again (``bridge_told``, #351).
+    the canceled links of bridges that may come up after all (``bridge_late``, #350), and which links of a bridge were told
+    to go as its drop was saved, by an Undo (``bridge_told``, #351) or a round (#353).
     """
 
     tables = ("links", "runs", "dropped")
@@ -779,17 +779,25 @@ class ScheduledLinkStore(SQLiteStore):
     def bridge_dropped(self, drop: BridgeDrop, told: Mapping[tuple[str, str], float] | None = None) -> None:
         """Save a bridge's drop before it is sent, in place of any earlier one of that bridge: it goes back to one hub.
 
-        ``told`` has the links to hubs that an Undo tells to go with that, and when, as in ``told_to_go`` (#351). They may
-        still show after a restart. Kept until the drop is forgotten."""
+        ``told`` has the links to hubs that are told to go with that, and when, as in ``told_to_go`` (#351, #353). They may
+        still show after a restart, and so may the bridge's others there from before. Kept until they are seen gone or dialed
+        anew (``forget_told``), or the drop is forgotten."""
         with self._db:
             self._write_bridge_drop(drop)
             if told:
-                self._db.execute("DELETE FROM bridge_told WHERE node = ?", (drop.node,))
+                self._db.executemany("DELETE FROM bridge_told WHERE node = ? AND hub = ?", told)
                 self._write_told_to_go(told)
 
     def told_to_go(self) -> dict[tuple[str, str], float]:
-        """When each link of a bridge to a hub was told to go by an Undo that saved a drop again, as (bridge, hub)."""
+        """When each link of a bridge to a hub was told to go as a drop was saved, by a round or an Undo, as (bridge, hub)."""
         return {(row["node"], row["hub"]): row["at"] for row in self._db.execute("SELECT * FROM bridge_told ORDER BY rowid")}
+
+    def forget_told(self, joins: Iterable[tuple[str, str]]) -> None:
+        """These links, as (bridge, hub), aren't ones that were told to go any more. Each round asks, so nothing is written
+        where none was."""
+        if gone := self.told_to_go().keys() & set(joins):
+            with self._db:
+                self._db.executemany("DELETE FROM bridge_told WHERE node = ? AND hub = ?", gone)
 
     def _write_told_to_go(self, told: Mapping[tuple[str, str], float]) -> None:
         self._db.executemany("INSERT INTO bridge_told (node, hub, at) VALUES (?, ?, ?)",
