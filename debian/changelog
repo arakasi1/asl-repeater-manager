@@ -1,3 +1,13 @@
+asl-repeater-manager (1.1.3) unstable; urgency=medium
+
+  * Fixed: when a new link does not come up in time and canceling it fails too, the page now says so. It used to say the link was canceled, but it could still come up later and leave a repeater in two hubs. The message now tells you to check the node's links. Scheduled links and scheduled actions say it too, in their result and in the ⚠.
+  * When Undo makes several links and one of them fails, the page now names any others that it could not cancel.
+  * Fixed: when a bridge was moved, the new link did not come up and canceling it failed, the link could come up later and leave the bridge in two hubs. The dashboard now takes the bridge out of the new hub by itself, and says so on the page and in the action log.
+  * Fixed: a bridge could stay out of its hub for good if the dashboard was restarted within a second or two of dropping its link, either because the hub linked out or because of an Undo.
+  * Results and ⚠ messages of scheduled links and scheduled actions are no longer cut off when they are long.
+
+ -- Cody Anderson <70287898+arakasi1@users.noreply.github.com>  Tue, 29 Dec 2026 15:18:13 -0700
+
 asl-repeater-manager (1.1.2) unstable; urgency=medium
 
   * Fixed: a bridge could stay in two hubs when it was moved and its old link could not be dropped, or the dashboard stopped partway. The dashboard now finishes the move by itself, and says so on the page and in the action log. A second link that you made by hand is never touched.
