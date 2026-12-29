@@ -19,7 +19,7 @@ from typing import Any
 
 from .commands import NODE_RE
 from .monthly import Monthly, load as load_monthly  # Fork feature (monthly messages)
-from .schedule_flags import ScheduleFlags  # Fork feature (failure flags)
+from .schedule_flags import MAX_REASON, ScheduleFlags  # Fork feature (failure flags)
 from .store import SQLiteStore
 
 ACTIONS = {
@@ -446,5 +446,5 @@ class ScheduleStore(SQLiteStore):
         self._db.commit()
 
     def finished(self, job_id: int, when: float, result: str) -> None:
-        self._db.execute("UPDATE jobs SET last_run = ?, last_result = ? WHERE id = ?", (when, result[:200], job_id))
+        self._db.execute("UPDATE jobs SET last_run = ?, last_result = ? WHERE id = ?", (when, result[:MAX_REASON], job_id))
         self._db.commit()

@@ -27,6 +27,7 @@ from typing import Any
 
 from .link_alerts import ALERTS, OFF, Say, dump, load
 from .schedule import DATE_RE, TIME_RE, local_minute, next_run, next_runs, run_label, when_label
+from .schedule_flags import MAX_REASON
 from .store import SQLiteStore
 from .verbs import Link, VerbError, Verbs, find_loop
 
@@ -656,7 +657,7 @@ class ScheduledLinkStore(SQLiteStore):
     def report(self, link_id: int, when: float, result: str) -> None:
         """What last happened to the link, for the list."""
         with self._db:
-            self._db.execute("UPDATE links SET last_run = ?, last_result = ? WHERE id = ?", (when, result[:300], link_id))
+            self._db.execute("UPDATE links SET last_run = ?, last_result = ? WHERE id = ?", (when, result[:MAX_REASON], link_id))
 
     # ---- the runs in progress ----
 

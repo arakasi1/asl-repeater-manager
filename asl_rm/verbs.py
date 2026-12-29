@@ -288,6 +288,19 @@ class Change:
 
 
 @dataclass
+class NotTakenBack:
+    """A new link that was canceled as one failed, whose drop wasn't taken, so that it may be there all the same.
+
+    ``said`` is what the error says of that, and ``then`` what may come of it: advice to look (#354), or what the bridge
+    watcher puts in its place where it takes the bridge out itself (#350). ``up`` is whether the link had come up."""
+
+    result: Result
+    said: str
+    then: str
+    up: bool
+
+
+@dataclass
 class Outcome:
     """How carrying out a change went: the commands sent, and the error when it stopped short.
 
@@ -295,8 +308,8 @@ class Outcome:
     done, as far as it was, and ``undo`` whether the user can undo that. ``unheard`` is set when a new link failed
     only because a node couldn't be asked, not because it refused or the link didn't come up. ``unsure`` is set when a drop
     failed because its answer was lost, so that the link may be gone all the same. ``finished_later`` is set when ``error``
-    ends with where the bridge watcher will still take a moved bridge out (#344). ``not_taken_back`` are the links that were
-    canceled as one didn't come up, whose drop wasn't taken, each with how that went: they may come up after all (#350).
+    ends with where the bridge watcher will still take a moved bridge out (#344). ``not_taken_back`` are the new links that
+    were canceled as one failed, whose drop wasn't taken, the last made first. ``carry_out`` adds them to ``error``.
     """
 
     ok: bool
@@ -309,7 +322,7 @@ class Outcome:
     unheard: bool = False
     unsure: bool = False
     finished_later: bool = False
-    not_taken_back: dict[LinkCommand, Result] = field(default_factory=dict)
+    not_taken_back: dict[LinkCommand, NotTakenBack] = field(default_factory=dict)
 
 
 def listed(names: Iterable[str]) -> str:
@@ -1325,6 +1338,8 @@ class Verbs:
                 if self.clock() >= deadline:
                     raise
                 await asyncio.sleep(self.confirm_poll)
+        # Only now, as the bridge watcher has said which of them it sees to.
+        outcome.error = " ".join([outcome.error, *(f"{link.said} {link.then}" for link in outcome.not_taken_back.values())])
         if undo:
             self._undo.pop(user, None)
             if outcome.connected and outcome.change.undoable:
@@ -1359,31 +1374,37 @@ class Verbs:
 
     async def _send_change(self, change: Change, patience: float = 0.0) -> Outcome:
         sent: list[str] = []
-        made: list[LinkCommand] = []
+        made: list[Step] = []
 
-        async def take_back() -> dict[LinkCommand, Result]:
+        async def take_back(failed: LinkCommand) -> dict[LinkCommand, NotTakenBack]:
             # A permanent link keeps redialing, so take it back rather than let it land later.
-            results = {link: await self._send(drop_link(link.local, link.remote), sent) for link in made}
-            return {link: result for link, result in results.items() if not result.taken}
+            results = [(step, await self._send(drop_link(step.command.local, step.command.remote), sent)) for step in made]
+            not_taken = {}
+            for step, result in reversed(results):
+                if result.taken:
+                    continue
+                link, up = step.command, step.wait and step.command is not failed
+                said = f"Canceling it failed: {result.why}. Nothing was dropped." if link is failed else \
+                    f"Canceling the link from {self.name(link.local)} to {self.name(link.remote)} failed: {result.why}."
+                not_taken[link] = NotTakenBack(result, said, f"It may still {'be' if up else 'come'} up, so check its links.", up)
+            return not_taken
 
         for step in change.connects:
             link = step.command
             result = await self._send(link, sent)
             if not result.taken and result.kind is not Kind.NO_ANSWER:
-                not_taken_back = await take_back()
+                not_taken_back = await take_back(link)
                 kept = " Nothing was dropped." if change.drops else ""
                 return Outcome(False, change.message, sent, f"{self.name(link.local)} refused the link: {result.why}.{kept}",
                                change=change, unheard=result.kind is Kind.NOT_SENT, not_taken_back=not_taken_back)
             # With its answer lost the command may have been carried out all the same, so the links tell.
-            made.append(link)
+            made.append(step)
             if step.wait and not (up := await self._comes_up(step, patience)):
-                not_taken_back = await take_back()
-                canceled = "It was canceled and nothing was dropped."
-                if link in not_taken_back and self.bridge_join(Link(link.local, link.remote)):
-                    canceled = f"Canceling it failed: {not_taken_back[link].why}. Nothing was dropped."
+                not_taken_back = await take_back(link)
+                canceled = "" if link in not_taken_back else " It was canceled and nothing was dropped."
                 return Outcome(False, change.message, sent,
                                f"The link from {self.name(link.local)} to {self.name(link.remote)} did not come up "
-                               f"within {self.confirm_seconds:.0f} s. {canceled}", change=change,
+                               f"within {self.confirm_seconds:.0f} s.{canceled}", change=change,
                                unheard=up is None or result.kind is Kind.NO_ANSWER, not_taken_back=not_taken_back)
         for at, step in enumerate(change.drops):
             result = await self._send(step.command, sent)

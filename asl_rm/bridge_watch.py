@@ -574,8 +574,9 @@ class BridgeWatch:
         return late
 
     def _note_late(self, change: Change, moves: Iterable[BridgeMove], earlier: list[LateLink], outcome: Outcome) -> None:
-        """Save which links of bridges a change canceled that may come up after all (#350), and say so in its error, or what
-        it has done to those there were: ``earlier`` are those that it was to dial."""
+        """Save which links of bridges a change canceled that may come up after all (#350), and put in ``NotTakenBack.then``
+        that they will go then, for its error. Or what it has done to those there were: ``earlier`` are those that it was to
+        dial."""
         if outcome.connected:
             dropped = {join for join in map(self.verbs.bridge_join, outcome.change.dropped) if join}
             linked = {join[0] for join in map(self.verbs.bridge_join, change.made) if join}
@@ -590,12 +591,17 @@ class BridgeWatch:
             earlier = [one for one in earlier if (one.node, one.hub) not in dropped]
             joins = {self.verbs.bridge_join(Link(command.local, command.remote)): command
                      for command in outcome.not_taken_back}
-            # One in no hub, and not to go back to any, has only this link once it comes up.
+            # One in no hub, and not to go back to any, has only this link once it comes up, so that stays. Unless it was
+            # disconnected since the first dial there was canceled: it is to stay out still, and this dial has its own time.
             homes = {(move.node, move.hub) for move in moves}
             if change.for_watch.saves_again is None:  # that one's drop goes with the change that failed
                 homes |= {(drop.node, drop.hub) for drop in self.store.bridge_drops()}
-            new = [LateLink(*join, command.local == join[1], self.clock() + RETRY) for join, command in joins.items()
-                   if join and any(node == join[0] and hub != join[1] for node, hub in homes)]
+            stay_out = {(one.node, one.hub) for one in earlier if one.stays_out}
+            new = []
+            for join, command in joins.items():
+                has_home = join and any(node == join[0] and hub != join[1] for node, hub in homes)
+                if has_home or join in stay_out:
+                    new.append(LateLink(*join, command.local == join[1], self.clock() + RETRY, stays_out=not has_home))
             late = [*earlier, *new]
         try:
             self.store.forget_late(dropped)
@@ -605,16 +611,17 @@ class BridgeWatch:
             return
         if not outcome.connected:
             for one in new:
-                name = self.verbs.name
-                outcome.error += f" If it comes up after all, {name(one.node)} will be taken out of {name(one.hub)}."
+                name, link = self.verbs.name, outcome.not_taken_back[joins[(one.node, one.hub)]]
+                link.then = (f"If it {'is still up' if link.up else 'comes up after all'}, {name(one.node)} will be taken out of "
+                             f"{name(one.hub)}.")
 
     def _note_told(self, change: Change, outcome: Outcome) -> None:
         """Note which links of bridges to hubs a change told to go: its drops, the ones not sent as refused, or else what it
         took back."""
         now = self.clock()
         if not outcome.connected:
-            refused = {(command.local, command.remote) for command, result in outcome.not_taken_back.items()
-                       if result.kind is not Kind.NO_ANSWER}
+            refused = {(command.local, command.remote) for command, link in outcome.not_taken_back.items()
+                       if link.result.kind is not Kind.NO_ANSWER}
             taken_back = [(command.local, command.remote) for command in outcome.commands if command.name == DROP]
             self._told_to_go |= {join: ToldToGo(now, ends not in refused) for ends in taken_back
                                  if (join := self.verbs.bridge_join(Link(*ends)))}

@@ -24,6 +24,9 @@ from typing import Any
 # What failed.
 ACTION, LINK, MESSAGE = "action", "link", "message"
 KINDS = (ACTION, LINK, MESSAGE)
+# How much of a reason is kept, here and as the saved result of a scheduled change. What it ends with may be what to do about
+# it (#354), so there is room for a scheduled link's name, two nodes' names several times and the longest refusal of a gate.
+MAX_REASON = 600
 
 
 class ScheduleFlags:
@@ -57,7 +60,7 @@ class ScheduleFlags:
                              (node, kind))
             self._db.execute("DELETE FROM flags WHERE node = ? AND kind = ?", (node, kind))
             self._db.execute("INSERT INTO flags (node, at, reason, kind) VALUES (?, ?, ?, ?)",
-                             (node, when, reason[:300], kind))
+                             (node, when, reason[:MAX_REASON], kind))
 
     def newest(self) -> int:
         """The newest flag's id, 0 for none: what a schedule read now shows everything up to."""

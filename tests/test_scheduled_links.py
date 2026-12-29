@@ -16,6 +16,7 @@ from scripted_nodes import ScriptedNodes
 
 from asl_rm import backup, demo, demo_network, server
 from asl_rm.actions import ActionLog
+from asl_rm.ami import AmiError
 from asl_rm.astdb import NodeDirectory
 from asl_rm.auth import AuthStore
 from asl_rm.config import NodeConfig, NodeInfo, Settings
@@ -281,6 +282,25 @@ class HubControlTests(RunnerCase):
         self.assertEqual(self.sent, [f"{EVENT_1} ilink 13 {CANYON}", f"{EVENT_1} ilink 11 {CANYON}"])
         self.assertEqual(set(self.linked(CANYON)), {HUB})
         self.assertIn("did not come up", self.flags()[CANYON])
+
+    async def says_that_it_may_still_come_up(self, cancel, why):
+        """The start's new link doesn't come up, and ``cancel`` is what comes of taking it back."""
+        link = self.schedule(CANYON, EVENT_1)
+        self.on_send = lambda command, _local: "OK" if " ilink 13 " in command else cancel()
+        await self.tick("19:45")
+        said = (f"failed: The link from Event 1 to Canyon Point did not come up within 0 s. Canceling it failed: {why}. Nothing "
+                "was dropped. It may still come up, so check its links.")
+        self.assertEqual((self.result(link), self.flags()[CANYON]), (said, f'Scheduled link "Sunday Net": {said}'))
+        self.assertEqual(set(self.linked(CANYON)), {HUB})
+
+    async def test_a_start_whose_new_link_cannot_be_canceled_says_so(self):
+        await self.says_that_it_may_still_come_up(lambda: "Error: try later", "try later")
+
+    async def test_a_start_whose_cancel_gets_no_answer_says_so(self):
+        def unanswered():
+            raise AmiError("AMI connection dropped")
+
+        await self.says_that_it_may_still_come_up(unanswered, "AMI connection dropped")
 
     async def test_a_start_that_cannot_drop_the_old_link_still_ends(self):
         self.schedule(CANYON, EVENT_1)

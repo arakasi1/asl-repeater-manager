@@ -347,12 +347,26 @@ class LateLinkTests(UnfinishedCase):
                 await self.ends_in(HUB)
 
     async def test_a_scheduled_start_whose_link_comes_up_late_leaves_it_in_its_hub(self):
-        self.schedule(BRIDGE, EVENT_2)
+        link = self.schedule(BRIDGE, EVENT_2)
         self.isnt_taken_back("refused", EVENT_2)
         await self.tick("19:45")
+        self.assertRegex(self.result(link), "Nothing was dropped. If it comes up after all, DMR Bridge will be taken out of "
+                                            "Event 2.$")
         self.on_send = None
         self.dial(BRIDGE, EVENT_2)
         await self.ends_in(HUB)
+
+    async def test_what_a_scheduled_link_with_a_long_name_and_a_long_reason_says_isnt_cut_off(self):
+        """In the list, and in the flag, which has the name in front (#354)."""
+        name = "Second and fourth Sunday evening DMR net"
+        why = "this node's gate doesn't take that command from the login it came with"
+        link = self.schedule(BRIDGE, EVENT_2, name=name)
+        self.on_send = lambda command, _local: None if not command.endswith(f" {EVENT_2}") else \
+            "OK" if code(command) != "11" else f"Error: {why}"
+        await self.tick("19:45")
+        said = (f"failed: The link from DMR Bridge to Event 2 did not come up within 0 s. Canceling it failed: {why}. Nothing was "
+                "dropped. If it comes up after all, DMR Bridge will be taken out of Event 2.")
+        self.assertEqual((self.result(link), self.flags()[BRIDGE]), (said, f'Scheduled link "{name}": {said}'))
 
     async def test_moved_to_a_third_hub_or_linked_there_by_hand_the_late_link_goes_all_the_same(self):
         for how in ("moved", "by hand", "by hand while out"):
@@ -397,12 +411,55 @@ class LateLinkTests(UnfinishedCase):
         self.dial(BRIDGE, EVENT_2)
         await self.ends_in(HUB, EVENT_2)
 
+    async def test_an_undos_first_link_that_couldnt_be_canceled_is_the_one_that_is_named(self):
+        """The bridge was in two hubs and was moved to a third. Its Undo links it to the first again, but not to the other."""
+        self.drop(EVENT_1, EVENT_GUEST)
+        self.dial(BRIDGE, EVENT_1)
+        self.assertTrue((await self.change("add", EVENT_2, BRIDGE)).ok)
+        first, other = [command.split()[-1] for command in self.sent if " ilink 11 " in command]
+        self.on_send = lambda command, _local: (
+            "Error: try later" if command.endswith(f" ilink 11 {first}") else
+            "Error: no route" if command.endswith(f" ilink 13 {other}") else None)
+        outcome = await self.change("undo", "ada")
+        self.on_send = None
+        name = self.engine.verbs.name
+        self.assertEqual(outcome.error, f"DMR Bridge refused the link: no route. Nothing was dropped. Canceling the link from DMR "
+                                        f"Bridge to {name(first)} failed: try later. If it is still up, DMR Bridge will be taken "
+                                        f"out of {name(first)}.")
+        await self.ends_in(EVENT_2)
+
     async def test_nothing_is_promised_of_a_bridge_that_is_in_no_hub(self):
         """The Undo of a Disconnect fails, so it is to stay out; the link that comes up late is then the only one."""
         self.assertTrue((await self.change("disconnect", BRIDGE)).ok)
         outcome = await self.not_taken_back(verb="undo", args=("ada",), hub=HUB)
-        self.assertRegex(outcome.error, "Canceling it failed: try later. Nothing was dropped.$")
+        self.assertEqual(outcome.error, "The link from DMR Bridge to Hub did not come up within 0 s. Canceling it failed: try "
+                                        "later. Nothing was dropped. It may still come up, so check its links.")
         self.assertEqual(self.store.late_links(), [])
+
+    async def test_disconnected_and_not_taken_back_there_again_it_stays_out_as_the_page_says(self):
+        """Also when the first dial's time to show has run out by then: the second has its own (#354)."""
+        for how in ("refused", "no answer"):
+            for seconds in (5, RETRY - 5, RETRY + 5):
+                with self.subTest(how, seconds=seconds):
+                    await self.again()
+                    await self.not_taken_back()
+                    self.assertTrue((await self.change("disconnect", BRIDGE)).ok)
+                    self.now += RETRY - 10
+                    outcome = await self.not_taken_back(how)
+                    self.assertRegex(outcome.error, "If it comes up after all, DMR Bridge will be taken out of Event 2.$")
+                    self.now += seconds
+                    if seconds > RETRY:
+                        await self.round([])
+                    self.dial(BRIDGE, EVENT_2)
+                    await self.ends_in(*([EVENT_2] if seconds > RETRY else []))  # by hand, so long after it
+
+    async def test_in_no_hub_by_hand_and_not_taken_back_there_again_the_late_link_stays(self):
+        await self.not_taken_back()
+        self.drop(BRIDGE, HUB)
+        outcome = await self.not_taken_back()
+        self.assertRegex(outcome.error, "Nothing was dropped. It may still come up, so check its links.$")
+        self.dial(BRIDGE, EVENT_2)
+        await self.ends_in(EVENT_2)
 
     async def test_a_stop_while_it_is_moved_there_again_leaves_it_in_a_hub(self):
         for after, carried_out in ((0, False), (0, True), (1, False), (1, True)):

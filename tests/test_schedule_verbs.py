@@ -115,6 +115,17 @@ class ScheduledMoveTests(ScheduleCase):
         self.assertIn("did not come up", await self.run_job("move", CANYON, EVENT_1))
         self.assertEqual(set(self.linked(CANYON)), {HUB})
 
+    async def test_a_link_that_couldnt_be_canceled_either_says_that_it_may_still_come_up(self):
+        self.engine.verbs.confirm_seconds = 0.2
+        why = "this node's gate doesn't take that command from the login it came with"
+        self.on_send = lambda command, local: "OK" if " ilink 13 " in command else f"Error: {why}"
+        saved = self.job("move", CANYON, EVENT_1)
+        await self.engine.run_due(DUE)
+        said = (f"failed: The link from Event 1 to Canyon Point did not come up within 0 s. Canceling it failed: {why}. Nothing was "
+                "dropped. It may still come up, so check its links.")
+        self.assertIn(said, self.store.get(saved.id).last_result)
+        self.assertIn(said, self.flags()[CANYON])
+
     async def test_an_old_link_that_stays_up_is_not_reported_as_moved(self):
         self.engine.verbs.confirm_seconds = 0.3
         self.on_send = lambda command, local: "OK" if " ilink 11 " in command else None

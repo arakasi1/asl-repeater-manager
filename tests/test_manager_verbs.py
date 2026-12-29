@@ -663,6 +663,93 @@ class DirectControlTests(VerbCase):
         self.assertEqual(self.sent, [(CANYON, f"rpt cmd {CANYON} ilink 11 {OUTSIDE}")])
 
 
+class NotTakenBackTests(VerbCase):
+    """A new link failed, and the command that takes it, or one made before it, back wasn't taken either (#354): the page
+    says that it may still come up. Any node's: only a bridge is taken out by the dashboard (test_bridge_unfinished_move.py)."""
+
+    control = "direct"
+    MAY_COME_UP = "It may still come up, so check its links."
+
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        self.engine.verbs.confirm_seconds = 0.4
+
+    def faults(self, dial=None, refused=None, drops=(), how="refused"):
+        """A dial to ``dial`` is taken and never shows, one to ``refused`` isn't taken, and nor are the ``drops``, which are
+        refused or get ``no answer``."""
+        def answers(command, _local):
+            code, remote = command.split()[-2:]
+            if code == "11" and remote in drops:
+                if how == "no answer":
+                    raise AmiError("AMI connection dropped")
+                return "Error: try later"
+            if code != "11" and remote == refused:
+                return "Error: no such node"
+            return "OK" if code != "11" and remote == dial else None
+
+        self.on_send = answers
+
+    async def error(self, verb, **body):
+        status, data = await self.post(verb, **body)
+        self.assertEqual((status, data["ok"], data["undo"]), (200, False, 0), data)
+        return data["error"]
+
+    async def test_any_nodes_link_says_why_and_that_it_may_still_come_up(self):
+        for how, why in (("refused", "try later"), ("no answer", "AMI connection dropped")):
+            for verb, node, target, names in (("move", CANYON, EVENT_1, "Canyon Point to Event 1"),
+                                              ("move", PARTNER_HUB, EVENT_1, "Valley Hub to Event 1"),
+                                              ("link", EVENT_2, OUTSIDE, f"Event 2 to {OUTSIDE}")):
+                with self.subTest(how, names=names):
+                    self.faults(dial=target, drops=[target], how=how)
+                    self.assertEqual(await self.error(verb, node=node, target=target, confirm=True),
+                                     f"The link from {names} did not come up within 0 s. Canceling it failed: {why}. "
+                                     f"Nothing was dropped. {self.MAY_COME_UP}")
+
+    async def test_one_that_was_taken_back_says_what_it_did(self):
+        self.faults(dial=EVENT_1)
+        self.assertEqual(await self.error("move", node=CANYON, target=EVENT_1, confirm=True),
+                         "The link from Canyon Point to Event 1 did not come up within 0 s. It was canceled and nothing was "
+                         "dropped.")
+
+    async def moved_from(self, *links):
+        """Canyon Point had these links and was moved to Event 1, so its Undo makes them again, a hub's first."""
+        self.links.links = list(links)
+        status, data = await self.post("move", node=CANYON, target=EVENT_1, confirm=True)
+        self.assertTrue(data["ok"], data)
+
+    async def test_a_link_made_before_the_one_that_failed_is_named(self):
+        for how, why in (("refused", "try later"), ("no answer", "AMI connection dropped")):
+            hub_stays = f"Canceling the link from Canyon Point to Hub failed: {why}. It may still be up, so check its links."
+            failed = f"The link from Canyon Point to {OUTSIDE} did not come up within 0 s."
+            for fails, said in (
+                ({"dial": OUTSIDE, "drops": [HUB]}, f"{failed} It was canceled and nothing was dropped. {hub_stays}"),
+                ({"dial": OUTSIDE, "drops": [HUB, OUTSIDE]},
+                 f"{failed} Canceling it failed: {why}. Nothing was dropped. {self.MAY_COME_UP} {hub_stays}"),
+                ({"refused": OUTSIDE, "drops": [HUB]},
+                 f"Canyon Point refused the link: no such node. Nothing was dropped. {hub_stays}"),
+            ):
+                with self.subTest(how, fails=fails):
+                    self.on_send = None
+                    await self.moved_from(demo_network.Link(CANYON, HUB), demo_network.Link(CANYON, OUTSIDE))
+                    self.faults(**fails, how=how)
+                    self.assertEqual(await self.error("undo"), said)
+
+    async def test_nothing_is_said_of_drops_where_there_were_none_to_make(self):
+        self.links.links = [demo_network.Link(CANYON, HUB), demo_network.Link(CANYON, OUTSIDE)]
+        self.assertTrue((await self.post("disconnect", node=CANYON, confirm=True))[1]["ok"])
+        self.faults(refused=HUB, drops=[OUTSIDE])
+        self.assertEqual(await self.error("undo"), "Canyon Point refused the link: no such node. Canceling the link from Canyon "
+                                                   f"Point to {OUTSIDE} failed: try later. It may still be up, so check its links.")
+
+    async def test_a_link_made_before_it_that_was_still_connecting_may_still_come_up(self):
+        await self.moved_from(*(demo_network.Link(CANYON, other, made=time.time(), connecting=3600)
+                                for other in (OUTSIDE, STATEWIDE)))
+        self.faults(dial=OUTSIDE, refused=STATEWIDE, drops=[OUTSIDE])
+        said = await self.error("undo", confirm=True)
+        self.assertEqual(said, "Canyon Point refused the link: no such node. Nothing was dropped. Canceling the link from Canyon "
+                               f"Point to {OUTSIDE} failed: try later. {self.MAY_COME_UP}")
+
+
 class InTwoHubsTests(VerbCase):
     """A repeater found in two hubs (a link from the Asterisk console): the verbs bring it back to one."""
 
