@@ -31,7 +31,8 @@ Into a hub that links out, or is joined to one that does, the question warns whe
 it will be heard, and a Yes keeps it in for those links (ADR 0007, #318). A
 scheduled link has nobody to ask, so it waits (``KeptOut``). Whether the bridge may
 go there, and by whose choice, is the watcher's to say (``BridgeWatch.may_join``, #333).
-Disconnect takes a bridge too, and forgets a saved drop, so it stays out.
+Disconnect takes a bridge too, and forgets a saved drop, so it stays out. So does
+Remove, for the hub it takes the bridge out of (#355).
 
 Each dropped link is kept as it was: its mode, and whether it was permanent
 (``read_permanence``). Undo puts every one back that way. app_rpt 3.10.9 and
@@ -231,18 +232,25 @@ class Answer:
             raise KeptOut(self.why)
 
 
+class StaysOut(NamedTuple):
+    """A bridge that a change takes out for good: of ``hub`` by a Remove (#355), or of every hub, "", by its Disconnect (#316)."""
+
+    bridge: str
+    hub: str = ""
+
+
 @dataclass
 class ForWatch:
     """What ``BridgeWatch.make`` is to do about bridges beside a change's links and its ``keeps``, and what it notes there.
 
-    ``stays_out`` is a bridge's Disconnect (#316): its saved drop is forgotten before anything is sent, so the watcher
-    doesn't bring it back. An Undo has the next three: ``saves_again`` is the drop to save again, so that the bridge waits
+    ``stays_out`` is a bridge that is to stay out: its saved drop for there is forgotten before anything is sent, so the
+    watcher doesn't bring it back. An Undo has the next three: ``saves_again`` is the drop to save again, so that the bridge waits
     to go back there as it did (#277), ``ends`` are the choices to keep a bridge in that end with it (#317), and ``stays``
     the links of bridges to hubs that it leaves there, each with the end that dialed it first (#344).
     ``kept_before`` is the watcher's note, for the Undo to save again: the choices there were on what the change changes.
     """
 
-    stays_out: bool = False
+    stays_out: StaysOut | None = None
     saves_again: BridgeDrop | None = None
     ends: list[BridgeKeep] = field(default_factory=list)
     stays: list[Link] = field(default_factory=list)
@@ -279,8 +287,8 @@ class Change:
     leaving: list[Link] = field(default_factory=list)
     cleared: bool = False
     undoable: bool = True
-    # The saved drop (bridge_watch.py) of a bridge moved (#277) or disconnected (#316) while out of its hub, which the
-    # change forgets. Its Undo carries it too.
+    # The saved drop (bridge_watch.py) of a bridge moved (#277) or disconnected (#316) while out of its hub, or removed from
+    # that hub (#355, set as it is sent), which the change forgets. Its Undo carries it too.
     out_of: BridgeDrop | None = None
     takes_out: list[TakenOut] = field(default_factory=list)
     keeps: list[BridgeKeep] = field(default_factory=list)
@@ -1096,7 +1104,8 @@ class Verbs:
         return self._hub(hub), _number(node, "the node to remove")
 
     async def remove(self, hub: Any, node: Any) -> Change:
-        """Drop one connection from a hub, always asking first (#110)."""
+        """Drop one connection from a hub, always asking first (#110). A bridge then stays out of there (#355): a saved drop
+        for that hub is forgotten, which its Undo saves again."""
         hub, node = self.check_remove(hub, node)
         left = (await self.bridge_watch.settled(node, *(other for other in self.hubs if other != hub))).gone
         conn = await self._between(hub, node)
@@ -1117,6 +1126,8 @@ class Verbs:
             for partner in sorted({hub, node} & self.partner_hubs):
                 before[partner] = self._hubs_in(await self._links(partner))
         change = self._change(hub, node, f"Removed {self.name(node)} from {self.name(hub)}", [], dropped, confirm, before)
+        if node in self.bridges:
+            change.for_watch.stays_out = StaysOut(node, hub)
         if self.bridge_watch.is_moving(node):
             links = await self._links(node)
             mine = await self.bridge_links(node, {other: links[other] for other in self.hubs if other in links})
@@ -1175,7 +1186,8 @@ class Verbs:
             # Its link home may be there and not show yet (#347), so it is dropped as if it did.
             dropped.append(Link(bridge, coming.hub, coming.mode, coming.permanent))
         change = self._change(bridge, "", f"Disconnected {self.name(bridge)}", [], dropped, confirm, {bridge: hubs})
-        change.cleared = change.for_watch.stays_out = True
+        change.cleared = True
+        change.for_watch.stays_out = StaysOut(bridge)
         change.leaving = self._leaving(bridge, links, dropped)
         change.out_of = saved
         if saved is not None:  # the hub it was to go back to is changed too
@@ -1200,6 +1212,9 @@ class Verbs:
         are not dropped again, nor dropped links that are back made again.
         A link that an unfinished move was to drop (``Change.leaving``) isn't
         made again, and goes now if it is still there.
+        A bridge isn't linked again to a hub that links out: refused, unless the change
+        forgot its saved drop for there, which is then saved again so that it waits (#355).
+        After a Remove it has to have no other link for that.
         Asks first when it would leave a repeater in no hub. Carrying it out
         uses it up.
         """
@@ -1243,8 +1258,16 @@ class Verbs:
         # A bridge not back into a hub that links out now (#277), whichever end dials it (a ✕ is
         # undone from the hub). Without a watcher nothing keeps it out, so that Undo is as it was.
         kept_before = done.for_watch.kept_before
-        for join in filter(None, map(self.bridge_join, add)):
-            (await self.bridge_watch.may_join(*join, Asks.UNDO, kept_before)).or_raise()
+        waits_for = done.out_of and (done.out_of.node, done.out_of.hub)
+        for link, join in [(link, join) for link in add if (join := self.bridge_join(link))]:
+            answer = await self.bridge_watch.may_join(*join, Asks.UNDO, kept_before)
+            if answer.verdict is Verdict.REFUSED and join == waits_for:
+                # One that was only removed from there may have another link by now. With that it wouldn't wait: the rounds
+                # leave it where it is, and forget the drop.
+                if done.node == join[0] or not (await self._links(join[0])).keys() - {join[1]}:
+                    add.remove(link)  # its drop is saved again, so a round brings it there once the hub is free
+                    continue
+            answer.or_raise()
         message = f"Undid: {done.message[0].lower()}{done.message[1:]}"
         change = self._change(done.node, done.target, message, add, drop, hubs_before=hubs_now)
         change.out_of = done.out_of

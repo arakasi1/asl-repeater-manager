@@ -594,18 +594,21 @@ class ByHandTests(UnfinishedCase):
         """Removed from the new hub, it would be in none if a round took it out of the old one meanwhile."""
         await self.moved_halfway()
         self.now += RETRY + 1
-        send, before = self.scripted.send, []
+        send, before, rounds = self.scripted.send, [], []
 
         async def sends(command, local):
             if command.endswith(f"{EVENT_2} ilink 11 {BRIDGE}"):
                 self.scripted.send = send
-                await self.engine.bridge_watch.tick(self.now)
+                rounds.append(asyncio.create_task(self.engine.bridge_watch.tick(self.now)))
+                for _ in range(200):
+                    await asyncio.sleep(0)
                 before.append(list(self.sent))
             return await send(command, local)
 
         self.scripted.send = sends
         self.assertTrue((await self.change("remove", EVENT_2, BRIDGE)).ok)
-        self.assertEqual(before, [[]])
+        await asyncio.gather(*rounds)
+        self.assertEqual((before, self.sent), ([[]], [f"{EVENT_2} ilink 11 {BRIDGE}"]))
         await self.round([])
         self.is_left({HUB})
 
