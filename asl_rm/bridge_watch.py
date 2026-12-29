@@ -59,6 +59,11 @@ and what no round may do meanwhile. The order of that is told there and nowhere 
   link is gone, or that one now there was dialed from the other end, so by someone since (``_is_over``); with the next
   move of that bridge, and a Disconnect or Remove that dropped one of the two; and when its dial fails. A change made
   before that drops the old link too, and neither its Undo nor its scheduled link's end puts it back (``taking_out``).
+- **A canceled dial may come up after all** (#350), when the command that takes it back was refused or got no answer. The page
+  said that the bridge wasn't moved, so that late link is the one to go, whatever is done with the bridge since: it is saved
+  (``LateLink``), and dropped every ``RETRY`` seconds while it shows and the bridge is in another hub, is to go back to one, or
+  was disconnected (``_late_goes``). Once it is all there is, it stays. It has ``RETRY`` seconds from the cancel to show, and
+  is over once it was seen and is gone, or is dialed anew, so that one made by hand later stays (``_look_for_late``).
 - **A link that was told to go isn't counted on,** by a round or a change, until it is seen gone, was refused, or still
   shows ``RETRY`` seconds later (``_going``, from the one record ``_told_to_go``). It may go at any moment, and the bridge
   would be in no hub. So a change that would leave the bridge on such a link first waits (``settled``), and then goes by
@@ -121,7 +126,7 @@ from .command_result import Kind
 from .commands import DROP, LinkCommand, drop as drop_link, link as make_link
 from .link_class import LINKED, OUTGOING
 from .network import is_established
-from .scheduled_links import BridgeDrop, BridgeKeep, BridgeMove, RunLink, ScheduledLinkStore
+from .scheduled_links import BridgeDrop, BridgeKeep, BridgeMove, LateLink, RunLink, ScheduledLinkStore
 from .verbs import Answer, Asks, Change, Link, Outcome, Settled, TakenOut, Unread, VerbError, Verbs, Verdict, listed, turned
 
 log = logging.getLogger("asl_rm")
@@ -528,9 +533,14 @@ class BridgeWatch:
                 raise VerbError(f"it couldn't be saved that {name(moves[0].node)} is to leave "
                                 f"{listed(name(move.hub) for move in moves)}, so nothing was sent: {exc}") from exc
         with self._no_finish(bridges):
+            late = self._dialed_anew(change)
             outcome = await send()
         self._note_told(change, outcome)
+        self._note_late(change, moves, late, outcome)
         if not outcome.connected:
+            # A canceled link that comes up isn't what an earlier move was to (#350).
+            canceled = {(one.node, one.hub) for one in self.store.late_links()}
+            earlier = [move for move in earlier if (move.node, move.target) not in canceled]
             if moves:
                 try:
                     self.store.save_moves(earlier, instead_of=moves)
@@ -551,13 +561,63 @@ class BridgeWatch:
             outcome.finished_later = True
         return outcome
 
+    def _dialed_anew(self, change: Change) -> list[LateLink]:
+        """Forget the late links (#350) that a change is about to dial: one that comes up is its own now, also after a stop.
+        Returns them, for when it doesn't."""
+        dials = set(map(self.verbs.bridge_join, change.made))
+        late = [one for one in self.store.late_links() if (one.node, one.hub) in dials]
+        try:
+            self.store.forget_late((one.node, one.hub) for one in late)
+        except sqlite3.Error as exc:
+            raise VerbError(f"it couldn't be saved that {self.verbs.name(late[0].node)} is dialed anew, so nothing was sent: "
+                            f"{exc}") from exc
+        return late
+
+    def _note_late(self, change: Change, moves: Iterable[BridgeMove], earlier: list[LateLink], outcome: Outcome) -> None:
+        """Save which links of bridges a change canceled that may come up after all (#350), and say so in its error, or what
+        it has done to those there were: ``earlier`` are those that it was to dial."""
+        if outcome.connected:
+            dropped = {join for join in map(self.verbs.bridge_join, outcome.change.dropped) if join}
+            linked = {join[0] for join in map(self.verbs.bridge_join, change.made) if join}
+            disconnected = {change.node} if change.for_watch.stays_out else set()
+            late = [replace(one, stays_out=one.node in disconnected) for one in self.store.late_links()
+                    if one.node in linked | disconnected and (one.node, one.hub) not in dropped]
+        else:
+            # Canceled for good this time, whichever dial it was.
+            not_taken = {(command.local, command.remote) for command in outcome.not_taken_back}
+            taken_back = {(command.local, command.remote) for command in outcome.commands if command.name == DROP} - not_taken
+            dropped = {join for ends in taken_back if (join := self.verbs.bridge_join(Link(*ends)))}
+            earlier = [one for one in earlier if (one.node, one.hub) not in dropped]
+            joins = {self.verbs.bridge_join(Link(command.local, command.remote)): command
+                     for command in outcome.not_taken_back}
+            # One in no hub, and not to go back to any, has only this link once it comes up.
+            homes = {(move.node, move.hub) for move in moves}
+            if change.for_watch.saves_again is None:  # that one's drop goes with the change that failed
+                homes |= {(drop.node, drop.hub) for drop in self.store.bridge_drops()}
+            new = [LateLink(*join, command.local == join[1], self.clock() + RETRY) for join, command in joins.items()
+                   if join and any(node == join[0] and hub != join[1] for node, hub in homes)]
+            late = [*earlier, *new]
+        try:
+            self.store.forget_late(dropped)
+            self.store.save_late(late)
+        except sqlite3.Error:  # the commands were sent, so the outcome stands
+            log.exception("bridges: could not note which canceled links may come up after all: %s", change.message)
+            return
+        if not outcome.connected:
+            for one in new:
+                name = self.verbs.name
+                outcome.error += f" If it comes up after all, {name(one.node)} will be taken out of {name(one.hub)}."
+
     def _note_told(self, change: Change, outcome: Outcome) -> None:
         """Note which links of bridges to hubs a change told to go: its drops, the ones not sent as refused, or else what it
         took back."""
         now = self.clock()
         if not outcome.connected:
-            taken_back = [Link(command.local, command.remote) for command in outcome.commands if command.name == DROP]
-            self._told_to_go |= {join: ToldToGo(now) for join in map(self.verbs.bridge_join, taken_back) if join}
+            refused = {(command.local, command.remote) for command, result in outcome.not_taken_back.items()
+                       if result.kind is not Kind.NO_ANSWER}
+            taken_back = [(command.local, command.remote) for command in outcome.commands if command.name == DROP]
+            self._told_to_go |= {join: ToldToGo(now, ends not in refused) for ends in taken_back
+                                 if (join := self.verbs.bridge_join(Link(*ends)))}
             return
         done = outcome.change
         may_go = [*done.dropped, *(done.kept[:1] if outcome.unsure else ())]
@@ -609,8 +669,9 @@ class BridgeWatch:
             self._changing.subtract(bridges)
 
     def is_moving(self, bridge: str) -> bool:
-        """Whether a move of the bridge is saved, so that its old link may have to go yet (``taking_out``)."""
-        return bool(self.store.bridge_moves(node=bridge))
+        """Whether a move of the bridge is saved, or a canceled link of it (#350), so that a link may have to go yet
+        (``taking_out``)."""
+        return bool(self.store.bridge_moves(node=bridge) or self.store.late_links(node=bridge))
 
     def taking_out(self, bridge: str, links: Mapping[str, dict]) -> set[str]:
         """The hubs that a saved move of the bridge has yet to take it out of (#344), by its ``links`` as a change has just read
@@ -618,8 +679,10 @@ class BridgeWatch:
         goes back to the hub it was moved to alone.
 
         None unless the link there is up, as in ``_finish``: without it the old hub is the bridge's still. Nor when the hub it
-        was moved to is one that a later move takes it out of."""
-        hubs: set[str] = set()
+        was moved to is one that a later move takes it out of. A canceled link that came up after all is one of these
+        too (#350)."""
+        now, own = self.clock(), {bridge: links}
+        hubs = {one.hub for one in self._late_shown(bridge, own) if self._late_goes(one, own, now)}
         for move in self.store.bridge_moves(node=bridge):
             if (move.hub in links and is_established(links.get(move.target)) and move.target not in hubs
                     and not self._is_over(move, {bridge: links})):
@@ -993,16 +1056,21 @@ class BridgeWatch:
             shown = RETURN if is_established(in_hubs.get(hub)) else LEAVE if hub not in in_hubs else None
             if shown and self._sent.get((bridge, hub), ("", 0.0))[0] == shown:
                 del self._sent[(bridge, hub)]
+        self._look_for_late(bridge, links, now)
         self._see_gone(bridge, links)
+        late = [one for one in self._late_shown(bridge, links) if self._late_goes(one, links, now)]
+        late_hubs = {one.hub for one in late}  # not to go back to, and not linked by someone (#350)
         for hub, conn in in_hubs.items():
             if causes := self._against(bridge, hub, groups, links):
-                await self._leave(bridge, hub, conn, causes[0], now, drops.get(hub))
+                await self._leave(bridge, hub, conn, causes[0], now, drops.get(hub), comes_back=hub not in late_hubs)
             elif hub in drops and is_established(conn) and not self._leaving(bridge, hub, now) \
                     and not self._going(bridge, hub, now):  # nor is it back when an Undo has just taken it out (#345)
                 self.store.bridge_back(bridge, hub)
         for move in self.store.bridge_moves(node=bridge):
             if await self._finish(move, links, groups, now):
                 drops.pop(move.hub, None)
+        for one in late:
+            await self._drop_late(one, links, now)
         for hub, drop in drops.items():
             # Its return still connecting is sent again (``_return`` waits RETRY seconds); one that is up is back.
             coming = hub in in_hubs
@@ -1014,12 +1082,61 @@ class BridgeWatch:
                     self.store.bridge_dropped(replace(drop, source=causes[0].source, remote=causes[0].remote))
             elif bridge in self._moving or self._planned.get(bridge, hub) != hub:
                 pass  # that drop is for the change to forget, or stands when the bridge isn't moved after all (#318)
-            elif elsewhere := [other for other in own if other != hub]:
+            elif elsewhere := [other for other in own if other != hub and other not in late_hubs]:
                 # Someone linked it there, so it stays; unless a change has just dropped that link and it still shows (#345).
                 if not all(self._going(bridge, other, now) for other in elsewhere):
                     self.store.bridge_back(bridge, hub)
             else:
                 await self._return(drop, now, self._outside(hub, groups, links))
+
+    def _look_for_late(self, bridge: str, links: Mapping[str, dict], now: float) -> None:
+        """Note which canceled links of the bridge show (#350), and forget those that are over: seen and gone, not there in
+        time, dialed from the other end, so by someone since, or up and all that the bridge has."""
+        if bridge not in links or self._changing[bridge]:
+            return
+        in_hubs = self._in_hubs(bridge, links)
+        for one in self.store.late_links(node=bridge):
+            conn = in_hubs.get(one.hub)
+            if conn is None:
+                over = now >= one.until and (one.hub in links or not one.hub_dialed)  # that hub may be redialing unseen
+            else:
+                over = not self._is_ours(one, conn) or (is_established(conn) and not self._late_goes(one, links, now))
+            if over:
+                self.store.forget_late([(bridge, one.hub)])
+            elif conn is not None and one.until:
+                self.store.save_late([replace(one, until=0.0)])
+
+    @staticmethod
+    def _is_ours(one: LateLink, conn: Mapping[str, Any]) -> bool:
+        """Whether a link as the bridge has it was dialed by the end that a canceled dial was sent to."""
+        return not conn.get("direction") or _outgoing(conn) != one.hub_dialed
+
+    def _late_shown(self, bridge: str, links: Mapping[str, dict]) -> list[LateLink]:
+        """The bridge's canceled links that are there after all."""
+        in_hubs = self._in_hubs(bridge, links)
+        return [one for one in self.store.late_links(node=bridge)
+                if one.hub in in_hubs and self._is_ours(one, in_hubs[one.hub])]
+
+    def _late_goes(self, one: LateLink, links: Mapping[str, dict], now: float) -> bool:
+        """Whether a canceled link can go without leaving the bridge in no hub (#350): it is up in another, which nothing has
+        told it to leave, or has a saved drop that brings it back to one. Or that is what was asked for since."""
+        late = {other.hub for other in self.store.late_links(node=one.node)} | {one.hub}
+        if one.stays_out or any(drop.hub not in late for drop in self.store.bridge_drops(node=one.node)):
+            return True
+        return any(is_established(conn) and hub not in late
+                   and not self._going(one.node, hub, now) and not self._leaving(one.node, hub, now)
+                   for hub, conn in self._in_hubs(one.node, links).items())
+
+    async def _drop_late(self, one: LateLink, links: Mapping[str, dict], now: float) -> None:
+        """Drop a canceled link that is there after all, unless it was told to go less than ``RETRY`` seconds ago, or what
+        kept the bridge in a hub has just changed."""
+        told = self._told_to_go.get((one.node, one.hub))
+        if (self._changing[one.node] or (one.hub_dialed and one.hub not in links) or (told and now - told.at < RETRY)
+                or self._leaving(one.node, one.hub, now) or not self._late_goes(one, links, now)):
+            return
+        self._told_to_go[(one.node, one.hub)] = ToldToGo(now, by_round=True)
+        await self._send(FINISH, one, drop_link(*((one.hub, one.node) if one.hub_dialed else (one.node, one.hub))),
+                         f"its move to {self.verbs.name(one.hub)} was canceled, but it was linked there all the same")
 
     async def _finish(self, move: BridgeMove, links: Mapping[str, dict], groups: Mapping[str, frozenset[str]], now: float) -> bool:
         """Finish a saved move whose old link is still there (#344), or forget it once it is over (``_is_over``). True when that
@@ -1166,7 +1283,8 @@ class BridgeWatch:
         return True
 
     async def _leave(self, bridge: str, hub: str, conn: dict, cause: Outside, now: float, earlier: BridgeDrop | None,
-                     why: str = "") -> None:
+                     why: str = "", comes_back: bool = True) -> None:
+        """Drop the bridge from the hub, with that saved first unless it isn't to come back there."""
         if not self._due(bridge, hub, LEAVE, now):
             return
         if earlier is not None and not is_established(conn):
@@ -1175,7 +1293,8 @@ class BridgeWatch:
         else:
             link = (await self.verbs.as_they_are(bridge, {hub: conn}))[0]
             drop = BridgeDrop(bridge, hub, link.mode, link.permanent, cause.source, cause.remote, now)
-        self.store.bridge_dropped(drop)
+        if comes_back:
+            self.store.bridge_dropped(drop)
         why = why or f"while {self.verbs.name(cause.source)} is linked to {self.verbs.name(cause.remote)}"
         if not await self._send(LEAVE, drop, drop_link(bridge, hub), why):
             self._left_now.add((bridge, hub))
@@ -1195,7 +1314,7 @@ class BridgeWatch:
             return f"it left before {self.verbs.name(drop.hub)} dropped all its links"
         return f"it left while {self.verbs.name(drop.source)} was linked to {self.verbs.name(drop.remote)}"
 
-    async def _send(self, action: str, drop: BridgeDrop | BridgeMove, command: LinkCommand, why: str) -> str:
+    async def _send(self, action: str, drop: BridgeDrop | BridgeMove | LateLink, command: LinkCommand, why: str) -> str:
         """Send one command to the node it is for, and log it; what it failed with, "" when it was taken."""
         result = await self.verbs.send(command, command.local)
         error = result.why

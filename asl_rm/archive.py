@@ -1304,6 +1304,8 @@ RENAMED = (
     Renamed(LINKS_DB, "bridge_moves", "node", "Scheduled links", "bridge move", "of {node}"),
     Renamed(LINKS_DB, "bridge_moves", "hub", "Scheduled links", "bridge move", "out of {node}"),
     Renamed(LINKS_DB, "bridge_moves", "target", "Scheduled links", "bridge move", "to {node}"),
+    Renamed(LINKS_DB, "bridge_late", "node", "Scheduled links", "canceled bridge link", "of {node}"),
+    Renamed(LINKS_DB, "bridge_late", "hub", "Scheduled links", "canceled bridge link", "to {node}"),
     Renamed(LINKS_DB, "bridge_told", "node", "Scheduled links", "bridge link", "of {node} that was told to go"),
     Renamed(LINKS_DB, "bridge_told", "hub", "Scheduled links", "bridge link", "to {node} that was told to go"),
     Renamed(LINKS_DB, "run_links", "source", "Scheduled links", "outside link", "of {node} that a run keeps bridges in for"),

@@ -214,6 +214,20 @@ class BridgeMove:
 
 
 @dataclass(frozen=True)
+class LateLink:
+    """A link of a bridge (``node``) to ``hub`` whose dial was canceled, and which may come up after all, as the command that
+    canceled it wasn't taken (#350). ``hub_dialed`` is whether the hub dialed it, rather than the bridge. ``until`` is how long
+    it has to show for the first time, 0 once it has. ``stays_out`` is whether the bridge was disconnected since, so that the
+    link goes even when it is the bridge's only one."""
+
+    node: str
+    hub: str
+    hub_dialed: bool
+    until: float
+    stays_out: bool = False
+
+
+@dataclass(frozen=True)
 class RunLink:
     """An outside link that a hub's run keeps bridges in for (#319): ``remote``, which ``source`` dialed. ``run`` is the
     run's id, ``node`` and ``target`` its own link, through which the outside link reaches other hubs (or which it is),
@@ -421,8 +435,9 @@ class ScheduledLinkStore(SQLiteStore):
 
     Also the bridges the dashboard dropped from their hubs (``bridge_drops``, #224), which aren't in ``tables``: backups
     from before them are still good. Nor are the choices to keep a bridge in (``bridge_keeps``, #317), the outside
-    links that runs keep bridges in for (``run_links``, #319), the moves of bridges to finish (``bridge_moves``, #344), and
-    which links of a bridge an Undo told to go as it saved a drop again (``bridge_told``, #351).
+    links that runs keep bridges in for (``run_links``, #319), the moves of bridges to finish (``bridge_moves``, #344),
+    the canceled links of bridges that may come up after all (``bridge_late``, #350), and which links of a bridge an Undo
+    told to go as it saved a drop again (``bridge_told``, #351).
     """
 
     tables = ("links", "runs", "dropped")
@@ -488,6 +503,13 @@ class ScheduledLinkStore(SQLiteStore):
                 hub_dialed INTEGER NOT NULL,
                 target_dialed INTEGER NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS bridge_late (
+                node TEXT NOT NULL,
+                hub TEXT NOT NULL,
+                hub_dialed INTEGER NOT NULL,
+                until REAL NOT NULL,
+                stays_out INTEGER NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS bridge_told (
                 node TEXT NOT NULL,
                 hub TEXT NOT NULL,
@@ -524,6 +546,7 @@ class ScheduledLinkStore(SQLiteStore):
         out = self.bridge_drops()  # live too, so they come back
         kept = self.bridge_keeps()  # and so are the choices to keep one in (#317)
         moves = self.bridge_moves()  # and the moves to finish (#344)
+        late = self.late_links()  # and the canceled links that may come up (#350)
         told = self.told_to_go()  # and the links that may be going (#351)
         super().restore_from(path)
         with self._db:
@@ -542,6 +565,8 @@ class ScheduledLinkStore(SQLiteStore):
             self._write_bridge_keeps(kept)
             self._db.execute("DELETE FROM bridge_moves")
             self._write_bridge_moves(moves)
+            self._db.execute("DELETE FROM bridge_late")
+            self._write_late(late)
             self._db.execute("DELETE FROM bridge_told")
             self._write_told_to_go(told)
 
@@ -844,6 +869,33 @@ class ScheduledLinkStore(SQLiteStore):
     def _write_bridge_moves(self, moves: Iterable[BridgeMove]) -> None:
         self._db.executemany("INSERT INTO bridge_moves (node, hub, target, hub_dialed, target_dialed) VALUES (?, ?, ?, ?, ?)",
                              [astuple(move) for move in moves])
+
+    def late_links(self, *, node: str = "") -> list[LateLink]:
+        """The canceled links of bridges that may come up after all, or have (#350): every one, or a bridge's."""
+        rows = self._db.execute("SELECT node, hub, hub_dialed, until, stays_out FROM bridge_late WHERE ? IN ('', node) "
+                                "ORDER BY rowid", (node,))
+        return [LateLink(node, hub, bool(hub_dialed), until, bool(stays_out))
+                for node, hub, hub_dialed, until, stays_out in rows]
+
+    def save_late(self, links: Iterable[LateLink]) -> None:
+        """Save these, each in place of an earlier one of the same bridge and hub."""
+        with self._db:
+            self._write_late(links)
+
+    def _write_late(self, links: Iterable[LateLink]) -> None:
+        for link in links:
+            self._delete_late(link.node, link.hub)
+            self._db.execute("INSERT INTO bridge_late (node, hub, hub_dialed, until, stays_out) VALUES (?, ?, ?, ?, ?)",
+                             astuple(link))
+
+    def _delete_late(self, node: str, hub: str) -> None:
+        self._db.execute("DELETE FROM bridge_late WHERE node = ? AND hub = ?", (node, hub))
+
+    def forget_late(self, joins: Iterable[tuple[str, str]]) -> None:
+        """No link between these, as (bridge, hub), is a canceled one any more."""
+        with self._db:
+            for join in joins:
+                self._delete_late(*join)
 
     def forget_move(self, move: BridgeMove) -> None:
         """This move is over: the bridge isn't in both of its hubs."""
