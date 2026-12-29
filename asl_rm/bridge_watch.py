@@ -247,8 +247,10 @@ class BridgeWatch:
         # Bridges whose links changes are about to change, or wait for, and how many do: no round finishes an earlier move of
         # one meanwhile (#344).
         self._changing: Counter[str] = Counter()
-        # Each (bridge, hub) link that a change, or a round that finishes one, last told to go, until it is seen gone.
-        self._told_to_go: dict[tuple[str, str], ToldToGo] = {}
+        # Each (bridge, hub) link that a change, or a round that finishes one, last told to go, until it is seen gone. Those
+        # of an Undo that saved a drop again are still known after a restart (#351).
+        self._told_to_go: dict[tuple[str, str], ToldToGo] = {
+            join: ToldToGo(at) for join, at in store.told_to_go().items()}
         # How long ``settled`` waits for one. On the engine's clock it has had its time by then.
         self.settle_seconds = RETRY
         # Each (bridge, hub) whose drop this round sent and its node took: out already, though the links read show it in.
@@ -661,18 +663,21 @@ class BridgeWatch:
         No round runs from then until it is sent and the choices made with the move (``ForWatch.ends``) are forgotten: one
         that found this hub linked out would save a drop for it in place of this one, one that found the bridge kept in by
         such a choice would dial it back, and one that found it still in its own hub would take the drop as over. A round
-        after that knows a link that was told to go and still shows (``_going``). After a stop in between, a round finds the
-        bridge in one hub and a drop for another, as when someone linked it by hand, or for that one: it leaves the bridge
-        there, and forgets the drop once it could go back.
+        after that knows a link that was told to go and still shows (``_going``), also after a restart, as that is saved with
+        the drop (#351). After a stop before it was sent, and with that time over, a round finds the bridge in one hub and a
+        drop for another, as when someone linked it by hand, or for that one: it leaves the bridge there, and forgets the drop
+        once it could go back.
 
         The Undo of a Disconnect may have links to make, and their dials can take long. So rounds run meanwhile, and
         ``_moving_in`` alone keeps them from returning the bridge.
         """
         name = self.verbs.name
         async with nullcontext() if change.connects else self._lock:
+            joins = map(self.verbs.bridge_join, change.dropped)
+            told = {join: self.clock() for join in joins if join and join[0] == drop.node}
             earlier = self.saved_drop(drop.node)  # a round may have just taken it out of the hub it was moved to
             try:
-                self.store.bridge_dropped(drop)
+                self.store.bridge_dropped(drop, told)
             except sqlite3.Error as exc:
                 raise VerbError(f"it couldn't be saved that {name(drop.node)} is to go back to {name(drop.hub)}, so nothing "
                                 f"was sent: {exc}") from exc

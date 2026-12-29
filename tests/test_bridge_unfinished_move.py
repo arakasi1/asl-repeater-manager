@@ -15,7 +15,7 @@ from test_scheduled_links import EVENT_1, EVENT_2, EVENT_GUEST, HUB, STATEWIDE, 
 
 from asl_rm.ami import AmiError
 from asl_rm.bridge_watch import RETRY
-from asl_rm.scheduled_links import BridgeMove
+from asl_rm.scheduled_links import BridgeDrop, BridgeMove
 from asl_rm.verbs import VerbError
 
 HUB_LETS_GO = f"{HUB} ilink 11 {BRIDGE}"
@@ -797,6 +797,15 @@ class StoreTests(BackupTests):
         await self.restore(blob)
         await self.engine.bridge_watch.tick(self.now)
         self.assertEqual(set(self.linked(BRIDGE)), {EVENT_2})
+
+    async def test_so_does_what_an_undo_told_to_go(self):
+        blob = await self.backup()
+        self.store.bridge_dropped(BridgeDrop(BRIDGE, HUB, "Transceive", True, HUB, STATEWIDE, self.now),
+                                  {(BRIDGE, EVENT_2): self.now})
+        await self.restore(blob)
+        self.assertEqual(self.store.told_to_go(), {(BRIDGE, EVENT_2): self.now})
+        self.store.bridge_back(BRIDGE, HUB)
+        self.assertEqual(self.store.told_to_go(), {})
 
 
 if __name__ == "__main__":

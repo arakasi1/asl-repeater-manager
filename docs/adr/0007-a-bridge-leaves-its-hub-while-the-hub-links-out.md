@@ -40,6 +40,7 @@ Settled with Cody (#344). A move links the new hub before it drops the old link,
 - **The old link of an unfinished move doesn't come back.** Whatever is done with the bridge before the move is finished drops that link too, but the Undo of that, or the end of its scheduled link, brings the bridge back to one hub, the one that the move was to. A second link without a saved move is put back with the other.
 - **The rule for a hub that links out comes first.** When the new hub links out by then and nobody chose to keep the bridge in, the bridge leaves that one and stays in the old hub. The move is finished only while the bridge's link to the new hub is up and nothing takes it out of there, so it never ends in no hub.
 - **Nothing counts on a link that was told to go.** It can still show for a moment, or the answer to its drop be lost. An Undo, a move, a Remove or a scheduled link's end that would leave the bridge there waits until it is gone, was refused, or still shows 30 seconds later. Gone, the bridge is linked there anew where it is to be there, and a Remove from the only hub it is left in is refused once.
+- **What an Undo told to go is saved with its drop** (#351, added the same day), so a restart while that link still shows doesn't take it for one made by hand and leave the bridge out.
 
 Not chosen: taking the bridge out of any second hub, whoever linked it there.
 

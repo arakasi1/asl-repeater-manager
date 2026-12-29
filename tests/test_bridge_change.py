@@ -403,7 +403,8 @@ class UndoOfAMoveWhileOutTests(ChangeCase):
                         if carried_out:
                             await self.goes_back_to_its_hub()
                         else:  # with the answer lost, that link could still go for as long as a drop has to show (#345)
-                            await self.stays_where_it_was_moved(RETRY if how == "no answer" and not restart else 0)
+                            # Nor does a restart know whether it was sent (#351).
+                            await self.stays_where_it_was_moved(RETRY if how == "no answer" or restart else 0)
 
     async def test_no_round_acts_between_the_steps(self):
         """Not one that finds the hub free again, which would have it in two, nor one that finds Event 2 linked out, whose
@@ -484,11 +485,40 @@ class UndoOfAMoveWhileOutTests(ChangeCase):
         await self.round([])
         self.is_left({HUB})
 
+    async def test_the_same_when_the_dashboard_restarts_before_that_link_is_gone(self):
+        """Stopped as the drop was sent, or after, and its first rounds still see the link (#351)."""
+        for how in ("as it is sent", "after it", "after a round"):
+            with self.subTest(how):
+                await self.again()
+                if how == "as it is sent":
+                    self.drop(HUB, STATEWIDE)
+                    await self.canceled("undo", "ada")
+                else:
+                    self.drop(HUB, STATEWIDE)
+                    self.drop_shows_late(EVENT_2)
+                    self.assertTrue((await self.change("undo", "ada")).ok)
+                if how == "after a round":
+                    self.dial(HUB, NET)  # so the drop is saved again, for another outside link
+                    await self.watch()
+                    self.drop(HUB, NET)
+                await self.restart()
+                for _ in range(2):
+                    await self.round([])
+                self.drop(BRIDGE, EVENT_2)
+                await self.round([RETURNS])
+                await self.round([])
+                self.is_left({HUB})
+
     async def test_with_the_dropped_link_still_there_much_later_it_stays_in_that_one_hub(self):
-        await self.undone_with_its_hub_free()
-        self.now += RETRY + 1
-        await self.round([])
-        self.is_left({EVENT_2})
+        for restart in (False, True):
+            with self.subTest(restart=restart):
+                await self.again()
+                await self.undone_with_its_hub_free()
+                if restart:
+                    await self.restart()
+                self.now += RETRY + 1
+                await self.round([])
+                self.is_left({EVENT_2})
 
     async def test_linked_to_another_hub_by_hand_while_the_dropped_link_still_shows_it_stays_there(self):
         await self.undone_with_its_hub_free()
@@ -593,6 +623,17 @@ class UndoOfAMoveBackInWhileOutTests(ChangeCase):
         self.on_send = None
         await self.round([])
         self.is_left({HUB}, OUT_FOR_STATEWIDE)
+        self.drop(BRIDGE, HUB)
+        await self.round([RETURNS])
+        await self.round([])
+        self.is_left({HUB})
+
+    async def test_the_same_when_the_dashboard_restarts_before_that_link_is_gone(self):
+        self.drop(HUB, STATEWIDE)
+        self.drop_shows_late(HUB)
+        self.assertTrue((await self.change("undo", "ada")).ok)
+        await self.restart()
+        await self.round([])
         self.drop(BRIDGE, HUB)
         await self.round([RETURNS])
         await self.round([])

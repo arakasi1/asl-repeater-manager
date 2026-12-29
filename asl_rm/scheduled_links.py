@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import sqlite3
 import unicodedata
-from collections.abc import Collection, Iterable, Iterator, Sequence
+from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import asdict, astuple, dataclass, field, replace
 from datetime import date, timedelta, tzinfo
 from pathlib import Path
@@ -421,7 +421,8 @@ class ScheduledLinkStore(SQLiteStore):
 
     Also the bridges the dashboard dropped from their hubs (``bridge_drops``, #224), which aren't in ``tables``: backups
     from before them are still good. Nor are the choices to keep a bridge in (``bridge_keeps``, #317), the outside
-    links that runs keep bridges in for (``run_links``, #319), and the moves of bridges to finish (``bridge_moves``, #344).
+    links that runs keep bridges in for (``run_links``, #319), the moves of bridges to finish (``bridge_moves``, #344), and
+    which links of a bridge an Undo told to go as it saved a drop again (``bridge_told``, #351).
     """
 
     tables = ("links", "runs", "dropped")
@@ -487,6 +488,11 @@ class ScheduledLinkStore(SQLiteStore):
                 hub_dialed INTEGER NOT NULL,
                 target_dialed INTEGER NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS bridge_told (
+                node TEXT NOT NULL,
+                hub TEXT NOT NULL,
+                at REAL NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS run_links (
                 run INTEGER NOT NULL,
                 source TEXT NOT NULL,
@@ -518,6 +524,7 @@ class ScheduledLinkStore(SQLiteStore):
         out = self.bridge_drops()  # live too, so they come back
         kept = self.bridge_keeps()  # and so are the choices to keep one in (#317)
         moves = self.bridge_moves()  # and the moves to finish (#344)
+        told = self.told_to_go()  # and the links that may be going (#351)
         super().restore_from(path)
         with self._db:
             self._db.execute("DELETE FROM dropped")
@@ -535,6 +542,8 @@ class ScheduledLinkStore(SQLiteStore):
             self._write_bridge_keeps(kept)
             self._db.execute("DELETE FROM bridge_moves")
             self._write_bridge_moves(moves)
+            self._db.execute("DELETE FROM bridge_told")
+            self._write_told_to_go(told)
 
     # ---- the scheduled links ----
 
@@ -741,10 +750,24 @@ class ScheduledLinkStore(SQLiteStore):
         return [BridgeDrop(row["node"], row["hub"], row["mode"], None if row["permanent"] is None else bool(row["permanent"]),
                            row["source"], row["remote"], row["at"]) for row in rows]
 
-    def bridge_dropped(self, drop: BridgeDrop) -> None:
-        """Save a bridge's drop before it is sent, in place of any earlier one of that bridge: it goes back to one hub."""
+    def bridge_dropped(self, drop: BridgeDrop, told: Mapping[tuple[str, str], float] | None = None) -> None:
+        """Save a bridge's drop before it is sent, in place of any earlier one of that bridge: it goes back to one hub.
+
+        ``told`` has the links to hubs that an Undo tells to go with that, and when, as in ``told_to_go`` (#351). They may
+        still show after a restart. Kept until the drop is forgotten."""
         with self._db:
             self._write_bridge_drop(drop)
+            if told:
+                self._db.execute("DELETE FROM bridge_told WHERE node = ?", (drop.node,))
+                self._write_told_to_go(told)
+
+    def told_to_go(self) -> dict[tuple[str, str], float]:
+        """When each link of a bridge to a hub was told to go by an Undo that saved a drop again, as (bridge, hub)."""
+        return {(row["node"], row["hub"]): row["at"] for row in self._db.execute("SELECT * FROM bridge_told ORDER BY rowid")}
+
+    def _write_told_to_go(self, told: Mapping[tuple[str, str], float]) -> None:
+        self._db.executemany("INSERT INTO bridge_told (node, hub, at) VALUES (?, ?, ?)",
+                             [(*join, at) for join, at in told.items()])
 
     def _write_bridge_drop(self, drop: BridgeDrop) -> None:
         self._db.execute("DELETE FROM bridge_drops WHERE node = ?", (drop.node,))
@@ -774,7 +797,8 @@ class ScheduledLinkStore(SQLiteStore):
     def bridge_back(self, node: str, hub: str) -> None:
         """Forget a bridge's drop from a hub: it is back, or someone linked it somewhere else."""
         with self._db:
-            self._db.execute("DELETE FROM bridge_drops WHERE node = ? AND hub = ?", (node, hub))
+            if self._db.execute("DELETE FROM bridge_drops WHERE node = ? AND hub = ?", (node, hub)).rowcount:
+                self._db.execute("DELETE FROM bridge_told WHERE node = ?", (node,))
 
     # ---- the choices to keep a bridge in (#317) ----
 
