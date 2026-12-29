@@ -17,8 +17,9 @@ from typing import Any
 from .action_kinds import for_operators  # Fork feature (operators' Action log)
 from .store import SQLiteStore
 
-MAX_FIELD = 200
-# Fork feature (action log): each entry's result, and the filters, search and export below.
+# A detail can hold why several links failed, each with Asterisk's or a gate's own words, and then the commands (#356).
+MAX_DETAIL = 1000
+# Each entry's result, and the filters, search and export below.
 DONE = "done"
 REFUSED = "refused"
 FAILED = "failed"
@@ -32,7 +33,7 @@ View = tuple[str, list[Any]]
 EVERYTHING: View = ("actions", [])
 
 
-def _clip(value: Any, limit: int = MAX_FIELD) -> str:
+def _clip(value: Any, limit: int) -> str:
     text = " ".join(str(value or "").split())
     return text if len(text) <= limit else text[: limit - 1] + "…"
 
@@ -142,8 +143,8 @@ class ActionLog(SQLiteStore):
         result = result if result in RESULTS else FAILED
         self._db.execute(
             "INSERT INTO actions (at, user, peer, action, node, target, detail, result) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            (now, _clip(user, 64), _clip(peer, 64), _clip(action, 64), _clip(node, 32), _clip(target, 64), _clip(detail),
-             result),
+            (now, _clip(user, 64), _clip(peer, 64), _clip(action, 64), _clip(node, 32), _clip(target, 64),
+             _clip(detail, MAX_DETAIL), result),
         )
         self._db.commit()
         self.prune(now)

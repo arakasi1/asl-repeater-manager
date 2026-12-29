@@ -2390,8 +2390,9 @@ async def _run_change(request: web.Request, action: str, user: User, plan: Calla
         confirm, box = question.args
         return web.json_response({"ok": False, "confirm": confirm, **({"keep": box} if box else {})})
     kept = engine.verbs.kept_in(outcome.change.keeps) if outcome.connected else []
+    # Why it failed comes first, so that the log cuts a long detail in the commands (#356).
     _log(request, action, node=outcome.change.node, target=outcome.change.target,
-         detail=" · ".join(filter(None, [*outcome.commands, *kept, outcome.error])), result=DONE if outcome.ok else FAILED)
+         detail=" · ".join(filter(None, [outcome.error, *outcome.commands, *kept])), result=DONE if outcome.ok else FAILED)
     return web.json_response({
         "ok": outcome.ok,
         "message": outcome.message,

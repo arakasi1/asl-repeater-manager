@@ -1370,7 +1370,7 @@ class ScheduledLinkRunner:
         await self.flag(item.node, self._told(item.name, f"skipped: {why}"), now)
 
     async def _failed(self, run: Run, action: str, now: float, why: str, commands: Iterable[str] = (), target: str = "") -> None:
-        self._log(run, action, now, *commands, f"failed: {why}", target=target, result=FAILED)
+        self._log(run, action, now, f"failed: {why}", *commands, target=target, result=FAILED)
         self.store.report(run.link_id, now, f"failed: {why}")
         await self.flag(run.node, self._told(run.name, f"failed: {why}"), now)
 

@@ -57,10 +57,24 @@ class ActionLogTests(unittest.TestCase):
         self.assertEqual(len(seen), len(set(seen)))
 
     def test_long_and_multiline_text_is_clipped(self):
-        self.log.add("op", "speak", detail="line one\nline two " + "x" * 400, now=1000.0)
+        self.log.add("op", "speak", detail="line one\nline two " + "x" * 1200, now=1000.0)
         (row,) = self.log.recent()
-        self.assertNotIn("\n", row["detail"])
-        self.assertLessEqual(len(row["detail"]), 200)
+        self.assertEqual(row["detail"], "line one line two " + "x" * 981 + "…")
+        self.assertEqual(len(row["detail"]), 1000)
+
+    def test_only_the_detail_is_kept_that_long(self):
+        long = "x" * 1000
+        self.log.add(long, long, node=long, target=long, detail=long, peer=long, now=1000.0)
+        (row,) = self.log.recent()
+        self.assertEqual({key: len(row[key]) for key in ("user", "peer", "action", "node", "target", "detail")},
+                         {"user": 64, "peer": 64, "action": 64, "node": 32, "target": 64, "detail": 1000})
+
+    def test_a_long_detail_is_exported_whole_and_found_by_its_last_word(self):
+        detail = "a reason " * 100 + "ending"
+        self.log.add("op", "link to", detail=detail, now=1000.0)
+        self.log.add("op", "link to", detail="x" * 199 + "…", now=1001.0)  # one that was cut at the old limit
+        self.assertEqual([row["detail"] for row in self.log.export(query="ending")], [detail])
+        self.assertEqual([row["detail"] for row in self.log.export()], ["x" * 199 + "…", detail])
 
     def test_each_entry_has_a_result(self):
         self.log.add("op", "connect", now=1000.0)

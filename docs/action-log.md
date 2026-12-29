@@ -13,6 +13,10 @@ Click a row, or press the arrow at its start, to open it for the rest:
 - **From**, for admins: the address it came from, or `schedule` for something the schedule did.
 - **Logged as**: the action's name in the **Action** filter and the CSV (`link to`), with the node and target numbers.
 
+The log keeps 1000 characters of a detail and ends a longer one with "…". That goes for the words of an announcement or a saved sound too. Entries from 1.1.3 and before were cut at 200 characters, and the rest of those is gone.
+
+A change of links that failed is stored with the reason first and the commands after it, also in the CSV, so when one is too long it is the commands that are cut.
+
 What an entry doesn't have is left out. A row stays open through **Refresh** and **Load older**. On a phone each row is two or three lines, with the same arrow.
 
 ## Results

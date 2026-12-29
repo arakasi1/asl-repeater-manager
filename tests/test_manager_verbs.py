@@ -749,6 +749,35 @@ class NotTakenBackTests(VerbCase):
         self.assertEqual(said, "Canyon Point refused the link: no such node. Nothing was dropped. Canceling the link from Canyon "
                                f"Point to {OUTSIDE} failed: try later. {self.MAY_COME_UP}")
 
+    # What Asterisk and the gate say, as long as it gets.
+    NO_COMMAND = ("No such command 'rpt cmd 1992 ilink 11 1994' (type 'core show help rpt cmd' for other possible commands)")
+
+    def logged(self):
+        return self.log.recent(1)[0]["detail"]
+
+    async def test_the_action_log_has_the_whole_reason_and_then_the_commands(self):
+        for why in ("try later", "1981 is not in connect targets", self.NO_COMMAND):
+            with self.subTest(why):
+                self.on_send = lambda command, _local, why=why: "OK" if " ilink 13 " in command else f"Error: {why}"
+                said = await self.error("move", node=CANYON, target=EVENT_1, confirm=True)
+                self.assertIn(f"Canceling it failed: {why}. ", said)
+                self.assertEqual(self.logged(), f"{said} · rpt cmd {CANYON} ilink 13 {EVENT_1} · rpt cmd {CANYON} ilink 11 {EVENT_1}")
+
+    async def test_the_action_log_cuts_the_commands_of_a_failed_change_and_not_its_reason(self):
+        far = [HUB, OUTSIDE, MONITOR, STATEWIDE]
+        await self.moved_from(*(demo_network.Link(CANYON, other) for other in far))
+        self.on_send = lambda command, _local: "OK" if command.endswith(f"ilink 13 {STATEWIDE}") else (
+            f"Error: {self.NO_COMMAND}" if " ilink 11 " in command else None)
+        said = await self.error("undo", confirm=True)
+        self.assertEqual(said.count(self.NO_COMMAND), 4)
+        detail = self.logged()
+        self.assertTrue(detail.startswith(f"{said} · rpt cmd {CANYON} ilink 13 "), detail)
+        self.assertEqual((len(detail), detail[-1]), (1000, "…"))
+
+    async def test_the_action_log_has_the_commands_of_a_change_that_worked_first(self):
+        await self.moved_from(demo_network.Link(CANYON, HUB))
+        self.assertEqual(self.logged(), f"rpt cmd {CANYON} ilink 13 {EVENT_1} · rpt cmd {CANYON} ilink 11 {HUB}")
+
 
 class InTwoHubsTests(VerbCase):
     """A repeater found in two hubs (a link from the Asterisk console): the verbs bring it back to one."""

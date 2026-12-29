@@ -119,12 +119,15 @@ class ScheduledMoveTests(ScheduleCase):
         self.engine.verbs.confirm_seconds = 0.2
         why = "this node's gate doesn't take that command from the login it came with"
         self.on_send = lambda command, local: "OK" if " ilink 13 " in command else f"Error: {why}"
-        saved = self.job("move", CANYON, EVENT_1)
+        saved = self.job("move", CANYON, EVENT_1, note=(note := "n" * 80))
         await self.engine.run_due(DUE)
         said = (f"failed: The link from Event 1 to Canyon Point did not come up within 0 s. Canceling it failed: {why}. Nothing was "
                 "dropped. It may still come up, so check its links.")
         self.assertIn(said, self.store.get(saved.id).last_result)
         self.assertIn(said, self.flags()[CANYON])
+        detail = self.log.recent(1)[0]["detail"]
+        self.assertTrue(detail.startswith(f"{note} · {said}"), detail)
+        self.assertTrue(detail.endswith(f"rpt cmd {EVENT_1} ilink 11 {CANYON}"), detail)
 
     async def test_an_old_link_that_stays_up_is_not_reported_as_moved(self):
         self.engine.verbs.confirm_seconds = 0.3

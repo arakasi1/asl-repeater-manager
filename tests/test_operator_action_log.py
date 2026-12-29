@@ -127,10 +127,17 @@ class OperatorsLog(HistoryApp):
     async def test_an_address_cut_short_by_the_longest_detail_is_taken_out_too(self):
         for address in (ADDRESS, "2001:db8:aaaa:bbbb::77"):
             for kept in range(6, len(address)):
-                filler = "x" * (199 - kept - 1)
+                filler = "x" * (999 - kept - 1)
                 self.add("speak", node=self.first_node, detail=f"{filler} {address} and more words after it")
                 detail = (await self.list(limit=1))["items"][0]["detail"]
                 self.assertEqual(detail, f"{filler} (hidden)", address[:kept])
+
+    async def test_an_address_in_a_long_detail_or_in_one_cut_at_the_old_limit_is_taken_out(self):
+        filler = "a word " * 120
+        self.add("link to", node=self.first_node, detail=f"{filler}{ADDRESS} · rpt cmd 1 ilink 13 2")
+        self.assertEqual((await self.list(limit=1))["items"][0]["detail"], f"{filler}(hidden) · rpt cmd 1 ilink 13 2")
+        self.add("link to", node=self.first_node, detail=f"{'x' * 190} {ADDRESS[:7]}…")
+        self.assertEqual((await self.list(limit=1))["items"][0]["detail"], f"{'x' * 190} (hidden)")
 
     async def test_ordinary_texts_are_left_as_they_are(self):
         for text in (
@@ -350,7 +357,7 @@ class LostRightsTests(SiteCase):
                                ("gone-quill may no longer link these nodes", "gone-quill may n"),
                                ("only admins may schedule monitor on a hub network", "only admins may s")):
             for kept in range(len(telling), len(words)):
-                filler = "x" * (199 - kept - 1)
+                filler = "x" * (999 - kept - 1)
                 self.engine.record("ada", "scheduled link start", node=CANYON, detail=f"{filler} {words} and more words after it")
                 self.assertEqual((await self.details("reader"))[0], f"{filler} {self.NEUTRAL}", words[:kept])
 

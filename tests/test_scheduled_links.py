@@ -285,12 +285,15 @@ class HubControlTests(RunnerCase):
 
     async def says_that_it_may_still_come_up(self, cancel, why):
         """The start's new link doesn't come up, and ``cancel`` is what comes of taking it back."""
-        link = self.schedule(CANYON, EVENT_1)
+        name = "The longest name a link can have: 40 let"
+        link = self.schedule(CANYON, EVENT_1, name=name)
         self.on_send = lambda command, _local: "OK" if " ilink 13 " in command else cancel()
         await self.tick("19:45")
         said = (f"failed: The link from Event 1 to Canyon Point did not come up within 0 s. Canceling it failed: {why}. Nothing "
                 "was dropped. It may still come up, so check its links.")
-        self.assertEqual((self.result(link), self.flags()[CANYON]), (said, f'Scheduled link "Sunday Net": {said}'))
+        self.assertEqual((self.result(link), self.flags()[CANYON]), (said, f'Scheduled link "{name}": {said}'))
+        self.assertEqual(self.log.recent(1)[0]["detail"], f"{name} · {said} · rpt cmd {EVENT_1} ilink 13 {CANYON} · "
+                                                          f"rpt cmd {EVENT_1} ilink 11 {CANYON}")
         self.assertEqual(set(self.linked(CANYON)), {HUB})
 
     async def test_a_start_whose_new_link_cannot_be_canceled_says_so(self):
