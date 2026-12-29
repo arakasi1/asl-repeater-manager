@@ -2722,7 +2722,8 @@ class SocketCapApp(SiteApp):
 
     async def refused(self, address=ADDRESS):
         """The status of a connection the server refuses before the upgrade."""
-        with self.assertNoLogs(level="WARNING"):
+        # Only the dashboard's own: on a busy machine asyncio's debug mode warns of a step that took long.
+        with self.assertNoLogs("asl_rm", "WARNING"):
             with self.assertRaises(WSServerHandshakeError) as caught:
                 await self.connect(address)
         return caught.exception.status
