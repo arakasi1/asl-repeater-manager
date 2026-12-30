@@ -223,8 +223,9 @@ function linksPath(item) {
 
 function runningItem(run) {
   const item = document.createElement("li");
+  const moved = `. ${nodeLabel(run.node) || run.node} was moved by hand and isn't on ${nodeLabel(run.target) || run.target} now.`;
   item.append(linksText("strong", "", run.name), ` is running: ${linksPath(run)}, ${run.waiting
-    ? `waiting for a pause since ${run.ends_label}` : `until ${run.ends_label}`}`);
+    ? `waiting for a pause since ${run.ends_label}` : `until ${run.ends_label}`}${run.moved ? moved : ""}`);
   return item;
 }
 

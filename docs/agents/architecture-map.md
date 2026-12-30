@@ -252,6 +252,7 @@ Entered from `netmapPhoneLayout` when `size.cards` is set. `css/netmap-spine.css
 - That line's RX lamp follows `network_view`'s `on_air`, and the bridge's own receiver on a page that follows it.
 - `hub-schedule.js` paints each hub box's schedule line, On now or Up next, from the socket's `hub_schedule`, in place of the hub card's "Next:" line.
 - `hub_schedule.py` makes that message, cut by `limited_view.public_hub_schedule`: on now from the runs, the week's starts from `ScheduledLink.starts` by `next_on_hubs`'s rule.
+- A run whose node is off its target is left out of that message (#363): `ScheduledLinkRunner.look_for_moved` reads the links of each run on every engine tick, apart from the runner's own `tick`, and once as the engine starts, before pages are told anything; `has_moved` says what it last saw. It is kept in memory only. The rule is `is_off`; when nobody can tell, what was seen last stands.
 - Each start carries the server's day heading, so the message changes, and goes out again, as the day turns.
 - The box's line is in its redraw signature (`hubBoxShape`, with its name, which wraps to three lines, #283).
 - The line opens the hub's 7-day agenda (#269): one lazily built `<dialog>` adopted by `popups.js`, a bottom sheet on a phone.

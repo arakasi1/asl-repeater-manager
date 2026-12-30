@@ -21,6 +21,7 @@ from asl_rm.config import NodeConfig, Settings
 from asl_rm.monitor import Engine
 from asl_rm.scheduled_links import LINKED, STARTING, ScheduledLink, ScheduledLinkStore
 from test_scheduled_link_end import EndCase
+from test_scheduled_link_faults import FaultCase
 from test_scheduled_links import (
     CANYON, EVENT_1, EVENT_2, EVENT_GUEST, HUB, MESA, OUTSIDE, PARTNER_HUB, RIDGE, SUNDAY, SiteCase, at,
 )
@@ -305,6 +306,120 @@ class OnNowTests(HubScheduleCase):
         self.assertEqual(message["data"][EVENT_1]["now"]["name"], "Sunday Net")
         self.assertNotIn(at("19:45"), [entry["start"] for entry in message["data"][EVENT_1]["upcoming"]])
         release.set()
+
+
+class OffTargetTests(FaultCase, HubScheduleCase):
+    """On now goes while the node of the run is off its target, and comes back when someone links it there again (#363)."""
+
+    async def shown(self, page, node=CANYON, hub=EVENT_1):
+        """What the page was told last: on now in the hub's box and on the node's card, by name; None when nothing new was."""
+        if not (told := await self.so_far(page)):
+            return None
+        return tuple(item and item["now"] and item["now"]["name"] for item in (told[-1]["data"].get(hub), told[-1]["nodes"].get(node)))
+
+    async def begin(self, **changes):
+        """The scheduled link at its start, with a page open that says it is on."""
+        await self.save(**changes)
+        await self.clock_at("19:45")
+        await self.clock_at("19:46")  # next week's start is within the week from here on
+        page, _ = await self.open()
+        return page
+
+    async def test_on_now_goes_when_the_node_is_moved_and_comes_back_when_it_is_linked_there_again(self):
+        page = await self.begin()
+        self.drop(CANYON, EVENT_1)
+        self.dial(EVENT_2, CANYON)
+        await self.clock_at("19:50")
+        [message] = await self.so_far(page)
+        for line, start in ((message["data"][EVENT_1], message["data"][EVENT_1]["upcoming"][0]),
+                            (message["nodes"][CANYON], message["nodes"][CANYON]["next"])):
+            self.assertEqual((line["now"], start["start"]), (None, at("19:45", 24)))  # next week's is up next
+        self.drop(CANYON, EVENT_2)
+        self.dial(EVENT_1, CANYON)
+        await self.clock_at("20:00")
+        self.assertEqual(await self.shown(page), ("Sunday Net", "Sunday Net"))
+        self.sent.clear()
+        await self.clock_at("20:00:10")
+        self.assertEqual((await self.shown(page), self.sent), (None, []))  # nothing changed, so nothing is told or sent
+
+    async def test_it_stays_through_a_redial_a_short_dropout_and_a_hub_that_cannot_be_read(self):
+        page = await self.begin()
+        self.blip(EVENT_1, CANYON)  # only the hub shows that it is redialing
+        await self.clock_at("19:50")
+        self.redialing.clear()
+        self.empty_reads = {CANYON: 1, EVENT_1: 1}
+        await self.clock_at("19:51")
+        self.assertEqual(self.empty_reads, {CANYON: 0, EVENT_1: 0})
+        self.drop(CANYON, EVENT_1)
+        self.silent = {EVENT_1}
+        await self.clock_at("19:52")
+        self.assertIsNone(await self.shown(page))
+        self.silent = set()  # it is back, and doesn't have the node
+        await self.clock_at("19:53")
+        self.assertEqual(await self.shown(page), (None, None))
+        self.silent = {EVENT_1}
+        await self.clock_at("19:54")
+        self.assertIsNone(await self.shown(page))  # gone when last seen, and nobody knows better
+
+    async def test_a_hub_on_an_outside_node_stays_on_now_while_it_cannot_be_read_itself(self):
+        page = await self.begin(node=EVENT_1, target=OUTSIDE)
+        self.drop(EVENT_1, OUTSIDE)
+        self.silent = {EVENT_1}
+        await self.clock_at("19:50")
+        self.assertIsNone(await self.shown(page))
+        self.silent = set()
+        await self.clock_at("19:51")
+        self.assertEqual(await self.shown(page), (None, None))
+
+    async def test_a_node_that_was_on_the_target_before_the_start_stays_on_now_wherever_it_goes(self):
+        page = await self.begin(target=HUB)
+        self.drop(CANYON, HUB)
+        await self.clock_at("19:50")
+        self.assertIsNone(await self.shown(page, hub=HUB))
+
+    async def test_a_restart_does_not_bring_it_back(self):
+        await self.save(node=MESA, target=EVENT_2, name="Late Net")
+        await self.begin()
+        self.drop(CANYON, EVENT_1)
+        await self.restart()
+        self.engine.settings.network_map = "local"
+        told = []
+        tell = self.engine.hub.tell
+
+        async def noted(message, data, **beside):
+            if message.name == "hub_schedule":
+                told.append({hub: line["now"] and line["now"]["name"] for hub, line in data.items()})
+            await tell(message, data, **beside)
+
+        self.engine.hub.tell = noted
+        await self.engine.start()
+        self.assertEqual({(line[EVENT_1], line[EVENT_2]) for line in told}, {(None, "Late Net")})
+
+    async def test_an_event_of_several_links_stays_on_now_while_one_of_its_nodes_is_there(self):
+        await self.save(node=MESA)
+        page = await self.begin()
+        self.drop(CANYON, EVENT_1)
+        await self.clock_at("19:50")
+        self.assertEqual(await self.shown(page), ("Sunday Net", None))
+        self.drop(MESA, EVENT_1)
+        await self.clock_at("19:51")
+        self.assertEqual(await self.shown(page, MESA), (None, None))
+
+    async def test_the_run_goes_on_and_the_dialog_says_that_its_node_was_moved(self):
+        async def running():
+            _, listed = await self.call("GET", user="op")
+            return [(run["name"], run["moved"]) for run in listed["running"]]
+
+        await self.begin()
+        self.assertEqual(await running(), [("Sunday Net", False)])
+        self.drop(CANYON, EVENT_1)
+        await self.clock_at("19:50")
+        self.assertEqual(await running(), [("Sunday Net", True)])
+        self.dial(EVENT_1, CANYON)
+        await self.clock_at("20:00")
+        self.assertEqual(await running(), [("Sunday Net", False)])
+        await self.tick("21:00")
+        self.assertEqual(set(self.linked(CANYON)), {HUB})  # ended, and put back, as if nothing had happened
 
 
 class WaitTests(EndCase, HubScheduleCase):

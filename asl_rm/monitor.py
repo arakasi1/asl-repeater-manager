@@ -634,6 +634,9 @@ class Engine:
         if self._recording():
             self.key_listener.start()
         await self.start_callsign_names()  # Fork feature (callsign names)
+        if self.link_runner is not None:
+            # First, or On now would come back for a run whose node was moved off its target before the restart (#363).
+            await self.link_runner.look_for_moved()
         await self.publish_link_names()  # Fork feature (scheduled links): of the runs a restart left in progress
         await self.publish_next_links()  # Fork feature (next scheduled link)
         if self.far is not None:  # Fork feature (network map far rings)
@@ -1364,9 +1367,9 @@ class Engine:
         if self.link_runner is None:
             return
         self._summarize_runs()
-        # Fork feature (next scheduled link): apart from the runner's tick, so neither waits for or fails with the other.
-        # Fork feature (scheduled link countdown): something else that was scheduled, changed or removed can move a latest end.
-        for work in (self.link_runner.tick(self.clock()), self.publish_next_links(), self.publish_link_ends()):
+        # Apart from the runner's tick, so that none of them waits for or fails with another. The ends are told each time, as
+        # something else that was scheduled, changed or removed can move a latest end.
+        for work in (self.link_runner.tick(self.clock()), self.publish_next_links(), self.publish_link_ends(), self._look_for_moved()):
             self._start_link_work(work)
 
     def _start_link_work(self, work: Coroutine[Any, Any, None]) -> None:
@@ -1379,6 +1382,11 @@ class Engine:
         self._link_ticks.discard(tick)
         if not tick.cancelled() and tick.exception() is not None:
             log.error("scheduled links: tick failed; retrying", exc_info=tick.exception())
+
+    async def _look_for_moved(self) -> None:
+        """On now goes while the node of a run is off its target, and comes back with it (#363)."""
+        if await self.link_runner.look_for_moved():
+            await self.publish_hub_schedule()
 
     def _end_waited(self) -> None:
         """Fork feature (scheduled link countdown): an end began to wait, waits for something else or goes ahead."""
@@ -1446,7 +1454,8 @@ class Engine:
         try:
             now = self.clock()
             hubs = self.verbs.hubs
-            runs = self.scheduled_links.runs()
+            # One whose node was moved off its target isn't on now, whatever its end time says (#363).
+            runs = [run for run in self.scheduled_links.runs() if not self.link_runner.has_moved(run)]
             links = self.scheduled_links.links()
             schedule = limited_view.public_hub_schedule(on_now(runs, hubs), up_next(links, runs, hubs, now), now)
             # Fork feature (a repeater's own line, #284): by the node each link moves.

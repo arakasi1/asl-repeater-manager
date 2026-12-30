@@ -230,6 +230,8 @@ class ScheduledLinkRunner:
         self._since: dict[tuple[int, str], float] = {}
         # When an old link was made again without even being dialed, by run and far end.
         self._undialed: dict[tuple[int, str], list[float]] = {}
+        # The runs whose node was off its target when that was last looked at (``look_for_moved``).
+        self._off: set[int] = set()
 
     async def tick(self, now: float) -> None:
         """End and start what is due at ``now``; returns when that is done."""
@@ -289,6 +291,32 @@ class ScheduledLinkRunner:
     def named_runs(self) -> list[Run]:
         """The runs whose link is up and was made by them, so that pages name it."""
         return [run for run in self.store.runs() if run.made and run.phase in (*ON_TARGET, ENDING)]
+
+    async def look_for_moved(self) -> bool:
+        """Look which runs have their node off the target now, for ``has_moved``; returns whether that changed.
+
+        Apart from ``tick``, so that it holds up nothing: a node that is gone is read for a few seconds.
+        """
+        before = set(self._off)
+        runs = [run for run in self.store.runs() if run.phase in ON_TARGET]
+        self._off &= {run.id for run in runs}
+
+        async def look(run: Run) -> None:
+            try:
+                off = await self.is_off(run)
+            except VerbError:
+                return  # nobody can tell now, so what was seen last stands
+            if off:
+                self._off.add(run.id)
+            else:
+                self._off.discard(run.id)
+
+        await asyncio.gather(*(self._work(("look", run.id), look(run)) for run in runs if ("look", run.id) not in self._working))
+        return self._off != before
+
+    def has_moved(self, run: Run) -> bool:
+        """Whether the run's node was off its target when last looked at. Not once the run's own end takes it off."""
+        return run.phase in ON_TARGET and run.id in self._off
 
     def latest_end(self, run: Run, now: float) -> float:
         """When the run's end goes ahead whatever is on the air, as things are set up now (``_may_end`` decides)."""
@@ -1043,6 +1071,10 @@ class ScheduledLinkRunner:
         saved = self._saved_drop(run)
         return saved is not None and saved.hub == run.target and not self._elsewhere(
             run, await self.verbs.links_now(run.node, run.target))
+
+    async def is_off(self, run: Run) -> bool:
+        """Whether the link the run made is gone and isn't coming back by itself. Raises Unread when it can't be told."""
+        return run.made and await self.verbs.has_left(run.node, run.target) and not await self._out_for_a_link(run)
 
     def _saved_drop(self, run: Run) -> BridgeDrop | None:
         return self.verbs.bridge_watch.saved_drop(run.node) if run.node in self.verbs.bridges else None

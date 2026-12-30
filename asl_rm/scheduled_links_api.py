@@ -66,7 +66,8 @@ async def scheduled_links_get(request: web.Request) -> web.Response:
     now = datetime.fromtimestamp(engine.clock()).astimezone()
     return web.json_response({
         "links": [_link_payload(engine, user, link) for link in engine.scheduled_links.links() if shown(link)],
-        "running": [run.as_dict() for run in engine.scheduled_links.under_way() if shown(run)],
+        "running": [{**run.as_dict(), "moved": engine.link_runner.has_moved(run)}
+                    for run in engine.scheduled_links.under_way() if shown(run)],
         "nodes": [node for node in engine.settings.display_order()
                   if user.can_command(node) and engine.settings.node_info(node).role in ("hub", "repeater", "bridge")],
         # The bridges a hub's link may keep in (#319), only on a site with one.

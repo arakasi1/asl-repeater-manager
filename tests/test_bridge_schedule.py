@@ -700,6 +700,19 @@ class PublicTests(BridgeSiteCase):
         message = (await self.so_far(_socket))[-1]
         self.assertEqual((message["data"][EVENT_1]["now"]["name"], message["nodes"]), ("Sunday Net", {}))
 
+    async def test_it_stays_on_now_while_the_bridge_is_out_for_an_outside_link_and_goes_when_someone_moves_it(self):
+        await self.save()
+        await self.clock_at("19:45")
+        page, _ = await self.open()
+        self.dial(EVENT_2, NET)
+        await self.watch("19:46")
+        self.assertEqual(self.linked(BRIDGE), {})
+        await self.clock_at("19:46:10")
+        self.assertEqual((await self.so_far(page))[-1]["data"][EVENT_2]["now"]["name"], "Sunday Net")
+        self.dial(BRIDGE, PARTNER_HUB)
+        await self.clock_at("19:47")
+        self.assertIsNone((await self.so_far(page))[-1]["data"][EVENT_2]["now"])
+
 
 class NoBridgeTests(HubScheduleCase):
     async def test_a_site_without_a_bridge_is_offered_what_it_was(self):

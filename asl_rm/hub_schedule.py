@@ -5,6 +5,7 @@ way and "Up next" otherwise (spec #263), and the line opens the hub's agenda: ev
 days, by day (#269). Which hubs a scheduled link is on follows the Next line's rule
 (``next_on_hubs``): the hub a node is brought into and the hub that dials out, so a hub-to-hub link is on both. What is
 on now comes from the runs, never the clock, so a run that waits for a pause before it ends is on until it has ended.
+The caller leaves out one whose node is off its target (``ScheduledLinkRunner.has_moved``, #363).
 
 A repeater's card has a line of its own (#284): what is on now and next for the node a scheduled link
 moves, where that isn't a hub (``moving``), since a hub has its box. A bridge's card has none.
