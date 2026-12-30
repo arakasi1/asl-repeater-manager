@@ -1,9 +1,9 @@
-// Fork feature (stats and buttons in the hub box, #211): on a site with hubs and the map on, a hub's
-// box holds its name, tag and number, a ⋯ menu (Link to…, Announce, Who can connect, Scheduled links) and
+// The hub box (#211): on a site with hubs and the map on, a hub's
+// box holds its name, tag and number, a ⋯ menu (Link to…, Unlink from …, Announce, Who can connect, Scheduled links) and
 // the day's stats: QSOs, Longest, Typical, Unanswered, Key-ups, Kerchunks, Talk. It stands for the hub on its map, over the
 // rail (js/netmap-cards.js lays it out and measures it), and above its table on the Network card's List
-// (#271). A verb's question shows in the box of the hub it is about. Fork feature (idle hubs on the one
-// map, #272): on a map, a hub with nothing linked has a slim box, its form "idle": no stats, and ⋯
+// (#271). A verb's question shows in the box of the hub it is about. On a map, a hub with nothing linked
+// has a slim box (#272), its form "idle": no stats, and ⋯
 // beside its name (hubBoxForm). It is the same box as before, so a menu or question open in it stays as the hub's last
 // link drops or its first comes.
 //
@@ -60,7 +60,7 @@ function hubBox(id, { where = "list", controls = true } = {}) {
   hubScheduleSlot(box); // js/hub-schedule.js (#268): On now / Up next, under the name
   if (controls) {
     fillHubVerbs(box, id); // js/verbs.js: Link to… in ⋯, which brings in our nodes too (#270)
-    fillHubMenu(box, id); // js/advanced.js: Announce, Who can connect
+    fillHubMenu(box, id); // js/advanced.js: Unlink from …, Announce, Who can connect
     scheduledLinksMenu(box, id, "hub"); // js/scheduled-links.js
     statsFoldAdd(box, id, box.querySelector("header")); // js/stats-fold.js (#215): the arrow on a phone
   }

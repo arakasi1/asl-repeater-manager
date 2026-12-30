@@ -354,10 +354,12 @@ class RightsAndOthersTests(StillInCase):
         self.dial(PARTNER_HUB, HUB)
         self.dial(HUB, STATEWIDE)
         self.drop(BRIDGE, HUB)
-        for node, name in ((CANYON, "Canyon Point"), (PARTNER_HUB, "Valley Hub"), (STATEWIDE, STATEWIDE)):
+        for node, name, sent in ((CANYON, "Canyon Point", f"{HUB} ilink 11 {CANYON}"),
+                                 (PARTNER_HUB, "Valley Hub", f"{PARTNER_HUB} ilink 11 {HUB}"),  # it dialed the hub (#359)
+                                 (STATEWIDE, STATEWIDE, f"{HUB} ilink 11 {STATEWIDE}")):
             with self.subTest(name):
                 outcome = await self.change("remove", HUB, node)
-                self.assertEqual((outcome.ok, outcome.message, self.sent), (True, f"Removed {name} from Hub", [f"{HUB} ilink 11 {node}"]))
+                self.assertEqual((outcome.ok, outcome.message, self.sent), (True, f"Removed {name} from Hub", [sent]))
                 await self.round([])
 
 

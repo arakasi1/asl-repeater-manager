@@ -9,7 +9,7 @@
 //
 // Loaded after verbs.js and before app.js; uses app.js globals (state, $, api,
 // canCommand, setLocalNode, openSounds, ...) and verbs.js's
-// menuItem only when called.
+// menuItem and unlinkItems only when called.
 // renderControl calls clearAdvanced and foldAdvanced; network.js calls fillHubMenu once per hub card.
 
 // Closing loses nothing: the target and the checkboxes live in state, and the bar is rebuilt from it.
@@ -31,17 +31,19 @@ function foldAdvanced(bar) {
   $("advanced-btn").hidden = false;
 }
 
-// ---- The hub card menu: Announce and Who can connect on this hub ----
+// ---- The hub card menu: Unlink from …, Announce and Who can connect on this hub ----
 
-// Fork feature (stats and buttons in the hub box, #211): in a hub box the items join its ⋯, after
-// Link to… (js/verbs.js's actionsMenu, which makes the More menu as it was where there is none yet).
+// In a hub box the items join its ⋯, after Link to… (js/verbs.js's actionsMenu, which makes the More menu as it was where
+// there is none yet).
 function fillHubMenu(card, id) {
   if (!canCommand(id)) return;
   const menu = actionsMenu(card, id, "hub", `Announce and scheduled changes on ${nodeLabel(id) || id}`);
+  const announce = menuItem("Announce", "", menu, () => announceOn(id));
   menu.querySelector(".menu-panel").append(
-    menuItem("Announce", "", menu, () => announceOn(id)),
+    announce,
     menuItem("Who can connect…", "", menu, () => accessOn(id)),
   );
+  unlinkItems(menu, id, card.querySelector(".verb-slot"), announce); // js/verbs.js (#359): the slot fillHubVerbs gave it
 }
 
 // Who can connect for this hub. Operators add and remove nodes on its allow list; the rest is for admins, which

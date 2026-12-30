@@ -1,9 +1,9 @@
-// Fork feature (manager verbs). With node roles configured, people who may
+// The manager verbs. With node roles configured, people who may
 // control a node get Link to…, Disconnect and Schedule in a menu on each repeater tile,
 // Add (our repeaters and other hubs) and Link to… (an outside node or another hub)
 // on each hub card (with the map on, in the hub's box, Link to… in its ⋯, which also
-// brings in our nodes there in place of Add: js/hub-link-ours.js), and a ✕
-// on each hub connection.
+// brings in our nodes there in place of Add: js/hub-link-ours.js), Unlink from …
+// in its ⋯ or More for each link the hub can end (#359), and a ✕ on each hub connection.
 // The server plans every verb, asks a question back for Link to, Add, Remove and
 // Disconnect, and for an Undo that would leave a repeater in no hub (answered
 // inline, here), and keeps the Undo. A Link to's question has a box when that link
@@ -135,6 +135,42 @@ function fillHubVerbs(card, id) {
     const menu = actionsMenu(card, id, "hub", `Link ${name}, announce, and more`);
     menu.querySelector(".menu-panel").append(menuItem("Link to…", linkTitle, menu, link));
   }
+}
+
+// Unlink from … in a hub's ⋯ or More (#359), before the item `next`: the ✕'s Remove, for each link unlinkable() finds as
+// the menu opens. `ask` is where its question shows.
+function unlinkItems(menu, id, ask, next) {
+  const name = nodeLabel(id) || id;
+  let items = [];
+  // On the click that opens it (Enter and Space make one too): its toggle event comes a moment later, when someone may
+  // have seen the old items or tabbed past them.
+  menu.querySelector("summary").addEventListener("click", () => {
+    if (menu.open) return;
+    for (const item of items) item.remove();
+    items = unlinkable(id).map(({ far, called }) => menuItem(`Unlink from ${called}`, `Drop the link between ${name} and ${called}`, menu,
+      (item) => runVerb("remove", { node: id, target: far }, ask, item)));
+    next.before(...items);
+  });
+}
+
+// The links a hub's menu offers to end: to our other hubs, whichever end dialed, for whoever may control both, and those the
+// hub dialed to outside nodes. Repeaters and bridges have Disconnect, and for whoever dialed in there is the ✕. None for a hub
+// this page isn't following, whose links here would be old ones.
+function unlinkable(id) {
+  const connsOf = (hub) => {
+    const snap = state.selected.includes(hub) ? state.nodes.get(hub) : null;
+    return snap?.online ? snap.conns || [] : null;
+  };
+  const own = connsOf(id);
+  if (!own) return [];
+  // A link that is still connecting, or being redialed, shows only at the hub that dials it.
+  const dialing = state.boot.nodes.filter(({ id: hub }) => networkRole(hub) === "hub" && !own.some((conn) => String(conn.node) === hub)
+    && connsOf(hub)?.some((conn) => String(conn.node) === id && conn.direction === "OUT")).map((node) => ({ node: node.id }));
+  return [...own, ...dialing].map((conn) => ({ conn, far: String(conn.node), role: networkRole(conn.node) }))
+    .filter(({ conn, far, role }) => (role === "hub" || (!role && NODE_NUMBER.test(far) && conn.direction === "OUT"))
+      && (!networkNode(far) || canCommand(far)))
+    .sort((a, b) => compareNodes(a.far, b.far))
+    .map(({ conn, far }) => ({ far, called: nodeLabel(far) || outsideName(far, conn.desc).join(" ") }));
 }
 
 // A question slot: `slot` where there is one, else a new one that `place` puts on the page. A hub's box has its own.

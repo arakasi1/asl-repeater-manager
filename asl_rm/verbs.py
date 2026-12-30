@@ -42,18 +42,16 @@ Which node sends a link command depends on the repeater's ``control`` mode:
 ``direct`` sends it to the repeater's own login, ``hub`` has the hub dial or
 drop the repeater. A link with no repeater on it is sent from the hub the verb
 acts on: the hub being linked, the hub a link is removed from, or the partner
-hub being moved or added. With ``hub`` nothing can reach an outside node the
-repeater dialed, so a move replaces its hub links only.
+hub being moved or added. Remove drops a link between two of our hubs from the
+one that dialed it, whichever it is asked on, and Undo dials it again from there
+(#359). With ``hub`` nothing can reach an outside node the repeater dialed, so a
+move replaces its hub links only.
 
 A partner hub (a hub with an ``operator`` tag, ADR 0004) moves like a
 repeater: it joins a club hub, leaves it, or visits an outside node. Link to and
-Add send its links from its own login. Remove sends the drop from the hub it
-names (the card the ✕ is on), so removing it from the club hub goes through
-the club hub's login, and Undo dials the join again from there. Both hubs are
-on the dashboard host's AMI, so either login can send. Its own repeater stays
-in it wherever it goes, so a move leaves that link. Link to on its own card is
-``link``, which plans the same links; another hub can link to it only while it
-sits in no hub.
+Add send its links from its own login. Its own repeater stays in it wherever it
+goes, so a move leaves that link. Link to on its own card is ``link``, which
+plans the same links; another hub can link to it only while it sits in no hub.
 
 Planning reads every node fresh rather than trusting the last poll: nothing
 is polled while no page is open. What is read can change while a plan is made,
@@ -758,7 +756,7 @@ class Verbs:
     @staticmethod
     def _from_its_end(change: Change) -> Change:
         """The links that a change drops, with its own node as their first end: a bridge's that a hub dialed has the hub
-        there (``bridge_links``), and a scheduled link keeps them by the far end. Which end sends each drop stays."""
+        there (``as_dialed``), and a scheduled link keeps them by the far end. Which end sends each drop stays."""
         change.dropped = [replace(link, a=link.b, b=link.a) if link.b == change.node else link for link in change.dropped]
         return change
 
@@ -812,10 +810,10 @@ class Verbs:
         return await self._stays_away(linked)
 
     async def _between(self, hub: str, node: str) -> dict | None:
-        """The link of a hub and a node as the hub has it, or else turned round from the node's side: a repeater or
-        partner hub that is redialing is the only one to show it."""
+        """The link of a hub and a node as the hub has it, or else turned round from the node's side: a repeater or another
+        hub that is still connecting or redialing is the only one to show it."""
         conn = _conns(await self._read(hub)).get(node)
-        if conn is None and self._moves(node):
+        if conn is None and (self._moves(node) or node in self.hubs):
             conn = _conns(await self._read(node)).get(hub)
             return conn and turned(conn)
         return conn
@@ -1058,7 +1056,7 @@ class Verbs:
         if hub in links:
             raise VerbError(f"{self.name(bridge)} is already linked to {self.name(hub)}")
         hubs = self._hubs_in(links)
-        replaced = await self.bridge_links(bridge, {other: links[other] for other in self.hubs if other in links})
+        replaced = await self.as_dialed(bridge, {other: links[other] for other in self.hubs if other in links})
         confirm = self._ask_to_link(bridge, hub, replaced) + self._heard_there(bridge, hub, answer.heard_on)
         if coming is not None and coming.hub != hub and coming.hub not in links:
             # Its link home may be there and not show yet (#343), so it is dropped as if it did. The question doesn't name it.
@@ -1078,13 +1076,13 @@ class Verbs:
             change.touches.add(out_of.hub)
         return change
 
-    async def bridge_links(self, bridge: str, links: Mapping[str, dict]) -> list[Link]:
-        """``as_they_are`` for these links of a bridge, each to be dropped from the end that dialed it when that is one of
-        our hubs: app_rpt may redial a permanent link that the other end dropped."""
+    async def as_dialed(self, node: str, links: Mapping[str, dict]) -> list[Link]:
+        """``as_they_are`` for these links of a bridge, or of a hub (``remove``), but one that another of our hubs dialed as
+        that hub has it, which is then sent its drop: app_rpt may redial a permanent link that the other end dropped."""
         dialed_it = [other for other in links if other in self.hubs and _direction(links[other]) == "IN"]
-        found = await self.as_they_are(bridge, {other: conn for other, conn in links.items() if other not in dialed_it})
+        found = await self.as_they_are(node, {other: conn for other, conn in links.items() if other not in dialed_it})
         for other in dialed_it:
-            found += await self.as_they_are(other, {bridge: turned(links[other])})
+            found += await self.as_they_are(other, {node: turned(links[other])})
         return found
 
     def _leaving(self, bridge: str, links: Mapping[str, dict], as_they_are: Iterable[Link]) -> list[Link]:
@@ -1115,7 +1113,7 @@ class Verbs:
             raise VerbError(f"{self.name(node)} has just been taken out of {listed(map(self.name, sorted(left)))}, so "
                             f"{self.name(hub)} is the only hub it is in. It was left there; remove it again if it is to be in "
                             "no hub")
-        dropped = await self.as_they_are(hub, {node: conn})
+        dropped = await self.as_dialed(hub, {node: conn})  # one to another hub from the end that dialed it (#359)
         # One question whether or not it strands a repeater: a stray ✕ drops a live link.
         confirm = f"Remove {self.name(node)} from {self.name(hub)}?"
         before = {}
@@ -1130,7 +1128,7 @@ class Verbs:
             change.for_watch.stays_out = StaysOut(node, hub)
         if self.bridge_watch.is_moving(node):
             links = await self._links(node)
-            mine = await self.bridge_links(node, {other: links[other] for other in self.hubs if other in links})
+            mine = await self.as_dialed(node, {other: links[other] for other in self.hubs if other in links})
             change.leaving = self._leaving(node, links, mine)
             # Out of the old hub is where the move was to take it, so that isn't undone.
             change.undoable = (node, hub) not in map(self.bridge_join, change.leaving)
@@ -1181,7 +1179,7 @@ class Verbs:
             confirm += f"? It won't go back to {self.name(saved.hub)}."
         else:
             confirm += "? It will be in no hub." if hubs else " from every link?"
-        dropped = await self.bridge_links(bridge, links)
+        dropped = await self.as_dialed(bridge, links)
         if coming is not None and coming.hub not in links:
             # Its link home may be there and not show yet (#347), so it is dropped as if it did.
             dropped.append(Link(bridge, coming.hub, coming.mode, coming.permanent))

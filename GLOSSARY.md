@@ -154,6 +154,10 @@ _Avoid_: settings, alone, for these
 : One of our nodes dialing a hub or an outside node, replacing every link it had dialed out: connect the new one, confirm it, then drop the old ones. Links dialed into it stay. It is the same for a repeater, a partner hub and a club hub; a repeater or partner hub sits in at most one of our hubs, so its hub link is replaced whichever end dialed it, and loops between our hubs are refused. A bridge's Link to offers only our hubs. The person is asked first every time, and the question names any link it would replace. Where a hub's link would take a bridge out, the question also offers to have it Kept in; where a bridge would join a hub that links out, it warns of that. A scheduled link starts the same way, with nobody to ask. With the map on, a hub's own Link to lists our repeaters, bridges and hubs first, and picking one is the same thing from the other side: the node picked calls into that hub, by these rules. Sites with the map off keep that as **Add**, a button on the hub card. In the code, the routes, the stored actions and the API, a repeater's or partner hub's Link to is called `move`.
 _Avoid_: Move, on the page ("moved by hand" is fine for what a person did)
 
+**Unlink**
+: Taking a hub off one link, from its menu: to another of our hubs, whichever end dialed it, or to an outside node the hub dialed. It is the same as **Remove** (the ✕ on a connection), which also works on people who dialed in. It puts nothing back, unlike ending a Scheduled link early.
+_Avoid_: Disconnect, for a hub (that takes a repeater or bridge off every link)
+
 **Talk time / Air time (RX time / TX time)**
 : Talk time is how long a repeater's receiver was keyed by RF (on a hub, how long the transmissions it heard directly lasted). Air time (also TX time) is how long it transmitted for any reason, network audio and IDs included; on repeaters it is app_rpt's own `TxTimeToday`. On a site with node roles, repeater tiles and the Stats page call them **RX time** and **TX time**; a site without roles says talk time and air time on the Stats page. The hub cards' "On the air" line is not one of these figures.
 

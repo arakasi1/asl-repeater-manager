@@ -26,7 +26,7 @@ On every site, admins find the same list and form in Admin's **Schedule** tab. I
 On a site with [node roles](features.md#manager-verbs-link-to-add-remove-disconnect-undo), two more actions do at a set time what the buttons do:
 
 - **Link to** links a repeater or a partner hub to a hub, or to an outside node, and replaces every link it dialed out. The new link is confirmed before the old ones are dropped.
-- **Remove from hub** drops the link between a hub and a node in it, like the ✕ on the hub's card. Set it on either of the two.
+- **Remove from hub** drops the link between a hub and a node in it, like the ✕ on the hub's card. Set it on either of the two. A link between two of your hubs is dropped from the one that dialed it.
 
 Nobody is asked when they run, even when a button would ask first: saving the action is the answer. They leave your Undo alone, so a Link to on the schedule can't be undone with it, and one you made by hand still can. You can schedule only what your account could do with the buttons: both nodes must be ones you may control, and so must every hub a Link to takes the node out of when it runs, or it is skipped. A Link to that can never work is refused when you save it, for example one to an outside node for a repeater whose links are made from the hubs.
 

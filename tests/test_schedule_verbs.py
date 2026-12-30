@@ -1,6 +1,7 @@
 """Scheduled Link to and Remove from hub (fork feature): the verbs on the schedule, links read back, plays that wait."""
 
 import asyncio
+import time
 import unittest
 from dataclasses import replace
 from datetime import datetime
@@ -187,6 +188,12 @@ class ScheduledRemoveTests(ScheduleCase):
             self.assertEqual(self.sent, [(HUB, f"rpt cmd {HUB} ilink 11 {CANYON}")])
             self.assertEqual(self.linked(CANYON), {})
         self.assertEqual((await self.post("undo"))[0], 400)
+
+    async def test_a_link_of_two_hubs_that_only_the_one_that_dials_it_shows_goes_too(self):
+        self.only_the_dialer_shows_connecting()
+        self.links.links = [Link(EVENT_1, HUB, made=time.time(), connecting=3600.0)]
+        self.assertIn("Removed Event 1 from Hub", await self.run_job("remove", HUB, EVENT_1))
+        self.assertEqual((self.sent, self.linked(EVENT_1)), ([(EVENT_1, f"rpt cmd {EVENT_1} ilink 11 {HUB}")], {}))
 
     async def test_a_node_not_in_the_hub_is_already_in_place(self):
         self.assertEqual(await self.run_job("remove", EVENT_2, CANYON), IN_PLACE)

@@ -819,7 +819,7 @@ class ScheduledLinkRunner:
         since that one has to drop it."""
         there = [item.link for item in items if item.remote in links]
         if run.node in self.verbs.bridges:
-            return await self.verbs.bridge_links(run.node, {link.b: links[link.b] for link in there})
+            return await self.verbs.as_dialed(run.node, {link.b: links[link.b] for link in there})
         return there
 
     async def _look_for_undropped(self, run: Run, wait: float = 0.0, *, sent: bool = True) -> list[str]:

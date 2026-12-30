@@ -191,6 +191,16 @@ class VerbCase(AioHTTPTestCase):
             await asyncio.sleep(0.01)
         self.fail("timed out waiting for the demo links")
 
+    def only_the_dialer_shows_connecting(self):
+        """As app_rpt has it: a link that is still connecting, or being redialed, shows at the end that dialed it only."""
+        read = self.engine.node_io.read
+
+        async def seen(node):
+            snapshot = await read(node)
+            return {**snapshot, "conns": [conn for conn in snapshot["conns"] if conn["direction"] == "OUT" or conn["state"] != "CONNECTING"]}
+
+        self.engine.node_io.read = seen
+
     def linked(self, a):
         return {conn["node"]: conn["state"] for conn in demo.snapshot(a, links=self.links)["conns"]}
 
@@ -859,7 +869,7 @@ class PartnerHubTests(VerbCase):
         self.assertEqual(self.sent, [])
         status, data = await self.post("remove", node=HUB, target=PARTNER_HUB, confirm=True)
         self.assertEqual((status, data["ok"]), (200, True), data)
-        self.assertEqual(self.sent, [(HUB, f"rpt cmd {HUB} ilink 11 {PARTNER_HUB}")])
+        self.assertEqual(self.sent, [(PARTNER_HUB, f"rpt cmd {PARTNER_HUB} ilink 11 {HUB}")])  # it dialed the join
         # Its repeater stays in it: dropping the join strands nothing.
         self.assertEqual(self.partner_hub_links(), {PARTNER, PARTNER_STATION})
         await self.post("undo")
@@ -896,7 +906,7 @@ class PartnerHubTests(VerbCase):
         self.assertEqual(self.partner_hub_links(), {PARTNER, PARTNER_STATION, HUB})
 
     async def test_a_join_the_club_hub_dialed_is_replaced_too(self):
-        # Undoing a Remove dials the join again from the club hub.
+        # As the club hub's own Link to does.
         self.links.links.append(demo_network.Link(HUB, PARTNER_HUB))
         status, data = await self.post("move", node=PARTNER_HUB, target=EVENT_1, confirm=True)
         self.assertEqual((status, data["ok"]), (200, True), data)
@@ -1177,6 +1187,87 @@ class LinkToTests(VerbCase):
         self.assertEqual(status, 400)
         self.assertIn("Valley Hub has changed since (now in Hub)", data["error"])
         self.assertEqual(self.sent, [])
+
+
+class UnlinkHubsTests(VerbCase):
+    """Remove between two of our hubs (#359): they stay apart, whichever of them it is asked on."""
+
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        self.links.links = []
+
+        def redialed(command, local):
+            """The end that dialed a permanent link makes it again when the other one dropped it."""
+            _rpt, _cmd, node, _ilink, code, other = command.split()
+            if code == "11" and any((link.caller, link.callee, link.permanent) == (other, node, True) for link in self.links.links):
+                return "OK"
+            return None
+
+        self.on_send = redialed
+
+    async def test_a_permanent_link_stays_down_whichever_hub_it_is_asked_on(self):
+        for dialer, other in ((EVENT_1, HUB), (PARTNER_HUB, HUB), (HUB, PARTNER_HUB)):
+            for asked, target in ((dialer, other), (other, dialer)):
+                with self.subTest(dialer=dialer, asked=asked):
+                    self.links.links = [demo_network.Link(dialer, other)]
+                    self.sent.clear()
+                    status, data = await self.post("remove", node=asked, target=target)
+                    names = [self.engine.verbs.name(node) for node in (target, asked)]
+                    self.assertEqual((status, data), (200, {"ok": False, "confirm": f"Remove {names[0]} from {names[1]}?"}))
+                    self.assertEqual(self.sent, [])
+                    status, data = await self.post("remove", node=asked, target=target, confirm=True)
+                    self.assertEqual((status, data["ok"], data["message"]), (200, True, f"Removed {names[0]} from {names[1]}"), data)
+                    self.assertEqual(self.sent, [(dialer, f"rpt cmd {dialer} ilink 11 {other}")])
+                    self.assertEqual((self.linked(dialer), self.linked(other)), ({}, {}))
+                    self.assertEqual(self.entries()[-1], ("ada", "remove from hub", asked, target, "done"))
+
+    async def test_undo_has_the_same_hub_dial_it_again_as_it_was(self):
+        for permanent, code in ((True, "13"), (False, "3")):
+            for asked, target in ((HUB, EVENT_1), (EVENT_1, HUB)):
+                with self.subTest(permanent=permanent, asked=asked):
+                    self.links.links = [demo_network.Link(EVENT_1, HUB, permanent=permanent)]
+                    await self.post("remove", node=asked, target=target, confirm=True)
+                    self.sent.clear()
+                    status, data = await self.post("undo")
+                    self.assertEqual((status, data["ok"]), (200, True), data)
+                    self.assertEqual(self.sent, [(EVENT_1, f"rpt cmd {EVENT_1} ilink {code} {HUB}")])
+                    self.assertEqual(self.linked(HUB), {EVENT_1: "ESTABLISHED"})
+
+    async def test_a_link_that_is_still_connecting_can_be_stopped(self):
+        for target in (HUB, STATEWIDE):
+            with self.subTest(target):
+                self.links.links = [demo_network.Link(EVENT_1, target, made=time.time(), connecting=3600.0)]
+                self.assertEqual(self.linked(EVENT_1), {target: "CONNECTING"})
+                status, data = await self.post("remove", node=EVENT_1, target=target, confirm=True)
+                self.assertEqual((status, data["ok"]), (200, True), data)
+                self.assertEqual(self.linked(EVENT_1), {})
+
+    async def test_from_the_other_hub_too_which_does_not_show_it_yet(self):
+        self.only_the_dialer_shows_connecting()
+        for dialer, other in ((EVENT_1, HUB), (PARTNER_HUB, HUB), (HUB, PARTNER_HUB)):
+            with self.subTest(dialer=dialer, other=other):
+                self.links.links = [demo_network.Link(dialer, other, made=time.time(), connecting=3600.0)]
+                self.sent.clear()
+                names = [self.engine.verbs.name(node) for node in (dialer, other)]
+                status, data = await self.post("remove", node=other, target=dialer)
+                self.assertEqual((status, data), (200, {"ok": False, "confirm": f"Remove {names[0]} from {names[1]}?"}))
+                status, data = await self.post("remove", node=other, target=dialer, confirm=data["confirm"])
+                self.assertEqual((status, data["ok"]), (200, True), data)
+                self.assertEqual((self.sent, self.linked(dialer)), ([(dialer, f"rpt cmd {dialer} ilink 11 {other}")], {}))
+                self.sent.clear()
+                status, data = await self.post("undo")
+                self.assertEqual((status, data["ok"]), (200, True), data)
+                self.assertEqual(self.sent, [(dialer, f"rpt cmd {dialer} ilink 13 {other}")])
+
+    async def test_someone_who_may_control_only_one_of_the_hubs_is_refused_on_both(self):
+        self.links.links = [demo_network.Link(EVENT_1, HUB), demo_network.Link(EVENT_1, STATEWIDE)]
+        for user, body, refusal in (("op", {"node": EVENT_1, "target": HUB}, 403), ("op", {"node": HUB, "target": EVENT_1}, 403),
+                                    ("vic", {"node": EVENT_1, "target": HUB}, 401)):
+            with self.subTest((user, body)):
+                self.assertEqual((await self.post("remove", user=user, **body))[0], refusal)
+        self.assertEqual(self.sent, [])
+        status, data = await self.post("remove", user="op", node=EVENT_1, target=STATEWIDE, confirm=True)
+        self.assertEqual((status, data["ok"]), (200, True), data)
 
 
 class AddAClubHubTests(VerbCase):
