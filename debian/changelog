@@ -1,3 +1,15 @@
+asl-repeater-manager (1.2.0) unstable; urgency=medium
+
+  * A hub's ⋯ menu (More on its card with the map off) now has "Unlink from …" for each of your hubs it is joined to and for each outside node it dialed. It works from either hub, also while the link is still connecting. It is the same as the ✕ on a connection, which is still there: it asks first and has Undo.
+  * A link between two of your hubs is now dropped from the hub that dialed it, whichever one you ask on, so that a permanent link doesn't redial itself. This goes for the ✕ and a scheduled Remove from hub too.
+  * A running scheduled link can be ended early. End now is on its entry in Scheduled links… and on the "On now" row of a hub's agenda, where it ends every scheduled link of that name on the hub. It drops the link and puts the old ones back, with the alerts set for the end, and doesn't wait for a pause. The next one starts as planned.
+  * When you drop a scheduled link's link by hand (✕, Unlink from … or Disconnect), the question now says so. You can end the scheduled link, which puts the old links back, or only unlink: then nothing is put back and nothing happens at the end time.
+  * "On now" on a hub, in its agenda and on a repeater's card now goes away while the node of the scheduled link has been moved off its target, and comes back if it is linked there again before the end time. Scheduled links… says that the node was moved by hand.
+  * Fixed: a bridge that you removed from its hub could be dialed back in when the hub's outside link ended. It now stays out until someone links it again.
+  * The action log keeps the whole reason why a change of links failed. It was cut off after 200 characters.
+
+ -- Cody Anderson <70287898+arakasi1@users.noreply.github.com>  Tue, 29 Dec 2026 22:37:05 -0700
+
 asl-repeater-manager (1.1.3) unstable; urgency=medium
 
   * Fixed: when a new link does not come up in time and canceling it fails too, the page now says so. It used to say the link was canceled, but it could still come up later and leave a repeater in two hubs. The message now tells you to check the node's links. Scheduled links and scheduled actions say it too, in their result and in the ⚠.
