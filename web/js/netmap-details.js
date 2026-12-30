@@ -165,6 +165,8 @@ function netmapDetailsBox() {
     };
     box.append(...Object.values(parts), close); // the corner's ✕ is last for the Tab key
     document.body.append(box);
+    // A question that opens or closes in it changes its size with no draw or snapshot.
+    new ResizeObserver(() => netmapDetailsPlace()).observe(box);
     Object.assign(details, { box, parts });
   }
   // Back from the toasts, where a question can have been left.

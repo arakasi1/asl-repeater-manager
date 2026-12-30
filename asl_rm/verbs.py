@@ -1327,7 +1327,8 @@ class Verbs:
         return change.touches | ({HUB_LINKS} if any(map(self.joins_hubs, change.made)) else set())
 
     async def carry_out(self, plan: Callable[[], Awaitable[Change]], user: str, *, undo: bool = True, wait: float = 0.0,
-                        sending: Callable[[], None] = lambda: None) -> Outcome:
+                        sending: Callable[[], None] = lambda: None,
+                        sent: Callable[[Outcome], Awaitable[None]] | None = None) -> Outcome:
         """Send the change that ``plan`` makes for ``user``; it becomes that user's Undo, replacing the last.
 
         ``plan`` is called again once every other change is kept off the nodes it
@@ -1340,7 +1341,8 @@ class Verbs:
         With ``undo`` False (a change the schedule makes) that user's Undo is left as it is.
         While another change to one of the nodes runs, this waits up to ``wait`` seconds, and then raises VerbBusy. It
         also has that much patience with a node that can't be read while a new link is to come up. ``sending`` is
-        called just before anything is sent.
+        called just before anything is sent, and ``sent`` with what came of it, before another change to the nodes or an
+        Undo of this one can come.
         """
         deadline = self.clock() + wait
         change = await plan()
@@ -1353,6 +1355,8 @@ class Verbs:
                     if self._holds(change) <= nodes:
                         sending()
                         outcome = await self.bridge_watch.make(change, partial(self._send_change, change, wait))
+                        if sent is not None:
+                            await sent(outcome)
                         break
                 nodes |= self._holds(change)
             except VerbBusy:

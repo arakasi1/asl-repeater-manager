@@ -68,7 +68,7 @@ class WindowTests(ScheduleCase):
     async def test_one_someone_moved_by_hand_stays_where_they_put_it(self):
         for verb, body, where, told in (
                 ("add", {"node": PARTNER_HUB, "target": BRIDGE}, {PARTNER_HUB}, "so it was left on Valley Hub"),
-                ("disconnect", {"node": BRIDGE}, set(), "so it was left with no link it dialed")):
+                ("disconnect", {"node": BRIDGE}, set(), "by hand, so nothing was put back")):  # the run is over then (#362)
             with self.subTest(verb=verb):
                 await self.again()
                 link = self.schedule(BRIDGE, EVENT_2)

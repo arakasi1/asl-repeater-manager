@@ -7,7 +7,8 @@
 // The server plans every verb, asks a question back for Link to, Add, Remove and
 // Disconnect, and for an Undo that would leave a repeater in no hub (answered
 // inline, here), and keeps the Undo. A Link to's question has a box when that link
-// would take a bridge out of its hub: ticked, the bridge is kept in (#317).
+// would take a bridge out of its hub: ticked, the bridge is kept in (#317). Where Remove or Disconnect would drop the link
+// of a running scheduled link, it can be answered by ending that one instead (#362).
 // A repeater's Link to is the server's ``move``, a hub's its ``link``. A bridge's card has Link to… and Disconnect
 // too (js/bridge-card.js): its Link to is ``add`` on the hub picked.
 //
@@ -205,12 +206,12 @@ async function runVerb(verb, body, askHost, button = null) {
   let working = verbToast("Working…", { lasting: true });
   try {
     let data = await api(`/api/network/${verb}`, { method: "POST", body });
-    // The Yes goes back with the question it answers, and with what its box said. When the links changed meanwhile, the
-    // server asks another one.
+    // The Yes goes back with the question it answers, with what its box said, and with which of the two it was where the
+    // question offers to end a scheduled link. When the links changed meanwhile, the server asks another one.
     while (data.confirm) {
       working.remove();
-      const { confirm: question, keep: tick = "" } = data;
-      // Fork feature (hubs with nothing linked share one row, #214): while the server answered, the
+      const { confirm: question, keep: tick = "", end = "" } = data;
+      // While the server answered, the
       // slot may have left the screen with its box (the hub linked, its panel changed): the question shows in the hub's
       // box that is on it, or with nowhere to show it is answered Cancel.
       const host = verbAskHost(askHost, body.node);
@@ -218,10 +219,10 @@ async function runVerb(verb, body, askHost, button = null) {
         verbToast(`Not done: there was nowhere to ask “${question}”`, { failed: true });
         return null;
       }
-      const answer = await askInline(host, question, tick);
+      const answer = await askInline(host, question, tick, end);
       if (!answer) return null;
       working = verbToast("Working…", { lasting: true });
-      data = await api(`/api/network/${verb}`, { method: "POST", body: { ...body, confirm: question, keep: answer.keep, keep_asked: tick } });
+      data = await api(`/api/network/${verb}`, { method: "POST", body: { ...body, confirm: question, keep: answer.keep, keep_asked: tick, end: answer.end } });
     }
     // Whatever happened, the server's Undo now belongs to this change, or is gone.
     for (const old of document.querySelectorAll(".verb-toast.undoable")) old.remove();
@@ -248,9 +249,10 @@ function verbAskHost(slot, node) {
   return networkRole(node) === "hub" ? hubAskSlot(node) : null;
 }
 
-// An inline question with Yes / Cancel, in place of the slot's content until answered: false for Cancel, { keep } for
-// Yes. `tick` is the text of a tick box below the question, never ticked at first, and keep whether it is.
-function askInline(host, question, tick = "") {
+// An inline question with Yes / Cancel, in place of the slot's content until answered: false for Cancel, { keep, end } for
+// Yes. `tick` is the text of a tick box below the question, never ticked at first, and keep whether it is. `end` is the name
+// of a scheduled link to end instead (#362): there is a button for that, for which end is true, and Yes is "Only unlink".
+function askInline(host, question, tick = "", end = "") {
   return new Promise((resolve) => {
     host.querySelector(".verb-ask")?.dispatchEvent(new Event("cancel"));
     const box = document.createElement("div");
@@ -265,8 +267,8 @@ function askInline(host, question, tick = "") {
     const yes = document.createElement("button");
     yes.type = "button";
     yes.className = "danger tiny";
-    yes.textContent = "Yes";
-    yes.addEventListener("click", () => done({ keep: Boolean(box.querySelector("input")?.checked) }));
+    yes.textContent = end ? "Only unlink" : "Yes";
+    yes.addEventListener("click", () => done({ keep: Boolean(box.querySelector("input")?.checked), end: false }));
     const no = document.createElement("button");
     no.type = "button";
     no.className = "ghost tiny";
@@ -285,8 +287,17 @@ function askInline(host, question, tick = "") {
       box.setAttribute("aria-label", `${question} ${tick}`);
     }
     box.append(yes, no);
+    if (end) {
+      box.classList.add("verb-ends");
+      const ends = document.createElement("button");
+      ends.type = "button";
+      ends.className = "tiny";
+      ends.textContent = `End ${end}`;
+      ends.addEventListener("click", () => done({ keep: false, end: true }));
+      yes.before(ends);
+    }
     host.append(box);
-    yes.focus();
+    box.querySelector("button").focus();
   });
 }
 

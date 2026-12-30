@@ -44,6 +44,10 @@ is left trying (a permanent one is redialed) and reported. ADR 0006 says why.
 goes ahead, in place of the wait; from there on every step is the one above, so whatever goes by the end time or the
 phase needs no case for it, and a restart carries on.
 
+**Only unlink** (``unlink``, #362) is someone's Remove or Disconnect of the link a run made, who was asked and wants nothing put
+back. Before its drop is sent, the run is saved as one that is ending with no old links and no alerts, so a restart finishes
+just that; once the link has gone the run is over, and a drop that failed leaves it as it was.
+
 **What a person did stands.** Each link the run drops is noted as gone once it was
 seen gone, the scheduled one too, so one that is there after that is someone
 else's and isn't dropped. A node that someone moved elsewhere is left there. A
@@ -107,7 +111,7 @@ from .actions import DONE, FAILED, REFUSED
 from .ami import AmiError
 from .end_wait import BEFORE_END, CLEAR_BEFORE, EndWait, in_words
 from .link_alert_player import AHEAD, LINKS, LOCAL, Alert, AlertPlayer, Broken, Skip, wanted
-from .link_alerts import AFTER, BEFORE, GOING_BACK, STANDARD, TEXT, TITLES, AlertWords, alerts_of
+from .link_alerts import AFTER, ALERTS, BEFORE, GOING_BACK, OFF, STANDARD, TEXT, TITLES, AlertWords, Say, alerts_of
 from .schedule import ACTIONS, LINK_ACTIONS, VERB_ACTIONS, Job, run_label
 from .schedule_verbs import IN_PLACE
 from .scheduled_links import (
@@ -1045,17 +1049,7 @@ class ScheduledLinkRunner:
         Raises VerbError when it can't be ended (``why_not_end``), with nothing changed. Whether the person may is the
         caller's to check.
         """
-        key, deadline = ("run", run_id), self.verbs.clock() + END_NOW_WAIT
-        while True:
-            run = next((run for run in self.store.runs() if run.id == run_id), None)
-            if why := "that scheduled link is over already" if run is None else self.end_refusal(run):
-                raise VerbError(why)
-            if key not in self._working:
-                break
-            if self.verbs.clock() >= deadline:
-                raise VerbBusy(f"{run.name} is being worked on just now. Try again in a moment")
-            await asyncio.sleep(self.verbs.confirm_poll)
-        self._working.add(key)  # so that no tick changes the run while its links are read
+        key, run = ("run", run_id), await self._reserve(run_id)  # so that no tick changes the run while its links are read
         try:
             if why := await self.why_not_end(run):
                 raise VerbError(why)
@@ -1072,6 +1066,105 @@ class ScheduledLinkRunner:
         end.add_done_callback(lambda _done: self._by_hand.pop(run_id, None))
         self.apart(self._see_out([end]))
         self.waited()
+
+    async def _reserve(self, run_id: int) -> Run:
+        """Keep every tick off a run that can be ended, as soon as none is working on it, until its key is discarded from
+        ``_working``. Returns the run as it is then. Raises VerbError when it can't be ended (any more)."""
+        key, deadline = ("run", run_id), self.verbs.clock() + END_NOW_WAIT
+        while True:
+            run = next((run for run in self.store.runs() if run.id == run_id), None)
+            if why := "that scheduled link is over already" if run is None else self.end_refusal(run):
+                raise VerbError(why)
+            if key not in self._working:
+                self._working.add(key)
+                return run
+            if self.verbs.clock() >= deadline:
+                raise VerbBusy(f"{run.name} is being worked on just now. Try again in a moment")
+            await asyncio.sleep(self.verbs.confirm_poll)
+
+    def made_link_of(self, change: Change) -> Run | None:
+        """The run that made a link this change drops, when End now could end it (#362). Also that of a bridge which is out of
+        its target for an outside link, when the change has it stay out."""
+        ends = [{link.a, link.b} for link in change.dropped]
+        if change.out_of is not None:
+            ends.append({change.out_of.node, change.out_of.hub})
+        return next((run for run in self.store.runs() if {run.node, run.target} in ends and not self.end_refusal(run)), None)
+
+    def unlink_question(self, run: Run) -> str:
+        """What the question before a run's link is dropped by hand says besides."""
+        node, ends = self.verbs.name(run.node), run_label(run.ends, self.zone)
+        linked = f"{run.name} has {node} on {self.verbs.name(run.target)}"
+        linked += f" until {ends}." if run.phase == LINKED else f". It was to end at {ends} and waits for a pause."
+        return f"{linked} Ending it also puts {node} back where it was."
+
+    async def unlink(self, plan: Callable[[], Awaitable[Change]], user: str) -> Outcome:
+        """``Verbs.carry_out`` for a Remove or Disconnect by ``user``, which also ends the run whose link it drops, with
+        nothing put back (#362). ``plan`` raises unless the person has said yes to dropping that run's link."""
+        run: Run | None = None
+        held: set[int] = set()
+        saved = False
+
+        async def planned() -> Change:
+            nonlocal run
+            while True:
+                change = await plan()
+                run = self.made_link_of(change)
+                if run is None or run.id in held:
+                    return change
+                try:
+                    await self._reserve(run.id)
+                except VerbBusy:
+                    raise
+                except VerbError:
+                    continue  # it is ending or over by now, so the person is asked again
+                held.add(run.id)
+
+        def sending() -> None:
+            nonlocal saved
+            if run is not None:
+                # With no alerts, as a restart would finish it by the usual end, which plays them.
+                silent = {which: Say(OFF) for which in ALERTS}
+                self.store.save(replace(run, phase=ENDING, ends=self.alerts.clock(), dropped=[], alerts=silent))
+                saved = True
+
+        async def sent(outcome: Outcome) -> None:
+            if run is None:
+                return
+            if not await self._has_unlinked(run, outcome):
+                self.store.save(run)
+                return
+            now = self.alerts.clock()
+            if any({link.a, link.b} == {run.node, run.target} for link in outcome.change.dropped):
+                self.dropped(run)
+            run.phase, run.dropped, run.gone = ENDING, [], True
+            await self._over(run, now, f"{self.verbs.name(run.node)} was unlinked from {self.verbs.name(run.target)} by hand, so "
+                                       "nothing was put back")
+
+        try:
+            return await self.verbs.carry_out(planned, user, sending=sending, sent=sent)
+        except VerbError:
+            if saved:  # what had to be saved before the drop couldn't be, so nothing was sent
+                self.store.save(run)
+            raise
+        finally:
+            for run_id in held:
+                self._working.discard(("run", run_id))
+
+    async def _has_unlinked(self, run: Run, outcome: Outcome) -> bool:
+        """Whether a change by hand has dropped the run's link. The links tell, as at every end: a run whose drop was taken
+        and did nothing goes on. While they can't be read it is over if its drop was taken, and not if the answer was lost.
+
+        Waiting for that also has a run that keeps bridges in do so until no round sees its link any more."""
+        ends, out_of = {run.node, run.target}, outcome.change.out_of
+        # A bridge that was out of the target won't go back there once that is forgotten, whatever came of its other links.
+        stays_out = out_of is not None and {out_of.node, out_of.hub} == ends and self._saved_drop(run) is None
+        taken = outcome.ok or stays_out or any({link.a, link.b} == ends for link in outcome.change.dropped)
+        if not taken and not outcome.unsure:
+            return False
+        try:
+            return await self.verbs.has_left(run.node, run.target, self.verbs.confirm_seconds)
+        except VerbError:
+            return taken
 
     async def _continue(self, run: Run, now: float, warn: bool = False) -> None:
         """Carry on with a run that a stop cut short, whose end is due, or that has old links left to drop. With ``warn``

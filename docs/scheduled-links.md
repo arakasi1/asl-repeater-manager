@@ -14,7 +14,7 @@ Each one has a name, a node, where to link it, a start and an end, and the days 
 - **At the end** it [waits for a pause](#the-end-waits-for-a-pause), so it doesn't cut a conversation short. The scheduled link is dropped, and then the old links are made again as they were: transceive or monitor, permanent or not. The node is alone for a moment in between, so it is never in two hubs at once. A node that had no link before has none again. A repeater with `control = direct` dials its old hub itself, also when it was the hub that had dialed it, so a gate in front of that repeater must allow the hub as a link target.
 - **A hub with a [bridge](features.md#a-bridge-leaves-its-hub-while-the-hub-links-out)** that is linked to an outside node, or joined to a hub that is, has the bridge dropped before the start dials, and the bridge dials back in after the end, even one that is [kept in](features.md#a-bridge-kept-in-by-choice) for another link. Tick [the box to keep it in](#keeping-a-bridge-in) and it stays. The drop and the return are sent to the bridge's own node: the scheduled link never takes the bridge for one of the hub's links to replace or put back.
 - **Already there at the start?** Nothing is sent, and the end leaves that link alone. If the node is linked to its target in some other way (as a monitor, or while it is in another hub too), nothing is sent either, and after 2 minutes the start is skipped with a message that says how.
-- **Moved by hand during the window?** It stays where it was put. That also goes for a move made while the dashboard was stopped, and for one made while the end is being tried again, even back onto the target. An old link that someone links again during the window stays too. Until the end time **Scheduled links…** still lists the run, and says that the node was moved by hand.
+- **Moved by hand during the window?** It stays where it was put. That also goes for a move made while the dashboard was stopped, and for one made while the end is being tried again, even back onto the target. An old link that someone links again during the window stays too. Until the end time **Scheduled links…** still lists the run, and says that the node was moved by hand. That is for Link to, Advanced controls, DTMF and the console: ✕, Unlink and Disconnect [ask what you want](#dropping-its-link-by-hand).
 - **A link that drops for a moment** is still there. A node has left its target only when its link has been missing for a few seconds, at both ends where both are yours, and isn't being redialed.
 - **An old link that doesn't come up** doesn't keep the node on the target. It is made anyway, and a permanent one keeps trying.
 - **A node that can't be read for a moment** costs no start: as long as nothing came of it, a start is tried again every 10 seconds for 2 minutes. After that it is skipped with a **⚠**. A start that is refused isn't tried again.
@@ -122,6 +122,16 @@ A running scheduled link has an **End now** button on its entry at the top of th
 - **No button** while it is still starting or ending already, while the node is off its target, and when the node was on its target before the start, since there is nothing to put back. In a net of several, the agenda's button leaves such a node out, and the hub then says On now for it until the end time. The agenda has no button while any of the net is still starting. If the node has just left, or the scheduled link has ended meanwhile, the page says so and nothing is sent.
 - **A bridge's** goes home, or waits to while home links out, as at [its usual end](#a-bridge-into-one-of-your-hubs).
 - There is no Undo. [Link to](features.md#manager-verbs-link-to-add-remove-disconnect-undo) links the node there again, as an ordinary link.
+
+### Dropping its link by hand
+
+When you drop the link that a running scheduled link made, with the **✕**, a hub's [**Unlink from …**](features.md#unlink-in-a-hubs-menu) or **Disconnect** on a repeater or bridge, the question says so: "Remove Canyon Point from Event 1? Sunday Net has Canyon Point on Event 1 until Sun Jan 17, 21:00 MST. Ending it also puts Canyon Point back where it was." It has three answers:
+
+- **End Sunday Net** is [End now](#ending-one-now) for that one: the old links come back.
+- **Only unlink** drops what you asked and nothing else. That scheduled link is over for this window: nothing is put back, nothing happens at its end time, there is no **⚠**, and it doesn't start again before its next window. **Undo** makes the link again as an ordinary one, without the name or an end. A bridge can't be put back that way while its hub links out: Undo then says so, and the bridge stays out.
+- **Cancel** leaves everything as it is.
+
+**Disconnect** on a bridge asks this too while it is out of its hub for an outside link, since it would no longer go back there. If a scheduled link started or ended while you were reading, you are asked again. A link that was there before the start, or whose scheduled link is ending already, has the usual question. When the drop is refused, or the link is still there 12 seconds later, the scheduled link goes on and ends on time.
 
 ## When it ends, on the hub card
 
@@ -334,7 +344,7 @@ Only a repeater's own receiver counts as that repeater's. Traffic from the outsi
 
 - A start that failed or was skipped has none.
 - A node that was already on its target has one, for the planned time.
-- A node someone moved by hand is counted until its link was last seen.
+- A node someone moved by hand is counted until its link was last seen, and one that someone [only unlinked](#dropping-its-link-by-hand) until then.
 - An end that was given up after 12 hours is counted until then, or until the link was last seen.
 
 The figures come from [Last heard](last-heard.md), so they need it on. They include what was heard with no page open and before a restart, but not while the dashboard was stopped. Once counted they are kept for good, like the daily totals, whatever Last heard or the scheduled link itself goes through. No callsign, outside node number or address of anyone who talked is kept with them.
@@ -343,7 +353,7 @@ The figures come from [Last heard](last-heard.md), so they need it on. They incl
 
 - Operators and admins, for what they could do themselves with Link to: the account must be allowed on the node, and on the target if it is one of yours. Saving, editing and resuming all check this.
 - It runs with the permissions its owner has when it starts. The owner is whoever added or last edited it. If they have lost access, or may not control a hub the node would leave, the start is skipped. Resuming checks the owner too, and doesn't change who it is.
-- [End now](#ending-one-now) takes the same access to the node and the target, whoever the owner is; from the hub's agenda, to those of every scheduled link it would end. The hubs the node goes back to aren't checked, as at every end.
+- [End now](#ending-one-now), and [dropping its link by hand](#dropping-its-link-by-hand), take the same access to the node and the target, whoever the owner is; from the hub's agenda, to those of every scheduled link it would end. The hubs the node goes back to aren't checked, as at every end.
 - The end always runs, so a node isn't stranded when its owner loses access during the window. It is not announced then: an alert is a play, and takes its owner's right to play on the node.
 - Operators see the scheduled links of the nodes they may control, at either end. Admins see all of them.
 

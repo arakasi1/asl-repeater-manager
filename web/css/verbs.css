@@ -25,6 +25,9 @@
   .verb-ask .verb-keep { align-items: center; min-height: 44px; }
   .verb-ask .verb-keep input { margin-top: 0; }
 }
+/* Three answers, one with a scheduled link's name (#362): the question has a row of its own, and a long name wraps. */
+.verb-ask.verb-ends span { flex: 1 0 100%; }
+.verb-ask.verb-ends button { max-width: 100%; overflow-wrap: anywhere; }
 .verb-slot:empty { display: none; }
 
 /* The toast strip ignores the pointer; these toasts carry an Undo button. */

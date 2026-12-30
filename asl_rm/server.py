@@ -38,6 +38,7 @@ from .monitor import Engine
 from . import schedule_verbs  # Fork feature (scheduled verbs)
 from .schedule import ACTIONS as SCHEDULE_ACTIONS, VERB_ACTIONS, Job
 from .scheduled_actions import Refused, Way, Why
+from .scheduled_links import Run
 from .schedule_flags import ACTION, LINK, MESSAGE  # Fork feature (failure flags)
 from .sessions import CLASSES as SESSION_CLASSES, PRIVATE as SESSION_PRIVATE, STATES as SESSION_STATES, public_view
 from .sessions import Private as SessionPrivate
@@ -2352,8 +2353,22 @@ def _refuse_nodes(user: User, nodes: Iterable[str]) -> None:
 
 
 class _Question(Exception):
-    """A change asks something that the request doesn't answer: the question, and what its box says of keeping bridges
-    in, "" for no box."""
+    """A change asks something that the request doesn't answer. ``keep`` is what its box says of keeping bridges in, "" for
+    no box, and ``end`` the name of the scheduled link that it offers to end instead, "" for none."""
+
+    def __init__(self, confirm: str, *, keep: str, end: str):
+        super().__init__(confirm)
+        self.confirm = confirm
+        self.keep = keep
+        self.end = end
+
+
+class _EndInstead(Exception):
+    """Whoever was asked wants this run ended, and not its link removed (#362)."""
+
+    def __init__(self, run: Run):
+        super().__init__(run.name)
+        self.run = run
 
 
 def _may_keep(user: User, taken: TakenOut) -> bool:
@@ -2361,16 +2376,35 @@ def _may_keep(user: User, taken: TakenOut) -> bool:
     return not refused(user, taken.controls)
 
 
+def ended_early(request: web.Request, run: Run) -> str:
+    """Log that a run was ended by hand; what the page is told of that."""
+    _log(request, "end scheduled link", node=run.node, target=run.target, detail=run.name)
+    return f"Ending {run.name} now"
+
+
+async def end_scheduled_link(request: web.Request, run: Run) -> web.Response:
+    """End a run now (#360). The answer doesn't wait for the end: pages see how it goes, and the outcome goes where every
+    end's does."""
+    await request.app["engine"].link_runner.end_now(run.id)
+    return web.json_response({"ok": True, "message": ended_early(request, run)})
+
+
 async def _run_change(request: web.Request, action: str, user: User, plan: Callable[[], Awaitable[Change]],
-                      body: Mapping[str, Any]) -> web.Response:
+                      body: Mapping[str, Any], *, unlinks: bool = False) -> web.Response:
     """Check the user may act on every node the change touches, ask the change's question first, then do it.
 
     ``confirm`` in ``body`` is the question the user said yes to, in full: when the links changed since, the change asks
     another one. ``keep`` is whether to keep in the bridges it would take out of their hubs (#317), and ``keep_asked``
     what the question said of them, which has to be so still. A request without the two takes the bridges out.
+
+    With ``unlinks`` a change that would drop the link of a running scheduled link says so in its question (#362). ``end`` in
+    ``body`` then has that one ended in place of the change; without it only the link goes, and the scheduled link is over.
+    Whoever may make the change may end it: it touches the run's node, and its target where that is ours.
     """
     engine: Engine = request.app["engine"]
     keep = body.get("keep") is True
+    ends = unlinks and body.get("end") is True
+    runner = engine.link_runner if unlinks else None
 
     async def agreed() -> Change:
         change = await plan()
@@ -2378,17 +2412,23 @@ async def _run_change(request: web.Request, action: str, user: User, plan: Calla
         offered = [taken for taken in change.takes_out if _may_keep(user, taken)]
         box = engine.verbs.keep_question(offered)
         told = body.get("keep_asked", "" if keep else box)
-        if change.confirm and (change.confirm != body.get("confirm") or told != box):
-            raise _Question(change.confirm, box)
+        run = runner.made_link_of(change) if runner else None
+        question = f"{change.confirm} {runner.unlink_question(run)}" if run else change.confirm
+        if question and (question != body.get("confirm") or told != box or (ends and not run)):
+            raise _Question(question, keep=box, end=run.name if run else "")
+        if ends:
+            raise _EndInstead(run)
         if keep and offered:
             change.keeps = [choice for taken in offered for choice in taken.keeps]
         return change
 
     try:
-        outcome = await engine.verbs.carry_out(agreed, user.name)
+        outcome = await (runner.unlink if runner else engine.verbs.carry_out)(agreed, user.name)
     except _Question as question:
-        confirm, box = question.args
-        return web.json_response({"ok": False, "confirm": confirm, **({"keep": box} if box else {})})
+        return web.json_response({"ok": False, "confirm": question.confirm, **({"keep": question.keep} if question.keep else {}),
+                                  **({"end": question.end} if question.end else {})})
+    except _EndInstead as instead:
+        return await end_scheduled_link(request, instead.run)
     kept = engine.verbs.kept_in(outcome.change.keeps) if outcome.connected else []
     # Why it failed comes first, so that the log cuts a long detail in the commands (#356).
     _log(request, action, node=outcome.change.node, target=outcome.change.target,
@@ -2405,14 +2445,15 @@ async def _run_change(request: web.Request, action: str, user: User, plan: Calla
 Handler = Callable[[web.Request], Awaitable[web.StreamResponse]]
 
 
-def _verb_route(action: str, plan: Callable[[Verbs, dict], Awaitable[Change]]) -> Handler:
-    """A POST handler that plans one verb from the request body and carries it out, logged as ``action``."""
+def _verb_route(action: str, plan: Callable[[Verbs, dict], Awaitable[Change]], unlinks: bool) -> Handler:
+    """A POST handler that plans one verb from the request body and carries it out, logged as ``action``. ``unlinks`` is
+    ``_run_change``'s."""
 
     async def handler(request: web.Request) -> web.Response:
         engine: Engine = request.app["engine"]
         body = await _json(request)
         user = _verb_user(request, str(body.get("node") or "").strip())
-        return await _run_change(request, action, user, lambda: plan(engine.verbs, body), body)
+        return await _run_change(request, action, user, lambda: plan(engine.verbs, body), body, unlinks=unlinks)
 
     return handler
 
@@ -2444,8 +2485,10 @@ VERBS: dict[str, tuple[str, Callable[[Verbs, dict], Awaitable[Change]]]] = {
     "remove": ("remove from hub", lambda verbs, body: verbs.remove(body.get("node"), body.get("target"))),
     "disconnect": ("disconnect repeater", lambda verbs, body: verbs.disconnect(body.get("node"))),
 }
+# The verbs that only drop links, and so ask about a scheduled link that made one (#362). Any other move by hand leaves its run be.
+UNLINKING = {"remove", "disconnect"}
 VERB_ROUTES: dict[str, Handler] = {
-    **{f"/api/network/{name}": _verb_route(action, plan) for name, (action, plan) in VERBS.items()},
+    **{f"/api/network/{name}": _verb_route(action, plan, name in UNLINKING) for name, (action, plan) in VERBS.items()},
     "/api/network/undo": network_undo,
 }
 # The same names for guard, which logs a refused verb under the name a success would have.

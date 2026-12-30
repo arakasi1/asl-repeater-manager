@@ -22,7 +22,7 @@ from .hub_schedule import behind_on_now
 from .limited_view import public_link_name
 from .schedule import TIME_RE
 from .scheduled_links import ENDING, LEAVING, STARTING, Run, ScheduledLink
-from .server import AUDIT_LABELS, _access_node, _json, _log, _refuse_nodes, _require
+from .server import AUDIT_LABELS, _access_node, _json, _log, _refuse_nodes, _require, end_scheduled_link, ended_early
 from .sounds import SoundError
 from .verbs import VerbBusy, VerbError, listed, refused
 
@@ -288,8 +288,7 @@ async def scheduled_links_remove(request: web.Request) -> web.Response:
 
 
 async def scheduled_link_end_now(request: web.Request) -> web.Response:
-    """End one run now, as its end time would (#360), after a question that the Yes carries back. The answer doesn't wait
-    for the end: pages see how it goes, and the outcome goes where every end's does.
+    """End one run now, as its end time would (#360), after a question that the Yes carries back.
 
     Whoever may take the run's node to its target may end it, whoever its owner is. The links put back aren't checked,
     as at every end.
@@ -308,9 +307,7 @@ async def scheduled_link_end_now(request: web.Request) -> web.Response:
         if why := await runner.why_not_end(run):
             raise ValueError(why)
         return web.json_response({"ok": False, "confirm": question})
-    await runner.end_now(run.id)
-    _log(request, "end scheduled link", node=run.node, target=run.target, detail=run.name)
-    return web.json_response({"ok": True, "message": f"Ending {run.name} now"})
+    return await end_scheduled_link(request, run)
 
 
 def _on_now(engine: Engine, hub: str) -> list[Run]:
@@ -376,16 +373,13 @@ async def agenda_end_now(request: web.Request) -> web.Response:
     # Side by side, so that one that is being worked on doesn't hold up the others.
     results = await asyncio.gather(*(runner.end_now(run.id) for run in going), return_exceptions=True)
     failed = {run.id: result for run, result in zip(going, results) if result is not None}
-    for run in going:
-        if run.id not in failed:
-            _log(request, "end scheduled link", node=run.node, target=run.target, detail=run.name)
+    said = [ended_early(request, run) for run in going if run.id not in failed]
     if why := next((why for why in failed.values() if len(failed) == len(going) or not isinstance(why, VerbError)), None):
         raise why
     # What someone else ended just then, or moved, is no failure while the rest go.
     if left := [run for run in going if isinstance(failed.get(run.id), VerbBusy)]:
-        raise VerbBusy(f"Ending {going[0].name} now, but not yet for {listed(engine.verbs.name(run.node) for run in left)}. "
-                       "Try again in a moment")
-    return web.json_response({"ok": True, "message": f"Ending {going[0].name} now"})
+        raise VerbBusy(f"{said[0]}, but not yet for {listed(engine.verbs.name(run.node) for run in left)}. Try again in a moment")
+    return web.json_response({"ok": True, "message": said[0]})
 
 
 def _pause_label(body: dict) -> str:

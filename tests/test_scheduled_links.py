@@ -749,6 +749,9 @@ class SiteCase(RunnerCase):
         app["engine"] = self.engine
         for method, path, handler in ROUTES:
             app.router.add_route(method, path, handler)
+        for path, handler in server.VERB_ROUTES.items():
+            app.router.add_post(path, handler)
+        app.router.add_post("/api/command", server.command)
         app.router.add_post("/backup", server.settings_backup)
         app.router.add_post("/restore", server.settings_restore)
         app.router.add_get("/ws", server.websocket)

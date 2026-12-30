@@ -11,6 +11,8 @@ a second scheduled link right after the first, no two hubs stay bridged, and the
 
 ``EndNowRound`` has someone end it by hand on top of that (#360), once or twice, at any moment.
 
+``UnlinkRound`` has someone remove its link by hand and want only that (#362): it stays gone and nothing is put back.
+
 ``BridgeRound`` is a bridge's scheduled link (#320), with the bridge watcher running beside it and outside links that
 come and go on the hub it is in and on its target. ``KeptBridgeRound`` has the box to keep it in (#321): whatever its
 target links out to, the watcher never takes the bridge out of it while the run is on, and with nothing else going wrong
@@ -285,6 +287,62 @@ class EndNowRound(Round):
 
     def wrong(self, before, others, touched, linked):
         return super().wrong(before, others, touched, linked or self.ended)
+
+
+class UnlinkRound(Round):
+    """The same, and someone removes the link it made, once or twice, and wants only that."""
+
+    def __init__(self, seed, control):
+        super().__init__(seed, f"{control} unlink")
+        self.control = control
+        self.unlinked = False
+        self.cut_short = False  # by a stop or a lost answer, so it isn't known whether it was done
+
+    async def play(self):
+        removals = asyncio.create_task(self.removals())
+        try:
+            return await super().play()
+        finally:
+            removals.cancel()
+
+    async def plan(self):
+        verbs = self.engine.verbs
+        hub, far = (self.node, self.target) if self.target not in verbs.hubs else (self.target, self.node)
+        change = await (verbs.disconnect(self.node) if self.node == CANYON else verbs.remove(hub, far))
+        if self.engine.link_runner.made_link_of(change) is None:
+            raise VerbError("another question")
+        return change
+
+    async def removals(self):
+        for moment in sorted(self.luck.uniform(at("19:45"), at("19:49")) for _ in range(self.luck.choice([1, 1, 2]))):
+            await asyncio.sleep(max(0.0, moment - self.now))
+            engine, self.cut_short = self.engine, True  # until it is done
+            try:
+                outcome = await engine.link_runner.unlink(self.plan, "ada")
+            except VerbError:
+                self.cut_short = False
+                continue
+            except sqlite3.ProgrammingError:  # a stop closed the store under it
+                return
+            if engine is not self.engine:
+                return
+            over = not self.store.under_way()
+            if outcome.unsure and not over:
+                return  # no node could tell either
+            self.cut_short = False
+            if over:
+                # A drop that was taken and did nothing leaves an ordinary link when nobody could see that it did.
+                unseen = self.target in self.linked(self.node) and {self.node, self.target} & self.silent
+                self.hand, self.taken_off, self.unlinked = self.target if unseen else "", True, True
+                self.tell("only unlinked by hand")
+
+    def wrong(self, before, others, touched, linked):
+        if self.cut_short:
+            after = self.dialed()
+            if self.store.under_way() or len(after) > 1 or (self.target in after and self.hand != self.target):
+                return f"it was cut short, and is on {after}, with {self.store.under_way()}"
+            return ""
+        return super().wrong(before, others, touched or self.unlinked, linked)
 
 
 class OutageRound(Round):
@@ -637,6 +695,10 @@ class ChanceTests(unittest.TestCase):
     def test_one_that_someone_ends_by_hand(self):
         for control in ("hub", "direct"):
             self.rounds(control, EndNowRound)
+
+    def test_one_whose_link_someone_removes(self):
+        for control in ("hub", "direct"):
+            self.rounds(control, UnlinkRound)
 
     def test_a_bridge_whose_hubs_link_out_now_and_then(self):
         self.rounds("hub", BridgeRound)
