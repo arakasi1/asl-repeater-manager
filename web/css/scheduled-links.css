@@ -16,6 +16,15 @@
 :is(.links-item, .links-running li) > .verb-slot { flex-basis: 100%; }
 .links-ended:empty { margin: 0; }
 .links-ended:focus { outline: none; } /* it only holds the focus that End now had */
+/* Change end (#366), in the dialog and in a hub's agenda: what it is about, the buttons and the time, each on a row that
+   wraps. It drops nothing, so it isn't in the color of a question that does. */
+.verb-ask.end-form { flex-direction: column; align-items: stretch; gap: 0.45rem; padding: 0.5rem 0.6rem; border-color: var(--accent); background: var(--bg); }
+.end-form p { margin: 0; overflow-wrap: anywhere; }
+.end-form .end-form-what span { display: block; margin: 0; font-weight: normal; color: var(--muted); }
+.end-form > div { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; }
+.end-form label { display: flex; flex-direction: row; align-items: center; gap: 0.45rem; margin: 0; }
+.end-form input { width: auto; margin: 0; }
+.end-form .form-error:empty { display: none; }
 .links-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 0 0.6rem; }
 .links-fields label[hidden] { display: none; }
 .links-keep[hidden] { display: none; }
@@ -40,5 +49,7 @@
 @media (max-width: 640px) {
   .links-actions button.tiny { min-height: 44px; min-width: 44px; padding-inline: 0.9rem; font-size: 0.95rem; }
   .links-keep { min-height: 44px; }
+  .end-form input { min-height: 44px; }
+  .verb-ask.end-form button.end-form-cancel { margin-left: auto; } /* where it has no room beside the time, too */
   .scheduled-link-tag { max-width: 100%; }
 }

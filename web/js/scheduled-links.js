@@ -7,7 +7,8 @@
 // A bridge has scheduled links of its own (#320): it goes into our hubs only and has no
 // alerts, and one whose start waits for an outside link to end says so here. Its box (#321) has it join on time
 // all the same, and stay for the whole window.
-// A running one has End now (#360): the server asks, and ends it as its end time would.
+// A running one has End now (#360): the server asks, and ends it as its end time would. Beside it, Change end… (#366) moves
+// its end for that window only.
 //
 // While one is linked, people who are logged in see its name: in place of
 // Linked on the hub's row for an outside node, on the line below a row between
@@ -185,6 +186,7 @@ function linksStatus(text, isError = false) {
 async function openScheduledLinks(node) {
   linksDialog.node = String(node);
   const dialog = scheduledLinksDialog();
+  for (const ask of dialog.querySelectorAll(".verb-ask")) ask.dispatchEvent(new Event("cancel")); // left open the last time
   if (!(await loadScheduledLinks())) return;
   editScheduledLink(null);
   linksStatus("");
@@ -192,28 +194,40 @@ async function openScheduledLinks(node) {
   if (!dialog.open) dialog.showModal();
 }
 
-async function loadScheduledLinks() {
-  const dialog = scheduledLinksDialog();
+async function loadScheduledLinks(options) {
+  let info;
   try {
-    linksDialog.info = await api("/api/scheduled-links");
+    info = await api("/api/scheduled-links");
   } catch (error) {
-    if (dialog.open) linksStatus(error.message, true);
+    if (scheduledLinksDialog().open) linksStatus(error.message, true);
     else showResult("Scheduled links", error.message);
     return false;
   }
-  const info = linksDialog.info;
+  showScheduledLinks(info, options);
+  return true;
+}
+
+// `ofRun`: for what came of a run, which is no reason to take away a question that is open in the list of links. That list is
+// then drawn once it closes.
+function showScheduledLinks(info, { ofRun = false } = {}) {
+  const dialog = scheduledLinksDialog();
+  linksDialog.info = info;
   const zone = info.timezone ? ` (${info.timezone})` : "";
   dialog.querySelector(".links-clock").textContent =
     `Times are on the dashboard's clock${zone}. It is ${DAY_LABELS[info.weekday]} ${info.now} there now.`;
   showRunning();
-  const list = dialog.querySelector(".links-list");
+  if (!ofRun || !dialog.querySelector(".links-list .verb-ask")) showLinks();
+}
+
+function showLinks() {
+  const { links } = linksDialog.info;
+  const list = scheduledLinksDialog().querySelector(".links-list");
   // The node the dialog was opened for first, then the rest in the server's order.
   const about = (link) => (link.node === linksDialog.node || link.target === linksDialog.node ? 0 : 1);
   const first = (group) => Math.min(...group.map(about));
-  list.replaceChildren(...linkGroups(info.links).sort((a, b) => first(a) - first(b)).map(groupItem));
-  if (!info.links.length) list.append(linksText("li", "muted small", "Nothing is scheduled yet."));
-  scheduleSeen(info); // js/schedule-flags.js: the ⚠ of what is listed here goes
-  return true;
+  list.replaceChildren(...linkGroups(links).sort((a, b) => first(a) - first(b)).map(groupItem));
+  if (!links.length) list.append(linksText("li", "muted small", "Nothing is scheduled yet."));
+  scheduleSeen(linksDialog.info); // js/schedule-flags.js: the ⚠ of what is listed here goes
 }
 
 function linksText(element, className, text) {
@@ -224,18 +238,36 @@ function linksPath(item) {
   return `${nodeLabel(item.node) || item.node} → ${nodeLabel(item.target) || item.target}`;
 }
 
+// An entry with an open form or question stays as and where it is, since what was typed and the focus would go. It is drawn
+// again once that closes.
 function showRunning() {
-  scheduledLinksDialog().querySelector(".links-running").replaceChildren(...linksDialog.info.running.map(runningItem));
+  const list = scheduledLinksDialog().querySelector(".links-running");
+  // A button that has the focus keeps it as it is drawn again. Its label names the entry too.
+  const label = document.activeElement?.closest(".links-running button") && document.activeElement.getAttribute("aria-label");
+  const open = new Map([...list.children].filter((item) => item.querySelector(".verb-ask")).map((item) => [item.dataset.run, item]));
+  for (const item of [...list.children]) if (!open.has(item.dataset.run)) item.remove();
+  let next = list.firstElementChild;
+  for (const run of linksDialog.info.running) {
+    const kept = open.get(String(run.id));
+    if (kept) next = kept.nextElementSibling;
+    else list.insertBefore(runningItem(run), next);
+  }
+  if (label) [...list.querySelectorAll("button")].find((button) => button.getAttribute("aria-label") === label)?.focus();
+}
+
+function runningUntil(run) {
+  if (run.ending) return "ending now";
+  return run.waiting ? `waiting for a pause since ${run.ends_label}` : `until ${run.ends_label}`;
 }
 
 function runningItem(run) {
   const item = document.createElement("li");
+  item.dataset.run = run.id;
   const moved = `. ${nodeLabel(run.node) || run.node} was moved by hand and isn't on ${nodeLabel(run.target) || run.target} now.`;
   item.dataset.node = run.node;
   const what = document.createElement("div");
   what.className = "links-what";
-  what.append(linksText("strong", "", run.name), ` is running: ${linksPath(run)}, ${run.ending ? "ending now"
-    : run.waiting ? `waiting for a pause since ${run.ends_label}` : `until ${run.ends_label}`}${run.moved ? moved : ""}`);
+  what.append(linksText("strong", "", run.name), ` is running: ${linksPath(run)}, ${runningUntil(run)}${run.moved ? moved : ""}`);
   item.append(what);
   if (run.may_end) {
     const actions = document.createElement("div");
@@ -244,18 +276,26 @@ function runningItem(run) {
     ask.className = "verb-slot";
     const button = smallButton("End now", () => endRunNow(run, ask, button));
     button.setAttribute("aria-label", `End now: ${run.name}, ${linksPath(run)}`);
-    actions.append(button);
+    const change = smallButton("Change end…", () => changeRunEnd(run, ask, change));
+    change.classList.add("links-change-end");
+    change.setAttribute("aria-label", `Change end: ${run.name}, ${linksPath(run)}`);
+    actions.append(button, change);
     item.append(actions, ask);
   }
   return item;
 }
 
-// What came of End now, right below the entries: the dialog's other status line is at the end of its form.
+// What came of End now or Change end, right below the entries: the dialog's other status line is at the end of its form.
 function linksEnded(text, isError = false) {
   const line = scheduledLinksDialog().querySelector(".links-ended");
   line.textContent = text;
   line.classList.toggle("form-error", isError);
-  if (text) line.focus(); // the button is gone
+  if (text && !linksAnswering()) line.focus(); // the button is gone
+}
+
+// Whether someone is at an open form or question by now, which the focus isn't taken from.
+function linksAnswering() {
+  return Boolean(document.activeElement?.closest("#links-dialog .verb-ask"));
 }
 
 // End now (#360), here and in a hub's agenda (js/hub-schedule.js): what the server says of it, or "" when the person says
@@ -278,31 +318,117 @@ async function endRunNow(run, ask, button) {
     const said = await askToEnd(`/api/scheduled-links/running/${run.id}/end`, (question) => askInline(ask, question));
     if (!said) {
       button.disabled = false;
-      button.focus();
+      if (!ask.hasChildNodes()) button.focus(); // unless Change end took the question's place
+      showRunning(); // what waited for the question
       return;
     }
-    await loadScheduledLinks();
+    await loadScheduledLinks({ ofRun: true });
     linksEnded(said);
   } catch (error) {
-    await loadScheduledLinks();
+    await loadScheduledLinks({ ofRun: true });
     linksEnded(error.message, true);
   }
 }
 
-// When the runs change on the server (link-ends.js) while the list has one that is ending, show what came of it. Not
-// under someone's hands: with a question open it waits for the next change, and with the focus in the list that stays.
+// Change end (#366), for the dialog and a hub's agenda (js/hub-schedule.js): a form in `host`, in place of a question there.
+// It names what is running and its present end, `until` ("until 21:00 MST"). What the person picks goes to `send` as
+// { minutes } to add or the { time } to end at ("21:30"), which is on the dashboard's clock, whatever zone this browser is in.
+// What `send` returns closes the form and is returned here. What it throws is said in the form, which stays open for another
+// time. "" for Cancel.
+function askForEnd(host, name, until, send) {
+  return new Promise((resolve) => {
+    host.querySelector(".verb-ask")?.dispatchEvent(new Event("cancel"));
+    const form = document.createElement("form");
+    form.className = "verb-ask end-form";
+    form.noValidate = true;
+    form.setAttribute("aria-label", `Change end of ${name}`);
+    form.innerHTML = `
+      <p class="end-form-what"><strong></strong> <span></span></p>
+      <div class="end-form-more"></div>
+      <div class="end-form-time"><label>or at <input name="time" type="time"></label><button type="submit" class="ghost tiny">Set</button></div>
+      <p class="form-error" role="alert"></p>`;
+    form.querySelector("strong").textContent = `Change end of ${name}`;
+    form.querySelector("span").textContent = `Now ${until}`;
+    const done = (answer) => {
+      form.remove();
+      resolve(answer);
+    };
+    const pick = async (body, button) => {
+      const said = form.querySelector(".form-error");
+      said.textContent = "";
+      for (const item of form.elements) item.disabled = true;
+      try {
+        done(await send(body));
+      } catch (error) {
+        for (const item of form.elements) item.disabled = false;
+        said.textContent = error.message;
+        if (form.contains(document.activeElement) || document.activeElement === document.body) button.focus();
+      }
+    };
+    for (const minutes of [15, 30, 60]) {
+      const button = smallButton(`+${minutes} min`, () => pick({ minutes }, button));
+      form.querySelector(".end-form-more").append(button);
+    }
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      if (form.time.value) pick({ time: form.time.value }, form.time);
+      else form.time.focus();
+    });
+    form.addEventListener("cancel", () => done(""));
+    const cancel = smallButton("Cancel", () => done(""));
+    cancel.classList.add("end-form-cancel");
+    form.querySelector(".end-form-time").append(cancel);
+    host.append(form);
+    form.querySelector("button").focus();
+  });
+}
+
+async function changeRunEnd(run, ask, button) {
+  linksEnded("");
+  const said = await askForEnd(ask, run.name, runningUntil(run), async (body) => {
+    try {
+      const { message } = await api(`/api/scheduled-links/running/${run.id}/change-end`, { method: "POST", body });
+      return { text: `${message}.` };
+    } catch (error) {
+      const info = await api("/api/scheduled-links").catch(() => null);
+      if (!info || info.running.some((item) => item.id === run.id && item.may_end)) throw error;
+      return { text: error.message, isError: true }; // it is over or ending by now, so no other time would do
+    }
+  });
+  if (!said) {
+    if (!ask.hasChildNodes()) button.focus(); // unless End now's question took the form's place
+    showRunning(); // what waited for the form
+    linksRunsChanged();
+    return;
+  }
+  await loadScheduledLinks({ ofRun: true });
+  linksEnded(said.text, said.isError);
+  if (!linksAnswering()) scheduledLinksDialog().querySelector(`.links-running li[data-run="${run.id}"] .links-change-end`)?.focus();
+}
+
+// Whether someone changed when this one ends since the list was drawn (link-ends.js has what is so now).
+function runEndChanged(run) {
+  const now = linkEnds.runs[run.node]?.[run.target];
+  return Boolean(now) && now.ends !== run.ends;
+}
+
+// When the runs change on the server (link-ends.js) while the list has one that is ending, or whose end was changed, show
+// what came of it. Not under someone's hands: with a question open, also one that was opened as the list was fetched, it waits
+// for the next change, and with the focus in the list that stays.
 async function linksRunsChanged() {
   const dialog = document.getElementById("links-dialog");
-  if (!dialog?.open || !linksDialog.info.running.some((run) => run.ending) || dialog.querySelector(".verb-ask")) return;
-  if (!dialog.querySelector(".links-list :focus")) {
-    if (!(await loadScheduledLinks())) return;
-  } else {
-    const info = await api("/api/scheduled-links").catch(() => null);
-    if (!info) return;
+  const ending = linksDialog.info?.running.some((run) => run.ending);
+  const asking = () => dialog.querySelector(".verb-ask");
+  if (!dialog?.open || !(ending || linksDialog.info.running.some(runEndChanged)) || asking()) return;
+  const info = await api("/api/scheduled-links").catch(() => null);
+  if (!info || asking()) return;
+  if (dialog.querySelector(".links-list :focus")) {
     linksDialog.info.running = info.running;
     showRunning();
+  } else {
+    showScheduledLinks(info);
   }
-  if (!linksDialog.info.running.some((run) => run.ending)) dialog.querySelector(".links-ended").textContent = "";
+  if (ending && !linksDialog.info.running.some((run) => run.ending)) dialog.querySelector(".links-ended").textContent = "";
 }
 
 // Links with the same name and times, as lists of one or more: a net made of several reads as one group.
@@ -406,7 +532,10 @@ function toggleScheduledLink(link) {
 }
 
 async function removeScheduledLink(link, ask) {
-  if (!await askInline(ask, `Remove ${link.name}?${stillRunning(link)}`)) return;
+  if (!await askInline(ask, `Remove ${link.name}?${stillRunning(link)}`)) {
+    if (!scheduledLinksDialog().querySelector(".links-list .verb-ask")) showLinks(); // what waited for the question
+    return;
+  }
   await changeScheduledLink(link, { method: "DELETE" }, "Removed");
 }
 

@@ -11,6 +11,8 @@ a second scheduled link right after the first, no two hubs stay bridged, and the
 
 ``EndNowRound`` has someone end it by hand on top of that (#360), once or twice, at any moment.
 
+``ChangeEndRound`` has someone change its end (#366), up to three times, sooner or later, at any moment.
+
 ``UnlinkRound`` has someone remove its link by hand and want only that (#362): it stays gone and nothing is put back.
 
 ``BridgeRound`` is a bridge's scheduled link (#320), with the bridge watcher running beside it and outside links that
@@ -287,6 +289,32 @@ class EndNowRound(Round):
 
     def wrong(self, before, others, touched, linked):
         return super().wrong(before, others, touched, linked or self.ended)
+
+
+class ChangeEndRound(Round):
+    """The same, and someone changes when it ends, whatever it is doing just then."""
+
+    def __init__(self, seed, control):
+        super().__init__(seed, f"{control} change end")
+        self.control = control
+
+    async def play(self):
+        changes = asyncio.create_task(self.changes())
+        try:
+            return await super().play()
+        finally:
+            changes.cancel()
+
+    async def changes(self):
+        for moment in sorted(self.luck.uniform(at("19:45"), at("19:49")) for _ in range(self.luck.choice([1, 2, 3]))):
+            await asyncio.sleep(max(0.0, moment - self.now))
+            runner, clock = self.engine.link_runner, self.luck.choice(["19:46", "19:47", "19:48", "19:49"])
+            # A stop closes the store under a request that is still going on.
+            with contextlib.suppress(VerbError, sqlite3.ProgrammingError):
+                async with runner.reserved(self.store.under_way()) as runs:
+                    if runs:
+                        runner.change_end(runs, runner.new_end(runs, clock=clock))
+                        self.tell(f"to end at {clock}")
 
 
 class UnlinkRound(Round):
@@ -695,6 +723,10 @@ class ChanceTests(unittest.TestCase):
     def test_one_that_someone_ends_by_hand(self):
         for control in ("hub", "direct"):
             self.rounds(control, EndNowRound)
+
+    def test_one_whose_end_someone_changes(self):
+        for control in ("hub", "direct"):
+            self.rounds(control, ChangeEndRound)
 
     def test_one_whose_link_someone_removes(self):
         for control in ("hub", "direct"):

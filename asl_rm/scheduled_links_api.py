@@ -20,8 +20,9 @@ from . import link_alerts, scheduled_links
 from .commands import NODE_RE
 from .hub_schedule import behind_on_now
 from .limited_view import public_link_name
-from .schedule import TIME_RE
+from .schedule import TIME_RE, run_label
 from .scheduled_links import ENDING, LEAVING, STARTING, Run, ScheduledLink
+from .scheduled_links_runner import END_AHEAD_HOURS
 from .server import AUDIT_LABELS, _access_node, _json, _log, _refuse_nodes, _require, end_scheduled_link, ended_early
 from .sounds import SoundError
 from .verbs import VerbBusy, VerbError, listed, refused
@@ -56,7 +57,8 @@ def _may_schedule(engine: Engine, user: User | None, node: str, target: str) -> 
 
 
 def _run_payload(engine: Engine, user: User, run: Run) -> dict:
-    """A run in progress for the list. ``may_end`` is whether End now is offered on it; the server looks again as it is used."""
+    """A run in progress for the list. ``may_end`` is whether End now and Change end are offered on it; the server looks again as
+    one is used."""
     runner = engine.link_runner
     moved = runner.has_moved(run)
     may_end = not moved and not runner.end_refusal(run) and _may_schedule(engine, user, run.node, run.target)
@@ -287,27 +289,66 @@ async def scheduled_links_remove(request: web.Request) -> web.Response:
     return web.json_response({"ok": True})
 
 
-async def scheduled_link_end_now(request: web.Request) -> web.Response:
-    """End one run now, as its end time would (#360), after a question that the Yes carries back.
-
-    Whoever may take the run's node to its target may end it, whoever its owner is. The links put back aren't checked,
-    as at every end.
-    """
+def _run_to_end(request: web.Request, user: User) -> Run:
+    """The run a request names, when this user may end it or change its end: whoever may take its node to its target may,
+    whoever its owner is."""
     engine: Engine = request.app["engine"]
-    user = _linker(request)
-    body = await _json(request)
-    runner = engine.link_runner
     run = next((run for run in engine.scheduled_links.under_way() if str(run.id) == request.match_info["id"]), None)
     if run is None:
         raise web.HTTPNotFound(text=json.dumps({"error": "that scheduled link is over already"}), content_type="application/json")
     if not _may_schedule(engine, user, run.node, run.target):
         raise web.HTTPForbidden(text=json.dumps({"error": "not allowed on this node"}), content_type="application/json")
+    return run
+
+
+async def scheduled_link_end_now(request: web.Request) -> web.Response:
+    """End one run now, as its end time would (#360), after a question that the Yes carries back. The links put back aren't
+    checked, as at every end."""
+    user = _linker(request)
+    body = await _json(request)
+    runner = request.app["engine"].link_runner
+    run = _run_to_end(request, user)
     question = runner.end_question(run)
     if body.get("confirm") != question:
         if why := await runner.why_not_end(run):
             raise ValueError(why)
         return web.json_response({"ok": False, "confirm": question})
     return await end_scheduled_link(request, run)
+
+
+def _end_asked(body: dict) -> dict[str, int | str]:
+    """The end that a request asks for, as ``new_end`` takes it: ``minutes`` to add, or the ``time`` it is to end at. Never a
+    moment, since the browser may be in another zone."""
+    minutes, clock = body.get("minutes"), body.get("time")
+    if (minutes is None) == (clock is None):
+        raise ValueError("say how many minutes to add, or a time")
+    if clock is None:
+        most = END_AHEAD_HOURS * 60
+        if type(minutes) is not int or not 1 <= minutes <= most:
+            raise ValueError(f"add 1 to {most} minutes")
+        return {"minutes": minutes}
+    if not isinstance(clock, str) or not TIME_RE.fullmatch(clock):
+        raise ValueError("pick a time")
+    return {"clock": clock}
+
+
+def _log_changed_end(request: web.Request, run: Run, was: float) -> str:
+    """Log that someone changed when a run ends; what the page is told of that."""
+    zone = request.app["engine"].link_runner.zone
+    _log(request, "change scheduled link end", node=run.node, target=run.target,
+         detail=f"{run.name} · was to end {run_label(was, zone)}; now {run_label(run.ends, zone)}")
+    return f"{run.name} now ends {run_label(run.ends, zone)}"
+
+
+async def scheduled_link_change_end(request: web.Request) -> web.Response:
+    """Change when one run ends, sooner or later, for this window only (#366)."""
+    user = _linker(request)
+    asked = _end_asked(await _json(request))
+    runner = request.app["engine"].link_runner
+    async with runner.reserved([_run_to_end(request, user)]) as [run]:
+        was = run.ends
+        runner.change_end([run], runner.new_end([run], **asked))
+    return web.json_response({"ok": True, "message": _log_changed_end(request, run, was)})
 
 
 def _on_now(engine: Engine, hub: str) -> list[Run]:
@@ -394,6 +435,7 @@ ROUTES = (
     ("POST", "/api/scheduled-links/{id}", scheduled_links_pause),
     ("DELETE", "/api/scheduled-links/{id}", scheduled_links_remove),
     ("POST", "/api/scheduled-links/running/{id}/end", scheduled_link_end_now),
+    ("POST", "/api/scheduled-links/running/{id}/change-end", scheduled_link_change_end),
     ("GET", "/api/scheduled-links/on-now/{hub}", agenda_end_get),
     ("POST", "/api/scheduled-links/on-now/{hub}/end", agenda_end_now),
 )
@@ -404,6 +446,7 @@ AUDIT_LABELS |= {
     scheduled_links_pause: _pause_label,
     scheduled_links_remove: "remove scheduled link",
     scheduled_link_end_now: "end scheduled link",
+    scheduled_link_change_end: "change scheduled link end",
     agenda_end_now: "end scheduled link",
 }
 

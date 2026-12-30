@@ -240,6 +240,17 @@ def local_minute(stamp: float, zone: tzinfo | None = None) -> datetime:
     return datetime.fromtimestamp(stamp, zone).replace(tzinfo=None)
 
 
+def next_shown(at: str, now: float, within: float, zone: tzinfo | None = None) -> float | None:
+    """When the clock next shows ``at`` (HH:MM) after the minute of ``now``, at most ``within`` seconds from now, or None.
+
+    Not ``next_run``, which says when something that repeats runs as the clocks change. Someone who gives a time now means
+    the one they will see: the second one too while an hour is repeated, and never one that the clocks skip.
+    """
+    this_minute = int(now // 60) * 60
+    return next((float(stamp) for stamp in range(this_minute + 60, int(now + within) + 1, 60)
+                 if f"{local_minute(stamp, zone):%H:%M}" == at), None)
+
+
 def due_minutes(last: float | datetime, now: float | datetime, zone: tzinfo | None = None) -> list[datetime]:
     """Local minutes to run for the whole minutes after ``last`` up to ``now``, oldest first.
 

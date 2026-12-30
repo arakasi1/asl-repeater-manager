@@ -119,6 +119,18 @@ A running scheduled link has an **End now** button on its entry at the top of th
 - **A bridge's** goes home, or waits to while home links out, as at [its usual end](#a-bridge-into-one-of-your-hubs).
 - There is no Undo. [Link to](features.md#manager-verbs-link-to-add-remove-disconnect-undo) links the node there again, as an ordinary link.
 
+### Changing when one ends
+
+**Change end…**, beside **End now** on the entry, is for a net that runs late, or one that will be over early. It opens a small form that names the scheduled link and its present end, with **+15 min**, **+30 min** and **+60 min**, a time to type, and **Cancel**. There is no second question.
+
+- **The buttons** count from the end time, or from now once that has passed, so +30 always gives at least 30 more minutes.
+- **A time** can be sooner or later than the end time. It is on the dashboard's clock, and means the next time that clock shows it: 00:30 typed at 22:00 is half an hour past midnight.
+- **Only this window changes.** The scheduled link keeps its times, so next week's is as planned. You can change the end as often as you like, and a restart keeps it. A net made of several scheduled links has a button on each.
+- **The new end [waits for a pause](#the-end-waits-for-a-pause) like any other,** and the 3 hours count from it. One that was waiting already is simply linked again until then. The alerts for its end play at the new one. Nothing is said on the air about the change.
+- **What is refused:** a time that has passed, one more than 12 hours ahead, and one that leaves less than 1 minute before something that this one has to make way for: another scheduled link or action on the same node or hub, or its own next window. The page then names what starts, and the latest time that works: "Late Net starts at 21:31, so this can run until 21:30 at the latest". What starts before the present end is in the way only of an end at that moment or less than 1 minute before it. A later one still works, and the page says so: "Joins Later starts at 20:56, so this can end by 20:55, or from 20:57 on". If you made it end sooner, it can go back to the end its window had, or later, past what starts in between. The exception is another scheduled link of the same node that someone saved meanwhile.
+- **No button** where [End now](#ending-one-now) has none, and for the same people.
+- The hub card's countdown and [On now](#on-now-and-up-next-in-the-hub-box) follow on every open page. The [action log](action-log.md) has who changed it, from when to when (`change scheduled link end`).
+
 ### Dropping its link by hand
 
 When you drop the link that a running scheduled link made, with the **✕**, a hub's [**Unlink from …**](features.md#unlink-in-a-hubs-menu) or **Disconnect** on a repeater or bridge, the question says so: "Remove Canyon Point from Event 1? Sunday Net has Canyon Point on Event 1 until Sun Jan 17, 21:00 MST. Ending it also puts Canyon Point back where it was." It has three answers:
@@ -140,6 +152,7 @@ While a scheduled link is up, the line below its row on the hub card says when i
 | "waiting for a pause · by 00:05 at the latest" | past its end time, while it [waits for a pause](#the-end-waits-for-a-pause) |
 | "ending now" | the pause has come, the end is forced, or someone used [End now](#ending-one-now), and the link is being dropped. The line goes with the row |
 
+- **The end time** is the new one once someone [changed it](#changing-when-one-ends).
 - **The latest time** is the limit after the end time, or 1 minute before something else that is scheduled on the same hub or node, if that comes first. It changes when someone adds, edits, pauses or removes that other one.
 - **Hover over the line** for the rule, with your own settings: "Ends after 3 minutes with nobody keyed up; at 00:05 MST whatever is on the air." Once it is ending, it says that instead.
 - **Times** are on the dashboard's clock, whatever zone the browser is in. The countdown allows for a browser whose clock is off. Open pages follow each change by themselves, within 10 seconds. The countdown can stand at 0:00 for that long.
@@ -301,7 +314,7 @@ Paused ones don't count until they are resumed.
 
 ## Pausing, editing and removing
 
-These never touch a run in progress. It ends as it would have, by the end time it started with, and the node is put back. To end it sooner, use [End now](#ending-one-now).
+These never touch a run in progress. It ends as it would have, by its own end time, and the node is put back. To end it at another time, use [End now](#ending-one-now) or [Change end…](#changing-when-one-ends).
 
 - **Pause** keeps it without running it. Windows that pass while it is paused are not reported as missed.
 - **Edit** changes it from the next start, and turns it on again. A bridge's start that [waits for an outside link](#a-bridge-into-one-of-your-hubs) goes on waiting, unless the edit takes it away. A run in progress keeps the alerts it started with, and [keeps the bridge in](#keeping-a-bridge-in) or not as it started.
@@ -311,7 +324,7 @@ These never touch a run in progress. It ends as it would have, by the end time i
 
 Every finished run keeps a summary. Everyone who is logged in finds them under **Scheduled links** on the [Stats page](stats.md#scheduled-links), so this Sunday reads beside last Sunday. Each holds:
 
-- when the link was up, and the planned times if they differ;
+- when the link was up, and the planned times if they differ, with the end that someone [changed it to](#changing-when-one-ends) as the planned one;
 - the start of the first key-up and the end of the last;
 - key-ups, kerchunks and RX time on each repeater;
 - how many different outside nodes talked;
@@ -348,12 +361,12 @@ The figures come from [Last heard](last-heard.md), so they need it on. They incl
 
 - Operators and admins, for what they could do themselves with Link to: the account must be allowed on the node, and on the target if it is one of yours. Saving, editing and resuming all check this.
 - It runs with the permissions its owner has when it starts. The owner is whoever added or last edited it. If they have lost access, or may not control a hub the node would leave, the start is skipped. Resuming checks the owner too, and doesn't change who it is.
-- [End now](#ending-one-now), and [dropping its link by hand](#dropping-its-link-by-hand), take the same access to the node and the target, whoever the owner is; from the hub's agenda, to those of every scheduled link it would end. The hubs the node goes back to aren't checked, as at every end.
+- [End now](#ending-one-now), [Change end…](#changing-when-one-ends) and [dropping its link by hand](#dropping-its-link-by-hand) take the same access to the node and the target, whoever the owner is; from the hub's agenda, to those of every scheduled link it would end. The hubs the node goes back to aren't checked, as at every end.
 - The end always runs, so a node isn't stranded when its owner loses access during the window. It is not announced then: an alert is a play, and takes its owner's right to play on the node.
 - Operators see the scheduled links of the nodes they may control, at either end. Admins see all of them.
 
 ## When something goes wrong
 
-Every start, wait, end and restored link is in the [action log](action-log.md) as `scheduled link start`, `scheduled link start wait` (a bridge's, for an outside link), `scheduled link wait`, `scheduled link end` or `scheduled link restore`, with the commands sent and the reason for any failure. A wait says what it waits for, once as it begins. The first `scheduled link end` says why it went then: the pause it found, what forced it, or that it was ended early by hand. Who did that is in an entry of its own, `end scheduled link`. A start that failed or was skipped, an end that has to be tried again, and an old link that didn't come back put a [**⚠**](features.md#failure-flag-for-scheduled-actions) on the node's hub card, repeater tile or bridge's card. Clicking it opens this dialog.
+Every start, wait, end and restored link is in the [action log](action-log.md) as `scheduled link start`, `scheduled link start wait` (a bridge's, for an outside link), `scheduled link wait`, `scheduled link end` or `scheduled link restore`, with the commands sent and the reason for any failure. A wait says what it waits for, once as it begins. The first `scheduled link end` says why it went then: the pause it found, what forced it, or that it was ended early by hand. Who did that is in an entry of its own, `end scheduled link`, and so is who changed an end, `change scheduled link end`. A start that failed or was skipped, an end that has to be tried again, and an old link that didn't come back put a [**⚠**](features.md#failure-flag-for-scheduled-actions) on the node's hub card, repeater tile or bridge's card. Clicking it opens this dialog.
 
 Scheduled links are kept in `scheduled_links.db`. They are in the accounts part of a [settings backup](backup.md). Restoring one never brings back a run that was in progress when it was made, and leaves a run in progress now alone. The summaries of past runs are with the daily totals in `totals.db`, in the history part, so either part can be restored without the other.

@@ -44,6 +44,10 @@ is left trying (a permanent one is redialed) and reported. ADR 0006 says why.
 goes ahead, in place of the wait; from there on every step is the one above, so whatever goes by the end time or the
 phase needs no case for it, and a restart carries on.
 
+**An end moved by hand** (``change_end``, #366), sooner or later, is saved in the run too, never in the scheduled link. The
+run is linked until then, whatever wait had begun, and all that goes by its end time follows, the limit included. It can't
+be moved past what would have forced it (``_forcing``), so nothing that is set up is kept from starting.
+
 **Only unlink** (``unlink``, #362) is someone's Remove or Disconnect of the link a run made, who was asked and wants nothing put
 back. Before its drop is sent, the run is saved as one that is ending with no old links and no alerts, so a restart finishes
 just that; once the link has gone the run is over, and a drop that failed leaves it as it was.
@@ -102,7 +106,8 @@ from __future__ import annotations
 import asyncio
 import logging
 import math
-from collections.abc import Awaitable, Callable, Collection, Coroutine, Iterable, Iterator
+from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Coroutine, Iterable, Iterator
+from contextlib import asynccontextmanager
 from dataclasses import replace
 from datetime import tzinfo
 from typing import Any, NamedTuple
@@ -112,11 +117,11 @@ from .ami import AmiError
 from .end_wait import BEFORE_END, CLEAR_BEFORE, EndWait
 from .link_alert_player import AHEAD, LINKS, LOCAL, Alert, AlertPlayer, Broken, Skip, wanted
 from .link_alerts import AFTER, ALERTS, BEFORE, GOING_BACK, OFF, STANDARD, TEXT, TITLES, AlertWords, Say, alerts_of
-from .schedule import ACTIONS, LINK_ACTIONS, VERB_ACTIONS, Job, run_label
+from .schedule import ACTIONS, LINK_ACTIONS, VERB_ACTIONS, Job, local_minute, next_shown, run_label
 from .schedule_verbs import IN_PLACE
 from .scheduled_links import (
     ENDING, LEAVING, LINKED, STARTING, UNDOING, WAITING, WATCHING, BridgeDrop, BridgeKeep, Dropped, Run, ScheduledLink,
-    ScheduledLinkStore, seats,
+    ScheduledLinkStore, seats, starts_during,
 )
 from .network import is_established
 from .sounds import SoundError
@@ -140,8 +145,10 @@ UNDIALED = 5 * 60.0
 UNDIALED_TRIES = 5
 # How long the end of a run keeps being tried while a node isn't answering or refuses. Under a day, so a daily one isn't held up.
 GIVE_UP = 12 * 3600.0
-# How long End now waits for a tick that is working on the run just then.
+# How long End now and Change end wait for a tick that is working on the run just then.
 END_NOW_WAIT = 10.0
+# How far ahead a run's end can be moved: enough for a net that runs late, and not for a typing mistake to hold a hub a day.
+END_AHEAD_HOURS = 12
 # How long a scheduled action waits for an end due in the same minute on its nodes, when that one takes its time.
 MAKE_WAY = 30.0
 # How long the end of a run waits for an alert to be ready and its node unkeyed, so that a drop isn't held up for long.
@@ -185,11 +192,22 @@ class _BackLater(Exception):
         self.keeps = keeps
 
 
+class EndRefused(VerbError):
+    """This ``run`` can't have its end changed, or not to that time; says why, without naming the run's node."""
+
+    def __init__(self, run: Run, why: str):
+        super().__init__(why)
+        self.run = run
+
+
 class Upcoming(NamedTuple):
-    """Something that starts ``at`` a time, or has to be over by then, and ``what`` in words."""
+    """Something that starts ``at`` a time, or has to be over by then, and ``what`` in words. ``starts`` are the words
+    without the time, to begin a sentence with, and ``link`` the scheduled link that it is, if it is one."""
 
     at: float = math.inf
     what: str = ""
+    starts: str = ""
+    link: ScheduledLink | None = None
 
 
 class ScheduledLinkRunner:
@@ -199,7 +217,7 @@ class ScheduledLinkRunner:
     the action log and ``flag`` raises the ⚠ on a node (``Engine.owner_barred``,
     ``record`` and ``flag_failure``). ``changed`` is called whenever a run starts,
     moves on or ends, and ``dropped`` as the link a run made is dropped. ``waited`` is
-    called as a run's end begins to wait or goes ahead. ``wait``
+    called as a run's end begins to wait or goes ahead, or was moved. ``wait``
     decides when an end goes ahead, and ``actions`` are the Schedule dialog's,
     which an end makes way for. ``alerts`` plays what it says on the air, the
     warning of a start ``lead`` seconds before it, and ``words`` puts it in words.
@@ -348,13 +366,25 @@ class ScheduledLinkRunner:
 
     def latest_end(self, run: Run, now: float) -> float:
         """When the run's end goes ahead whatever is on the air, as things are set up now (``_may_end`` decides)."""
-        if now >= run.ends:
-            coming = self._next_after(run, now)
-        else:
-            # As it will be at the end time: what starts before that has started by then, and forces nothing.
-            starts = self._starts(lambda item: self._meets(run, item), run.ends)
-            coming = min((start for start in starts if start.at >= run.ends), key=lambda start: start.at, default=Upcoming())
-        return max(run.ends, min(run.ends + self.wait.limit, coming.at - CLEAR_BEFORE))
+        return max(run.ends, min(run.ends + self.wait.limit, self._forcing(run, now).at - CLEAR_BEFORE))
+
+    def _forcing(self, run: Run, now: float) -> Upcoming:
+        """What the run's end has to make way for, as things are set up now."""
+        return min(self._from_end(run, now), key=lambda start: start.at, default=Upcoming())
+
+    def _from_end(self, run: Run, now: float) -> Iterator[Upcoming]:
+        """What starts on the run's nodes at its end or later, or from now on once that has passed."""
+        # Before the end time, as it will be then: what starts before that has started by then, and forces nothing.
+        starts = self._starts(lambda item: self._meets(run, item), max(now, run.ends))
+        return (start for start in starts if now >= run.ends or start.at >= run.ends)
+
+    def _in_the_way(self, run: Run, now: float) -> Upcoming:
+        """What the run's end can't be moved past: what starts from its end on or, when someone moved that sooner, from the
+        end of its window on, so that it can go back. Also a scheduled link saved since that couldn't have been with that end."""
+        window = replace(run, ends=max(run.ends, run.window_ends or 0.0))
+        since = (start for start in self._from_end(run, now)
+                 if start.link is not None and starts_during(start.link, start.at, window, self.verbs))
+        return min([self._forcing(window, now), *since], key=lambda start: start.at)
 
     def _work(self, key: tuple[str, int], work: Coroutine[Any, Any, None]) -> asyncio.Task[None]:
         """Run ``work`` as a task, with ``key`` kept from other ticks until it is done."""
@@ -456,7 +486,7 @@ class ScheduledLinkRunner:
                 if begins is not None and begins == link.waits:
                     begins = link.next_start(begins, self.zone)  # nobody knows when that one comes, so no end is forced for it
                 if begins is not None:
-                    yield Upcoming(begins, f'"{link.name}" starts {run_label(begins, self.zone)}')
+                    yield Upcoming(begins, f'"{link.name}" starts {run_label(begins, self.zone)}', f"{link.name} starts", link)
         for job in self._link_actions():
             if meets(job):
                 # From a minute back, so that one due this minute is still to come.
@@ -466,7 +496,8 @@ class ScheduledLinkRunner:
                     continue  # saved with a time that is none, so it never runs
                 if begins is not None:
                     what = " ".join(filter(None, [ACTIONS[job.action], job.target and self.verbs.name(job.target)]))
-                    yield Upcoming(begins, f"the scheduled {what} on {self.verbs.name(job.node)} runs {run_label(begins, self.zone)}")
+                    runs = f"scheduled {what} on {self.verbs.name(job.node)} runs"
+                    yield Upcoming(begins, f"the {runs} {run_label(begins, self.zone)}", f"The {runs}")
 
     def _link_actions(self) -> list[Job]:
         """The Schedule dialog's actions that are on and change links; none when they can't be read."""
@@ -1036,6 +1067,8 @@ class ScheduledLinkRunner:
             off = await self.is_off(run)
         except (VerbError, AmiError):
             return ""
+        if not off:
+            self._off.discard(run.id)  # back on the target since that was last looked at
         return f"{self.verbs.name(run.node)} has left {self.verbs.name(run.target)}, so there is nothing to end" if off else ""
 
     def end_question(self, *runs: Run) -> str:
@@ -1081,6 +1114,93 @@ class ScheduledLinkRunner:
             if self.verbs.clock() >= deadline:
                 raise VerbBusy(f"{run.name} is being worked on just now. Try again in a moment")
             await asyncio.sleep(self.verbs.confirm_poll)
+
+    @asynccontextmanager
+    async def reserved(self, runs: Iterable[Run]) -> AsyncIterator[list[Run]]:
+        """Keep every tick, and everyone else's change, off these runs while their ends are changed (``new_end``, then
+        ``change_end``). Gives them as they are then, by id.
+
+        Raises EndRefused, with none of them kept, when one can't be ended now (``why_not_end``): its end can't be changed
+        either. Whether the person may is the caller's to check.
+        """
+        held: list[Run] = []
+        try:
+            for run in sorted(runs, key=lambda run: run.id):  # in one order, so that no two people wait for each other
+                try:
+                    held.append(await self._reserve(run.id))
+                except VerbError as exc:
+                    raise EndRefused(run, str(exc)) from exc
+            for run, why in zip(held, await asyncio.gather(*map(self.why_not_end, held)), strict=True):
+                if why:
+                    raise EndRefused(run, why)
+            yield held
+        finally:
+            for run in held:
+                self._working.discard(("run", run.id))
+
+    def new_end(self, runs: Collection[Run], *, minutes: int = 0, clock: str = "") -> float:
+        """The one moment that ``reserved`` runs are all to end at: when the dashboard's clock next shows ``clock`` (HH:MM),
+        or else ``minutes`` after the latest of their ends, or after now once that has passed.
+
+        Raises VerbError when that has passed or is too far ahead, and EndRefused when one would have to make way for
+        something then: about the one that has to first, with the times that work for all.
+        """
+        now, most = self.alerts.clock(), END_AHEAD_HOURS * 3600.0
+        if clock:
+            ends = next_shown(clock, now, most, self.zone)
+            if ends is None:
+                raise VerbError(f"{clock} has passed, or is more than {END_AHEAD_HOURS} hours ahead. Pick a time within the "
+                                f"next {END_AHEAD_HOURS} hours")
+        else:
+            ends = max(now, *(run.ends for run in runs)) + minutes * 60
+            if ends > now + most:
+                raise VerbError(f"that is more than {END_AHEAD_HOURS} hours ahead. Pick a time within the next "
+                                f"{END_AHEAD_HOURS} hours")
+        self._check_clear(runs, ends, now, now + most)
+        return ends
+
+    def _check_clear(self, runs: Collection[Run], ends: float, now: float, most: float) -> None:
+        """Raise EndRefused when one of these runs would have to make way for something if they all ended at ``ends``, with
+        the last time before that which works for all of them, and the first one after it, up to ``most``."""
+        # What is in the way of every later end. What starts before that will have come by then, and is in the way only of an
+        # end that it would force.
+        ahead = [(run, self._in_the_way(run, now)) for run in runs]
+
+        def first_in_the_way(moment: float) -> tuple[Run, Upcoming] | None:
+            then = [(run, self._forcing(replace(run, ends=moment), now)) for run in runs]
+            return min((found for found in ahead + then if found[1].at - CLEAR_BEFORE < moment), key=lambda found: found[1].at,
+                       default=None)
+
+        if (first := first_in_the_way(ends)) is None:
+            return
+        run, coming = first
+        before, after = coming.at - CLEAR_BEFORE, coming.at + 60
+        while before > now and (found := first_in_the_way(before)):
+            before = found[1].at - CLEAR_BEFORE
+        most = min(most, *(start.at - CLEAR_BEFORE for _, start in ahead))
+        while after <= most and (found := first_in_the_way(after)):
+            after = found[1].at + 60
+        sooner, later = f"{local_minute(before, self.zone):%H:%M}", f"{local_minute(after, self.zone):%H:%M}"
+        if after > most:
+            can = f"this can run until {sooner} at the latest" if before > now else "it is too late to change when this ends"
+        else:
+            can = f"this can end by {sooner}, or from {later} on" if before > now else f"this can end from {later} on"
+        raise EndRefused(run, f"{coming.starts} at {local_minute(coming.at, self.zone):%H:%M}, so {can}")
+
+    def change_end(self, runs: Collection[Run], ends: float) -> None:
+        """Have ``reserved`` runs end at ``ends``, in this window only: all of them or none. Nothing may be awaited between
+        ``new_end``, which gave that time, and this, or something could be set up or begin meanwhile."""
+        now = self.alerts.clock()
+        # An old link that is still to be dropped is what the list says of a run, as long as no wait replaced that.
+        told = [run for run in runs if run.phase == WAITING or not _undropped(run)]
+        for run in runs:
+            if run.window_ends is None:
+                run.window_ends = run.ends
+            run.phase, run.ends, run.tried = LINKED, ends, None
+        self.store.save(*runs)
+        for run in told:
+            self.store.report(run.link_id, now, f"linked until {run_label(ends, self.zone)}")
+        self.waited()
 
     def made_link_of(self, change: Change) -> Run | None:
         """The run that made a link this change drops, when End now could end it (#362). Also that of a bridge which is out of

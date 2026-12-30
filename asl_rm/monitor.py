@@ -1389,7 +1389,8 @@ class Engine:
             await self.publish_hub_schedule()
 
     def _end_waited(self) -> None:
-        """The scheduled link countdown: an end began to wait or goes ahead."""
+        """The scheduled link countdown: an end began to wait or goes ahead, or someone moved it."""
+        self._summarize_runs()  # the planned end, before that one is moved again or the run ended
         self._start_link_work(self.publish_link_ends())
         self._start_link_work(self.publish_hub_schedule())  # the hub schedule (#268)
 

@@ -8,10 +8,11 @@ key-up in the run may still be going on then, or still be waiting for an answer
 (``qsos.py``). From then on they stand by themselves, whatever Last heard drops.
 
 **The window** runs from the scheduled link being up to it being dropped, not
-between the planned times, which are kept beside it. The runner says when it
-drops the link. Where it didn't, because someone had moved the node by hand,
-the window ends when the link was last seen in the polls. A key-up belongs to
-the run when it started in the window, and then whole.
+between the planned times, which are kept beside it. The planned end is the one
+that someone moved it to, if they did (#366). The runner says when it drops
+the link. Where it didn't, because someone had moved the node by hand, the
+window ends when the link was last seen in the polls. A key-up belongs to the
+run when it started in the window, and then whole.
 
 **What counts** is what was heard on the hub concerned, on both hubs when the
 run joined two, or on the repeater when it went to an outside node. Repeaters'
@@ -35,7 +36,7 @@ from dataclasses import dataclass, field, fields
 from typing import TYPE_CHECKING, Any
 
 from .qsos import ANSWER_GRACE, UNANSWERED, QsoCounter
-from .scheduled_links import LINKED, Run
+from .scheduled_links import LINKED, WAITING, Run
 
 if TYPE_CHECKING:
     from .history import HistoryStore
@@ -207,7 +208,7 @@ class RunSummaries:
         for summary in self.table.unsettled():
             if summary.state == OPEN:
                 known.add(summary.run)
-                self._follow(summary, summary.run in runs, now)
+                self._follow(summary, runs.get(summary.run), now)
             if summary.state == DROPPED:
                 self._count(summary, now)
                 summary.state = COUNTED
@@ -233,11 +234,16 @@ class RunSummaries:
         linked = [summary.linked for summary in self.table.unsettled()]
         return min(linked) - self.daily.context if linked else None
 
-    def _follow(self, summary: Summary, going: bool, now: float) -> None:
-        """Note that the link is still up, or that the run is over without the runner having dropped it."""
-        if going:
+    def _follow(self, summary: Summary, run: Run | None, now: float) -> None:
+        """Note that the link is still up and when it is to end, or that the run is over without the runner having dropped it."""
+        if run is not None:
+            before = summary.planned_end, summary.seen
+            # Not once it is ending: End now moves the end to that moment, which nobody planned. Nor one that can't be read.
+            if run.phase in (LINKED, WAITING) and run.ends > run.started:
+                summary.planned_end = run.ends
             if self.linked(summary.node, summary.target):
                 summary.seen = now
+            if (summary.planned_end, summary.seen) != before:
                 self.table.save(summary)
             return
         summary.dropped = now if now - summary.seen <= SEEN_LATE else summary.seen
