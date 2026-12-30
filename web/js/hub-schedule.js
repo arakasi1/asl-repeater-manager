@@ -1,4 +1,4 @@
-// Fork feature (hub schedule, #268): on a site with node roles and the map on, each hub box (on its map,
+// The hub schedule (#268): on a site with node roles and the map on, each hub box (on its map,
 // and on List) has a schedule line under its name, in place of the hub card's "Next:" line:
 // "● On now · Sunday Net · until 21:00" while a scheduled link involving the hub is under way, else "Up next · Sun
 // 19:45 · Sunday Net · in 4 h", and none while nothing starts within the week. It comes from the socket's hub_schedule
@@ -11,14 +11,20 @@
 // the line, and a sheet from the bottom on a phone: one <dialog>, adopted by js/popups.js, so ✕, Escape and a click
 // outside close it and the focus goes back to the line. It is patched as each message comes, so it stays right while open.
 //
+// Its On now row has End now (#361) for whoever may end every scheduled link of that name on the hub: one question, then
+// each ends as from Scheduled links… (js/scheduled-links.js). The message goes to visitors too, so whether to offer it is
+// asked apart, as the agenda opens and as what is on changes. The row and the place of the question stay in the page as
+// the rest is built again, so that neither loses the focus.
+//
 //   hubScheduleOn()           whether this page has the line: the map is the main view (hubTabsOn), never the map-only page.
 //   hubScheduleSlot(box)      add the line to a box as hubBox builds it, hidden until there is something to say.
 //   paintHubSchedule(box)     the line as the last message has it; patched only where its words change.
 //   hubScheduleShape(box)     what of the line changes a box's height (whether it shows, and its name), for its map's redraw signature.
 //   openHubAgenda(id, line)   open the hub's agenda, under its line.
+//   askHubAgendaEnd()         ask the server again whether the open agenda has End now.
 //
 // The line is three rows, the same in either state: "Up next · in 4 h" or "● On now", the name, then the start ("Sun
-// 19:45") or "until 21:00". Fork fix (schedule name wraps, #283): the name wraps, up to three lines,
+// 19:45") or "until 21:00". The name wraps (#283), up to three lines,
 // and is cut short only past them; the other rows are one line each, so only the name changes the box's height. The
 // sample (NETMAP_SAMPLES.rail) shows it while the hub has one, with the hub's name, which is in the box's shape. Loaded after hub-box.js and before app.js, which hands it
 // each hub_schedule message; uses hub-box.js's, hub-tabs.js's and the netmap files' functions only when called.
@@ -37,6 +43,7 @@ function onHubSchedule(message) {
   nodeSchedule = message.nodes || {}; // each repeater's own line (#284)
   if (typeof message.now === "number") hubScheduleSkew = message.now - Date.now() / 1000;
   hubSchedulePaintAll();
+  askHubAgendaEnd();
   // "in 4 h" counts down between messages, which come only when something changes.
   if (!hubScheduleTimer) hubScheduleTimer = setInterval(hubSchedulePaintAll, 30000);
 }
@@ -55,7 +62,7 @@ function hubSchedulePaintAll() {
 
 function hubScheduleSlot(box) {
   if (!hubScheduleOn()) return;
-  // A button for everyone, visitors included: the agenda only tells (#269).
+  // A button for everyone, visitors included (#269): the agenda has End now only for who may use it.
   const line = netmapEl("button", "hub-schedule");
   line.type = "button";
   line.hidden = true;
@@ -132,6 +139,12 @@ function hubScheduleShape(box) {
 
 let hubAgendaHub = null; // the hub whose agenda is open
 let hubAgendaLine = null; // and the line it hangs from
+let hubAgendaNow = null; // its On now row, { section, button }, kept while nothing is on
+// What the server said of End now there: the name on now, whether this person may end it, and the names that are ending.
+const HUB_AGENDA_NO_END = { name: "", may_end: false, ending: [] };
+let hubAgendaEnd = HUB_AGENDA_NO_END;
+let hubAgendaEndTurn = 0; // the last time that was asked
+let hubAgendaEnded = ""; // the name that this person just ended, while the agenda says so
 
 function hubAgenda() {
   let dialog = document.getElementById("hub-agenda");
@@ -142,13 +155,22 @@ function hubAgenda() {
   dialog.setAttribute("aria-labelledby", "hub-agenda-title");
   dialog.innerHTML = `
     <h2 id="hub-agenda-title"><span class="hub-agenda-hub"></span> <span class="hub-agenda-span">· next 7 days</span></h2>
-    <div class="hub-agenda-body"></div>`;
+    <div class="hub-agenda-body">
+      <section class="hub-agenda-day"><h3>On now</h3><ul><li class="on"><span class="hub-agenda-time"></span>
+        <span class="hub-agenda-what"><span class="hub-agenda-name"></span></span></li></ul></section>
+      <div class="verb-slot"></div>
+      <p class="hub-agenda-said" role="status"></p>
+      <div class="hub-agenda-week"></div>
+    </div>`;
+  hubAgendaNow = { section: dialog.querySelector("section"), button: smallButton("End now", endHubAgenda) };
+  hubAgendaNow.section.querySelector(".hub-agenda-what").append(hubAgendaNow.button);
   document.body.append(dialog);
   popup(dialog); // js/popups.js: ✕, Escape, a click outside, and the focus back to the line
   dialog.addEventListener("close", () => {
     const id = hubAgendaHub;
     hubAgendaHub = null;
     hubAgendaLine = null;
+    dialog.querySelector(".verb-ask")?.dispatchEvent(new Event("cancel")); // a question goes with it
     // The box it was opened from may have gone (an idle hub's, once the hub has a link): its line in the box there now.
     if (document.activeElement === document.body || !document.activeElement) hubScheduleLineOf(id)?.focus();
   });
@@ -164,7 +186,11 @@ function openHubAgenda(id, line) {
   const dialog = hubAgenda();
   hubAgendaHub = id;
   hubAgendaLine = line;
+  hubAgendaEnd = HUB_AGENDA_NO_END;
+  hubAgendaSay("");
+  dialog.querySelector(".hub-agenda-said").removeAttribute("tabindex");
   paintHubAgenda();
+  askHubAgendaEnd();
   if (dialog.open) return;
   dialog.showModal();
   hubAgendaPlace(); // its words were painted before it was open
@@ -221,11 +247,11 @@ function paintHubAgenda() {
   const name = nodeLabel(id) || id;
   if (hub.textContent !== name) hub.textContent = name;
   const line = hubSchedule[id] || {};
+  paintHubAgendaNow(dialog, line.now);
   const groups = [];
-  if (line.now) groups.push(["On now", [hubAgendaEntry(hubScheduleUntil(line.now), line.now.name, false, true)]]);
   for (const entry of line.upcoming || []) {
     const time = hubAgendaSpan(entry.start_clock, entry.ends_label);
-    const item = hubAgendaEntry(time, entry.name, entry.once, false);
+    const item = hubAgendaEntry(time, entry.name, entry.once);
     const last = groups[groups.length - 1];
     if (last && last[0] === entry.day) last[1].push(item);
     else groups.push([entry.day, [item]]);
@@ -241,12 +267,92 @@ function paintHubAgenda() {
     parts.push(netmapEl("p", "hub-agenda-none", line.now ? "Nothing else scheduled this week" : "Nothing scheduled this week"));
   }
   // Built again only when its words change, so a screen reader isn't told the same again every message.
-  const body = dialog.querySelector(".hub-agenda-body");
+  const week = dialog.querySelector(".hub-agenda-week");
   const said = parts.map((part) => part.textContent).join("|");
-  if (body.dataset.said === said) return;
-  body.dataset.said = said;
-  body.replaceChildren(...parts);
+  if (week.dataset.said !== said) {
+    week.dataset.said = said;
+    week.replaceChildren(...parts);
+  }
   hubAgendaPlace();
+}
+
+// The On now row, in the page only while something is on.
+function paintHubAgendaNow(dialog, now) {
+  const { section, button } = hubAgendaNow;
+  const hadFocus = document.activeElement === button;
+  if (now) {
+    const until = hubScheduleUntil(now);
+    for (const [part, text] of [["time", until], ["name", now.name]]) {
+      const element = section.querySelector(`.hub-agenda-${part}`);
+      if (element.textContent !== text) element.textContent = text;
+    }
+    button.hidden = !hubAgendaEnd.may_end || hubAgendaEnd.name !== now.name || until === "ending now";
+    button.setAttribute("aria-label", `End now: ${now.name}`);
+    if (!section.isConnected) dialog.querySelector(".hub-agenda-body").prepend(section);
+  } else {
+    button.hidden = true;
+    section.remove();
+  }
+  if (hadFocus && button.hidden) dialog.querySelector(".popup-x").focus();
+}
+
+// ---- End now in the agenda (#361) ----
+
+async function askHubAgendaEnd() {
+  const id = hubAgendaHub;
+  if (id === null) return;
+  const turn = ++hubAgendaEndTurn;
+  const answer = hubSchedule[id]?.now && canCommand(id) ? await api(`/api/scheduled-links/on-now/${id}`).catch(() => null) : null;
+  if (turn !== hubAgendaEndTurn || hubAgendaHub !== id) return; // asked again since, or closed
+  hubAgendaEnd = answer || HUB_AGENDA_NO_END;
+  if (hubAgendaEnded && !hubAgendaEnd.ending.includes(hubAgendaEnded)) hubAgendaSay(""); // it is over
+  paintHubAgenda();
+}
+
+// What came of End now, below the row.
+function hubAgendaSay(text, isError = false) {
+  const line = hubAgenda().querySelector(".hub-agenda-said");
+  hubAgendaEnded = "";
+  line.textContent = text;
+  line.classList.toggle("form-error", isError);
+  if (!text) return;
+  line.tabIndex = -1; // only now, or the agenda would open with the focus here
+  line.focus(); // the button is gone
+}
+
+async function endHubAgenda() {
+  const { button } = hubAgendaNow;
+  const id = hubAgendaHub;
+  const { name } = hubAgendaEnd;
+  const ask = (question) => {
+    if (hubAgendaHub !== id) return false; // closed while the server answered
+    const answer = askInline(hubAgenda().querySelector(".verb-slot"), question); // js/verbs.js
+    hubAgendaPlace();
+    return answer;
+  };
+  let said = "";
+  let failed = false;
+  button.disabled = true;
+  hubAgendaSay("");
+  try {
+    said = await askToEnd(`/api/scheduled-links/on-now/${id}/end`, ask);
+  } catch (error) {
+    said = error.message;
+    failed = true;
+  }
+  button.disabled = false;
+  if (hubAgendaHub !== id) {
+    if (said) verbToast(said, { failed });
+    return;
+  }
+  if (said) {
+    hubAgendaSay(said, failed);
+    if (!failed) hubAgendaEnded = name;
+  } else {
+    (button.hidden || !button.isConnected ? hubAgenda().querySelector(".popup-x") : button).focus();
+  }
+  hubAgendaPlace();
+  await askHubAgendaEnd();
 }
 
 // "19:45 – 21:00".
@@ -254,8 +360,8 @@ function hubAgendaSpan(start, ends) {
   return `${start} – ${ends}`;
 }
 
-function hubAgendaEntry(time, name, once, on) {
-  const item = netmapEl("li", on ? "on" : "");
+function hubAgendaEntry(time, name, once) {
+  const item = netmapEl("li");
   item.append(netmapEl("span", "hub-agenda-time", time), netmapEl("span", "hub-agenda-name", name));
   if (once) item.append(netmapEl("span", "hub-agenda-once", "One time"));
   return item;

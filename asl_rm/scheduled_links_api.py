@@ -9,6 +9,7 @@ the other way round at import time.
 
 from __future__ import annotations
 
+import asyncio
 import json
 from datetime import date, datetime
 from typing import TYPE_CHECKING
@@ -17,11 +18,13 @@ from aiohttp import web
 
 from . import link_alerts, scheduled_links
 from .commands import NODE_RE
+from .hub_schedule import behind_on_now
+from .limited_view import public_link_name
 from .schedule import TIME_RE
-from .scheduled_links import Run, ScheduledLink
+from .scheduled_links import ENDING, LEAVING, STARTING, Run, ScheduledLink
 from .server import AUDIT_LABELS, _access_node, _json, _log, _refuse_nodes, _require
 from .sounds import SoundError
-from .verbs import VerbError, refused
+from .verbs import VerbBusy, VerbError, listed, refused
 
 if TYPE_CHECKING:
     from .auth import User
@@ -310,6 +313,81 @@ async def scheduled_link_end_now(request: web.Request) -> web.Response:
     return web.json_response({"ok": True, "message": f"Ending {run.name} now"})
 
 
+def _on_now(engine: Engine, hub: str) -> list[Run]:
+    """The runs behind the On now row of this hub's agenda, which leaves out one whose node was moved by hand. In the site's
+    order of the nodes, as a question names them: a net's runs are saved in whatever order its nodes were linked."""
+    runs = [run for run in engine.scheduled_links.under_way() if not engine.link_runner.has_moved(run)]
+    order = {node: place for place, node in enumerate(engine.settings.display_order())}
+    return sorted(behind_on_now(runs, hub, engine.verbs.hubs), key=lambda run: order.get(run.node, len(order)))
+
+
+def _to_end(engine: Engine, runs: list[Run]) -> list[Run]:
+    """Which of these End now is about: not one that is ending already or whose node was there before the start. One that
+    is still starting is, so that it isn't left behind (``end_refusal`` then says to try again)."""
+    return [run for run in runs if run.phase == STARTING or not engine.link_runner.end_refusal(run)]
+
+
+def _may_end_all(engine: Engine, user: User, runs: list[Run]) -> bool:
+    return all(_may_schedule(engine, user, run.node, run.target) for run in runs)
+
+
+async def agenda_end_get(request: web.Request) -> web.Response:
+    """Whether the On now row of a hub's agenda has End now for this user, for what it shows by which name (#361). Apart
+    from the ``hub_schedule`` message, which visitors get too. ``ending`` names what is ending on the hub."""
+    engine: Engine = request.app["engine"]
+    user = _linker(request)
+    hub = request.match_info["hub"]
+    shown = _on_now(engine, hub)
+    going = _to_end(engine, shown)
+    may_end = bool(going) and not any(map(engine.link_runner.end_refusal, going)) and _may_end_all(engine, user, going)
+    ending = {public_link_name(run.name) for run in engine.scheduled_links.under_way()
+              if hub in (run.node, run.target) and run.phase in (LEAVING, ENDING)}
+    return web.json_response({"name": public_link_name(shown[0].name) if shown else "", "may_end": may_end, "ending": sorted(ending)})
+
+
+async def agenda_end_now(request: web.Request) -> web.Response:
+    """End every run behind the On now row of a hub's agenda (#361), each as ``scheduled_link_end_now`` does, after one
+    question that names every node that goes back. Only whoever may end them all may end any, so that half a net isn't left
+    unknowingly."""
+    engine: Engine = request.app["engine"]
+    user = _linker(request)
+    body = await _json(request)
+    runner = engine.link_runner
+    hub = request.match_info["hub"]
+    # So that none is left behind whose node was linked back since the last tick. One that can't be read stays left out.
+    await runner.look_again(run for run in engine.scheduled_links.under_way() if hub in (run.node, run.target))
+    shown = _on_now(engine, hub)
+    if not shown:
+        raise web.HTTPNotFound(text=json.dumps({"error": "that scheduled link is over already"}), content_type="application/json")
+    going = _to_end(engine, shown)
+    if not _may_end_all(engine, user, going or shown):
+        raise web.HTTPForbidden(text=json.dumps({"error": f"not allowed on every node of {shown[0].name}"}), content_type="application/json")
+    if not going:
+        raise ValueError(runner.end_refusal(shown[0]))
+    if starting := next((run for run in going if run.phase == STARTING), None):
+        raise ValueError(runner.end_refusal(starting))
+    whys = await asyncio.gather(*map(runner.why_not_end, going))
+    # One whose node has just left has nothing to end, and the rest go all the same.
+    if not (going := [run for run, why in zip(going, whys) if not why]):
+        raise ValueError(whys[0])
+    question = runner.end_question(*going)
+    if body.get("confirm") != question:
+        return web.json_response({"ok": False, "confirm": question})
+    # Side by side, so that one that is being worked on doesn't hold up the others.
+    results = await asyncio.gather(*(runner.end_now(run.id) for run in going), return_exceptions=True)
+    failed = {run.id: result for run, result in zip(going, results) if result is not None}
+    for run in going:
+        if run.id not in failed:
+            _log(request, "end scheduled link", node=run.node, target=run.target, detail=run.name)
+    if why := next((why for why in failed.values() if len(failed) == len(going) or not isinstance(why, VerbError)), None):
+        raise why
+    # What someone else ended just then, or moved, is no failure while the rest go.
+    if left := [run for run in going if isinstance(failed.get(run.id), VerbBusy)]:
+        raise VerbBusy(f"Ending {going[0].name} now, but not yet for {listed(engine.verbs.name(run.node) for run in left)}. "
+                       "Try again in a moment")
+    return web.json_response({"ok": True, "message": f"Ending {going[0].name} now"})
+
+
 def _pause_label(body: dict) -> str:
     return "resume scheduled link" if body.get("enabled") else "pause scheduled link"
 
@@ -322,6 +400,8 @@ ROUTES = (
     ("POST", "/api/scheduled-links/{id}", scheduled_links_pause),
     ("DELETE", "/api/scheduled-links/{id}", scheduled_links_remove),
     ("POST", "/api/scheduled-links/running/{id}/end", scheduled_link_end_now),
+    ("GET", "/api/scheduled-links/on-now/{hub}", agenda_end_get),
+    ("POST", "/api/scheduled-links/on-now/{hub}/end", agenda_end_now),
 )
 # What ``guard`` logs a refused or failed write by: the same name the handler logs when it succeeds.
 AUDIT_LABELS |= {
@@ -330,6 +410,7 @@ AUDIT_LABELS |= {
     scheduled_links_pause: _pause_label,
     scheduled_links_remove: "remove scheduled link",
     scheduled_link_end_now: "end scheduled link",
+    agenda_end_now: "end scheduled link",
 }
 
 

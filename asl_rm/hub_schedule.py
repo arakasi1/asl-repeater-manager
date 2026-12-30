@@ -74,6 +74,14 @@ def on_now(runs: Iterable[Run], hubs: Collection[str], moving: bool = False) -> 
     return chosen
 
 
+def behind_on_now(runs: Iterable[Run], hub: str, hubs: Collection[str]) -> list[Run]:
+    """Every run on ``hub`` with the name that its line says is on now, one still starting included; none when nothing is.
+    What End now in the agenda is about (#361)."""
+    here = [run for run in runs if hub in lines_of(run.node, run.target, hubs)]
+    shown = on_now(here, hubs).get(hub)
+    return [run for run in here if run.name == shown.run.name] if shown else []
+
+
 def up_next(links: Iterable[ScheduledLink], runs: Iterable[Run], hubs: Collection[str], now: float,
             zone: tzinfo | None = None, moving: bool = False) -> dict[str, list[Start]]:
     """Each start on each hub within the week, soonest first; hubs with none left out. With ``moving``, on each node a

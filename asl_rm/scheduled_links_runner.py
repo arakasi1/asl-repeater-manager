@@ -118,6 +118,7 @@ from .network import is_established
 from .sounds import SoundError
 from .verbs import (
     BUSY_SECONDS, Answer, Asks, Change, KeptOut, Link, Outcome, TakenOut, Unread, VerbBusy, VerbError, Verbs, Verdict,
+    listed,
 )
 
 log = logging.getLogger("asl_rm")
@@ -320,19 +321,22 @@ class ScheduledLinkRunner:
         before = set(self._off)
         runs = [run for run in self.store.runs() if run.phase in ON_TARGET]
         self._off &= {run.id for run in runs}
-
-        async def look(run: Run) -> None:
-            try:
-                off = await self.is_off(run)
-            except VerbError:
-                return  # nobody can tell now, so what was seen last stands
-            if off:
-                self._off.add(run.id)
-            else:
-                self._off.discard(run.id)
-
-        await asyncio.gather(*(self._work(("look", run.id), look(run)) for run in runs if ("look", run.id) not in self._working))
+        await asyncio.gather(*(self._work(("look", run.id), self._look(run)) for run in runs if ("look", run.id) not in self._working))
         return self._off != before
+
+    async def _look(self, run: Run) -> None:
+        try:
+            off = await self.is_off(run)
+        except VerbError:
+            return  # nobody can tell now, so what was seen last stands
+        if off:
+            self._off.add(run.id)
+        else:
+            self._off.discard(run.id)
+
+    async def look_again(self, runs: Iterable[Run]) -> None:
+        """Look now at those of these runs that ``has_moved``: someone may have linked a node back since the last tick."""
+        await asyncio.gather(*(self._look(run) for run in runs if self.has_moved(run)))
 
     def has_moved(self, run: Run) -> bool:
         """Whether the run's node was off its target when last looked at. Not once the run's own end takes it off."""
@@ -1030,9 +1034,10 @@ class ScheduledLinkRunner:
             return ""
         return f"{self.verbs.name(run.node)} has left {self.verbs.name(run.target)}, so there is nothing to end" if off else ""
 
-    def end_question(self, run: Run) -> str:
-        """What End now asks first."""
-        return f"End {run.name} now? {self.verbs.name(run.node)} goes back to where it was."
+    def end_question(self, *runs: Run) -> str:
+        """What End now asks first, for one run or for several of one name."""
+        back = "goes back to where it was" if len(runs) == 1 else "go back to where they were"
+        return f"End {runs[0].name} now? {listed(self.verbs.name(run.node) for run in runs)} {back}."
 
     async def end_now(self, run_id: int) -> None:
         """End a run by hand, without the wait for a pause (#360): return once that is saved, and do it apart.

@@ -20,6 +20,7 @@ function onLinkEnds(message) {
   linkEnds.skew = Date.now() / 1000 - message.now;
   redrawNetwork();
   linksRunsChanged(); // js/scheduled-links.js
+  askHubAgendaEnd(); // js/hub-schedule.js
 }
 
 // The line for the link a scheduled link made from node to far, or null.

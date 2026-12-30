@@ -258,25 +258,31 @@ function linksEnded(text, isError = false) {
   if (text) line.focus(); // the button is gone
 }
 
-// Fork feature (End now, #360). The Yes goes back with the question it answers, and the server asks again when that no
+// End now (#360), here and in a hub's agenda (js/hub-schedule.js): what the server says of it, or "" when the person says
+// no. `ask(question)` is true for Yes. That goes back with the question it answers, and the server asks again when it no
 // longer fits, as for the verbs.
+async function askToEnd(path, ask) {
+  let data = await api(path, { method: "POST", body: {} });
+  while (data.confirm) {
+    const { confirm: question } = data;
+    if (!await ask(question)) return "";
+    data = await api(path, { method: "POST", body: { confirm: question } });
+  }
+  return `${data.message}.`;
+}
+
 async function endRunNow(run, ask, button) {
-  const path = `/api/scheduled-links/running/${run.id}/end`;
   button.disabled = true;
   linksEnded("");
   try {
-    let data = await api(path, { method: "POST", body: {} });
-    while (data.confirm) {
-      const { confirm: question } = data;
-      if (!await askInline(ask, question)) {
-        button.disabled = false;
-        button.focus();
-        return;
-      }
-      data = await api(path, { method: "POST", body: { confirm: question } });
+    const said = await askToEnd(`/api/scheduled-links/running/${run.id}/end`, (question) => askInline(ask, question));
+    if (!said) {
+      button.disabled = false;
+      button.focus();
+      return;
     }
     await loadScheduledLinks();
-    linksEnded(`${data.message}.`);
+    linksEnded(said);
   } catch (error) {
     await loadScheduledLinks();
     linksEnded(error.message, true);

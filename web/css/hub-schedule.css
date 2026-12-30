@@ -85,7 +85,8 @@ dialog.hub-agenda {
 /* One column of times through every day (subgrid), as wide as the widest, so the names line up whatever the times. */
 /* clear: the ✕ floats (css/popups.css), and a grid beside a float would be only as wide as the room left. */
 .hub-agenda-body { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 0.75rem; clear: both; }
-.hub-agenda-body > *, .hub-agenda-day :is(h3, ul, li) { grid-column: 1 / -1; }
+.hub-agenda-week { display: contents; }
+:is(.hub-agenda-body, .hub-agenda-week) > *, .hub-agenda-day :is(h3, ul, li) { grid-column: 1 / -1; }
 .hub-agenda-day, .hub-agenda-day :is(ul, li) { display: grid; grid-template-columns: subgrid; }
 .hub-agenda-day ul { row-gap: 0.15rem; margin: 0; padding: 0; list-style: none; }
 .hub-agenda-day li {
@@ -120,6 +121,15 @@ dialog.hub-agenda {
   background: var(--linked);
   border-radius: 50%;
 }
+/* End now (#361) at the end of the row; its question and what came of it below. */
+.hub-agenda-what { display: flex; align-items: baseline; gap: 0.6rem; min-width: 0; }
+.hub-agenda-what > .hub-agenda-name { flex: 1; min-width: 0; }
+.hub-agenda-what > button { flex: none; margin: 0; }
+.hub-agenda-body > .verb-slot { margin-inline: -0.45rem; }
+.hub-agenda-body .verb-ask { margin: 0.3rem 0 0; }
+.hub-agenda-said { margin: 0.4rem 0 0; font-size: 0.88rem; }
+.hub-agenda-said:empty { margin: 0; }
+.hub-agenda-said:focus { outline: none; } /* it only holds the focus that End now had */
 .hub-agenda-none { margin: 0.75rem 0 0; font-size: 0.88rem; color: var(--muted); }
 
 /* On a phone, a sheet from the bottom edge, as Add's picker (css/network.css), with the page dimmed behind as for any
@@ -136,6 +146,7 @@ dialog.hub-agenda {
   }
   dialog.hub-agenda[open] { animation: sheet-up 220ms cubic-bezier(0.16, 1, 0.3, 1); }
   .hub-agenda-day li { font-size: 0.95rem; }
+  .hub-agenda-what > button { min-height: 44px; min-width: 44px; padding-inline: 0.9rem; font-size: 0.95rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   dialog.hub-agenda[open] { animation: none; }
