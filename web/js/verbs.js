@@ -1,5 +1,5 @@
 // The manager verbs. With node roles configured, people who may
-// control a node get Link to…, Disconnect and Schedule in a menu on each repeater tile,
+// control a node get Link to…, Disconnect and Announce in a menu on each repeater tile (Scheduled links… joins them),
 // Add (our repeaters and other hubs) and Link to… (an outside node or another hub)
 // on each hub card (with the map on, in the hub's box, Link to… in its ⋯, which also
 // brings in our nodes there in place of Add: js/hub-link-ours.js), Unlink from …
@@ -43,7 +43,7 @@ function fillTileVerbs(tile, id) {
   menu.className = "menu tile-menu";
   const summary = document.createElement("summary");
   summary.textContent = "⋯";
-  summary.title = `Link, disconnect or schedule ${name}`;
+  summary.title = `Link, disconnect, announce on or schedule ${name}`;
   summary.setAttribute("aria-label", `Actions for ${name}`);
   const panel = document.createElement("div");
   panel.className = "menu-panel";
@@ -53,6 +53,7 @@ function fillTileVerbs(tile, id) {
       () => openPicker({ kind: "move", node: id, title: `Link ${nodeName(id)} to…`, host: slot })),
     menuItem("Disconnect", `Take ${name} off every link`, menu,
       (item) => runVerb("disconnect", { node: id }, slot, item)),
+    menuItem("Announce", `Say something on ${name}'s own radio only`, menu, () => announceOn(id)), // js/advanced.js
   );
   menu.append(summary, panel);
   // Like every menu, a click outside closes it (wireMenus), and so does Escape, back to its button (popups.js).

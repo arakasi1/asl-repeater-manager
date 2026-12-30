@@ -594,7 +594,7 @@ class RunTests(DemoCase):
             ("done", f"warning before it goes back: played {LEAVES}"),
             ("done", f"confirmation that it has left: played {LEFT}")])
         why = ("skipped: Mesa Peak isn't on the dashboard's own Asterisk, and its own has no gate in front of it that "
-               "can play alerts")
+               "can speak or play sounds")
         self.assertEqual(self.told(MESA), [
             ("refused", f"warning before the start: {why}"), ("refused", f"warning before it goes back: {why}"),
             ("refused", f"confirmation that it has left: {why}")])

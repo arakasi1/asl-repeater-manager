@@ -1,7 +1,8 @@
 // Fork feature (saved messages, #192). On a site with node
 // roles, Announce lists saved messages by title, with their wording and
 // length, and operators write, upload, edit and delete them. The server keeps
-// the wording and renders the audio (asl_rm/messages.py); Play uses that audio.
+// the wording and renders the audio (asl_rm/messages.py); Play uses that audio,
+// but on a repeater behind a gate, which speaks the wording (js/repeater-announce.js).
 //
 // Loaded before app.js, whose saveSound, uploadSound and renderSoundList come
 // here when the server sends messages; uses its api, sounds_state,
@@ -26,8 +27,9 @@ function messageText(tag, className, text) {
 
 function renderMessages(list) {
   fitMessages();
-  const items = sounds_state.info.messages;
-  if (items.length) list.replaceChildren(...items.map(messageRow));
+  const { shown, left } = playableHere(sounds_state.info.messages); // js/repeater-announce.js
+  const note = left ? [messageText("p", "muted small", leftOutNote(left))] : [];
+  if (shown.length || left) list.replaceChildren(...shown.map(messageRow), ...note);
   else list.replaceChildren(messageText("p", "muted small", "Nothing is saved yet."));
 }
 
@@ -49,20 +51,23 @@ function messageVoice(item) {
 
 function messageRow(item) {
   const row = messageText("div", "message", "");
+  const gate = gateSpeaks(); // it speaks the wording itself, so the audio here doesn't matter: js/repeater-announce.js
+  const changes = !sounds_state.repeater;
   const { words, blanks, asks, problem, stranger } = wordsHere(item.text); // as Announce's node says it: js/message-words.js
   const about = messageText("div", "message-about", "");
   about.append(messageText("strong", "message-title", item.title), " ",
-    messageText("span", "muted small", item.seconds == null ? "" : `${item.seconds}s`));
+    messageText("span", "muted small", gate || item.seconds == null ? "" : `${item.seconds}s`));
   if (item.text) about.append(messageText("p", "message-wording", words));
   else if (item.saved) about.append(messageText("p", "muted small", "No wording: a recording, or saved before wording was kept."));
   if (asks.length) about.append(messageText("p", "message-asks small", `Blanks to fill in: ${asks.join(", ")}`));
-  if (item.audio !== "ok") about.append(messageText("p", "message-audio small", messageAudio(item)));
+  const fresh = gate || blanks || item.audio !== "ok"; // new speech is made of it as it plays
+  if (!gate && item.audio !== "ok") about.append(messageText("p", "message-audio small", messageAudio(item)));
   const silent = item.audio === "missing" && !item.text;
   // Wording with no blanks in it plays from its own file, however long, while that is there.
-  const stopped = (blanks || item.audio !== "ok") && problem;
+  const stopped = fresh && problem;
   if (stopped || stranger) about.append(messageText("p", "message-audio small", stopped || stranger));
   // One that plays from its own file needs no new speech.
-  if ((blanks || item.audio !== "ok") && messageVoice(item)) about.append(messageText("p", "message-audio small", messageVoice(item)));
+  if (!gate && fresh && messageVoice(item)) about.append(messageText("p", "message-audio small", messageVoice(item)));
   const buttons = messageText("div", "message-buttons", "");
   const button = (label, onClick, disabled) => {
     const made = smallButton(label, onClick, disabled);
@@ -71,8 +76,8 @@ function messageRow(item) {
     buttons.append(made);
   };
   button(asks.length ? "Play…" : "Play", () => playMessage(item), silent || Boolean(stopped));
-  if (item.saved && scheduleHubs().length) button("Schedule…", () => scheduleMessage(item), silent); // js/message-schedule.js
-  if (item.saved && sounds_state.info.can_save) {
+  if (changes && item.saved && scheduleHubs().length) button("Schedule…", () => scheduleMessage(item), silent); // js/message-schedule.js
+  if (changes && item.saved && sounds_state.info.can_save) {
     button("Edit", () => editMessage(item));
     button("Delete", () => deleteMessage(item));
   }

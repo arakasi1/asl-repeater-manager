@@ -2129,7 +2129,7 @@ function wireAccess() {
   });
 }
 
-const sounds_state = { node: "", info: null };
+const sounds_state = { node: "", info: null, repeater: null, visit: 0 }; // repeater: js/repeater-announce.js
 
 function soundsStatus(text, isError = false) {
   const line = $("sounds-status");
@@ -2145,10 +2145,18 @@ function soundMode() {
   return document.querySelector("input[name=sound-mode]:checked").value;
 }
 
-function playingNote(what, result) {
+function playingNote(what, result, node) {
   return result.waiting
-    ? `${sounds_state.node} is busy. ${what} plays once nobody is talking (gives up after 5 minutes).`
-    : `Playing ${what} on ${sounds_state.node}.`;
+    ? `${node} is busy. ${what} plays once nobody is talking (gives up after 5 minutes).`
+    : `Playing ${what} on ${node}.`;
+}
+
+// What came of a Play or Speak that was started now: its node, and a status line that says nothing once Announce was opened
+// again, maybe on another node, since a repeater can take a minute to make its speech.
+function soundsVisit() {
+  const { node, visit } = sounds_state;
+  const still = () => visit === sounds_state.visit;
+  return { node, still, say: (...said) => { if (still()) soundsStatus(...said); } };
 }
 
 function confirmScope(what) {
@@ -2194,6 +2202,8 @@ async function openSounds() {
     return;
   }
   sounds_state.node = node;
+  sounds_state.visit += 1;
+  $("tts-speak").disabled = false;
   const chosen = fillSoundsNodeSelect() || node;
   setSoundsNode(chosen);
   const info = sounds_state.info;
@@ -2250,31 +2260,34 @@ async function speakText() {
   const words = sounds_state.info.messages ? await askForBlanks("Play this announcement", text) : undefined;
   if (words === null) return;
   if (!confirmScope("this announcement")) return;
-  soundsStatus("Preparing speech…");
+  const { node, still, say } = soundsVisit();
+  say("Preparing speech…");
   $("tts-speak").disabled = true;
   try {
     const result = await askToPlay("/api/sounds/speak", { // Fork feature (outside links): js/advanced.js
-      node: sounds_state.node, text, words, voice: $("tts-voice").value, speed: $("tts-speed").value, scope: soundScope(), mode: soundMode(),
+      node, text, words, voice: $("tts-voice").value, speed: $("tts-speed").value, scope: soundScope(), mode: soundMode(),
     });
     if (!result) return;
-    soundsStatus(playingNote(`the announcement (${result.seconds}s)`, result));
+    say(playingNote(`the announcement (${result.seconds}s)`, result, node));
   } catch (error) {
-    soundsStatus(error.message, true);
+    say(error.message, true);
   } finally {
-    $("tts-speak").disabled = false;
+    if (still()) $("tts-speak").disabled = false;
   }
 }
 
-async function playSound(name, title = name, words = undefined) { // Fork feature (saved messages): a message goes by its title, with what was filled in
+async function playSound(name, title = name, words = undefined) { // a message goes by its title, with what was filled in
   if (!confirmScope(title)) return;
+  const { node, say } = soundsVisit();
+  if (sounds_state.repeater?.gate) say("Preparing speech…"); // js/repeater-announce.js
   try {
     const result = await askToPlay("/api/sounds/play", { // Fork feature (outside links): js/advanced.js
-      node: sounds_state.node, name, words, scope: soundScope(), mode: soundMode(),
+      node, name, words, scope: soundScope(), mode: soundMode(),
     });
     if (!result) return;
-    soundsStatus(playingNote(title, result));
+    say(playingNote(title, result, node));
   } catch (error) {
-    soundsStatus(error.message, true);
+    say(error.message, true);
   }
 }
 

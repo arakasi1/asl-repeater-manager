@@ -2,7 +2,7 @@
 
 Operators open **Announce** in the control bar to type text and play it with Piper text-to-speech, or to play a saved sound, on this node's radio only or on this node and every connected link. When the account can control more than one node, a **Node** menu picks which local node to announce on (it starts on the control bar's local node). A saved sound can also be played by a [scheduled action](schedule.md); on a site with node roles operators [schedule messages](#scheduling-a-message) right here, and those wait for a quiet moment too.
 
-On a site with [node roles](features.md#advanced-controls-and-announce-on-hub-menus), Announce is in each hub card's **More** menu (with the network map on, the **⋯** of its [hub box](features.md#network-map-the-hub-box)) and plays on that hub and every node linked to it. A hub often has no radio of its own, so "This node's radio only" isn't offered there, nor for a hub's **Play sound** in the [schedule](schedule.md); a repeater's starts on its own radio and offers its links too. There operators also write, upload, edit, delete and [schedule](#scheduling-a-message) the [saved messages](#saved-messages). When the root helper isn't usable (`[admin] enabled = no` without [`[sounds] uploads = yes`](#uploads-with-the-admin-tools-off), or no sudoers rule), the dialog says why saving and uploading are unavailable instead of showing their controls; typed speech and saved messages still play.
+On a site with [node roles](features.md#advanced-controls-and-announce-on-hub-menus), Announce is in each hub card's **More** menu (with the network map on, the **⋯** of its [hub box](features.md#network-map-the-hub-box)) and plays on that hub and every node linked to it. A hub often has no radio of its own, so "This node's radio only" isn't offered there, nor for a hub's **Play sound** in the [schedule](schedule.md); a repeater's **Play sound** there starts on its own radio and offers its links too. [Announce on a repeater](#on-one-repeater) is in the repeater's **⋯**. On a hub operators also write, upload, edit, delete and [schedule](#scheduling-a-message) the [saved messages](#saved-messages). When the root helper isn't usable (`[admin] enabled = no` without [`[sounds] uploads = yes`](#uploads-with-the-admin-tools-off), or no sudoers rule), the dialog says why saving and uploading are unavailable instead of showing their controls; typed speech and saved messages still play.
 
 **When** picks how it plays:
 
@@ -13,6 +13,24 @@ On a site with [node roles](features.md#advanced-controls-and-announce-on-hub-me
 
 **A node with no radio** (`duplex = 0` in `rpt.conf`, as hubs often have) sends announcements to its links only with `linktolink = yes` in its stanza (app_rpt 3.6.0 and later). Without it, app_rpt plays them to nobody and reports no error, so the dashboard says they played. Restart Asterisk after adding it. This also applies to sounds in the [schedule](schedule.md) and to what a hub says for a [scheduled link](scheduled-links.md#what-it-says-on-the-air).
 
+## On one repeater
+
+On a site with [node roles](features.md#node-roles-labels-and-hub-membership), **Announce** is also in each repeater's **⋯** menu, for the people who may control that repeater. It plays on that repeater's own radio and nowhere else, also when the repeater is linked to a hub. To reach every linked repeater, announce on the hub.
+
+It has **Speak** and **Play**. Messages are saved, edited, uploaded, deleted and scheduled in a hub's Announce. The [opener, closer](#opener-closer-and-callsign) and [blanks](#blanks-to-fill-in) work as on a hub, with the repeater's own club name and callsign.
+
+**A repeater on the dashboard's own Asterisk** plays all there is, in any voice and speed.
+
+**A repeater with its own Asterisk elsewhere** needs [`allstar-ami-gate`](https://github.com/arakasi1/asl-repeater-manager/blob/main/gate/README.md) in front of it, with `[speak]` turned on there and `mode = write` for the dashboard's login. It is what [a scheduled link's alerts](scheduled-links.md#what-it-says-on-the-air) use too, and nothing is set on the dashboard. There:
+
+- **The repeater makes the speech itself,** in the one voice set on it, so Voice and Speed aren't shown. That takes a few seconds, up to a minute on a slow machine, and longer while it makes an alert first, since it makes one text at a time. After 80 seconds the dashboard gives up, and says so.
+- **Saved messages with wording** are spoken from their wording. Recordings can't play there, so they are left out of the list, and a line says how many.
+- **The length limit** is the gate's, 300 characters unless it is set otherwise. It counts QST and callsigns as they are spelled out, so "N0CALL" is 16 characters. The gate takes letters, digits and common punctuation only; anything else is refused before it is sent, and so is a text that is too long.
+- **Polite** makes the speech first, then waits until nobody is talking, for up to 5 minutes. **Priority** plays as soon as the speech is made. With `holdofftelem = 1` in the node's `rpt.conf`, app_rpt itself may hold a Priority one until nobody is talking.
+- **When the gate refuses or doesn't answer,** the dialog gives its reason. If it stops answering just as the text should play, the dialog says that it isn't known whether it played. The [action log](action-log.md) has the words with the reason.
+
+**A repeater that can't speak** has the menu item too, and the dialog says why: there is no gate, the gate is an older one, speech is off there, the login is read-only, or it doesn't answer. The gate is asked each time you open the dialog.
+
 ## When an outside node would hear it
 
 What a hub plays goes to everything linked to it, through your other hubs too. On a site with [node roles](features.md#hub-sounds-stay-out-of-outside-links), **Play** and **Speak** read the links first and ask before an outside node that one of your nodes dialed, such as another club's net, hears it: "1981 would hear it: Event 1 is linked to it. Play it anyway?"
@@ -20,7 +38,7 @@ What a hub plays goes to everything linked to it, through your other hubs too. O
 - **Who doesn't count:** whoever dialed in to you. Visitors, members and your own repeaters hear it, and nothing is asked. Nor does a link still connecting, since nobody hears you over it yet.
 - **Also asked about:** a link to an outside node where it can't be told who dialed, and one of your nodes that isn't answering, since who hears it there isn't known.
 - **Yes** covers the nodes the question named. If another outside node is linked before the sound plays, you are asked again. A **Polite** one that waited looks again right before it plays; with nobody there to ask by then, it isn't played, and the action log says why.
-- **On a repeater,** "This node's radio only" plays without asking. "This node and every connected link" goes out through its hub, so it asks as a hub does.
+- **On a repeater,** Announce plays on its own radio only, so nothing is asked.
 
 An outside node linked while a sound is already playing, or whose link comes up then, hears the rest of it.
 
@@ -62,7 +80,7 @@ callsign = N0HUB
 
 Restart the dashboard to load them. With no template, the box starts empty.
 
-`club` and `callsign` belong in the sections of your repeaters too: Announce plays on hubs, but the alerts of a repeater's [scheduled links](scheduled-links.md#your-own-words) name them, and their standard messages end with the callsign. Nothing is changed on the repeater itself.
+`club` and `callsign` belong in the sections of your repeaters too: [Announce on a repeater](#on-one-repeater) and the alerts of its [scheduled links](scheduled-links.md#your-own-words) name them, and their standard messages end with the callsign. Nothing is changed on the repeater itself.
 
 - **The preview** under the box shows the exact words for the node Announce is on when the text has a blank: "On Hub it says: QST from the Hub Demo Radio Club. … This is N0HUB." It follows the **Node** menu, and the editor has one too.
 - **A node with no club name or callsign set** can't say a message that needs it. The page names the missing setting, and the server refuses to play, speak or save it there. It can't be [scheduled](#scheduling-a-message) there either, and one that was scheduled before the setting went fails with that reason and a **⚠**, and so does the alert of a [scheduled link](scheduled-links.md#what-it-says-on-the-air).
@@ -92,7 +110,7 @@ The speech for a schedule is made the first time it plays, and kept until nothin
 On a site with [node roles](features.md#node-roles-labels-and-hub-membership), operators and admins press **Schedule…** on a saved message to set when it plays:
 
 - **Fill in:** one field for each of the message's [blanks](#blanks-to-fill-in), when it has any.
-- **Play on:** the hub Announce was opened on, or another one your account may control. It plays on the hub and every connected link. Repeaters aren't offered yet.
+- **Play on:** the hub Announce was opened on, or another one your account may control. It plays on the hub and every connected link. Repeaters aren't offered.
 - **On Hub it says:** the [finished wording](#opener-closer-and-callsign) for the hub you pick. If that hub has no club name or callsign set and the message needs one, the form says so and it can't be scheduled there.
 - **Days:** once on a date, every week on the days you pick, or [every month](#every-month). All but once can have a last date, if it should end by itself. It still plays on the last date.
 - **Times, 24-hour:** one or more a day, up to 48, picked from menus that don't change with your browser's language, so 7 in the evening is always 19:00. They are on the clock of the machine the dashboard runs on, whose time zone the form names.

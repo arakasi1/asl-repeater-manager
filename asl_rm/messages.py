@@ -202,6 +202,15 @@ class Messages:
         self.speeches.refuse_unmakeable(speech)
         return speech
 
+    def wording(self, node: str, name: str, limit: int, words: object = None) -> str:
+        """The finished wording of the message ``name`` on ``node``, which speaks it itself, so no file or voice here
+        matters. Raises SoundError when it has none, or can't be said there."""
+        message = self.store.get(name)
+        if message is None or not message.text:
+            self.sounds.resolve(name)
+            raise SoundError(f"this one has no wording, and {self.words.name(node)} can only speak: it can't play the dashboard's recordings")
+        return self.words.finish(message.text, node, limit, words)
+
     def asks(self, name: str) -> list[str]:
         """The blanks someone has to fill in before the message ``name`` can play."""
         message = self.store.get(name)

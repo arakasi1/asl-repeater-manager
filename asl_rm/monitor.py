@@ -39,6 +39,7 @@ from .message_schedule import MessageSchedules  # scheduled messages
 from .schedule import Job, ScheduleStore, due_minutes
 # Fork feature (scheduled links), with their pause, alerts and run summaries.
 from .end_wait import Ear, EndWait
+from .gate_announce import GateAnnouncer
 from .gate_speaker import QUICK, GateSpeaker
 from .hearers import WouldHear, refuse_outside  # Fork feature (outside links)
 from .link_alert_player import AlertPlayer, OwnAsterisk, on_this_machine
@@ -501,13 +502,15 @@ class Engine:
         self.scheduled_links = scheduled_links
         pause = settings.end_pause_minutes * 60
         self.ear = Ear(self._transmissions, self._live_rows, keep=pause + 60)
-        # Fork feature (scheduled link alerts).
         self.alert_words = AlertWords(self.words, self.verbs, self.sounds.max_chars)
+        # Through the gates: the alerts, and Announce on a repeater elsewhere (#154).
+        self.gate_speaker = GateSpeaker(self._ask_gate, login=self._gate_login, repeaters=self.verbs.repeaters, name=self.verbs.name,
+                                        said=self.words.said)
+        self.announcer = GateAnnouncer(self.gate_speaker, busy=self.keyed_now, clear=self.wait_until_clear, record=self.record)
         self.link_alerts = AlertPlayer(
             [OwnAsterisk(self.sounds, here=self.on_own_asterisk, play=self._play, name=self.verbs.name, said=self.words.said,
                          saved=self.saved_sound, unfiled=lambda: self.messages.unfiled() if self.messages is not None else {}),
-             GateSpeaker(self._ask_gate, login=self._gate_login, repeaters=self.verbs.repeaters, name=self.verbs.name,
-                         said=self.words.said)],
+             self.gate_speaker],
             self.verbs, clock=lambda: self.clock(), clear=self.wait_until_clear)
         self.link_runner = None if scheduled_links is None else ScheduledLinkRunner(
             scheduled_links, self.verbs, barred=self.owner_barred, record=self.record, flag=partial(self.flag_failure, kind=LINK),
@@ -675,6 +678,7 @@ class Engine:
             task.cancel()
         await asyncio.gather(*self._tasks, *waiting, return_exceptions=True)
         await self.link_alerts.close()  # Fork feature (scheduled link alerts)
+        await self.announcer.close()
         # Fork feature (exact key-ups): before Last heard closes.
         await self.key_listener.close()
         await self.rx_meter.close()  # Fork feature (RX level meter)
@@ -1587,6 +1591,11 @@ class Engine:
     def node_busy(self, local: str) -> bool:
         return _keyed(self.hub.snapshots.get(local) or {})
 
+    async def keyed_now(self, local: str) -> bool:
+        """Whether the node is keyed, or doesn't answer, read afresh: see ``wait_until_clear``."""
+        snapshot = await self._poll_node(local)
+        return not snapshot.get("online") or _keyed(snapshot)
+
     async def wait_until_clear(self, local: str, wait: float | None = None, *timing: Callable[..., Any]) -> None:
         """Fork feature (scheduled verbs): return once the node has been unkeyed for a moment.
 
@@ -1619,7 +1628,8 @@ class Engine:
         self, name: str, node: str, before: Callable[[], Awaitable[None]] | None = None, words: object = None, once: bool = False,
     ) -> tuple[str, float | None]:
         """Fork feature (message wording): what Asterisk plays on ``node`` for the saved sound ``name``: its path, and its
-        length when that isn't the one in the library. Every play of a saved sound gets it here.
+        length when that isn't the one in the library. Every play of a saved sound gets it here, but for a repeater behind a gate,
+        which speaks the wording itself (``Messages.wording``).
 
         A message that says the node's club name or callsign is spoken for that node, once, and so is one whose file isn't
         the audio of its wording; SoundError says why it can't be. ``before`` is awaited ahead of making that speech, which takes a while.

@@ -14,13 +14,15 @@ let message_start = "";
 let message_spot = false;
 
 // What ``text`` comes to on Announce's node, or another one, with ``filled`` in its blanks:
-// - words, and their length, where a blank still empty counts as one character
+// - words, and their length, where a blank still empty counts as one character and a repeater's gate counts callsigns spelled out; most: how long they may be
 // - blanks: whether it has any, the node's own included; asks: those someone fills in; unfilled: those still empty
 // - problem: what else stops it there; stray: whether it has a brace that is no part of a blank, so it can't be saved
 // - callsign: whether there is one in it
 // - stranger: a warning when it has another node's callsign and not its own, as a message written for another hub has
 function wordsHere(text, node = sounds_state.node, filled = {}) {
-  const { wording, max_chars: most } = sounds_state.info;
+  const { wording } = sounds_state.info;
+  const gate = gateSpeaks(node); // js/repeater-announce.js
+  const most = gate ? sounds_state.repeater.max_chars : sounds_state.info.max_chars;
   const own = wording.nodes[node] || {};
   const oneLine = (typed) => typed.replace(/\s+/g, " ").trim();
   const given = new Map(Object.entries(filled).map(([name, value]) => [name, oneLine(value)]));
@@ -42,7 +44,7 @@ function wordsHere(text, node = sounds_state.node, filled = {}) {
     spare += [...written].length - 1;
     return written;
   }));
-  const length = [...words].length - spare;
+  const length = (gate ? spelledLength(words) : [...words].length) - spare;
   const unset = Object.keys(MESSAGE_SETTINGS).filter((key) => missing.has(key));
   const braced = [...asks].filter((key) => /[{}]/.test(given.get(key) || ""));
   let problem = "";
@@ -61,13 +63,13 @@ function wordsHere(text, node = sounds_state.node, filled = {}) {
   const other = own.callsign && !says(own.callsign)
     ? Object.keys(wording.nodes).find((id) => wording.nodes[id].callsign && says(wording.nodes[id].callsign)) : "";
   const stranger = other ? `It says ${wording.nodes[other].callsign}, but ${nodeName(node)}'s callsign is ${own.callsign}.` : "";
-  return { words, length, blanks, asks: [...asks], unfilled: [...unfilled], problem, stray, callsign, stranger };
+  return { words, length, most, blanks, asks: [...asks], unfilled: [...unfilled], problem, stray, callsign, stranger };
 }
 
 // Under a text box: the exact words when a blank makes them other than the box's, then what stops them or a reminder. ``count`` is the box's character count.
 function previewWords(text, preview, count) {
-  const { words, length, blanks, asks, problem, stray, callsign, stranger } = wordsHere(text);
-  count.textContent = `${length} / ${sounds_state.info.max_chars} characters${asks.length ? ", and what is filled in" : ""}`;
+  const { words, length, most, blanks, asks, problem, stray, callsign, stranger } = wordsHere(text);
+  count.textContent = `${length} / ${most} characters${gateSpeaks() ? " with callsigns spelled out" : ""}${asks.length ? ", and what is filled in" : ""}`;
   const said = messageText("p", "message-said", "");
   said.append(messageText("span", "muted", `On ${nodeName(sounds_state.node)} it says: `), words);
   const notes = [];

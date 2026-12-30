@@ -1,5 +1,5 @@
-"""Plays scheduled links' alerts on repeaters elsewhere, through the AMI gate in front of them (fork feature,
-#153).
+"""Speaks on repeaters elsewhere, through the AMI gate in front of them: scheduled links' alerts (#153), and Announce
+(#154, ``gate_announce.py``).
 
 ``allstar-ami-gate`` answers a few commands itself, each an ordinary ``Action: Command`` on the repeater's own AMI login:
 
@@ -94,6 +94,15 @@ class Features:
     silent: bool = False
 
 
+@dataclass(frozen=True)
+class Rendered:
+    """A text the gate has made and keeps for ``expires`` seconds, until it is spoken."""
+
+    ident: str
+    seconds: float
+    expires: float
+
+
 class Remembered:
     """Answers kept for a while, by what they are about. Whoever asks while one is on its way gets that one."""
 
@@ -110,12 +119,15 @@ class Remembered:
                 self._found[key] = clock() + lasts, answer
             return answer
 
-    def forget(self, key: Hashable) -> None:
-        self._found.pop(key, None)
+    def forget(self, key: Hashable, when: Callable[[Any], bool] = lambda answer: True) -> None:
+        """Forget the answer for ``key``, if ``when`` says so of it."""
+        if key in self._found and when(self._found[key][1]):
+            del self._found[key]
 
 
 class GateSpeaker:
-    """The gates in front of ``repeaters``.
+    """The gates in front of ``repeaters``: an alert's ``Speaker``, and what Announce speaks through (``speech``, ``render``
+    and ``speak``). One for the whole dashboard, so that a repeater's texts are made one at a time, whoever asked.
 
     ``ask(command, node, seconds)`` gives the raw answer to a command sent over
     ``node``'s AMI login, on a session of its own when ``seconds`` is more than
@@ -187,7 +199,57 @@ class GateSpeaker:
 
         return await self._sounds.get(node, self.clock, ask)
 
-    # ---- playing on it ----
+    # ---- one text, for whoever asks ----
+
+    async def speech(self, node: str, *, afresh: bool = False) -> Offer:
+        """``offer`` for speech alone: ``max_chars``, or ``why`` it can't speak. The gate is asked again when it didn't
+        answer before, or with ``afresh``."""
+        if node not in self.repeaters:
+            return self._cannot(node, "only a repeater can play through a gate")
+        self._features.forget(self.login(node), lambda known: afresh or known.silent)
+        found = await self._offered(node)
+        if why := found.why or ("" if node in found.speak else
+                                "its gate doesn't offer speech" if node in found.play else "it isn't one of its gate's nodes"):
+            return self._cannot(node, why, found.silent)
+        return Offer(max_chars=found.max_chars)
+
+    async def render(self, node: str, spoken: str) -> Rendered:
+        """Have the gate make ``spoken``, which it is sent as it is. Takes up to a minute, and longer when it is making
+        another text. Raises Refused with the gate's reason, or AmiError."""
+        # The end's two alerts are got ready together, someone may be using Announce, and a gate makes one at a time.
+        async with self._rendering.setdefault(node, asyncio.Lock()):
+            tries = int(RENDER_SECONDS // RENDER_RETRY)
+            while True:
+                try:
+                    lines = await self._tell(f"gate render {node} {spoken}", node, RENDER_SECONDS)
+                    break
+                except Refused as exc:
+                    tries -= 1
+                    if not RENDERING.fullmatch(str(exc)) or not tries:
+                        raise
+                await self.sleep(RENDER_RETRY)
+        said = pairs(lines[0]) if len(lines) == 1 else {}
+        ident, seconds, expires = (said.get(key, "") for key in ("id", "seconds", "expires"))
+        if not (IDENT.fullmatch(ident) and AMOUNT.fullmatch(seconds) and AMOUNT.fullmatch(expires)):
+            raise Refused(NO_SENSE)
+        return Rendered(ident, float(seconds), float(expires))
+
+    async def speak(self, node: str, ident: str) -> None:
+        """Play a rendered text, once. Raises Refused or AmiError."""
+        await self._tell(f"gate speak {node} {ident}", node)
+
+    def refusal(self, node: str, reason: str) -> str:
+        """The gate's reason in a sentence. What it offers is asked anew when it no longer offers this."""
+        if NOT_OFFERED.fullmatch(reason):
+            self._features.forget(self.login(node))
+        return f"{self.name(node)}'s gate: {reason}"
+
+    def no_answer(self, node: str, exc: AmiError, playing: bool = False) -> str:
+        """The same for no answer; ``playing`` when it was told to play."""
+        known = "" if not playing or isinstance(exc, AmiNotSent) else ", so it isn't known whether it played"
+        return f"{self.name(node)}'s gate stopped answering: {tidy(str(exc))}{known}"
+
+    # ---- playing an alert ----
 
     async def prepare(self, alert: Alert) -> Clip:
         node = alert.node
@@ -201,30 +263,15 @@ class GateSpeaker:
         spoken = self.said(text)
         if why := unspoken(spoken, found.max_chars, self.name(node)):
             raise Skip(why)
-        # The end's two alerts are got ready together, and a gate makes one at a time.
-        async with self._rendering.setdefault(node, asyncio.Lock()):
-            lines = await self._render(alert, f"gate render {node} {spoken}")
-        said = pairs(lines[0]) if len(lines) == 1 else {}
-        ident, seconds, expires = (said.get(key, "") for key in ("id", "seconds", "expires"))
-        if not (IDENT.fullmatch(ident) and AMOUNT.fullmatch(seconds) and AMOUNT.fullmatch(expires)):
-            raise Broken(f"{self.name(node)}'s gate: {NO_SENSE}")
-        return Clip(float(seconds), partial(self._play, alert, f"gate speak {node} {ident}"),
-                    keeps=max(PLAY_ROOM, float(expires) - PLAY_ROOM), says=text)
-
-    async def _render(self, alert: Alert, command: str) -> list[str]:
-        tries = int(RENDER_SECONDS // RENDER_RETRY)
-        while True:
-            try:
-                return await self._tell(command, alert.node, RENDER_SECONDS)
-            except Refused as exc:
-                tries -= 1
-                if not RENDERING.fullmatch(str(exc)) or not tries:
-                    raise self._meaning(alert, str(exc)) from exc
-            except AmiError as exc:
-                # Once the gate was asked it may have made the text all the same, and that takes one of its 5 places.
-                raise Unanswered(f"{self.name(alert.node)}'s gate stopped answering: {tidy(str(exc))}",
-                                 tries=3 if isinstance(exc, AmiNotSent) else 2) from exc
-            await self.sleep(RENDER_RETRY)
+        try:
+            made = await self.render(node, spoken)
+        except Refused as exc:
+            raise self._meaning(alert, str(exc)) from exc
+        except AmiError as exc:
+            # Once the gate was asked it may have made the text all the same, and that takes one of its 5 places.
+            raise Unanswered(self.no_answer(node, exc), tries=3 if isinstance(exc, AmiNotSent) else 2) from exc
+        return Clip(made.seconds, partial(self._play, alert, f"gate speak {node} {made.ident}"),
+                    keeps=max(PLAY_ROOM, made.expires - PLAY_ROOM), says=text)
 
     async def _play(self, alert: Alert, command: str) -> None:
         try:
@@ -233,8 +280,7 @@ class GateSpeaker:
             raise self._meaning(alert, str(exc)) from exc
         except AmiError as exc:
             # Not tried again, even where it may not have played: nobody should hear it twice.
-            known = "" if isinstance(exc, AmiNotSent) else ", so it isn't known whether it played"
-            raise Skip(f"{self.name(alert.node)}'s gate stopped answering: {tidy(str(exc))}{known}") from exc
+            raise Skip(self.no_answer(alert.node, exc, playing=True)) from exc
         log.info("sound: %s played %s on %s through its gate", alert.owner, alert.what, alert.node)
 
     def _meaning(self, alert: Alert, reason: str) -> Skip | Broken:
@@ -242,13 +288,10 @@ class GateSpeaker:
         if NO_SOUND.fullmatch(reason):
             self._sounds.forget(alert.node)
             return Broken(f"the sound {alert.say.sound} is no longer there")
-        told = f"{self.name(alert.node)}'s gate: {reason}"
+        told = self.refusal(alert.node, reason)
         if TEXT_GONE.fullmatch(reason) or reason == NO_ASTERISK:
             return Unplayed(told, lost=reason != NO_ASTERISK)
-        if NOT_OFFERED.fullmatch(reason):
-            self._features.forget(self.login(alert.node))
-            return Skip(told)
-        return Skip(told) if NOT_TAKEN.fullmatch(reason) or RENDERING.fullmatch(reason) else Broken(told)
+        return Skip(told) if any(known.fullmatch(reason) for known in (NOT_OFFERED, NOT_TAKEN, RENDERING)) else Broken(told)
 
     # ---- the wire ----
 
@@ -279,9 +322,9 @@ def tidy(reason: str) -> str:
 def _no_gate(reason: str) -> str:
     """Why a login that refused ``gate features`` can't play, in words."""
     if reason.startswith(NO_SUCH_COMMAND):
-        return "its own has no gate in front of it that can play alerts"
+        return "its own has no gate in front of it that can speak or play sounds"
     if reason == NOT_PERMITTED:
-        return "its gate is an older one that can't play alerts"
+        return "its gate is an older one that can't speak or play sounds"
     return f"asking its gate what it can play failed: {reason}"
 
 

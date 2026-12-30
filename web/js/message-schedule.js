@@ -14,7 +14,7 @@
 
 const comingUp = { node: "", info: null };
 
-// Where this person may schedule a message. Repeaters wait for #154.
+// Where this person may schedule a message: on hubs only. Announce on a repeater (js/repeater-announce.js) has no Schedule….
 function scheduleHubs() {
   return (state.network?.hubs || []).map(String).filter(canCommand);
 }

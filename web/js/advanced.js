@@ -3,7 +3,7 @@
 // open Advanced controls… from their own menu, a popup holding the bar
 // (Connect, Monitor, Local monitor, Disconnect, Disconnect all, DTMF, More
 // commands, Who can connect), so it takes no row on the page. Announce moves
-// to a menu on each hub card, with that hub as the node, and Schedule to the
+// to a menu on each hub card and repeater, with that hub or repeater as the node, and Schedule to the
 // Admin page (js/admin-schedule.js). The server refuses Disconnect all and
 // DTMF to non-admins.
 //
@@ -83,14 +83,18 @@ function fitPlayScope(root, name, node) {
   label.hidden = only;
 }
 
-async function announceOn(hub) {
-  if (!setLocalNode(hub)) return;
-  sounds_state.node = hub;
+async function announceOn(id) {
+  if (!setLocalNode(id)) return;
+  sounds_state.node = id;
+  sounds_state.repeater = null;
   await openSounds();
   if (!$("sounds-dialog").open) return;
-  // This hub is the node; the dialog's node picker would only invite a slip.
+  // openSounds takes another node when this one isn't picked in Settings → Nodes; a map draws it all the same.
+  if (sounds_state.node !== id) setSoundsNode(id);
+  // This hub or repeater is the node; the dialog's node picker would only invite a slip.
   $("sounds-node-wrap").hidden = true;
-  helperNote(sounds_state.info?.helper === false);
+  helperNote(sounds_state.info?.helper === false && networkNode(id)?.role !== "repeater");
+  await fitRepeater(id); // js/repeater-announce.js
 }
 
 // Play or Speak. When an outside node would hear it, the server asks first; a yes goes back with the nodes it named,

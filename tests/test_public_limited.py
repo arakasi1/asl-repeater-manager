@@ -13,7 +13,7 @@ from unittest import mock
 from aiohttp import WSMsgType, WSServerHandshakeError, web
 from aiohttp.test_utils import AioHTTPTestCase
 
-from asl_rm import message_schedule_api, messages_api, netmap_far, server, site_logo, site_logo_api, socket_messages, wording
+from asl_rm import message_schedule_api, messages_api, netmap_far, repeater_announce_api, server, site_logo, site_logo_api, socket_messages, wording
 from asl_rm.airtime import TxCounters
 from asl_rm.astdb import NodeDirectory
 from asl_rm.auth import SESSION_TTL, AuthStore
@@ -1049,6 +1049,7 @@ class SavedMessageTests(HistoryApp, AioHTTPTestCase):
         app.router.add_post("/api/sounds/play", server.sounds_play)
         app.router.add_post("/api/sounds/speak", server.sounds_speak)
         messages_api.add_routes(app)
+        repeater_announce_api.add_routes(app)
         message_schedule_api.add_routes(app)  # #195
         self.engine.schedule = ScheduleStore(Path(self.tmp.name) / "schedule.db")
         self.job = self.engine.schedule.add(Job(node="1993", action="play", at="19:00", days=[2], owner="op", sound="announcements/net"))
@@ -1067,6 +1068,7 @@ class SavedMessageTests(HistoryApp, AioHTTPTestCase):
         for public, token in (("read", None), ("limited", None), ("none", None), ("limited", self.log_in("viewer"))):
             with self.subTest(public=public, logged_in=token is not None):
                 for method, path, body in (("GET", "/api/sounds", None), ("GET", "/api/bootstrap", None),
+                                           ("GET", "/api/sounds/repeater?node=1990", None),  # #154
                                            ("POST", "/api/sounds/edit", {"name": "announcements/net", "title": "x"}),
                                            ("POST", "/api/sounds/save", {"title": "x", "text": "x"}), ("POST", "/api/sounds/upload", {}),
                                            ("POST", "/api/sounds/delete", {"name": "announcements/net"}), *self.schedule_calls()):

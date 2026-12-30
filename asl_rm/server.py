@@ -87,6 +87,7 @@ ICONS = {
 def create_app(engine: Engine) -> web.Application:
     from . import access_hubs_api  # Fork feature (Who can connect on several hubs): here for the same reason
     from . import messages_api  # Fork feature (saved messages): here for the same reason
+    from . import repeater_announce_api  # here for the same reason
     from . import message_schedule_api  # Fork feature (scheduled messages): here for the same reason
     from . import scheduled_links_api  # Fork feature (scheduled links): here, since it imports this module
     from . import site_logo_api  # Fork feature (site logo): here for the same reason
@@ -151,6 +152,7 @@ def create_app(engine: Engine) -> web.Application:
     app.router.add_post("/api/sounds/upload", sounds_upload)
     app.router.add_post("/api/sounds/delete", sounds_delete)
     messages_api.add_routes(app)  # Fork feature (saved messages)
+    repeater_announce_api.add_routes(app)
     message_schedule_api.add_routes(app)  # Fork feature (scheduled messages)
     app.router.add_get("/api/dvswitch", dvswitch_get)
     app.router.add_post("/api/dvswitch/mode", dvswitch_mode)
@@ -445,6 +447,7 @@ ASSETS = (
     "js/access-hubs.js", "css/access-hubs.css",  # Fork feature (Who can connect on several hubs)
     "js/messages.js", "css/messages.css",  # Fork feature (saved messages)
     "js/message-words.js",  # Fork feature (message wording)
+    "js/repeater-announce.js",
     "js/message-blanks.js",  # Fork feature (messages with blanks)
     "js/message-schedule.js", "css/message-schedule.css",  # Fork feature (scheduled messages)
     "js/link-ends.js",  # Fork feature (scheduled link countdown, #172)
@@ -1591,8 +1594,12 @@ async def sounds_speak(request: web.Request) -> web.Response:
     text = str(body.get("text") or "")
     polite = _polite(body)
     said = ""
-    if engine.settings.has_roles():  # Fork feature (message wording): this node's club name and callsign filled in.
+    if engine.settings.has_roles():  # this node's club name and callsign filled in
         refuse_braces(text)
+        from . import repeater_announce_api as repeaters  # Here, since it imports this module.
+        if await repeaters.elsewhere(engine, local):
+            return await repeaters.announce_elsewhere(request, local, scope, polite, "speak", "speech",
+                                                      lambda most: engine.words.finish(text, local, most, body.get("words")))
         text = engine.words.finish(text, local, engine.sounds.max_chars, body.get("words"))
         said = engine.words.said(text)
     confirmed = _confirmed(body)  # Fork feature (outside links): asked before the speech is made, which takes a while.
@@ -1630,7 +1637,13 @@ async def sounds_play(request: web.Request) -> web.Response:
     scope = str(body.get("scope") or "local")
     polite = _polite(body)
     confirmed = _confirmed(body)
-    # Fork feature (message wording): the sound as this node plays it. Outside links are asked about before speech is made.
+    if engine.messages is not None:
+        from . import repeater_announce_api as repeaters  # Here, since it imports this module.
+        if await repeaters.elsewhere(engine, local):
+            return await repeaters.announce_elsewhere(request, local, scope, polite, "play sound", name,
+                                                      lambda most: engine.messages.wording(local, name, most, body.get("words")),
+                                                      told=lambda text: f"{name} · {text}")
+    # The sound as this node plays it. Outside links are asked about before speech is made.
     words, told = body.get("words"), name
     if engine.messages is not None and engine.messages.asks(name):  # Fork feature (messages with blanks): logged as it was said.
         told = f"{name} · {engine.messages.on(local, name, words).text}"

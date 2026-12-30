@@ -56,7 +56,7 @@ class AskToDelete(Exception):
 
 
 def nodes(settings: Settings) -> list[str]:
-    """Where a message can be scheduled: on hubs. Announce doesn't work on every repeater yet (#154)."""
+    """Where a message can be scheduled: on hubs only. Announce on a repeater (#154) plays at once and has no Schedule…."""
     return [node for node in settings.display_order() if settings.node_info(node).role == "hub"]
 
 

@@ -735,7 +735,7 @@ class CannotPlayTests(AlertCase):
         self.schedule(CANYON, EVENT_1)
         await self.through(CANYON, EVENT_1)
         why = ("skipped: Canyon Point isn't on the dashboard's own Asterisk, and its own has no gate in front of it that can "
-               "play alerts")
+               "speak or play sounds")
         self.assertEqual(self.alerts(), [
             (CANYON, "refused", f"warning before the start: {why}"), (CANYON, "refused", f"warning before it goes back: {why}"),
             (CANYON, "refused", f"confirmation that it has left: {why}")])
@@ -807,7 +807,7 @@ class SetupTests(SiteCase):
         _, data = await self.preview(node=CANYON)
         self.assertEqual((data["sounds"], data["why"]),
                          ([], "Canyon Point isn't on the dashboard's own Asterisk, and its own has no gate in front of it that "
-                              "can play alerts"))
+                              "can speak or play sounds"))
 
     async def test_only_who_may_play_on_the_node_gets_them_or_saves_one(self):
         for user, status in ((None, 401), ("vic", 401), ("vra", 403), ("op", 200)):
