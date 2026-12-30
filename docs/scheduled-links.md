@@ -314,11 +314,23 @@ Paused ones don't count until they are resumed.
 
 ## Pausing, editing and removing
 
-These never touch a run in progress. It ends as it would have, by its own end time, and the node is put back. To end it at another time, use [End now](#ending-one-now) or [Change end…](#changing-when-one-ends).
+These leave a run in progress alone. It ends as it would have, by its own end time, and the node is put back. To end it at another time, use [End now](#ending-one-now) or [Change end…](#changing-when-one-ends), or save [another end time](#another-end-time-while-it-is-running) and say that it is for this one too.
 
 - **Pause** keeps it without running it. Windows that pass while it is paused are not reported as missed.
 - **Edit** changes it from the next start, and turns it on again. A bridge's start that [waits for an outside link](#a-bridge-into-one-of-your-hubs) goes on waiting, unless the edit takes it away. A run in progress keeps the alerts it started with, and [keeps the bridge in](#keeping-a-bridge-in) or not as it started.
 - **Remove** asks first.
+
+### Another end time while it is running
+
+When you save an edit with another end time while that scheduled link is running, the page asks about the running one: "Sunday Net is running now. End this one at 20:30 too?"
+
+- **This one too** saves the edit and changes when the running one ends, as [Change end…](#changing-when-one-ends) would: to the next time the dashboard's clock shows it, by the same rules. The action log has both, as `edit scheduled link` and `change scheduled link end`.
+- **Only future ones** saves the edit alone. The running one ends when it was to.
+- **Cancel** saves nothing and leaves the form as you filled it in. So does changing something in the form before you answer.
+
+If the running one can't end then, or it has ended or begun to end meanwhile, **This one too** saves nothing and the page says why: "Late Net starts at 21:31, so this can run until 21:30 at the latest. Nothing was saved". You can still pick **Only future ones**. Its own next window counts as the edit has it, so one that you move to before the new end is in the way too.
+
+Only the end can apply to the running one. New days, another start, node or target, and changes to the alerts or to keeping the bridge in are for the next start, whichever you pick. There is no question when the end time stays the same, when the scheduled link isn't running, or where [Change end…](#changing-when-one-ends) isn't offered to you.
 
 ## What was heard during each run
 

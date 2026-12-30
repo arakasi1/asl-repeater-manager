@@ -13,7 +13,8 @@ whose end isn't after its start ends the next day; its days are the start's.
 A run is a copy of the scheduled link made as it starts, with the links it
 dropped. So pausing, editing or removing a scheduled link never touches a run
 in progress: it still ends at the time it started with, and puts the node back.
-Someone can move the end of that one run (``ScheduledLinkRunner.change_end``, #366).
+Someone can move the end of that one run (``ScheduledLinkRunner.change_end``, #366),
+also together with an edit of the end time (#368).
 """
 
 from __future__ import annotations
@@ -617,16 +618,25 @@ class ScheduledLinkStore(SQLiteStore):
         link.id, link.checked = added.lastrowid, now
         return link
 
-    def update(self, link: ScheduledLink, now: float) -> None:
-        """Save an edited link and turn it on again; its last run stays, and a start that waits goes on waiting unless the
-        edit takes it away. A warning played already isn't repeated, unless the link is another one now."""
+    def edited(self, link: ScheduledLink, now: float) -> ScheduledLink:
+        """An edited link as ``update`` saves it: turned on, and with a start that waits still waiting unless the edit takes
+        it away."""
         old = self.get(link.id)
-        checked = old.checked if old is not None and link.keeps_waiting(old, now) else now
+        waits = old is not None and link.keeps_waiting(old, now)
+        return replace(link, enabled=True, checked=old.checked if waits else now, waits=old.waits if waits else None)
+
+    def update(self, link: ScheduledLink, now: float, *runs: Run) -> None:
+        """Save an edited link and turn it on again; its last run stays, and a start that waits goes on waiting unless the
+        edit takes it away. A warning played already isn't repeated, unless the link is another one now. ``runs`` that
+        change with it (#368) are saved too: all of it or nothing."""
+        checked = self.edited(link, now).checked
         with self._db:
             self._db.execute(
                 "UPDATE links SET name = ?, node = ?, target = ?, start = ?, end = ?, days = ?, date = ?, owner = ?, alerts = ?,"
                 " keep_in = ?, checked = ?, warned = CASE WHEN node = ? AND target = ? THEN warned END, enabled = 1 WHERE id = ?",
                 (*link.settings(), checked, link.node, link.target, link.id))
+            for run in runs:
+                self._write_run(run)
 
     def set_enabled(self, link_id: int, enabled: bool, now: float) -> None:
         """Pause or resume a link; the starts it was paused through weren't missed."""

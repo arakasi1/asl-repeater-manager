@@ -8,7 +8,7 @@
 // alerts, and one whose start waits for an outside link to end says so here. Its box (#321) has it join on time
 // all the same, and stay for the whole window.
 // A running one has End now (#360): the server asks, and ends it as its end time would. Beside it, Change end… (#366) moves
-// its end for that window only.
+// its end for that window only. Saving another end time for one that is running asks whether that one ends then too (#368).
 //
 // While one is linked, people who are logged in see its name: in place of
 // Linked on the hub's row for an outside node, on the line below a row between
@@ -122,7 +122,7 @@ function scheduledLinksDialog() {
     <ul class="links-running" aria-label="Running now"></ul>
     <p class="links-ended hint" role="status" tabindex="-1"></p>
     <ul class="links-list"></ul>
-    <form>
+    <form class="links-form">
       <h3 class="links-form-title"></h3>
       <label>Name <input name="name" maxlength="40" required autocomplete="off" placeholder="for example Sunday Evening Net" aria-describedby="links-public"></label>
       <p class="hint" id="links-public"></p>
@@ -146,6 +146,7 @@ function scheduledLinksDialog() {
         <label class="check"><input type="radio" name="repeat" value="once"> Once on <input name="date" type="date" aria-label="Date"></label>
       </fieldset>
       <p class="links-error form-error" role="alert"></p>
+      <div class="verb-slot"></div>
       <div class="dialog-actions">
         <button type="button" class="links-cancel ghost" hidden>Cancel edit</button>
         <button type="submit" class="links-submit">Add</button>
@@ -167,10 +168,11 @@ function scheduledLinksDialog() {
   dialog.querySelector("#links-public").textContent = state.boot.public === "none"
     ? `Everyone who logs in sees ${seen}.`
     : `Visitors see ${seen} without logging in.`;
-  const form = dialog.querySelector("form");
+  const form = dialog.querySelector(".links-form");
   form.addEventListener("change", updateLinksForm);
   linkAlertsField(form); // js/link-alerts.js
   form.addEventListener("submit", saveScheduledLink);
+  form.addEventListener("input", dropRunningQuestion); // it is about what was typed before
   dialog.querySelector(".links-cancel").addEventListener("click", () => editScheduledLink(null));
   document.body.append(dialog);
   popup(dialog); // js/popups.js
@@ -548,7 +550,7 @@ function linksTarget(form) {
 }
 
 function updateLinksForm() {
-  const form = scheduledLinksDialog().querySelector("form");
+  const form = scheduledLinksDialog().querySelector(".links-form");
   const node = form.node.value;
   const before = form.hub.value;
   const hubs = (state.network?.hubs || []).filter((hub) => hub !== node);
@@ -594,9 +596,10 @@ function updateLinksKeep(form) {
 
 function editScheduledLink(link) {
   const dialog = scheduledLinksDialog();
-  const form = dialog.querySelector("form");
+  const form = dialog.querySelector(".links-form"); // not Change end's
   const info = linksDialog.info;
   linksDialog.editing = link ? link.id : null;
+  dropRunningQuestion();
   form.reset();
   form.node.replaceChildren(...info.nodes.map((id) => new Option(nodeName(id), id)));
   const node = link ? link.node : linksDialog.node;
@@ -627,6 +630,63 @@ function editScheduledLink(link) {
   if (link) form.scrollIntoView({ block: "nearest" });
 }
 
+function dropRunningQuestion() {
+  scheduledLinksDialog().querySelector(".links-form > .verb-slot > .verb-ask")?.dispatchEvent(new Event("cancel"));
+}
+
+// The server's question whether the one that is running ends at the new time too (#368), in place of the form's buttons.
+// `send(too)` saves for either answer, and what it returns is returned here. What it throws is said in the question, which
+// stays open for another answer. null for Cancel, and when the form was changed or left meanwhile.
+function askAboutRunning(form, question, send) {
+  return new Promise((resolve) => {
+    dropRunningQuestion();
+    const box = document.createElement("div");
+    box.className = "verb-ask end-form";
+    box.setAttribute("role", "alertdialog");
+    box.setAttribute("aria-label", question);
+    box.innerHTML = `
+      <p class="end-form-what"><strong></strong></p>
+      <p class="form-error" role="alert"></p>
+      <div></div>`;
+    box.querySelector("strong").textContent = question;
+    const done = (saved) => {
+      box.remove();
+      resolve(saved);
+    };
+    const working = (on) => {
+      form.inert = on; // what is typed meanwhile would be lost once this is saved
+      for (const button of box.querySelectorAll("button")) button.disabled = on;
+    };
+    const answer = async (too, button) => {
+      const said = box.querySelector(".form-error");
+      said.textContent = "";
+      working(true);
+      try {
+        const saved = await send(too);
+        working(false);
+        done(saved);
+        form.querySelector(".links-submit").focus();
+      } catch (error) {
+        working(false);
+        said.textContent = error.message;
+        button.focus();
+      }
+    };
+    const too = smallButton("This one too", () => answer(true, too));
+    too.classList.remove("ghost");
+    const future = smallButton("Only future ones", () => answer(false, future));
+    const cancel = smallButton("Cancel", () => {
+      done(null);
+      form.querySelector(".links-submit").focus();
+    });
+    cancel.classList.add("end-form-cancel");
+    box.querySelector("div").append(too, future, cancel);
+    box.addEventListener("cancel", () => done(null));
+    form.querySelector(":scope > .verb-slot").append(box);
+    too.focus();
+  });
+}
+
 async function saveScheduledLink(event) {
   event.preventDefault();
   const form = event.target;
@@ -635,22 +695,33 @@ async function saveScheduledLink(event) {
   const error = form.querySelector(".links-error");
   error.textContent = "";
   linksStatus("");
+  dropRunningQuestion();
+  const body = {
+    name: form.name.value,
+    node: form.node.value,
+    target: linksTarget(form),
+    start: form.start.value,
+    end: form.end.value,
+    days: once ? [] : [...form.querySelectorAll("input[name=day]:checked")].map((box) => Number(box.value)),
+    date: once ? form.date.value : "",
+    alerts: linkAlertsBody(form),
+    ...(form.querySelector(".links-keep").hidden ? {} : { keep_in: form.keep.checked }),
+  };
+  // What to do with the one that is running: "ask" first, then its id to end it at the new time too, or nothing.
+  const send = (running) => api(editing ? `/api/scheduled-links/${editing}` : "/api/scheduled-links",
+    { method: editing ? "PUT" : "POST", body: running ? { ...body, running } : body });
   try {
-    const { link } = await api(editing ? `/api/scheduled-links/${editing}` : "/api/scheduled-links", {
-      method: editing ? "PUT" : "POST",
-      body: {
-        name: form.name.value,
-        node: form.node.value,
-        target: linksTarget(form),
-        start: form.start.value,
-        end: form.end.value,
-        days: once ? [] : [...form.querySelectorAll("input[name=day]:checked")].map((box) => Number(box.value)),
-        date: once ? form.date.value : "",
-        alerts: linkAlertsBody(form),
-        ...(form.querySelector(".links-keep").hidden ? {} : { keep_in: form.keep.checked }),
-      },
-    });
-    const running = editing ? stillRunning(link) : "";
+    let saved = await send(editing ? "ask" : "");
+    if (saved.confirm) {
+      const { confirm: question, run } = saved;
+      saved = await askAboutRunning(form, question, (too) => send(too ? run : ""));
+      if (!saved) {
+        linksRunsChanged(); // what waited for the question
+        return;
+      }
+    }
+    const { link, ends_label: ends } = saved;
+    const running = ends ? ` The run in progress now ends ${ends}.` : editing ? stillRunning(link) : "";
     await loadScheduledLinks();
     editScheduledLink(null);
     linksStatus(`${editing ? "Saved" : "Added"} ${link.name}: ${linksPath(link)}, ${link.when}.${running}`);

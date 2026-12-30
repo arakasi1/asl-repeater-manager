@@ -33,7 +33,8 @@ from asl_rm.schedule_flags import LINK, MESSAGE
 from asl_rm.scheduled_links import LINKED, BridgeDrop, BridgeKeep, Run, ScheduledLink, ScheduledLinkStore
 from asl_rm.server import bootstrap, forwarded, guard, headers, health, heard, websocket
 from asl_rm.scheduled_links_api import (
-    agenda_end_get, agenda_end_now, scheduled_link_change_end, scheduled_link_end_now, scheduled_links_alerts, scheduled_links_get,
+    agenda_end_get, agenda_end_now, scheduled_link_change_end, scheduled_link_end_now, scheduled_links_alerts, scheduled_links_edit,
+    scheduled_links_get,
 )
 from asl_rm.server import favorites_get, favorites_watch, link_isps, sessions_csv, sessions_list
 from asl_rm.sessions import SessionStore
@@ -621,6 +622,7 @@ class ScheduledLinkNameTests(HistoryApp, AioHTTPTestCase):
         app = await super().get_application()
         app.router.add_get("/api/scheduled-links", scheduled_links_get)
         app.router.add_get("/api/scheduled-links/alerts", scheduled_links_alerts)
+        app.router.add_put("/api/scheduled-links/{id}", scheduled_links_edit)
         app.router.add_post("/api/scheduled-links/running/{id}/end", scheduled_link_end_now)
         app.router.add_post("/api/scheduled-links/running/{id}/change-end", scheduled_link_change_end)
         app.router.add_get("/api/scheduled-links/on-now/{hub}", agenda_end_get)
@@ -711,6 +713,24 @@ class ScheduledLinkNameTests(HistoryApp, AioHTTPTestCase):
                 said, changed = await response.text(), self.engine.scheduled_links.runs()[0].ends != before
                 self.assertEqual((response.status, "Sunday Net" in said, changed), (expected, expected == 200, expected == 200),
                                  (public, role, said))
+
+    async def test_whether_one_is_running_is_asked_of_operators_only_as_they_edit_it(self):  # #368
+        store = self.engine.scheduled_links
+        net = {"name": "Sunday Net", "node": self.NODE, "target": "1994", "start": "19:45", "days": [6]}
+        store.add(ScheduledLink(**net, end="21:00", owner="admin"), time.time())
+        store.save(Run(1, "Sunday Net", self.NODE, "1994", "admin", 1.0, 2.0, LINKED))
+        tokens = {"": None, **{role: self.log_in(role) for role in ("viewer", "operator", "admin")}}
+        for public in ("read", "limited", "none"):
+            self.engine.settings.public = public
+            for role, expected in (("", 401), ("viewer", 401), ("operator", 200), ("admin", 200)):
+                for running in ("ask", 1):
+                    if running == 1 and expected == 200:
+                        continue  # that one saves it
+                    response = await self.client.put("/api/scheduled-links/1", json={**net, "end": "20:30", "running": running},
+                                                     headers={"Cookie": f"asl-rm={tokens[role]}"} if tokens[role] else {})
+                    said = await response.text()
+                    self.assertEqual((response.status, "is running now" in said), (expected, expected == 200), (public, role, said))
+                    self.assertEqual((store.get(1).end, store.runs()[0].ends), ("21:00", 2.0))
 
     async def test_whether_the_agenda_offers_end_now_and_its_use_are_for_operators_and_admins(self):  # #361
         self.engine.scheduled_links.save(Run(1, "Sunday Net", self.NODE, "1994", "admin", 1.0, 2.0, LINKED))
