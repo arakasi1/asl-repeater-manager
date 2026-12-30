@@ -33,8 +33,8 @@ from asl_rm.schedule_flags import LINK, MESSAGE
 from asl_rm.scheduled_links import LINKED, BridgeDrop, BridgeKeep, Run, ScheduledLink, ScheduledLinkStore
 from asl_rm.server import bootstrap, forwarded, guard, headers, health, heard, websocket
 from asl_rm.scheduled_links_api import (
-    agenda_end_get, agenda_end_now, scheduled_link_change_end, scheduled_link_end_now, scheduled_links_alerts, scheduled_links_edit,
-    scheduled_links_get,
+    agenda_change_end, agenda_end_get, agenda_end_now, scheduled_link_change_end, scheduled_link_end_now, scheduled_links_alerts,
+    scheduled_links_edit, scheduled_links_get,
 )
 from asl_rm.server import favorites_get, favorites_watch, link_isps, sessions_csv, sessions_list
 from asl_rm.sessions import SessionStore
@@ -627,6 +627,7 @@ class ScheduledLinkNameTests(HistoryApp, AioHTTPTestCase):
         app.router.add_post("/api/scheduled-links/running/{id}/change-end", scheduled_link_change_end)
         app.router.add_get("/api/scheduled-links/on-now/{hub}", agenda_end_get)
         app.router.add_post("/api/scheduled-links/on-now/{hub}/end", agenda_end_now)
+        app.router.add_post("/api/scheduled-links/on-now/{hub}/change-end", agenda_change_end)
         return app
 
     async def test_only_logged_in_users_get_the_names_on_connect_and_later(self):
@@ -745,6 +746,22 @@ class ScheduledLinkNameTests(HistoryApp, AioHTTPTestCase):
                                  await self.client.post(f"{path}/end", json={}, headers=cookie)):
                     said = await response.text()
                     self.assertEqual((response.status, "Sunday Net" in said), (expected, expected == 200), (public, role, said))
+
+    async def test_changing_when_what_is_on_now_ends_is_for_operators_and_admins(self):  # #367
+        run = Run(1, "Sunday Net", self.NODE, "1994", "admin", 1.0, 2.0, LINKED)
+        self.engine.scheduled_links.save(run)
+        [hub] = {self.NODE, "1994"} & set(self.engine.verbs.hubs)
+        tokens = {"": None, **{role: self.log_in(role) for role in ("viewer", "operator", "admin")}}
+        for public in ("read", "limited", "none"):
+            self.engine.settings.public = public
+            for role, expected in (("", 401), ("viewer", 401), ("operator", 200), ("admin", 200)):
+                before = self.engine.scheduled_links.runs()[0].ends
+                for body in ({}, {"minutes": 15, "shown": [[run.id, before]]}):  # what the form is to say, then a pick
+                    response = await self.client.post(f"/api/scheduled-links/on-now/{hub}/change-end", json=body,
+                                                      headers={"Cookie": f"asl-rm={tokens[role]}"} if tokens[role] else {})
+                    said, changed = await response.text(), self.engine.scheduled_links.runs()[0].ends != before
+                    self.assertEqual((response.status, "Sunday Net" in said, changed),
+                                     (expected, expected == 200, expected == 200 and "shown" in body), (public, role, said))
 
     async def test_what_the_alerts_say_is_for_who_may_play_on_the_node(self):  # #201
         self.engine.settings.on_air[self.NODE] = wording.OnAir("Made-up Club", "N0MUC")

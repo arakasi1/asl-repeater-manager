@@ -12,16 +12,17 @@
 // outside close it and the focus goes back to the line. It is patched as each message comes, so it stays right while open.
 //
 // Its On now row has End now (#361) for whoever may end every scheduled link of that name on the hub: one question, then
-// each ends as from Scheduled links… (js/scheduled-links.js). The message goes to visitors too, so whether to offer it is
-// asked apart, as the agenda opens and as what is on changes. The row and the place of the question stay in the page as
-// the rest is built again, so that neither loses the focus.
+// each ends as from Scheduled links… (js/scheduled-links.js). Beside it, Change end… (#367) moves them all to one new end,
+// with the form of that dialog. The message goes to visitors too, so whether to offer them is asked apart, as the agenda
+// opens and as what is on changes. The row and the place of the question and the form stay in the page as the rest is built
+// again, so that none loses the focus.
 //
 //   hubScheduleOn()           whether this page has the line: the map is the main view (hubTabsOn), never the map-only page.
 //   hubScheduleSlot(box)      add the line to a box as hubBox builds it, hidden until there is something to say.
 //   paintHubSchedule(box)     the line as the last message has it; patched only where its words change.
 //   hubScheduleShape(box)     what of the line changes a box's height (whether it shows, and its name), for its map's redraw signature.
 //   openHubAgenda(id, line)   open the hub's agenda, under its line.
-//   askHubAgendaEnd()         ask the server again whether the open agenda has End now.
+//   askHubAgendaEnd()         ask the server again whether the open agenda has End now and Change end….
 //
 // The line is three rows, the same in either state: "Up next · in 4 h" or "● On now", the name, then the start ("Sun
 // 19:45") or "until 21:00". The name wraps (#283), up to three lines,
@@ -62,7 +63,7 @@ function hubSchedulePaintAll() {
 
 function hubScheduleSlot(box) {
   if (!hubScheduleOn()) return;
-  // A button for everyone, visitors included (#269): the agenda has End now only for who may use it.
+  // A button for everyone, visitors included (#269): the agenda has End now and Change end… only for who may use them.
   const line = netmapEl("button", "hub-schedule");
   line.type = "button";
   line.hidden = true;
@@ -139,8 +140,8 @@ function hubScheduleShape(box) {
 
 let hubAgendaHub = null; // the hub whose agenda is open
 let hubAgendaLine = null; // and the line it hangs from
-let hubAgendaNow = null; // its On now row, { section, button }, kept while nothing is on
-// What the server said of End now there: the name on now, whether this person may end it, and the names that are ending.
+let hubAgendaNow = null; // its On now row, { section, actions, button, change }, kept while nothing is on
+// What the server said of the buttons there: the name on now, whether this person may end it, and the names that are ending.
 const HUB_AGENDA_NO_END = { name: "", may_end: false, ending: [] };
 let hubAgendaEnd = HUB_AGENDA_NO_END;
 let hubAgendaEndTurn = 0; // the last time that was asked
@@ -157,13 +158,15 @@ function hubAgenda() {
     <h2 id="hub-agenda-title"><span class="hub-agenda-hub"></span> <span class="hub-agenda-span">· next 7 days</span></h2>
     <div class="hub-agenda-body">
       <section class="hub-agenda-day"><h3>On now</h3><ul><li class="on"><span class="hub-agenda-time"></span>
-        <span class="hub-agenda-what"><span class="hub-agenda-name"></span></span></li></ul></section>
+        <span class="hub-agenda-name"></span></li></ul></section>
       <div class="verb-slot"></div>
       <p class="hub-agenda-said" role="status"></p>
       <div class="hub-agenda-week"></div>
     </div>`;
-  hubAgendaNow = { section: dialog.querySelector("section"), button: smallButton("End now", endHubAgenda) };
-  hubAgendaNow.section.querySelector(".hub-agenda-what").append(hubAgendaNow.button);
+  hubAgendaNow = { section: dialog.querySelector("section"), actions: netmapEl("div", "hub-agenda-actions"),
+    button: smallButton("End now", endHubAgenda), change: smallButton("Change end…", changeHubAgendaEnd) };
+  hubAgendaNow.actions.append(hubAgendaNow.button, hubAgendaNow.change);
+  hubAgendaNow.section.querySelector("li").append(hubAgendaNow.actions);
   document.body.append(dialog);
   popup(dialog); // js/popups.js: ✕, Escape, a click outside, and the focus back to the line
   dialog.addEventListener("close", () => {
@@ -278,25 +281,26 @@ function paintHubAgenda() {
 
 // The On now row, in the page only while something is on.
 function paintHubAgendaNow(dialog, now) {
-  const { section, button } = hubAgendaNow;
-  const hadFocus = document.activeElement === button;
+  const { section, actions, button, change } = hubAgendaNow;
+  const hadFocus = actions.contains(document.activeElement);
   if (now) {
     const until = hubScheduleUntil(now);
     for (const [part, text] of [["time", until], ["name", now.name]]) {
       const element = section.querySelector(`.hub-agenda-${part}`);
       if (element.textContent !== text) element.textContent = text;
     }
-    button.hidden = !hubAgendaEnd.may_end || hubAgendaEnd.name !== now.name || until === "ending now";
+    actions.hidden = !hubAgendaEnd.may_end || hubAgendaEnd.name !== now.name || until === "ending now";
     button.setAttribute("aria-label", `End now: ${now.name}`);
+    change.setAttribute("aria-label", `Change end: ${now.name}`);
     if (!section.isConnected) dialog.querySelector(".hub-agenda-body").prepend(section);
   } else {
-    button.hidden = true;
+    actions.hidden = true;
     section.remove();
   }
-  if (hadFocus && button.hidden) dialog.querySelector(".popup-x").focus();
+  if (hadFocus && actions.hidden) dialog.querySelector(".popup-x").focus();
 }
 
-// ---- End now in the agenda (#361) ----
+// ---- End now (#361) and Change end… (#367) in the agenda ----
 
 async function askHubAgendaEnd() {
   const id = hubAgendaHub;
@@ -309,7 +313,7 @@ async function askHubAgendaEnd() {
   paintHubAgenda();
 }
 
-// What came of End now, below the row.
+// What came of End now or Change end…, below the row.
 function hubAgendaSay(text, isError = false) {
   const line = hubAgenda().querySelector(".hub-agenda-said");
   hubAgendaEnded = "";
@@ -318,6 +322,12 @@ function hubAgendaSay(text, isError = false) {
   if (!text) return;
   line.tabIndex = -1; // only now, or the agenda would open with the focus here
   line.focus(); // the button is gone
+}
+
+// The focus on this button of the row again, unless a question or a form took the place of the one it opened.
+function hubAgendaFocus(button) {
+  if (hubAgenda().querySelector(".verb-slot").hasChildNodes()) return;
+  (hubAgendaNow.actions.hidden || !button.isConnected ? hubAgenda().querySelector(".popup-x") : button).focus();
 }
 
 async function endHubAgenda() {
@@ -349,7 +359,55 @@ async function endHubAgenda() {
     hubAgendaSay(said, failed);
     if (!failed) hubAgendaEnded = name;
   } else {
-    (button.hidden || !button.isConnected ? hubAgenda().querySelector(".popup-x") : button).focus();
+    hubAgendaFocus(button);
+  }
+  hubAgendaPlace();
+  await askHubAgendaEnd();
+}
+
+// The server says what the form has to name, and what it said goes back with what the person picks. When that is no longer
+// so, it changes nothing and says what is so now, and the form comes up again with that.
+async function changeHubAgendaEnd() {
+  const { change } = hubAgendaNow;
+  const id = hubAgendaHub;
+  const slot = hubAgenda().querySelector(".verb-slot");
+  const post = (body) => api(`/api/scheduled-links/on-now/${id}/change-end`, { method: "POST", body });
+  const changed = "What is on now changed while you were choosing, so nothing was changed. Pick again.";
+  let form = null;
+  const pick = async (body) => {
+    let answer;
+    try {
+      answer = await post(body);
+    } catch (error) {
+      const info = await api(`/api/scheduled-links/on-now/${id}`).catch(() => null);
+      if (form.isConnected && (!info || info.may_end)) {
+        hubAgendaPlaceSoon(); // the form says why, below its buttons
+        throw error;
+      }
+      answer = { error: error.message }; // it is over or ending by now, so no other time would do
+    }
+    // Closed meanwhile, or a question took its place: nobody waits for the answer there.
+    if (!form.isConnected) verbToast(answer.now ? changed : answer.error || `${answer.message}.`, { failed: !answer.message });
+    return answer;
+  };
+  change.disabled = true;
+  hubAgendaSay("");
+  let answer = await post({}).catch((error) => ({ error: error.message }));
+  change.disabled = false;
+  while (answer.now && hubAgendaHub === id) {
+    const { shown, ...now } = answer.now;
+    const picked = askForEnd(slot, now.name, runningUntil(now), (body) => pick({ ...body, shown })); // js/scheduled-links.js
+    if (form) slot.querySelector(".form-error").textContent = changed;
+    form = slot.querySelector(".end-form");
+    hubAgendaPlace();
+    answer = await picked;
+  }
+  if (hubAgendaHub !== id) return;
+  if (answer.error) {
+    hubAgendaSay(answer.error, true);
+  } else {
+    if (answer.message) hubAgendaSay(`${answer.message}.`);
+    hubAgendaFocus(change);
   }
   hubAgendaPlace();
   await askHubAgendaEnd();

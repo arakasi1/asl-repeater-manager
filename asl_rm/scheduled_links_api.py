@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from datetime import date, datetime
 from functools import partial
 from typing import TYPE_CHECKING
@@ -23,8 +23,8 @@ from .commands import NODE_RE
 from .hub_schedule import behind_on_now
 from .limited_view import public_link_name
 from .schedule import TIME_RE, run_label
-from .scheduled_links import ENDING, LEAVING, STARTING, Run, ScheduledLink
-from .scheduled_links_runner import END_AHEAD_HOURS
+from .scheduled_links import ENDING, LEAVING, STARTING, WAITING, Run, ScheduledLink
+from .scheduled_links_runner import END_AHEAD_HOURS, EndRefused
 from .server import AUDIT_LABELS, _access_node, _json, _log, _refuse_nodes, _require, end_scheduled_link, ended_early
 from .sounds import SoundError
 from .verbs import VerbBusy, VerbError, listed, refused
@@ -419,8 +419,8 @@ def _may_end_all(engine: Engine, user: User, runs: list[Run]) -> bool:
 
 
 async def agenda_end_get(request: web.Request) -> web.Response:
-    """Whether the On now row of a hub's agenda has End now for this user, for what it shows by which name (#361). Apart
-    from the ``hub_schedule`` message, which visitors get too. ``ending`` names what is ending on the hub."""
+    """Whether the On now row of a hub's agenda has End now (#361) and Change end (#367) for this user, for what it shows by
+    which name. Apart from the ``hub_schedule`` message, which visitors get too. ``ending`` names what is ending on the hub."""
     engine: Engine = request.app["engine"]
     user = _linker(request)
     hub = request.match_info["hub"]
@@ -432,13 +432,11 @@ async def agenda_end_get(request: web.Request) -> web.Response:
     return web.json_response({"name": public_link_name(shown[0].name) if shown else "", "may_end": may_end, "ending": sorted(ending)})
 
 
-async def agenda_end_now(request: web.Request) -> web.Response:
-    """End every run behind the On now row of a hub's agenda (#361), each as ``scheduled_link_end_now`` does, after one
-    question that names every node that goes back. Only whoever may end them all may end any, so that half a net isn't left
-    unknowingly."""
+async def _all_to_end(request: web.Request, user: User) -> tuple[list[Run], list[Run]]:
+    """The runs that End now and Change end in a hub's agenda are about, as they are now, and those left out since their node
+    has just left. Refused, with the reason, when there are none or this user may not end them all, so that half a net isn't
+    left unknowingly."""
     engine: Engine = request.app["engine"]
-    user = _linker(request)
-    body = await _json(request)
     runner = engine.link_runner
     hub = request.match_info["hub"]
     # So that none is left behind whose node was linked back since the last tick. One that can't be read stays left out.
@@ -455,8 +453,19 @@ async def agenda_end_now(request: web.Request) -> web.Response:
         raise ValueError(runner.end_refusal(starting))
     whys = await asyncio.gather(*map(runner.why_not_end, going))
     # One whose node has just left has nothing to end, and the rest go all the same.
-    if not (going := [run for run, why in zip(going, whys) if not why]):
+    if all(whys):
         raise ValueError(whys[0])
+    return [run for run, why in zip(going, whys) if not why], [run for run, why in zip(going, whys) if why]
+
+
+async def agenda_end_now(request: web.Request) -> web.Response:
+    """End every run behind the On now row of a hub's agenda (#361), each as ``scheduled_link_end_now`` does, after one
+    question that names every node that goes back."""
+    engine: Engine = request.app["engine"]
+    user = _linker(request)
+    body = await _json(request)
+    runner = engine.link_runner
+    going, _left = await _all_to_end(request, user)
     question = runner.end_question(*going)
     if body.get("confirm") != question:
         return web.json_response({"ok": False, "confirm": question})
@@ -470,6 +479,42 @@ async def agenda_end_now(request: web.Request) -> web.Response:
     if left := [run for run in going if isinstance(failed.get(run.id), VerbBusy)]:
         raise VerbBusy(f"{said[0]}, but not yet for {listed(engine.verbs.name(run.node) for run in left)}. Try again in a moment")
     return web.json_response({"ok": True, "message": said[0]})
+
+
+def _ends_of(runs: Iterable[Run]) -> list[list[float]]:
+    """Which runs these are and when each ends: what Change end in the agenda is an answer to."""
+    return sorted([run.id, run.ends] for run in runs)
+
+
+async def agenda_change_end(request: web.Request) -> web.Response:
+    """Change when every run behind the On now row of a hub's agenda ends (#367): all to one new end, or none of them.
+
+    ``now`` in an answer is what the form has to say, and its ``shown`` comes back with what the person picked. Nothing is
+    changed, and the page has to ask (again), when that didn't come or is no longer so: a run came or went, or someone else
+    changed an end, which would make two people's +30 an hour.
+    """
+    engine: Engine = request.app["engine"]
+    user = _linker(request)
+    body = await _json(request)
+    runner = engine.link_runner
+    asked = _end_asked(body) if "shown" in body else None
+    going, left = await _all_to_end(request, user)
+    if asked:
+        looked_at = {run.id for run in going + left}
+        try:
+            async with runner.reserved(going) as held:  # that can take a while, so look again at what is on
+                on_now = {run.id for run in _to_end(engine, _on_now(engine, request.match_info["hub"]))}
+                if body["shown"] == _ends_of(held) and on_now <= looked_at:
+                    was = {run.id: run.ends for run in held}
+                    runner.change_end(held, runner.new_end(held, **asked))
+                    said = [_log_changed_end(request, run, was[run.id]) for run in held]
+                    return web.json_response({"ok": True, "message": said[0]})
+        except EndRefused as exc:  # its words don't say which of them it is about
+            raise ValueError(f"{engine.verbs.name(exc.run.node)}: {exc}") from exc
+        going, _left = await _all_to_end(request, user)
+    last = max(going, key=lambda run: run.ends)  # the one that minutes count from
+    return web.json_response({"ok": False, "now": {"name": last.name, "ends_label": run_label(last.ends, runner.zone),
+                                                   "waiting": last.phase == WAITING, "shown": _ends_of(going)}})
 
 
 def _pause_label(body: dict) -> str:
@@ -487,6 +532,7 @@ ROUTES = (
     ("POST", "/api/scheduled-links/running/{id}/change-end", scheduled_link_change_end),
     ("GET", "/api/scheduled-links/on-now/{hub}", agenda_end_get),
     ("POST", "/api/scheduled-links/on-now/{hub}/end", agenda_end_now),
+    ("POST", "/api/scheduled-links/on-now/{hub}/change-end", agenda_change_end),
 )
 # What ``guard`` logs a refused or failed write by: the same name the handler logs when it succeeds.
 AUDIT_LABELS |= {
@@ -497,6 +543,7 @@ AUDIT_LABELS |= {
     scheduled_link_end_now: "end scheduled link",
     scheduled_link_change_end: "change scheduled link end",
     agenda_end_now: "end scheduled link",
+    agenda_change_end: "change scheduled link end",
 }
 
 

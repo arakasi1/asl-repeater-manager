@@ -121,10 +121,10 @@ dialog.hub-agenda {
   background: var(--linked);
   border-radius: 50%;
 }
-/* End now (#361) at the end of the row; its question and what came of it below. */
-.hub-agenda-what { display: flex; align-items: baseline; gap: 0.6rem; min-width: 0; }
-.hub-agenda-what > .hub-agenda-name { flex: 1; min-width: 0; }
-.hub-agenda-what > button { flex: none; margin: 0; }
+/* End now (#361) and Change end… (#367) under the name; the question or the form, and what came of it, below the row. */
+.hub-agenda-actions { grid-column: 2; display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: 0.3rem; }
+.hub-agenda-actions[hidden] { display: none; }
+.hub-agenda-actions > button { margin: 0; }
 .hub-agenda-body > .verb-slot { margin-inline: -0.45rem; }
 .hub-agenda-body .verb-ask { margin: 0.3rem 0 0; }
 .hub-agenda-said { margin: 0.4rem 0 0; font-size: 0.88rem; }
@@ -146,7 +146,8 @@ dialog.hub-agenda {
   }
   dialog.hub-agenda[open] { animation: sheet-up 220ms cubic-bezier(0.16, 1, 0.3, 1); }
   .hub-agenda-day li { font-size: 0.95rem; }
-  .hub-agenda-what > button { min-height: 44px; min-width: 44px; padding-inline: 0.9rem; font-size: 0.95rem; }
+  .hub-agenda-actions { grid-column: 1 / -1; } /* side by side */
+  .hub-agenda-actions > button { min-height: 44px; min-width: 44px; padding-inline: 0.9rem; font-size: 0.95rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   dialog.hub-agenda[open] { animation: none; }

@@ -211,8 +211,8 @@ end and whether that waits for a pause, and the next start in the week, with its
 end and whether it is one-time, as names and times, and the same for every other
 start in the week, for the agenda behind the line (#269). Never
 an id, a node beyond the hub, the owner or how its runs went (#268), nor whether
-someone may end it: the agenda asks that apart, which only operators and admins
-may (``/api/scheduled-links/on-now/{hub}``, #361).
+someone may end it or change its end: the agenda asks that apart, which only
+operators and admins may (``/api/scheduled-links/on-now/{hub}``, #361, #367).
 The same message's ``nodes`` (cut by ``public_node_schedule``) give each repeater's
 card its own line (#284): the scheduled link that moves it, on now
 or next, as a name and times, and the hub of ours it goes into, which the map names
