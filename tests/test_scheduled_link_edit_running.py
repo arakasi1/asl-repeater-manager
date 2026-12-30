@@ -9,8 +9,6 @@ import contextlib
 import sqlite3
 import unittest
 
-from aiohttp import ContentTypeError
-
 from asl_rm.scheduled_links import ScheduledLink
 from test_bridge_kept_schedule import KeepCase
 from test_bridge_watch import BRIDGE
@@ -25,8 +23,12 @@ OVER = "that scheduled link is over already"
 class EditCase(ChangeEndCase):
     async def edit(self, user="ada", link=1, **changes):
         """Save the link with these changes, as the page does. ``running`` is what it says of the running one."""
-        net = {"name": "Sunday Net", "node": CANYON, "target": EVENT_1, "start": "19:45", "end": "21:00", "days": [SUNDAY]}
-        return await self.call("PUT", f"/{link}", user=user, **net | changes)
+        return await self.call("PUT", f"/{link}", user=user, **self.net(**changes))
+
+    @staticmethod
+    def net(**changes):
+        """Everything the form sends."""
+        return {"name": "Sunday Net", "node": CANYON, "target": EVENT_1, "start": "19:45", "end": "21:00", "days": [SUNDAY]} | changes
 
     def saved(self, link=1):
         return self.store.get(link).when()
@@ -195,9 +197,11 @@ class RefusedTests(EditCase):
         run, before = self.store.runs()[0].id, self.as_it_is()
         with contextlib.closing(sqlite3.connect(self.store.path)) as file:
             file.execute("CREATE TRIGGER full BEFORE INSERT ON runs BEGIN SELECT RAISE(ABORT, 'disk full'); END")
-            with self.assertLogs("aiohttp.server", "ERROR"), self.assertRaises(ContentTypeError) as failed:  # no answer in words
-                await self.edit(end="21:30", name="Late Net", running=run)
-            self.assertEqual((failed.exception.status, self.as_it_is()), (500, before))
+            with self.assertLogs("aiohttp.server", "ERROR"):
+                # Not ``edit``: this answer has no JSON.
+                failed = await self.client.put("/api/scheduled-links/1", headers=self.cookie("ada"),
+                                               json=self.net(end="21:30", name="Late Net", running=run))
+            self.assertEqual((failed.status, self.as_it_is()), (500, before))
             file.execute("DROP TRIGGER full")
         self.assertEqual((await self.edit(end="21:30", running=run))[0], 200)  # and it was let go
         await self.stays_until("21:30")
