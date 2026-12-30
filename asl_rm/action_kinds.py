@@ -27,6 +27,7 @@ ALLOWED = frozenset({
     "scheduled remove from hub", "scheduled disconnect all", "scheduled play sound", "scheduled command",
     # Scheduled links and their alerts
     "add scheduled link", "edit scheduled link", "pause scheduled link", "resume scheduled link", "remove scheduled link",
+    "end scheduled link",
     "scheduled link start", "scheduled link start wait", "scheduled link wait", "scheduled link end", "scheduled link restore", "scheduled link alert",
     # Messages, sounds and speech
     "schedule message", "speak", "play sound", "sound not played", "save sound", "edit sound", "upload sound", "delete sound",

@@ -512,7 +512,8 @@ class Engine:
         self.link_runner = None if scheduled_links is None else ScheduledLinkRunner(
             scheduled_links, self.verbs, barred=self.owner_barred, record=self.record, flag=partial(self.flag_failure, kind=LINK),
             changed=self._runs_changed, dropped=self._run_dropped,
-            waited=self._end_waited,  # Fork feature (scheduled link countdown)
+            waited=self._end_waited,
+            apart=self._start_link_work,
             alerts=self.link_alerts, words=self.alert_words, lead=settings.alert_lead_minutes * 60,
             actions=lambda: schedule.jobs() if schedule is not None else (),
             wait=EndWait(self.ear, self.verbs, pause=pause, local_after=settings.end_local_minutes * 60,

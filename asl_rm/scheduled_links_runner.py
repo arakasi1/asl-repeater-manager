@@ -40,6 +40,10 @@ with ``control = direct`` is commanded over its own AMI login, not over its link
 and a hub keeps the repeaters and callers in it. An old link that doesn't come up
 is left trying (a permanent one is redialed) and reported. ADR 0006 says why.
 
+**An end by hand** (``end_now``, #360) is that same end begun early. It moves the run's end time to now and saves that it
+goes ahead, in place of the wait; from there on every step is the one above, so whatever goes by the end time or the
+phase needs no case for it, and a restart carries on.
+
 **What a person did stands.** Each link the run drops is noted as gone once it was
 seen gone, the scheduled one too, so one that is there after that is someone
 else's and isn't dropped. A node that someone moved elsewhere is left there. A
@@ -131,6 +135,8 @@ UNDIALED = 5 * 60.0
 UNDIALED_TRIES = 5
 # How long the end of a run keeps being tried while a node isn't answering or refuses. Under a day, so a daily one isn't held up.
 GIVE_UP = 12 * 3600.0
+# How long End now waits for a tick that is working on the run just then.
+END_NOW_WAIT = 10.0
 # How long a scheduled action waits for an end due in the same minute on its nodes, when that one takes its time.
 MAKE_WAY = 30.0
 # How long the end of a run waits for an alert to be ready and its node unkeyed, so that a drop isn't held up for long.
@@ -192,6 +198,7 @@ class ScheduledLinkRunner:
     decides when an end goes ahead, and ``actions`` are the Schedule dialog's,
     which an end makes way for. ``alerts`` plays what it says on the air, the
     warning of a start ``lead`` seconds before it, and ``words`` puts it in words.
+    ``apart`` starts work that nobody waits for: an end by hand.
     """
 
     def __init__(self, store: ScheduledLinkStore, verbs: Verbs, *, barred: Callable[[str, Iterable[str]], str],
@@ -200,6 +207,7 @@ class ScheduledLinkRunner:
                  alerts: AlertPlayer, words: AlertWords, lead: float,
                  dropped: Callable[[Run], None] = lambda run: None,
                  waited: Callable[[], None] = lambda: None,
+                 apart: Callable[[Coroutine[Any, Any, None]], None],
                  zone: tzinfo | None = None):
         self.store = store
         self.verbs = verbs
@@ -211,6 +219,7 @@ class ScheduledLinkRunner:
         self.actions = actions
         self.dropped = dropped
         self.waited = waited
+        self.apart = apart
         self.alerts = alerts
         self.words = words
         self.lead = lead
@@ -219,6 +228,8 @@ class ScheduledLinkRunner:
         self.listening = False
         # Starts ("link", id) and runs ("run", id) a tick is working on.
         self._working: set[tuple[str, int]] = set()
+        # The ends by hand that are going on, by run.
+        self._by_hand: dict[int, tuple[Run, asyncio.Task[None]]] = {}
         # Why a start that is due hasn't happened yet, by scheduled link.
         self._waiting: dict[int, str] = {}
         # When each run's link was dropped, and the confirmations that its tick waits for after everything else.
@@ -267,18 +278,27 @@ class ScheduledLinkRunner:
                     if begins is not None:
                         # Where one window ends as another starts, the start finds the links put back.
                         first = [ends[run.id] for run in runs if self._meets(run, link)]
+                        first += [end for run, end in self._by_hand.values() if self._meets(run, link)]
                         work.append(self._work(("link", link.id), self._start(link, begins, now, first)))
                 except Exception:  # never a reason to hold up the others
                     log.exception("scheduled links: could not look at %s", link.name)
                     if self._first_time("link", link.id):
                         await self.flag(link.node, self._told(link.name, f"failed: {UNEXPECTED}"), now)
+            await self._see_out(work)
+        finally:
+            for task in work:  # only canceled ones are left
+                task.cancel()
+
+    async def _see_out(self, work: list[asyncio.Task[None]]) -> None:
+        """Wait for ``work`` and the confirmations that come of it; canceled, it takes them along."""
+        try:
             await asyncio.gather(*work)
             while self._confirming:
                 confirming, self._confirming = self._confirming, []
                 work += confirming
                 await asyncio.gather(*confirming)
         finally:
-            for task in [*work, *self._confirming]:  # only canceled ones are left
+            for task in [*work, *self._confirming]:
                 task.cancel()
 
     def link_names(self) -> dict[str, dict[str, str]]:
@@ -987,8 +1007,70 @@ class ScheduledLinkRunner:
 
     # ---- the end ----
 
-    async def _continue(self, run: Run, now: float) -> None:
-        """Carry on with a run that a stop cut short, whose end is due, or that has old links left to drop."""
+    def end_refusal(self, run: Run) -> str:
+        """Why End now can't end this run, by where it is: what the page needs to offer it. "" when it can, unless the node
+        has left the target (``why_not_end``)."""
+        if run.phase == STARTING:
+            return f"{run.name} is still starting. Try again in a moment"
+        if run.phase not in ON_TARGET:
+            return f"{run.name} is already ending" if run.phase == ENDING else f"{run.name} is over already"
+        if not run.made:
+            return (f"{self.verbs.name(run.node)} was on {self.verbs.name(run.target)} without {run.name}, so there is nothing "
+                    "to put back")
+        return f"{run.name} is already ending" if run.phase == LEAVING else ""
+
+    async def why_not_end(self, run: Run) -> str:
+        """``end_refusal``, and whether its node is off the target. "" also when that can't be told: the end is then tried
+        until the node answers, as at its end time."""
+        if why := self.end_refusal(run):
+            return why
+        try:
+            off = await self.is_off(run)
+        except (VerbError, AmiError):
+            return ""
+        return f"{self.verbs.name(run.node)} has left {self.verbs.name(run.target)}, so there is nothing to end" if off else ""
+
+    def end_question(self, run: Run) -> str:
+        """What End now asks first."""
+        return f"End {run.name} now? {self.verbs.name(run.node)} goes back to where it was."
+
+    async def end_now(self, run_id: int) -> None:
+        """End a run by hand, without the wait for a pause (#360): return once that is saved, and do it apart.
+
+        Raises VerbError when it can't be ended (``why_not_end``), with nothing changed. Whether the person may is the
+        caller's to check.
+        """
+        key, deadline = ("run", run_id), self.verbs.clock() + END_NOW_WAIT
+        while True:
+            run = next((run for run in self.store.runs() if run.id == run_id), None)
+            if why := "that scheduled link is over already" if run is None else self.end_refusal(run):
+                raise VerbError(why)
+            if key not in self._working:
+                break
+            if self.verbs.clock() >= deadline:
+                raise VerbBusy(f"{run.name} is being worked on just now. Try again in a moment")
+            await asyncio.sleep(self.verbs.confirm_poll)
+        self._working.add(key)  # so that no tick changes the run while its links are read
+        try:
+            if why := await self.why_not_end(run):
+                raise VerbError(why)
+            now = self.alerts.clock()
+            run.phase, run.ends = LEAVING, now
+            self.store.save(run)
+            self._off.discard(run_id)  # back on the target since that was last looked at
+        except BaseException:
+            self._working.discard(key)
+            raise
+        self._log(run, END, now, "ended early by hand")
+        end = self._work(key, self._continue(run, now, warn=True))
+        self._by_hand[run_id] = run, end
+        end.add_done_callback(lambda _done: self._by_hand.pop(run_id, None))
+        self.apart(self._see_out([end]))
+        self.waited()
+
+    async def _continue(self, run: Run, now: float, warn: bool = False) -> None:
+        """Carry on with a run that a stop cut short, whose end is due, or that has old links left to drop. With ``warn``
+        the end is one by hand, which no wait came before."""
         try:
             if run.phase == WATCHING:
                 await self._keep_watch(run, now)
@@ -998,6 +1080,9 @@ class ScheduledLinkRunner:
                 if not await self._watch_unread(run, now):
                     await self._drop_old(run, now)
             else:
+                if warn:
+                    self._prepare_end(run)
+                    await self._pause_came(run)
                 await self._end(run, max(now, self.alerts.clock()))  # its warning took a moment
         except Exception:
             log.exception("scheduled links: %s failed", run.name)
@@ -1324,9 +1409,12 @@ class ScheduledLinkRunner:
         for run in runs:
             if run.made and run.phase in BEFORE_END and (self.wait.is_near(run, now, AHEAD) or run.ends - AHEAD <= now and (
                     self._next_after(run, now).at - CLEAR_BEFORE - AHEAD <= now)):
-                for which in (GOING_BACK, AFTER):
-                    if alert := self._alert(run, which, ("run", run.id, which)):
-                        self.alerts.prepare(alert)
+                self._prepare_end(run)
+
+    def _prepare_end(self, run: Run) -> None:
+        for which in (GOING_BACK, AFTER):
+            if alert := self._alert(run, which, ("run", run.id, which)):
+                self.alerts.prepare(alert)
 
     def _before_next(self, run: Run) -> Upcoming:
         """When an alert between the steps of an end has to be over, and what for."""

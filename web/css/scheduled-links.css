@@ -1,7 +1,7 @@
 /* Fork feature (scheduled links): only used when nodes have roles (js/scheduled-links.js). */
 #links-dialog ul { list-style: none; margin: 0.6rem 0; padding: 0; display: grid; gap: 0.5rem; }
 #links-dialog ul:empty { display: none; }
-.links-running li { padding: 0.4rem 0.6rem; border: 1px solid var(--accent); border-radius: 8px; font-size: 0.9rem; overflow-wrap: anywhere; }
+.links-running li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.8rem; padding: 0.4rem 0.6rem; border: 1px solid var(--accent); border-radius: 8px; font-size: 0.9rem; overflow-wrap: anywhere; }
 .links-item { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0.4rem 0.8rem; padding: 0.5rem 0.6rem; border: 1px solid var(--line); border-radius: 8px; }
 .links-item.paused .links-what { opacity: 0.65; }
 .links-what { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; }
@@ -13,7 +13,9 @@
 .hub-next { margin: 0 0 0.4rem; font-size: 0.88rem; overflow-wrap: anywhere; }
 .links-actions { display: flex; flex-wrap: wrap; gap: 0.3rem; }
 .links-actions button.tiny { margin-left: 0; }
-.links-item .verb-slot { flex-basis: 100%; }
+:is(.links-item, .links-running li) > .verb-slot { flex-basis: 100%; }
+.links-ended:empty { margin: 0; }
+.links-ended:focus { outline: none; } /* it only holds the focus that End now had */
 .links-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 0 0.6rem; }
 .links-fields label[hidden] { display: none; }
 .links-keep[hidden] { display: none; }

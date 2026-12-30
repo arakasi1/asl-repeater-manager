@@ -9,6 +9,8 @@ what a person did last stands.
 there is to start, or (a hub that has nothing to do with it) all evening. Then every start has to happen as well, also of
 a second scheduled link right after the first, no two hubs stay bridged, and the node ends up where it began.
 
+``EndNowRound`` has someone end it by hand on top of that (#360), once or twice, at any moment.
+
 ``BridgeRound`` is a bridge's scheduled link (#320), with the bridge watcher running beside it and outside links that
 come and go on the hub it is in and on its target. ``KeptBridgeRound`` has the box to keep it in (#321): whatever its
 target links out to, the watcher never takes the bridge out of it while the run is on, and with nothing else going wrong
@@ -26,6 +28,7 @@ import logging
 import os
 import random
 import selectors
+import sqlite3
 import unittest
 from unittest import mock
 
@@ -254,6 +257,34 @@ class Round(RunnerCase):
         # node is in one place, and someone is told when it is in none.
         told = not before or self.taken_off or self.flags()
         return "" if len(after) == 1 or not after and told else f"it is on {after}"
+
+
+class EndNowRound(Round):
+    """The same, and someone ends it by hand, whatever it is doing just then."""
+
+    def __init__(self, seed, control):
+        super().__init__(seed, f"{control} end now")
+        self.control, self.ended = control, False
+
+    async def play(self):
+        presses = asyncio.create_task(self.presses())
+        try:
+            return await super().play()
+        finally:
+            presses.cancel()
+
+    async def presses(self):
+        for moment in sorted(self.luck.uniform(at("19:45"), at("19:49")) for _ in range(self.luck.choice([1, 1, 2]))):
+            await asyncio.sleep(max(0.0, moment - self.now))
+            # A stop closes the store under a request that is still going on.
+            with contextlib.suppress(VerbError, sqlite3.ProgrammingError):
+                for run in self.store.under_way():
+                    await self.engine.link_runner.end_now(run.id)
+                    self.ended = True
+                    self.tell("ended by hand")
+
+    def wrong(self, before, others, touched, linked):
+        return super().wrong(before, others, touched, linked or self.ended)
 
 
 class OutageRound(Round):
@@ -602,6 +633,10 @@ class ChanceTests(unittest.TestCase):
 
     def test_with_repeaters_that_dial_for_themselves(self):
         self.rounds("direct")
+
+    def test_one_that_someone_ends_by_hand(self):
+        for control in ("hub", "direct"):
+            self.rounds(control, EndNowRound)
 
     def test_a_bridge_whose_hubs_link_out_now_and_then(self):
         self.rounds("hub", BridgeRound)

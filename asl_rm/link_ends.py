@@ -36,6 +36,8 @@ def link_ends(runner: ScheduledLinkRunner, now: float) -> dict[str, dict[str, di
 
 def _rule(run: Run, latest: float, wait: EndWait, zone: tzinfo | None) -> str:
     """What lets this run end, with the site's own settings."""
+    if run.phase in (LEAVING, ENDING):
+        return "Ending now, whatever is on the air."  # its pause has come, or someone ended it (#360)
     whatever = f"at {_clock(_whole_minute(latest), zone)} whatever is on the air."
     if latest <= run.ends:
         return f"Ends {whatever}"  # something else starts right then, so it waits for nothing

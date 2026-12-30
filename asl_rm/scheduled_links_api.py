@@ -52,6 +52,14 @@ def _may_schedule(engine: Engine, user: User | None, node: str, target: str) -> 
         return False
 
 
+def _run_payload(engine: Engine, user: User, run: Run) -> dict:
+    """A run in progress for the list. ``may_end`` is whether End now is offered on it; the server looks again as it is used."""
+    runner = engine.link_runner
+    moved = runner.has_moved(run)
+    may_end = not moved and not runner.end_refusal(run) and _may_schedule(engine, user, run.node, run.target)
+    return {**run.as_dict(), "moved": moved, "may_end": may_end}
+
+
 def _link_payload(engine: Engine, user: User, link: ScheduledLink) -> dict:
     return {**link.as_dict(engine.clock()), "waiting": engine.link_runner.waits_for(link), "editable": user.allows("admin") or _may_schedule(engine, user, link.node, link.target)}
 
@@ -66,8 +74,7 @@ async def scheduled_links_get(request: web.Request) -> web.Response:
     now = datetime.fromtimestamp(engine.clock()).astimezone()
     return web.json_response({
         "links": [_link_payload(engine, user, link) for link in engine.scheduled_links.links() if shown(link)],
-        "running": [{**run.as_dict(), "moved": engine.link_runner.has_moved(run)}
-                    for run in engine.scheduled_links.under_way() if shown(run)],
+        "running": [_run_payload(engine, user, run) for run in engine.scheduled_links.under_way() if shown(run)],
         "nodes": [node for node in engine.settings.display_order()
                   if user.can_command(node) and engine.settings.node_info(node).role in ("hub", "repeater", "bridge")],
         # The bridges a hub's link may keep in (#319), only on a site with one.
@@ -277,6 +284,32 @@ async def scheduled_links_remove(request: web.Request) -> web.Response:
     return web.json_response({"ok": True})
 
 
+async def scheduled_link_end_now(request: web.Request) -> web.Response:
+    """End one run now, as its end time would (#360), after a question that the Yes carries back. The answer doesn't wait
+    for the end: pages see how it goes, and the outcome goes where every end's does.
+
+    Whoever may take the run's node to its target may end it, whoever its owner is. The links put back aren't checked,
+    as at every end.
+    """
+    engine: Engine = request.app["engine"]
+    user = _linker(request)
+    body = await _json(request)
+    runner = engine.link_runner
+    run = next((run for run in engine.scheduled_links.under_way() if str(run.id) == request.match_info["id"]), None)
+    if run is None:
+        raise web.HTTPNotFound(text=json.dumps({"error": "that scheduled link is over already"}), content_type="application/json")
+    if not _may_schedule(engine, user, run.node, run.target):
+        raise web.HTTPForbidden(text=json.dumps({"error": "not allowed on this node"}), content_type="application/json")
+    question = runner.end_question(run)
+    if body.get("confirm") != question:
+        if why := await runner.why_not_end(run):
+            raise ValueError(why)
+        return web.json_response({"ok": False, "confirm": question})
+    await runner.end_now(run.id)
+    _log(request, "end scheduled link", node=run.node, target=run.target, detail=run.name)
+    return web.json_response({"ok": True, "message": f"Ending {run.name} now"})
+
+
 def _pause_label(body: dict) -> str:
     return "resume scheduled link" if body.get("enabled") else "pause scheduled link"
 
@@ -288,6 +321,7 @@ ROUTES = (
     ("PUT", "/api/scheduled-links/{id}", scheduled_links_edit),
     ("POST", "/api/scheduled-links/{id}", scheduled_links_pause),
     ("DELETE", "/api/scheduled-links/{id}", scheduled_links_remove),
+    ("POST", "/api/scheduled-links/running/{id}/end", scheduled_link_end_now),
 )
 # What ``guard`` logs a refused or failed write by: the same name the handler logs when it succeeds.
 AUDIT_LABELS |= {
@@ -295,6 +329,7 @@ AUDIT_LABELS |= {
     scheduled_links_edit: "edit scheduled link",
     scheduled_links_pause: _pause_label,
     scheduled_links_remove: "remove scheduled link",
+    scheduled_link_end_now: "end scheduled link",
 }
 
 

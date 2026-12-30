@@ -194,9 +194,9 @@ socket), tell which node a run took where, so under every public value only
 logged-in users get them, for as long as the login lasts
 (``may_see_scheduled_links``); for anyone else the link looks like any other.
 The list itself (``/api/scheduled-links``) is for operators and admins
-(#148). When such a link ends, what it still waits for and when
-it ends at the latest (``link_ends`` messages) go to the same people by the same
-check, and to nobody else (#172).
+(#148), and so is ending a running one now (#360). When such a link ends, what
+it still waits for and when it ends at the latest (``link_ends`` messages) go to
+the same people by the same check, and to nobody else (#172).
 
 The one thing told to everyone who may watch the network is each hub's next
 scheduled link, so people know when to tune in: its name and start time

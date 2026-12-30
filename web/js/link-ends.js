@@ -19,6 +19,7 @@ function onLinkEnds(message) {
   linkEnds.runs = message.data;
   linkEnds.skew = Date.now() / 1000 - message.now;
   redrawNetwork();
+  linksRunsChanged(); // js/scheduled-links.js
 }
 
 // The line for the link a scheduled link made from node to far, or null.

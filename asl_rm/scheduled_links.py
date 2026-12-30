@@ -300,9 +300,9 @@ class Run:
         return [item for item in self.dropped if not (item.back or item.leaving)]
 
     def as_dict(self) -> dict[str, Any]:
-        return {"link": self.link_id, "name": self.name, "node": self.node, "target": self.target,
+        return {"id": self.id, "link": self.link_id, "name": self.name, "node": self.node, "target": self.target,
                 "ends": self.ends, "ends_label": run_label(self.ends), "made": self.made,
-                "waiting": self.phase in (WAITING, LOCAL_WAIT)}
+                "waiting": self.phase in (WAITING, LOCAL_WAIT), "ending": self.phase in (LEAVING, ENDING)}
 
 
 def next_on_hubs(links: Iterable[ScheduledLink], hubs: Collection[str], now: float,

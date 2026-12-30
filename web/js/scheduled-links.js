@@ -1,4 +1,4 @@
-// Fork feature (scheduled links, #148). On a site with node
+// Scheduled links (#148). On a site with node
 // roles, each hub card and repeater tile a person may control has Scheduled
 // links… in its menu: a named window during which the node is linked somewhere
 // and then put back. The dialog lists them and adds, edits, pauses and removes
@@ -7,6 +7,7 @@
 // A bridge has scheduled links of its own (#320): it goes into our hubs only and has no
 // alerts, and one whose start waits for an outside link to end says so here. Its box (#321) has it join on time
 // all the same, and stay for the whole window.
+// A running one has End now (#360): the server asks, and ends it as its end time would.
 //
 // While one is linked, people who are logged in see its name: in place of
 // Linked on the hub's row for an outside node, on the line below a row between
@@ -118,6 +119,7 @@ function scheduledLinksDialog() {
     <h2>Scheduled links</h2>
     <p class="links-clock hint"></p>
     <ul class="links-running" aria-label="Running now"></ul>
+    <p class="links-ended hint" role="status" tabindex="-1"></p>
     <ul class="links-list"></ul>
     <form>
       <h3 class="links-form-title"></h3>
@@ -186,6 +188,7 @@ async function openScheduledLinks(node) {
   if (!(await loadScheduledLinks())) return;
   editScheduledLink(null);
   linksStatus("");
+  linksEnded("");
   if (!dialog.open) dialog.showModal();
 }
 
@@ -202,7 +205,7 @@ async function loadScheduledLinks() {
   const zone = info.timezone ? ` (${info.timezone})` : "";
   dialog.querySelector(".links-clock").textContent =
     `Times are on the dashboard's clock${zone}. It is ${DAY_LABELS[info.weekday]} ${info.now} there now.`;
-  dialog.querySelector(".links-running").replaceChildren(...info.running.map(runningItem));
+  showRunning();
   const list = dialog.querySelector(".links-list");
   // The node the dialog was opened for first, then the rest in the server's order.
   const about = (link) => (link.node === linksDialog.node || link.target === linksDialog.node ? 0 : 1);
@@ -221,12 +224,79 @@ function linksPath(item) {
   return `${nodeLabel(item.node) || item.node} → ${nodeLabel(item.target) || item.target}`;
 }
 
+function showRunning() {
+  scheduledLinksDialog().querySelector(".links-running").replaceChildren(...linksDialog.info.running.map(runningItem));
+}
+
 function runningItem(run) {
   const item = document.createElement("li");
   const moved = `. ${nodeLabel(run.node) || run.node} was moved by hand and isn't on ${nodeLabel(run.target) || run.target} now.`;
-  item.append(linksText("strong", "", run.name), ` is running: ${linksPath(run)}, ${run.waiting
-    ? `waiting for a pause since ${run.ends_label}` : `until ${run.ends_label}`}${run.moved ? moved : ""}`);
+  item.dataset.node = run.node;
+  const what = document.createElement("div");
+  what.className = "links-what";
+  what.append(linksText("strong", "", run.name), ` is running: ${linksPath(run)}, ${run.ending ? "ending now"
+    : run.waiting ? `waiting for a pause since ${run.ends_label}` : `until ${run.ends_label}`}${run.moved ? moved : ""}`);
+  item.append(what);
+  if (run.may_end) {
+    const actions = document.createElement("div");
+    actions.className = "links-actions";
+    const ask = document.createElement("div");
+    ask.className = "verb-slot";
+    const button = smallButton("End now", () => endRunNow(run, ask, button));
+    button.setAttribute("aria-label", `End now: ${run.name}, ${linksPath(run)}`);
+    actions.append(button);
+    item.append(actions, ask);
+  }
   return item;
+}
+
+// What came of End now, right below the entries: the dialog's other status line is at the end of its form.
+function linksEnded(text, isError = false) {
+  const line = scheduledLinksDialog().querySelector(".links-ended");
+  line.textContent = text;
+  line.classList.toggle("form-error", isError);
+  if (text) line.focus(); // the button is gone
+}
+
+// Fork feature (End now, #360). The Yes goes back with the question it answers, and the server asks again when that no
+// longer fits, as for the verbs.
+async function endRunNow(run, ask, button) {
+  const path = `/api/scheduled-links/running/${run.id}/end`;
+  button.disabled = true;
+  linksEnded("");
+  try {
+    let data = await api(path, { method: "POST", body: {} });
+    while (data.confirm) {
+      const { confirm: question } = data;
+      if (!await askInline(ask, question)) {
+        button.disabled = false;
+        button.focus();
+        return;
+      }
+      data = await api(path, { method: "POST", body: { confirm: question } });
+    }
+    await loadScheduledLinks();
+    linksEnded(`${data.message}.`);
+  } catch (error) {
+    await loadScheduledLinks();
+    linksEnded(error.message, true);
+  }
+}
+
+// When the runs change on the server (link-ends.js) while the list has one that is ending, show what came of it. Not
+// under someone's hands: with a question open it waits for the next change, and with the focus in the list that stays.
+async function linksRunsChanged() {
+  const dialog = document.getElementById("links-dialog");
+  if (!dialog?.open || !linksDialog.info.running.some((run) => run.ending) || dialog.querySelector(".verb-ask")) return;
+  if (!dialog.querySelector(".links-list :focus")) {
+    if (!(await loadScheduledLinks())) return;
+  } else {
+    const info = await api("/api/scheduled-links").catch(() => null);
+    if (!info) return;
+    linksDialog.info.running = info.running;
+    showRunning();
+  }
+  if (!linksDialog.info.running.some((run) => run.ending)) dialog.querySelector(".links-ended").textContent = "";
 }
 
 // Links with the same name and times, as lists of one or more: a net made of several reads as one group.
@@ -309,6 +379,7 @@ function scheduledLinkItem(link, inGroup = false) {
 function stillRunning(link) {
   const run = linksDialog.info.running.find((item) => item.link === link.id);
   if (!run) return "";
+  if (run.ending) return " The run in progress is ending now.";
   return ` The run in progress still ends ${run.waiting ? "at the next pause" : run.ends_label}.`;
 }
 
