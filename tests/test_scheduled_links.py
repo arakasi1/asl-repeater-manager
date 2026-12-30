@@ -124,7 +124,7 @@ class RunnerCase(unittest.IsolatedAsyncioTestCase):
 
     def hear_silence(self):
         """Every node was polled for the last minutes, and nobody keyed: an end that is due goes ahead."""
-        for ago in range(150, -1, -10):
+        for ago in range(210, -1, -10):
             for node in self.engine.network.nodes():
                 self.engine.ear.polled({"node": node, "online": True}, self.now - ago)
 

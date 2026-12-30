@@ -72,28 +72,26 @@ The form of a bridge's scheduled link has a box of its own, not ticked: "Join Ev
 
 ## The end waits for a pause
 
-From its end time, a scheduled link ends as soon as one of these is true:
+From its end time, a scheduled link stays up until the net is over. It ends as soon as one of these is true:
 
-1. **A pause:** nobody has keyed up on the hub for 2 minutes. If it has been that quiet already, it ends at the end time.
-2. **A local pause:** after 10 minutes without a pause, only local key-ups count, so an outside net that keeps talking doesn't hold your node. It ends once there have been none for 2 minutes, which can be at once.
-3. **Something else is about to start:** 1 minute before the next scheduled link, or a scheduled action that changes links, on the same hub or node, so that it finds the links put back. Only ones that are on count. Plays and commands don't. Two links that each join two of your hubs count as related too, since together they could make a loop.
-4. **The limit:** 60 minutes after the end time, whoever is talking.
+1. **A pause:** nobody has keyed up for 3 minutes, on either side of the link. If it has been that quiet already, it ends at the end time. A net that runs late is heard to its end, and one whose net control drops out for a minute or two goes on.
+2. **Something else is about to start:** 1 minute before the next scheduled link, or a scheduled action that changes links, on the same hub or node, so that it finds the links put back. Only ones that are on count. Plays and commands don't. Two links that each join two of your hubs count as related too, since together they could make a loop.
+3. **The limit:** 3 hours after the end time, whoever is talking. It is for an outside node that never goes quiet.
 
 Which key-ups count depends on what is linked:
 
-| Linked | The hub, for the first 10 minutes | Local, after that |
-| --- | --- | --- |
-| A repeater to one of your hubs | everything heard on that hub | the repeater's own receiver |
-| A repeater to an outside node | everything the repeater hears | the repeater's own receiver |
-| A bridge to one of your hubs | everything heard on that hub | what comes from the bridge's digital side |
-| One of your hubs to an outside node | everything heard on your hub | everything except what comes from that outside node |
-| A partner hub to one of your hubs | everything heard on either hub | everything the partner hub hears except what comes from your hub |
-| One of your hubs to a partner hub | everything heard on either hub | everything your hub hears except what comes from the partner hub |
-| One of your hubs to another | everything heard on either hub | the same: your own people are on both sides |
+| Linked | Key-ups that hold it |
+| --- | --- |
+| A repeater to one of your hubs | everything heard on that hub |
+| A repeater to an outside node | everything the repeater hears |
+| A bridge to one of your hubs | everything heard on that hub |
+| One of your hubs to an outside node | everything heard on your hub |
+| A partner hub to one of your hubs, or one of your hubs to a partner hub | everything heard on either hub |
+| One of your hubs to another | everything heard on either hub |
 
 - Kerchunks don't count. While someone is keyed it can't be told yet whether it is a kerchunk, so the end waits until they let go; if it was one, the pause goes on as if it hadn't happened.
 - **One ends as another starts:** when the next scheduled link or action on the node or hub starts at the end time itself, there is no time to wait. The end goes at once, and then the other one starts.
-- **After a restart** the 10 and 60 minutes still run from the end time. The 2 minutes of quiet start again, since nobody was listening. A node that stopped answering is not taken for a quiet one either.
+- **After a restart** the 3 hours still run from the end time. The 3 minutes of quiet start again, since nobody was listening. A node that stopped answering is not taken for a quiet one either.
 - A node that was already on its target, or was moved by hand, has nothing to drop, so it doesn't wait.
 - The key-ups are heard with no page open. With Last heard turned off, the dashboard polls the hubs and repeaters for this only from shortly before an end until it is done.
 
@@ -102,14 +100,12 @@ The times are settings, in minutes, in `asl-rm.ini`:
 ```ini
 [scheduled_links]
 ; How long nobody may have keyed up before the end goes ahead.
-end_pause_minutes = 2
-; How long after the end time only local key-ups count.
-end_local_minutes = 10
+end_pause_minutes = 3
 ; How long after the end time it goes whoever is talking.
-end_limit_minutes = 60
+end_limit_minutes = 180
 ```
 
-They can be fractions, such as `1.5`. A value that isn't a number above 0 is ignored with a warning in the log.
+They can be fractions, such as `1.5`. A value that isn't a number above 0 is ignored with a warning in the log. `end_local_minutes` is ignored with a warning too, and can be taken out of the file: up to version 1.2.0, only local key-ups held a link after that many minutes.
 
 ## Ending one now
 
@@ -141,12 +137,11 @@ While a scheduled link is up, the line below its row on the hub card says when i
 | --- | --- |
 | "until 21:05 MST" | until 15 minutes before its end time |
 | "ends in 4:32" | the last 15 minutes, counting down |
-| "waiting for a pause · by 22:05 at the latest" | past its end time, while it [waits for a pause](#the-end-waits-for-a-pause) |
-| "waiting for a local pause · by 22:05 at the latest" | the same, once only local key-ups count |
+| "waiting for a pause · by 00:05 at the latest" | past its end time, while it [waits for a pause](#the-end-waits-for-a-pause) |
 | "ending now" | the pause has come, the end is forced, or someone used [End now](#ending-one-now), and the link is being dropped. The line goes with the row |
 
 - **The latest time** is the limit after the end time, or 1 minute before something else that is scheduled on the same hub or node, if that comes first. It changes when someone adds, edits, pauses or removes that other one.
-- **Hover over the line** for the rule, with your own settings: "Ends after 2 minutes with nobody keyed up; after 10 minutes only local key-ups count; at 22:05 MST whatever is on the air." Once it is ending, it says that instead.
+- **Hover over the line** for the rule, with your own settings: "Ends after 3 minutes with nobody keyed up; at 00:05 MST whatever is on the air." Once it is ending, it says that instead.
 - **Times** are on the dashboard's clock, whatever zone the browser is in. The countdown allows for a browser whose clock is off. Open pages follow each change by themselves, within 10 seconds. The countdown can stand at 0:00 for that long.
 - **Who sees it:** everyone who is logged in, whatever their role, as with the name. People who aren't logged in are sent none of it, under any `public` value.
 - **Where:** on the hub card's row for the link, whether it goes to an outside node or to another of your own. A link between two hubs, a partner's included, has it on both cards. A repeater's tile has the name but not the end, and the network map has neither. A repeater's link to an outside node is on no hub's card, so its end shows only in the **Scheduled links…** dialog.
@@ -210,7 +205,7 @@ People who dialed in to your hubs are your own users, and do hear it. While an a
 
 - The warning before the start waits until nobody is talking on the node. If it can't be over before the start, it isn't played. The start never waits for it.
 - At the end, the drop waits for a repeater's warning: at most 30 seconds until it is ready and nobody is talking, and then its length. On a hub, the old links wait in the same way for the confirmation, since they may lead to an outside node again. A repeater's confirmation waits for up to a minute, and holds up nothing.
-- When something else starts on the same hub or node, the alerts at the end are over half a minute before that, or aren't played. None is played when the end comes at the 60-minute limit, except the confirmation.
+- When something else starts on the same hub or node, the alerts at the end are over half a minute before that, or aren't played. At the [limit](#the-end-waits-for-a-pause) they play as at any other end, so a repeater's warning has half a minute to find a gap, and is left out when nobody stops talking.
 - Right before it plays, it is checked again that the scheduled link is still on and unchanged, that its owner may still control the node, and that the node is still where the alert says.
 - None is played twice, also not after a restart.
 
@@ -359,6 +354,6 @@ The figures come from [Last heard](last-heard.md), so they need it on. They incl
 
 ## When something goes wrong
 
-Every start, wait, end and restored link is in the [action log](action-log.md) as `scheduled link start`, `scheduled link start wait` (a bridge's, for an outside link), `scheduled link wait`, `scheduled link end` or `scheduled link restore`, with the commands sent and the reason for any failure. The waits say what they wait for, once when the wait begins and once when only local key-ups count. The first `scheduled link end` says why it went then: the pause it found, what forced it, or that it was ended early by hand. Who did that is in an entry of its own, `end scheduled link`. A start that failed or was skipped, an end that has to be tried again, and an old link that didn't come back put a [**⚠**](features.md#failure-flag-for-scheduled-actions) on the node's hub card, repeater tile or bridge's card. Clicking it opens this dialog.
+Every start, wait, end and restored link is in the [action log](action-log.md) as `scheduled link start`, `scheduled link start wait` (a bridge's, for an outside link), `scheduled link wait`, `scheduled link end` or `scheduled link restore`, with the commands sent and the reason for any failure. A wait says what it waits for, once as it begins. The first `scheduled link end` says why it went then: the pause it found, what forced it, or that it was ended early by hand. Who did that is in an entry of its own, `end scheduled link`. A start that failed or was skipped, an end that has to be tried again, and an old link that didn't come back put a [**⚠**](features.md#failure-flag-for-scheduled-actions) on the node's hub card, repeater tile or bridge's card. Clicking it opens this dialog.
 
 Scheduled links are kept in `scheduled_links.db`. They are in the accounts part of a [settings backup](backup.md). Restoring one never brings back a run that was in progress when it was made, and leaves a run in progress now alone. The summaries of past runs are with the daily totals in `totals.db`, in the history part, so either part can be restored without the other.

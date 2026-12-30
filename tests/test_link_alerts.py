@@ -438,17 +438,41 @@ class OnTimeTests(AlertCase):
         self.assertIn(HUB, self.linked(CANYON))
         self.assertLess(self.links.plays[-1].at, at("21:00:50"))
 
-    async def test_the_ends_limit_leaves_no_time_for_a_warning(self):
-        await self.linked_for_a_while(CANYON, EVENT_1)
-        self.says("20:30", 9000, CANYON)
+    async def test_an_end_forced_by_the_next_start_has_its_warning_in_a_gap(self):
+        await self.begin(CANYON, EVENT_1, alerts=load(""))
+        self.schedule(MESA, EVENT_1, "21:20", "22:00", name="Next", alerts={which: Say(OFF) for which in load("")})
+        self.links.plays.clear()
+        self.talks("20:50", "21:40", EVENT_1, EVENT_GUEST)
+        await self.until("21:19")
+        self.assertEqual(set(self.linked(CANYON)), {HUB})
+        self.assertIn(f"played {LEAVES}", self.alerts()[0][2])
+        self.assertTrue(self.heard()[0][0].startswith("21:19:"))
+
+    async def at_the_limit(self):
+        """The link has been up for 3 hours after its end, and goes. Returns when it was dropped."""
         self.on_air[:] = self.bursts
-        self.now = at("22:00")
+        self.now = at("00:00", 18)
         run, = self.store.runs()
-        run.phase = "waiting locally"
+        run.phase = "waiting"
         self.store.save(run)
+        dropped = []
+        self.on_send = lambda command, local: dropped.append(self.now) if "ilink 11" in command else None
         await self.engine.link_runner.tick(self.now)
         self.assertEqual(set(self.linked(CANYON)), {HUB})
-        self.assertIn("before the end's limit of 60 minutes", self.alerts()[0][2])
+        return dropped[0]
+
+    async def test_at_the_ends_limit_the_warning_plays_in_a_gap_too(self):
+        await self.linked_for_a_while(CANYON, EVENT_1)
+        self.says("23:50", 612, CANYON)  # to 12 seconds past the limit
+        dropped = await self.at_the_limit()
+        self.assertIn(f"played {LEAVES}", self.alerts()[0][2])
+        self.assertTrue(at("00:00:12", 18) <= self.links.plays[0].at < dropped, self.heard())
+
+    async def test_with_no_gap_at_the_limit_it_is_skipped_and_the_link_goes_after_half_a_minute(self):
+        await self.linked_for_a_while(CANYON, EVENT_1)
+        self.says("20:30", 13000, CANYON)
+        self.assertLessEqual(await self.at_the_limit() - at("00:00", 18), 31)
+        self.assertIn("skipped: Canyon Point stayed busy for 30 seconds", self.alerts()[0][2])
 
     async def test_a_warning_is_not_played_again_after_a_restart(self):
         self.schedule(CANYON, EVENT_1)
@@ -508,14 +532,13 @@ class OnTimeTests(AlertCase):
 
         self.engine.sounds.speak = counted
         self.links.plays.clear()
-        self.talks("20:50", "21:40", EVENT_1, EVENT_GUEST)
-        self.talks("20:50", "21:20", CANYON)  # the last key-up ends at 21:19:55
+        self.talks("20:50", "21:20", EVENT_1, EVENT_GUEST)  # the last key-up ends at 21:19:55
         await self.until("21:18")
         self.assertEqual(spoken, [])
-        await self.until("21:22")
-        self.assertEqual(len(spoken), 2)  # both, once half the pause was there
-        self.assertLess(max(spoken), "21:21:30")
-        self.assertTrue(self.heard()[0][0].startswith("21:22:1"))  # in the hub's next gap: its net talks on
+        await self.until("21:23")
+        self.assertEqual(len(spoken), 2)  # both, once most of the pause was there
+        self.assertLess(max(spoken), "21:22:30")
+        self.assertTrue(self.heard()[0][0].startswith("21:23:0"))
 
 
 class StillTests(AlertCase):

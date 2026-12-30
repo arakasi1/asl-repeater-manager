@@ -161,10 +161,9 @@ class Settings:
     nodestat_seconds: float = 5.0
     # Fork feature (QSOs): the quiet that ends a QSO on a hub.
     qso_quiet_seconds: float = 300.0
-    # Fork feature (scheduled links): the end's pause, when it listens only locally, and when it goes anyway.
-    end_pause_minutes: float = 2.0
-    end_local_minutes: float = 10.0
-    end_limit_minutes: float = 60.0
+    # Scheduled links: the pause the end waits for, and when it goes anyway.
+    end_pause_minutes: float = 3.0
+    end_limit_minutes: float = 180.0
     # Fork feature (scheduled link alerts): how long before a start its warning plays.
     alert_lead_minutes: float = 2.0
     # Fork feature (connection history): off, since it stores visitors' IP addresses.
@@ -585,10 +584,13 @@ def load_settings(path: Path) -> Settings:
     else:
         log.warning("[history] stats_page %r is not auto, yes or no; using auto", stats_page)
 
-    # Fork feature (scheduled links): how the end of one waits for a pause (end_wait.py), and when a start is announced.
+    # Scheduled links: how the end of one waits for a pause (end_wait.py), and when a start is announced.
     links = parser["scheduled_links"] if parser.has_section("scheduled_links") else {}
-    for key in ("end_pause_minutes", "end_local_minutes", "end_limit_minutes", "alert_lead_minutes"):
+    for key in ("end_pause_minutes", "end_limit_minutes", "alert_lead_minutes"):
         setattr(settings, key, _positive("scheduled_links", links, key, getattr(settings, key), "minutes"))
+    if "end_local_minutes" in links:
+        log.warning("[scheduled_links] ignoring end_local_minutes = %s (the setting was removed: key-ups from either side"
+                    " of the link hold its end)", links.get("end_local_minutes"))
 
     sessions = parser["sessions"] if parser.has_section("sessions") else {}
     settings.sessions_enabled = sessions.get("enabled", "no").strip().lower() in {"yes", "true", "1"}

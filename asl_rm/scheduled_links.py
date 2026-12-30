@@ -40,13 +40,14 @@ EVERY_DAY = list(range(7))
 STARTING = "starting"  # taking the node to the target; its old links may or may not be dropped yet
 LINKED = "linked"  # on the target until the end
 WAITING = "waiting"  # past its end, waiting for a pause on the hub (end_wait.py)
-LOCAL_WAIT = "waiting locally"  # the same, listening only to the node's own people
 LEAVING = "leaving"  # the wait is over, so the end goes ahead; still linked
 ENDING = "ending"  # dropping the scheduled link and making the old ones again
 UNDOING = "undoing"  # the same, after a start that failed
 WATCHING = "watching"  # over, but a hub that isn't answering may still have the node from a scheduled link
+# What 1.2.0 and before also saved for a run past its end. It is read as WAITING (#365).
+_OLD_WAIT = "waiting locally"
 # In SQL, a run that keeps bridges in now: from before it dials until its end has dropped the link, or has failed to.
-KEEPING = (f"keep_in = 1 AND gone = 0 AND (phase IN ('{STARTING}', '{LINKED}', '{WAITING}', '{LOCAL_WAIT}', '{LEAVING}')"
+KEEPING = (f"keep_in = 1 AND gone = 0 AND (phase IN ('{STARTING}', '{LINKED}', '{WAITING}', '{_OLD_WAIT}', '{LEAVING}')"
            f" OR phase = '{ENDING}' AND tried IS NULL)")
 
 
@@ -302,7 +303,7 @@ class Run:
     def as_dict(self) -> dict[str, Any]:
         return {"id": self.id, "link": self.link_id, "name": self.name, "node": self.node, "target": self.target,
                 "ends": self.ends, "ends_label": run_label(self.ends), "made": self.made,
-                "waiting": self.phase in (WAITING, LOCAL_WAIT), "ending": self.phase in (LEAVING, ENDING)}
+                "waiting": self.phase == WAITING, "ending": self.phase in (LEAVING, ENDING)}
 
 
 def next_on_hubs(links: Iterable[ScheduledLink], hubs: Collection[str], now: float,
@@ -693,7 +694,8 @@ class ScheduledLinkStore(SQLiteStore):
         if started is None or ends is None:
             started, ends, broken = started or 0.0, 0.0, "its times can't be read, so it ends now"
         start = row["start"] if isinstance(row["start"], str) and TIME_RE.fullmatch(row["start"]) else ""
-        return Run(row["link"], row["name"], row["node"], row["target"], row["owner"], started, ends, row["phase"],
+        phase = WAITING if row["phase"] == _OLD_WAIT else row["phase"]
+        return Run(row["link"], row["name"], row["node"], row["target"], row["owner"], started, ends, phase,
                    bool(row["made"]), tried, dropped, row["id"], alerts, bool(row["gone"]), broken, start, unread,
                    bool(row["keep_in"]))
 

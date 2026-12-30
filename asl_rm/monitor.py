@@ -516,8 +516,7 @@ class Engine:
             apart=self._start_link_work,
             alerts=self.link_alerts, words=self.alert_words, lead=settings.alert_lead_minutes * 60,
             actions=lambda: schedule.jobs() if schedule is not None else (),
-            wait=EndWait(self.ear, self.verbs, pause=pause, local_after=settings.end_local_minutes * 60,
-                         limit=settings.end_limit_minutes * 60))
+            wait=EndWait(self.ear, self.verbs, pause=pause, limit=settings.end_limit_minutes * 60))
         self.scheduled_actions = ScheduledActions(
             schedule, settings, self.verbs, account=lambda name: self.auth.get_user(name), barred=self.owner_barred,
             send=lambda command, local: self.send_command(command, local), record=self.record, flag=self.flag_failure,
@@ -1390,9 +1389,9 @@ class Engine:
             await self.publish_hub_schedule()
 
     def _end_waited(self) -> None:
-        """Fork feature (scheduled link countdown): an end began to wait, waits for something else or goes ahead."""
+        """The scheduled link countdown: an end began to wait or goes ahead."""
         self._start_link_work(self.publish_link_ends())
-        self._start_link_work(self.publish_hub_schedule())  # Fork feature (hub schedule, #268)
+        self._start_link_work(self.publish_hub_schedule())  # the hub schedule (#268)
 
     async def _runs_changed(self) -> None:
         """Fork feature (scheduled links): a run started, moved on or ended."""

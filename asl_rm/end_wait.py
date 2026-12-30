@@ -1,10 +1,10 @@
-"""When a scheduled link ends (fork feature, #149): at a pause, not in the middle of a conversation.
+"""When a scheduled link ends (#149, #365): once the net is over, not in the middle of a conversation.
 
-From the end time the end waits for ``pause`` with no key-ups on the hub.
-Without one within ``local_after`` it listens only to local traffic, so an
-outside net that keeps talking can't hold our node. ``limit`` after the end
-time it goes whatever is on the air, and ``CLEAR_BEFORE`` before something else
-scheduled on the same nodes starts.
+From the end time the end waits for ``pause`` with no key-ups on the hub, from
+either side of the link: a net that runs late is mostly heard from the far one.
+``limit`` after the end time it goes whatever is on the air, for a far side that
+never goes quiet, and ``CLEAR_BEFORE`` before something else scheduled on the
+same nodes starts.
 
 These times run from the end time, which is saved with the run, so a restart
 doesn't begin them again. What was heard isn't saved: silence only counts from
@@ -23,7 +23,7 @@ from typing import Any
 
 from .history import Keyup
 from .network import STALE_AFTER
-from .scheduled_links import LEAVING, LINKED, LOCAL_WAIT, WAITING, Run
+from .scheduled_links import LEAVING, LINKED, WAITING, Run
 from .verbs import Verbs
 
 # The end is over this long before something else scheduled on the same nodes starts.
@@ -31,7 +31,7 @@ CLEAR_BEFORE = 60.0
 # Listening begins this long before the silence that counts: the runner looks every 10 s, and the first polls take a moment.
 EARLY = 30.0
 # Where a run is until it is decided that its end goes ahead.
-BEFORE_END = (LINKED, WAITING, LOCAL_WAIT)
+BEFORE_END = (LINKED, WAITING)
 
 
 class Ear:
@@ -102,34 +102,6 @@ def on_hub(run: Run, verbs: Verbs) -> Traffic:
     return Traffic(" and ".join(verbs.name(node) for node in (run.node, run.target) if node in at), at, counts)
 
 
-def local(run: Run, verbs: Verbs) -> Traffic | None:
-    """The part of that which is the node's own people; None when all of it is.
-
-    - A repeater: its own receiver.
-    - A bridge: its digital side, which its node shows as its own receiver.
-    - A hub on an outside node: everything but what comes from that node.
-    - A hub and a partner hub, whichever of them was linked: everything but what comes over the link between them.
-    - Two hubs of our own: everything, since our people are on both sides.
-    """
-    node, target = run.node, run.target
-    if node in verbs.repeaters or node in verbs.bridges:
-        # The hub hears it too, when the repeater itself isn't answering.
-        heard_at = frozenset({node, target} & {node, *verbs.hubs})
-        return Traffic(f"{verbs.name(node)}'s {'digital side' if node in verbs.bridges else 'own receiver'}", heard_at, lambda item: _own_receiver(item, node, verbs))
-    if target in verbs.hubs and not {node, target} & verbs.partner_hubs:
-        return None
-
-    def counts(item: Mapping[str, Any]) -> bool:
-        if node not in item["heard_on"]:
-            return False
-        if target not in verbs.hubs:
-            return item["source"] != target
-        # A partner hub is in no hub but the one at the other end of this link, so all it didn't hear itself came from there.
-        return node in item["hubs"] or (node not in verbs.partner_hubs and target not in item["hubs"])
-
-    return Traffic(f"{verbs.name(node)} other than from {verbs.name(target)}", frozenset({node}), counts)
-
-
 def _own_receiver(item: Mapping[str, Any], node: str, verbs: Verbs) -> bool:
     """Whether a transmission was made on the repeater or bridge ``node``, as it heard it or, when that is missing, a hub did."""
     return (node in verbs.repeaters or node in verbs.bridges) and (item["source"] == node or (item["node"] == node and item["kind"] == "local"))
@@ -144,11 +116,10 @@ def in_words(seconds: float) -> str:
 class EndWait:
     """The rules above, for any run; what it decides is the run's next phase."""
 
-    def __init__(self, ear: Ear, verbs: Verbs, *, pause: float, local_after: float, limit: float):
+    def __init__(self, ear: Ear, verbs: Verbs, *, pause: float, limit: float):
         self.ear = ear
         self.verbs = verbs
         self.pause = pause
-        self.local_after = local_after
         self.limit = limit
 
     def listens(self, runs: Iterable[Run], now: float) -> bool:
@@ -160,28 +131,19 @@ class EndWait:
         waited = now - run.ends
         if waited < -ahead:
             return False
-        if waited + ahead >= self.limit:
-            return True
-        own = local(run, self.verbs) if run.phase == LOCAL_WAIT or waited + ahead >= self.local_after else None
-        counted = [own] if run.phase == LOCAL_WAIT and own is not None else filter(None, [on_hub(run, self.verbs), own])
-        return any(self.ear.silence(traffic, now) >= self.pause - ahead for traffic in counted)
+        return waited + ahead >= self.limit or self.ear.silence(on_hub(run, self.verbs), now) >= self.pause - ahead
 
     def judge(self, run: Run, now: float, coming: str) -> tuple[str, str]:
         """The phase a run whose end time has passed is in now, and why.
 
         ``coming`` says what else is about to start on its nodes, "" for nothing.
         """
-        waited, locally = now - run.ends, run.phase == LOCAL_WAIT
-        own = local(run, self.verbs) if locally or waited >= self.local_after else None
-        traffic = own if own is not None and locally else on_hub(run, self.verbs)
+        traffic = on_hub(run, self.verbs)
         quiet = f"no key-ups on {traffic.where}"
         if self.ear.silence(traffic, now) >= self.pause:
             return LEAVING, f"{quiet} for {in_words(self.pause)}"
         if coming:
             return LEAVING, f"forced: {coming}"
-        if waited >= self.limit:
+        if now - run.ends >= self.limit:
             return LEAVING, f"forced: no pause came within {in_words(self.limit)}"
-        if own is not None and not locally:
-            return LOCAL_WAIT, (f"no pause came within {in_words(self.local_after)}, so now waiting for "
-                                f"{in_words(self.pause)} with no key-ups on {own.where}")
-        return (LOCAL_WAIT if locally else WAITING), f"waiting for {in_words(self.pause)} with {quiet}"
+        return WAITING, f"waiting for {in_words(self.pause)} with {quiet}"

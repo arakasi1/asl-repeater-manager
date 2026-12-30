@@ -364,7 +364,21 @@ class PauseTests(EndCase, BridgeCase):
         await self.until("21:02")
         await self.watch()
         self.assertEqual((self.sent, set(self.linked(BRIDGE))), ([], {EVENT_1}))
-        await self.until("21:05")
+        await self.until("21:06")
+        self.assertEqual(set(self.linked(BRIDGE)), {HUB})
+
+    async def test_so_it_is_by_a_run_saved_while_it_listened_only_locally(self):
+        self.store.add(ScheduledLink("Sunday Net", BRIDGE, EVENT_1, "19:45", "21:00", [SUNDAY], "ada", keep_in=True), self.now)
+        await self.tick("19:45")
+        self.talks("20:50", "21:20", EVENT_1, EVENT_GUEST)
+        await self.until("21:12")
+        run, = self.store.runs()
+        run.phase = "waiting locally"  # as 1.2.0 and before saved it
+        self.store.save(run)
+        await self.restart()
+        await self.watch()
+        self.assertEqual((self.sent, set(self.linked(BRIDGE))), ([], {EVENT_1}))
+        await self.until("21:23")
         self.assertEqual(set(self.linked(BRIDGE)), {HUB})
 
 

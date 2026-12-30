@@ -648,7 +648,7 @@ class KeptBridgeRound(BridgeRound):
         async def sent(command, local):
             # Only the watcher drops it from there while the run is on: the runner's own drop comes after that, or takes
             # back a link that didn't come up.
-            phases = ("linked", "waiting", "waiting locally", *(() if self.bad_luck else ("starting",)))
+            phases = ("linked", "waiting", *(() if self.bad_luck else ("starting",)))
             on = [run for run in self.store.runs() if run.phase in phases]
             if command == f"rpt cmd {BRIDGE} ilink 11 {EVENT_2}" and on:
                 self.taken_out = f"it was taken out of its target while {on[0].phase}"

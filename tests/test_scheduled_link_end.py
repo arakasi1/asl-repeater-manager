@@ -40,9 +40,9 @@ class EndCase(RunnerCase):
             self.addCleanup(patch.stop)
         await super().asyncSetUp()
 
-    def says(self, clock, seconds, node, source=""):
+    def says(self, clock, seconds, node, source="", day=17):
         """A key-up on a repeater's receiver, or from ``source`` on its link to ``node``."""
-        self.bursts.append(Burst(at(clock) % CYCLE, seconds, "link" if source else "rf", node, source))
+        self.bursts.append(Burst(at(clock, day) % CYCLE, seconds, "link" if source else "rf", node, source))
 
     def talks(self, start, end, node, source=""):
         """Key-ups of 15 s with 5 s between them; the last one ends 5 s before ``end``."""
@@ -64,20 +64,21 @@ class EndCase(RunnerCase):
         for node in sorted(self.engine._polled(set())):
             await self.engine._record(await self.engine._poll_node(node))
 
-    async def until(self, clock, step=5.0):
+    async def until(self, clock, step=5.0, day=17):
         """Time passes: the nodes are polled every ``step`` seconds and the loop comes round every 10."""
-        end = at(clock)
+        end = at(clock, day)
         while self.now < end:
             before, self.now = self.now, min(end, self.now + step)
             await self.poll()
             if self.now // 10 > before // 10:
                 await self.engine.link_runner.tick(self.now)
 
-    async def ends_at(self, node, target, clock):
+    async def ends_at(self, node, target, clock, day=17):
         """The node is on the target up to 10 s before ``clock``, and not after it."""
-        await self.until(datetime.fromtimestamp(at(clock) - 10).strftime("%H:%M:%S"))
+        before = datetime.fromtimestamp(at(clock, day) - 10)
+        await self.until(before.strftime("%H:%M:%S"), day=before.day)
         self.assertIn(target, self.linked(node), "it ended too soon")
-        await self.until(clock)
+        await self.until(clock, day=day)
         self.assertNotIn(target, self.linked(node), "it did not end")
 
     def told(self, action="scheduled link"):
@@ -89,19 +90,19 @@ class EndCase(RunnerCase):
 class PauseTests(EndCase):
     async def test_a_hub_that_is_quiet_already_lets_go_at_the_end_time(self):
         await self.begin(CANYON, EVENT_1)
-        self.talks("20:50", "20:58", EVENT_1, EVENT_GUEST)
+        self.talks("20:50", "20:57", EVENT_1, EVENT_GUEST)
         await self.ends_at(CANYON, EVENT_1, "21:00")
-        self.assertEqual(self.told(), [("end", "no key-ups on Event 1 for 2 minutes"), ("end", "ended, back on Hub")])
+        self.assertEqual(self.told(), [("end", "no key-ups on Event 1 for 3 minutes"), ("end", "ended, back on Hub")])
 
-    async def test_the_end_waits_for_two_minutes_without_a_key_up_on_the_hub(self):
+    async def test_the_end_waits_for_three_minutes_without_a_key_up_on_the_hub(self):
         link = await self.begin(CANYON, EVENT_1)
         self.talks("20:50", "21:03", EVENT_1, EVENT_GUEST)
         await self.until("21:02")
-        self.assertEqual(self.result(link), "waiting for 2 minutes with no key-ups on Event 1")
-        await self.ends_at(CANYON, EVENT_1, "21:05")  # the last key-up ended at 21:02:55
+        self.assertEqual(self.result(link), "waiting for 3 minutes with no key-ups on Event 1")
+        await self.ends_at(CANYON, EVENT_1, "21:06")  # the last key-up ended at 21:02:55
         self.assertEqual(self.told(), [
-            ("wait", "waiting for 2 minutes with no key-ups on Event 1"),
-            ("end", "no key-ups on Event 1 for 2 minutes"),
+            ("wait", "waiting for 3 minutes with no key-ups on Event 1"),
+            ("end", "no key-ups on Event 1 for 3 minutes"),
             ("end", "ended, back on Hub"),
         ])
         self.assertEqual((set(self.linked(CANYON)), self.flags()), ({HUB}, {}))
@@ -109,11 +110,17 @@ class PauseTests(EndCase):
     async def test_a_key_up_still_going_on_is_no_pause(self):
         await self.begin(CANYON, EVENT_1)
         self.says("20:57", 400, EVENT_1, EVENT_GUEST)  # to 21:03:40
-        await self.ends_at(CANYON, EVENT_1, "21:05:40")
+        await self.ends_at(CANYON, EVENT_1, "21:06:40")
+
+    async def test_a_gap_shorter_than_the_pause_does_not_end_it(self):
+        await self.begin(CANYON, EVENT_1)
+        self.talks("20:50", "21:05", EVENT_1, EVENT_GUEST)
+        self.talks("21:07:40", "21:12", EVENT_1, EVENT_GUEST)  # 2:45 later: whoever held the net is back
+        await self.ends_at(CANYON, EVENT_1, "21:15")
 
     async def test_a_kerchunk_holds_the_end_only_while_it_is_keyed(self):
         await self.begin(CANYON, EVENT_1)
-        self.talks("20:50", "20:59", EVENT_1, EVENT_GUEST)  # the last key-up ends at 20:58:55
+        self.talks("20:50", "20:58", EVENT_1, EVENT_GUEST)  # the last key-up ends at 20:57:55
         self.says("21:00:30", 0.9, CANYON)
         self.says("21:00:59", 1.2, CANYON)  # keyed as the loop comes round at 21:01
         await self.until("21:00:20")
@@ -132,7 +139,7 @@ class PauseTests(EndCase):
         self.schedule(MESA, EVENT_1)
         await self.begin(CANYON, EVENT_1)
         self.talks("20:50", "21:03", MESA)
-        await self.ends_at(CANYON, EVENT_1, "21:05")
+        await self.ends_at(CANYON, EVENT_1, "21:06")
         self.assertNotIn(EVENT_1, self.linked(MESA))
 
     async def test_a_node_moved_by_hand_while_it_waits_is_let_go_at_once(self):
@@ -169,67 +176,58 @@ class PauseTests(EndCase):
         self.assertNotIn(EVENT_1, self.linked(CANYON))
 
 
-class LocalTests(EndCase):
-    """After 10 minutes without a pause only local traffic counts; what that is depends on what is linked to what."""
+class EitherSideTests(EndCase):
+    """Key-ups from either side of the link hold it for as long as they go on, whatever is linked to what."""
 
-    async def test_a_repeater_held_by_the_hub_goes_at_ten_minutes_when_its_own_receiver_is_quiet(self):
+    async def test_a_net_on_the_hub_holds_a_repeater_whose_own_receiver_is_quiet(self):
         await self.begin(CANYON, EVENT_1)
-        self.talks("20:50", "21:30", EVENT_1, EVENT_GUEST)
-        self.says("21:07:30", 20, CANYON)
-        await self.ends_at(CANYON, EVENT_1, "21:10")
+        self.talks("20:50", "21:40", EVENT_1, EVENT_GUEST)  # the last key-up ends at 21:39:55
+        await self.ends_at(CANYON, EVENT_1, "21:43")
         self.assertEqual(self.told(), [
-            ("wait", "waiting for 2 minutes with no key-ups on Event 1"),
-            ("wait", "no pause came within 10 minutes, so now waiting for 2 minutes with no key-ups on "
-                     "Canyon Point's own receiver"),
-            ("end", "no key-ups on Canyon Point's own receiver for 2 minutes"),
+            ("wait", "waiting for 3 minutes with no key-ups on Event 1"),
+            ("end", "no key-ups on Event 1 for 3 minutes"),
             ("end", "ended, back on Hub"),
         ])
 
-    async def test_a_repeater_whose_own_users_talk_waits_for_a_gap_of_theirs(self):
+    async def test_so_do_the_repeaters_own_users_after_the_net(self):
         await self.begin(CANYON, EVENT_1)
-        self.talks("20:50", "21:40", EVENT_1, EVENT_GUEST)
-        self.talks("20:50", "21:14", CANYON)  # the last key-up ends at 21:13:55
-        await self.ends_at(CANYON, EVENT_1, "21:16")
-        self.assertEqual([action for action, _ in self.told()], ["wait", "wait", "end", "end"])
+        self.talks("20:50", "21:05", EVENT_1, EVENT_GUEST)
+        self.talks("21:05", "21:20", CANYON)
+        await self.ends_at(CANYON, EVENT_1, "21:23")
 
-    async def test_a_hub_on_an_outside_node_listens_to_everything_but_that_node(self):
-        self.dial(CANYON, EVENT_1)
-        self.drop(CANYON, HUB)
-        self.dial(OTHER, EVENT_1)
+    async def test_the_outside_node_holds_a_hub(self):
         await self.begin(EVENT_1, OUTSIDE)
         self.talks("20:50", "21:40", EVENT_1, OUTSIDE)
-        self.talks("20:50", "21:12", EVENT_1, OTHER)  # someone who dialed in is one of its own people
-        self.talks("21:12", "21:15", CANYON)  # to 21:14:55
-        await self.ends_at(EVENT_1, OUTSIDE, "21:17")
-        self.assertIn(("end", f"no key-ups on Event 1 other than from {OUTSIDE} for 2 minutes"), self.told())
+        await self.ends_at(EVENT_1, OUTSIDE, "21:43")
+        self.assertIn(("end", "no key-ups on Event 1 for 3 minutes"), self.told())
 
-    async def test_two_hubs_of_our_own_have_local_people_on_both_sides(self):
+    async def test_so_do_those_on_the_hub(self):
+        self.dial(OTHER, EVENT_1)
+        await self.begin(EVENT_1, OUTSIDE)
+        self.talks("20:50", "21:20", EVENT_1, OTHER)
+        await self.ends_at(EVENT_1, OUTSIDE, "21:23")
+
+    async def test_either_of_two_hubs_of_our_own_holds_the_other(self):
         self.dial(OTHER, EVENT_2)
         await self.begin(HUB, EVENT_2)
         self.talks("20:50", "21:20", EVENT_2, OTHER)
-        await self.ends_at(HUB, EVENT_2, "21:22")
-        self.assertEqual(self.told()[:2], [("wait", "waiting for 2 minutes with no key-ups on Hub and Event 2"),
-                                           ("end", "no key-ups on Hub and Event 2 for 2 minutes")])
+        self.talks("21:20", "21:40", MESA)
+        await self.ends_at(HUB, EVENT_2, "21:43")
+        self.assertEqual(self.told()[:2], [("wait", "waiting for 3 minutes with no key-ups on Hub and Event 2"),
+                                           ("end", "no key-ups on Hub and Event 2 for 3 minutes")])
 
-    async def test_a_partner_hub_visiting_is_not_held_by_the_hub_it_visits(self):
+    async def test_the_hub_a_partner_hub_visits_holds_it(self):
         await self.begin(PARTNER_HUB, HUB)
         self.talks("20:50", "21:40", HUB, OUTSIDE)
-        self.talks("20:50", "21:40", MESA)
-        self.talks("20:50", "21:13", PARTNER)
-        await self.ends_at(PARTNER_HUB, HUB, "21:15")
-        self.assertIn(("end", "no key-ups on Valley Hub other than from Hub for 2 minutes"), self.told())
+        await self.ends_at(PARTNER_HUB, HUB, "21:43")
 
-    async def test_a_hub_linked_to_a_partner_hub_is_not_held_by_the_partner(self):
-        self.dial(OTHER, EVENT_2)
-        self.dial(EVENT_2, HUB)
+    async def test_a_partner_hub_holds_the_hub_linked_to_it(self):
         await self.begin(HUB, PARTNER_HUB)
         self.talks("20:50", "21:40", PARTNER)
-        self.talks("20:50", "21:13", EVENT_2, OTHER)  # on another hub of ours, which is linked to it
-        await self.ends_at(HUB, PARTNER_HUB, "21:15")
+        await self.ends_at(HUB, PARTNER_HUB, "21:43")
 
     async def test_a_repeater_that_is_not_answering_is_heard_on_the_hub(self):
         await self.begin(CANYON, EVENT_1)
-        self.talks("20:50", "21:40", EVENT_1, EVENT_GUEST)
         self.talks("20:50", "21:14", CANYON)
         poll = self.engine._poll_node
 
@@ -237,24 +235,22 @@ class LocalTests(EndCase):
             return {"node": node, "online": False, "conns": []} if node == CANYON else await poll(node)
 
         self.engine._poll_node = silent
-        await self.ends_at(CANYON, EVENT_1, "21:16")
+        await self.ends_at(CANYON, EVENT_1, "21:17")
 
 
 class OutsideRepeaterTests(EndCase):
     control = "direct"
 
-    async def test_a_repeater_on_an_outside_node_first_waits_for_both_then_for_its_own_receiver(self):
+    async def test_the_outside_node_holds_a_repeater(self):
         await self.begin(CANYON, STATEWIDE)
         self.talks("20:50", "21:40", CANYON, STATEWIDE)
-        await self.until("21:09:50")
-        self.assertEqual(self.told(), [("wait", "waiting for 2 minutes with no key-ups on Canyon Point")])
-        await self.ends_at(CANYON, STATEWIDE, "21:10")
+        await self.ends_at(CANYON, STATEWIDE, "21:43")
+        self.assertEqual(self.told()[0], ("wait", "waiting for 3 minutes with no key-ups on Canyon Point"))
         self.assertEqual(set(self.linked(CANYON)), {HUB})
 
-    async def test_its_own_users_hold_it(self):
+    async def test_so_do_its_own_users(self):
         await self.begin(CANYON, STATEWIDE)
-        self.talks("20:50", "21:40", CANYON, STATEWIDE)
-        self.talks("20:50", "21:11", CANYON)
+        self.talks("20:50", "21:10", CANYON)
         await self.ends_at(CANYON, STATEWIDE, "21:13")
 
 
@@ -262,25 +258,25 @@ class ForcedTests(EndCase):
     async def held(self, node=CANYON, target=EVENT_1, **more):
         """A window whose own users never stop talking."""
         link = await self.begin(node, target, **more)
-        self.talks("20:50", "22:30", CANYON)
+        self.talks("20:50", "23:59", CANYON)
         return link
 
-    async def test_an_hour_after_the_end_time_it_goes_whoever_is_talking(self):
+    async def test_three_hours_after_the_end_time_it_goes_whoever_is_talking(self):
         await self.held()
-        await self.ends_at(CANYON, EVENT_1, "22:00")
-        self.assertEqual([action for action, _ in self.told()], ["wait", "wait", "end", "end"])
-        self.assertIn(("end", "forced: no pause came within 60 minutes"), self.told())
+        await self.ends_at(CANYON, EVENT_1, "00:00", day=18)
+        self.assertEqual([action for action, _ in self.told()], ["wait", "end", "end"])
+        self.assertIn(("end", "forced: no pause came within 180 minutes"), self.told())
 
     async def test_a_minute_before_another_scheduled_link_on_the_hub_starts(self):
         self.schedule(MESA, EVENT_1, "21:07", "22:00", name="Late Net")
         await self.held()
-        await self.ends_at(CANYON, EVENT_1, "21:06")  # inside the first wait
+        await self.ends_at(CANYON, EVENT_1, "21:06")
         [(_, why)] = [told for told in self.told() if "forced" in told[1]]
         self.assertRegex(why, r'^forced: "Late Net" starts Sun Jan 17, 21:07')
         await self.until("21:07")
         self.assertIn(EVENT_1, self.linked(MESA))
 
-    async def test_a_minute_before_another_one_while_it_listens_locally(self):
+    async def test_a_minute_before_another_one_of_the_same_repeater(self):
         self.schedule(CANYON, EVENT_2, "21:30", "22:00", name="Late Net")
         await self.held()
         await self.ends_at(CANYON, EVENT_1, "21:29")
@@ -360,30 +356,41 @@ class RestartTests(EndCase):
         await self.begin(CANYON, EVENT_1)
         await self.until("20:59:50")
         await self.restart()
-        # Two minutes from when its polls began, at the first loop after the restart.
-        await self.ends_at(CANYON, EVENT_1, "21:02:10")
+        # Three minutes from when its polls began, at the first loop after the restart.
+        await self.ends_at(CANYON, EVENT_1, "21:03:10")
 
-    async def test_the_clock_runs_on_from_the_end_time_and_nothing_is_told_twice(self):
+    async def test_the_wait_goes_on_and_nothing_is_told_twice(self):
         await self.begin(CANYON, EVENT_1)
-        self.talks("20:50", "22:30", EVENT_1, EVENT_GUEST)
-        self.talks("20:50", "21:20", CANYON)
+        self.talks("20:50", "21:20", EVENT_1, EVENT_GUEST)
         await self.until("21:05")
         await self.restart()
         await self.until("21:11")
-        await self.restart()
-        await self.until("21:12")
-        self.assertEqual([action for action, _ in self.told()], ["wait", "wait"])
+        self.assertEqual([action for action, _ in self.told()], ["wait"])
         self.now = at("21:30")
         await self.restart()
-        await self.ends_at(CANYON, EVENT_1, "21:32:20")  # local silence, heard anew
+        await self.ends_at(CANYON, EVENT_1, "21:33:20")  # silence, heard anew
+
+    async def test_a_run_saved_while_it_listened_only_locally_waits_for_a_pause_like_any_other(self):
+        link = await self.begin(CANYON, EVENT_1)
+        self.talks("20:50", "21:40", EVENT_1, EVENT_GUEST)
+        await self.until("21:15")
+        run, = self.store.runs()
+        run.phase = "waiting locally"  # as 1.2.0 and before saved it
+        self.store.save(run)
+        await self.restart()
+        self.assertEqual([run.as_dict()["waiting"] for run in self.store.runs()], [True])
+        await self.ends_at(CANYON, EVENT_1, "21:43")
+        self.assertEqual([action for action, _ in self.told()], ["wait", "end", "end"])
+        self.assertEqual((self.result(link), self.flags()), ("ended, back on Hub", {}))
 
     async def test_back_after_the_limit_it_goes_at_once(self):
         await self.begin(CANYON, EVENT_1)
-        self.talks("20:50", "22:30", CANYON)
+        self.talks("20:50", "21:30", CANYON)
         await self.until("21:05")
-        self.now = at("22:10")
+        self.now = at("00:10", 18)
+        self.says("00:09", 120, CANYON, day=18)
         await self.restart()
-        await self.until("22:10:10")
+        await self.until("00:10:10", day=18)
         self.assertEqual(set(self.linked(CANYON)), {HUB})
 
     async def test_a_node_that_stops_answering_is_not_taken_for_quiet(self):
@@ -398,7 +405,7 @@ class RestartTests(EndCase):
         await self.until("21:03")
         self.assertIn(EVENT_1, self.linked(CANYON))
         self.engine._poll_node = poll
-        await self.ends_at(CANYON, EVENT_1, "21:05:10")
+        await self.ends_at(CANYON, EVENT_1, "21:06:10")
 
 
 class PollingTests(EndCase):
@@ -421,13 +428,13 @@ class PollingTests(EndCase):
         everyone = set(self.engine.network.nodes())
         await self.begin(CANYON, EVENT_1)
         self.talks("20:50", "21:03", EVENT_1, EVENT_GUEST)
-        await self.until("20:57")
+        await self.until("20:56")
         self.assertEqual(self.engine._polled(set()), set())
-        await self.until("20:58")
+        await self.until("20:57")
         self.assertEqual(self.engine._polled(set()), everyone)
         await self.until("21:04")
         self.assertEqual(self.engine._polled(set()), everyone)
-        await self.until("21:05:10")
+        await self.until("21:06:10")
         self.assertEqual(self.engine._polled(set()), set())
 
 
@@ -458,34 +465,40 @@ class SettingTests(unittest.TestCase):
             path = Path(tmp) / "asl-rm.ini"
             path.write_text(text)
             settings = load_settings(path)
-            return settings.end_pause_minutes, settings.end_local_minutes, settings.end_limit_minutes
+            return settings.end_pause_minutes, settings.end_limit_minutes
 
     def test_the_defaults_and_the_settings(self):
-        self.assertEqual(self.load("[server]\n"), (2, 10, 60))
-        self.assertEqual(self.load("[scheduled_links]\nend_pause_minutes = 1.5\nend_local_minutes = 5\n"
-                                   "end_limit_minutes = 30\n"), (1.5, 5, 30))
+        with self.assertNoLogs("asl_rm", "WARNING"):
+            self.assertEqual(self.load("[server]\n"), (3, 180))
+            self.assertEqual(self.load("[scheduled_links]\nend_pause_minutes = 1.5\nend_limit_minutes = 30\n"), (1.5, 30))
+
+    def test_the_old_local_setting_is_ignored_with_one_line_in_the_log(self):
+        for value in ("20", "soon"):
+            with self.subTest(value), self.assertLogs("asl_rm", "WARNING") as logs:
+                self.assertEqual(self.load(f"[scheduled_links]\nend_pause_minutes = 1\nend_local_minutes = {value}\n"
+                                           "end_limit_minutes = 30\n"), (1, 30))
+            self.assertEqual(len(logs.output), 1)
+            self.assertIn("[scheduled_links] ignoring end_local_minutes", logs.output[0])
 
     def test_bad_values_warn_and_keep_the_default(self):
         for value in ("0", "-1", "nan", "inf", "soon"):
             with self.subTest(value), self.assertLogs("asl_rm", "WARNING") as logs:
-                self.assertEqual(self.load(f"[scheduled_links]\nend_pause_minutes = {value}\n"), (2, 10, 60))
+                self.assertEqual(self.load(f"[scheduled_links]\nend_pause_minutes = {value}\n"), (3, 180))
             self.assertIn("[scheduled_links] end_pause_minutes", logs.output[0])
 
 
 class ShortTimesTests(EndCase):
     def start_service(self):
-        short = partial(Settings, end_pause_minutes=0.5, end_local_minutes=3.0, end_limit_minutes=5.0)
+        short = partial(Settings, end_pause_minutes=0.5, end_limit_minutes=5.0)
         with mock.patch("test_scheduled_links.Settings", short):
             super().start_service()
 
     async def test_the_settings_are_what_an_end_goes_by(self):
         await self.begin(CANYON, EVENT_1)
         self.talks("20:50", "21:30", EVENT_1, EVENT_GUEST)
-        self.talks("20:50", "21:30", CANYON)
         await self.ends_at(CANYON, EVENT_1, "21:05")
-        self.assertEqual([text for _, text in self.told()][:3], [
+        self.assertEqual([text for _, text in self.told()][:2], [
             "waiting for 30 seconds with no key-ups on Event 1",
-            "no pause came within 3 minutes, so now waiting for 30 seconds with no key-ups on Canyon Point's own receiver",
             "forced: no pause came within 5 minutes",
         ])
 

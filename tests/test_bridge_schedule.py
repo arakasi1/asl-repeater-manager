@@ -521,21 +521,20 @@ class StopTests(ScheduleCase):
 class PauseTests(EndCase, BridgeCase):
     """The end waits for a pause, as for a repeater (test_scheduled_link_end.py)."""
 
-    async def test_it_waits_for_two_minutes_without_a_key_up_on_the_target(self):
+    async def test_it_waits_for_three_minutes_without_a_key_up_on_the_target(self):
         await self.begin(BRIDGE, EVENT_2)
         self.talks("20:50", "21:03", EVENT_2, STATEWIDE)
         self.dial(STATEWIDE, EVENT_2)
-        await self.ends_at(BRIDGE, EVENT_2, "21:05")
+        await self.ends_at(BRIDGE, EVENT_2, "21:06")
         self.assertEqual(set(self.linked(BRIDGE)), {HUB})
 
-    async def test_after_ten_minutes_only_its_digital_side_holds_it(self):
+    async def test_the_hub_holds_it_and_so_does_its_digital_side(self):
         await self.begin(BRIDGE, EVENT_2)
         self.dial(STATEWIDE, EVENT_2)
         self.talks("20:50", "21:30", EVENT_2, STATEWIDE)
-        self.talks("20:50", "21:12", BRIDGE)
-        await self.ends_at(BRIDGE, EVENT_2, "21:14")
-        self.assertIn(("wait", "no pause came within 10 minutes, so now waiting for 2 minutes with no key-ups on "
-                               "DMR Bridge's digital side"), self.told())
+        self.talks("21:30", "21:40", BRIDGE)
+        await self.ends_at(BRIDGE, EVENT_2, "21:43")
+        self.assertEqual([action for action, _ in self.told()], ["wait", "end", "end"])
 
     async def test_out_of_the_target_there_is_nobody_to_wait_for(self):
         await self.begin(BRIDGE, EVENT_2)

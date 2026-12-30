@@ -109,13 +109,13 @@ from typing import Any, NamedTuple
 
 from .actions import DONE, FAILED, REFUSED
 from .ami import AmiError
-from .end_wait import BEFORE_END, CLEAR_BEFORE, EndWait, in_words
+from .end_wait import BEFORE_END, CLEAR_BEFORE, EndWait
 from .link_alert_player import AHEAD, LINKS, LOCAL, Alert, AlertPlayer, Broken, Skip, wanted
 from .link_alerts import AFTER, ALERTS, BEFORE, GOING_BACK, OFF, STANDARD, TEXT, TITLES, AlertWords, Say, alerts_of
 from .schedule import ACTIONS, LINK_ACTIONS, VERB_ACTIONS, Job, run_label
 from .schedule_verbs import IN_PLACE
 from .scheduled_links import (
-    ENDING, LEAVING, LINKED, LOCAL_WAIT, STARTING, UNDOING, WAITING, WATCHING, BridgeDrop, BridgeKeep, Dropped, Run, ScheduledLink,
+    ENDING, LEAVING, LINKED, STARTING, UNDOING, WAITING, WATCHING, BridgeDrop, BridgeKeep, Dropped, Run, ScheduledLink,
     ScheduledLinkStore, seats,
 )
 from .network import is_established
@@ -157,7 +157,7 @@ WARNING_WAIT = 300.0
 # The scheduled actions that change links. A sound or a command is no reason to cut a conversation short.
 LINKING = LINK_ACTIONS | VERB_ACTIONS | {"disconnect_all"}
 # The phases in which the node is still on the target.
-ON_TARGET = (LINKED, WAITING, LOCAL_WAIT, LEAVING)
+ON_TARGET = (LINKED, WAITING, LEAVING)
 
 UNEXPECTED = "an unexpected error, see the service's log"
 
@@ -199,7 +199,7 @@ class ScheduledLinkRunner:
     the action log and ``flag`` raises the ⚠ on a node (``Engine.owner_barred``,
     ``record`` and ``flag_failure``). ``changed`` is called whenever a run starts,
     moves on or ends, and ``dropped`` as the link a run made is dropped. ``waited`` is
-    called as a run's end begins to wait, waits for something else or goes ahead. ``wait``
+    called as a run's end begins to wait or goes ahead. ``wait``
     decides when an end goes ahead, and ``actions`` are the Schedule dialog's,
     which an end makes way for. ``alerts`` plays what it says on the air, the
     warning of a start ``lead`` seconds before it, and ``words`` puts it in words.
@@ -1187,7 +1187,7 @@ class ScheduledLinkRunner:
             await self._trouble(run, now, UNEXPECTED)
 
     async def _may_end(self, run: Run, now: float) -> bool:
-        """Whether the end goes ahead now, or waits for a pause: judged each tick, and logged once for each phase it passes."""
+        """Whether the end goes ahead now, or waits for a pause: judged each tick, logged as the wait begins and ends."""
         if not run.made or run.phase not in BEFORE_END:
             return True
         try:
@@ -1195,27 +1195,25 @@ class ScheduledLinkRunner:
                 return True  # moved by hand, so nothing will be dropped
         except VerbError:
             pass  # not answering: it isn't known to be quiet either, so the wait goes on
-        while True:
-            coming = self._coming(run, now)
-            phase, why = self.wait.judge(run, now, coming)
-            if phase == run.phase:
-                return False
-            run.phase = phase
-            self.store.save(run)
-            self.waited()
-            if phase == LEAVING:
-                self._log(run, END, now, why)
-                await self._pause_came(run)
-                return True
-            self._log(run, WAIT, now, why)
-            self.store.report(run.link_id, now, why)
+        phase, why = self.wait.judge(run, now, self._coming(run, now))
+        if phase == run.phase:
+            return False
+        run.phase = phase
+        self.store.save(run)
+        self.waited()
+        if phase == LEAVING:
+            self._log(run, END, now, why)
+            await self._pause_came(run)
+            return True
+        self._log(run, WAIT, now, why)
+        self.store.report(run.link_id, now, why)
+        return False
 
     async def _pause_came(self, run: Run) -> None:
         """Between the wait and the drop, forced ends included: a repeater's warning. A restart after this goes straight
         to the drop."""
         if run.node in self.verbs.repeaters:
-            limit = Upcoming(run.ends + self.wait.limit, f"the end's limit of {in_words(self.wait.limit)}")
-            await self._tell_end(run, GOING_BACK, min(self._before_next(run), limit), END_ALERT)
+            await self._tell_end(run, GOING_BACK, self._before_next(run), END_ALERT)
 
     async def _end(self, run: Run, now: float) -> None:
         """End the run, or have the next ticks try again when a node isn't answering."""

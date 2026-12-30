@@ -36,9 +36,7 @@ function scheduledLinkEnd(node, far) {
 
 function linkEndText(run, left) {
   if (run.phase === "leaving") return "ending now";
-  if (run.phase !== "linked") {
-    return `waiting for a ${run.phase === "waiting locally" ? "local " : ""}pause · by ${run.latest_label} at the latest`;
-  }
+  if (run.phase !== "linked") return `waiting for a pause · by ${run.latest_label} at the latest`;
   if (left > LINK_COUNTDOWN) return `until ${run.ends_label}`;
   // At 0:00 it stays until the dashboard, which looks every 10 seconds, says what comes next.
   const seconds = Math.max(0, Math.ceil(left));

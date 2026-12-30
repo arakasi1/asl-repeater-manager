@@ -10,7 +10,7 @@ import math
 from datetime import datetime, tzinfo
 from typing import TYPE_CHECKING, Any
 
-from .end_wait import EndWait, in_words, local
+from .end_wait import EndWait, in_words
 from .scheduled_links import ENDING, LEAVING, Run
 
 if TYPE_CHECKING:
@@ -41,10 +41,7 @@ def _rule(run: Run, latest: float, wait: EndWait, zone: tzinfo | None) -> str:
     whatever = f"at {_clock(_whole_minute(latest), zone)} whatever is on the air."
     if latest <= run.ends:
         return f"Ends {whatever}"  # something else starts right then, so it waits for nothing
-    parts = [f"Ends after {in_words(wait.pause)} with nobody keyed up"]
-    if run.ends + wait.local_after < latest and local(run, wait.verbs) is not None:
-        parts.append(f"after {in_words(wait.local_after)} only local key-ups count")
-    return "; ".join([*parts, whatever])
+    return f"Ends after {in_words(wait.pause)} with nobody keyed up; {whatever}"
 
 
 def _whole_minute(stamp: float) -> float:

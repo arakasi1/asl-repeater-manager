@@ -21,7 +21,7 @@ from datetime import datetime, timedelta, tzinfo
 from typing import NamedTuple
 
 from .schedule import DAY_NAMES
-from .scheduled_links import ENDING, LOCAL_WAIT, STARTING, WAITING, Run, ScheduledLink
+from .scheduled_links import ENDING, STARTING, WAITING, Run, ScheduledLink
 from .scheduled_links_runner import LATE_START, ON_TARGET
 
 # How far ahead the line and the agenda look (#269).
@@ -69,7 +69,7 @@ def on_now(runs: Iterable[Run], hubs: Collection[str], moving: bool = False) -> 
     chosen = {}
     for hub, under_way in by_hub.items():
         run = min(under_way, key=lambda item: (-item.ends, item.name))
-        waiting = any(item.name == run.name and item.phase in (WAITING, LOCAL_WAIT) for item in under_way)
+        waiting = any(item.name == run.name and item.phase == WAITING for item in under_way)
         chosen[hub] = OnNow(run, waiting)
     return chosen
 

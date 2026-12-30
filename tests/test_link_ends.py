@@ -1,7 +1,7 @@
 """When a running scheduled link ends, and why it doesn't yet (fork feature, #172), as the page is told.
 
 On the engine, clock and demo network of test_scheduled_link_end.py: the link runs Sunday 19:45 to 21:00, and the hub's
-pause, local wait and limit are the defaults, 2, 10 and 60 minutes.
+pause and limit are the defaults, 3 and 180 minutes: it goes at midnight at the latest.
 """
 
 import asyncio
@@ -49,8 +49,8 @@ class PhaseTests(LinkEndCase):
     async def test_before_the_end_time_it_has_the_end_and_the_latest_one(self):
         await self.begin(CANYON, EVENT_1)
         told = await self.run_now()
-        self.assertEqual((told["phase"], told["ends"], told["latest"]), ("linked", at("21:00"), at("22:00")))
-        self.assertEqual((told["ends_label"], told["latest_label"]), (f"21:00 {zone()}", "22:00"))
+        self.assertEqual((told["phase"], told["ends"], told["latest"]), ("linked", at("21:00"), at("00:00", 18)))
+        self.assertEqual((told["ends_label"], told["latest_label"]), (f"21:00 {zone()}", "00:00"))
 
     async def test_links_between_our_own_nodes_have_one_under_the_one_that_was_linked(self):
         for node, target in ((PARTNER_HUB, EVENT_2), (HUB, EVENT_2)):
@@ -62,15 +62,13 @@ class PhaseTests(LinkEndCase):
 
     async def test_an_open_page_is_told_of_each_phase_as_it_comes_and_that_it_is_over(self):
         await self.begin(CANYON, EVENT_1)
-        self.talks("20:50", "21:40", EVENT_1, EVENT_GUEST)
-        self.talks("20:50", "21:14", CANYON)  # its own users, to 21:13:55
+        self.talks("20:50", "21:20", EVENT_1, EVENT_GUEST)  # to 21:19:55
         socket, _ = await self.open()
-        for clock, phase in (("20:59:50", None), ("21:00", "waiting"), ("21:09:50", None), ("21:10", "waiting locally"),
-                             ("21:15:50", None)):
+        for clock, phase in (("20:59:50", None), ("21:00", "waiting"), ("21:22:50", None)):
             await self.until(clock)
             self.assertEqual([message["data"][CANYON][EVENT_1]["phase"] for message in await self.so_far(socket)],
                              [phase] if phase else [], clock)
-        await self.until("21:16")
+        await self.until("21:23")
         self.assertEqual([message["data"] and message["data"][CANYON][EVENT_1]["phase"]
                           for message in await self.so_far(socket)], ["leaving", {}])
 
@@ -93,17 +91,17 @@ class LatestEndTests(LinkEndCase):
         told = await self.run_now(node, target)
         return told["latest_label"], told["latest"]
 
-    async def goes_whatever_is_on_the_air_at(self, clock):
+    async def goes_whatever_is_on_the_air_at(self, clock, day=17):
         """Its users never stop talking, and it goes when the page said it would at the latest."""
-        self.talks("20:50", "22:30", CANYON)
+        self.talks("20:50", "23:59", CANYON)
         for before in ("20:50", "21:00:30"):
             await self.until(before)
-            self.assertEqual(await self.latest(), (clock, at(clock)), before)
-        await self.ends_at(CANYON, EVENT_1, clock)
+            self.assertEqual(await self.latest(), (clock, at(clock, day)), before)
+        await self.ends_at(CANYON, EVENT_1, clock, day)
 
     async def test_with_nothing_else_it_is_the_limit(self):
         await self.begin(CANYON, EVENT_1)
-        await self.goes_whatever_is_on_the_air_at("22:00")
+        await self.goes_whatever_is_on_the_air_at("00:00", 18)
 
     async def test_another_scheduled_link_on_the_hub_brings_it_forward(self):
         self.schedule(MESA, EVENT_1, "21:31", "22:00", name="Late Net")
@@ -125,7 +123,7 @@ class LatestEndTests(LinkEndCase):
         for start in ("20:55", "20:59"):
             self.schedule(MESA, EVENT_1, start, "22:00", name=start)
         await self.begin(CANYON, EVENT_1)
-        self.assertEqual(await self.latest(), ("22:00", at("22:00")))
+        self.assertEqual(await self.latest(), ("00:00", at("00:00", 18)))
 
     async def test_an_open_page_learns_of_one_that_is_added_changed_and_removed(self):
         await self.begin(CANYON, EVENT_1)
@@ -135,9 +133,9 @@ class LatestEndTests(LinkEndCase):
         late = {"name": "Late Net", "node": MESA}
         for method, path, body, expected in (("POST", "", {"start": "21:31", "end": "22:00"}, "21:30"),
                                              ("PUT", "/2", {"start": "21:21", "end": "22:00"}, "21:20"),
-                                             ("POST", "/2", {"enabled": False}, "22:00"),
+                                             ("POST", "/2", {"enabled": False}, "00:00"),
                                              ("POST", "/2", {"enabled": True}, "21:20"),
-                                             ("DELETE", "/2", {}, "22:00")):
+                                             ("DELETE", "/2", {}, "00:00")):
             with self.subTest(method, **body):
                 status, data = await self.call(method, path, **({**self.NET, **late, **body} if "start" in body else body))
                 self.assertEqual(status, 200, data)
@@ -168,23 +166,19 @@ class MessageTests(LinkEndCase):
 class RuleTests(LinkEndCase):
     async def test_it_says_what_the_end_waits_for(self):
         await self.begin(CANYON, EVENT_1)
-        self.assertEqual((await self.run_now())["rule"], "Ends after 2 minutes with nobody keyed up; after 10 minutes only "
-                                                         f"local key-ups count; at 22:00 {zone()} whatever is on the air.")
+        self.assertEqual((await self.run_now())["rule"],
+                         f"Ends after 3 minutes with nobody keyed up; at 00:00 {zone()} whatever is on the air.")
 
-    async def test_without_a_local_wait_when_something_else_comes_first(self):
+    async def test_the_latest_time_is_the_one_before_something_else_starts(self):
         self.schedule(CANYON, EVENT_2, "21:08", "22:00", name="Late Net")
         await self.begin(CANYON, EVENT_1)
         self.assertEqual((await self.run_now())["rule"],
-                         f"Ends after 2 minutes with nobody keyed up; at 21:07 {zone()} whatever is on the air.")
-
-    async def test_nor_between_two_hubs_with_our_own_people_on_both(self):
-        await self.begin(HUB, EVENT_2)
-        self.assertNotIn("local", (await self.run_now(HUB, EVENT_2))["rule"])
+                         f"Ends after 3 minutes with nobody keyed up; at 21:07 {zone()} whatever is on the air.")
 
 
 class ShortTimesTests(LinkEndCase):
     def start_service(self):
-        short = partial(Settings, end_pause_minutes=0.5, end_local_minutes=3.0, end_limit_minutes=4.5)
+        short = partial(Settings, end_pause_minutes=0.5, end_limit_minutes=4.5)
         with mock.patch("test_scheduled_links.Settings", short):
             super().start_service()
 
@@ -192,7 +186,7 @@ class ShortTimesTests(LinkEndCase):
         await self.begin(EVENT_1, OUTSIDE)
         told = await self.run_now(EVENT_1, OUTSIDE)
         self.assertEqual((told["latest"], told["latest_label"]), (at("21:04:30"), "21:05"))
-        self.assertEqual(told["rule"], "Ends after 30 seconds with nobody keyed up; after 3 minutes only local key-ups count; "
+        self.assertEqual(told["rule"], "Ends after 30 seconds with nobody keyed up; "
                                        f"at 21:05 {zone()} whatever is on the air.")
 
 

@@ -66,19 +66,14 @@ class EndTests(EndNowCase):
 
 
     async def test_it_ends_the_wait_for_a_pause(self):
-        for local in (False, True):
-            with self.subTest(local=local):
-                self.now = at("19:00")
-                link = await self.begin(clock="20:59")
-                for clock in ("21:00", *(["21:10"] if local else [])):
-                    self.now = at(clock)
-                    self.engine.ear._since.clear()  # nobody has been listening for long enough to call it quiet
-                    await self.engine.link_runner.tick(self.now)
-                self.assertIn("waiting", self.result(link))
-                self.assertEqual(set(self.linked(CANYON)), {EVENT_1})
-                await self.ended()
-                self.assertEqual((set(self.linked(CANYON)), self.result(link)), ({HUB}, "ended, back on Hub"))
-                self.store.delete(link.id)
+        link = await self.begin(clock="20:59")
+        self.now = at("21:00")
+        self.engine.ear._since.clear()  # nobody has been listening for long enough to call it quiet
+        await self.engine.link_runner.tick(self.now)
+        self.assertIn("waiting", self.result(link))
+        self.assertEqual(set(self.linked(CANYON)), {EVENT_1})
+        await self.ended()
+        self.assertEqual((set(self.linked(CANYON)), self.result(link)), ({HUB}, "ended, back on Hub"))
 
     async def test_a_node_that_had_no_link_has_none_again(self):
         self.drop(CANYON, HUB)

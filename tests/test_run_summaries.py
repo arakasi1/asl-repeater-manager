@@ -182,10 +182,12 @@ class LinkedOutTests(RunCase):
         self.assertIn(OUTSIDE, self.linked(EVENT_1))
         await self.said(MESA, "21:00:40", on=[EVENT_1])
         await self.loop("21:03")
-        await self.loop("21:09")
+        self.assertIn(OUTSIDE, self.linked(EVENT_1))
+        await self.loop("21:04")
+        await self.loop("21:10")
         run = await self.run_shown()
         self.assertEqual((self.by_repeater(run), run["unanswered"]), ({RIDGE: (1, 0, 10.0), MESA: (1, 0, 10.0)}, 0))
-        self.assertEqual((self.clock(run["last_keyup"]), self.clock(run["dropped"])), ("21:00:50", "21:03:00"))
+        self.assertEqual((self.clock(run["last_keyup"]), self.clock(run["dropped"])), ("21:00:50", "21:04:00"))
 
     async def test_what_is_heard_while_the_old_links_are_made_again_is_not_in_it(self):
         self.schedule(EVENT_1, OUTSIDE)
@@ -250,10 +252,10 @@ class UnansweredTests(RunCase):
         self.assertEqual(await self.unanswered((RIDGE, "20:00"), (RIDGE, "20:20"), (MESA, "20:21")), (1, 1))
 
     async def test_one_still_waiting_as_the_run_ends_counts_once_nobody_answers(self):
-        self.assertEqual(await self.unanswered((RIDGE, "20:57")), (0, 1))
+        self.assertEqual(await self.unanswered((RIDGE, "20:56")), (0, 1))
 
     async def test_one_answered_after_the_run_ended_does_not_count(self):
-        self.assertEqual(await self.unanswered((RIDGE, "20:57"), (MESA, "21:01")), (0, 0))
+        self.assertEqual(await self.unanswered((RIDGE, "20:56"), (MESA, "21:01")), (0, 0))
 
     async def test_an_answer_to_a_call_from_before_the_run_does_not_count_nor_does_that_call(self):
         self.assertEqual(await self.unanswered((RIDGE, "19:44"), (MESA, "19:46")), (0, 0))
@@ -264,7 +266,7 @@ class UnansweredTests(RunCase):
     async def test_a_restart_while_it_waits_changes_nothing(self):
         self.schedule(EVENT_1, OUTSIDE)
         await self.loop("19:45")
-        await self.said(RIDGE, "20:57", on=[EVENT_1])
+        await self.said(RIDGE, "20:56", on=[EVENT_1])
         await self.loop("21:00")
         await self.restart()
         await self.loop("21:06")
