@@ -978,6 +978,12 @@ async def run_program(label: str, argv: tuple[str, ...], data: bytes, limit: int
             os.killpg(proc.pid, signal.SIGKILL)
         except OSError:
             pass  # Nothing left to kill.
+        # wait() returns only once both pipes have reached their end, which asyncio
+        # doesn't look for while a full buffer has it paused. So read what is left.
+        await asyncio.wait([complaint])  # Only one task may read a pipe.
+        for pipe in (proc.stdout, proc.stderr):
+            while await pipe.read(65536):
+                pass
         await proc.wait()
     if code != 0:
         log.error(f"speak: the {label} program failed: exit={code} said={quote_for_log(said)}")

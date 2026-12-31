@@ -19,9 +19,10 @@ from tests.test_link_commands import LinkTestCase
 
 # Reads the text as piper does and "speaks" it as bytes a test can read back.
 # Files in its folder steer it: hold (wait until it is gone), helper (leave a
-# process behind), fail (exit 1, complaining), size (make that many bytes instead).
+# process behind), fail (exit 1, complaining), size (make that many bytes instead),
+# roomy (pipes that hold more than the gate takes in at once), grumble (complain without end).
 FAKE_TTS = """\
-import json, os, subprocess, sys, time
+import fcntl, json, os, subprocess, sys, time
 here = os.path.dirname(os.path.abspath(__file__))
 def there(name):
     return os.path.exists(os.path.join(here, name))
@@ -30,6 +31,13 @@ with open("/proc/self/oom_score_adj") as handle:
     oom = int(handle.read())
 with open(os.path.join(here, "runs"), "a", encoding="utf-8") as runs:
     runs.write(json.dumps({"args": sys.argv[1:], "text": text.decode(), "env": sorted(os.environ), "oom": oom}) + "\\n")
+if there("roomy"):
+    # Twice what asyncio buffers before it pauses a pipe.
+    for pipe in (sys.stdout, sys.stderr):
+        try:
+            fcntl.fcntl(pipe, fcntl.F_SETPIPE_SZ, 256 * 1024)
+        except PermissionError:
+            pass  # This user has too much in pipes already, on a busy machine: test with the usual size.
 if there("helper"):
     # One that outlives the program without holding its output open.
     quiet = subprocess.DEVNULL
@@ -47,6 +55,8 @@ if there("hold"):
     while there("hold"):
         time.sleep(0.01)
     child.kill()
+while there("grumble"):
+    os.write(2, b"x" * 1024 * 1024)
 if there("fail"):
     print("loading the voice\\ncannot load the voice", file=sys.stderr)
     sys.exit(1)
@@ -395,6 +405,18 @@ class RenderFailureTests(SpeakTestCase):
         self.assertEqual(self.runs(), [])
 
 
+class FarTooLongTests(SpeakTestCase):
+    # Passed by the first read, with the rest of what the program wrote still waiting.
+    CONSTANTS = {"MAX_WAV": 1000}
+
+    async def test_a_text_is_refused_at_once_with_much_of_its_sound_unread(self) -> None:
+        self.steer("roomy")
+        self.steer("size", str(1024 * 1024))
+        for _ in range(2):  # The node is free again after the first.
+            reply = await self.assert_command_refused("gate render 1999 hello")
+            self.assertEqual(header(reply, "message"), "the text takes longer than 60 seconds to say")
+
+
 class SlowRenderTests(SpeakTestCase):
     CONSTANTS = {"RENDER_TIMEOUT": 2}
 
@@ -405,6 +427,13 @@ class SlowRenderTests(SpeakTestCase):
         self.assertEqual(header(reply, "message"), "rendering took longer than 2 seconds")
         pids = self.pids()
         await self.until(lambda: not any(running(pid) for pid in pids))
+
+    async def test_a_render_that_takes_too_long_is_refused_with_much_of_its_complaint_unread(self) -> None:
+        self.steer("roomy")
+        self.steer("grumble")
+        for _ in range(2):  # The node is free again after the first.
+            reply = await self.assert_command_refused("gate render 1999 hello")
+            self.assertEqual(header(reply, "message"), "rendering took longer than 2 seconds")
 
 
 class RenderingTests(SpeakTestCase):
