@@ -771,7 +771,7 @@ class AdvancedScheduleTests(MessageScheduleCase):
 
     async def test_one_the_form_has_no_room_for_is_shown_whole_and_the_form_cannot_cut_it_down(self):
         for fields, when, days in (({"times": ["12:30", "19:00"]}, "Wed at 12:30 and 19:00", "Wed"),
-                                   ({"until": "2026-12-30"}, "Wed at 19:00, until Wed Dec 30, 2026", "Wed"),
+                                   ({"until": "2099-12-30"}, "Wed at 19:00, until Wed Dec 30, 2099", "Wed"),
                                    ({"days": [], "monthly": {"weeks": ["3", "last"], "weekday": WED, "before": 2}},
                                     "3rd and last Wednesday, 2 days before, at 19:00", "3rd and last Wednesday, 2 days before"),
                                    ({"days": [], "monthly": {"day": 29}}, "29th of the month at 19:00", "29th of the month")):
