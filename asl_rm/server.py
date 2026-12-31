@@ -33,7 +33,7 @@ from .favorites import GENERAL, Favorite, add_favorite, list_files, load_file, r
 from .favorites_version import StaleFavorites, load_current, read_versioned  # Fork feature (favorites version check)
 from .favorites_edit import add_heading, move_entry, remove_entry, rename_entry, show_on, target as entry_target  # Fork feature (favorites Edit list)
 from .hearers import WouldHear  # Fork feature (outside links)
-from .message_schedule import AskToDelete  # Fork feature (scheduled messages)
+from .message_schedule import AskToDelete, places
 from .monitor import Engine
 from . import schedule_verbs  # Fork feature (scheduled verbs)
 from .schedule import ACTIONS as SCHEDULE_ACTIONS, POLITE, PRIORITY, VERB_ACTIONS, Job
@@ -1557,6 +1557,8 @@ async def sounds_get(request: web.Request) -> web.Response:
         reply.update(helper=helper, can_save=helper, can_upload=helper and reply["can_upload"])
         # Fork feature (message wording): for the preview, on the nodes this user may play on.
         reply["wording"] = engine.words.page(node for node in engine.settings.monitored_ids() if user.can_command(node))
+    if engine.messages is not None:
+        reply["schedule_on"] = places(engine.settings, user)
     return web.json_response(reply)
 
 

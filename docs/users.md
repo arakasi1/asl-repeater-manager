@@ -59,7 +59,7 @@ An unknown value falls back to `read`.
 | Command templates (`commands.ini`) | ✗ | ✗ | ✗ | ✗ | ✓ | ✓ |
 | Control bar, manager verbs, Find a node, Favorites panel and its [Edit list](features.md#edit-list-in-favorites-general-change), [Scheduled links](scheduled-links.md), Announce | ✗ | ✗ | ✗ | ✗ | ✓ | ✓ |
 | Announce: save, upload and delete sounds; edit [saved messages](announce.md#saved-messages) (with node roles) | ✗ | ✗ | ✗ | ✗ | ✗ (✓ with node roles) | ✓ |
-| Announce: [schedule a message](announce.md#scheduling-a-message), and Coming up (with node roles) | ✗ | ✗ | ✗ | ✗ | ✓ (on the hubs they may control) | ✓ |
+| Announce: [schedule a message](announce.md#scheduling-a-message), and Coming up (with node roles) | ✗ | ✗ | ✗ | ✗ | ✓ (on the hubs and repeaters they may control) | ✓ |
 | [Schedule](schedule.md) | ✗ | ✗ | ✗ | ✗ | ✓ (admins only with node roles) | ✓ |
 | Who can connect: change a hub's allow list | ✗ | ✗ | ✗ | ✗ | ✓ (with node roles, but not its first or last entry, nor removing the site's own nodes) | ✓ |
 | Who can connect: change [several hubs at once](features.md#who-can-connect-on-several-hubs-at-once) (with node roles) | ✗ | ✗ | ✗ | ✗ | ✓ (allow lists of the hubs they may control, by the same rules on each) | ✓ (both lists) |

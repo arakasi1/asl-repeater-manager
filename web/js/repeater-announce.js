@@ -1,5 +1,6 @@
-// Announce on one repeater (#154), from its ⋯ (js/verbs.js). It plays on that repeater's own radio only, and has Speak and
-// Play but no saving, editing, uploading or scheduling: those stay in a hub's Announce.
+// Announce on one repeater (#154), from its ⋯ (js/verbs.js). It plays on that repeater's own radio only, and has Speak,
+// Play, Schedule… and Coming up (#372, js/message-schedule.js) but no saving, editing or uploading: those stay in a hub's
+// Announce. Coming up shows also on one that can't speak, so that what is there can be removed.
 //
 // A repeater that isn't on the dashboard's own Asterisk speaks through its gate, in its own voice, so Voice and Speed are
 // left out there, and so are saved sounds without wording. Its limit is on the words as the voice gets them, with
@@ -52,7 +53,7 @@ function repeaterWords(node) {
   if (repeater.asking) return [`Asking what ${name} can play…`];
   const hub = "To reach every linked repeater, announce on the hub.";
   if (repeater.why) return [`${repeater.why.replace(/\.$/, "")}. So nothing can be announced on it alone.`, hub];
-  return [`Plays on ${name}'s own radio only. ${hub} Messages are saved, edited, uploaded and scheduled there too.`,
+  return [`Plays on ${name}'s own radio only. ${hub} Messages are saved, edited and uploaded there too.`,
     ...(repeater.gate ? ["Spoken in the repeater's own voice, which takes a few seconds to get ready."] : [])];
 }
 

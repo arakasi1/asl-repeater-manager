@@ -8,7 +8,7 @@ anything is saved, changed or run for them. When an action runs, by the clock or
 by Run now, its owner is asked about instead (``_barred``). On a hub network the
 schedule is for admins, but what an operator added before that keeps running, unless
 it is a kind that was never for operators there (``commands.refuses_advanced``).
-A message on a hub is the exception to both: operators keep those, from Announce,
+A scheduled message is the exception to both: operators keep those, from Announce,
 whose routes and ``_barred`` go by ``message_schedule.may_schedule``.
 
 An action runs as its owner. So whoever may resume or run one lends themselves

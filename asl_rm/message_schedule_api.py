@@ -1,4 +1,4 @@
-"""Scheduling a message from Announce, over HTTP (fork feature, #195).
+"""Scheduling a message from Announce, over HTTP (#195), on a hub or on a repeater (#372).
 
 message_schedule.py holds the rules. The whole schedule, for admins, has the
 routes it has on every site (the ``schedule_*`` handlers in server.py).
@@ -68,7 +68,11 @@ async def _job_from_body(request: web.Request) -> Job:
     _scheduler(request, None)
     body = await _json(request)
     node = str(body.get("node") or "").strip()
-    return job_from(request.app["engine"], _scheduler(request, node), node, body)
+    user = _scheduler(request, node)
+    engine: Engine = request.app["engine"]
+    if why := await engine.refused_play(node):  # first, as nothing may change between the other checks and saving it
+        raise ValueError(why)
+    return job_from(engine, user, node, body)
 
 
 async def message_schedule_preview(request: web.Request) -> web.Response:
@@ -109,9 +113,11 @@ async def message_schedule_update(request: web.Request) -> web.Response:
     body = await _json(request)
     job = _message_job(request)  # as it is now
     enabled = bool(body.get("enabled"))
-    if enabled and engine.messages.schedules.over(job):
-        raise ValueError("it has no times left: remove it and schedule the message again")
     if enabled:
+        await engine.check_reach(job)
+        job = _message_job(request)  # as it is now
+        if engine.messages.schedules.over(job):
+            raise ValueError("it has no times left: remove it and schedule the message again")
         engine.check_message(job)
     engine.schedule.set_enabled(job.id, enabled)
     _log(request, _pause_label(body), node=job.node, target=job.sound, detail=job.when())

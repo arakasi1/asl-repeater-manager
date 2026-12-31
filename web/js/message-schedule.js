@@ -1,22 +1,22 @@
-// Fork feature (scheduled messages, #195). On a site with node
-// roles, each saved message in Announce has Schedule…, a short form for when
-// and on which hub it plays, and Announce lists what is Coming up on its hub.
-// The server works out every date shown, by the rule it then plays by
-// (asl_rm/message_schedule.py).
+// Scheduled messages (#195). On a site with node roles, each saved message in
+// Announce has Schedule…, a short form for when it plays and on which hub or
+// repeater (#372), and Announce lists what is Coming up on its node. The server
+// says where one can be scheduled, and works out every date shown by the rule it
+// then plays by (asl_rm/message_schedule.py).
 //
 // Times are picked from 24-hour menus: a browser's own time field follows its
 // language, which in the US means AM and PM.
 //
-// Loaded before app.js; uses its globals (api, canCommand, sounds_state,
+// Loaded before app.js; uses its globals (api, sounds_state,
 // soundsStatus, smallButton, nodeName, DAY_LABELS, ...),
 // messages.js's messageText, message-words.js's wordsHere, advanced.js's announceOn and
 // schedule-flags.js's scheduleSeen only when called.
 
 const comingUp = { node: "", info: null };
 
-// Where this person may schedule a message: on hubs only. Announce on a repeater (js/repeater-announce.js) has no Schedule….
-function scheduleHubs() {
-  return (state.network?.hubs || []).map(String).filter(canCommand);
+// Where this person may schedule a message: each node, and the scope it plays to there, "links" or a repeater's "local".
+function schedulePlaces() {
+  return sounds_state.info.schedule_on || [];
 }
 
 // ---- Coming up ----
@@ -35,7 +35,7 @@ function comingUpSection() {
 async function showComingUp(node = sounds_state.node) {
   if (!sounds_state.info?.messages) return false;
   const section = comingUpSection();
-  comingUp.node = scheduleHubs().includes(node) ? node : "";
+  comingUp.node = schedulePlaces().some((place) => place.node === node) ? node : "";
   section.hidden = !comingUp.node;
   if (!comingUp.node) return false;
   section.querySelector("h3").textContent = `Coming up on ${nodeName(node)}`;
@@ -51,7 +51,11 @@ async function showComingUp(node = sounds_state.node) {
   comingUp.info = info;
   sounds_state.info.scheduled = info.scheduled;
   if (info.schedules.length) list.replaceChildren(...info.schedules.map(comingUpRow));
-  else list.replaceChildren(messageText("p", "muted small", "Nothing is scheduled here yet. Press Schedule… on a message."));
+  else {
+    const none = messageText("p", "muted small", "Nothing is scheduled here yet.");
+    none.append(messageText("span", "coming-how", " Press Schedule… on a message."));
+    list.replaceChildren(none);
+  }
   scheduleSeen(info, node); // js/schedule-flags.js: the ⚠ of what is listed here goes
   return true;
 }
@@ -101,6 +105,7 @@ async function changeSchedule(item, options, done) {
 // From a ⚠ (js/schedule-flags.js).
 async function openComingUp(id) {
   await announceOn(id);
+  if (sounds_state.node !== id) return; // a repeater was asked what it can play, and Announce was opened elsewhere meanwhile
   document.getElementById("coming-up")?.scrollIntoView({ block: "center" });
 }
 
@@ -160,8 +165,7 @@ function scheduleMessageDialog() {
     <p class="plan-clock hint"></p>
     <form>
       <label>Play on <select name="node"></select></label>
-      <p class="hint">It plays on the hub and every connected link. It is skipped while an outside node that one of your
-        nodes dialed would hear it.</p>
+      <p class="plan-reach hint"></p>
       <fieldset class="scope plan-blanks">
         <legend>Fill in</legend>
         <div></div>
@@ -273,7 +277,12 @@ function messageScheduleBody(form) {
   };
 }
 
-// What its message says on the hub picked: js/message-words.js.
+const PLAN_REACH = {
+  links: "It plays on the hub and every connected link. It is skipped while an outside node that one of your nodes dialed would hear it.",
+  local: "It plays on this repeater's own radio only, also while the repeater is linked. To reach every linked repeater, pick the hub.",
+};
+
+// What its message says on the node picked: js/message-words.js.
 function planWords(form) {
   return wordsHere(form.dataset.text, form.elements.node.value, filledBlanks(form));
 }
@@ -301,6 +310,8 @@ function fitScheduleMessage(form) {
     ? `A month without a ${day}${day === 31 ? "st" : "th"} is skipped.` : "";
   const rows = form.querySelectorAll(".plan-time");
   for (const row of rows) row.querySelector("button").hidden = rows.length < 2;
+  const place = schedulePlaces().find((item) => item.node === form.elements.node.value);
+  form.querySelector(".plan-reach").textContent = PLAN_REACH[place.scope];
   const { words, stranger } = planWords(form);
   form.querySelector(".plan-words").replaceChildren(...(words
     ? [messageText("span", "muted", `On ${nodeName(form.elements.node.value)} it says: `), words,
@@ -336,8 +347,8 @@ async function previewSchedule(form) {
 }
 
 async function scheduleMessage(item) {
-  const hubs = scheduleHubs();
-  const node = hubs.includes(sounds_state.node) ? sounds_state.node : hubs[0];
+  const nodes = schedulePlaces().map((place) => place.node);
+  const node = nodes.includes(sounds_state.node) ? sounds_state.node : nodes[0];
   let info;
   try {
     info = await api(`/api/message-schedules?node=${encodeURIComponent(node)}`); // for today's date and the clock there now
@@ -356,7 +367,7 @@ async function scheduleMessage(item) {
   dialog.querySelector("h2").textContent = `Schedule "${item.title}"`;
   dialog.querySelector(".plan-clock").textContent = `Times are on the dashboard's clock${info.timezone ? ` (${info.timezone})` : ""}. `
     + `It is ${DAY_LABELS[info.weekday]} ${info.now} there now.`;
-  form.elements.node.replaceChildren(...hubs.map((id) => new Option(nodeName(id), id, id === node, id === node)));
+  form.elements.node.replaceChildren(...nodes.map((id) => new Option(nodeName(id), id, id === node, id === node)));
   form.elements.date.min = form.elements.date.value = form.elements.until.min = info.today;
   form.querySelector(".plan-times").replaceChildren();
   addPlanTime(form);

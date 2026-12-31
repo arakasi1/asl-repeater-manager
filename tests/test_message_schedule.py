@@ -391,7 +391,6 @@ class ScheduleMessageTests(MessageScheduleCase):
             ({"until": "soon"}, "pick a last date"),
             ({"until": "2026-12-15"}, "the last date has already passed"),
             ({"until": "2026-12-17", "days": [4]}, "none of those times is still to come"),
-            ({"node": REPEATER}, "messages can only be scheduled on a hub"),
             ({"name": "rebooted"}, "pick a saved message"),
             ({"name": "announcements/gone"}, "pick a saved message"),
         ):

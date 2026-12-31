@@ -76,7 +76,7 @@ function messageRow(item) {
     buttons.append(made);
   };
   button(asks.length ? "Play…" : "Play", () => playMessage(item), silent || Boolean(stopped));
-  if (changes && item.saved && scheduleHubs().length) button("Schedule…", () => scheduleMessage(item), silent); // js/message-schedule.js
+  if (item.saved && schedulePlaces().length) button("Schedule…", () => scheduleMessage(item), silent); // js/message-schedule.js
   if (changes && item.saved && sounds_state.info.can_save) {
     button("Edit", () => editMessage(item));
     button("Delete", () => deleteMessage(item));

@@ -2,7 +2,7 @@
 
 Operators open **Announce** in the control bar to type text and play it with Piper text-to-speech, or to play a saved sound, on this node's radio only or on this node and every connected link. When the account can control more than one node, a **Node** menu picks which local node to announce on (it starts on the control bar's local node). A saved sound can also be played by a [scheduled action](schedule.md); on a site with node roles operators [schedule messages](#scheduling-a-message) right here, and those are Polite or Priority too.
 
-On a site with [node roles](features.md#advanced-controls-and-announce-on-hub-menus), Announce is in each hub card's **More** menu (with the network map on, the **⋯** of its [hub box](features.md#network-map-the-hub-box)) and plays on that hub and every node linked to it. A hub often has no radio of its own, so "This node's radio only" isn't offered there, nor for a hub's **Play sound** in the [schedule](schedule.md); a repeater's **Play sound** there starts on its own radio and offers its links too, but only on a repeater [on the dashboard's own Asterisk](schedule.md#what-the-result-says). [Announce on a repeater](#on-one-repeater) is in the repeater's **⋯**. On a hub operators also write, upload, edit, delete and [schedule](#scheduling-a-message) the [saved messages](#saved-messages). When the root helper isn't usable (`[admin] enabled = no` without [`[sounds] uploads = yes`](#uploads-with-the-admin-tools-off), or no sudoers rule), the dialog says why saving and uploading are unavailable instead of showing their controls; typed speech and saved messages still play.
+On a site with [node roles](features.md#advanced-controls-and-announce-on-hub-menus), Announce is in each hub card's **More** menu (with the network map on, the **⋯** of its [hub box](features.md#network-map-the-hub-box)) and plays on that hub and every node linked to it. A hub often has no radio of its own, so "This node's radio only" isn't offered there, nor for a hub's **Play sound** in the [schedule](schedule.md); a repeater's **Play sound** there starts on its own radio and offers its links too, but only on a repeater [on the dashboard's own Asterisk](schedule.md#what-the-result-says). [Announce on a repeater](#on-one-repeater) is in the repeater's **⋯**. On both, operators [schedule](#scheduling-a-message) the [saved messages](#saved-messages); on a hub they also write, upload, edit and delete them. When the root helper isn't usable (`[admin] enabled = no` without [`[sounds] uploads = yes`](#uploads-with-the-admin-tools-off), or no sudoers rule), the dialog says why saving and uploading are unavailable instead of showing their controls; typed speech and saved messages still play.
 
 **When** picks how it plays:
 
@@ -17,7 +17,7 @@ On a site with [node roles](features.md#advanced-controls-and-announce-on-hub-me
 
 On a site with [node roles](features.md#node-roles-labels-and-hub-membership), **Announce** is also in each repeater's **⋯** menu, for the people who may control that repeater. It plays on that repeater's own radio and nowhere else, also when the repeater is linked to a hub. To reach every linked repeater, announce on the hub.
 
-It has **Speak** and **Play**. Messages are saved, edited, uploaded, deleted and scheduled in a hub's Announce. The [opener, closer](#opener-closer-and-callsign) and [blanks](#blanks-to-fill-in) work as on a hub, with the repeater's own club name and callsign.
+It has **Speak** and **Play**, and [**Schedule…** and **Coming up**](#scheduling-a-message) for messages that play there at a set time. Messages are saved, edited, uploaded and deleted in a hub's Announce. The [opener, closer](#opener-closer-and-callsign) and [blanks](#blanks-to-fill-in) work as on a hub, with the repeater's own club name and callsign.
 
 **A repeater on the dashboard's own Asterisk** plays all there is, in any voice and speed.
 
@@ -110,14 +110,14 @@ The speech for a schedule is made the first time it plays, and kept until nothin
 On a site with [node roles](features.md#node-roles-labels-and-hub-membership), operators and admins press **Schedule…** on a saved message to set when it plays:
 
 - **Fill in:** one field for each of the message's [blanks](#blanks-to-fill-in), when it has any.
-- **Play on:** the hub Announce was opened on, or another one your account may control. It plays on the hub and every connected link. Repeaters aren't offered.
-- **On Hub it says:** the [finished wording](#opener-closer-and-callsign) for the hub you pick. If that hub has no club name or callsign set and the message needs one, the form says so and it can't be scheduled there.
+- **Play on:** the hub or repeater Announce was opened on, or another one your account may control. On a hub it plays there and on every connected link. On a repeater it plays on that repeater's own radio and nowhere else, whether or not it is linked. One schedule is for one of them, so schedule the message again for another. A partner's hub is offered like any other hub, and a bridge isn't. A repeater that isn't on the dashboard's own Asterisk is offered, but nothing can be scheduled there: **It will play** says why.
+- **On Hub it says:** the [finished wording](#opener-closer-and-callsign) for the hub or repeater you pick. If it has no club name or callsign set and the message needs one, the form says so and it can't be scheduled there.
 - **Days:** once on a date, every week on the days you pick, or [every month](#every-month). All but once can have a last date, if it should end by itself. It still plays on the last date.
 - **Times, 24-hour:** one or more a day, up to 48, picked from menus that don't change with your browser's language, so 7 in the evening is always 19:00. They are on the clock of the machine the dashboard runs on, whose time zone the form names.
 - **If someone is talking:** **Polite** (the default) waits until nobody is, for up to 5 minutes. **Priority** plays at the set time, on top of whoever is talking.
 - **It will play** lists the next dates and times as you pick, worked out by the server with the rule the schedule itself runs by, so a wrong day or hour is easy to see before you save. When the clocks go forward, a time in the skipped hour is shown, and plays, as they jump; when they go back, a time in the repeated hour plays once.
 
-When its time comes, a Polite one waits until nobody is talking and fails if the hub stays busy for 5 minutes. A Priority one plays then, within the 10 seconds that every scheduled action can take; if its speech has to be made, that is done in the minute before. With `holdofftelem = 1` in the hub's `rpt.conf`, app_rpt itself may hold it until nobody is talking. Either plays the wording the message has by then, and doesn't play if someone pauses, edits or removes it while it waits or its speech is made. Either is skipped while [an outside node would hear it](#when-an-outside-node-would-hear-it): nobody is there to ask. A skipped one isn't played later. Two times so close together that the first is still waiting play as one.
+When its time comes, a Polite one waits until nobody is talking and fails if the hub or repeater stays busy for 5 minutes. A Priority one plays then, within the 10 seconds that every scheduled action can take; if its speech has to be made, that is done in the minute before. With `holdofftelem = 1` in the node's `rpt.conf`, app_rpt itself may hold it until nobody is talking. Either plays the wording the message has by then, and doesn't play if someone pauses, edits or removes it while it waits or its speech is made. On a hub, either is skipped while [an outside node would hear it](#when-an-outside-node-would-hear-it): nobody is there to ask. On a repeater's own radio nobody else hears it, so it plays. A skipped one isn't played later. Two times so close together that the first is still waiting play as one.
 
 ### Every month
 
@@ -132,13 +132,13 @@ Two examples:
 
 ### Coming up
 
-**Coming up**, below the messages, lists what is scheduled on that hub, the next first, with the words it says there, its next time and how the last one went. Priority ones are marked. Any operator who may control the hub can **Pause**, **Resume** or **Remove** any of them, whoever added it. To change the days, the times or what was filled in, remove it and schedule the message again. A paused one can be resumed only if its message can be said there. A one-time message that has played, or one past its last date, stays at the end of the list as done until someone removes it.
+**Coming up**, below the messages, lists what is scheduled on that hub or repeater, the next first, with the words it says there, its next time and how the last one went. Priority ones are marked. Any operator who may control it can **Pause**, **Resume** or **Remove** any of them, whoever added it. To change the days, the times or what was filled in, remove it and schedule the message again. A paused one can be resumed only if its message can be said there. A one-time message that has played, or one past its last date, stays at the end of the list as done until someone removes it. A repeater that can't speak still shows what is scheduled there, so that it can be removed.
 
-A scheduled message plays with the permissions of the person who added it. If their account is removed, or may no longer control the hub, it is skipped, and the list says so.
+A scheduled message plays with the permissions of the person who added it. If their account is removed, or may no longer control the hub or repeater, it is skipped, and the list says so.
 
-If one fails, the hub's card shows a **⚠** to operators and admins who may control that hub. Click it to open Announce at Coming up, which clears it for you. One that someone pauses or removes while it waits for a quiet moment doesn't play, and raises none; the [action log](action-log.md) says so.
+If one fails, the hub's card or the repeater's tile shows a **⚠** to operators and admins who may control it. Click it to open Announce at Coming up, which clears it for you. One that someone pauses or removes while it waits for a quiet moment doesn't play, and raises none; the [action log](action-log.md) says so.
 
-Admins see the same schedules in [Schedule in Admin](schedule.md), beside every other scheduled action. A saved message an admin set to play on a hub there is listed in Coming up too.
+Admins see the same schedules in [Schedule in Admin](schedule.md), beside every other scheduled action. A saved message an admin set to play on a hub there, or on a repeater's own radio, is listed in Coming up too. One that goes to a repeater's links stays with admins.
 
 ## Saving and uploading sounds
 

@@ -1,5 +1,6 @@
 /* Fork feature (scheduled messages, js/message-schedule.js): Coming up and the Schedule… form in Announce, only used when nodes have roles. */
 #coming-up[hidden] { display: none; }
+[hidden] + #coming-up .coming-how { display: none; } /* a repeater that can't speak has no messages above to press it on */
 #coming-up .message.paused .message-about { opacity: 0.65; }
 #coming-up .message-buttons button + button { margin-left: 0; }
 .coming-next { font-variant-numeric: tabular-nums; }

@@ -1,11 +1,13 @@
-"""Scheduled messages (fork feature, #195): a saved message set to play on a hub at chosen times.
+"""Scheduled messages (#195): a saved message set to play at chosen times, on a hub and its links or on one repeater (#372).
 
 Each is a Play sound action in the one schedule (schedule.py), where admins see
 it too, and runs like any other: after a quiet moment, or at its time when it is
-a Priority one, and not into an outside link. What makes it a scheduled message is that it plays a saved message on a
-hub (``is_message_schedule``). Nothing marks one, so an action an admin added in
-the schedule, or an operator before that was for admins, counts as well.
-Operators keep these, whoever added them, and no other scheduled action.
+a Priority one, and not into an outside link. What makes it a scheduled message is
+what it plays and where: a saved message on a hub, or on a repeater's own radio
+(``is_message_schedule``). One that goes to a repeater's links is an admin's, like
+any other action. Nothing marks one, so an action an admin added in the schedule,
+or an operator before that was for admins, counts as well. Operators keep these,
+whoever added them, and no other scheduled action.
 
 ``may_schedule`` is the one rule for who may. The routes ask it before every
 change (message_schedule_api.py), and ``ScheduledActions`` asks it about the owner
@@ -55,13 +57,26 @@ class AskToDelete(Exception):
         self.schedules = [job_id for job_id, _ in jobs]
 
 
-def nodes(settings: Settings) -> list[str]:
-    """Where a message can be scheduled: on hubs only. Announce on a repeater (#154) plays at once and has no Schedule…."""
-    return [node for node in settings.display_order() if settings.node_info(node).role == "hub"]
+def nodes(settings: Settings) -> dict[str, str]:
+    """Where a message can be scheduled, and what it plays to there: a hub's links, or a repeater's own radio.
+
+    Not on a bridge. A partner hub is a hub like any other here.
+    """
+    found = {}
+    for node in settings.display_order():
+        info = settings.node_info(node)
+        if info.role == "repeater":
+            found[node] = "local"
+        elif info.role == "hub":
+            found[node] = "links"
+    return found
 
 
 def is_message_schedule(settings: Settings, job: Job) -> bool:
-    return job.action == "play" and job.sound.startswith(PREFIX) and job.node in nodes(settings)
+    """The one rule for what counts: the routes, Coming up, whose may run and the kind of its ⚠ go by it."""
+    scope = nodes(settings).get(job.node)
+    # An admin can set a hub's to its own radio, and that counts. A repeater's to its links reaches others, so it doesn't.
+    return job.action == "play" and job.sound.startswith(PREFIX) and scope is not None and (scope == "links" or job.scope == scope)
 
 
 def may_schedule(settings: Settings, user: User | None, node: str) -> bool:
@@ -69,10 +84,16 @@ def may_schedule(settings: Settings, user: User | None, node: str) -> bool:
     return settings.has_roles() and node in settings.monitored_ids() and user is not None and user.can_command(node)
 
 
+def places(settings: Settings, user: User) -> list[dict[str, str]]:
+    """Where the page offers ``user`` to schedule a message, and what it plays to there. Whether a repeater can play one
+    now isn't looked up for this: previewing, adding or resuming one says why it can't."""
+    return [{"node": node, "scope": scope} for node, scope in nodes(settings).items() if may_schedule(settings, user, node)]
+
+
 def job_from(engine: Engine, user: User, node: str, body: dict[str, Any]) -> Job:
     """The job a request describes, owned by ``user``; ValueError with what to show when it can't be, or would never play."""
-    if node not in nodes(engine.settings):
-        raise ValueError("messages can only be scheduled on a hub")
+    if (scope := nodes(engine.settings).get(node)) is None:
+        raise ValueError("messages can only be scheduled on a hub or a repeater")
     # One with wording can be spoken from it, so it needs no file.
     saved = {entry["name"] for entry in engine.messages.listing() if entry["saved"] and (entry["text"] or entry["audio"] != MISSING)}
     if (name := str(body.get("name") or "")) not in saved:
@@ -85,7 +106,7 @@ def job_from(engine: Engine, user: User, node: str, body: dict[str, Any]) -> Job
         raise ValueError(f"pick at most {MAX_TIMES} times a day")
     today = date.fromtimestamp(engine.clock())
     job = Job(node=node, action="play", at=first, more_times=more, days=days if isinstance(days, list) else [], owner=user.name,
-              sound=name, scope="links", date=str(body.get("date") or ""), monthly=monthly_from(body.get("monthly")),
+              sound=name, scope=scope, date=str(body.get("date") or ""), monthly=monthly_from(body.get("monthly")),
               mode=str(body.get("mode") or POLITE))
     validate(job, nodes=[node], commands=set(), sounds=saved, today=today, verbs=True)
     if not job.date:
