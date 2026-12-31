@@ -694,11 +694,6 @@ class SetTests(GateMessageCase):
             self.assertEqual((await self.ask("DELETE", f"/api/message-schedules/{row['id']}"))[0], 200)
         self.assertEqual((self.jobs(), self.gate.asked), ([], []))
 
-    async def test_admins_form_still_takes_none_there(self):
-        body = {"node": RIDGE, "action": "play", "sound": NET, "scope": "local", "at": "19:00", "days": [2]}
-        status, reply = await self.ask("POST", "/api/schedule", "ada", body)
-        self.assertEqual((status, reply["error"]), (400, "Ridge Hill isn't on the dashboard's own Asterisk, so a scheduled sound can't play there"))
-
     async def test_only_who_may_control_the_repeater_may(self):
         job = self.stored(node=RIDGE)
         for user, status in (("eve", 403), ("vi", 401), (None, 401)):

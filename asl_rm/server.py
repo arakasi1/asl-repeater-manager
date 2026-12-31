@@ -1587,6 +1587,13 @@ def _sound_lists(engine: Engine) -> dict[str, Any]:
     return {"library": engine.sounds.library(), "messages": engine.messages.listing(), "scheduled": engine.messages.schedules.ahead()}
 
 
+async def _wording_warnings(request: web.Request, name: str) -> dict[str, Any]:
+    """What an answer adds once the message ``name`` was saved with other wording: where it is scheduled and can't be said
+    now. Asked last, with the change made and logged, since a repeater's gate may take seconds not to answer."""
+    engine: Engine = request.app["engine"]
+    return await engine.messages.schedules.warnings(request["user"], name) if engine.messages is not None else {}
+
+
 async def sounds_speak(request: web.Request) -> web.Response:
     engine: Engine = request.app["engine"]
     body = await _json(request)
@@ -1669,7 +1676,8 @@ async def sounds_save(request: web.Request) -> web.Response:
         entry = await engine.sounds.save(name, text, voice, speed=speed)
     log.warning("sound: %s saved %s", request["user"].name, entry["name"])
     _log(request, "save sound", target=entry["name"], detail=str(body.get("text") or ""))
-    return web.json_response({"saved": entry, **_sound_lists(engine)})
+    told = await _wording_warnings(request, entry["name"])
+    return web.json_response({"saved": entry, **_sound_lists(engine), **told})
 
 
 async def sounds_upload(request: web.Request) -> web.Response:
@@ -1702,7 +1710,8 @@ async def sounds_upload(request: web.Request) -> web.Response:
     original = "".join(ch for ch in filename if ch.isprintable())[:100]
     log.warning("sound: %s uploaded %s", request["user"].name, entry["name"])
     _log(request, "upload sound", target=entry["name"], detail=original)
-    return web.json_response({"saved": entry, **_sound_lists(engine)})
+    told = await _wording_warnings(request, entry["name"])
+    return web.json_response({"saved": entry, **_sound_lists(engine), **told})
 
 
 async def sounds_delete(request: web.Request) -> web.Response:
@@ -2110,13 +2119,14 @@ async def schedule_get(request: web.Request) -> web.Response:
             {"id": key, "label": label,
              # Fork feature (scheduled verbs): the nodes Link to and Remove from hub can be set on.
              **({"nodes": schedule_verbs.nodes_for(engine.verbs, key, nodes)} if key in VERB_ACTIONS else {}),
-             # The nodes a sound can't be set to play on, and why.
+             # The nodes that can't play the dashboard's sounds, and why. They speak what is in "speakable" (#374).
              **({"refused": refused_plays} if key == "play" and refused_plays else {})}
             for key, label in SCHEDULE_ACTIONS.items()
             if key not in VERB_ACTIONS or engine.settings.has_roles()
         ],
         "commands": [{"label": item.label, "command": item.command} for item in engine.settings.commands],
         "sounds": engine.schedulable_sounds(),
+        **({"speakable": engine.messages.speakable() if engine.messages is not None else []} if refused_plays else {}),
         "timezone": now.tzname() or "",
         "now": now.strftime("%H:%M"),
         "weekday": now.weekday(),
@@ -2153,8 +2163,9 @@ async def schedule_seen(request: web.Request) -> web.Response:
     return web.json_response({"ok": True})
 
 
-async def _job_from_body(request: web.Request, mode: str = POLITE) -> Job:
-    """The job a request describes, owned by the user asking, who may save it. ``mode`` is for a page that doesn't send one."""
+async def _job_from_body(request: web.Request, mode: str = POLITE) -> tuple[Job, Gate | None]:
+    """The job a request describes, owned by the user asking, who may save it, and what the gate of a repeater that is to
+    speak it said. ``mode`` is for a page that doesn't send one."""
     _refuse_operators(request)
     body = await _json(request)
     user = request["user"]
@@ -2174,9 +2185,12 @@ async def _job_from_body(request: web.Request, mode: str = POLITE) -> Job:
         date=str(body.get("date") or ""),
         mode=str(body.get("mode") or mode),
     )
-    _may(request, Way.SAVE, job)
-    await request.app["engine"].check_reach(job)
-    return job
+    engine: Engine = request.app["engine"]
+    _may(request, Way.PAUSE, job)  # which needs the least: no gate is asked for someone who may not act there
+    # Before the other checks, as nothing may change between those and saving it.
+    gate = await engine.gate_for(job)
+    _may(request, Way.SAVE, job, partial(engine.check_message, gate=gate))
+    return job, gate
 
 
 def _job_summary(job: Job) -> str:
@@ -2186,23 +2200,28 @@ def _job_summary(job: Job) -> str:
 
 async def schedule_add(request: web.Request) -> web.Response:
     store = _schedule(request.app["engine"])
-    job = await _job_from_body(request)
+    job, gate = await _job_from_body(request)
     store.add(job)
     _log(request, "add schedule", node=job.node, target=job.target or job.sound or job.template, detail=_job_summary(job))
-    return web.json_response({"job": job.as_dict()})
+    return web.json_response({"job": job.as_dict(), **unchecked(gate)})
 
 
 async def schedule_edit(request: web.Request) -> web.Response:
     engine: Engine = request.app["engine"]
-    old = _schedule_job(request, Way.EDIT)
-    if not old.plain:  # Fork feature (scheduled messages): the form would lose its other times, its last date or what was filled in.
-        raise ValueError("this form can't hold all that is set for it: remove it, and schedule the message again in Announce")
-    job = await _job_from_body(request, old.mode)
+    job, gate = await _job_from_body(request, _editable_job(request).mode)
+    old = _editable_job(request)  # as it is now
     job.id = old.id
     engine.schedule.update(job)
     _log(request, "edit schedule", node=job.node, target=f"#{job.id}",
          detail=f"was {old.node} {_job_summary(old)}; now {_job_summary(job)}")
-    return web.json_response({"job": engine.schedule.get(job.id).as_dict()})
+    return web.json_response({"job": engine.schedule.get(job.id).as_dict(), **unchecked(gate)})
+
+
+def _editable_job(request: web.Request) -> Job:
+    job = _schedule_job(request, Way.EDIT)
+    if not job.plain:  # the form would lose its other times, its last date or what was filled in
+        raise ValueError("this form can't hold all that is set for it: remove it, and schedule the message again in Announce")
+    return job
 
 
 def _schedule_job(request: web.Request, way: Way, sayable: Callable[[Job], None] | None = None) -> Job:
@@ -2232,8 +2251,7 @@ async def schedule_update(request: web.Request) -> web.Response:
         gate = await engine.gate_for(job)
         job = _schedule_job(request, Way.RESUME, partial(engine.check_message, gate=gate))  # as it is now
     engine.schedule.set_enabled(job.id, enabled)
-    # Fork feature (action log): the same name a refusal is logged by.
-    # Fork feature (scheduled messages): in words, when its days and one time can't say it all.
+    # The same name a refusal is logged by, and in words when its days and one time can't say it all.
     _log(request, _pause_label(body), node=job.node, target=f"#{job.id}",
          detail=f"{job.as_dict()['days_label']} {job.at}" if job.plain else job.when())
     return web.json_response({"job": engine.schedule.get(job.id).as_dict(), **unchecked(gate)})

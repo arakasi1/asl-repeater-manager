@@ -26,6 +26,7 @@ does both), and a name something is still scheduled under is given to no other.
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Collection
 from datetime import date
 from typing import TYPE_CHECKING, Any
@@ -213,6 +214,43 @@ class MessageSchedules:
             if empty := [f"{{{blank}}}" for blank in added if blank not in item["words"]]:
                 raise SoundError(f"it is scheduled with nothing filled in for {' and '.join(empty)} ({self.line(item)}): "
                                  f"remove that from the schedule first, or leave {' and '.join(empty)} out")
+
+    async def warnings(self, user: User, name: str) -> dict[str, Any]:
+        """What to tell ``user``, who has given the message other wording, about the repeaters they may control where it is
+        still to play: ``unsayable`` says why it can't be said there, and ``unchecked`` whose gate didn't answer.
+
+        For after it is saved: it is, whatever this finds. The page itself warns about a hub, whose limit it knows.
+        """
+        settings = self._engine.settings
+
+        def playing() -> list[Job]:
+            return [job for job in self._jobs() if job.sound == name and nodes(settings).get(job.node) == "local"
+                    and is_message_schedule(settings, job) and may_schedule(settings, user, job.node) and not self.over(job)]
+
+        async def ask(node: str) -> tuple[Gate | None, str]:
+            try:
+                return await self._engine.gate_at(node), ""
+            except ValueError as exc:  # it answered, and can say nothing at all
+                return None, str(exc)
+
+        where = list(dict.fromkeys(job.node for job in playing()))
+        asked = dict(zip(where, await asyncio.gather(*map(ask, where))))  # all at once, as a silent one takes seconds
+        unsayable: dict[str, str] = {}  # each reason once, and the node it is about
+        for job in playing():  # as it is by now
+            if job.node not in asked:
+                continue
+            gate, why = asked[job.node]
+            if not why:
+                try:
+                    self._engine.check_message(job, gate)
+                    continue
+                except SoundError as exc:
+                    why = str(exc)
+            label = self._engine.verbs.name(job.node)
+            unsayable[why if label in why else f"{label}: {why}"] = job.node
+        unchecked = [gate.unchecked for node, (gate, _) in asked.items()
+                     if gate is not None and gate.unchecked and node not in unsayable.values()]
+        return {**({"unsayable": list(unsayable)} if unsayable else {}), **({"unchecked": ". ".join(unchecked)} if unchecked else {})}
 
     @staticmethod
     def line(item: dict[str, Any]) -> str:

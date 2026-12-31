@@ -94,6 +94,13 @@ function takeMessages(result) {
   showComingUp(); // js/message-schedule.js
 }
 
+// The status line is below the list, so it is brought into view when there is something to do about it.
+function showSaved(text, result) {
+  const note = savedNote(result); // js/message-schedule.js
+  soundsStatus(text + note, Boolean(result.unsayable));
+  if (note) $("sounds-status").scrollIntoView({ block: "center" });
+}
+
 // The saved message a title already stands for: "" for none, null when it is to be left alone.
 function messageToReplace(title) {
   const same = title.toLowerCase();
@@ -119,7 +126,7 @@ async function saveMessage() {
     startMessage();
     updateTtsCount();
     $("tts-name").value = "";
-    soundsStatus(`Saved ${result.saved.title}. It can be played from the list.`);
+    showSaved(`Saved ${result.saved.title}. It can be played from the list.`, result);
   } catch (error) {
     soundsStatus(error.message, true);
   } finally {
@@ -149,7 +156,7 @@ async function uploadMessage(form) {
     const result = await api("/api/sounds/upload", { method: "POST", body: data });
     takeMessages(result);
     form.reset();
-    soundsStatus(`Saved ${result.saved.title} (${result.saved.seconds}s). It can be played from the list.`);
+    showSaved(`Saved ${result.saved.title} (${result.saved.seconds}s). It can be played from the list.`, result);
   } catch (error) {
     soundsStatus(error.message, true);
   } finally {
@@ -250,14 +257,15 @@ async function storeMessage(dialog, form) {
   button.disabled = true;
   button.textContent = "Saving…";
   try {
-    takeMessages(await api("/api/sounds/edit", {
+    const result = await api("/api/sounds/edit", {
       method: "POST",
       body: { name: form.dataset.name, title: form.elements.title.value, text: form.elements.text.value, voice: form.elements.voice.value, speed: form.elements.speed.value, node: sounds_state.node },
-    }));
-    soundsStatus(`Saved ${form.elements.title.value.trim()}.`);
+    });
+    takeMessages(result);
     dialog.close();
     // The list was drawn again, so the button that opened this is gone; its like takes the focus.
     document.querySelector(`[data-does="Edit ${form.dataset.name}"]`)?.focus();
+    showSaved(`Saved ${form.elements.title.value.trim()}.`, result);
   } catch (error) {
     failed.textContent = error.message;
   } finally {

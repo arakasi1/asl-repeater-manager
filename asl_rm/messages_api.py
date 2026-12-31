@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING
 from aiohttp import web
 
 from .messages import Message, MessageGone
-from .server import AUDIT_LABELS, _json, _log, _message_manager, _message_node, _sound_lists
+from .server import AUDIT_LABELS, _json, _log, _message_manager, _message_node, _sound_lists, _wording_warnings
 
 if TYPE_CHECKING:
     from .monitor import Engine
@@ -47,7 +47,8 @@ async def message_edit(request: web.Request) -> web.Response:
         raise web.HTTPNotFound(text=json.dumps({"error": str(exc)}), content_type="application/json") from exc
     log.warning("sound: %s edited %s", user.name, name)
     _log(request, "edit sound", target=name, detail=_changes(before, after))
-    return web.json_response({"ok": True, **_sound_lists(engine)})
+    told = await _wording_warnings(request, after.name) if after.text != before.text else {}
+    return web.json_response({"ok": True, **_sound_lists(engine), **told})
 
 
 def add_routes(app: web.Application) -> None:

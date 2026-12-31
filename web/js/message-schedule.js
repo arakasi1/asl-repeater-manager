@@ -133,17 +133,25 @@ function scheduledWhere(name, text) {
   const list = messageText("ul", "", "");
   list.append(...items.map((item) => {
     const line = messageText("li", "", scheduledLine(item));
-    const { words, asks, unfilled, problem } = wordsHere(text, item.node, item.words);
+    const { words, asks, unfilled, problem, long } = wordsHere(text, item.node, item.words);
     const blanks = unfilled.map((blank) => `{${blank}}`).join(" and ");
-    // Only for the nodes this person may control does the page know the club name and callsign.
+    // Only for the nodes this person may control does the page know the club name and callsign. How much a repeater's gate
+    // takes is for the server to say, once it is saved (savedNote).
+    const known = sounds_state.info.wording.nodes[item.node] && !(long && networkNode(item.node)?.role === "repeater");
     const stopped = blanks ? `Nothing is filled in there for ${blanks}. Remove it from the schedule first, or leave ${blanks} out.`
-      : sounds_state.info.wording.nodes[item.node] ? problem : "";
+      : known ? problem : "";
     if (!stopped && !asks.length && !Object.keys(item.words).length) return line; // the preview above is enough
     line.append(messageText("div", stopped ? "message-audio" : "", stopped || `It will say: ${words}`));
     return line;
   }));
   about.append("It is scheduled, and plays what you save here from then on:", list);
   return about;
+}
+
+// What is added once a message was saved with other wording: which repeaters it is scheduled on can't say that, or didn't
+// tell. "" when it can be said on all this person may control.
+function savedNote({ unsayable = [], ...answer }) {
+  return (unsayable.length ? ` But it can't play everywhere it is scheduled: ${unsayable.join(". ")}.` : "") + uncheckedNote(answer);
 }
 
 // ---- The form ----

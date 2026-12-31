@@ -201,8 +201,8 @@ class ScheduledActions:
         """Raise Refused unless ``user`` may do this with ``job``, and ValueError, with what to show, when nobody can.
 
         One to be saved is tidied up on the way (``schedule.validate``). Whether a sound can play on its node takes asking
-        where that runs, so the routes ask ``Engine.check_reach`` for SAVE and ``Engine.gate_for`` for RESUME, and ``ready``
-        does when it is due. ``sayable`` is for a route that has asked: it goes by the answer.
+        where that runs, so the routes ask ``Engine.gate_for`` before SAVE and RESUME, and ``ready`` does when it is due.
+        ``sayable`` is for a route that has asked: it goes by the answer.
         """
         self.check_user(user)
         if not user.can_command(job.node):

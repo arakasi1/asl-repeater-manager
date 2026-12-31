@@ -1508,7 +1508,8 @@ class Engine:
 
     async def _ready_scheduled(self, job: Job) -> Ready:
         """Get a scheduled play ready: its speech is made, if it has to be, by the repeater's gate or here."""
-        if await self._gated(job):
+        await self._refuse_elsewhere(job)
+        if await self.elsewhere(job.node):
             return await self.gate_messages.ready(job)
 
         def says() -> object:
@@ -1697,29 +1698,31 @@ class Engine:
         return node in self.verbs.repeaters and not await self.on_own_asterisk(node)
 
     async def refused_play(self, node: str) -> str:
-        """Why none of the dashboard's sounds can play on ``node``; "" when they can."""
+        """Why none of the dashboard's sounds can play on ``node``, nor anything to its links; "" when they can."""
         if not await self.elsewhere(node):
             return ""
         return f"{self.verbs.name(node)} isn't on the dashboard's own Asterisk, so a scheduled sound can't play there"
 
-    async def check_reach(self, job: Job) -> None:
-        """Raise ValueError when Admin's form may not save ``job``: any sound where the dashboard's can't play."""
+    async def _refuse_elsewhere(self, job: Job) -> None:
+        """Raise ValueError for a sound that can't play on the job's node since the dashboard's can't, nor its gate speak it:
+        what isn't a scheduled message is a file, or meant for the links."""
+        if self.gate_messages is not None and is_message_schedule(self.settings, job):
+            return
         if job.action == "play" and (why := await self.refused_play(job.node)):
             raise ValueError(why)
 
-    async def _gated(self, job: Job) -> bool:
-        """Whether the job's node speaks it through a gate. Raises ValueError for a sound that can play neither way there:
-        what isn't a scheduled message is a file, or meant for the links."""
-        if job.action != "play" or not (why := await self.refused_play(job.node)):
-            return False
-        if self.gate_messages is None or not is_message_schedule(self.settings, job):
-            raise ValueError(why)
-        return True
+    async def gate_at(self, node: str, *, ask: bool = True, afresh: bool = True) -> Gate | None:
+        """What the gate says that speaks the messages on ``node`` (``GateMessages.ask``), or None where the dashboard's own
+        files play. Without ``ask`` it is what is known already (``GateMessages.known``)."""
+        if not await self.elsewhere(node):
+            return None
+        return await self.gate_messages.ask(node, afresh=afresh) if ask else self.gate_messages.known(node)
 
     async def gate_for(self, job: Job) -> Gate | None:
-        """What to check a job by that is to be resumed: what its repeater's gate says it takes, or None where none speaks it.
-        Raises ValueError when it can't play there."""
-        return await self.gate_messages.ask(job.node) if await self._gated(job) else None
+        """What to check a job by that is to be saved or resumed: what its repeater's gate says it takes, or None where none
+        speaks it. Raises ValueError when it can't play there."""
+        await self._refuse_elsewhere(job)
+        return await self.gate_at(job.node) if job.action == "play" else None
 
     async def play_sound(
         self, local: str, path: str, scope: str, actor: str, polite: bool = False, label: str = "",

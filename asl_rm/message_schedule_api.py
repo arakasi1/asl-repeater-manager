@@ -51,7 +51,8 @@ async def message_schedules_get(request: web.Request) -> web.Response:
     engine: Engine = request.app["engine"]
     node = request.query.get("node", "").strip()
     _scheduler(request, node)
-    schedules = engine.messages.schedules.on(node, await _known_gate(engine, node))
+    # No gate is asked, so that one can always be seen, paused and removed.
+    schedules = engine.messages.schedules.on(node, await engine.gate_at(node, ask=False))
     now = datetime.fromtimestamp(engine.clock()).astimezone()
     return web.json_response({
         "node": node,
@@ -66,11 +67,6 @@ async def message_schedules_get(request: web.Request) -> web.Response:
     })
 
 
-async def _known_gate(engine: Engine, node: str) -> Gate | None:
-    """What to show a schedule by, found without asking a gate, so that one can always be seen, paused and removed."""
-    return engine.gate_messages.known(node) if await engine.elsewhere(node) else None
-
-
 async def _job_from_body(request: web.Request, *, afresh: bool = True) -> tuple[Job, Gate | None]:
     """The job in the form, and what the gate of a repeater elsewhere said. It is asked again when it is about to be saved."""
     _scheduler(request, None)
@@ -79,7 +75,7 @@ async def _job_from_body(request: web.Request, *, afresh: bool = True) -> tuple[
     user = _scheduler(request, node)
     engine: Engine = request.app["engine"]
     # First, as nothing may change between the other checks and saving it.
-    gate = await engine.gate_messages.ask(node, afresh=afresh) if await engine.elsewhere(node) else None
+    gate = await engine.gate_at(node, afresh=afresh)
     return job_from(engine, user, node, body, gate), gate
 
 
@@ -133,7 +129,7 @@ async def message_schedule_update(request: web.Request) -> web.Response:
     _log(request, _pause_label(body), node=job.node, target=job.sound, detail=job.when())
     job = engine.schedule.get(job.id)
     if not enabled:  # only now, so that nothing holds up a pause
-        gate = await _known_gate(engine, job.node)
+        gate = await engine.gate_at(job.node, ask=False)
     return web.json_response({"schedule": engine.messages.schedules.shown(job, gate), **unchecked(gate)})
 
 

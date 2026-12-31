@@ -2606,6 +2606,9 @@ async function addJob(event) {
   const once = form.querySelector("input[name=repeat]:checked").value === "once";
   const days = once ? [] : [...form.querySelectorAll("input[name=day]:checked")].map((box) => Number(box.value));
   const editing = schedule_state.editing;
+  // With node roles a repeater's gate may take seconds to say whether it can play.
+  const submit = state.boot?.network ? schedulePart("schedule-submit") : null;
+  if (submit) submit.disabled = true;
   try {
     const result = await api(editing ? `/api/schedule/${editing}` : "/api/schedule", {
       method: editing ? "PUT" : "POST",
@@ -2626,9 +2629,11 @@ async function addJob(event) {
     });
     await loadSchedule();
     editJob(null);
-    scheduleStatus(`${editing ? "Saved" : "Added"}: ${scheduleWhat(result.job)} on ${result.job.node}, ${result.job.days_label} at ${result.job.at}.`);
+    scheduleStatus(`${editing ? "Saved" : "Added"}: ${scheduleWhat(result.job)} on ${result.job.node}, ${result.job.days_label} at ${result.job.at}.${uncheckedNote(result)}`);
   } catch (error) {
     schedulePart("schedule-error").textContent = error.message;
+  } finally {
+    if (submit) submit.disabled = false;
   }
 }
 

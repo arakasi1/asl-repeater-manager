@@ -233,6 +233,10 @@ class Messages:
         return [name for name in dict.fromkeys([entry["name"] for entry in self.sounds.library()] + list(unfiled))
                 if unfiled.get(name, 0.0) is not None]
 
+    def speakable(self) -> list[str]:
+        """Those of ``offered`` that a repeater can speak through its gate: the messages with wording."""
+        return [message.name for message in self.store.messages() if message.text and not to_fill(message.text)]
+
     def fill(self, name: str, words: object) -> dict[str, str]:
         """What ``words`` puts in the message's blanks, for a schedule to keep. Raises SoundError when one is left empty."""
         message = self.store.get(name)
