@@ -1,3 +1,17 @@
+asl-repeater-manager (1.5.0) unstable; urgency=medium
+
+  * New: schedule a saved message on one repeater, on sites with node roles. A repeater's own Announce now has Schedule… and Coming up, and Play on lists the hubs and repeaters your account may control. The message plays on that repeater's own radio only, also while it is linked, so a net elsewhere doesn't hear it.
+  * A repeater with its own Asterisk elsewhere speaks a scheduled message through allstar-ami-gate, as in Announce, so only messages with wording can be scheduled there, not recordings. If the gate doesn't answer or is busy, the dashboard keeps trying until 5 minutes after the set time. Nothing has to be changed on the gate.
+  * New: Polite or Priority for each scheduled message, on hubs too, and for every Play sound in Admin's Schedule. Polite waits for a gap, as before. Priority plays at its time even while people talk. Everything you have scheduled already stays Polite.
+  * On a repeater, a scheduled link's alert and a scheduled message no longer play over each other. The alert goes first, and the message waits for it, up to 5 minutes after its set time.
+  * When a scheduled message on a repeater fails, the repeater shows a ⚠ with the reason. Click it to open Coming up there.
+  * A Play sound of a saved message that an admin set on a repeater's own radio is now a scheduled message: operators who may control the repeater see it and can pause or remove it. One that goes to the repeater's links stays with admins.
+  * When you change a message so that a repeater it is scheduled on can't say it any more, it is saved, and the page names the repeater and the reason.
+  * Fixed: Admin's Schedule offered Play sound on a repeater behind a gate for sounds that could never play there. It now offers only what can play, and says why.
+  * Fixed: when a scheduled sound was edited while it waited for a gap, its new time or a Run now could play nothing, without a ⚠.
+
+ -- Cody Anderson <70287898+arakasi1@users.noreply.github.com>  Thu, 31 Dec 2026 09:35:16 -0700
+
 asl-repeater-manager (1.4.0) unstable; urgency=medium
 
   * New: Announce in a repeater's ⋯ menu, on sites with node roles. It speaks typed text or plays a saved message on that repeater's own radio only. To reach every linked repeater, announce on the hub as before. Saving, editing, uploading and scheduling messages stay in the hub's Announce.
