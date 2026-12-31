@@ -10,6 +10,7 @@ import asyncio
 import json
 import os
 import re
+import signal
 import sys
 import tempfile
 from pathlib import Path
@@ -20,7 +21,8 @@ from tests.test_link_commands import LinkTestCase
 # Reads the text as piper does and "speaks" it as bytes a test can read back.
 # Files in its folder steer it: hold (wait until it is gone), helper (leave a
 # process behind), fail (exit 1, complaining), size (make that many bytes instead),
-# roomy (pipes that hold more than the gate takes in at once), grumble (complain without end).
+# roomy (pipes that hold more than the gate takes in at once), grumble (complain without end),
+# daemon (leave a process in a session of its own, holding the output open).
 FAKE_TTS = """\
 import fcntl, json, os, subprocess, sys, time
 here = os.path.dirname(os.path.abspath(__file__))
@@ -44,6 +46,10 @@ if there("helper"):
     child = subprocess.Popen(
         [sys.executable, "-c", "import time; time.sleep(60)"], stdin=quiet, stdout=quiet, stderr=quiet
     )
+    with open(os.path.join(here, "pids"), "w") as pids:
+        pids.write(str(child.pid))
+if there("daemon"):
+    child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], start_new_session=True)
     with open(os.path.join(here, "pids"), "w") as pids:
         pids.write(str(child.pid))
 if there("hold"):
@@ -406,7 +412,7 @@ class RenderFailureTests(SpeakTestCase):
 
 
 class FarTooLongTests(SpeakTestCase):
-    # Passed by the first read, with the rest of what the program wrote still waiting.
+    # Exceeded by the first read, with the rest of what the program wrote still waiting.
     CONSTANTS = {"MAX_WAV": 1000}
 
     async def test_a_text_is_refused_at_once_with_much_of_its_sound_unread(self) -> None:
@@ -433,6 +439,14 @@ class SlowRenderTests(SpeakTestCase):
         self.steer("grumble")
         for _ in range(2):  # The node is free again after the first.
             reply = await self.assert_command_refused("gate render 1999 hello")
+            self.assertEqual(header(reply, "message"), "rendering took longer than 2 seconds")
+
+    async def test_a_helper_out_of_reach_cannot_keep_a_render_that_takes_too_long_going(self) -> None:
+        self.steer("daemon")
+        for _ in range(2):  # The node is free again after the first.
+            reply = await self.assert_command_refused("gate render 1999 hello")
+            for pid in self.pids():
+                self.addCleanup(os.kill, pid, signal.SIGKILL)
             self.assertEqual(header(reply, "message"), "rendering took longer than 2 seconds")
 
 

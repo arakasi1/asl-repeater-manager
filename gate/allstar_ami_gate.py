@@ -223,6 +223,8 @@ SPEAK_PUNCTUATION = frozenset(" .,;:!?'\"()-/&%+#@$\u00b0\u2013\u2014\u2018\u201
 PROGRAM_ENV = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"}
 # For both programs together. A small node takes many seconds to load a voice.
 RENDER_TIMEOUT = 60.0
+# How long a program that was killed may take to go, on top of that.
+KILL_TIMEOUT = 2.0
 # A rendered text can be spoken for this long, and its file is kept as long again
 # once it is: app_rpt opens it only when it starts playing, which a node set to
 # hold its announcements puts off until it is unkeyed.
@@ -978,13 +980,21 @@ async def run_program(label: str, argv: tuple[str, ...], data: bytes, limit: int
             os.killpg(proc.pid, signal.SIGKILL)
         except OSError:
             pass  # Nothing left to kill.
-        # wait() returns only once both pipes have reached their end, which asyncio
-        # doesn't look for while a full buffer has it paused. So read what is left.
-        await asyncio.wait([complaint])  # Only one task may read a pipe.
-        for pipe in (proc.stdout, proc.stderr):
-            while await pipe.read(65536):
-                pass
-        await proc.wait()
+        # wait() may not return until the program's pipes have reached their end, and
+        # asyncio doesn't look for the end of a pipe it has paused because its buffer
+        # is full. So read what is left.
+        try:
+            async with asyncio.timeout(KILL_TIMEOUT):
+                await asyncio.wait([complaint])  # Only one task may read a pipe.
+                for pipe in (proc.stdout, proc.stderr):
+                    while await pipe.read(65536):
+                        pass
+                await proc.wait()
+        except TimeoutError:
+            pass  # A helper that left the group, so wasn't killed, still holds a pipe.
+        finally:
+            # asyncio has no public way to let go of such a pipe.
+            proc._transport.close()  # pyright: ignore[reportAttributeAccessIssue]
     if code != 0:
         log.error(f"speak: the {label} program failed: exit={code} said={quote_for_log(said)}")
         raise CannotPlay(f"the {label} program failed")
