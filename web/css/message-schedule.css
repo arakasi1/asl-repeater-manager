@@ -1,4 +1,4 @@
-/* Fork feature (scheduled messages, js/message-schedule.js): Coming up and the Schedule… form in Announce, only used when nodes have roles. */
+/* Scheduled messages (js/message-schedule.js): Coming up and the Schedule… form in Announce, only used when nodes have roles. */
 #coming-up[hidden] { display: none; }
 [hidden] + #coming-up .coming-how { display: none; } /* a repeater that can't speak has no messages above to press it on */
 #coming-up .message.paused .message-about { opacity: 0.65; }
@@ -20,7 +20,8 @@
 .plan-runs h3 { margin-bottom: 0.2rem; }
 .plan-runs p { margin: 0; }
 .plan-runs ul { list-style: none; margin: 0.2rem 0 0; padding: 0 0 0 0.6rem; border-left: 3px solid var(--accent); font-variant-numeric: tabular-nums; }
-.plan-runs ul:empty { display: none; }
+.plan-runs ul:empty, .plan-unchecked:empty { display: none; }
+.plan-runs .plan-unchecked { margin-top: 0.4rem; }
 #schedule-list td.when-words { white-space: normal; }
 .message-scheduled { font-size: 0.85rem; margin: 0.4rem 0; overflow-wrap: anywhere; }
 .message-scheduled ul { margin: 0.2rem 0 0; padding-left: 1.2rem; }

@@ -92,10 +92,15 @@ function comingUpRow(item) {
   return row;
 }
 
+// What is added to an answer when the gate that would speak a message didn't say whether it can (#373).
+function uncheckedNote(answer) {
+  return answer.unchecked ? ` ${answer.unchecked}.` : "";
+}
+
 async function changeSchedule(item, options, done) {
   try {
-    await api(`/api/message-schedules/${item.id}`, options);
-    soundsStatus(`${done}: ${item.title}, ${item.when}.`);
+    const answer = await api(`/api/message-schedules/${item.id}`, options);
+    soundsStatus(`${done}: ${item.title}, ${item.when}.${uncheckedNote(answer)}`);
   } catch (error) {
     soundsStatus(error.message, true);
   }
@@ -194,6 +199,7 @@ function scheduleMessageDialog() {
         <h3>It will play</h3>
         <p class="plan-when"></p>
         <ul></ul>
+        <p class="plan-unchecked message-audio small"></p>
       </section>
       <p class="form-error" role="alert"></p>
       <div class="dialog-actions"><button type="submit">Schedule</button></div>
@@ -282,6 +288,10 @@ const PLAN_REACH = {
   local: "It plays on this repeater's own radio only, also while the repeater is linked. To reach every linked repeater, pick the hub.",
 };
 
+function planPlace(form) {
+  return schedulePlaces().find((item) => item.node === form.elements.node.value);
+}
+
 // What its message says on the node picked: js/message-words.js.
 function planWords(form) {
   return wordsHere(form.dataset.text, form.elements.node.value, filledBlanks(form));
@@ -289,8 +299,9 @@ function planWords(form) {
 
 // What stops it from playing there, or is still to be picked before there is anything to show or save; "" when nothing is.
 function planMissing(form, body) {
-  const { blanks, unfilled, problem } = planWords(form);
-  if (blanks && problem) return problem;
+  const { blanks, unfilled, problem, long } = planWords(form);
+  // How much a repeater's gate takes is for the server to say.
+  if (blanks && problem && !(long && planPlace(form).scope === "local")) return problem;
   if (unfilled.length) return blanksLeft(unfilled);
   if (form.elements.repeat.value === "once" && !body.date) return "Pick a date.";
   if (form.elements.repeat.value === "weekly" && !body.days.length) return "Pick at least one day.";
@@ -310,8 +321,7 @@ function fitScheduleMessage(form) {
     ? `A month without a ${day}${day === 31 ? "st" : "th"} is skipped.` : "";
   const rows = form.querySelectorAll(".plan-time");
   for (const row of rows) row.querySelector("button").hidden = rows.length < 2;
-  const place = schedulePlaces().find((item) => item.node === form.elements.node.value);
-  form.querySelector(".plan-reach").textContent = PLAN_REACH[place.scope];
+  form.querySelector(".plan-reach").textContent = PLAN_REACH[planPlace(form).scope];
   const { words, stranger } = planWords(form);
   form.querySelector(".plan-words").replaceChildren(...(words
     ? [messageText("span", "muted", `On ${nodeName(form.elements.node.value)} it says: `), words,
@@ -326,12 +336,13 @@ let planAsked = 0;
 async function previewSchedule(form) {
   const asked = ++planAsked;
   const body = messageScheduleBody(form);
-  const show = (text, runs = [], isError = false) => {
+  const show = (text, runs = [], isError = false, unchecked = "") => {
     if (asked !== planAsked) return; // something was picked since
     const when = form.querySelector(".plan-when");
     when.textContent = text;
     when.classList.toggle("form-error", isError);
     form.querySelector(".plan-runs ul").replaceChildren(...runs.map((run) => messageText("li", "", run)));
+    form.querySelector(".plan-unchecked").textContent = unchecked;
   };
   const missing = planMissing(form, body);
   if (missing) {
@@ -339,8 +350,8 @@ async function previewSchedule(form) {
     return;
   }
   try {
-    const { when, runs, more } = await api("/api/message-schedules/preview", { method: "POST", body });
-    show(`${when}.`, more ? [...runs, "and so on"] : runs);
+    const answer = await api("/api/message-schedules/preview", { method: "POST", body });
+    show(`${answer.when}.`, answer.more ? [...answer.runs, "and so on"] : answer.runs, false, uncheckedNote(answer).trim());
   } catch (error) {
     show(`${error.message[0].toUpperCase()}${error.message.slice(1)}.`, [], true);
   }
@@ -383,10 +394,11 @@ async function storeMessageSchedule(dialog, form) {
   if (failed.textContent) return;
   button.disabled = true;
   try {
-    const { schedule } = await api("/api/message-schedules", { method: "POST", body });
+    const answer = await api("/api/message-schedules", { method: "POST", body });
+    const { schedule } = answer;
     dialog.close();
     await showComingUp();
-    soundsStatus(`Scheduled ${schedule.title} on ${nodeName(schedule.node)}: ${schedule.when}. Next: ${schedule.next_run_label}.`);
+    soundsStatus(`Scheduled ${schedule.title} on ${nodeName(schedule.node)}: ${schedule.when}. Next: ${schedule.next_run_label}.${uncheckedNote(answer)}`);
   } catch (error) {
     failed.textContent = error.message;
   } finally {

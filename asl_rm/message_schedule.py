@@ -2,7 +2,8 @@
 
 Each is a Play sound action in the one schedule (schedule.py), where admins see
 it too, and runs like any other: after a quiet moment, or at its time when it is
-a Priority one, and not into an outside link. What makes it a scheduled message is
+a Priority one, and not into an outside link. A repeater behind an AMI gate speaks
+it itself (gate_messages.py). What makes it a scheduled message is
 what it plays and where: a saved message on a hub, or on a repeater's own radio
 (``is_message_schedule``). One that goes to a repeater's links is an admin's, like
 any other action. Nothing marks one, so an action an admin added in the schedule,
@@ -38,6 +39,7 @@ from .wording import to_fill
 if TYPE_CHECKING:
     from .auth import User
     from .config import Settings
+    from .gate_messages import Gate
     from .monitor import Engine
 
 # Every half hour: more than anyone needs, and it bounds what a request can ask to have worked out.
@@ -90,8 +92,9 @@ def places(settings: Settings, user: User) -> list[dict[str, str]]:
     return [{"node": node, "scope": scope} for node, scope in nodes(settings).items() if may_schedule(settings, user, node)]
 
 
-def job_from(engine: Engine, user: User, node: str, body: dict[str, Any]) -> Job:
-    """The job a request describes, owned by ``user``; ValueError with what to show when it can't be, or would never play."""
+def job_from(engine: Engine, user: User, node: str, body: dict[str, Any], gate: Gate | None = None) -> Job:
+    """The job a request describes, owned by ``user``; ValueError with what to show when it can't be, or would never play.
+    ``gate`` is as in ``Engine.check_message``."""
     if (scope := nodes(engine.settings).get(node)) is None:
         raise ValueError("messages can only be scheduled on a hub or a repeater")
     # One with wording can be spoken from it, so it needs no file.
@@ -112,7 +115,7 @@ def job_from(engine: Engine, user: User, node: str, body: dict[str, Any]) -> Job
     if not job.date:
         job.until = _last_date(str(body.get("until") or ""), today)
     job.words = engine.messages.fill(name, body.get("words"))
-    engine.check_message(job)
+    engine.check_message(job, gate)
     if job.next_run(engine.clock()) is None:
         raise ValueError("none of those times is still to come")
     return job
@@ -162,22 +165,25 @@ class MessageSchedules:
                     "words": job.words})
         return found
 
-    def on(self, node: str) -> list[dict[str, Any]]:
-        """What Coming up lists for ``node``: the next to play first, then the paused ones and those that are over."""
+    def on(self, node: str, gate: Gate | None = None) -> list[dict[str, Any]]:
+        """What Coming up lists for ``node``: the next to play first, then the paused ones and those that are over. ``gate``
+        is what is known of the gate that speaks there (``GateMessages.known``)."""
         messages = {item["name"]: item for item in self._engine.messages.listing()}
         jobs = [job for job in self._jobs() if job.node == node and is_message_schedule(self._engine.settings, job)]
-        shown = [self._shown(job, messages.get(job.sound)) for job in jobs]
+        shown = [self._shown(job, messages.get(job.sound), gate) for job in jobs]
         return sorted(shown, key=lambda item: (item["over"], item["next_run"] is None, item["next_run"] or 0.0))
 
-    def shown(self, job: Job) -> dict[str, Any]:
-        return self._shown(job, next((item for item in self._engine.messages.listing() if item["name"] == job.sound), None))
+    def shown(self, job: Job, gate: Gate | None = None) -> dict[str, Any]:
+        return self._shown(job, next((item for item in self._engine.messages.listing() if item["name"] == job.sound), None), gate)
 
-    def _shown(self, job: Job, message: dict[str, Any] | None) -> dict[str, Any]:
+    def _shown(self, job: Job, message: dict[str, Any] | None, gate: Gate | None) -> dict[str, Any]:
         row = job.as_dict(self._engine.clock())
         text, problem = message["text"] if message else "", ""
         try:
-            speech = self._engine.messages.on(job.node, job.sound, job.words)
-            text = speech.text if speech is not None else text
+            if gate is not None:
+                text = self._engine.gate_messages.wording(job, gate.limit)
+            elif (speech := self._engine.messages.on(job.node, job.sound, job.words)) is not None:
+                text = speech.text
         except SoundError as exc:  # its wording or the node's settings have changed since
             problem = str(exc)
         return {**{key: row[key] for key in ("id", "node", "owner", "enabled", "last_result", "next_run", "next_run_label")},

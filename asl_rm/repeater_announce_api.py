@@ -1,7 +1,7 @@
 """Announce on one repeater, over HTTP (#154): what the repeater can speak, and Speak and Play on one elsewhere.
 
 ``sounds_speak`` and ``sounds_play`` in server.py come here for a repeater that isn't on the dashboard's own Asterisk
-(``elsewhere``). ``server.create_app`` calls ``add_routes``. This module imports server.py, never the other way round at
+(``Engine.elsewhere``). ``server.create_app`` calls ``add_routes``. This module imports server.py, never the other way round at
 import time.
 """
 
@@ -21,14 +21,10 @@ if TYPE_CHECKING:
     from .monitor import Engine
 
 
-async def elsewhere(engine: Engine, node: str) -> bool:
-    """Whether ``node`` is a repeater that can play only what its own gate speaks."""
-    return node in engine.verbs.repeaters and not await engine.on_own_asterisk(node)
-
-
 async def repeater_get(request: web.Request) -> web.Response:
     """What Announce can do on a repeater: whether it can play only through a ``gate``, and then ``max_chars``,
-    or ``why`` it can't: it may have no gate."""
+    or ``why`` it can't: it may have no gate. ``silent`` is there when that is only because it didn't answer: a message can
+    be scheduled all the same."""
     engine: Engine = request.app["engine"]
     if not engine.settings.has_roles():
         raise web.HTTPNotFound(text=json.dumps({"error": "this site has no repeaters"}), content_type="application/json")
@@ -36,10 +32,10 @@ async def repeater_get(request: web.Request) -> web.Response:
     _access_node(request, node, "operator")
     if node not in engine.verbs.repeaters:
         raise ValueError(f"{engine.verbs.name(node)} is no repeater")
-    if not await elsewhere(engine, node):
+    if not await engine.elsewhere(node):
         return web.json_response({"gate": False, "max_chars": engine.sounds.max_chars, "why": ""})
     offer = await engine.gate_speaker.speech(node, afresh=True)
-    return web.json_response({"gate": True, "max_chars": offer.max_chars or 0, "why": offer.why})
+    return web.json_response({"gate": True, "max_chars": offer.max_chars or 0, "why": offer.why, **({"silent": True} if offer.silent else {})})
 
 
 async def announce_elsewhere(request: web.Request, node: str, scope: str, polite: bool, action: str, label: str,

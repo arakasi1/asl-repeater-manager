@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import unicodedata
 from collections.abc import Awaitable, Callable
 
 from .ami import AmiError
@@ -52,7 +51,7 @@ class GateAnnouncer:
         """Speak ``text``, finished wording of at most ``most`` characters: how many seconds it takes, and False when it
         waits for the node to clear. ``label`` is what the action log calls one that isn't played after all."""
         name = self.gate.name(node)
-        spoken = self.gate.said(unicodedata.normalize("NFC", text))
+        spoken = self.gate.spoken(text)
         if why := unspoken(spoken, most, name):
             raise ValueError(why)
         if node in self._making:

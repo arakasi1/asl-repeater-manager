@@ -1,13 +1,14 @@
 // Announce on one repeater (#154), from its ⋯ (js/verbs.js). It plays on that repeater's own radio only, and has Speak,
 // Play, Schedule… and Coming up (#372, js/message-schedule.js) but no saving, editing or uploading: those stay in a hub's
-// Announce. Coming up shows also on one that can't speak, so that what is there can be removed.
+// Announce. Coming up shows also on one that can't speak, so that what is there can be removed. While its gate doesn't
+// answer nothing can be played, but a message can be scheduled (#373).
 //
 // A repeater that isn't on the dashboard's own Asterisk speaks through its gate, in its own voice, so Voice and Speed are
 // left out there, and so are saved sounds without wording. Its limit is on the words as the voice gets them, with
 // callsigns spelled out. What it can do is asked as the dialog opens (asl_rm/repeater_announce_api.py), and one that
 // can't speak says why.
 //
-// sounds_state.repeater holds that: null on any other node, else {asking, gate, max_chars, why}.
+// sounds_state.repeater holds that: null on any other node, else {asking, gate, max_chars, why, silent}.
 //
 // Loaded before app.js; uses its globals (api, $, sounds_state, updateTtsCount, renderSoundList), nodeLabel, networkNode and
 // messages.js's messageText only when called. advanced.js's announceOn calls it; the stock page never does.
@@ -34,7 +35,7 @@ function drawRepeater(node) {
   const mute = Boolean(repeater && (repeater.asking || repeater.why));
   scope.hidden = Boolean(repeater);
   when.hidden = mute;
-  $("sound-list").closest("section").hidden = mute;
+  $("sound-list").closest("section").hidden = mute && !repeater.silent;
   for (const id of ["tts-voice", "tts-speed"]) $(id).closest("label").hidden = Boolean(repeater?.gate);
   repeaterNote(scope, repeaterWords(node));
   if (!repeater) return; // openSounds drew the rest
@@ -52,7 +53,10 @@ function repeaterWords(node) {
   const name = nodeLabel(node) || node;
   if (repeater.asking) return [`Asking what ${name} can play…`];
   const hub = "To reach every linked repeater, announce on the hub.";
-  if (repeater.why) return [`${repeater.why.replace(/\.$/, "")}. So nothing can be announced on it alone.`, hub];
+  if (repeater.why) {
+    const now = repeater.silent ? "now. A message can still be scheduled." : "alone.";
+    return [`${repeater.why.replace(/\.$/, "")}. So nothing can be announced on it ${now}`, hub];
+  }
   return [`Plays on ${name}'s own radio only. ${hub} Messages are saved, edited and uploaded there too.`,
     ...(repeater.gate ? ["Spoken in the repeater's own voice, which takes a few seconds to get ready."] : [])];
 }

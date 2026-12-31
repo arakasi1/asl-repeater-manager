@@ -935,9 +935,9 @@ A scheduled Connect sent a link command and reported the node's reply, "OK" even
 - **Links read back:** before a Link to, Remove from hub, Connect, Monitor, Disconnect or Disconnect all, the node's links are read. If they are already as asked, mode included, nothing is sent and the result is "already in place, nothing sent", so the node doesn't announce "already connected" on the air. Afterward they are read until they are as asked, for up to 12 seconds. If they never are, the result is a failure that says what they were, with a [⚠](#failure-flag-for-scheduled-actions) on the node.
 - **Scheduled sounds wait** until nobody has been talking on the node for a moment, with or without a page open, and give up after 5 minutes. One set to [Priority](#polite-or-priority-for-scheduled-messages) doesn't wait. The result is recorded once the sound has played or been given up.
 - **Schedule for one node:** the [Schedule tab](#schedule-in-admin-general-change) can be filtered to a node, and its form then starts on that node.
-- **No sound on a repeater elsewhere:** a Play sound can't be saved or resumed on a repeater that isn't on the dashboard's own Asterisk, where it [always failed](schedule.md#what-the-result-says), and the form says why. One set before fails with that reason and a **⚠**.
+- **No sound on a repeater elsewhere:** this form can't set a Play sound on a repeater that isn't on the dashboard's own Asterisk, where it [always failed](schedule.md#what-the-result-says), and says why. One set before fails with that reason and a **⚠**, unless it is a message that [the repeater's gate speaks](#scheduled-messages-through-a-gate).
 - **After a renumbering,** `import-archive --rename` moves scheduled actions on the node, or with it as the target, to the new number.
-- **The API:** on a site with node roles, `/api/schedule` lists `move` and `remove` among its actions, each with the `nodes` it can be set on, and `play` has `refused`, the nodes no sound can play on and why, when there are any.
+- **The API:** on a site with node roles, `/api/schedule` lists `move` and `remove` among its actions, each with the `nodes` it can be set on, and `play` has `refused`, the nodes the form can set no sound on and why, when there are any.
 - **Turn it on:** give nodes a `role` in `nodes.ini`. There is no setting. On a site with no roles the dialog, the API and the results are unchanged, and a scheduled sound plays at once.
 
 ## Unanswered key-ups
@@ -1230,9 +1230,24 @@ A message for one repeater's listeners only, for example during a linked net, ne
 - **On that repeater's own radio only,** whether or not it is linked, with its own club name and callsign. Since nobody else hears it, it isn't skipped while an outside node is linked. On a hub a message still plays to every link.
 - **All else is as on a hub:** the days and times, Polite or Priority, recordings, the ⚠ on the repeater's tile, which opens its Coming up, and the question before a message is deleted.
 - **What an admin set** in [Schedule in Admin](schedule.md) before this, a **Play sound** of a saved message on a repeater's own radio, is a scheduled message now: operators who may control the repeater see it, pause it and remove it, and get its ⚠. One that goes to the repeater's links stays with admins.
-- **Not on a repeater elsewhere:** nothing can be scheduled on one that isn't on the dashboard's own Asterisk, and the form says so. In the hub demo that is every repeater. What was scheduled there before is in Coming up, to be paused or removed.
+- **A repeater with its own Asterisk elsewhere** speaks the message [through its AMI gate](#scheduled-messages-through-a-gate).
 - **A partner's hub** is offered like the site's own hubs, as before. A bridge isn't.
 - **Turn it on:** give nodes a `role` in `nodes.ini`; there is no setting. A site with no roles sees no change.
+
+## Scheduled messages through a gate
+
+A repeater with its own Asterisk elsewhere has none of the dashboard's sound files, and the AMI gate in front of it refuses to play one. So nothing could be scheduled on it.
+
+- **The repeater speaks it:** a [message scheduled on it](#scheduled-messages-on-one-repeater) is made and spoken by [its gate](announce.md#on-a-repeater-behind-a-gate), in its own voice, Polite or Priority, with the wording the message has by then. The gate and the node need no change.
+- **Messages with wording only,** within the gate's own length limit, with callsigns spelled out. A recording is refused with the reason.
+- **Checked when it is set:** scheduling, previewing and resuming ask the gate, and are refused with its reason when it can't say the message. A gate that doesn't answer holds nobody up: the page says that it couldn't be checked. Coming up, **Pause** and **Remove** never ask it.
+- **A brief problem doesn't lose it:** when the gate is silent or busy, the message is tried again until 5 minutes after its set time, the wait for a quiet moment included. It never plays later. A problem that stays, such as speech turned off, fails at once. Both raise a **⚠** with the reason.
+- **Never twice:** an order to play that got no answer isn't given again, and the result says that it isn't known whether it played.
+- **What an admin set earlier,** a **Play sound** of a saved message on such a repeater's own radio, plays this way now, where it failed before. Any other sound there still fails, and Admin's form still offers none.
+- **In the action log,** each run of a message on a repeater has the words it says there.
+- **In the hub demo** Ridge Hill has a gate that speaks. The other repeaters have none, and the form says so.
+- **The API:** `POST /api/message-schedules`, its `/preview`, and resuming one there or in `/api/schedule` answer `unchecked`, a sentence, when the gate didn't answer. `GET /api/sounds/repeater` has `silent` then.
+- **Turn it on:** give nodes a `role` in `nodes.ini`; there is no setting on the dashboard. A site with no roles sees no change.
 
 ## Announce on one repeater
 

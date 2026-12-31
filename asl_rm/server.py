@@ -16,6 +16,7 @@ import time
 from collections.abc import Awaitable, Callable, Iterable, Iterator, Mapping
 from dataclasses import asdict
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 from typing import Any  # Fork feature (manager verbs)
 from urllib.parse import urlparse
@@ -32,6 +33,7 @@ from .commands import NODE_RE, CommandError, action_command, check_command, drop
 from .favorites import GENERAL, Favorite, add_favorite, list_files, load_file, remove_favorite, save_file
 from .favorites_version import StaleFavorites, load_current, read_versioned  # Fork feature (favorites version check)
 from .favorites_edit import add_heading, move_entry, remove_entry, rename_entry, show_on, target as entry_target  # Fork feature (favorites Edit list)
+from .gate_messages import Gate
 from .hearers import WouldHear  # Fork feature (outside links)
 from .message_schedule import AskToDelete, places
 from .monitor import Engine
@@ -1598,8 +1600,8 @@ async def sounds_speak(request: web.Request) -> web.Response:
     said = ""
     if engine.settings.has_roles():  # this node's club name and callsign filled in
         refuse_braces(text)
-        from . import repeater_announce_api as repeaters  # Here, since it imports this module.
-        if await repeaters.elsewhere(engine, local):
+        if await engine.elsewhere(local):
+            from . import repeater_announce_api as repeaters  # Here, since it imports this module.
             return await repeaters.announce_elsewhere(request, local, scope, polite, "speak", "speech",
                                                       lambda most: engine.words.finish(text, local, most, body.get("words")))
         text = engine.words.finish(text, local, engine.sounds.max_chars, body.get("words"))
@@ -1640,8 +1642,8 @@ async def sounds_play(request: web.Request) -> web.Response:
     polite = _polite(body)
     confirmed = _confirmed(body)
     if engine.messages is not None:
-        from . import repeater_announce_api as repeaters  # Here, since it imports this module.
-        if await repeaters.elsewhere(engine, local):
+        if await engine.elsewhere(local):
+            from . import repeater_announce_api as repeaters  # Here, since it imports this module.
             return await repeaters.announce_elsewhere(request, local, scope, polite, "play sound", name,
                                                       lambda most: engine.messages.wording(local, name, most, body.get("words")),
                                                       told=lambda text: f"{name} · {text}")
@@ -2203,8 +2205,8 @@ async def schedule_edit(request: web.Request) -> web.Response:
     return web.json_response({"job": engine.schedule.get(job.id).as_dict()})
 
 
-def _schedule_job(request: web.Request, way: Way) -> Job:
-    """The job a request names, which the user asking may do this with."""
+def _schedule_job(request: web.Request, way: Way, sayable: Callable[[Job], None] | None = None) -> Job:
+    """The job a request names, which the user asking may do this with. ``sayable`` is as in ``ScheduledActions.check``."""
     _refuse_operators(request)
     engine: Engine = request.app["engine"]
     try:
@@ -2217,7 +2219,7 @@ def _schedule_job(request: web.Request, way: Way) -> Job:
         job = None
     if job is None:
         raise web.HTTPNotFound(text=json.dumps({"error": "that scheduled action is gone"}), content_type="application/json")
-    _may(request, way, job)
+    _may(request, way, job, sayable)
     return job
 
 
@@ -2225,16 +2227,21 @@ async def schedule_update(request: web.Request) -> web.Response:
     engine: Engine = request.app["engine"]
     job = _schedule_job(request, Way.PAUSE)  # which needs the least
     body = await _json(request)
-    enabled = bool(body.get("enabled"))
+    enabled, gate = bool(body.get("enabled")), None
     if enabled:
-        await engine.check_reach(job)
-        job = _schedule_job(request, Way.RESUME)  # as it is now
+        gate = await engine.gate_for(job)
+        job = _schedule_job(request, Way.RESUME, partial(engine.check_message, gate=gate))  # as it is now
     engine.schedule.set_enabled(job.id, enabled)
     # Fork feature (action log): the same name a refusal is logged by.
     # Fork feature (scheduled messages): in words, when its days and one time can't say it all.
     _log(request, _pause_label(body), node=job.node, target=f"#{job.id}",
          detail=f"{job.as_dict()['days_label']} {job.at}" if job.plain else job.when())
-    return web.json_response({"job": engine.schedule.get(job.id).as_dict()})
+    return web.json_response({"job": engine.schedule.get(job.id).as_dict(), **unchecked(gate)})
+
+
+def unchecked(gate: Gate | None) -> dict[str, str]:
+    """What an answer tells when a repeater's gate was to say whether a message can play there, and didn't answer."""
+    return {"unchecked": gate.unchecked} if gate is not None and gate.unchecked else {}
 
 
 async def schedule_delete(request: web.Request) -> web.Response:
@@ -2343,9 +2350,9 @@ def _refusals() -> Iterator[None]:
         raise error(text=json.dumps({"error": text}), content_type="application/json") from refusal
 
 
-def _may(request: web.Request, way: Way, job: Job) -> None:
+def _may(request: web.Request, way: Way, job: Job, sayable: Callable[[Job], None] | None = None) -> None:
     with _refusals():
-        request.app["engine"].scheduled_actions.check(request["user"], way, job)
+        request.app["engine"].scheduled_actions.check(request["user"], way, job, sayable)
 
 
 def _refuse_operators(request: web.Request) -> None:

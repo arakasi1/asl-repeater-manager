@@ -35,15 +35,16 @@ from .commands import NODE_RE, check_command, dialed
 from . import limited_view  # Fork feature (next scheduled link)
 from . import bridge_tunes  # Fork feature (bridges, #228)
 from . import socket_messages
-from .message_schedule import MessageSchedules  # scheduled messages
+from .message_schedule import MessageSchedules, is_message_schedule, nodes as message_nodes  # scheduled messages
 from .schedule import Job, ScheduleStore, due_minutes
 # Fork feature (scheduled links), with their pause, alerts and run summaries.
 from .end_wait import Ear, EndWait
 from .gate_announce import GateAnnouncer
+from .gate_messages import Gate, GateMessages
 from .gate_speaker import QUICK, GateSpeaker
 from .hearers import WouldHear, refuse_outside  # Fork feature (outside links)
 from .link_alert_player import AlertPlayer, OwnAsterisk, on_this_machine
-from .link_alerts import AlertWords  # Fork feature (scheduled link alerts)
+from .link_alerts import GATE_BYTES, AlertWords
 from .link_ends import link_ends  # Fork feature (scheduled link countdown)
 from .run_summaries import RunSummaries
 from .bridge_watch import BridgeWatch  # Fork feature (bridges, #224)
@@ -503,9 +504,10 @@ class Engine:
         pause = settings.end_pause_minutes * 60
         self.ear = Ear(self._transmissions, self._live_rows, keep=pause + 60)
         self.alert_words = AlertWords(self.words, self.verbs, self.sounds.max_chars)
-        # Through the gates: the alerts, and Announce on a repeater elsewhere (#154).
+        # Through the gates: the alerts, and Announce (#154) and scheduled messages (#373) on a repeater elsewhere.
         self.gate_speaker = GateSpeaker(self._ask_gate, login=self._gate_login, repeaters=self.verbs.repeaters, name=self.verbs.name,
                                         said=self.words.said)
+        self.gate_messages = GateMessages(self.gate_speaker, self.messages) if self.messages is not None else None
         self.announcer = GateAnnouncer(self.gate_speaker, busy=self.keyed_now, clear=self.wait_until_clear, record=self.record)
         self.link_alerts = AlertPlayer(
             [OwnAsterisk(self.sounds, here=self.on_own_asterisk, play=self._play, name=self.verbs.name, said=self.words.said,
@@ -525,7 +527,8 @@ class Engine:
             send=lambda command, local: self.send_command(command, local), record=self.record, flag=self.flag_failure,
             make_way=self._make_way, sounds=self.schedulable_sounds, sayable=self.check_message,
             ready=self._ready_scheduled,
-            clear=lambda node: self.wait_until_clear(node), play=self._play_scheduled)
+            clear=lambda node, *how: self.wait_until_clear(node, *how), play=self._play_scheduled,
+            gated=self.elsewhere, words=self._scheduled_words, clock=lambda: self.clock())
         self.run_summaries = self._summaries()  # Fork feature (run summaries)
         # Fork feature (bridges, #224): drops a bridge from its hub while the hub links out; None without a bridge.
         self.bridge_watch = BridgeWatch.for_engine(self)
@@ -1504,8 +1507,9 @@ class Engine:
         return self.messages.offered()
 
     async def _ready_scheduled(self, job: Job) -> Ready:
-        """Get a scheduled play ready on an Asterisk that has the dashboard's files: its speech is made, if it has to be."""
-        await self.check_reach(job)
+        """Get a scheduled play ready: its speech is made, if it has to be, by the repeater's gate or here."""
+        if await self._gated(job):
+            return await self.gate_messages.ready(job)
 
         def says() -> object:
             speech = self.messages.on(job.node, job.sound, job.words) if self.messages is not None else None
@@ -1513,10 +1517,19 @@ class Engine:
 
         said = says()
         path, _ = await self.saved_sound(job.sound, job.node, words=job.words)
-        return Ready(current=lambda: says() == said, play=lambda: self.play_sound(job.node, path, job.scope, job.owner))
+        return Ready(current=lambda: says() == said, play=lambda *_look: self.play_sound(job.node, path, job.scope, job.owner))
 
     async def _play_scheduled(self, job: Job) -> None:
         await (await self._ready_scheduled(job)).play()
+
+    def _scheduled_words(self, job: Job) -> str:
+        """What a scheduled message says on one repeater, for the action log; "" for a recording and for any other action."""
+        if self.messages is None or message_nodes(self.settings).get(job.node) != "local" or not is_message_schedule(self.settings, job):
+            return ""
+        try:
+            return self.messages.wording(job.node, job.sound, GATE_BYTES, job.words)
+        except ValueError:  # the result says why
+            return ""
 
     async def flag_failure(self, node: str, reason: str, when: float | None = None, kind: str = ACTION) -> None:
         """Fork feature (failure flags): something scheduled on ``node`` failed or was skipped, with the reason to show.
@@ -1589,15 +1602,21 @@ class Engine:
         cfg = self.settings.node_by_id(node)
         return cfg is not None and await on_this_machine(cfg.host)
 
-    async def _ask_gate(self, command: str, local: str, seconds: float) -> str:
-        """Fork feature (alerts through a gate): the raw answer to one of the gate's own commands; see GateSpeaker."""
+    async def _ask_gate(self, command: str, local: str, seconds: float, last_look: Callable[[], None] | None = None) -> str:
+        """The raw answer to one of the gate's own commands; see GateSpeaker."""
         if self.settings.demo:
+            if last_look is not None:
+                last_look()
             return self.demo_links.ask_gate(command, local, self.clock())
         cfg = self.settings.node_by_id(local)
         if cfg is None:
             raise AmiError("node is not configured")
 
         async def send(client):
+            if last_look is not None:  # an order to play: nothing is awaited from here until it is written
+                if client.closed:  # as after the gate was restarted, and then it is known that it never got there
+                    raise AmiNotSent("AMI closed the connection")
+                last_look()
             return await client.command(command, seconds)
 
         return await (self.pool.call(cfg.ami(), send) if seconds <= QUICK else apart(cfg.ami(), send, seconds))
@@ -1663,23 +1682,44 @@ class Engine:
             await before()
         return await self.messages.speeches.play_file(speech, keep=not (once and self.messages.asks(name)))
 
-    def check_message(self, job: Job) -> None:
-        """Fork feature (message wording): raise SoundError when the message ``job`` plays can't be said on its node: a
-        setting is missing there, a blank isn't filled in, or speech that has to be made can't be. Asked whenever one is added or resumed."""
-        if job.action == "play" and self.messages is not None:
+    def check_message(self, job: Job, gate: Gate | None = None) -> None:
+        """Raise SoundError when the message ``job`` plays can't be said on its node: a setting is missing there, a blank
+        isn't filled in, or speech that has to be made can't be. Asked whenever one is added or resumed. ``gate`` is what
+        the gate of a repeater elsewhere takes, by ``gate_for`` or ``GateMessages.ask``."""
+        if gate is not None:
+            self.gate_messages.wording(job, gate.limit)
+        elif job.action == "play" and self.messages is not None:
             self.messages.on(job.node, job.sound, job.words)
 
+    async def elsewhere(self, node: str) -> bool:
+        """Whether ``node`` is a repeater that can play only what its own gate speaks. It hasn't the dashboard's files, and
+        the gate in front of it refuses ``rpt localplay`` and ``rpt playback`` (#369)."""
+        return node in self.verbs.repeaters and not await self.on_own_asterisk(node)
+
     async def refused_play(self, node: str) -> str:
-        """Why no scheduled sound can play on ``node``; "" when one can. A repeater elsewhere hasn't the dashboard's files,
-        and the gate in front of it refuses ``rpt localplay`` and ``rpt playback`` (#369)."""
-        if node not in self.verbs.repeaters or await self.on_own_asterisk(node):
+        """Why none of the dashboard's sounds can play on ``node``; "" when they can."""
+        if not await self.elsewhere(node):
             return ""
         return f"{self.verbs.name(node)} isn't on the dashboard's own Asterisk, so a scheduled sound can't play there"
 
     async def check_reach(self, job: Job) -> None:
-        """Raise ValueError when ``job`` plays a sound where none can play. Asked whenever one is saved, resumed or due."""
+        """Raise ValueError when Admin's form may not save ``job``: any sound where the dashboard's can't play."""
         if job.action == "play" and (why := await self.refused_play(job.node)):
             raise ValueError(why)
+
+    async def _gated(self, job: Job) -> bool:
+        """Whether the job's node speaks it through a gate. Raises ValueError for a sound that can play neither way there:
+        what isn't a scheduled message is a file, or meant for the links."""
+        if job.action != "play" or not (why := await self.refused_play(job.node)):
+            return False
+        if self.gate_messages is None or not is_message_schedule(self.settings, job):
+            raise ValueError(why)
+        return True
+
+    async def gate_for(self, job: Job) -> Gate | None:
+        """What to check a job by that is to be resumed: what its repeater's gate says it takes, or None where none speaks it.
+        Raises ValueError when it can't play there."""
+        return await self.gate_messages.ask(job.node) if await self._gated(job) else None
 
     async def play_sound(
         self, local: str, path: str, scope: str, actor: str, polite: bool = False, label: str = "",

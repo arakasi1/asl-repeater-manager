@@ -2499,9 +2499,10 @@ function editJobButton(job) {
 
 async function toggleJob(job) {
   try {
-    await api(`/api/schedule/${job.id}`, { method: "POST", body: { enabled: !job.enabled } });
+    const answer = await api(`/api/schedule/${job.id}`, { method: "POST", body: { enabled: !job.enabled } });
     await loadSchedule();
-    scheduleStatus(job.enabled ? `Paused ${scheduleWhat(job)}.` : `Resumed ${scheduleWhat(job)}.`);
+    // js/message-schedule.js: a repeater's gate may not have said whether it can play.
+    scheduleStatus(`${job.enabled ? "Paused" : "Resumed"} ${scheduleWhat(job)}.${uncheckedNote(answer)}`);
   } catch (error) {
     scheduleStatus(error.message, true);
   }

@@ -16,7 +16,6 @@ from asl_rm.wording import OnAir
 PARTNER_HUB, BRIDGE = "1997", "1988"
 DAY = "2026-12-16"  # a Wednesday, as in MessageScheduleCase
 JINGLE = "announcements/jingle"
-ELSEWHERE = "Ridge Hill isn't on the dashboard's own Asterisk, so a scheduled sound can't play there"
 
 
 class RepeaterMessageCase(MessageScheduleCase, RepeaterCase):
@@ -95,18 +94,6 @@ class PlayTests(RepeaterMessageCase):
 
 
 class RefusedTests(RepeaterMessageCase):
-    async def test_a_repeater_behind_a_gate_is_refused_with_the_reason(self):
-        self.assertEqual(await self.refused(node=RIDGE), ELSEWHERE)
-        # One that an admin set before: it is listed, and can be stopped but not started.
-        job = self.stored(node=RIDGE)
-        self.assertEqual([item["id"] for item in await self.coming(RIDGE)], [job.id])
-        for enabled, answer in ((False, 200), (True, 400)):
-            status, reply = await self.ask("POST", f"/api/message-schedules/{job.id}", body={"enabled": enabled})
-            self.assertEqual(status, answer, reply)
-        self.assertEqual((reply["error"], self.jobs()[0].enabled), (ELSEWHERE, False))
-        self.assertEqual((await self.ask("DELETE", f"/api/message-schedules/{job.id}"))[0], 200)
-        self.assertEqual((self.jobs(), self.gate.asked), ([], []))
-
     async def test_a_bridge_is_refused(self):
         self.assertEqual(await self.refused(node=BRIDGE), "messages can only be scheduled on a hub or a repeater")
         job = self.stored(node=BRIDGE, scope="links")

@@ -29,7 +29,7 @@ It has **Speak** and **Play**, and [**Schedule…** and **Coming up**](#scheduli
 - **Polite** makes the speech first, then waits until nobody is talking, for up to 5 minutes. **Priority** plays as soon as the speech is made. With `holdofftelem = 1` in the node's `rpt.conf`, app_rpt itself may hold a Priority one until nobody is talking.
 - **When the gate refuses or doesn't answer,** the dialog gives its reason. If it stops answering just as the text should play, the dialog says that it isn't known whether it played. The [action log](action-log.md) has the words with the reason.
 
-**A repeater that can't speak** has the menu item too, and the dialog says why: there is no gate, the gate is an older one, speech is off there, the login is read-only, or it doesn't answer. The gate is asked each time you open the dialog.
+**A repeater that can't speak** has the menu item too, and the dialog says why: there is no gate, the gate is an older one, speech is off there, the login is read-only, or it doesn't answer. The gate is asked each time you open the dialog. While it doesn't answer, saved messages are still listed, to be scheduled.
 
 ## When an outside node would hear it
 
@@ -103,14 +103,14 @@ On a site with node roles, a message can have blanks for what changes each time,
 - **Where nobody can be asked,** it isn't offered: in [Schedule in Admin](schedule.md) and in the alerts of [scheduled links](scheduled-links.md#what-it-says-on-the-air), whose own words have [blanks the link fills in](scheduled-links.md#your-own-words) instead. An alert set to a message that gets a blank later doesn't play, and raises a **⚠** that names the blank.
 - **A message saved before blanks were added** with a name in braces has a blank now. If it is scheduled, it fails with that reason and a **⚠** until you remove it and schedule it again. One with a stray brace plays as before until its wording is changed.
 
-The speech for a schedule is made the first time it plays, and kept until nothing scheduled says it any more. The speech for a single play isn't kept. Such a message has no file in the sounds folder.
+The speech for a schedule is made for the first time it plays, for a Priority one in the minute before, and kept until nothing scheduled says it any more. A repeater [behind a gate](#on-a-repeater-behind-a-gate) makes it anew each time. The speech for a single play isn't kept. Such a message has no file in the sounds folder.
 
 ## Scheduling a message
 
 On a site with [node roles](features.md#node-roles-labels-and-hub-membership), operators and admins press **Schedule…** on a saved message to set when it plays:
 
 - **Fill in:** one field for each of the message's [blanks](#blanks-to-fill-in), when it has any.
-- **Play on:** the hub or repeater Announce was opened on, or another one your account may control. On a hub it plays there and on every connected link. On a repeater it plays on that repeater's own radio and nowhere else, whether or not it is linked. One schedule is for one of them, so schedule the message again for another. A partner's hub is offered like any other hub, and a bridge isn't. A repeater that isn't on the dashboard's own Asterisk is offered, but nothing can be scheduled there: **It will play** says why.
+- **Play on:** the hub or repeater Announce was opened on, or another one your account may control. On a hub it plays there and on every connected link. On a repeater it plays on that repeater's own radio and nowhere else, whether or not it is linked. One schedule is for one of them, so schedule the message again for another. A partner's hub is offered like any other hub, and a bridge isn't. On a repeater that isn't on the dashboard's own Asterisk, see [below](#on-a-repeater-behind-a-gate).
 - **On Hub it says:** the [finished wording](#opener-closer-and-callsign) for the hub or repeater you pick. If it has no club name or callsign set and the message needs one, the form says so and it can't be scheduled there.
 - **Days:** once on a date, every week on the days you pick, or [every month](#every-month). All but once can have a last date, if it should end by itself. It still plays on the last date.
 - **Times, 24-hour:** one or more a day, up to 48, picked from menus that don't change with your browser's language, so 7 in the evening is always 19:00. They are on the clock of the machine the dashboard runs on, whose time zone the form names.
@@ -118,6 +118,16 @@ On a site with [node roles](features.md#node-roles-labels-and-hub-membership), o
 - **It will play** lists the next dates and times as you pick, worked out by the server with the rule the schedule itself runs by, so a wrong day or hour is easy to see before you save. When the clocks go forward, a time in the skipped hour is shown, and plays, as they jump; when they go back, a time in the repeated hour plays once.
 
 When its time comes, a Polite one waits until nobody is talking and fails if the hub or repeater stays busy for 5 minutes. A Priority one plays then, within the 10 seconds that every scheduled action can take; if its speech has to be made, that is done in the minute before. With `holdofftelem = 1` in the node's `rpt.conf`, app_rpt itself may hold it until nobody is talking. Either plays the wording the message has by then, and doesn't play if someone pauses, edits or removes it while it waits or its speech is made. On a hub, either is skipped while [an outside node would hear it](#when-an-outside-node-would-hear-it): nobody is there to ask. On a repeater's own radio nobody else hears it, so it plays. A skipped one isn't played later. Two times so close together that the first is still waiting play as one.
+
+### On a repeater behind a gate
+
+A repeater with its own Asterisk elsewhere speaks a scheduled message through its gate, in its own voice, as it does with [Announce](#on-one-repeater). It needs a gate that can speak, and nothing else is set up for it.
+
+- **Only messages with wording** can be scheduled there: the dashboard's recordings aren't on that machine. The gate's length limit counts, with callsigns spelled out.
+- **The gate is asked** when you schedule or resume a message. When it says that it can't speak, or the message is too long for it, you are told why and nothing is saved. When it doesn't answer, the message is scheduled all the same, and you are told that it couldn't be checked. Listing, pausing and removing work without the gate.
+- **A problem that may pass is tried again** until 5 minutes after the set time: the gate doesn't answer, is making another text, has too many texts waiting, or lost its connection to Asterisk. A Polite one's wait for a quiet moment is part of those 5 minutes. After that it fails, and nothing plays later.
+- **Any other problem fails at once,** such as speech turned off at the gate, or a missing callsign.
+- **When the gate stops answering just as the message should play,** it isn't sent again, so that nobody hears it twice. The result says that it isn't known whether it played.
 
 ### Every month
 
@@ -132,7 +142,7 @@ Two examples:
 
 ### Coming up
 
-**Coming up**, below the messages, lists what is scheduled on that hub or repeater, the next first, with the words it says there, its next time and how the last one went. Priority ones are marked. Any operator who may control it can **Pause**, **Resume** or **Remove** any of them, whoever added it. To change the days, the times or what was filled in, remove it and schedule the message again. A paused one can be resumed only if its message can be said there. A one-time message that has played, or one past its last date, stays at the end of the list as done until someone removes it. A repeater that can't speak still shows what is scheduled there, so that it can be removed.
+**Coming up**, below the messages, lists what is scheduled on that hub or repeater, the next first, with the words it says there, its next time and how the last one went. Priority ones are marked. Any operator who may control it can **Pause**, **Resume** or **Remove** any of them, whoever added it. To change the days, the times or what was filled in, remove it and schedule the message again. A paused one can be resumed only if its message can be said there, as far as that can be [checked](#on-a-repeater-behind-a-gate). A one-time message that has played, or one past its last date, stays at the end of the list as done until someone removes it. A repeater that can't speak still shows what is scheduled there, so that it can be removed.
 
 A scheduled message plays with the permissions of the person who added it. If their account is removed, or may no longer control the hub or repeater, it is skipped, and the list says so.
 

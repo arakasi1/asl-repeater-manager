@@ -108,6 +108,11 @@ class AmiClient:
         """The next message, asked for or not (events): for the key event listener's session."""
         return await self._read_message(timeout)
 
+    @property
+    def closed(self) -> bool:
+        """Whether the other side has closed the connection, so that nothing sent now would get there."""
+        return self.reader.at_eof()
+
     def abort(self) -> None:
         """Drop the connection now, without a logoff or waiting."""
         self.alive = False

@@ -75,7 +75,7 @@ function messageRow(item) {
     made.dataset.does = `${label} ${item.name}`;
     buttons.append(made);
   };
-  button(asks.length ? "Play…" : "Play", () => playMessage(item), silent || Boolean(stopped));
+  if (!sounds_state.repeater?.why) button(asks.length ? "Play…" : "Play", () => playMessage(item), silent || Boolean(stopped));
   if (item.saved && schedulePlaces().length) button("Schedule…", () => scheduleMessage(item), silent); // js/message-schedule.js
   if (changes && item.saved && sounds_state.info.can_save) {
     button("Edit", () => editMessage(item));

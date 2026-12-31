@@ -1,5 +1,5 @@
-"""Speaks on repeaters elsewhere, through the AMI gate in front of them: scheduled links' alerts (#153), and Announce
-(#154, ``gate_announce.py``).
+"""Speaks on repeaters elsewhere, through the AMI gate in front of them: scheduled links' alerts (#153), Announce
+(#154, ``gate_announce.py``) and scheduled messages (#373, ``gate_messages.py``).
 
 ``allstar-ami-gate`` answers a few commands itself, each an ordinary ``Action: Command`` on the repeater's own AMI login:
 
@@ -70,7 +70,8 @@ LONGEST_REASON = 200
 # What a gate's reason to refuse means here. It offers the login no such thing now, whatever it said before:
 NOT_OFFERED = re.compile(rf"login is read-only|(?:speak|play) is not enabled|[0-9]+ is not a local node|{NOT_PERMITTED}|{NO_SUCH_COMMAND}.*")
 # It can't take this text, or not now, which isn't a fault either:
-NOT_TAKEN = re.compile(r"the text (?:is longer than|has) .*|[0-9]+ already has [0-9]+ rendered texts.*|[0-9]+ has had [0-9]+ texts.*")
+NOT_TAKEN = re.compile(r"the text (?:is longer than|has) .*")
+NO_ROOM = re.compile(r"[0-9]+ already has [0-9]+ rendered texts.*|[0-9]+ has had [0-9]+ texts.*")
 RENDERING = re.compile(r"[0-9]+ is already rendering a text.*")
 NO_SOUND = re.compile(r"no sound named .*|no such sound")
 # It played nothing, because the text is gone or because it lost Asterisk, which leaves the text where it was.
@@ -126,16 +127,17 @@ class Remembered:
 
 
 class GateSpeaker:
-    """The gates in front of ``repeaters``: an alert's ``Speaker``, and what Announce speaks through (``speech``, ``render``
-    and ``speak``). One for the whole dashboard, so that a repeater's texts are made one at a time, whoever asked.
+    """The gates in front of ``repeaters``: an alert's ``Speaker``, and what Announce and scheduled messages speak through
+    (``speech``, ``render`` and ``speak``). One for the whole dashboard, so that a repeater's texts are made one at a time,
+    whoever asked.
 
-    ``ask(command, node, seconds)`` gives the raw answer to a command sent over
+    ``ask(command, node, seconds, last_look)`` gives the raw answer to a command sent over
     ``node``'s AMI login, on a session of its own when ``seconds`` is more than
     ``QUICK``, and ``login(node)`` tells the logins apart. ``said(words)`` spells
     them out for the voice (``NodeWords.said``): the gate speaks just what it is sent.
     """
 
-    def __init__(self, ask: Callable[[str, str, float], Awaitable[str]], *, login: Callable[[str], Hashable],
+    def __init__(self, ask: Callable[[str, str, float, Callable[[], None] | None], Awaitable[str]], *, login: Callable[[str], Hashable],
                  repeaters: Iterable[str], name: Callable[[str], str], said: Callable[[str], str]):
         self.ask = ask
         self.login = login
@@ -213,6 +215,10 @@ class GateSpeaker:
             return self._cannot(node, why, found.silent)
         return Offer(max_chars=found.max_chars)
 
+    def spoken(self, text: str) -> str:
+        """Finished wording as the gate is to get it."""
+        return self.said(unicodedata.normalize("NFC", text))
+
     async def render(self, node: str, spoken: str) -> Rendered:
         """Have the gate make ``spoken``, which it is sent as it is. Takes up to a minute, and longer when it is making
         another text. Raises Refused with the gate's reason, or AmiError."""
@@ -234,9 +240,15 @@ class GateSpeaker:
             raise Refused(NO_SENSE)
         return Rendered(ident, float(seconds), float(expires))
 
-    async def speak(self, node: str, ident: str) -> None:
-        """Play a rendered text, once. Raises Refused or AmiError."""
-        await self._tell(f"gate speak {node} {ident}", node)
+    async def speak(self, node: str, ident: str, last_look: Callable[[], None] | None = None) -> None:
+        """Play a rendered text, once. Raises Refused or AmiError, and whatever ``last_look`` raises: that is called as the
+        order is about to leave, after any wait for the connection, and nothing is sent when it raises."""
+        await self._tell(f"gate speak {node} {ident}", node, last_look=last_look)
+
+    @staticmethod
+    def passes(reason: str) -> bool:
+        """Whether what the gate refused a text for may be over in a moment. It played nothing then."""
+        return reason == NO_ASTERISK or any(known.fullmatch(reason) for known in (RENDERING, NO_ROOM, TEXT_GONE))
 
     def refusal(self, node: str, reason: str) -> str:
         """The gate's reason in a sentence. What it offers is asked anew when it no longer offers this."""
@@ -291,13 +303,13 @@ class GateSpeaker:
         told = self.refusal(alert.node, reason)
         if TEXT_GONE.fullmatch(reason) or reason == NO_ASTERISK:
             return Unplayed(told, lost=reason != NO_ASTERISK)
-        return Skip(told) if any(known.fullmatch(reason) for known in (NOT_OFFERED, NOT_TAKEN, RENDERING)) else Broken(told)
+        return Skip(told) if any(known.fullmatch(reason) for known in (NOT_OFFERED, NOT_TAKEN, NO_ROOM, RENDERING)) else Broken(told)
 
     # ---- the wire ----
 
-    async def _tell(self, command: str, node: str, seconds: float = QUICK) -> list[str]:
+    async def _tell(self, command: str, node: str, seconds: float = QUICK, last_look: Callable[[], None] | None = None) -> list[str]:
         """The answer's lines. Raises Refused with the reason, or AmiError."""
-        return answer_lines(await self.ask(command, node, seconds))
+        return answer_lines(await self.ask(command, node, seconds, last_look))
 
 
 def answer_lines(raw: str) -> list[str]:
