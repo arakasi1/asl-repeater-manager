@@ -21,11 +21,16 @@ one is got ready, which can mean making its speech, and then waits until its nod
 quiet. A Priority one plays at once, so it is got ready in the minute before
 (``get_ready``). That decides nothing: whether it runs is still up to ``run_due``,
 and what was got ready is only used if it is what the action plays by then. Either
-is dropped when someone changed it meanwhile.
+is dropped when someone changed it meanwhile. When its new time comes, or someone runs
+it, before the dropped one has found out, that is a play of its own (``_Start``).
 
 Behind an AMI gate (#373) what stops a play may pass: the gate is silent, or busy with another text. There a play is
 tried again, and all of it, getting ready and waiting too, has ``LATEST`` seconds from its set time
-(``_play_in_time``). Nothing is sent after that. Everywhere else a play is tried once.
+(``_play_in_time``). Nothing is sent after that. Everywhere else a play is tried once, and a Polite one waits
+for as long in all, however often its message is edited meanwhile.
+
+On a repeater scheduled messages take turns, with the alerts of scheduled links too (turns.py, #375). One that has to wait for its turn
+has those ``LATEST`` seconds on the dashboard's own Asterisk as well. Its message is looked at again after that wait.
 
 A result starts with "skipped" when the action wasn't to run and with "failed" when it
 didn't work. Either raises the ⚠, unless someone meant it to be so.
@@ -40,6 +45,7 @@ from collections.abc import Awaitable, Callable, Collection, Iterable
 from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum, auto
+from functools import partial
 from typing import TYPE_CHECKING, TypeVar
 
 from . import schedule_verbs
@@ -50,6 +56,7 @@ from .hearers import WouldHear
 from .message_schedule import is_message_schedule, may_schedule
 from .schedule import ACTIONS, PRIORITY, VERB_ACTIONS, Job, ScheduleStore, validate
 from .schedule_flags import ACTION, MESSAGE
+from .turns import MESSAGE_ON, Turns
 from .verbs import Verbs, refused
 
 if TYPE_CHECKING:
@@ -110,7 +117,7 @@ class TryAgain(ValueError):
 
 
 class _TooLate(Exception):
-    """The time a play has is over."""
+    """The time a play has is over; the text is why it didn't play, when that is known here."""
 
 
 class _Barred(Exception):
@@ -119,6 +126,10 @@ class _Barred(Exception):
 
 class _Outdated(Exception):
     """What is ready isn't what the play says any more."""
+
+
+class _NotItsTurn(Exception):
+    """Something else came first after all."""
 
 
 @dataclass(frozen=True)
@@ -131,14 +142,32 @@ class Ready:
 
     Behind a gate ``play`` gets a function to call as the order leaves, with no wait in between: it raises when the play
     isn't to go out after all. TryAgain means that nothing did, and ``current()`` tells whether this can be played again.
+    ``seconds`` is how long it takes, for the turns on a repeater.
     """
 
     current: Callable[[], bool]
     play: Callable[..., Awaitable[object]]
+    seconds: float = 0.0
 
 
-def _same_play(one: Job, other: Job) -> bool:
-    return all(getattr(one, key) == getattr(other, key) for key in WHAT_PLAYS)
+def _same_play(one: Job, other: Job | None) -> bool:
+    return other is not None and all(getattr(one, key) == getattr(other, key) for key in WHAT_PLAYS)
+
+
+@dataclass(eq=False)
+class _Start:
+    """A play that was started, until it is over: ``job`` as it was then, and the time it is ``due``.
+
+    ``before`` is the job as stored when it began, and ``held`` what it waits for while it isn't its turn. It is
+    ``replaced`` once the job was edited and started anew, and then never plays, whatever the job is made to be after that.
+    """
+
+    job: Job
+    due: float
+    task: asyncio.Task[str] | None = None
+    before: Job | None = None
+    held: str = ""
+    replaced: bool = False
 
 
 class ScheduledActions:
@@ -152,17 +181,18 @@ class ScheduledActions:
     For the plays: ``sounds`` gives the names that can be scheduled, ``sayable`` raises
     ValueError when a job's message can't be said on its node, ``ready`` gets one ready to
     play (``Ready``), or raises ValueError or AmiError, and ``clear`` returns once a node is
-    quiet or raises StayedBusy; it takes how long to wait, and by which clock and sleep. ``play`` does it all in one go, for
-    a site without node roles. ``gated`` tells whether a node plays through a gate, and ``words`` what a play says, for the log.
+    quiet or raises StayedBusy; it takes how long to wait, and by which clock and sleep.
+    ``gated`` tells whether a node plays through a gate, and ``words`` what a play says,
+    for the log. ``turns`` are those on the repeaters.
     """
 
     def __init__(self, store: ScheduleStore | None, settings: Settings, verbs: Verbs, *, account: Callable[[str], User | None],
                  barred: Callable[[str, Iterable[str]], str], send: Callable[[str, str], Awaitable[Result]],
                  record: Callable[..., None], flag: Callable[..., Awaitable[None]], make_way: Callable[[Job], Awaitable[None]],
                  sounds: Callable[[], Collection[str]], sayable: Callable[[Job], None], ready: Callable[[Job], Awaitable[Ready]],
-                 clear: Callable[..., Awaitable[None]], play: Callable[[Job], Awaitable[None]],
+                 clear: Callable[..., Awaitable[None]],
                  gated: Callable[[str], Awaitable[bool]] | None = None, words: Callable[[Job], str] = lambda job: "",
-                 clock: Callable[[], float] = lambda: time.time()):
+                 turns: Turns | None = None, clock: Callable[[], float] = lambda: time.time()):
         self.store = store
         self.settings = settings
         self.verbs = verbs
@@ -176,17 +206,22 @@ class ScheduledActions:
         self.sayable = sayable
         self.ready = ready
         self.clear = clear
-        self.play = play
         self.gated = gated
         self.words = words
+        self.turns = turns or Turns()
         self.clock = clock
-        # The plays that are got ready, wait for their node or play now, by job id.
-        self.plays: dict[int | None, asyncio.Task[str]] = {}
-        # The time each of them is for. One still waiting when its next time comes is for that one then.
-        self._due: dict[int | None, float] = {}
+        # The last start of each job, by its id, while that is got ready, waits for its node or plays now.
+        self._starts: dict[int | None, _Start] = {}
+        # Those and the replaced ones, which still have to find out that they don't play.
+        self._playing: set[asyncio.Task[str]] = set()
         # What is got ready for the next minute, by job id, with the job as it was then. None is what couldn't be.
         self._ahead: dict[int | None, tuple[Job, asyncio.Task[Ready | None]]] = {}
         self._making: set[asyncio.Task[Ready | None]] = set()
+
+    @property
+    def plays(self) -> dict[int | None, asyncio.Task[str]]:
+        """The plays under way, by job id: of one that was edited and started anew, the new one."""
+        return {job_id: start.task for job_id, start in self._starts.items()}
 
     # ---- may this user? ----
 
@@ -264,7 +299,7 @@ class ScheduledActions:
         """
         coming = [job for job in self.store.jobs() if self._is_priority(job) and any(map(job.runs_at, moments))]
         # One that was paused, say. What a play that was just started is still to take stays.
-        for job_id in self._ahead.keys() - {job.id for job in coming} - self.plays.keys():
+        for job_id in self._ahead.keys() - {job.id for job in coming} - self._starts.keys():
             del self._ahead[job_id]
         for job in coming:
             if job.id not in self._ahead and not self._barred(job):
@@ -287,27 +322,30 @@ class ScheduledActions:
 
     def under_way(self) -> list[asyncio.Task]:
         """All that runs in the background, for whoever stops the service."""
-        return [*self.plays.values(), *self._making]
+        return [*self._playing, *self._making]
 
     async def run_now(self, job: Job, *, by: str, peer: str) -> str:
         """``run`` for Run now, which doesn't wait out a busy node."""
         if not self._plays_apart(job):
             return await self.run(job, by=by, peer=peer)
-        task = self._start_play(job, self.clock(), by=by, peer=peer)
-        done, _ = await asyncio.wait({task}, timeout=RUN_NOW_WAIT)
+        start = self._start_play(job, self.clock(), by=by, peer=peer)
+        done, _ = await asyncio.wait({start.task}, timeout=RUN_NOW_WAIT)
         if done:
-            return task.result()
+            return start.task.result()
+        if start.held:
+            return f"not played yet: {start.held}; Last run will say how it went"
         if await self._is_gated(job):
             return f"not played yet: it is tried for {LATEST / 60:g} minutes, and Last run will say how it went"
         if self._is_priority(job):
             return "still making the speech; Last run will say how it went"
         return f"waiting for {self.verbs.name(job.node)} to be unkeyed; Last run will say how it went"
 
-    async def run(self, job: Job, *, by: str = "", peer: str = "schedule") -> str:
-        """Run one job as its owner, store the result, and log it. ``by`` is whoever pressed Run now."""
+    async def run(self, job: Job, *, by: str = "", peer: str = "schedule", start: _Start | None = None) -> str:
+        """Run one job as its owner, store the result, and log it. ``by`` is whoever pressed Run now, and ``start`` the play
+        this is, when it was started in the background."""
         stopped, expected = None, False
         try:
-            result = await self._run_job(job, by)
+            result = await self._run_job(job, by, start or _Start(job, self.clock()))
         except WouldHear as exc:  # nothing has to be put right, so it isn't flagged
             result, expected = f"skipped: {exc}", True
         except ChangedByHand as exc:  # the same
@@ -317,7 +355,8 @@ class ScheduledActions:
             if not self.settings.has_roles():
                 raise
             result, stopped = "failed: the dashboard was stopped while this ran", exc
-        self.store.finished(job.id, self.clock(), result)
+        if start is None or not start.replaced:  # its last run is the one that took its place
+            self.store.finished(job.id, self.clock(), result)
         what = job.target or job.sound or job.template
         log.info("schedule: job %s (%s %s on %s) %s", job.id, job.action, what, job.node, result)
         self.record(
@@ -342,7 +381,7 @@ class ScheduledActions:
         what = " ".join(filter(None, [ACTIONS.get(job.action, job.action), job.target or job.sound or job.template]))
         await self.flag(job.node, f"{what}: {result}", kind=kind)
 
-    async def _run_job(self, job: Job, by: str) -> str:
+    async def _run_job(self, job: Job, by: str, start: _Start) -> str:
         if barred := self._barred(job):
             return barred
         if job.action in VERB_ACTIONS:  # checked for whoever pressed Run now too
@@ -351,7 +390,7 @@ class ScheduledActions:
             return await schedule_verbs.run_verb(self.verbs, job, users, **({"wait": 0.0} if by else {}))
         try:
             if job.action == "play":
-                return await self._play(job)
+                return await self._play(job, start)
             if job.action == "command":
                 if job.template not in {item.command for item in self.settings.commands}:
                     return "skipped: that command is no longer in commands.ini"
@@ -378,75 +417,130 @@ class ScheduledActions:
     async def _is_gated(self, job: Job) -> bool:
         return self.gated is not None and await self.gated(job.node)
 
-    def _start_play(self, job: Job, due: float, *, by: str = "", peer: str = "schedule") -> asyncio.Task[str]:
-        """Run a play that waits in the background; the task holds its result. ``due`` is the time it is set for.
+    def _start_play(self, job: Job, due: float, *, by: str = "", peer: str = "schedule") -> _Start:
+        """Run a play that waits in the background; its task holds the result. ``due`` is the time it is set for.
 
-        A play still waiting from an earlier start isn't started again.
+        One still waiting from an earlier start isn't started again: it is for this time then. But one that was edited
+        since won't play, so this takes its place.
         """
         async def run() -> str:
             try:
-                return await self.run(job, by=by, peer=peer)
+                return await self.run(job, by=by, peer=peer, start=start)
             except Exception:
                 log.exception("schedule: job %s failed", job.id)
                 await self._flag_job(job, UNEXPECTED)
                 return UNEXPECTED
 
-        def over(_task: asyncio.Task[str]) -> None:
-            del self.plays[job.id], self._due[job.id]
+        def over(task: asyncio.Task[str]) -> None:
+            self._playing.discard(task)
+            if self._starts.get(job.id) is start:
+                del self._starts[job.id]
 
         # Not later than now: a time that the clocks skip runs as they jump, and would be up to an hour from now.
-        self._due[job.id] = min(due, self.clock())
-        task = self.plays.get(job.id)
-        if task is None:
-            task = self.plays[job.id] = asyncio.create_task(run(), name=f"play-{job.id}")
-            task.add_done_callback(over)
-        return task
+        due = min(due, self.clock())
+        if waiting := self._starts.get(job.id):
+            # ``job`` may be the older one: run_due has read it before it waited for a scheduled link to end.
+            if _same_play(waiting.job, job) or _same_play(waiting.job, self.store.get(job.id)):
+                waiting.due = due
+                return waiting
+            waiting.replaced = True
+        start = self._starts[job.id] = _Start(job, due)
+        start.task = asyncio.create_task(run(), name=f"play-{job.id}")
+        self._playing.add(start.task)
+        start.task.add_done_callback(over)
+        return start
 
-    async def _play(self, job: Job) -> str:
+    async def _play(self, job: Job, start: _Start) -> str:
         if not self._plays_apart(job):
-            await self.play(job)
+            await (await self.ready(job)).play()
             return f"played {job.sound}"
-        before = self.store.get(job.id)
-        if await self._is_gated(job):
-            return await self._play_in_time(job, before)
-        ahead = self._from_ahead(job)
-        ready = ahead and await ahead or await self.ready(job)  # first, so that it can play as soon as the node is clear
-        while True:
-            if not self._is_priority(job):
-                try:
-                    await self.clear(job.node)
-                except StayedBusy as exc:  # one that isn't to play any more didn't fail
-                    return self._barred_waiting(job, before) or f"failed: {exc}"
-            if barred := self._barred_waiting(job, before):  # minutes may have passed
-                return barred
-            if ready.current():
-                break
-            ready = await self.ready(job)  # its message was edited, and making the new speech takes a while too
-        await ready.play()
+        # Behind a gate the steps are in another order (_play_in_time). Here whether it is its turn is asked last, after the
+        # wait for a gap, since nothing looks again as the order leaves.
+        start.before = self.store.get(job.id)
+        gated = await self._is_gated(job)
+        if barred := self._barred_waiting(start):  # so it doesn't take what is ready for the job as it is now
+            return barred
+        if gated:
+            return await self._play_in_time(job, start)
+        due, waited, since = start.due, "", None  # ``since`` is when its first wait for a gap began, which has those minutes too
+        turns = self.turns if is_message_schedule(self.settings, job) else Turns()  # an admin's other sounds take none
+        try:
+            ahead = self._from_ahead(job)
+            ready = ahead and await ahead or await self.ready(job)  # first, so that it can play as soon as the node is clear
+            while True:
+                if not self._is_priority(job):
+                    if since is None:
+                        since = self.clock()
+                        await self.clear(job.node)
+                    elif waited:
+                        await self.clear(job.node, self._left(due), self.clock, asyncio.sleep)
+                    else:  # what is left of them
+                        await self.clear(job.node, self._left(since))
+                if barred := self._barred_waiting(start):  # minutes may have passed
+                    return barred
+                if not ready.current():
+                    ready = await self.ready(job)  # its message was edited, and making the new speech takes a while too
+                elif turns.in_the_way(job.node, ready.seconds):
+                    waited = await self._its_turn(start, ready, partial(self._left, due))
+                else:
+                    if waited:
+                        self._left(due)
+                    break
+        except _TooLate as exc:
+            changed = f"it couldn't play within {LATEST / 60:g} minutes: its wording was changed while it waited"
+            return self._barred_waiting(start) or f"failed: {str(exc) or waited or changed}"
+        except (AmiError, ValueError) as exc:  # one that isn't to play any more didn't fail
+            return self._barred_waiting(start) or f"failed: {exc}"
+        with turns.order(job.node, ready.seconds, MESSAGE_ON) as leaves:
+            leaves()
+            await ready.play()
         return f"played {job.sound}"
 
-    async def _play_in_time(self, job: Job, before: Job | None) -> str:
+    def _left(self, due: float) -> float:
+        """How many seconds a play set for ``due`` has until it is too late."""
+        seconds = due + LATEST - self.clock()
+        if seconds <= 0:
+            raise _TooLate
+        return seconds
+
+    async def _its_turn(self, start: _Start, ready: Ready, left: Callable[[], float]) -> str:
+        """Return once nothing is in the way of it on its node, with what was, as a reason for having no time after that."""
+        why = ""
+        try:
+            while held := self.turns.in_the_way(start.job.node, ready.seconds):
+                start.held, why = held, f"it couldn't play within {LATEST / 60:g} minutes of its time: {held}"
+                await asyncio.sleep(min(left(), LOOK))
+        except _TooLate:
+            raise _TooLate(why) from None
+        finally:
+            start.held = ""
+        return why
+
+    async def _play_in_time(self, job: Job, start: _Start) -> str:
         """``_play`` behind a gate: again after whatever may pass, and all of it within ``LATEST`` of the time it is for.
 
         An order to play that got no answer raises AmiError and isn't given again: it may have been heard.
+
+        The steps are in another order than in ``_play``: it waits for its turn before it waits for a gap, since all of it is
+        looked at once more as the order leaves (``last_look``). ``_play`` has no such look, so it asks about its turn last.
         """
-        started, ready, why = self.clock(), None, ""
+        ready, why = None, ""
 
         def left() -> float:
-            seconds = self._due.get(job.id, started) + LATEST - self.clock()
-            if seconds <= 0:
-                raise _TooLate
-            return seconds
+            return self._left(start.due)
 
         def refuse_barred() -> None:
-            if barred := self._barred_waiting(job, before):
+            if barred := self._barred_waiting(start):
                 raise _Barred(barred)
 
-        def last_look() -> None:
+        def last_look(leaves: Callable[[], None]) -> None:
             refuse_barred()
             left()
             if not ready.current():
                 raise _Outdated
+            if self.turns.in_the_way(job.node, ready.seconds):
+                raise _NotItsTurn
+            leaves()
 
         try:
             if ahead := self._from_ahead(job):
@@ -457,11 +551,13 @@ class ScheduledActions:
                         refuse_barred()  # before the gate gives one of its few places to a text for nothing
                         ready = await self._within(left, self.ready(job))
                         why = ""
+                    why = await self._its_turn(start, ready, left) or why
                     if not self._is_priority(job):
                         await self.clear(job.node, left(), self.clock, asyncio.sleep)
-                    await ready.play(last_look)
+                    with self.turns.order(job.node, ready.seconds, MESSAGE_ON) as leaves:
+                        await ready.play(partial(last_look, leaves))
                     return f"played {job.sound}"
-                except _Outdated:
+                except (_Outdated, _NotItsTurn):
                     continue
                 except StayedBusy as exc:
                     why = str(exc)
@@ -471,11 +567,11 @@ class ScheduledActions:
                     await self._within(left, asyncio.sleep(AGAIN))
         except _Barred as exc:
             return str(exc)
-        except _TooLate:
-            failed = why or f"it couldn't play within {LATEST / 60:g} minutes of its time"
+        except _TooLate as exc:
+            failed = str(exc) or why or f"it couldn't play within {LATEST / 60:g} minutes of its time"
         except ValueError as exc:
             failed = str(exc)
-        return self._barred_waiting(job, before) or f"failed: {failed}"  # one that isn't to play any more didn't fail
+        return self._barred_waiting(start) or f"failed: {failed}"  # one that isn't to play any more didn't fail
 
     async def _within(self, left: Callable[[], float], work: Awaitable[T]) -> T:
         """What ``work`` gives, stopping it once ``left`` raises _TooLate."""
@@ -489,21 +585,18 @@ class ScheduledActions:
                 task.cancel()
                 await asyncio.gather(task, return_exceptions=True)
 
-    def _barred_waiting(self, job: Job, before: Job | None) -> str:
+    def _barred_waiting(self, start: _Start) -> str:
         """Why the job's owner may not have it played any more; raises ChangedByHand when ``_changed_waiting`` has a reason."""
-        if changed := self._changed_waiting(job, before):
+        if changed := self._changed_waiting(start):
             raise ChangedByHand(changed)
-        return self._barred(self.store.get(job.id))
+        return self._barred(self.store.get(start.job.id))
 
-    def _changed_waiting(self, job: Job, before: Job | None) -> str:
-        """Why a play that waited must not go out now; "" when it still may.
-
-        ``before`` is the job as stored when the wait began.
-        """
-        now = self.store.get(job.id)
+    def _changed_waiting(self, start: _Start) -> str:
+        """Why a play that waited must not go out now; "" when it still may."""
+        now, before = self.store.get(start.job.id), start.before
         if now is None:
             return "skipped: it was removed while it waited to play"
-        if not _same_play(now, job):
+        if start.replaced or not _same_play(now, start.job):
             return "skipped: it was edited while it waited to play"
         # A one-time job due meanwhile (Run now pressed just before) turned itself off: nobody paused it.
         over = now.date and now.next_run(self.clock()) is None

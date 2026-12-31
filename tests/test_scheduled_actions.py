@@ -44,7 +44,7 @@ class ActionsCase(unittest.IsolatedAsyncioTestCase):
         self.actions = ScheduledActions(
             self.store, self.settings, verbs, account=self.users.get, barred=self.barred, send=self.send, record=self.record,
             flag=self.flag, make_way=self.make_way, sounds=lambda: [SOUND, MESSAGE], sayable=self.sayable, ready=self.ready,
-            clear=self.clear, play=self.play)
+            clear=self.clear)
 
     async def send(self, command, local):
         self.happened.append(command)
@@ -312,7 +312,7 @@ class StockPlayTests(ActionsCase):
         self.quiet.clear()
         job = self.job("play")
         await self.actions.run_due(DUE)
-        self.assertEqual((self.happened, self.result(job)), (["way for play", f"play {SOUND}"], f"played {SOUND}"))
+        self.assertEqual((self.happened, self.result(job)), (["way for play", "ready", f"play {SOUND}"], f"played {SOUND}"))
 
 
 if __name__ == "__main__":

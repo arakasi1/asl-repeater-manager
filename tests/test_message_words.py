@@ -321,7 +321,7 @@ class MissingSettingTests(NodeWordingCase):
     async def test_an_edit_during_the_wait_for_a_quiet_moment_is_what_plays(self):
         await self.save()
 
-        async def edited(_node):
+        async def edited(_node, *_left):
             await self.call("op", "edit", {"name": NET, "title": "Net", "text": "{club} net is off.", "voice": AMY, "node": HUB})
 
         self.engine.wait_until_clear = edited

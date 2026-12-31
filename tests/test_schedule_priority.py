@@ -303,6 +303,19 @@ class ChangedTests(PriorityCase):
         self.assertEqual((self.logged()[-1][3], self.sent), ("skipped: it was edited while it waited to play", []))
         self.assertIn("now Wed 19:00 play sound (Priority)", self.logged()[-2][3])
 
+    async def test_its_new_time_plays_though_the_old_one_is_still_waiting(self):
+        polite = await self.schedule("ada")
+        await self.start()
+        await self.still_waiting()
+        await self.edit(polite, mode="priority", at="19:02")
+        await self.run_at(DAY, "19:02")
+        played = [f"rpt playback {HUB} {self.library}/{NET}"]
+        self.assertEqual((self.sent, await self.last()), (played, f"played {NET}"))
+        self.talking = False
+        await asyncio.gather(*self.engine.scheduled_actions.under_way())
+        self.assertEqual((self.sent, await self.last()), (played, f"played {NET}"))
+        self.assertEqual([row[3] for row in self.logged()[-2:]], [f"played {NET}", "skipped: it was edited while it waited to play"])
+
     async def test_another_sound_picked_in_the_minute_before_is_what_plays(self):
         made = await self.schedule("ada", mode="priority")
         self.look_ahead()
@@ -344,6 +357,28 @@ class ChangedTests(PriorityCase):
         self.talking = False
         await self.over()
         self.assertEqual(self.said(), ["The picnic is off."])
+
+    async def test_new_wording_gives_a_polite_one_no_more_than_the_rest_of_its_5_minutes(self):
+        for made, late, why in ((2, 0, "Hub stayed busy for 2 seconds"),
+                                (4, 2, "it couldn't play within 5 minutes: its wording was changed while it waited")):
+            with self.subTest(why):
+                (self.root / "go").touch()
+                self.talking = True
+                job = await self.event(mode="polite", words={"what": why})
+                await self.start()
+                await self.still_waiting()
+                self.hold_speech()
+                (self.root / "go").unlink()
+                self.now += 298
+                await self.call("op", "edit", {"name": EVENT, "title": "Event", "text": f"{{what}} is off{'.' * made}", "voice": AMY})
+                self.talking = False
+                await self.until(lambda: self.made() == made)
+                self.talking = True
+                self.now += late
+                self.let_go()
+                await self.over()
+                self.assertEqual((await self.last(), self.sent), (f"failed: {why}", []))
+                await self.ask("DELETE", f"/api/message-schedules/{job['id']}")
 
     async def test_wording_that_can_no_longer_be_said_there_fails_with_the_reason(self):
         await self.event()

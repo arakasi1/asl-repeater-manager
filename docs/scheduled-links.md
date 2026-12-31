@@ -220,6 +220,7 @@ People who dialed in to your hubs are your own users, and do hear it. While an a
 - The warning before the start waits until nobody is talking on the node. If it can't be over before the start, it isn't played. The start never waits for it.
 - At the end, the drop waits for a repeater's warning: at most 30 seconds until it is ready and nobody is talking, and then its length. On a hub, the old links wait in the same way for the confirmation, since they may lead to an outside node again. A repeater's confirmation waits for up to a minute, and holds up nothing.
 - When something else starts on the same hub or node, the alerts at the end are over half a minute before that, or aren't played. At the [limit](#the-end-waits-for-a-pause) they play as at any other end, so a repeater's warning has half a minute to find a gap, and is left out when nobody stops talking.
+- On a repeater, an alert goes before a [scheduled message](announce.md#after-a-scheduled-links-alert) that is due at the same time. It waits for one that is already playing, or for another alert there, as it does for people talking, and no longer than that.
 - Right before it plays, it is checked again that the scheduled link is still on and unchanged, that its owner may still control the node, and that the node is still where the alert says.
 - None is played twice, also not after a restart.
 

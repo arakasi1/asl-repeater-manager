@@ -40,11 +40,14 @@ class Ear:
     ``merge`` makes transmissions of key-ups, as the daily totals get them, and
     ``live`` gives the key-ups still going on. They are merged when someone
     asks: a relay can be stored before the kerchunk it carried.
+    ``unsure`` is whether one still going on may turn out to be a kerchunk.
     """
 
-    def __init__(self, merge: Callable[[list[dict], float], list[dict]], live: Callable[[float], list[dict]], keep: float):
+    def __init__(self, merge: Callable[[list[dict], float], list[dict]], live: Callable[[float], list[dict]], keep: float,
+                 unsure: Callable[[Mapping[str, Any]], bool]):
         self.merge = merge
         self.live = live
+        self.unsure = unsure
         self.keep = keep
         self._rows: list[dict] = []
         self._since: dict[str, float] = {}
@@ -68,11 +71,14 @@ class Ear:
         # Either way round: polls go on while a tick that began at ``now`` reads the links.
         return node in self._polled and abs(now - self._polled[node]) <= STALE_AFTER
 
-    def silence(self, traffic: Traffic, now: float) -> float:
-        """For how long there is known to have been none of ``traffic``; 0 while someone is keyed."""
+    def silence(self, traffic: Traffic, now: float, *, at_most: bool = False) -> float:
+        """For how long there is known to have been none of ``traffic``; 0 while someone is keyed.
+
+        ``at_most`` is how long it may turn out to have been: a key-up that may yet be a kerchunk is taken for one.
+        """
         since = min((self._since[node] for node in traffic.heard_at if self._hears(node, now)), default=now)
         for item in self.merge([*self._rows, *self.live(now)], now):
-            if item["kerchunk"] or not traffic.counts(item):
+            if item["kerchunk"] or not traffic.counts(item) or at_most and self.unsure(item):
                 continue
             if item["live"]:
                 return 0.0
@@ -132,6 +138,10 @@ class EndWait:
         if waited < -ahead:
             return False
         return waited + ahead >= self.limit or self.ear.silence(on_hub(run, self.verbs), now) >= self.pause - ahead
+
+    def soonest(self, run: Run, now: float) -> float:
+        """When the pause can be there at the earliest, going by what was heard so far."""
+        return now + max(0.0, self.pause - self.ear.silence(on_hub(run, self.verbs), now, at_most=True))
 
     def judge(self, run: Run, now: float, coming: str) -> tuple[str, str]:
         """The phase a run whose end time has passed is in now, and why.

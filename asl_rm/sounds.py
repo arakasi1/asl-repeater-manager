@@ -20,6 +20,7 @@ import shutil
 import stat
 import tempfile
 import unicodedata
+import wave
 from pathlib import Path
 from typing import Awaitable, Callable
 
@@ -204,6 +205,18 @@ class Sounds:
     @staticmethod
     def _entry(name: str, seconds: float | None) -> dict:
         return {"name": name, "seconds": seconds, "saved": name.startswith(ANNOUNCE_DIR + "/")}
+
+    def lengths(self) -> dict[str, float | None]:
+        """How many seconds each sound of the library takes; None when that can't be read."""
+        return {entry["name"]: self._wav_seconds(entry["name"]) if entry["seconds"] is None else entry["seconds"]
+                for entry in self.library()}
+
+    def _wav_seconds(self, name: str) -> float | None:
+        try:
+            with wave.open(f"{self.dir / name}.wav", "rb") as sound:
+                return round(sound.getnframes() / sound.getframerate(), 1)
+        except (OSError, EOFError, ValueError, ZeroDivisionError, wave.Error):
+            return None
 
     def resolve(self, name: str) -> str:
         if not any(entry["name"] == name for entry in self.library()):

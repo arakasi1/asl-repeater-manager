@@ -74,6 +74,7 @@ class PlayTests(RepeaterMessageCase):
         await self.until(lambda: self.sent)
         self.assertEqual(self.sent, [f"rpt localplay {MESA} {self.library}/{JINGLE}"])
         self.keyed = False
+        self.now += 60  # and until the other is over
         await self.until(lambda: len(self.sent) == 2)
         self.assertEqual(self.sent[1], f"rpt localplay {MESA} {self.library}/{NET}")
         await self.until(lambda: not self.engine.scheduled_actions.plays)

@@ -117,7 +117,7 @@ On a site with [node roles](features.md#node-roles-labels-and-hub-membership), o
 - **If someone is talking:** **Polite** (the default) waits until nobody is, for up to 5 minutes. **Priority** plays at the set time, on top of whoever is talking.
 - **It will play** lists the next dates and times as you pick, worked out by the server with the rule the schedule itself runs by, so a wrong day or hour is easy to see before you save. When the clocks go forward, a time in the skipped hour is shown, and plays, as they jump; when they go back, a time in the repeated hour plays once.
 
-When its time comes, a Polite one waits until nobody is talking and fails if the hub or repeater stays busy for 5 minutes. A Priority one plays then, within the 10 seconds that every scheduled action can take; if its speech has to be made, that is done in the minute before. With `holdofftelem = 1` in the node's `rpt.conf`, app_rpt itself may hold it until nobody is talking. Either plays the wording the message has by then, and doesn't play if someone pauses, edits or removes it while it waits or its speech is made. On a hub, either is skipped while [an outside node would hear it](#when-an-outside-node-would-hear-it): nobody is there to ask. On a repeater's own radio nobody else hears it, so it plays. A skipped one isn't played later. Two times so close together that the first is still waiting play as one.
+When its time comes, a Polite one waits until nobody is talking and fails if the hub or repeater stays busy for 5 minutes. A Priority one plays then, within the 10 seconds that every scheduled action can take, except on a repeater where [an alert goes first](#after-a-scheduled-links-alert); if its speech has to be made, that is done in the minute before. With `holdofftelem = 1` in the node's `rpt.conf`, app_rpt itself may hold it until nobody is talking. Either plays the wording the message has by then, and doesn't play if someone pauses, edits or removes it while it waits or its speech is made. New wording doesn't make a Polite one wait for longer than those 5 minutes. On a hub, either is skipped while [an outside node would hear it](#when-an-outside-node-would-hear-it): nobody is there to ask. On a repeater's own radio nobody else hears it, so it plays. A skipped one isn't played later. Two times so close together that the first is still waiting play as one.
 
 ### On a repeater behind a gate
 
@@ -129,6 +129,10 @@ A repeater with its own Asterisk elsewhere speaks a scheduled message through it
 - **A problem that may pass is tried again** until 5 minutes after the set time: the gate doesn't answer, is making another text, has too many texts waiting, or lost its connection to Asterisk. A Polite one's wait for a quiet moment is part of those 5 minutes. After that it fails, and nothing plays later.
 - **Any other problem fails at once,** such as speech turned off at the gate, or a missing callsign.
 - **When the gate stops answering just as the message should play,** it isn't sent again, so that nobody hears it twice. The result says that it isn't known whether it played.
+
+### After a scheduled link's alert
+
+On a repeater, a scheduled message and the [alerts of scheduled links](scheduled-links.md#what-it-says-on-the-air) take turns, and so do two messages. The alert goes first: a message waits while one is due or playing, a Priority one too, and doesn't start when it would still be playing as one comes due. It waits until 5 minutes after its set time at most, and then fails with a **⚠** that names the reason. Hubs, other repeaters and Announce by hand don't wait.
 
 ### Every month
 

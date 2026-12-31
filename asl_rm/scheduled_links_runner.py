@@ -161,6 +161,8 @@ AFTER_ALERT = 60.0
 END_ROOM = 30.0
 # The longest that a warning waits for its node to be unkeyed, however early it was due.
 WARNING_WAIT = 300.0
+# How often it is asked whether an alert that keeps a scheduled message waiting still applies: that reads several nodes.
+ASK_AGAIN = 10.0
 # The scheduled actions that change links. A sound or a command is no reason to cut a conversation short.
 LINKING = LINK_ACTIONS | VERB_ACTIONS | {"disconnect_all"}
 # The phases in which the node is still on the target.
@@ -170,6 +172,33 @@ UNEXPECTED = "an unexpected error, see the service's log"
 
 START, WAIT, END, RESTORE = "scheduled link start", "scheduled link wait", "scheduled link end", "scheduled link restore"
 ALERT, START_WAIT = "scheduled link alert", "scheduled link start wait"
+
+
+class _Telling:
+    """An alert that is to play now, ``of`` a scheduled link or its run, until it is over or given up.
+
+    It may wait for minutes for its node to be unkeyed, and only then does ``AlertPlayer`` ask whether it still applies.
+    Meanwhile it is ``moot`` when it doesn't, as when somebody has linked the node already, and keeps no message waiting.
+    It still plays if that changes in its time. That is only looked into while a message is ``kept`` waiting.
+    """
+
+    def __init__(self, of: ScheduledLink | Run):
+        self.of = of
+        self.moot = False
+        self.kept = asyncio.Event()
+
+    async def watch(self, still: Callable[[], Awaitable[str]]) -> None:
+        """Keep ``moot`` true to what ``still`` says (``AlertPlayer.play``) for as long as messages ask."""
+        try:
+            while True:
+                await self.kept.wait()
+                self.kept.clear()
+                self.moot = bool(await still())
+                await asyncio.sleep(ASK_AGAIN)
+                self.moot = self.moot and self.kept.is_set()  # nobody asked, so it is out of date when the next one does
+        except Exception:
+            self.moot = False
+            log.exception("scheduled links: could not tell whether an alert of %s applies", self.of.name)
 
 
 class _LeftAlone(Exception):
@@ -258,6 +287,8 @@ class ScheduledLinkRunner:
         # When each run's link was dropped, and the confirmations that its tick waits for after everything else.
         self._left: dict[int, float] = {}
         self._confirming: list[asyncio.Task[None]] = []
+        # The alerts that are to play now, by what they are of (``Alert.of``), until they are over or given up.
+        self._telling: dict[tuple[str, int, str], _Telling] = {}
         # What has been told already and stays true until someone does something about it.
         self._told_once: set[tuple[str, int]] = set()
         # Since when a hub that a run couldn't read answers without showing its node, by run and hub.
@@ -1532,8 +1563,11 @@ class ScheduledLinkRunner:
         back = self._names(item.remote for item in run.dropped if item.remote in here)
         left = self._left.pop(run.id, -math.inf)
         if run.node in self.verbs.repeaters and self.alerts.clock() - left <= AFTER_ALERT:
-            self._confirming.append(self._work(("confirmation", run.id), self._tell_end(
-                run, AFTER, self._next_after(run, now), AFTER_ALERT)))
+            confirming = self._work(("confirmation", run.id), self._tell_end(run, AFTER, self._next_after(run, now), AFTER_ALERT))
+            self._confirming.append(confirming)
+            if wanted(run.alerts[AFTER]):
+                self._telling[("run", run.id, AFTER)] = _Telling(run)  # from now on: the run itself is over before that has begun
+                confirming.add_done_callback(lambda _done: self._telling.pop(("run", run.id, AFTER), None))
         await self._over(run, now, f"ended, but {'; '.join(amiss)}" if amiss
                          else f"ended, and {'; '.join(later)}" if later
                          else f"ended, back on {back}" if back else "ended, with no link to put back",
@@ -1591,10 +1625,54 @@ class ScheduledLinkRunner:
 
     def _to_warn(self, link: ScheduledLink, now: float) -> float | None:
         """The start whose warning is to be got ready now, if there is one."""
-        if link.checked is None or BEFORE not in alerts_of(link.node, self.verbs) or not wanted(link.alerts[BEFORE]) or ("warning", link.id) in self._working:
+        begins = None if ("warning", link.id) in self._working else self._unwarned(link, now)
+        return begins if begins is not None and begins <= now + self.lead + AHEAD else None
+
+    def _unwarned(self, link: ScheduledLink, now: float) -> float | None:
+        """The next start, if it has a warning that is still to come."""
+        if link.checked is None or BEFORE not in alerts_of(link.node, self.verbs) or not wanted(link.alerts[BEFORE]):
             return None
         begins = self._upcoming(link, link.checked, now)[1]
-        return begins if begins is not None and now < begins <= now + self.lead + AHEAD and begins != link.warned else None
+        return begins if begins is not None and begins > now and begins != link.warned else None
+
+    def alert_due(self, node: str) -> float:
+        """When the next alert on a repeater may be due, at the soonest: ``Turns`` goes by it. The past while one is to play,
+        infinity when none is known of. One that no longer applies isn't due, though its own wait may still go on.
+
+        Asking has an alert that waits looked at again, whether it applies (``_Telling``)."""
+        now = self.alerts.clock()
+
+        def plays(items: Iterable[ScheduledLink | Run]) -> Iterator[Any]:
+            return (item for item in items if item.node == node and not self.barred(item.owner, [node]))
+
+        moot = set()
+        for of, telling in self._telling.items():
+            if telling.of.node == node:
+                telling.kept.set()
+                if telling.moot:
+                    moot.add(of)
+        due = [now for item in plays(telling.of for of, telling in self._telling.items() if of not in moot)
+               if not (self._changed(item) if isinstance(item, ScheduledLink) else self.has_moved(item))]
+        due += [begins - self.lead for link in plays(self.store.links()) if link.enabled and not link.broken
+                and ("link", link.id, BEFORE) not in moot and (begins := self._unwarned(link, now)) is not None]
+        # When the warning before it goes back doesn't apply, the end has nothing to tell either.
+        due += [self._end_alert_due(run, now) for run in plays(self.store.runs())
+                if run.made and not run.broken and ("run", run.id, GOING_BACK) not in moot]
+        return min(due, default=math.inf)
+
+    def _end_alert_due(self, run: Run, now: float) -> float:
+        """When the first alert of the run's end that is still to come may be due. While it plays, or waits to, it is in
+        ``_telling``."""
+        confirms = wanted(run.alerts[AFTER])
+        if run.gone:
+            return now if confirms and now - self._left.get(run.id, -math.inf) <= AFTER_ALERT else math.inf
+        if run.tried is not None or self.has_moved(run):
+            return math.inf  # it can be hours until it works, or there is nothing to tell
+        if run.phase in BEFORE_END:
+            if not confirms and not wanted(run.alerts[GOING_BACK]):
+                return math.inf
+            return max(run.ends, min(self.wait.soonest(run, now), self.latest_end(run, now)))
+        return now if confirms and run.phase in (LEAVING, ENDING) else math.inf
 
     async def _warn(self, link: ScheduledLink, begins: float) -> None:
         """Get the warning of a start ready, and play it when it is due."""
@@ -1666,6 +1744,8 @@ class ScheduledLinkRunner:
                     still: Callable[[], Awaitable[str]], dealt_with: Callable[[], None] = lambda: None) -> None:
         """Play an alert or log why not. Nothing that goes wrong with it gets any further: the links matter more."""
         clock, title = self.alerts.clock, TITLES[which]
+        telling = self._telling[alert.of] = _Telling(item)
+        watching = asyncio.create_task(telling.watch(still), name="scheduled link alert watch")
 
         def starts(nodes: set[str], until: float) -> str:
             coming = self._next_start(lambda other: bool({other.node, other.target} & nodes), clock())
@@ -1687,6 +1767,9 @@ class ScheduledLinkRunner:
             dealt_with()
             self._log(item, ALERT, clock(), why, result=FAILED)
             await self.flag(item.node, self._told(item.name, why), clock())
+        finally:
+            watching.cancel()
+            self._telling.pop(alert.of, None)
 
     # ---- sending and telling ----
 

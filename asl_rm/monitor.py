@@ -11,10 +11,11 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import sqlite3
 import time
 from collections import defaultdict
-from collections.abc import Awaitable, Callable, Collection, Coroutine, Iterable, Iterator  # Coroutine: scheduled link countdown (#172); Collection: outside links
+from collections.abc import Awaitable, Callable, Collection, Coroutine, Iterable, Iterator, Mapping  # Coroutine: scheduled link countdown (#172); Collection: outside links
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
@@ -70,6 +71,7 @@ from .keyevents import KeyEvents, KeyListener, event_hosts  # Fork feature (exac
 from .last_keyup import LastKeyups  # Fork feature (not since joining)
 from .rxmeter import COMMANDS as RX_METER_COMMANDS, RxMeter  # Fork feature (RX level meter)
 from .totals import DailyTotals, TotalsStore, zone
+from .turns import Turns
 from .isp import IspLookup
 from .link_class import ClassRule, LinkClasses  # Fork feature (link classes)
 from . import callsigns  # Fork feature (callsign names)
@@ -77,7 +79,7 @@ from . import tones  # Fork feature (directory tones)
 from . import netmap_far  # Fork feature (network map far rings)
 from .shared_labels import display_labels  # Fork feature (shared labels)
 from .sessions import CLASS_METRICS, SessionStore, SessionTracker, parse_allowlist
-from .network import NetworkTracker, is_echo, transmissions
+from .network import NetworkTracker, is_echo, may_be_kerchunk, transmissions
 from .open_hubs import OpenHubWatch  # Fork feature (open hubs, #245)
 from .parser import describe_node
 from .stats import RETRY_AFTER_MAX, STATS_NODE_URL, Sample, StatsCache, StatsLimiter, parse_stats_payload
@@ -502,18 +504,20 @@ class Engine:
         # Fork feature (scheduled links): it has a loop of its own, and each tick is a task of its own.
         self.scheduled_links = scheduled_links
         pause = settings.end_pause_minutes * 60
-        self.ear = Ear(self._transmissions, self._live_rows, keep=pause + 60)
+        self.ear = Ear(self._transmissions, self._live_rows, keep=pause + 60, unsure=self._may_be_kerchunk)
         self.alert_words = AlertWords(self.words, self.verbs, self.sounds.max_chars)
         # Through the gates: the alerts, and Announce (#154) and scheduled messages (#373) on a repeater elsewhere.
         self.gate_speaker = GateSpeaker(self._ask_gate, login=self._gate_login, repeaters=self.verbs.repeaters, name=self.verbs.name,
                                         said=self.words.said)
         self.gate_messages = GateMessages(self.gate_speaker, self.messages) if self.messages is not None else None
         self.announcer = GateAnnouncer(self.gate_speaker, busy=self.keyed_now, clear=self.wait_until_clear, record=self.record)
+        self.turns = Turns(self.verbs.repeaters, name=self.verbs.name, clock=lambda: self.clock(),
+                           due=lambda node: math.inf if self.link_runner is None else self.link_runner.alert_due(node))
         self.link_alerts = AlertPlayer(
             [OwnAsterisk(self.sounds, here=self.on_own_asterisk, play=self._play, name=self.verbs.name, said=self.words.said,
                          saved=self.saved_sound, unfiled=lambda: self.messages.unfiled() if self.messages is not None else {}),
              self.gate_speaker],
-            self.verbs, clock=lambda: self.clock(), clear=self.wait_until_clear)
+            self.verbs, clock=lambda: self.clock(), clear=self.wait_until_clear, turns=self.turns)
         self.link_runner = None if scheduled_links is None else ScheduledLinkRunner(
             scheduled_links, self.verbs, barred=self.owner_barred, record=self.record, flag=partial(self.flag_failure, kind=LINK),
             changed=self._runs_changed, dropped=self._run_dropped,
@@ -527,8 +531,8 @@ class Engine:
             send=lambda command, local: self.send_command(command, local), record=self.record, flag=self.flag_failure,
             make_way=self._make_way, sounds=self.schedulable_sounds, sayable=self.check_message,
             ready=self._ready_scheduled,
-            clear=lambda node, *how: self.wait_until_clear(node, *how), play=self._play_scheduled,
-            gated=self.elsewhere, words=self._scheduled_words, clock=lambda: self.clock())
+            clear=lambda node, *how: self.wait_until_clear(node, *how),
+            gated=self.elsewhere, words=self._scheduled_words, turns=self.turns, clock=lambda: self.clock())
         self.run_summaries = self._summaries()  # Fork feature (run summaries)
         # Fork feature (bridges, #224): drops a bridge from its hub while the hub links out; None without a bridge.
         self.bridge_watch = BridgeWatch.for_engine(self)
@@ -971,6 +975,9 @@ class Engine:
             kerchunk_seconds=self.settings.kerchunk_seconds,
             repeaters=list(self.network.repeaters) if self.network.active else None,
         )
+
+    def _may_be_kerchunk(self, item: Mapping[str, Any]) -> bool:
+        return may_be_kerchunk(item, self.settings.kerchunk_seconds, self.network.repeaters if self.network.active else None)
 
     # Fork feature (daily totals): count what Last heard stores; pages with roles get today's counters.
 
@@ -1517,11 +1524,11 @@ class Engine:
             return speech or self.sounds.resolve(job.sound)  # which says so when the file is gone
 
         said = says()
-        path, _ = await self.saved_sound(job.sound, job.node, words=job.words)
-        return Ready(current=lambda: says() == said, play=lambda *_look: self.play_sound(job.node, path, job.scope, job.owner))
-
-    async def _play_scheduled(self, job: Job) -> None:
-        await (await self._ready_scheduled(job)).play()
+        path, seconds = await self.saved_sound(job.sound, job.node, words=job.words)
+        if seconds is None and job.node in self.verbs.repeaters:
+            seconds = self.sounds.lengths().get(job.sound)
+        return Ready(current=lambda: says() == said, play=lambda *_look: self.play_sound(job.node, path, job.scope, job.owner),
+                     seconds=seconds or 0.0)
 
     def _scheduled_words(self, job: Job) -> str:
         """What a scheduled message says on one repeater, for the action log; "" for a recording and for any other action."""
@@ -1752,7 +1759,7 @@ class Engine:
         log.info("sound: %s played %s on %s (%s)", actor, path, local, scope)
         result = await self.run_command(check_command(f"rpt {SCOPES[scope]} {local} {path}"), local)
         if result.lower().startswith("error"):
-            raise AmiError(result)
+            raise AmiRejected(result)  # so nothing plays
 
     async def _clears(self, busy: Callable[[], Awaitable[bool]], wait: float | None = None,
                       clock: Callable[[], float] = time.monotonic,

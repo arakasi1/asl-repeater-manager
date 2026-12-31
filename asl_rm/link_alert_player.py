@@ -7,7 +7,8 @@ its own speech and sounds. The first speaker that can play on a node does.
 
 An alert is never late. It has to be over ``by`` a given time, and it waits for
 the node no longer than it is told to; after that it isn't played at all. Right
-before it plays, ``still`` says whether it still applies.
+before it plays, ``still`` says whether it still applies. On a repeater it takes turns with what else the dashboard plays
+there (turns.py): it waits for a sound that is on as it does for a busy node.
 
 **Outside nodes never hear one.** What a hub plays goes to everything linked to
 it, through our other hubs too. So before each play the links are read afresh,
@@ -26,7 +27,6 @@ import logging
 import math
 import socket
 import time
-import wave
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Protocol
@@ -35,6 +35,7 @@ from .ami import AmiError
 from .hearers import hearers
 from .link_alerts import MAX_SECONDS, OFF, SOUND, STANDARD, Say, within
 from .sounds import SoundBusy, SoundError, Sounds
+from .turns import ALERT, TAIL, Turns
 from .verbs import VerbBusy, Verbs
 
 log = logging.getLogger("asl_rm")
@@ -48,8 +49,6 @@ FRESH = 240.0
 SILENT = 10.0
 # After this long nobody asks for an alert again.
 FORGOTTEN = 3600.0
-# app_rpt starts a sound a moment after it is told to, so it isn't over until this long after its own length.
-TAIL = 5.0
 # How long after something is in the way it is looked at again.
 RETRY = 1.0
 
@@ -172,17 +171,7 @@ class OwnAsterisk:
         if not await self.here(node):
             return Offer(f"{self.name(node)} isn't on the dashboard's own Asterisk, so nothing can be played there")
         return Offer("", "" if self.sounds.tts_ready() else "speech isn't installed on the dashboard's machine",
-                     {entry["name"]: self._seconds(entry) for entry in self.sounds.library()} | self.unfiled())
-
-    def _seconds(self, entry: Mapping) -> float | None:
-        """A sound's length; the library doesn't know a .wav file's."""
-        if entry["seconds"] is not None:
-            return entry["seconds"]
-        try:
-            with wave.open(f"{self.sounds.resolve(entry['name'])}.wav", "rb") as sound:
-                return round(sound.getnframes() / sound.getframerate(), 1)
-        except (OSError, EOFError, ValueError, ZeroDivisionError, wave.Error):
-            return None
+                     self.sounds.lengths() | self.unfiled())
 
     async def prepare(self, alert: Alert) -> Clip:
         says = ""
@@ -234,14 +223,16 @@ class AlertPlayer:
 
     ``clear(node, seconds, clock, sleep)`` waits until a node is unkeyed
     (``Engine.wait_until_clear``). ``clock`` is the time scheduled links go by.
+    ``turns`` are those on the repeaters.
     """
 
     def __init__(self, speakers: Sequence[Speaker], verbs: Verbs, *, clock: Callable[[], float],
-                 clear: Callable[..., Awaitable[None]]):
+                 clear: Callable[..., Awaitable[None]], turns: Turns):
         self.speakers = speakers
         self.verbs = verbs
         self.clock = clock
         self.clear = clear
+        self.turns = turns
         # How waits are measured; a test has both go by its own clock.
         self.monotonic: Callable[[], float] = time.monotonic
         self.sleep: Callable[[float], Awaitable[None]] = asyncio.sleep
@@ -337,12 +328,18 @@ class AlertPlayer:
         latest = min(latest, self.monotonic() + by - self.clock() - lasts)
         why = f"there was no time for it before {before}"
         while (room := latest - self.monotonic()) > 0:
+            if playing := self.turns.playing(alert.node):
+                why = playing
+                await self.sleep(min(RETRY, room))
+                continue
             await self._unkeyed(alert.node, room)
             if gone := await still():
                 raise Skip(gone)
             if self.monotonic() > latest:
                 break
             if alert.scope == LOCAL:
+                if self.turns.playing(alert.node):
+                    continue  # another alert there was first
                 try:
                     await self._send(alert, clip, sending, played)
                 except Unplayed as exc:
@@ -354,6 +351,7 @@ class AlertPlayer:
                         clip = await self._clip(alert, latest)
                     continue
                 await self.sleep(lasts)
+                self.turns.over(alert.node)
                 return
             reached = await self._reach(alert.node)
             if why := starts(reached, self.clock() + lasts):
@@ -401,7 +399,9 @@ class AlertPlayer:
     async def _send(self, alert: Alert, clip: Clip, sending: Callable[[], None], played: Callable[[str], None]) -> None:
         sending()
         try:
-            await clip.play()
+            with self.turns.order(alert.node, clip.seconds, ALERT) as leaves:
+                leaves()
+                await clip.play()
         except (AmiError, ValueError, OSError) as exc:
             raise Broken(str(exc).removeprefix("Error: ") or "Asterisk did not answer") from exc
         played(f'"{clip.says}"' if clip.says else alert.what)

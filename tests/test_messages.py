@@ -59,6 +59,10 @@ class AnnounceCase(AioHTTPTestCase):
     def nodes():
         return [node(HUB, "hub", "Hub"), node(EVENT_1, "hub", "Event 1")]
 
+    def more_stores(self):
+        """The other stores the engine gets."""
+        return {}
+
     async def get_application(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -89,7 +93,7 @@ class AnnounceCase(AioHTTPTestCase):
         self.log = ActionLog(data / "actions.db")
         self.store = MessageStore(data / "messages.db")
         self.engine = Engine(settings, self.auth, NodeDirectory(data / "astdb.txt", data / "asdb.txt", "", 15), None, self.log,
-                             ScheduleStore(data / "schedule.db"), messages=self.store)
+                             ScheduleStore(data / "schedule.db"), messages=self.store, **self.more_stores())
         self.helper_fails = False
         self.engine.sounds.helper = self.helper
         self.engine.sounds.check_folder = None

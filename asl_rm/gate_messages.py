@@ -117,7 +117,7 @@ class GateMessages:
                 raise AmiError(self.gate.no_answer(node, exc, playing=True)) from exc
             log.info("sound: %s's %s played on %s through its gate", job.owner, job.sound, node)
 
-        return Ready(current, play)
+        return Ready(current, play, made.seconds)
 
     def _refused(self, node: str, reason: str) -> ValueError:
         return (TryAgain if self.gate.passes(reason) else ValueError)(self.gate.refusal(node, reason))

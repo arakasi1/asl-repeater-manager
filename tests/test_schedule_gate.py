@@ -159,6 +159,7 @@ class PlayTests(GateMessageCase):
         made = await self.schedule()
         _, reply = await self.ask("POST", f"/api/schedule/{made['id']}/run", "ada", {})
         self.assertEqual((reply["result"], self.gate.on_air), (f"played {NET}", [NET_ON_AIR]))
+        self.engine.turns.over(RIDGE)
         self.keyed = True
         with mock.patch.object(scheduled_actions, "RUN_NOW_WAIT", 0.05):
             _, reply = await self.ask("POST", f"/api/schedule/{made['id']}/run", "ada", {})
@@ -207,6 +208,7 @@ class PassingTests(GateMessageCase):
                     self.gate.fixed = {}
                     await self.over()
                     self.assertEqual((self.gate.on_air, await self.last(), self.flag()), ([NET_ON_AIR], f"played {NET}", None))
+                    self.engine.turns.over(RIDGE)  # the next one is at the same time again
             for job in self.jobs():
                 self.engine.schedule.delete(job.id)
 
@@ -591,6 +593,106 @@ class ChangedTests(GateMessageCase):
         task.cancel()
         await asyncio.wait({task})
         self.assertEqual((await self.last(), self.verbs().count("speak")), ("failed: the dashboard was stopped while this ran", 0))
+
+
+class StartedAgainTests(GateMessageCase):
+    """One that was edited while it waited, and whose new time comes, or that someone runs, before it has given up."""
+
+    async def put(self, job, at="19:02", **fields):
+        status, reply = await self.ask("PUT", f"/api/schedule/{job.id}", "ada", {
+            "node": RIDGE, "action": "play", "at": at, "sound": NET, "scope": "local", "days": [2], "mode": "priority", **fields})
+        self.assertEqual(status, 200, reply)
+
+    def told(self):
+        return [row[4].split(" · ")[0] for row in self.logged() if row[1] == "scheduled play sound"]
+
+    async def ended(self):
+        """Until every start of it is over, the first ones too."""
+        async with asyncio.timeout(20):
+            await asyncio.gather(*self.engine.scheduled_actions.under_way())
+
+    EDITED = "skipped: it was edited while it waited to play"
+
+    async def test_its_new_time_plays_while_the_old_one_still_waits_for_a_gap(self):
+        job = self.stored(node=RIDGE)
+        self.keyed = True
+        await self.start()
+        await self.until(lambda: self.gate.waiting)
+        await self.put(job)
+        await self.start("19:02")
+        await self.over()
+        self.assertEqual((self.gate.on_air, await self.last()), ([NET_ON_AIR], f"played {NET}"))
+        self.keyed = False
+        await self.ended()
+        self.assertEqual((self.gate.on_air, self.told(), self.flag()), ([NET_ON_AIR], [f"played {NET}", self.EDITED], None))
+        self.assertEqual(await self.last(), f"played {NET}")  # and not how the old one ended, later
+
+    async def test_run_now_after_the_edit(self):
+        job = self.stored(node=RIDGE)
+        self.keyed = True
+        await self.start()
+        await self.still_waiting()
+        await self.put(job, "19:00")
+        _, reply = await self.ask("POST", f"/api/schedule/{job.id}/run", "ada", {})
+        self.assertEqual((reply["result"], self.gate.on_air), (f"played {NET}", [NET_ON_AIR]))
+        self.keyed = False
+        await self.ended()
+        self.assertEqual((self.gate.on_air, await self.last()), ([NET_ON_AIR], f"played {NET}"))
+
+    async def test_while_the_old_one_is_tried_again(self):
+        job = self.stored(node=RIDGE)
+        self.refuses("render", FULL)
+        with mock.patch.object(scheduled_actions, "AGAIN", 0.3):
+            await self.start()
+            await self.asked("render")
+            await self.put(job, "19:01")
+            self.gate.fixed = {}
+            await self.start("19:01")
+            await self.ended()
+        self.assertEqual((self.gate.on_air, await self.last(), sorted(self.told())), ([NET_ON_AIR], f"played {NET}", [f"played {NET}", self.EDITED]))
+
+    async def test_edited_there_and_back_only_the_last_start_plays(self):
+        job = self.stored(node=RIDGE)
+        self.keyed = True
+        await self.start()
+        await self.still_waiting()
+        for mode, clock in (("priority", "19:01"), ("polite", "19:02")):
+            self.refuses("speak", NO_ASTERISK)
+            await self.put(job, clock, mode=mode, owner="ada")
+            await self.start(clock)
+            await self.still_waiting() if mode == "polite" else await self.asked("speak")
+        self.gate.fixed = {}
+        self.keyed = False
+        await self.ended()
+        self.assertEqual((self.gate.on_air, await self.last()), ([NET_ON_AIR], f"played {NET}"))
+        self.assertEqual(sorted(self.told()), [f"played {NET}", self.EDITED, self.EDITED])
+
+    async def test_the_old_one_leaves_the_new_ones_time_and_what_is_ready_for_it_alone(self):
+        job = self.stored(node=RIDGE, mode="priority")
+        here, asked, go_on = self.engine.on_own_asterisk, asyncio.Event(), asyncio.Event()
+
+        async def slowly(node):
+            asked.set()
+            await go_on.wait()
+            return await here(node)
+
+        self.engine.on_own_asterisk = slowly
+        await self.start()  # the old one is still being looked up
+        await asked.wait()
+        self.engine.on_own_asterisk = here
+        await self.put(job, "19:01", note="new", mode="priority", scope="local", sound=(await self.save(title="ID", text="Now."))["name"])
+        self.at("19:00:30")
+        self.engine.look_ahead()
+        await self.asked("render")
+        go_on.set()
+        await self.until(lambda: self.told() == [self.EDITED])
+        self.refuses("speak", NO_ASTERISK)
+        await self.start("19:01")
+        await self.asked("speak")
+        self.at("19:05:50")  # more than 5 minutes after the old time
+        self.gate.fixed = {}
+        await self.over()
+        self.assertEqual((self.gate.on_air, self.verbs().count("render")), ([(RIDGE, "Now.")], 1))
 
 
 class SetTests(GateMessageCase):

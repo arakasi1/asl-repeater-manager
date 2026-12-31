@@ -933,7 +933,7 @@ A scheduled Connect sent a link command and reported the node's reply, "OK" even
 - **Who may schedule them:** admins, like everything in Schedule on such a site but [messages](#scheduled-messages-in-announce). Operators link a node for a while with a [scheduled link](#scheduled-links), which also puts it back. For an admin kept to some nodes, saving, editing, resuming and running one now check both of its nodes; pausing or removing one takes only the node it is set on. They don't see, and can't change or run, [any action](#schedule-in-admin-general-change) set on a node they may not control. When it runs, its owner, and whoever pressed Run now, must be allowed on every node it touches, the hub it leaves included, or it is skipped.
 - **One an operator added earlier** keeps running at its time with the operator's permissions. Only an admin can see, change or remove it.
 - **Links read back:** before a Link to, Remove from hub, Connect, Monitor, Disconnect or Disconnect all, the node's links are read. If they are already as asked, mode included, nothing is sent and the result is "already in place, nothing sent", so the node doesn't announce "already connected" on the air. Afterward they are read until they are as asked, for up to 12 seconds. If they never are, the result is a failure that says what they were, with a [⚠](#failure-flag-for-scheduled-actions) on the node.
-- **Scheduled sounds wait** until nobody has been talking on the node for a moment, with or without a page open, and give up after 5 minutes. One set to [Priority](#polite-or-priority-for-scheduled-messages) doesn't wait. The result is recorded once the sound has played or been given up.
+- **Scheduled sounds wait** until nobody has been talking on the node for a moment, with or without a page open, and give up after 5 minutes. One set to [Priority](#polite-or-priority-for-scheduled-messages) doesn't wait, except on a repeater, where [an alert goes first](#one-alert-or-scheduled-message-at-a-time-on-a-repeater). The result is recorded once the sound has played or been given up.
 - **Schedule for one node:** the [Schedule tab](#schedule-in-admin-general-change) can be filtered to a node, and its form then starts on that node.
 - **On a repeater elsewhere, only what it can speak:** for a repeater that isn't on the dashboard's own Asterisk this form offers only [saved messages with wording, on its own radio](schedule.md#what-the-result-says), which [its gate speaks](#scheduled-messages-through-a-gate), and says why. A recording, or one to its links, always failed there and is refused. One set before fails with that reason and a **⚠**; Edit opens it, to mend it or move it to another node.
 - **After a renumbering,** `import-archive --rename` moves scheduled actions on the node, or with it as the target, to the new number.
@@ -1213,8 +1213,8 @@ Scheduling a saved message took an admin, a second dialog and a form with one ti
 
 A scheduled message always waited until nobody was talking, though Announce offers to play right away. So one that has to go out at its time, such as the start of a net, could come minutes late or not at all.
 
-- **If someone is talking,** in the **Schedule…** form, has the two choices of Announce: **Polite** (the default) waits for a quiet moment, for up to 5 minutes, and **Priority** [plays at the set time](announce.md#scheduling-a-message) all the same.
-- **On time:** when a Priority one's speech has to be made, that is done in the minute before. Whether it plays is still decided at its time: one that was paused, edited or removed by then, or whose owner may no longer control the node, doesn't, and one whose wording was edited says the new wording. Another choice made while one waits drops that play, as any edit does.
+- **If someone is talking,** in the **Schedule…** form, has the two choices of Announce: **Polite** (the default) waits for a quiet moment, for up to 5 minutes, and **Priority** [plays at the set time](announce.md#scheduling-a-message) all the same. Only on a repeater does it wait, while [an alert goes first](#one-alert-or-scheduled-message-at-a-time-on-a-repeater).
+- **On time:** when a Priority one's speech has to be made, that is done in the minute before. Whether it plays is still decided at its time: one that was paused, edited or removed by then, or whose owner may no longer control the node, doesn't, and one whose wording was edited says the new wording. Another choice made while one waits drops that play, as any edit does. It then plays at its new time, or with **Run now**.
 - **Outside links:** a Priority one is still skipped while [an outside node would hear it](#hub-sounds-stay-out-of-outside-links).
 - **Marked** "Priority" in Coming up, in the list of [Schedule in Admin](schedule.md#what-the-result-says) and in the action log. Polite ones look as before.
 - **For admins,** every **Play sound** in Schedule in Admin has the same choice, and editing one there keeps it. **Run now** follows it.
@@ -1249,6 +1249,17 @@ A repeater with its own Asterisk elsewhere has none of the dashboard's sound fil
 - **In the hub demo** Ridge Hill has a gate that speaks. The other repeaters have none, and the form says so.
 - **The API:** `POST /api/message-schedules`, its `/preview`, and resuming one there or in `/api/schedule`, and adding or editing one there, answer `unchecked`, a sentence, when the gate didn't answer. So do `POST /api/sounds/edit`, `/save` and `/upload`, with `unsayable`, a list of reasons, for the repeaters that can't say the new wording. `GET /api/sounds/repeater` has `silent` then.
 - **Turn it on:** give nodes a `role` in `nodes.ini`; there is no setting on the dashboard. A site with no roles sees no change.
+
+## One alert or scheduled message at a time on a repeater
+
+The warning of a scheduled link and a scheduled message could be due on one repeater at the same moment and play over each other, so listeners understood neither.
+
+- **They take turns:** on a repeater, the dashboard plays one [alert of a scheduled link](scheduled-links.md#what-it-says-on-the-air) or one scheduled message at a time, for its length and 5 seconds more. It is the same behind a gate and on the dashboard's own Asterisk.
+- **The alert goes first,** since it can't be late: a message, a [Priority](#polite-or-priority-for-scheduled-messages) one too, waits while an alert is due, and doesn't start when it would still be playing as one comes due. An end that [waits for a pause](scheduled-links.md#the-end-waits-for-a-pause) counts from when that pause can be there at the soonest, so there is time for a message meanwhile. An alert that is skipped, fails or no longer applies holds nothing up, also while it still waits for a quiet moment: the warning before a start, say, when someone has linked the repeater there already.
+- **A message waits until 5 minutes after its set time.** Then it fails, with a **⚠** that says what it waited for.
+- **An alert waits for a message that is playing already** as it does for a busy repeater, and no longer than it may wait anyway. So it is never late, and no link change is held up for longer.
+- **Not affected:** hubs, other repeaters, [Announce](announce.md) by hand, and what else an admin sets in [Schedule in Admin](schedule.md): a sound that isn't a saved message, or one for the repeater's links. Those can still play over either.
+- **Turn it on:** give nodes a `role` in `nodes.ini`. There is no setting. A site with no roles sees no change.
 
 ## Announce on one repeater
 

@@ -459,3 +459,14 @@ def is_kerchunk(row: Mapping[str, Any], threshold: float = KERCHUNK_SECONDS, rep
     if repeaters is not None and str(row.get("node")) not in repeaters:
         return False
     return row.get("kind") == "local" and not row.get("live") and float(row.get("seconds") or 0) < threshold
+
+
+def may_be_kerchunk(row: Mapping[str, Any], threshold: float = KERCHUNK_SECONDS, repeaters: Collection[str] | None = None) -> bool:
+    """Whether a key-up still going on would be a kerchunk if it ended about now.
+
+    So may be one that a hub hears from a repeater whose own key-up isn't known yet: a relay lasts a little longer.
+    """
+    local = row.get("kind") == "local"
+    origin = str(row.get("node") if local else row.get("source"))
+    return (bool(row.get("live")) and (local if repeaters is None else origin in repeaters)
+            and float(row.get("seconds") or 0) < threshold + (0 if local else ECHO_SLACK))
