@@ -138,7 +138,8 @@ class ScheduledActions:
     def check(self, user: User | None, way: Way, job: Job) -> None:
         """Raise Refused unless ``user`` may do this with ``job``, and ValueError, with what to show, when nobody can.
 
-        One to be saved is tidied up on the way (``schedule.validate``).
+        One to be saved is tidied up on the way (``schedule.validate``). Whether a sound can play on its node takes asking
+        where that runs, so the routes ask ``Engine.check_reach`` for SAVE and RESUME, and ``ready`` does when it is due.
         """
         self.check_user(user)
         if not user.can_command(job.node):

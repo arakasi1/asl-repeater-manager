@@ -31,12 +31,14 @@ function fitScheduleVerb(form) {
   // By role, not by the links there are: the tab has no live view, and what is linked now needn't be when it runs.
   const others = state.boot.nodes.filter((item) => item.role && item.id !== node).map((item) => item.id);
   const hubs = others.filter((id) => networkNode(id).role === "hub");
+  // Why the node can't play a scheduled sound (#369). Said rather than left out, so that Edit still opens one set before.
+  const refused = schedule_state.info.actions.find((item) => item.id === action)?.refused?.[node];
   const [label, offered, about] = {
     move: ["Link to", hubs, "Replaces every link the node dialed out, like Link to… on its card or tile. "
       + "Nobody is asked when it runs, even if it leaves the node in no hub."],
     remove: [onHub ? "Node to remove" : "Hub to leave", onHub ? others : hubs,
       "Drops the link between the two, like ✕ on the hub's card. Nobody is asked when it runs."],
-    play: ["", [], "Waits until nobody is talking on the node, and gives up after 5 minutes."],
+    play: ["", [], refused ? `${refused}.` : "Waits until nobody is talking on the node, and gives up after 5 minutes."],
   }[action] || ["Target node", [], ""];
   let list = form.querySelector("#schedule-targets");
   if (!list) {
@@ -50,4 +52,6 @@ function fitScheduleVerb(form) {
   const line = form.querySelector("#schedule-about");
   line.textContent = about;
   line.hidden = !about;
+  if (refused) for (const part of form.querySelectorAll("[data-when=sound], [data-when=scope]")) part.hidden = true;
+  form.querySelector("#schedule-submit").disabled = Boolean(refused);
 }

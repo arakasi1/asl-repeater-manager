@@ -935,8 +935,9 @@ A scheduled Connect sent a link command and reported the node's reply, "OK" even
 - **Links read back:** before a Link to, Remove from hub, Connect, Monitor, Disconnect or Disconnect all, the node's links are read. If they are already as asked, mode included, nothing is sent and the result is "already in place, nothing sent", so the node doesn't announce "already connected" on the air. Afterward they are read until they are as asked, for up to 12 seconds. If they never are, the result is a failure that says what they were, with a [⚠](#failure-flag-for-scheduled-actions) on the node.
 - **Scheduled sounds wait** until nobody has been talking on the node for a moment, with or without a page open, and give up after 5 minutes. The result is recorded once the sound has played or been given up.
 - **Schedule for one node:** the [Schedule tab](#schedule-in-admin-general-change) can be filtered to a node, and its form then starts on that node.
+- **No sound on a repeater elsewhere:** a Play sound can't be saved or resumed on a repeater that isn't on the dashboard's own Asterisk, where it [always failed](schedule.md#what-the-result-says), and the form says why. One set before fails with that reason and a **⚠**.
 - **After a renumbering,** `import-archive --rename` moves scheduled actions on the node, or with it as the target, to the new number.
-- **The API:** on a site with node roles, `/api/schedule` lists `move` and `remove` among its actions, each with the `nodes` it can be set on.
+- **The API:** on a site with node roles, `/api/schedule` lists `move` and `remove` among its actions, each with the `nodes` it can be set on, and `play` has `refused`, the nodes no sound can play on and why, when there are any.
 - **Turn it on:** give nodes a `role` in `nodes.ini`. There is no setting. On a site with no roles the dialog, the API and the results are unchanged, and a scheduled sound plays at once.
 
 ## Unanswered key-ups

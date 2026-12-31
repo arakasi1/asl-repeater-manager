@@ -2095,6 +2095,7 @@ async def schedule_get(request: web.Request) -> web.Response:
     user = request["user"]
     # Fork feature (node roles): config order once roles are set.
     nodes = [node for node in engine.settings.display_order() if user.can_command(node)]
+    refused_plays = {node: why for node in nodes if (why := await engine.refused_play(node))}
     now = datetime.now().astimezone()
     return web.json_response({
         # An admin also gets those on a node since taken off the site.
@@ -2104,7 +2105,9 @@ async def schedule_get(request: web.Request) -> web.Response:
         "actions": [
             {"id": key, "label": label,
              # Fork feature (scheduled verbs): the nodes Link to and Remove from hub can be set on.
-             **({"nodes": schedule_verbs.nodes_for(engine.verbs, key, nodes)} if key in VERB_ACTIONS else {})}
+             **({"nodes": schedule_verbs.nodes_for(engine.verbs, key, nodes)} if key in VERB_ACTIONS else {}),
+             # The nodes a sound can't be set to play on, and why.
+             **({"refused": refused_plays} if key == "play" and refused_plays else {})}
             for key, label in SCHEDULE_ACTIONS.items()
             if key not in VERB_ACTIONS or engine.settings.has_roles()
         ],
@@ -2167,6 +2170,7 @@ async def _job_from_body(request: web.Request) -> Job:
         date=str(body.get("date") or ""),
     )
     _may(request, Way.SAVE, job)
+    await request.app["engine"].check_reach(job)
     return job
 
 
@@ -2221,7 +2225,8 @@ async def schedule_update(request: web.Request) -> web.Response:
     body = await _json(request)
     enabled = bool(body.get("enabled"))
     if enabled:
-        _may(request, Way.RESUME, job)
+        await engine.check_reach(job)
+        job = _schedule_job(request, Way.RESUME)  # as it is now
     engine.schedule.set_enabled(job.id, enabled)
     # Fork feature (action log): the same name a refusal is logged by.
     # Fork feature (scheduled messages): in words, when its days and one time can't say it all.

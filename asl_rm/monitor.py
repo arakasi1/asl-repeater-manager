@@ -524,7 +524,7 @@ class Engine:
             schedule, settings, self.verbs, account=lambda name: self.auth.get_user(name), barred=self.owner_barred,
             send=lambda command, local: self.send_command(command, local), record=self.record, flag=self.flag_failure,
             make_way=self._make_way, sounds=self.schedulable_sounds, sayable=self.check_message,
-            ready=lambda job: self.saved_sound(job.sound, job.node, words=job.words),
+            ready=self._ready_scheduled,
             clear=lambda node: self.wait_until_clear(node), play=self._play_scheduled)
         self.run_summaries = self._summaries()  # Fork feature (run summaries)
         # Fork feature (bridges, #224): drops a bridge from its hub while the hub links out; None without a bridge.
@@ -1495,6 +1495,10 @@ class Engine:
             return [entry["name"] for entry in self.sounds.library()]
         return self.messages.offered()
 
+    async def _ready_scheduled(self, job: Job) -> None:
+        await self.check_reach(job)
+        await self.saved_sound(job.sound, job.node, words=job.words)
+
     async def _play_scheduled(self, job: Job) -> None:
         path, _ = await self.saved_sound(job.sound, job.node, words=job.words)
         await self.play_sound(job.node, path, job.scope, job.owner)
@@ -1649,6 +1653,18 @@ class Engine:
         setting is missing there, a blank isn't filled in, or speech that has to be made can't be. Asked whenever one is added or resumed."""
         if job.action == "play" and self.messages is not None:
             self.messages.on(job.node, job.sound, job.words)
+
+    async def refused_play(self, node: str) -> str:
+        """Why no scheduled sound can play on ``node``; "" when one can. A repeater elsewhere hasn't the dashboard's files,
+        and the gate in front of it refuses ``rpt localplay`` and ``rpt playback`` (#369)."""
+        if node not in self.verbs.repeaters or await self.on_own_asterisk(node):
+            return ""
+        return f"{self.verbs.name(node)} isn't on the dashboard's own Asterisk, so a scheduled sound can't play there"
+
+    async def check_reach(self, job: Job) -> None:
+        """Raise ValueError when ``job`` plays a sound where none can play. Asked whenever one is saved, resumed or due."""
+        if job.action == "play" and (why := await self.refused_play(job.node)):
+            raise ValueError(why)
 
     async def play_sound(
         self, local: str, path: str, scope: str, actor: str, polite: bool = False, label: str = "",
