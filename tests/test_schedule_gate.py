@@ -41,6 +41,7 @@ class GateMessageCase(RepeaterMessageCase):
     """Net tonight on Ridge Hill, which speaks through its gate. The dashboard's clock runs on from ``self.now``."""
 
     async def get_application(self):
+        self.set_at = time.monotonic()
         app = await super().get_application()
         self.reads, poll = 0, self.engine._poll_node
 
@@ -49,8 +50,7 @@ class GateMessageCase(RepeaterMessageCase):
             return await poll(number)
 
         self.engine._poll_node = polled
-        started = time.monotonic()
-        self.engine.clock = lambda: self.now + time.monotonic() - started
+        self.engine.clock = lambda: self.now + time.monotonic() - self.set_at
         for module, name, value in ((scheduled_actions, "AGAIN", 0.02), (scheduled_actions, "LOOK", 0.01)):
             patch = mock.patch.object(module, name, value)
             patch.start()
@@ -62,6 +62,7 @@ class GateMessageCase(RepeaterMessageCase):
         self.at("19:00")
 
     def at(self, clock):
+        self.set_at = time.monotonic()  # so that it is this time, however long the test took to get here
         self.now = datetime.fromisoformat(f"{DAY} {clock}").replace(tzinfo=DENVER).timestamp()
 
     def body(self, **fields):
@@ -164,6 +165,7 @@ class PlayTests(GateMessageCase):
         with mock.patch.object(scheduled_actions, "RUN_NOW_WAIT", 0.05):
             _, reply = await self.ask("POST", f"/api/schedule/{made['id']}/run", "ada", {})
         self.assertEqual(reply["result"], "not played yet: it is tried for 5 minutes, and Last run will say how it went")
+        await self.still_waiting()
         self.at("19:05:01")  # counted from when it was pressed
         await self.over()
         self.assertEqual((await self.last(), len(self.gate.on_air)), ("failed: Ridge Hill stayed busy for 5 minutes", 1))
