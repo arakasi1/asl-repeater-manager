@@ -1,3 +1,13 @@
+asl-repeater-manager (1.4.0) unstable; urgency=medium
+
+  * New: Announce in a repeater's ⋯ menu, on sites with node roles. It speaks typed text or plays a saved message on that repeater's own radio only. To reach every linked repeater, announce on the hub as before. Saving, editing, uploading and scheduling messages stay in the hub's Announce.
+  * A repeater with its own Asterisk elsewhere needs allstar-ami-gate in front of it with [speak] turned on, as for the alerts of scheduled links. It speaks in its own voice, so voice and speed can't be picked there, and it can't play recordings. If a repeater can't speak, the dialog says why. Nothing has to be changed on the gate or on the dashboard.
+  * Fixed: Announce, opened from the card of a node that isn't picked in Settings, could open on another node.
+  * Fixed: when you closed Announce while speech was still being made and opened it again, the result of the first one could show there.
+  * A scheduled link's alert that is skipped because the repeater has no gate now gives the reason in slightly different words.
+
+ -- Cody Anderson <70287898+arakasi1@users.noreply.github.com>  Wed, 30 Dec 2026 17:45:56 -0700
+
 asl-repeater-manager (1.3.0) unstable; urgency=medium
 
   * A scheduled link now stays up until the net is over. From its end time it waits until nobody has keyed up for 3 minutes, on either side of the link. Before, only local key-ups counted after a while, which could cut off a net while the other side was still talking. It still ends 1 minute before something else scheduled on the same nodes, and 3 hours after its end time at the latest.
