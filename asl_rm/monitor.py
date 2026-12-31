@@ -51,7 +51,7 @@ from .messages import Messages, MessageStore  # Fork feature (saved messages)
 from .schedule_flags import ACTION, LINK  # failure flags
 from .scheduled_links import Run, ScheduledLinkStore, next_on_hubs
 from .hub_schedule import on_now, up_next  # Fork feature (hub schedule, #268)
-from .scheduled_actions import ScheduledActions, StayedBusy
+from .scheduled_actions import Ready, ScheduledActions, StayedBusy
 from .scheduled_links_runner import ScheduledLinkRunner
 from .admin import ASTERISK_ACTIONS, AdminTools
 from .dvswitch import DVSwitch
@@ -673,7 +673,7 @@ class Engine:
     async def close(self) -> None:
         self.stop.set()
         # Fork feature (scheduled links): a change cut short here is taken up again at the next start.
-        waiting = [*self._polite.values(), *self.scheduled_actions.plays.values(), *self._link_ticks]
+        waiting = [*self._polite.values(), *self.scheduled_actions.under_way(), *self._link_ticks]
         for task in [*self._tasks, *waiting]:
             task.cancel()
         await asyncio.gather(*self._tasks, *waiting, return_exceptions=True)
@@ -1353,12 +1353,20 @@ class Engine:
                 done = max(last, now)
                 if self.schedule is None or not minutes:
                     last = done
-                    continue
-                for index, moment in enumerate(minutes):
-                    await self.run_due(moment)
-                    last = done if index + 1 == len(minutes) else moment.timestamp()
+                else:
+                    for index, moment in enumerate(minutes):
+                        await self.run_due(moment)
+                        last = done if index + 1 == len(minutes) else moment.timestamp()
+                self.look_ahead()
             except Exception:
                 log.exception("schedule: cycle failed; retrying")
+
+    def look_ahead(self) -> None:
+        """Have the Priority plays of the next minute got ready. Each look at the schedule does, so also one that was added or
+        resumed just now, and after a restart. It goes by the real minutes to come, as ``due_minutes`` does when the clocks change."""
+        if self.schedule is not None and self.settings.has_roles():
+            now = self.clock()
+            self.scheduled_actions.get_ready(due_minutes(now, now + 60))
 
     async def _scheduled_links_loop(self) -> None:
         """Fork feature (scheduled links): apart from the schedule's loop, which waits for each action it runs."""
@@ -1495,13 +1503,20 @@ class Engine:
             return [entry["name"] for entry in self.sounds.library()]
         return self.messages.offered()
 
-    async def _ready_scheduled(self, job: Job) -> None:
+    async def _ready_scheduled(self, job: Job) -> Ready:
+        """Get a scheduled play ready on an Asterisk that has the dashboard's files: its speech is made, if it has to be."""
         await self.check_reach(job)
-        await self.saved_sound(job.sound, job.node, words=job.words)
+
+        def says() -> object:
+            speech = self.messages.on(job.node, job.sound, job.words) if self.messages is not None else None
+            return speech or self.sounds.resolve(job.sound)  # which says so when the file is gone
+
+        said = says()
+        path, _ = await self.saved_sound(job.sound, job.node, words=job.words)
+        return Ready(current=lambda: says() == said, play=lambda: self.play_sound(job.node, path, job.scope, job.owner))
 
     async def _play_scheduled(self, job: Job) -> None:
-        path, _ = await self.saved_sound(job.sound, job.node, words=job.words)
-        await self.play_sound(job.node, path, job.scope, job.owner)
+        await (await self._ready_scheduled(job)).play()
 
     async def flag_failure(self, node: str, reason: str, when: float | None = None, kind: str = ACTION) -> None:
         """Fork feature (failure flags): something scheduled on ``node`` failed or was skipped, with the reason to show.

@@ -3,6 +3,7 @@
 #coming-up .message.paused .message-about { opacity: 0.65; }
 #coming-up .message-buttons button + button { margin-left: 0; }
 .coming-next { font-variant-numeric: tabular-nums; }
+.coming-priority { border: 1px solid var(--accent); border-radius: 4px; padding: 0 0.35rem; color: var(--accent); font-size: 0.8rem; font-weight: 600; white-space: nowrap; }
 #message-schedule-dialog { width: min(34rem, 94vw); }
 #message-schedule-dialog :is(h2, .plan-words) { overflow-wrap: anywhere; }
 #message-schedule-dialog .check input[type="date"] { width: auto; min-width: 0; }

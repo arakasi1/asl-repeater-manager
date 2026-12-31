@@ -16,7 +16,7 @@ from asl_rm.config import CommandTemplate, Settings
 from asl_rm.demo_network import LiveLinks
 from asl_rm.hearers import WouldHear
 from asl_rm.schedule import Job, ScheduleStore
-from asl_rm.scheduled_actions import Refused, ScheduledActions, StayedBusy, Way, Why
+from asl_rm.scheduled_actions import Ready, Refused, ScheduledActions, StayedBusy, Way, Why
 from asl_rm.verbs import Verbs
 
 DUE = datetime(2099, 11, 10, 20, 0)  # a Tuesday
@@ -74,6 +74,7 @@ class ActionsCase(unittest.IsolatedAsyncioTestCase):
 
     async def ready(self, job):
         self.happened.append("ready")
+        return Ready(current=lambda: True, play=lambda: self.play(job))
 
     async def clear(self, node):
         await self.quiet.wait()

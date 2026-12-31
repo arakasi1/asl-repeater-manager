@@ -1,8 +1,8 @@
 """Scheduled messages (fork feature, #195): a saved message set to play on a hub at chosen times.
 
 Each is a Play sound action in the one schedule (schedule.py), where admins see
-it too, and runs like any other: after a quiet moment, and not into an outside
-link. What makes it a scheduled message is that it plays a saved message on a
+it too, and runs like any other: after a quiet moment, or at its time when it is
+a Priority one, and not into an outside link. What makes it a scheduled message is that it plays a saved message on a
 hub (``is_message_schedule``). Nothing marks one, so an action an admin added in
 the schedule, or an operator before that was for admins, counts as well.
 Operators keep these, whoever added them, and no other scheduled action.
@@ -29,7 +29,7 @@ from typing import TYPE_CHECKING, Any
 
 from .messages import MISSING, PREFIX
 from .monthly import from_request as monthly_from
-from .schedule import DATE_RE, TIME_RE, Job, run_label, validate
+from .schedule import DATE_RE, POLITE, TIME_RE, Job, run_label, validate
 from .sounds import SoundError
 from .wording import to_fill
 
@@ -85,8 +85,9 @@ def job_from(engine: Engine, user: User, node: str, body: dict[str, Any]) -> Job
         raise ValueError(f"pick at most {MAX_TIMES} times a day")
     today = date.fromtimestamp(engine.clock())
     job = Job(node=node, action="play", at=first, more_times=more, days=days if isinstance(days, list) else [], owner=user.name,
-              sound=name, scope="links", date=str(body.get("date") or ""), monthly=monthly_from(body.get("monthly")))
-    validate(job, nodes=[node], commands=set(), sounds=saved, today=today)
+              sound=name, scope="links", date=str(body.get("date") or ""), monthly=monthly_from(body.get("monthly")),
+              mode=str(body.get("mode") or POLITE))
+    validate(job, nodes=[node], commands=set(), sounds=saved, today=today, verbs=True)
     if not job.date:
         job.until = _last_date(str(body.get("until") or ""), today)
     job.words = engine.messages.fill(name, body.get("words"))
@@ -162,7 +163,7 @@ class MessageSchedules:
                 # In words, as a browser's own would follow its language.
                 "last_run_label": "" if job.last_run is None else run_label(job.last_run),
                 "name": job.sound, "title": self.title(job, message), "text": text, "problem": problem,
-                "when": job.when(), "over": self.over(job)}
+                "when": job.when(), "mode": job.mode, "over": self.over(job)}
 
     @staticmethod
     def title(job: Job, message: dict[str, Any] | None) -> str:

@@ -2394,7 +2394,7 @@ const SCHEDULE_FIELDS = {
   move: ["target"], // Fork feature (scheduled verbs): js/schedule-verbs.js
   remove: ["target"],
   disconnect_all: [],
-  play: ["sound", "scope"],
+  play: ["sound", "scope", "mode"], // mode only with node roles: scheduleModeField, js/schedule-verbs.js
   command: ["command"],
 };
 
@@ -2435,8 +2435,8 @@ function scheduleWhen(job) {
 function scheduleWhat(job) {
   if (scheduledVerb(job)) return scheduledVerb(job); // Fork feature (scheduled verbs): js/schedule-verbs.js
   if (job.action === "play") {
-    // Fork feature (messages with blanks): filledNote, js/message-blanks.js.
-    return `Play ${job.sound}${filledNote(job.words)} on ${job.scope === "links" ? "the node and its links" : "this node"}`;
+    // filledNote: js/message-blanks.js.
+    return `Play ${job.sound}${filledNote(job.words)} on ${job.scope === "links" ? "the node and its links" : "this node"}${job.mode === "priority" ? " (Priority)" : ""}`;
   }
   if (job.action === "command") {
     const known = (schedule_state.info?.commands || []).find((item) => item.command === job.template);
@@ -2549,6 +2549,7 @@ function updateScheduleForm() {
 function resetScheduleForm() {
   const info = schedule_state.info;
   const form = schedulePart("schedule-form");
+  scheduleModeField(form);
   form.reset();
   form.node.replaceChildren(...info.nodes.map((id) => new Option(nodeName(id), id, false, id === (schedule_state.node || state.local)))); // Fork feature (node roles)
   form.kind.replaceChildren();
@@ -2576,6 +2577,7 @@ function editJob(job) {
     if (job.sound) form.sound.value = job.sound;
     if (job.template) form.template.value = job.template;
     form.querySelector(`input[name=scope][value=${job.scope === "links" ? "links" : "local"}]`).checked = true;
+    if (scheduleModeField(form)) form.elements.mode.value = job.mode || "polite";
     form.at.value = job.at;
     form.note.value = job.note;
     form.querySelector(`input[name=repeat][value=${job.date ? "once" : "weekly"}]`).checked = true;
@@ -2618,6 +2620,7 @@ async function addJob(event) {
         days,
         date: once ? form.date.value : "",
         note: form.note.value.trim(),
+        ...(scheduleModeField(form) ? { mode: form.elements.mode.value } : {}),
       },
     });
     await loadSchedule();

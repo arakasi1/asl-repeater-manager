@@ -61,7 +61,9 @@ function comingUpRow(item) {
   const about = messageText("div", "message-about", "");
   row.classList.toggle("paused", !item.enabled || item.over);
   const off = item.over ? " (done)" : item.enabled ? "" : " (paused)";
-  about.append(messageText("strong", "message-title", item.title), messageText("p", "", item.when + off));
+  const when = messageText("p", "", item.when + off);
+  if (item.mode === "priority") when.append(" ", messageText("span", "coming-priority", "Priority"));
+  about.append(messageText("strong", "message-title", item.title), when);
   if (item.next_run_label) about.append(messageText("p", "coming-next", `Next: ${item.next_run_label}`));
   if (item.text) about.append(messageText("p", "message-wording", item.text)); // as it is said on this node
   if (item.problem) about.append(messageText("p", "message-audio small", item.problem));
@@ -136,6 +138,11 @@ function scheduledWhere(name, text) {
 
 // ---- The form ----
 
+// What a play does at its time when people talk; the Admin form has the same two (js/schedule-verbs.js).
+const PLAY_MODES = `<legend>If someone is talking</legend>
+        <label class="check"><input type="radio" name="mode" value="polite" checked> Polite: wait until nobody is (up to 5 minutes)</label>
+        <label class="check"><input type="radio" name="mode" value="priority"> Priority: play at the set time all the same</label>`;
+
 // What a monthly repeat is picked from; asl_rm/monthly.py holds the rule and its limits.
 const MONTH_WEEKS = [["1", "1st"], ["2", "2nd"], ["3", "3rd"], ["4", "4th"], ["last", "Last"]];
 const MONTH_WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
@@ -153,8 +160,8 @@ function scheduleMessageDialog() {
     <p class="plan-clock hint"></p>
     <form>
       <label>Play on <select name="node"></select></label>
-      <p class="hint">It plays on the hub and every connected link, once nobody is talking, and gives up after 5 minutes.
-        It is skipped while an outside node that one of your nodes dialed would hear it.</p>
+      <p class="hint">It plays on the hub and every connected link. It is skipped while an outside node that one of your
+        nodes dialed would hear it.</p>
       <fieldset class="scope plan-blanks">
         <legend>Fill in</legend>
         <div></div>
@@ -177,6 +184,7 @@ function scheduleMessageDialog() {
         <div class="plan-times"></div>
         <button type="button" class="plan-add ghost">Add a time</button>
       </fieldset>
+      <fieldset class="scope">${PLAY_MODES}</fieldset>
       <p class="plan-words small"></p>
       <section class="plan-runs" aria-live="polite">
         <h3>It will play</h3>
@@ -261,6 +269,7 @@ function messageScheduleBody(form) {
     monthly: planMonthly(form),
     date: once ? form.elements.date.value : "",
     until: once ? "" : form.elements.until.value,
+    mode: form.elements.mode.value,
   };
 }
 

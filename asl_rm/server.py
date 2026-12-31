@@ -36,7 +36,7 @@ from .hearers import WouldHear  # Fork feature (outside links)
 from .message_schedule import AskToDelete  # Fork feature (scheduled messages)
 from .monitor import Engine
 from . import schedule_verbs  # Fork feature (scheduled verbs)
-from .schedule import ACTIONS as SCHEDULE_ACTIONS, VERB_ACTIONS, Job
+from .schedule import ACTIONS as SCHEDULE_ACTIONS, POLITE, PRIORITY, VERB_ACTIONS, Job
 from .scheduled_actions import Refused, Way, Why
 from .scheduled_links import Run
 from .schedule_flags import ACTION, LINK, MESSAGE  # Fork feature (failure flags)
@@ -2149,8 +2149,8 @@ async def schedule_seen(request: web.Request) -> web.Response:
     return web.json_response({"ok": True})
 
 
-async def _job_from_body(request: web.Request) -> Job:
-    """The job a request describes, owned by the user asking, who may save it."""
+async def _job_from_body(request: web.Request, mode: str = POLITE) -> Job:
+    """The job a request describes, owned by the user asking, who may save it. ``mode`` is for a page that doesn't send one."""
     _refuse_operators(request)
     body = await _json(request)
     user = request["user"]
@@ -2168,6 +2168,7 @@ async def _job_from_body(request: web.Request) -> Job:
         template=str(body.get("template") or ""),
         note=str(body.get("note") or ""),
         date=str(body.get("date") or ""),
+        mode=str(body.get("mode") or mode),
     )
     _may(request, Way.SAVE, job)
     await request.app["engine"].check_reach(job)
@@ -2175,9 +2176,8 @@ async def _job_from_body(request: web.Request) -> Job:
 
 
 def _job_summary(job: Job) -> str:
-    if not job.plain:  # Fork feature (scheduled messages)
-        return f"{job.when()} {SCHEDULE_ACTIONS.get(job.action, job.action).lower()}"
-    return f"{job.as_dict()['days_label']} {job.at} {SCHEDULE_ACTIONS.get(job.action, job.action).lower()}"
+    when = f"{job.as_dict()['days_label']} {job.at}" if job.plain else job.when()
+    return f"{when} {SCHEDULE_ACTIONS.get(job.action, job.action).lower()}{' (Priority)' if job.mode == PRIORITY else ''}"
 
 
 async def schedule_add(request: web.Request) -> web.Response:
@@ -2193,7 +2193,7 @@ async def schedule_edit(request: web.Request) -> web.Response:
     old = _schedule_job(request, Way.EDIT)
     if not old.plain:  # Fork feature (scheduled messages): the form would lose its other times, its last date or what was filled in.
         raise ValueError("this form can't hold all that is set for it: remove it, and schedule the message again in Announce")
-    job = await _job_from_body(request)
+    job = await _job_from_body(request, old.mode)
     job.id = old.id
     engine.schedule.update(job)
     _log(request, "edit schedule", node=job.node, target=f"#{job.id}",

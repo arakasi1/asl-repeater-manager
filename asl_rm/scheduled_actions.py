@@ -16,8 +16,12 @@ the owner's rights, which is why ``check`` has every way in, and a new one is a
 new ``Way``.
 
 ``run_due`` runs what is set for a minute. A scheduled link that ends in the same
-minute goes first. On a site with node roles a play waits until its node is quiet,
-in a task of its own, and is dropped when someone changed it meanwhile.
+minute goes first. On a site with node roles a play has a task of its own. A Polite
+one is got ready, which can mean making its speech, and then waits until its node is
+quiet. A Priority one plays at once, so it is got ready in the minute before
+(``get_ready``). That decides nothing: whether it runs is still up to ``run_due``,
+and what was got ready is only used if it is what the action plays by then. Either
+is dropped when someone changed it meanwhile.
 
 A result starts with "skipped" when the action wasn't to run and with "failed" when it
 didn't work. Either raises the ⚠, unless someone meant it to be so.
@@ -29,6 +33,7 @@ import asyncio
 import logging
 import time
 from collections.abc import Awaitable, Callable, Collection, Iterable
+from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum, auto
 from typing import TYPE_CHECKING
@@ -39,7 +44,7 @@ from .ami import AmiError
 from .commands import action_command, check_command, refuses_advanced, refuses_schedule
 from .hearers import WouldHear
 from .message_schedule import is_message_schedule, may_schedule
-from .schedule import ACTIONS, VERB_ACTIONS, Job, ScheduleStore, validate
+from .schedule import ACTIONS, PRIORITY, VERB_ACTIONS, Job, ScheduleStore, validate
 from .schedule_flags import ACTION, MESSAGE
 from .verbs import Verbs, refused
 
@@ -53,6 +58,8 @@ log = logging.getLogger("asl_rm")
 # How long Run now waits for a play before answering that it's still waiting.
 RUN_NOW_WAIT = 5.0
 UNEXPECTED = "failed: unexpected error, see the service's log"
+# The settings of a play that say what goes out, where, how and as whose. Its days and times aren't among them.
+WHAT_PLAYS = ("node", "action", "sound", "scope", "owner", "words", "mode")
 
 
 class Way(Enum):
@@ -88,6 +95,23 @@ class ChangedByHand(Exception):
     """Somebody paused, removed or edited a scheduled play while it waited, so it doesn't play."""
 
 
+@dataclass(frozen=True)
+class Ready:
+    """A play that is got ready, for one time: whatever takes long is done, and nothing has gone out.
+
+    ``current()`` is whether it can still play and is still what its job says, by the wording its message has now. When
+    it isn't, the job is got ready again. It raises ValueError when nothing could be: a blank was added, say. ``play()``
+    plays it at once, and raises WouldHear, ValueError or AmiError.
+    """
+
+    current: Callable[[], bool]
+    play: Callable[[], Awaitable[object]]
+
+
+def _same_play(one: Job, other: Job) -> bool:
+    return all(getattr(one, key) == getattr(other, key) for key in WHAT_PLAYS)
+
+
 class ScheduledActions:
     """Decides about and runs the actions in ``store``, which is None on a site that keeps none.
 
@@ -97,15 +121,15 @@ class ScheduledActions:
     now is out of an action's way.
 
     For the plays: ``sounds`` gives the names that can be scheduled, ``sayable`` raises
-    ValueError when a job's message can't be said on its node, ``ready`` has its speech
-    made ahead, ``clear`` returns once a node is quiet or raises StayedBusy, and ``play``
-    plays it, or raises WouldHear, ValueError or AmiError.
+    ValueError when a job's message can't be said on its node, ``ready`` gets one ready to
+    play (``Ready``), or raises ValueError or AmiError, and ``clear`` returns once a node is
+    quiet or raises StayedBusy. ``play`` does it all in one go, for a site without node roles.
     """
 
     def __init__(self, store: ScheduleStore | None, settings: Settings, verbs: Verbs, *, account: Callable[[str], User | None],
                  barred: Callable[[str, Iterable[str]], str], send: Callable[[str, str], Awaitable[Result]],
                  record: Callable[..., None], flag: Callable[..., Awaitable[None]], make_way: Callable[[Job], Awaitable[None]],
-                 sounds: Callable[[], Collection[str]], sayable: Callable[[Job], None], ready: Callable[[Job], Awaitable[object]],
+                 sounds: Callable[[], Collection[str]], sayable: Callable[[Job], None], ready: Callable[[Job], Awaitable[Ready]],
                  clear: Callable[[str], Awaitable[None]], play: Callable[[Job], Awaitable[None]],
                  clock: Callable[[], float] = lambda: time.time()):
         self.store = store
@@ -123,8 +147,11 @@ class ScheduledActions:
         self.clear = clear
         self.play = play
         self.clock = clock
-        # The plays that wait for their node or play now, by job id.
+        # The plays that are got ready, wait for their node or play now, by job id.
         self.plays: dict[int | None, asyncio.Task[str]] = {}
+        # What is got ready for the next minute, by job id, with the job as it was then. None is what couldn't be.
+        self._ahead: dict[int | None, tuple[Job, asyncio.Task[Ready | None]]] = {}
+        self._making: set[asyncio.Task[Ready | None]] = set()
 
     # ---- may this user? ----
 
@@ -173,14 +200,14 @@ class ScheduledActions:
     async def run_due(self, moment: datetime) -> None:
         """Run every job set for this minute; a one-time job turns itself off."""
         # Materialize first so a mid-scan store error cannot leave some jobs done
-        # and still retry the whole minute.
-        jobs = list(self.store.jobs())
+        # and still retry the whole minute. The Priority plays go first: a link action can take minutes.
+        jobs = sorted(self.store.jobs(), key=lambda job: not self._is_priority(job))
         for job in jobs:
             if not job.runs_at(moment):
                 continue
             try:
                 await self.make_way(job)
-                if self._plays_when_clear(job):  # the other actions don't wait for it
+                if self._plays_apart(job):  # the other actions don't wait for it
                     self._start_play(job)
                 else:
                     await self.run(job)
@@ -194,14 +221,48 @@ class ScheduledActions:
                     except Exception:
                         log.exception("schedule: could not disable one-time job %s", job.id)
 
+    def get_ready(self, moments: Collection[datetime]) -> None:
+        """Begin to get the Priority plays ready that are set for ``moments``, the minute to come, without waiting for it.
+
+        Meant to be called again and again, after ``run_due``: one that is there already is left as it is.
+        """
+        coming = [job for job in self.store.jobs() if self._is_priority(job) and any(map(job.runs_at, moments))]
+        # One that was paused, say. What a play that was just started is still to take stays.
+        for job_id in self._ahead.keys() - {job.id for job in coming} - self.plays.keys():
+            del self._ahead[job_id]
+        for job in coming:
+            if job.id not in self._ahead and not self._barred(job):
+                task = asyncio.create_task(self._ready_ahead(job), name=f"ready-{job.id}")
+                self._ahead[job.id] = job, task
+                self._making.add(task)
+                task.add_done_callback(self._making.discard)
+
+    async def _ready_ahead(self, job: Job) -> Ready | None:
+        try:
+            return await self.ready(job)
+        except Exception as exc:  # it is tried again when it is due, and only then has it failed
+            log.info("schedule: job %s could not be got ready ahead: %s", job.id, exc)
+            return None
+
+    async def _from_ahead(self, job: Job) -> Ready | None:
+        """What was got ready for ``job`` ahead, which is then no longer kept: it is for one play."""
+        was, task = self._ahead.pop(job.id, (None, None))
+        return await task if was is not None and _same_play(was, job) else None
+
+    def under_way(self) -> list[asyncio.Task]:
+        """All that runs in the background, for whoever stops the service."""
+        return [*self.plays.values(), *self._making]
+
     async def run_now(self, job: Job, *, by: str, peer: str) -> str:
         """``run`` for Run now, which doesn't wait out a busy node."""
-        if not self._plays_when_clear(job):
+        if not self._plays_apart(job):
             return await self.run(job, by=by, peer=peer)
         task = self._start_play(job, by=by, peer=peer)
         done, _ = await asyncio.wait({task}, timeout=RUN_NOW_WAIT)
         if done:
             return task.result()
+        if self._is_priority(job):
+            return "still making the speech; Last run will say how it went"
         return f"waiting for {self.verbs.name(job.node)} to be unkeyed; Last run will say how it went"
 
     async def run(self, job: Job, *, by: str = "", peer: str = "schedule") -> str:
@@ -269,9 +330,12 @@ class ScheduledActions:
 
     # ---- plays ----
 
-    def _plays_when_clear(self, job: Job) -> bool:
-        """With node roles, a scheduled play waits until its node is unkeyed."""
+    def _plays_apart(self, job: Job) -> bool:
+        """With node roles, a play gets ready and waits in a task of its own."""
         return job.action == "play" and self.settings.has_roles()
+
+    def _is_priority(self, job: Job) -> bool:
+        return self._plays_apart(job) and job.mode == PRIORITY
 
     def _start_play(self, job: Job, *, by: str = "", peer: str = "schedule") -> asyncio.Task[str]:
         """Run a play that waits in the background; the task holds its result.
@@ -293,16 +357,23 @@ class ScheduledActions:
         return task
 
     async def _play(self, job: Job) -> str:
-        if self._plays_when_clear(job):
-            before = self.store.get(job.id)
-            await self.ready(job)  # now, so that it can play as soon as the node is clear
-            try:
-                await self.clear(job.node)
-            except StayedBusy as exc:  # one that isn't to play any more didn't fail
-                return self._barred_waiting(job, before) or f"failed: {exc}"
+        if not self._plays_apart(job):
+            await self.play(job)
+            return f"played {job.sound}"
+        before = self.store.get(job.id)
+        ready = await self._from_ahead(job) or await self.ready(job)  # first, so that it can play as soon as the node is clear
+        while True:
+            if not self._is_priority(job):
+                try:
+                    await self.clear(job.node)
+                except StayedBusy as exc:  # one that isn't to play any more didn't fail
+                    return self._barred_waiting(job, before) or f"failed: {exc}"
             if barred := self._barred_waiting(job, before):  # minutes may have passed
                 return barred
-        await self.play(job)
+            if ready.current():
+                break
+            ready = await self.ready(job)  # its message was edited, and making the new speech takes a while too
+        await ready.play()
         return f"played {job.sound}"
 
     def _barred_waiting(self, job: Job, before: Job | None) -> str:
@@ -319,7 +390,7 @@ class ScheduledActions:
         now = self.store.get(job.id)
         if now is None:
             return "skipped: it was removed while it waited to play"
-        if any(getattr(now, key) != getattr(job, key) for key in ("node", "action", "sound", "scope", "owner", "words")):
+        if not _same_play(now, job):
             return "skipped: it was edited while it waited to play"
         # A one-time job due meanwhile (Run now pressed just before) turned itself off: nobody paused it.
         over = now.date and now.next_run(self.clock()) is None

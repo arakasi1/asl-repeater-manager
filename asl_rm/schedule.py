@@ -45,6 +45,8 @@ MAX_GAP_MINUTES = 120
 # Fork feature (scheduled messages): how far ahead a job's next runs are looked for. The rarest repeat, the 31st
 # of a month, comes 7 times a year, which is as many as a page asks for: a year and some days hold the next 7 of any.
 LOOK_AHEAD_DAYS = 400
+# When a play goes out: once nobody is talking, or at its time all the same. Only on sites with node roles (#371).
+POLITE, PRIORITY = "polite", "priority"
 
 
 @dataclass
@@ -70,8 +72,9 @@ class Job:
     more_times: list[str] = field(default_factory=list)
     until: str = ""
     monthly: Monthly | None = None  # Fork feature (monthly messages): in place of days and date
-    # Fork feature (messages with blanks): what was filled in for the message it plays, by the blank's name.
+    # What was filled in for the message it plays, by the blank's name.
     words: dict[str, str] = field(default_factory=dict)
+    mode: str = POLITE
 
     def as_dict(self, now: float | None = None, zone: tzinfo | None = None) -> dict[str, Any]:
         # Fork feature (next run).
@@ -99,9 +102,10 @@ class Job:
             "last_result": self.last_result,
             "next_run": upcoming,
             "next_run_label": "" if upcoming is None else run_label(upcoming, zone),
-            # Fork feature (scheduled messages): when it runs, where the fields above can't say it all.
+            # When it runs, where the fields above can't say it all.
             **({} if self.plain else {"when": self.when()}),
-            **({"words": self.words} if self.words else {}),  # Fork feature (messages with blanks)
+            **({"words": self.words} if self.words else {}),
+            **({} if self.mode == POLITE else {"mode": self.mode}),
         }
 
     def runs_at(self, moment: datetime) -> bool:
@@ -178,7 +182,7 @@ def validate(job: Job, *, nodes: list[str], commands: set[str], sounds: set[str]
              verbs: bool = False) -> Job:
     """Clean a job from the API, raising ValueError with a message the page can show.
 
-    Fork feature (scheduled verbs): ``verbs`` is whether the site has the manager verbs, so also Link to and Remove from hub.
+    ``verbs`` is whether the site has node roles, and so the manager verbs Link to and Remove from hub, and Polite or Priority.
     """
     if job.node not in nodes:
         raise ValueError("pick one of this server's nodes")
@@ -225,9 +229,13 @@ def validate(job: Job, *, nodes: list[str], commands: set[str], sounds: set[str]
             raise ValueError("pick a saved sound")
         if job.scope not in {"local", "links"}:
             raise ValueError("pick where to play it")
+        if verbs and job.mode not in (POLITE, PRIORITY):
+            raise ValueError("pick polite or priority")
     else:
         job.sound = ""
         job.scope = "local"
+    if job.action != "play" or not verbs:
+        job.mode = POLITE
     if job.action != "command":
         job.template = ""
     job.permanent = bool(job.permanent) and job.action in {"connect", "monitor", "local_monitor"}
@@ -360,8 +368,8 @@ class ScheduleStore(SQLiteStore):
             """
         )
         columns = {row["name"] for row in self._db.execute("PRAGMA table_info(jobs)")}
-        # Fork feature (scheduled messages): '' is what a job from before has, so it runs as it did.
-        for added in ("date", "more_times", "until", "monthly", "words"):
+        # '' is what a job from before has, so it runs as it did.
+        for added in ("date", "more_times", "until", "monthly", "words", "mode"):
             if added not in columns:
                 self._db.execute(f"ALTER TABLE jobs ADD COLUMN {added} TEXT NOT NULL DEFAULT ''")
         self._db.commit()
@@ -395,6 +403,7 @@ class ScheduleStore(SQLiteStore):
             until=row["until"],
             monthly=load_monthly(row["monthly"]),
             words=json.loads(row["words"] or "{}"),
+            mode=PRIORITY if row["mode"] == PRIORITY else POLITE,
         )
 
     def jobs(self) -> list[Job]:
@@ -409,12 +418,12 @@ class ScheduleStore(SQLiteStore):
         count = self._db.execute("SELECT COUNT(*) FROM jobs").fetchone()[0]
         if count >= MAX_JOBS:
             raise ValueError(f"there are already {MAX_JOBS} scheduled actions")
-        # Fork feature (scheduled messages): the id is chosen here (see _init), and theirs are the columns from more_times to words.
+        # The id is chosen here (see _init).
         cur = self._db.execute(
             """
             INSERT INTO jobs (id, node, action, at, days, owner, target, permanent, sound, scope, template, note, date,
-                              more_times, until, monthly, words, enabled, created)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                              more_times, until, monthly, words, mode, enabled, created)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (self._last_id + 1, *self._fields(job), int(job.enabled), job.created),
         )
@@ -424,22 +433,20 @@ class ScheduleStore(SQLiteStore):
 
     @staticmethod
     def _fields(job: Job) -> tuple:
-        # Fork feature (scheduled messages): more_times and what follows it.
         return (
             job.node, job.action, job.at, ",".join(map(str, job.days)), job.owner, job.target,
             int(job.permanent), job.sound, job.scope, job.template, job.note, job.date,
             ",".join(job.more_times), job.until, job.monthly.stored() if job.monthly else "",
-            json.dumps(job.words) if job.words else "",
+            json.dumps(job.words) if job.words else "", "" if job.mode == POLITE else job.mode,
         )
 
     def update(self, job: Job) -> Job:
         """Save an edited job and turn it on again; its run history stays."""
-        # Fork feature (scheduled messages): more_times and what follows it.
         self._db.execute(
             """
             UPDATE jobs SET node = ?, action = ?, at = ?, days = ?, owner = ?, target = ?, permanent = ?, sound = ?,
                             scope = ?, template = ?, note = ?, date = ?, more_times = ?, until = ?, monthly = ?, words = ?,
-                            enabled = 1
+                            mode = ?, enabled = 1
             WHERE id = ?
             """,
             (*self._fields(job), job.id),

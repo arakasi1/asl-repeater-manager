@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING
 from aiohttp import web
 
 from .message_schedule import is_message_schedule, job_from, may_schedule
-from .schedule import Job, run_label
+from .schedule import PRIORITY, Job, run_label
 from .server import AUDIT_LABELS, UNAUDITED, _json, _log, _pause_label, _require, _schedule
 
 if TYPE_CHECKING:
@@ -84,7 +84,7 @@ async def message_schedule_add(request: web.Request) -> web.Response:
     engine.messages.tidy()  # what only schedules that are over say
     shown = engine.messages.schedules.shown(job)
     _log(request, "schedule message", node=job.node, target=job.sound,
-         detail=f"{job.when()} · {shown['text']}" if job.words else job.when())
+         detail=" · ".join([job.when(), *(["Priority"] if job.mode == PRIORITY else []), *([shown["text"]] if job.words else [])]))
     return web.json_response({"schedule": shown})
 
 

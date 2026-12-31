@@ -3,7 +3,7 @@
 // this file only fits the form to the node and action picked.
 //
 // Loaded before app.js, which calls these from its Schedule form; uses its globals (schedule_state, state,
-// networkNode, nodeLabel) only when called. With no roles the server offers
+// networkNode, nodeLabel) and message-schedule.js's PLAY_MODES only when called. With no roles the server offers
 // neither action and no item has ``nodes``, so the form is as it always was.
 
 // The actions offered for the node picked; the one already picked stays when it still applies.
@@ -22,6 +22,19 @@ function scheduledVerb(job) {
   return networkNode(job.node)?.role === "hub" ? `Remove ${target} from hub` : `Remove from hub ${target}`;
 }
 
+// Polite or Priority for a Play sound (#371), made the first time it is asked for; null on a site with no roles, where a
+// sound plays at once.
+function scheduleModeField(form) {
+  if (!state.boot?.network) return null;
+  let field = form.querySelector("[data-when=mode]");
+  if (!field) {
+    field = Object.assign(document.createElement("fieldset"), { className: "scope", innerHTML: PLAY_MODES });
+    field.dataset.when = "mode";
+    form.querySelector("fieldset[data-when=scope]").after(field);
+  }
+  return field;
+}
+
 // The target field's name and suggestions, and a line on what the action does when it runs.
 function fitScheduleVerb(form) {
   if (!state.boot?.network) return;
@@ -38,7 +51,7 @@ function fitScheduleVerb(form) {
       + "Nobody is asked when it runs, even if it leaves the node in no hub."],
     remove: [onHub ? "Node to remove" : "Hub to leave", onHub ? others : hubs,
       "Drops the link between the two, like ✕ on the hub's card. Nobody is asked when it runs."],
-    play: ["", [], refused ? `${refused}.` : "Waits until nobody is talking on the node, and gives up after 5 minutes."],
+    play: ["", [], refused ? `${refused}.` : ""], // js/message-schedule.js's PLAY_MODES say how it waits
   }[action] || ["Target node", [], ""];
   let list = form.querySelector("#schedule-targets");
   if (!list) {
@@ -52,6 +65,6 @@ function fitScheduleVerb(form) {
   const line = form.querySelector("#schedule-about");
   line.textContent = about;
   line.hidden = !about;
-  if (refused) for (const part of form.querySelectorAll("[data-when=sound], [data-when=scope]")) part.hidden = true;
+  if (refused) for (const part of form.querySelectorAll("[data-when=sound], [data-when=scope], [data-when=mode]")) part.hidden = true;
   form.querySelector("#schedule-submit").disabled = Boolean(refused);
 }
