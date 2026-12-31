@@ -749,7 +749,7 @@ function netmapDescribe(element, node, shape, names, facts, { map, talkers, carr
   ].filter(Boolean).join(" "));
   const doing = talking ? (talkers.get(node.id) === "rf" ? "talking on its own receiver" : "talking")
     : offline ? "offline" : carrying.has(node.id) ? "carrying the audio" : "";
-  const label = [...names, netmapRole(node), ...facts, doing].filter(Boolean).join(", ");
+  const label = [...names, netmapRole(node), ...facts, doing, netmapTotSaid(node)].filter(Boolean).join(", ");
   netmapSay(element, label);
 }
 
@@ -796,12 +796,17 @@ function netmapDrawCard(element, node, at, live) {
   // number, which the name and the details have.
   const left = room - (node.tx ? netmapTxWidth(live.size) + NETMAP_FACE.part : 0);
   const sub = netmapWidth("number", second) <= left ? second : node.tx && netmapWidth("number", number) > left ? "" : number;
+  // The time-out warning (#377) covers the second line: the number, and the timer too where there isn't room for both.
+  const beside = Boolean(node.tot) && netmapTotWidth(live.size) <= left;
+  const timerX = sub || beside ? at.width - NETMAP_FACE.end - netmapTxWidth(live.size) : NETMAP_FACE.card;
+  const timer = () => (beside ? netmapTxMark(node.tx, timerX, 33, live.size) : netmapTotUnder(netmapTxMark(node.tx, timerX, 33, live.size)));
   netmapPlate(element, at, 8);
-  netmapBody(element, JSON.stringify([name, sub, note, at.width, node.tx]), () => [
+  netmapBody(element, JSON.stringify([name, sub, note, at.width, node.tx, node.tot]), () => [
+    ...(node.tot ? [netmapTotDraw(node.tot, NETMAP_FACE.card, 33, live.size)] : []),
     netmapTower(),
     netmapText("name", netmapFit("name", name, room), NETMAP_FACE.card, 20),
-    netmapText("number", netmapFit("number", sub, left), NETMAP_FACE.card, 36),
-    ...(node.tx ? [netmapTxMark(node.tx, sub ? at.width - NETMAP_FACE.end - netmapTxWidth(live.size) : NETMAP_FACE.card, 33, live.size)] : []),
+    netmapTotUnder(netmapText("number", netmapFit("number", sub, left), NETMAP_FACE.card, 36)),
+    ...(node.tx ? [timer()] : []),
     ...(note.parts.length ? [netmapNoteText(note, at.width - 2 * NETMAP_FACE.end)] : []),
   ]);
   netmapDrawCardLine(element, node, at, live);
@@ -917,13 +922,14 @@ function netmapDrawRail(element, node, at, live) {
   const room = at.width - NETMAP_FACE.rail - NETMAP_FACE.end;
   netmapPlate(element, at, 8);
   const counts = netmapCounts(at.hidden, live);
-  netmapBody(element, JSON.stringify([name, mark, number, at.width, at.idle !== null, counts, node.tx]), () => {
+  netmapBody(element, JSON.stringify([name, mark, number, at.width, at.idle !== null, counts, node.tx, node.tot]), () => {
     const [badge, taken] = mark ? netmapTag(mark, NETMAP_FACE.rail, 42, room) : [null, 0];
     const left = room - taken;
     return [
+      ...(node.tot ? [netmapTotDraw(node.tot, NETMAP_FACE.rail, 38, live.size)] : []), // over the tag and number (#377)
       netmapText("name", netmapFit("name", name, room), NETMAP_FACE.rail, 23),
-      ...(badge ? [badge] : []),
-      ...(netmapWidth("number", number) <= left ? [netmapText("number", number, NETMAP_FACE.rail + taken, 42)] : []),
+      ...(badge ? [netmapTotUnder(badge)] : []),
+      ...(netmapWidth("number", number) <= left ? [netmapTotUnder(netmapText("number", number, NETMAP_FACE.rail + taken, 42))] : []),
       ...(at.idle ? [netmapText("note apart", "No links", at.idle.x - at.x, at.idle.y - at.y + 4)] : []), // beside the rail, not on it
       ...(node.tx ? [netmapTxMark(node.tx, NETMAP_FACE.rail, NETMAP_RAIL.timer, live.size)] : []),
       // Under the number, where the hidden boxes' lines met the rail.

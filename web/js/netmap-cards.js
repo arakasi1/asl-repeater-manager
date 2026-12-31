@@ -291,6 +291,7 @@ function netmapCardPaint(card, node, at, live) {
   netmapCardSnug(card, at.phone ? at.width : 0);
   const keyed = watched ? card.querySelector(".lamp-rx").classList.contains("on") : live.talkers.get(id) === "rf";
   paintRepeaterTalking(card, keyed, node.tx || null);
+  netmapTotCard(card.querySelector(".rcard-meter"), node.tot); // js/netmap-timer.js (#377)
   const talking = live.talkers.has(id);
   card.classList.toggle("talker", talking);
   card.classList.toggle("own-rf", live.talkers.get(id) === "rf"); // the tower's arcs pulse, as on the SVG card

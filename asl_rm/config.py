@@ -51,7 +51,7 @@ class NodeInfo:
     frequency: str = ""
     # Fork feature (repeater tone): CTCSS "100.0" or DCS "D023" (asl_rm/tone.py); "" = none.
     tone: str = ""
-    # Fork feature (network map): the node's own time-out in seconds, for the talker's timer there; None = not set.
+    # The node's own time-out in seconds, for the network map's warning (#377); None = not set.
     timeout: int | None = None
     # Fork feature (open hubs, #245): a hub's limit on the nodes behind a visitor; None = not an open hub. Kept off the
     # page's startup data (server.bootstrap), so nobody learns how to stay under it.

@@ -7,7 +7,8 @@ key-ups between them. ``TxTimeToday`` goes back to 0 when app_rpt starts and
 at the node's midnight, so a reading only counts from an earlier one when
 nothing can have reset in between (``counted``).
 
-``AirTimeReader`` asks each repeater beside its polls, on connections of its own.
+``AirTimeReader`` asks each repeater beside its polls, on connections of its own. ``NodeStatReader``, what it is
+made of, asks for the map's time-out warning too (``timeout_watch``), apart from it.
 """
 
 from __future__ import annotations
@@ -27,7 +28,7 @@ log = logging.getLogger(__name__)
 MAX_GAP_SECONDS = 60.0
 
 # A NodeStat read waits at most this long for its reply, and after a failure the
-# node isn't asked again for NODESTAT_RETRY seconds.
+# node isn't asked again for NODESTAT_RETRY seconds, unless its reader has a ``retry`` of its own.
 NODESTAT_TIMEOUT = 2.0
 NODESTAT_RETRY = 60.0
 
@@ -94,8 +95,8 @@ def counted(before: TxCounters, after: TxCounters, gap: float, same_day: bool) -
     return after.today
 
 
-class AirTimeReader:
-    """Reads repeaters' TX counters with NodeStat beside their polls, never in their way.
+class NodeStatReader:
+    """Reads NodeStat beside the nodes' polls, never in their way.
 
     Each read is a task of its own, at most one per node at a time, on the
     reader's own AMI connections (one per host). A request that times out leaves
@@ -103,17 +104,28 @@ class AirTimeReader:
     must never be the poll's. So a refused, garbled, slow or failed read never
     fails a poll, never makes one wait and never holds off the poll's connection.
 
-    Each read goes to ``observe`` (``DailyTotals.observe_air``), None when it
-    failed; a node that fails is asked again NODESTAT_RETRY seconds later, and
-    its failure and recovery are logged once. In the demo, ``demo`` answers.
+    What ``parse`` makes of each reply goes to ``observe`` with when it was
+    asked for, None when the read failed or ``parse`` found nothing; a node that
+    fails is asked again ``retry`` seconds later, and its failure and recovery
+    are logged once, as ``name``'s: ``missing`` is what a reply without it
+    lacks, and ``instead`` what happens then. In the demo, ``demo`` answers.
     """
 
     def __init__(
         self,
-        observe: Callable[[str, TxCounters | None, float], None],
+        parse: Callable[[str], Any],
+        observe: Callable[[str, Any, float], None],
+        *,
+        name: str,
+        missing: str,
+        instead: str,
+        retry: float = NODESTAT_RETRY,
         demo: Callable[[str, float], str] | None = None,
     ) -> None:
+        self.parse = parse
         self.observe = observe
+        self.name, self.missing, self.instead = name, missing, instead
+        self.retry = retry
         self.demo = demo
         self.pool = AmiPool()
         # The reads in flight, by node.
@@ -148,23 +160,23 @@ class AirTimeReader:
         if self.reading.get(node) is task:
             del self.reading[node]
         if not task.cancelled() and task.exception() is not None:
-            log.error("air time: counting NodeStat on %s failed", node, exc_info=task.exception())
+            log.error("%s: counting NodeStat on %s failed", self.name, node, exc_info=task.exception())
 
     async def _read(self, node: str, login: dict[str, Any] | None, now: float, cadence: float) -> None:
         try:
-            counters = parse_nodestat(await self._nodestat(node, login, now))
-            problem = "no TX time in the reply" if counters is None else ""
+            found = self.parse(await self._nodestat(node, login, now))
+            problem = f"no {self.missing} in the reply" if found is None else ""
         except Exception as exc:
-            counters, problem = None, str(exc) or type(exc).__name__
-        if counters is None:
-            self._asked[node] = (now, max(cadence, NODESTAT_RETRY))
+            found, problem = None, str(exc) or type(exc).__name__
+        if found is None:
+            self._asked[node] = (now, max(cadence, self.retry))
             if node not in self._failing:
                 self._failing.add(node)
-                log.warning("air time: NodeStat on %s failed (%s); measuring its TX time from polls", node, problem)
+                log.warning("%s: NodeStat on %s failed (%s); %s", self.name, node, problem, self.instead)
         elif node in self._failing:
             self._failing.discard(node)
-            log.info("air time: NodeStat on %s answers again", node)
-        self.observe(node, counters, now)
+            log.info("%s: NodeStat on %s answers again", self.name, node)
+        self.observe(node, found, now)
 
     async def _nodestat(self, node: str, login: dict[str, Any] | None, now: float) -> str:
         if self.demo is not None:
@@ -185,3 +197,15 @@ class AirTimeReader:
             # Nothing else uses this connection between reads, so it can have died with Asterisk
             # unnoticed; the pool has dropped it, and one more try goes out on a fresh one.
             return await self.pool.call(login, read)
+
+
+class AirTimeReader(NodeStatReader):
+    """Reads repeaters' TX counters, for ``observe`` (``DailyTotals.observe_air``)."""
+
+    def __init__(
+        self,
+        observe: Callable[[str, TxCounters | None, float], None],
+        demo: Callable[[str, float], str] | None = None,
+    ) -> None:
+        super().__init__(parse_nodestat, observe, name="air time", missing="TX time",
+                         instead="measuring its TX time from polls", demo=demo)

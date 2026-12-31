@@ -629,8 +629,9 @@ class DemoTests(unittest.IsolatedAsyncioTestCase):
         rx = [(round(when - cycle, 2), number, value) for when, number, event, value in found if event == "RPT_RXKEYED"]
         self.assertEqual(rx, [(2, RIDGE, 1), (7, RIDGE, 0), (20, RIDGE, 1), (20.05, RIDGE, 0),
                               (40, "1992", 1), (44, "1992", 0)])
-        canyon_id = [event for when, number, event, _value in found if number == "1992" and 26 <= when - cycle < 30]
-        self.assertEqual(canyon_id, ["RPT_TXKEYED", "RPT_TXKEYED"])
+        # Ridge Hill's ID at 57, with a moment's hang time.
+        ridge_id = [(round(when - cycle, 1), event, value) for when, number, event, value in found if number == RIDGE and when - cycle >= 56]
+        self.assertEqual(ridge_id, [(57, "RPT_TXKEYED", 1), (59.4, "RPT_TXKEYED", 0)])
 
     async def test_the_hub_demo_listens_to_its_repeaters_and_the_tap_is_a_kerchunk(self):
         with tempfile.TemporaryDirectory() as tmp:

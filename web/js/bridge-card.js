@@ -341,6 +341,7 @@ function netmapBridgePaint(card, node, at, live) {
   card.classList.toggle("selected", id === live.map.selected);
   card.classList.toggle("connecting", at.link?.mode === "connecting");
   card.classList.toggle("out", Boolean(at.out));
+  netmapTotCard(card.querySelector(".tile-number"), node.tot); // js/netmap-timer.js (#377)
   const label = live.map.items.get(`node ${id}`)?.getAttribute("aria-label");
   // What it carries is on the card only, so its spoken name says it too (#285).
   if (label) card.setAttribute("aria-label", [label, ...bridgeAbout(id).map((line) => line.text)].join(", "));

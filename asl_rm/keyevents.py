@@ -75,8 +75,11 @@ class KeyEvents:
     finished, for the caller to store like polled ones. It never waits.
     """
 
-    def __init__(self, tracker: KeyTracker, nodes: Iterable[str]) -> None:
+    def __init__(self, tracker: KeyTracker, nodes: Iterable[str],
+                 transmits: Callable[[str, bool, float], None] | None = None) -> None:
         self.tracker = tracker
+        # Told of each RPT_TXKEYED: the node, whether it came up, and when (the map's time-out warning, #377).
+        self.transmits = transmits
         self.nodes = frozenset(nodes)
         # Nodes whose session is up (deaf or not).
         self._session: set[str] = set()
@@ -134,6 +137,8 @@ class KeyEvents:
         finished = self._settle(node, now)
         self._heard.add(node)
         suspect = self._suspect.pop(node, None)
+        if self.transmits is not None and fields.get("event", "").upper() == "RPT_TXKEYED" and fields.get("eventvalue") in ("0", "1"):
+            self.transmits(node, fields["eventvalue"] == "1", now)
         # TX events (RPT_TXKEYED, RPT_ETXKEYED: IDs, telemetry, repeat) never make key-ups.
         if fields.get("event", "").upper() != "RPT_RXKEYED" or node not in self.tracker.listened:
             return finished, bool(finished)

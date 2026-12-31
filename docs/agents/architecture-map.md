@@ -189,8 +189,11 @@ Entered from `netmapPhoneLayout` when `size.cards` is set. `css/netmap-spine.css
 
 ## `netmap-timer.js`
 
-- The talker's timer on a card, rail or pill and in the section map's On the air line; `talkTick()` (`talk-time.js`) counts it.
-- It warns before the node's own `timeout`; an outside node takes the lowest limit among our nodes that hear it.
+- The talker's timer (`tx` on a node) on a card, rail or pill and in the section map's On the air line; `talkTick()` (`talk-time.js`) counts it. It only counts up.
+- The time-out warning (`tot` on a node of ours, `.netmap-tot`, #377) is on that node's card, whoever talks; `netmapTimed` makes it of the message's `timeout`, `tx_since`, `timed_out` and `unread`.
+- `netmapTotTick()` counts it from `talkTick()`, which runs on with no talker's timer on the page while a warning's count is there.
+- Its mark is there, empty, for the whole count. On an SVG item it comes first in the body and covers the parts marked `tot-under` while it shows; on an HTML card it is made and removed by `netmapTotCard`, in a repeater's meter row, whose height is fixed, or after a bridge's number.
+- The count is the server's (`asl_rm/timeout_count.py`: the rules; `asl_rm/timeout_watch.py`: the engine's side, and when `NodeStat` is asked). A hub has none.
 - On maps with cards it is plain text on the talker's fill (`netmapTxMark`, `netmapTxWidth`, #255).
 
 ## `netmap-banner.js` (phone talker banner, #260)

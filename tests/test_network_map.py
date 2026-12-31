@@ -232,6 +232,7 @@ class NoRolesMapOffTests(MapApp):
 # The hub demo's made-up nodes: the hub, two of its repeaters, an outside station, an app user and a listening post.
 HUB, EVENT, RIDGE, MESA = "1993", "1994", "1990", "1991"
 PARTNER_HUB = "1997"
+BRIDGE = "1988"
 OUTSIDE, APP, LISTENER, VISITOR = "1981", "N0APP", "1982", "1984"
 STATION, PARTNER = "1985", "1996"  # the station on the partner hub, and the partner repeater
 OURS = ["1993", "1994", "1995", "1997", "1988", "1990", "1991", "1992", "1996"]  # in nodes.ini's order
@@ -698,18 +699,18 @@ class TimeoutTests(MapApp):
         with tempfile.TemporaryDirectory() as tmp:
             nodes = HUB_DEMO.with_name("nodes.ini").read_text(encoding="utf-8")
             nodes = re.sub(r"^timeout = .*\n", "", nodes, flags=re.M)
-            for node, seconds in ((EVENT, 180), (RIDGE, 240)):  # the event hub has a hostless section under multinodes
+            for node, seconds in ((BRIDGE, 180), (RIDGE, 240), (EVENT, 120)):  # the bridge has a hostless section under multinodes
                 nodes = nodes.replace(f"[{node}]\n", f"[{node}]\ntimeout = {seconds}\n")
             Path(tmp, "nodes.ini").write_text(nodes, encoding="utf-8")
             Path(tmp, "asl-rm.ini").write_text("[site]\nnetwork_map = local\n", encoding="utf-8")
             return load_settings(Path(tmp, "asl-rm.ini"))
 
-    async def test_each_of_our_nodes_that_has_one_carries_it_on_the_map(self):
+    async def test_each_of_our_nodes_that_has_one_and_is_no_hub_carries_it_on_the_map(self):
         socket = await self.client.ws_connect("/ws")
         await self.open_map(socket)
         await self.poll(snap(HUB, conn(OUTSIDE, "IN")))
         latest = (await self.maps(socket))[-1]
-        self.assertEqual({node["id"]: node["timeout"] for node in latest["nodes"] if "timeout" in node}, {EVENT: 180, RIDGE: 240})
+        self.assertEqual({node["id"]: node["timeout"] for node in latest["nodes"] if "timeout" in node}, {BRIDGE: 180, RIDGE: 240})
         await socket.close()
 
     async def test_the_startup_data_does_not_carry_it(self):

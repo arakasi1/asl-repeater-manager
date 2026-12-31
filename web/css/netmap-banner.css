@@ -39,7 +39,5 @@
   font-style: italic;
 }
 .netmap-banner .netmap-tx { font-weight: 700; color: var(--text); white-space: nowrap; }
-.netmap-banner .netmap-tx.warn { color: var(--warn); }
-.netmap-banner .netmap-tx.over { color: var(--danger); }
 /* A menu or question open on a card hangs over the banner's place, under it: the banner steps aside until it closes. */
 .netmap-stage:has(.netmap-cards :is(details[open], .verb-ask)) > .netmap-banner { visibility: hidden; }

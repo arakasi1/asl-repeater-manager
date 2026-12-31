@@ -55,8 +55,6 @@
 .rcard-meter .rx-meter.rest :is(.rx-read, .rx-clip) { display: none; }
 .rcard-timer { flex: none; font: 700 0.85rem var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--keyed); }
 .rcard-timer[hidden] { display: none; }
-.rcard-timer.warn { color: var(--warn); }
-.rcard-timer.over { color: var(--danger); }
 
 /* The day's counts across, each figure over its name. Before today's figures come they keep their room. */
 .tile.rcard .tile-counts { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 0.6rem; margin: 0; }

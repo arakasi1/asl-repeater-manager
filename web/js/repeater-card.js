@@ -169,7 +169,7 @@ function repeaterWatched(id) {
 }
 
 // The amber top and the timer, on a card whose repeater's own receiver is keyed (or not). The timer's start is Last
-// heard's live row (js/talk-time.js); the map's message adds its own start and the time-out, when a map has it.
+// heard's live row (js/talk-time.js); the map's message adds its own start, when a map has it.
 function paintRepeaterTalking(card, talking, tx = null) {
   card.classList.toggle("talking", talking);
   const timer = card.querySelector(".rcard-timer");
@@ -180,8 +180,6 @@ function paintRepeaterTalking(card, talking, tx = null) {
   if (!timer.dataset.talker) talkMark(timer, { node: repeaterCardId(card) });
   if (tx?.since) timer.dataset.since = tx.since;
   else if (!was) delete timer.dataset.since;
-  if (tx) timer.dataset.limit = tx.limit || 0;
-  else if (!was) timer.dataset.limit = 0;
   if (!was) talkTick();
 }
 

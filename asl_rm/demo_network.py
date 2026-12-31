@@ -19,7 +19,7 @@ the clock, so all nodes agree about the same moment.
 The repeaters' simulated AMI logins are read-only, so commands sent to them
 are refused the way a real read-only login refuses them. Link commands the hub
 accepts change a ``LiveLinks`` (one per Engine), so a Link to shows on the page.
-Each node answers ``NodeStat`` with the TX time the script gives it (air time).
+Each node answers ``NodeStat`` with the TX time the script gives it (air time) and the state of its time-out timer.
 Each repeater's session sends the key events its bursts make (exact key-ups),
 including a short tap that app_rpt's kerchunk filter keeps off the air.
 """
@@ -284,6 +284,7 @@ TRAFFIC = (
     Burst(30, 4, "link", CANYON, STATEWIDE),  # only heard while Canyon Point is on its Linked node
     Burst(32, 4, "link", HUB, APP),
     Burst(37, 4, "link", EVENT_2, VISITOR),  # only heard while the visitor is there
+    Burst(37.1, 1, "id", RIDGE),  # its transmitter has only just dropped: too short a drop for a poll to see (#377)
     Burst(40, 4, "rf", CANYON),
     Burst(43, 3, "rf", MESA),  # overlaps Canyon Point: two talkers at once
     Burst(47, 3, "link", EVENT_1, EVENT_GUEST),
@@ -299,6 +300,22 @@ TRAFFIC = (
     Burst(42, 6, "link", EVENT_2, "N0XBE"),
     Burst(49, 7, "link", EVENT_2, "N0XRM"),
 )
+
+
+# Time-outs (#377). Each repeater wants to transmit through a key-up and the courtesy tone after it, and its transmitter
+# stays up through the hang time that follows. Canyon Point's is long, so it holds the transmitter up over gaps that
+# restart its time-out timer.
+COURTESY = 0.5
+HANG = {CANYON: 4.0}
+HANG_USUAL = 0.4
+# The time-outs of config/hub-demo/nodes.ini, as the nodes have them: seconds long, so that the script reaches them.
+# Ridge Hill's runs out each time the station on the partner hub follows the outside station, but not in the three quick
+# overs that begin with its own.
+TOTIME = {RIDGE: 10, CANYON: 15}
+# How long a timed-out node takes to say so, and how long after the last of the traffic it is timed out still
+# (app_rpt's time_out_reset_unkey_interval).
+TIMEOUT_MESSAGE = 1.0
+TIMEOUT_CLEARS = 4.0
 
 
 def refuses(node: str | None) -> bool:
@@ -516,18 +533,52 @@ def _bursts(now: float) -> list[tuple[float, float, Burst]]:
     return found
 
 
+@dataclass
+class _Transmission:
+    """One stretch a node transmits without a break: when its time-out timer starts, when it ran out if it did, when
+    nothing wants the transmitter (or the time-out clears), and when the transmitter drops."""
+
+    start: float
+    timed_out: float | None
+    over: float
+    drop: float
+
+
+def _transmissions(node: str, bursts: list[tuple[float, float, Burst]], live: LiveLinks | None = None) -> list[_Transmission]:
+    """What ``node`` transmits of these bursts, as (start, end, burst), one key-up running into the next where the
+    courtesy tone leaves no gap."""
+    wanted: list[list[float]] = []
+    for start, end, burst in sorted(bursts, key=lambda item: item[0]):
+        if node not in _spread(burst, start, live).tx:
+            continue
+        end += COURTESY if burst.kind != "id" else 0
+        if wanted and start <= wanted[-1][1]:
+            wanted[-1][1] = max(wanted[-1][1], end)
+        else:
+            wanted.append([start, end])
+    found = []
+    for start, end in wanted:
+        limit = TOTIME.get(node)
+        if limit is not None and end - start > limit:
+            found.append(_Transmission(start, start + limit, end + TIMEOUT_CLEARS, start + limit + TIMEOUT_MESSAGE))
+        else:
+            found.append(_Transmission(start, None, end, end + HANG.get(node, HANG_USUAL)))
+    return found
+
+
 def snapshot(node: str, now: float, links: LiveLinks | None = None) -> dict[str, Any]:
     """One of the network's nodes at ``now``, as ``build_snapshot`` would give it."""
-    rx = tx = telemetry = False
+    rx = telemetry = False
+    bursts = _bursts(now)
+    tx = any(sent.start <= now < sent.drop for sent in _transmissions(node, bursts, links))
     keyed: set[str] = set()
     since_key: dict[str, float] = {}
     since_unkey: dict[str, float] = {}
-    for start, end, burst in _bursts(now):
+    for start, end, burst in bursts:
         effect = _spread(burst, start, links)
         live = now < end
         if live:
             rx = rx or node in effect.rx
-            tx = tx or node in effect.tx
             telemetry = telemetry or node in effect.telemetry
         for owner, source in effect.keyed:
             if owner != node:
@@ -580,26 +631,30 @@ def snapshot(node: str, now: float, links: LiveLinks | None = None) -> dict[str,
     }
 
 
-# Fork feature (exact key-ups): the key events the script's bursts send. TX drops after the courtesy tone and tail.
-TX_TAIL = 0.9
-
-
-def key_events(nodes: set[str] | frozenset[str], after: float, until: float) -> list[tuple[float, str, str, int]]:
-    """The key events ``nodes`` send in (``after``, ``until``], as (time, node, event, value), in order."""
+def key_events(nodes: set[str] | frozenset[str], after: float, until: float,
+               links: LiveLinks | None = None) -> list[tuple[float, str, str, int]]:
+    """The key events ``nodes`` send in (``after``, ``until``], as (time, node, event, value), in order. No more than
+    two traffic cycles apart, which is as far back as the script is read."""
     found = []
     base = after - after % TRAFFIC_CYCLE
     while base <= until:
         for burst in TRAFFIC:
-            if burst.node not in nodes or burst.kind == "link":
+            if burst.node not in nodes or burst.kind not in ("rf", "tap"):
                 continue
             start, end = base + burst.start, base + burst.start + burst.seconds
-            if burst.kind in ("rf", "tap"):
-                found += [(start, burst.node, "RPT_RXKEYED", 1), (end, burst.node, "RPT_RXKEYED", 0)]
-            if burst.kind == "rf":
-                found += [(start, burst.node, "RPT_TXKEYED", 1), (end + TX_TAIL, burst.node, "RPT_TXKEYED", 0)]
-            if burst.kind == "id":
-                found += [(start, burst.node, "RPT_TXKEYED", 1), (end, burst.node, "RPT_TXKEYED", 0)]
+            found += [(start, burst.node, "RPT_RXKEYED", 1), (end, burst.node, "RPT_RXKEYED", 0)]
         base += TRAFFIC_CYCLE
+    bursts = _bursts(until)
+    for node in nodes:
+        up = None
+        for sent in _transmissions(node, bursts, links):
+            if up is not None and sent.start > up:
+                found.append((up, node, "RPT_TXKEYED", 0))
+            if up is None or sent.start > up:
+                found.append((sent.start, node, "RPT_TXKEYED", 1))
+            up = sent.drop
+        if up is not None:
+            found.append((up, node, "RPT_TXKEYED", 0))
     return sorted(event for event in found if after < event[0] <= until)
 
 
@@ -639,8 +694,9 @@ def event_frame(node: str, event: str, value: int) -> str:
 class EventSession:
     """A repeater's demo AMI session with events on: the script's key events, sent as they happen."""
 
-    def __init__(self, nodes: list[str]) -> None:
+    def __init__(self, nodes: list[str], links: LiveLinks | None = None) -> None:
         self.nodes = frozenset(nodes) & READ_ONLY
+        self.links = links
         self.after = time.time()
         self.queue: deque[tuple[float, str, str, int]] = deque()
         self.pong = False
@@ -652,7 +708,7 @@ class EventSession:
             return "Response: Success\r\nPing: Pong\r\n\r\n"
         if not self.queue:
             until = self.after + timeout
-            self.queue.extend(key_events(self.nodes, self.after, until))
+            self.queue.extend(key_events(self.nodes, self.after, until, self.links))
             self.after = until
             if not self.queue:
                 await asyncio.sleep(max(0.0, until - time.time()))
@@ -670,9 +726,9 @@ class EventSession:
         self.queue.clear()
 
 
-async def connect_events(_login: dict[str, Any], nodes: list[str]) -> EventSession:
+async def connect_events(_login: dict[str, Any], nodes: list[str], links: LiveLinks | None = None) -> EventSession:
     """Log in to the demo's repeaters with events on."""
-    return EventSession(nodes)
+    return EventSession(nodes, links)
 
 
 # When the demo's app_rpt "started", for TxTimeSinceSystemInitialization: fixed, so it never drops.
@@ -682,14 +738,10 @@ STARTED = datetime(2026, 1, 1).timestamp()
 @cache
 def _tx_spans(node: str) -> tuple[tuple[float, float], ...]:
     """When ``node``'s transmitter is keyed in one VISIT_CYCLE by the script's links, merged."""
-    spans = []
-    for base in range(0, int(VISIT_CYCLE), int(TRAFFIC_CYCLE)):
-        for burst in TRAFFIC:
-            start = base + burst.start
-            if node in _spread(burst, start).tx:
-                spans.append((start, start + burst.seconds))
+    bursts = [(base + burst.start, base + burst.start + burst.seconds, burst)
+              for base in range(0, int(VISIT_CYCLE), int(TRAFFIC_CYCLE)) for burst in TRAFFIC]
     merged: list[tuple[float, float]] = []
-    for start, end in sorted(spans):
+    for start, end in ((sent.start, sent.drop) for sent in _transmissions(node, bursts)):
         if merged and start <= merged[-1][1]:
             merged[-1] = (merged[-1][0], max(merged[-1][1], end))
         else:
@@ -737,10 +789,11 @@ def rx_stats(node: str, command: str, now: float) -> str:
     return f"Response: Success\r\nOutput: {line}\r\n\r\n"
 
 
-def nodestat(node: str, now: float, tz: tzinfo | None = None) -> str:
-    """``node``'s NodeStat reply at ``now``: TX time from the script, today in ``tz`` and since STARTED.
+def nodestat(node: str, now: float, tz: tzinfo | None = None, links: LiveLinks | None = None) -> str:
+    """``node``'s NodeStat reply at ``now``: TX time from the script, today in ``tz`` and since STARTED, and the state of
+    its time-out timer.
 
-    Link commands don't change it; the counts follow the script's links.
+    Link commands don't change its counts, which follow the script's links; the timer follows ``links``.
     """
     if node not in NODES:
         return "Response: Error\r\nMessage: RptStatus unknown or missing node\r\n\r\n"
@@ -755,12 +808,21 @@ def nodestat(node: str, now: float, tz: tzinfo | None = None) -> str:
         "NodeState": "0",
         "SignalOnInput": "NO",
         "TransmitterKeyed": "NO",
+        "TimeOutTimerState": _timer_state(node, now, links),
         "KeyupsToday": keyups - keyups_before,
         "KeyupsSinceSystemInitialization": keyups - keyups_at_start,
         "TxTimeToday": format_duration(total - at_midnight),
         "TxTimeSinceSystemInitialization": format_duration(total - at_start),
     }
     return "".join(f"{key}: {value}\r\n" for key, value in lines.items()) + "\r\n"
+
+
+def _timer_state(node: str, now: float, links: LiveLinks | None) -> str:
+    """The state of ``node``'s time-out timer at ``now``, as NodeStat words it."""
+    for sent in _transmissions(node, _bursts(now), links):
+        if sent.start < now < sent.over:
+            return "TIMED OUT!" if sent.timed_out is not None and now >= sent.timed_out else "ARMED"
+    return "RESET"
 
 
 def _tree(node: str, links: list[Link]) -> list[str]:

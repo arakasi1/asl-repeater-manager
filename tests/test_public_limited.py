@@ -27,6 +27,7 @@ from asl_rm.messages import Message, Messages, MessageStore
 from asl_rm.monitor import Engine
 from asl_rm.monthly import Monthly
 from asl_rm.netmap_far import Entry
+from asl_rm.timeout_watch import TimeoutWatch
 from asl_rm.run_summaries import COUNTED, Keyed, Summary
 from asl_rm.schedule import Job, ScheduleStore
 from asl_rm.schedule_flags import LINK, MESSAGE
@@ -1553,15 +1554,15 @@ class LinkIspTests(HistoryApp, AioHTTPTestCase):
 class NetworkMapTests(SiteApp, AioHTTPTestCase):
     """The network map (#99) carries what the hub table shows: limited sends it to everyone."""
 
-    HUB, OUTSIDE = "1993", "1981"
+    HUB, OUTSIDE, RIDGE, PARTNER = "1993", "1981", "1990", "1996"
 
     def settings(self):
         settings = load_settings(HUB_DEMO)
         settings.network_map = "local"
         for node in settings.nodes:
-            node.network.timeout = 180 if node.node == self.HUB else None
-            for extra, info in node.extra_info.items():
-                info.timeout = 120 if extra == PARTNER_HUB else None
+            node.network.timeout = {self.RIDGE: 180, self.PARTNER: 120}.get(node.node)
+            for info in node.extra_info.values():
+                info.timeout = None
         return settings
 
     async def get_application(self):
@@ -1605,13 +1606,26 @@ class NetworkMapTests(SiteApp, AioHTTPTestCase):
             self.assertNotIn(hidden, text)
 
     async def test_not_logged_in_gets_our_nodes_time_outs_with_the_map_and_nowhere_else(self):
-        # How long each node lets someone talk, a partner's included, is heard on the air, like its frequency.
+        # A node's time-out, a partner's included, is heard on the air, like its frequency.
         viewer = self.log_in("viewer")
         for public, token in (("limited", None), ("read", None), ("none", viewer)):
             nodes = (await self.live_map(public, token))["nodes"]
-            self.assertEqual({node["id"]: node["timeout"] for node in nodes if "timeout" in node}, {self.HUB: 180, PARTNER_HUB: 120})
+            self.assertEqual({node["id"]: node["timeout"] for node in nodes if "timeout" in node}, {self.RIDGE: 180, self.PARTNER: 120})
             _, startup = await self.ask("/api/bootstrap", public, token)
             self.assertNotIn("timeout", json.dumps(startup["nodes"]), public)
+
+    async def test_not_logged_in_gets_how_near_each_node_is_to_its_time_out_and_nothing_more_of_it(self):
+        # Everyone on the air hears a repeater time out; why its NodeStat can't be read is about running the site (#377).
+        self.engine.clock = time.time  # a socket's poll of its own may read it too
+        for state, expected in (("ARMED", {"timeout", "tx_since"}), ("TIMED OUT!", {"timeout", "timed_out"}),
+                                ("", {"timeout", "tx_since", "unread"})):
+            watch = self.engine.timeouts = TimeoutWatch.for_engine(self.engine, demo=lambda node, now: f"TimeOutTimerState: {state}\r\n")
+            await self.engine._poll_group([self.RIDGE], set())
+            await watch.settled()
+            for public in ("limited", "read"):
+                (ridge,) = [node for node in (await self.live_map(public))["nodes"] if node["id"] == self.RIDGE]
+                self.assertEqual(set(ridge) - {"id", "ours", "online", "desc"}, expected, (state, public))
+            await watch.close()
 
     async def test_not_logged_in_gets_which_hub_dialed_a_join(self):
         # Each hub's snapshot already tells them the link's direction; the map puts the hub that dialed below the other.

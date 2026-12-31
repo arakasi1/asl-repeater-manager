@@ -1777,6 +1777,7 @@ function connectSocket() {
     } else if (message.type === "names") { // Fork feature (callsign names): js/callsigns.js
       onNames(message.data);
     } else if (message.type === "netmap") { // Fork feature (network map): js/netmap.js
+      netmapTotClock(message.now); // js/netmap-timer.js (#377)
       onNetmap(message.data);
     } else if (message.type === "schedule_flags") { // Fork feature (failure flags): js/schedule-flags.js
       onScheduleFlags(message.data);

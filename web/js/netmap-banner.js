@@ -5,8 +5,8 @@
 //
 // The way in is the server's (`path` on a talker, asl_rm/netmap.py): the nodes of ours its audio crosses, in steps, sent
 // only where there are two or more. A link that names someone keyed beyond it (`far_talker`, js/netmap-via.js) adds its
-// pill's own second line, "via 1950 N0NET · delayed". The time is the pill's timer (talkMark), so it counts, warns near a
-// time-out and says "timed out?" with it.
+// pill's own second line, "via 1950 N0NET · delayed". The time is the pill's timer (talkMark), so it counts the same
+// seconds.
 //
 // The map keeps an empty strip at its top for it (NETMAP_BANNER.strip, which js/netmap-spine.js leaves above the first
 // card), so the banner covers no card there, and a key-up moves nothing; scrolled, it lies over the map. Fork fix (banner
@@ -39,7 +39,7 @@ function netmapBanner(map, data, talkers) {
   const rows = on ? [...talkers.keys()].map((id) => netmapBannerRow(data, id)) : [];
   banner.hidden = !on;
   banner.box.hidden = !rows.length;
-  const sign = JSON.stringify(rows.map(({ tx, ...row }) => ({ ...row, tx: tx && [tx.since, tx.limit] })));
+  const sign = JSON.stringify(rows.map(({ tx, ...row }) => ({ ...row, tx: tx && tx.since })));
   if (banner.dataset.sign === sign) return;
   banner.dataset.sign = sign;
   banner.box.replaceChildren(...rows.slice(0, 1).map((row) => netmapBannerLine(row, rows.length - 1)));

@@ -39,6 +39,8 @@
 .tile.rcard[data-snug] .tile-frequency { font-size: 0.75rem; }
 .tile.rcard[data-snug] .stats-fold { margin-left: auto; }
 .tile.rcard[data-snug] .rcard-meter .tile-number { flex: none; min-height: 0; white-space: nowrap; }
+/* Its talker's time and its time-out warning (#377) leave the level no room beside the number. */
+.tile.rcard[data-snug] .rcard-meter:has(> .netmap-tot.on):has(> .rcard-timer:not([hidden])) .tile-number { display: none; }
 
 /* The page's columns. Last heard narrows first, as the maps keep the room their cards, the hub's box (#211)
    and the boxes of linked nodes need, then goes below them (PAGE_COLUMNS_AT in js/netmap-cards.js) before a map has to

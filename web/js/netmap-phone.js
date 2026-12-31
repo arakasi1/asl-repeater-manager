@@ -336,17 +336,20 @@ function netmapDrawBar(element, node, at, live) {
   const lines = joins.length + (at.idle ? 1 : 0) + (counts.length ? 1 : 0);
   const timer = node.tx ? netmapTxWidth(live.size) + gap : 0;
   netmapPlate(element, at, 8);
-  netmapBody(element, JSON.stringify(["bar", name, mark, number, at.width, joins, at.idle !== null, counts, node.tx]), () => {
+  netmapBody(element, JSON.stringify(["bar", name, mark, number, at.width, joins, at.idle !== null, counts, node.tx, node.tot]), () => {
     const base = netmapPhoneLine(lines);
     // The name is cut to leave the tag and number whole.
     const line = room - timer;
     const [badge, taken] = mark ? netmapTag(mark, 0, base, line / 3) : [null, 0];
-    const shown = netmapFit("name", name, line - gap - taken - netmapWidth("number", number));
+    // So does the time-out warning, which covers them (#377).
+    const end = Math.max(taken + netmapWidth("number", number), node.tot ? netmapTotWidth(live.size) : 0);
+    const shown = netmapFit("name", name, line - gap - end);
     const next = left + netmapWidth("name", shown) + gap;
     badge?.setAttribute("transform", `translate(${next} 0)`);
     const notes = [...joins, ...(at.idle ? ["No links"] : [])];
     return [
-      netmapText("name", shown, left, base), ...(badge ? [badge] : []), netmapText("number", number, next + taken, base),
+      ...(node.tot ? [netmapTotDraw(node.tot, next, base - 4, live.size)] : []),
+      netmapText("name", shown, left, base), ...(badge ? [netmapTotUnder(badge)] : []), netmapTotUnder(netmapText("number", number, next + taken, base)),
       ...notes.map((text, index) => netmapText("note", text, left, netmapPhoneLine(lines, index))),
       ...(counts.length ? [netmapHiddenLine(counts, left, netmapPhoneLine(lines, notes.length), room)] : []),
       ...(node.tx ? [netmapTxMark(node.tx, at.width - NETMAP_FACE.end - netmapTxWidth(live.size), base - 4, live.size)] : []),
@@ -443,8 +446,9 @@ function netmapDrawPhoneCard(element, node, at, live) {
   const { room, name, notes } = netmapPhoneWords(node, at, live.size);
   const lines = [...notes, ...netmapCounts(at.hidden, live).map((count) => ({ ...count, text: netmapFit("note", count.text, room) }))];
   netmapPlate(element, at, 8);
-  netmapBody(element, JSON.stringify(["phone", at.above, name, lines, at.width, at.height, node.tx]), () => {
-    const tall = (at.above ? mast : 0) + line * name.length + (node.tx ? timer : 0) + note * lines.length;
+  netmapBody(element, JSON.stringify(["phone", at.above, name, lines, at.width, at.height, node.tx, node.tot]), () => {
+    const timed = node.tx || node.tot; // one line for both: the warning covers the timer (#377)
+    const tall = (at.above ? mast : 0) + line * name.length + (timed ? timer : 0) + note * lines.length;
     const top = (at.height - tall) / 2;
     const tower = netmapTower();
     tower.setAttribute("transform", at.above ? `translate(${at.width / 2 - 10.8} ${top}) scale(0.72)` : `translate(4 ${at.height / 2 - 10}) scale(0.72)`);
@@ -456,10 +460,12 @@ function netmapDrawPhoneCard(element, node, at, live) {
     };
     const names = top + (at.above ? mast : 0);
     const under = names + line * name.length;
-    const after = under + (node.tx ? timer : 0);
+    const after = under + (timed ? timer : 0);
+    const from = (width) => (at.above ? left - width / 2 : left);
     return [
+      ...(node.tot ? [netmapTotDraw(node.tot, from(netmapTotWidth(live.size)), under + timer / 2 + 1, live.size)] : []),
       tower, ...name.map((text, index) => words(netmapPhoneFont(at.above), text, names + 12 + line * index)),
-      ...(node.tx ? [netmapTxMark(node.tx, at.above ? left - netmapTxWidth(live.size) / 2 : left, under + timer / 2 + 1, live.size)] : []),
+      ...(node.tx ? [netmapTotUnder(netmapTxMark(node.tx, from(netmapTxWidth(live.size)), under + timer / 2 + 1, live.size))] : []),
       ...lines.map(({ text, warn, keyed }, index) => words(`note${warn ? " warn" : keyed ? " keyed" : ""}`, text, after + 11 + note * index)),
     ];
   });

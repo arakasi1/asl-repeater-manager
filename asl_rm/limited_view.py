@@ -79,10 +79,12 @@ what it shows: links, their classes, modes and states, which of two joined hubs
 dialed the other (#161), who is keyed, since when (``since`` on a
 talker, as Last heard's live row says, #163) and when each station
 last keyed up (``heard``, the hub table's order, #162), with no
-addresses, host vars or operator tags. The one setting in it is how long each of our
-nodes lets someone talk (``timeout``, #163), which anyone on the air
+addresses, host vars or operator tags. The one setting in it is each of our nodes' own
+time-out (``timeout``, #163), which anyone on the air
 runs into, like its frequency, so it goes to everyone too, a partner's included; the
-startup data leaves it out. So ``limited`` sends the map to everyone who
+startup data leaves it out. How near a node is to it goes with it, cut by
+``public_timeout``: since when it has transmitted without a break, whether it is timed out,
+which everyone on the air hears, and whether that is a guess (#377). So ``limited`` sends the map to everyone who
 may watch the network; with ``none``, someone who isn't logged in gets neither
 (#99). Its far rings (``network_map = asl``) are
 AllStarLink's public stats: node numbers, directory descriptions, link modes,
@@ -375,6 +377,12 @@ def digital_talker(talker: str, mode: str) -> dict[str, str]:
     """Who talks on a bridge's digital side as everyone gets it (#227): a callsign or an ID, and the mode
     it came by; never when it was logged, its talkgroup, or anything else the log says."""
     return {"talker": talker, "talker_mode": mode} if talker else {}
+
+
+def public_timeout(count: Mapping[str, Any]) -> dict[str, Any]:
+    """What the map tells everyone of a node's count toward its time-out (#377): since when, whether it is timed out,
+    and whether NodeStat can't be read, so the page has to guess; never why it can't."""
+    return {key: count[key] for key in ("tx_since", "timed_out", "unread") if key in count}
 
 
 def bridge_out(drop: BridgeDrop, held: bool) -> dict[str, str]:

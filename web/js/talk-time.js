@@ -10,11 +10,10 @@
 // Used where the page has something to match: with node roles, or with the network map on. Elsewhere Last heard counts
 // as upstream's does (app.js's liveSeconds).
 //
-// Loaded before the netmap files and app.js; uses app.js's state and netmap-timer.js's netmapTxMarks only when called.
+// Loaded before the netmap files and app.js; uses app.js's state and netmap-timer.js's netmapTxMarks and netmapTotTick only when called.
 
 // Seconds two records of one key-up may differ about its start: HEARD_SLACK in asl_rm/netmap.py, and the map's rounding.
 const TALK_SLACK = 4;
-const TALK_WARN = 30; // seconds before a time-out that its warning starts
 // Seconds the two clocks' difference must grow by at once to be a clock that was set, rather than a row that came late.
 const TALK_CLOCK = 10;
 // skew: how far this browser's clock is ahead of the server's, in seconds; null until a live row has said.
@@ -77,24 +76,18 @@ function talkSeconds(talker, since = null, now = talkNow()) {
   return up;
 }
 
-// What a timer says, and its state: "" counting, "warn" near the limit, "over" past it. A limit (the node's time-out,
-// 0 for none) no longer than the warning itself warns for its second half, or it would do nothing else.
-function talkText(up, limit = 0) {
-  const time = (seconds) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-  const left = limit - up;
-  const warn = limit > TALK_WARN ? TALK_WARN : Math.floor(limit / 2);
-  if (!limit || left > warn) return [time(up), ""];
-  return left > 0 ? [`${time(left)} left`, "warn"] : ["timed out?", "over"];
+// A number of whole seconds as a timer says it: "2:41".
+function talkUp(seconds) {
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
 // ---- Drawing and counting ----
 
 // Make an element a talker's timer: its text, or that of the SVG text in it. An HTML one with the class talk-time is kept
 // counting by talkTick; the maps' own are those netmapTxMarks gives.
-function talkMark(mark, { node, since = null, limit = 0 }) {
+function talkMark(mark, { node, since = null }) {
   mark.dataset.talker = node;
   if (since !== null) mark.dataset.since = since;
-  mark.dataset.limit = limit;
   (mark.querySelector("text") || mark).append(document.createTextNode(""));
   talkShow(mark, talkNow());
   return mark;
@@ -106,23 +99,23 @@ function talkSince(mark) {
 
 function talkShow(mark, now) {
   const up = talkSeconds(mark.dataset.talker, talkSince(mark), now);
-  const [text, tone] = up === null ? ["", ""] : talkText(up, Number(mark.dataset.limit));
+  const text = up === null ? "" : talkUp(up);
   const words = (mark.querySelector("text") || mark).firstChild;
   if (words.data !== text) words.data = text;
-  mark.classList.toggle("warn", tone === "warn");
-  mark.classList.toggle("over", tone === "over");
 }
 
 // Move every timer on at once, and come back as the next second of any of them turns: they start partway through one. It
-// stops by itself with nobody talking, the tab hidden or the connection lost, when nobody knows whether the talker still
+// moves the maps' time-out warnings on too (#377), which can count with nobody talking that the page knows of. It
+// stops by itself with nothing counting, the tab hidden or the connection lost, when nobody knows whether the talker still
 // is. Each draw of Last heard or a map, and a repeater card's timer that shows, start it again, and so does a new connection.
 function talkTick() {
   clearTimeout(talk.timeout);
   if (document.hidden || state.socket?.readyState !== WebSocket.OPEN) return;
   const marks = [...document.querySelectorAll(".talk-time"), ...netmapTxMarks()];
-  if (!marks.length) return;
+  const next = netmapTotTick(); // js/netmap-timer.js
+  if (!marks.length && next === null) return;
   const now = talkNow();
-  let wait = 1;
+  let wait = next ?? 1;
   for (const mark of marks) {
     talkShow(mark, now);
     const into = (now - (talkStart(mark.dataset.talker, talkSince(mark)) ?? now)) % 1;

@@ -71,6 +71,7 @@ from .keyevents import KeyEvents, KeyListener, event_hosts  # Fork feature (exac
 from .last_keyup import LastKeyups  # Fork feature (not since joining)
 from .rxmeter import COMMANDS as RX_METER_COMMANDS, RxMeter  # Fork feature (RX level meter)
 from .totals import DailyTotals, TotalsStore, zone
+from .timeout_watch import TimeoutWatch
 from .turns import Turns
 from .isp import IspLookup
 from .link_class import ClassRule, LinkClasses  # Fork feature (link classes)
@@ -317,8 +318,13 @@ class Hub:
         self.map_viewers.add(ws)
         if current != self.netmap:
             await self.publish_netmap(current)  # every page with it open, this one among them
-        elif not await self._send(ws, {"type": "netmap", "data": current}):
+        elif not await self._send(ws, self._map_message(current)):
             self.remove(ws)
+
+    def _map_message(self, payload: dict) -> dict:
+        """The map as it goes out: with the time here where a node has a ``timeout``, which the page counts to by this clock (#377)."""
+        now = {"now": self.clock()} if any("timeout" in node for node in payload["nodes"]) else {}
+        return {"type": "netmap", "data": payload, **now}
 
     def close_map(self, ws: Any) -> None:
         """Fork feature (network map): stop sending this socket the map."""
@@ -329,7 +335,7 @@ class Hub:
         if payload == self.netmap:
             return False
         self.netmap = payload
-        await self.publish({"type": "netmap", "data": payload}, skip=set(self.clients) - self.map_viewers)
+        await self.publish(self._map_message(payload), skip=set(self.clients) - self.map_viewers)
         return True
 
     def _kept_for(self, ws: Any, messages: Iterable[SocketMessage]) -> Iterator[dict | SocketMessage]:
@@ -453,11 +459,15 @@ class Engine:
             self.daily.observe_air,
             demo=(lambda node, when: demo.demo_network.nodestat(node, when, self.daily.tz)) if settings.demo else None,
         )
-        # Fork feature (exact key-ups): repeaters' local key-ups from app_rpt's AMI key events.
+        # The map's time-out warning (#377); None with the map off or no time-out set.
+        self.timeouts = TimeoutWatch.for_engine(self, demo=(lambda node, when: demo.demo_network.nodestat(
+            node, when, links=self.demo_links)) if settings.demo else None)
+        # Repeaters' local key-ups from app_rpt's AMI key events.
         hosts = event_hosts(settings, self.network.repeaters)
         self.key_listener = KeyListener(
-            KeyEvents(self.keys, [node for _login, nodes in hosts for node in nodes]), hosts, self._keyups_done,
-            connect=demo.demo_network.connect_events if settings.demo else None, after_poll=True,
+            KeyEvents(self.keys, [node for _login, nodes in hosts for node in nodes],
+                      transmits=self.timeouts.keyed if self.timeouts is not None else None), hosts, self._keyups_done,
+            connect=(lambda login, nodes: demo.demo_network.connect_events(login, nodes, self.demo_links)) if settings.demo else None, after_poll=True,
         )
         # Fork feature (link classes): one class rule for sessions, hub rows and Last heard.
         self.class_rule = ClassRule.for_site(settings)
@@ -694,6 +704,8 @@ class Engine:
         if self.far is not None:  # Fork feature (network map far rings)
             await self.far.close()
         await self.pool.close()
+        if self.timeouts is not None:
+            await self.timeouts.close()
         # Fork feature (air time): stop NodeStat reads before the totals are saved.
         if self.air_time is not None:
             await self.air_time.close()
@@ -812,6 +824,8 @@ class Engine:
             cfg = self.settings.node_by_id(node_id)
             snapshot = await self._poll_node(node_id)
             netmap.note_poll(self, snapshot)  # Fork feature (network map): its timers count back from here
+            if self.timeouts is not None:
+                self.timeouts.polled(snapshot)
             self.verbs.note(snapshot)  # Fork feature (scheduled links): what a hub had, should it fall silent
             # Fork feature (link classes): the class on each link, before anyone sees it.
             if self.link_classes is not None:

@@ -7,7 +7,7 @@ function mapMessage(state, page, token) {
   const links = mapLinks(state);
   const talk = state.talk || [];
   const audio = mapAudio(ours, links, talk);
-  // No time-out, so a slow machine never turns a talker's time into "timed out?".
+  // No time-out, so no card warns of one.
   const nodes = page.nodes.map(({ id, desc }) => ({ id, desc, ours: true, online: true }));
   for (const { b } of links) {
     if (ours.has(b) || nodes.some(({ id }) => id === b)) continue;

@@ -160,14 +160,18 @@
 .netmap-tx rect { fill: var(--bg-raise); stroke: var(--talk-edge, var(--keyed)); stroke-width: 1; }
 .netmap-tx-text { font-size: 11.5px; font-weight: 700; font-variant-numeric: tabular-nums; text-anchor: middle; }
 .netmap-svg .netmap-tx-text { fill: var(--keyed); }
-.netmap-tx.warn rect { stroke: var(--warn); stroke-width: 1.5; }
-.netmap-svg .netmap-tx.warn .netmap-tx-text { fill: var(--warn); }
-.netmap-tx.over rect { stroke: var(--danger); stroke-width: 2; }
-.netmap-svg .netmap-tx.over .netmap-tx-text { fill: var(--danger); }
+/* A node's time-out warning (#377, js/netmap-timer.js): on an SVG item in a frame of its own, over what it covers, and words
+   beside the meter on a repeater's card or the number on a bridge's. It is there, empty, for as long as the node counts. */
+.netmap-tot { font-variant-numeric: tabular-nums; }
+.netmap-tot:not(.on), .netmap-tot.on ~ .tot-under { display: none; }
+.netmap-tot rect { fill: var(--bg-raise); stroke: var(--warn); stroke-width: 1.5; }
+.netmap-svg .netmap-tot .netmap-tx-text { fill: var(--warn); }
+.netmap-tot.over rect { stroke: var(--danger); stroke-width: 2; }
+.netmap-svg .netmap-tot.over .netmap-tx-text { fill: var(--danger); }
+span.netmap-tot { flex: none; font-weight: 700; font-size: 0.85rem; white-space: nowrap; color: var(--warn); }
+span.netmap-tot.over { color: var(--danger); }
 :is(.netmap-air, .on-air) .netmap-tx { border: 1px solid; border-radius: 4px; padding: 0 0.35rem; font-size: 0.85em; white-space: nowrap; }
 .on-air .netmap-tx { background: var(--bg-raise); } /* that line has a tint of its own */
-:is(.netmap-air, .on-air) .netmap-tx.warn { color: var(--warn); }
-:is(.netmap-air, .on-air) .netmap-tx.over { color: var(--danger); }
 
 /* Words. js/netmap.js measures them in these fonts (netmapProbe), so a role's font is set on its class alone. */
 .netmap-svg text { fill: var(--muted); pointer-events: none; }

@@ -10,8 +10,10 @@ mode and state, who is keyed and since when (``since``, the epoch second the
 key-up started, #163), when each outside node and app user last
 keyed up (``heard``, another, #162), an outside node's tone
 when the snapshot has one (#98), and ``timeout`` from
-``nodes.ini`` on each of our nodes that has one, in seconds: what the page's
-timer on a talker counts down to (#163). A join, a link between two of
+``nodes.ini`` on each of our nodes that has one and is no hub, in seconds. Such a
+node also has its count while it transmits (``tx_since``, ``timed_out`` and
+``unread``, #377, from ``timeout_watch``), which the page's warning counts down, and
+the message then has ``now``, the dashboard's clock, beside its data. A join, a link between two of
 our nodes that aren't repeaters or bridges, also names the end that dialed (``dialer``),
 since the map puts that one below the other (#161). Running
 timers, addresses, host vars and operator tags stay out, which also keeps the
@@ -66,6 +68,11 @@ def is_on(settings: Any) -> bool:
     return settings.network_map != NO
 
 
+def times_out(info: Any) -> bool:
+    """Whether a node's ``timeout`` says anything: a hub's own time-out doesn't stop audio between its links (#377)."""
+    return bool(info.timeout) and info.role != "hub"
+
+
 def our_nodes(settings: Any) -> list[str]:
     """Our nodes the map draws, in the page's order: the ones the startup data lists (menu nodes and their extras)."""
     found: list[str] = []
@@ -98,8 +105,8 @@ def build(settings: Any, snapshots: dict[str, dict], polled: dict[str, float] | 
         entry: dict[str, Any] = {"id": node, "ours": True, "online": bool(snapshot and snapshot.get("online"))}
         if snapshot is not None:
             entry["desc"] = str(snapshot.get("desc") or "")
-        if timeout := settings.node_info(node).timeout:
-            entry["timeout"] = timeout
+        if times_out(info := settings.node_info(node)):
+            entry["timeout"] = info.timeout
         nodes.append(entry)
         for conn in (snapshot or {}).get("conns") or []:
             other = str(conn.get("node"))
@@ -305,6 +312,9 @@ def current(engine: Any) -> dict[str, Any]:
     for talker in data["talkers"]:  # Fork feature (digital talkers, #227): who that is on a bridge, where known
         if digital := engine.network.talkers.get(talker["node"]):
             talker["digital"] = digital
+    if engine.timeouts is not None:  # how near each node is to its time-out (#377)
+        for node in data["nodes"]:
+            node.update(engine.timeouts.on_map(node["id"]))
     # Fork feature (network map far rings): with asl, the network beyond our links from AllStarLink's stats.
     return engine.far.extend(data) if engine.far is not None else data
 
