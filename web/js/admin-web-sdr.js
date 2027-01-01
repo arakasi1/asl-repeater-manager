@@ -16,8 +16,9 @@ addPageTab("admin", {
 
 function webSdrSetupSection({ url, problems }) {
   const heading = pageEl("h3", { id: "web-sdr-setup-title", textContent: "Setup" });
+  // The demo's made-up one is on the dashboard itself, so its address comes without the dashboard's.
   const section = pageEl("section", { id: "web-sdr-setup", className: "site-section" }, heading,
-    pageEl("p", {}, "Address: ", url ? pageEl("code", { textContent: url }) : "none in use, so the Web SDR is off"));
+    pageEl("p", {}, "Address: ", url ? pageEl("code", { textContent: new URL(url, location.href).href }) : "none in use, so the Web SDR is off"));
   section.setAttribute("aria-labelledby", heading.id);
   if (problems.length) {
     section.append(pageEl("h4", { textContent: "Problems" }),

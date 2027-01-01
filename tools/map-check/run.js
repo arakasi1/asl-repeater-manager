@@ -8,7 +8,7 @@
 
 const SETTLE_LIMIT = 15_000; // ms: only how long to wait before calling a state broken, never how long it takes
 
-async function checkMap(page, { port, cookie, width, cases, theme, reduced, shots }) {
+async function checkMap(page, { port, cookie, width, cases, theme, reduced, shots, webSdr }) {
   const context = await page.context().browser().newContext({
     viewport: { width, height: 900 }, reducedMotion: reduced ? "reduce" : "no-preference", colorScheme: "dark",
   });
@@ -23,6 +23,13 @@ async function checkMap(page, { port, cookie, width, cases, theme, reduced, shot
       socket.page = route;
       server.onMessage((message) => socket.live && route.send(message));
     });
+    if (!webSdr) {
+      await tab.route("**/api/bootstrap", async (route) => {
+        const reply = await route.fetch();
+        const { web_sdr: _, ...boot } = await reply.json();
+        await route.fulfill({ response: reply, json: boot });
+      });
+    }
     if (theme) await tab.addInitScript((id) => localStorage.setItem("asl-rm-theme", id), theme);
     const unusable = (why) => ({ code: 2, lines: [`map-check: ${why}`] });
     try {

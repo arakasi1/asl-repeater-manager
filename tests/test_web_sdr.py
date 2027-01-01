@@ -187,7 +187,7 @@ class AddressTests(unittest.IsolatedAsyncioTestCase):
             with self.subTest(demo=demo):
                 async with Site("[web_sdr]\nurl = Demo\n", demo=demo) as site:
                     startup = await site.startup()
-                    self.assertEqual(startup.get("web_sdr"), {"url": "demo", "name": ""} if demo else None)
+                    self.assertEqual(startup.get("web_sdr"), {"url": "demo-web-sdr/", "name": ""} if demo else None)
                     self.assertEqual(await site.policy(), CLOSED)  # it is on the dashboard's own port
                     self.assertEqual([("demo mode" in text, "http" in text) for text in site.warnings], [] if demo else [(True, False)])
 

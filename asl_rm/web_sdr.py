@@ -21,7 +21,10 @@ if TYPE_CHECKING:
 
 log = logging.getLogger("asl_rm")
 
-DEMO = "demo"  # url = demo: the made-up Web SDR, on the dashboard's own port
+DEMO = "demo"  # url = demo: the made-up Web SDR, on the dashboard's own port (demo_web_sdr.py)
+# Its address, from the dashboard's own page: the dashboard may be under a path of its own behind a proxy, which only the
+# browser knows.
+DEMO_URL = "demo-web-sdr/"
 EVERYONE, LOGIN = "everyone", "login"
 
 SCHEMES = {"http": "ws", "https": "wss"}
@@ -37,7 +40,7 @@ MEGAHERTZ = re.compile(r"[0-9]+\.[0-9]+")
 class WebSdr:
     """The Web SDR as set up."""
 
-    url: str  # ends in "/"; DEMO for the made-up one; "" when the address is bad, which turns the feature off
+    url: str  # ends in "/"; DEMO_URL for the made-up one; "" when the address is bad, which turns the feature off
     opening: str  # what the page's policy adds to connect-src; "" for the made-up one, which is the dashboard's own origin
     name: str  # replaces the name it gives itself; "" = that one
     access: str  # EVERYONE or LOGIN
@@ -83,7 +86,7 @@ def megahertz(frequency: str) -> float | None:
 def _demo(settings: Settings) -> tuple[str, str]:
     if not settings.demo:
         raise BadAddress("demo is the made-up Web SDR of demo mode, and this dashboard isn't in demo mode")
-    return DEMO, ""
+    return DEMO_URL, ""
 
 
 def _parse(typed: str) -> tuple[str, str]:

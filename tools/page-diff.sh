@@ -7,6 +7,9 @@
 # --set changes a setting in both demos, as in tools/demo.sh (--set site.network_map=no). Without --role nobody is
 # logged in.
 #
+# The hub demo's made-up Web SDR is left out, since its live picture isn't in the recording that both pages get. Put it
+# in with --set web_sdr.url=demo.
+#
 # Exits 0 if the page is the same at every width, 1 if it differs at any, and 2 for wrong usage or a demo or browser it
 # can't use. docs/development.md says what it can't see. Needs git, curl, node and playwright-cli.
 set -euo pipefail
@@ -28,7 +31,7 @@ refuse() {
 [[ $# -ge 2 && ( "$2" == "stock" || "$2" == "hub" ) ]] || usage
 base="$1" kind="$2"
 shift 2
-widths="360,768,1280" role="" settings=()
+widths="360,768,1280" role="" settings=(--set web_sdr.url=)
 while [[ $# -gt 0 ]]; do
   [[ $# -ge 2 ]] || usage
   case "$1" in

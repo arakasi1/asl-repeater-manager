@@ -38,6 +38,26 @@ Its `nodes.ini` gives every node a `role` and `label` (the event hubs through ho
 
 **Branches beyond the links:** with `network_map = asl` in its `asl-rm.ini`, the map's [far rings](features.md#network-map-far-rings) read made-up AllStarLink stats (`allstar_stats` in `asl_rm/demo_network.py`) instead of asking AllStarLink, so the **+N** branches work with no network access. Event 1's Linked node (1983) has its net control's hotspot (1950) beyond it, and that has one more node (1953) beyond it, a branch inside the branch; the outside station on Valley Hub (1985) has two (1975 and 1980). The nodes behind the statewide (1986) and regional (1987) nets come in while those are linked. 1950 and 1953 show keyed (dotted) for a minute or so of every three, and so do 1975 and 1980 (both at once for half a minute), and 1952 and 1956 behind the regional net. The crawl treats numbers from `private_below` (1950 here) up as public in demo mode, and keeps its budget, shared limiter and two-minute cache as on a live site, so a node beyond a link can take a minute or two to show it keyed. The repo's config keeps `network_map = local`.
 
+#### The made-up Web SDR
+
+`url = demo` under `[web_sdr]` in its `asl-rm.ini` gives this demo a made-up [Web SDR](web-sdr.md), for the page to connect to without a receiver. It is a WebSocket at `demo-web-sdr/ws/` on the dashboard's own port and sends what a real OpenWebRX+ sends: the same messages in the same order, and a compressed waterfall of nine lines a second. The captures in [`tests/web_sdr/`](../tests/web_sdr/README.md) are the standard for that. So far it has no sound, no bookmarks of its own and no page.
+
+| Radio | Band | What is on it |
+| --- | --- | --- |
+| VHF, where a viewer starts | 2 m, 145.7 to 148.1 MHz | Ridge Hill (147.300) and Valley (146.940), a conversation on simplex (146.520), another area's repeater (146.880), a DMR repeater (147.180) and a weak steady carrier (147.660) |
+| VHF | 70 cm, 442.976 to 445.024 MHz | Another area's repeater (444.350) |
+| UHF | 70 cm, 447.4 to 449.8 MHz | Mesa Peak (448.500) and another area's repeater (449.300) |
+
+- **The site's repeaters** are on the air exactly while they transmit in the demo, at the `frequency` in `nodes.ini`. Canyon Point has none there, so it isn't received. The others keep to scripts of their own (`STATIONS` in `asl_rm/demo_air.py`).
+- **Who is on the air, and how strong,** comes from one place, `Air.signals` in `asl_rm/demo_air.py`.
+- **A viewer moves itself** to the other radio with `setsdr`. As on a real one, `selectprofile` changes the band for everyone on that radio, which the dashboard's page never sends.
+- **Who may connect:** whoever gets the Web SDR's address. To anyone else, and outside demo mode, the address doesn't exist. It takes 20 viewers, like a real one, and tells the next that it is full.
+- **It makes lines only while someone watches,** one for each radio however many watch it. On a desktop computer the whole demo took about 5% of one processor with no viewer, and about 7% with one or ten.
+
+Start the demo without it with `tools/demo.sh start hub 8701 --set web_sdr.url=`, or add it to the stock demo with `--set web_sdr.url=demo`.
+
+#### History and accounts
+
 [Connection history](connection-history.md) is on in this demo (**History**, then **Connections**); the hub's simulated allowlist lists 1981 and N0APP, so they are Members, Valley and Valley Hub are Partners, the repeaters are Club and the rest Visitors.
 
 It keeps its users and history in `data/hub-demo/`, apart from the stock demo's. Run it on another port with `--port` to keep both open.
@@ -71,6 +91,8 @@ tools/map-check.sh 8701 --cases linked,star --widths 1440  # --list names the st
 tools/map-check.sh 8701 --theme light --reduced --shots /tmp/map   # a theme, reduced motion, a picture of each state
 ```
 
+It keeps the demo's Web SDR from the page, which would cover part of the map. `--web-sdr` leaves it in.
+
 It prints each failure with its width, state, rule and lines, and exits 1 if there are any, or 2 if it couldn't check: wrong usage, or a demo or browser it can't use. A state that can't be set up on the page is a failure too. A line starting with `known` is a fault we know of, with the reason, and doesn't count; one that got worse, or is on other lines, does. The demo's own traffic doesn't matter, since the page gets the made-up messages in its place.
 
 The test suite checks part of this without a browser, on every commit: `tests/test_map_layout.py` runs the map's layout scripts in plain `node`, for a map with cards and for the section map of a site without hubs. It skips without `node`. The states and widths:
@@ -101,7 +123,7 @@ tools/page-diff.sh main hub --set site.network_map=no --role operator
 tools/page-diff.sh main hub --widths 390,1440                    # with the map, about half a minute a width
 ```
 
-It starts a demo of each on a free port, with the same `--set` settings, loads both pages in Chromium and compares every element: its tag, attributes (classes and `hidden` among them), text, size and computed style (`display`, colors and spacing among them), its `::before`, `::after`, `::marker`, `::placeholder`, `::backdrop` and file button, what a script set that no attribute shows (`live`: an input's value, a ticked box, a chosen option, the focus, how far a box is scrolled), and how far the page runs over sideways. For each width it prints "same", or the first 40 differences with their paths, and it exits 0 if all are the same, 1 if any differ, or 2 if it couldn't check. Then it stops both demos and the browser, on Ctrl-C too. Without `--role` nobody is logged in. Where an element only moved, it says so if nothing else differs, since any other change moves what comes after it.
+It starts a demo of each on a free port, with the same `--set` settings and without the hub demo's Web SDR (`--set web_sdr.url=demo` puts it in; its live picture isn't in the recording both pages get), loads both pages in Chromium and compares every element: its tag, attributes (classes and `hidden` among them), text, size and computed style (`display`, colors and spacing among them), its `::before`, `::after`, `::marker`, `::placeholder`, `::backdrop` and file button, what a script set that no attribute shows (`live`: an input's value, a ticked box, a chosen option, the focus, how far a box is scrolled), and how far the page runs over sideways. For each width it prints "same", or the first 40 differences with their paths, and it exits 0 if all are the same, 1 if any differ, or 2 if it couldn't check. Then it stops both demos and the browser, on Ctrl-C too. Without `--role` nobody is logged in. Where an element only moved, it says so if nothing else differs, since any other change moves what comes after it.
 
 The demo's traffic never shows as a difference: both pages get the same recording of the working tree's demo, once it has sent a snapshot of every node, and the same clock. So it doesn't see:
 

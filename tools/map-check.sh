@@ -2,11 +2,12 @@
 # Checks what the network map draws, in a running hub demo (tools/demo.sh start hub PORT): puts the map in made-up states
 # the demo doesn't show, and holds rules to the lines on the page, for example that none cross and everyone has just one.
 #
-#   tools/map-check.sh PORT [--cases a,b] [--widths 1440,390,360] [--theme NAME] [--reduced] [--shots DIR]
+#   tools/map-check.sh PORT [--cases a,b] [--widths 1440,390,360] [--theme NAME] [--reduced] [--shots DIR] [--web-sdr]
 #   tools/map-check.sh --list                            # the states' names
 #
 # --cases checks only these states; --theme is a theme's id (dark, light, ...); --reduced asks for reduced motion;
-# --shots writes a picture of the map in each state to DIR. The states are in tools/map-check/states.js and the rules in
+# --shots writes a picture of the map in each state to DIR. The page isn't told of the demo's made-up Web SDR, which would
+# cover part of the map; --web-sdr leaves it in. The states are in tools/map-check/states.js and the rules in
 # tools/map-check/rules.js.
 #
 # Exits 0 if every state passes, 1 if any fails, and 2 for wrong usage or a demo or browser it can't use. Needs node and
@@ -40,15 +41,16 @@ fi
 [[ "${1:-}" =~ ^[0-9]+$ ]] || usage
 port="$1"
 shift
-cases="" widths="1440,390,360" theme="" reduced=false shots=""
+cases="" widths="1440,390,360" theme="" reduced=false shots="" web_sdr=false
 while [[ $# -gt 0 ]]; do
-  [[ "$1" == "--reduced" || $# -ge 2 ]] || usage
+  [[ "$1" == "--reduced" || "$1" == "--web-sdr" || $# -ge 2 ]] || usage
   case "$1" in
     --cases) cases="$2"; shift 2 ;;
     --widths) widths="$2"; shift 2 ;;
     --theme) theme="$2"; shift 2 ;;
     --shots) shots="$2"; shift 2 ;;
     --reduced) reduced=true; shift ;;
+    --web-sdr) web_sdr=true; shift ;;
     *) usage ;;
   esac
 done
@@ -89,10 +91,10 @@ for width in "${sizes[@]}"; do
   {
     echo "async (page) => {"
     cat "$PARTS"/{states,message,drawing,rules,run}.js
-    node -e 'const [port, cookie, width, cases, theme, reduced, shots] = process.argv.slice(1);
-      const options = { port, cookie: cookie.replace("asl-rm=", ""), width: Number(width), cases: cases.split(","), theme, reduced: reduced === "true", shots };
+    node -e 'const [port, cookie, width, cases, theme, reduced, shots, webSdr] = process.argv.slice(1);
+      const options = { port, cookie: cookie.replace("asl-rm=", ""), width: Number(width), cases: cases.split(","), theme, reduced: reduced === "true", shots, webSdr: webSdr === "true" };
       console.log(`return JSON.stringify(await checkMap(page, ${JSON.stringify(options)}));`)' \
-      "$port" "$cookie" "$width" "$cases" "$theme" "$reduced" "$shots"
+      "$port" "$cookie" "$width" "$cases" "$theme" "$reduced" "$shots" "$web_sdr"
     echo "}"
   } > "$work/check.js"
   # In the background, so a signal is acted on at once and not when the run is over.

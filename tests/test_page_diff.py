@@ -216,6 +216,17 @@ class PageDiffTests(PageDiffCase):
         self.assertRegex(result.stdout, r"\A1280 px: same [^\n]+\nAlso changed: asl_rm/ and config/\. [^\n]+ isn't seen[^\n]+\n\Z")
         self.assert_nothing_left()
 
+    def test_the_hub_demos_web_sdr_is_left_out_unless_asked_for(self):
+        # It has a live picture of its own, which the recording doesn't hold (#396).
+        self.edit("web/js/app.js", "function renderSnapshot(", "function renderSnapshot(snapshot) { drawSnapshot(snapshot); "
+                  "if (state.boot.web_sdr) document.getElementById('site-sub').title = state.boot.web_sdr.url; }\nfunction drawSnapshot(")
+        for asked, code, said in (((), 0, "same"), (("--set", "web_sdr.url=demo"), 1, 'p#site-sub: title not there -> "demo-web-sdr/"')):
+            with self.subTest(asked=asked):
+                result = self.diff("HEAD", "hub", "--set", "site.network_map=no", *asked, "--widths", "1280")
+                self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+                self.assertIn(said, result.stdout)
+        self.assert_nothing_left()
+
     def test_ctrl_c_stops_the_demos_and_the_browser(self):
         # While the demos start, while the browser does, and while it compares.
         for begun in ("demos/*/demo.pid", "open.txt", "result.txt"):

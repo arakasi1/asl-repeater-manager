@@ -15,7 +15,7 @@ url = https://sdr.example
 
 | Key | Values | Meaning |
 | --- | --- | --- |
-| `url` | `http://` or `https://`, a host, and if needed a port and a path, e.g. `http://sdr.example:8073/radio` | The Web SDR's address. Anything from a `?` or `#` on is dropped. Without it the feature is off. `demo` is the made-up Web SDR of [demo mode](development.md), and works only there |
+| `url` | `http://` or `https://`, a host, and if needed a port and a path, e.g. `http://sdr.example:8073/radio` | The Web SDR's address. Anything from a `?` or `#` on is dropped. Without it the feature is off. `demo` is the [made-up Web SDR](development.md#the-made-up-web-sdr) of demo mode, and works only there |
 | `name` | text | What to call it, in place of the name it gives itself |
 | `access` | `everyone` (default) or `login` | Who gets it: everyone who may watch the network, or only people who are logged in. Anything else counts as `login`, with a warning |
 

@@ -14,7 +14,7 @@ from aiohttp import WSMsgType, WSServerHandshakeError, web
 from aiohttp.test_utils import AioHTTPTestCase
 
 from asl_rm import (
-    message_schedule_api, messages_api, netmap_far, repeater_announce_api, server, site_logo, site_logo_api, socket_messages, web_sdr, wording,
+    demo_web_sdr, message_schedule_api, messages_api, netmap_far, repeater_announce_api, server, site_logo, site_logo_api, socket_messages, web_sdr, wording,
 )
 from asl_rm.airtime import TxCounters
 from asl_rm.astdb import NodeDirectory
@@ -271,6 +271,55 @@ class WebSdrTests(SiteApp, AioHTTPTestCase):
         self.assertEqual((await self.given("read", token))[:2], ({"url": f"https://{self.ADDRESS}/", "name": "Hilltop"}, True))
         self.auth.drop_session(token)
         self.assertEqual(await self.given("read", token), (None, False, None))
+
+
+class DemoWebSdrSocketTests(SiteApp, AioHTTPTestCase):
+    """#396: who may connect to the demo's made-up Web SDR, by the same check as who gets its address."""
+
+    ROLES = ("viewer", "operator", "admin")
+
+    async def get_application(self):
+        app = await super().get_application()
+        self.engine.settings.demo = True
+        self.engine.settings.web_sdr_url = web_sdr.DEMO
+        self.allow("everyone")
+        demo_web_sdr.add_routes(app)
+        self.tokens = {role: self.log_in(role) for role in self.ROLES}
+        return app
+
+    def allow(self, access):
+        self.engine.settings.web_sdr_access = access
+        with mock.patch.object(web_sdr.log, "warning"):
+            self.engine.web_sdr = web_sdr.for_site(self.engine.settings)
+
+    async def connect(self, public, token=None):
+        """101 when this person gets a connection that answers, else the status it is refused with."""
+        self.engine.settings.public = public
+        try:
+            socket = await self.client.ws_connect(f"/{web_sdr.DEMO_URL}ws/", headers={"Cookie": f"asl-rm={token}"} if token else {})
+        except WSServerHandshakeError as exc:
+            return exc.status
+        self.addAsyncCleanup(socket.close)
+        await socket.send_str("SERVER DE CLIENT client=test type=receiver")
+        self.assertIn("CLIENT DE SERVER", await socket.receive_str(timeout=5))
+        return 101
+
+    async def test_whoever_gets_its_address_may_connect_and_nobody_else(self):
+        for access in ("everyone", "login", "members"):
+            self.allow(access)
+            for public in ("read", "limited", "none", "members"):
+                for role in (None, *self.ROLES):
+                    with self.subTest(access=access, public=public, role=role), mock.patch.object(demo_web_sdr, "SOCKETS", 1000):
+                        may = role is not None or (access == "everyone" and public in ("read", "limited"))
+                        self.assertEqual(await self.connect(public, self.tokens.get(role)), 101 if may else 404)
+                        _, startup = await self.ask("/api/bootstrap", public, self.tokens.get(role))
+                        self.assertIs("web_sdr" in startup, may)
+
+    async def test_an_address_that_is_not_logged_in_holds_few_of_its_places(self):
+        for _ in range(SOCKETS_PER_ADDRESS):
+            self.assertEqual(await self.connect("limited"), 101)
+        self.assertEqual(await self.connect("limited"), 429)
+        self.assertEqual(await self.connect("limited", self.tokens["viewer"]), 101)
 
 
 class HistoryApp(SiteApp):

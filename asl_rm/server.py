@@ -88,6 +88,7 @@ ICONS = {
 
 def create_app(engine: Engine) -> web.Application:
     from . import access_hubs_api  # Fork feature (Who can connect on several hubs): here for the same reason
+    from . import demo_web_sdr  # here for the same reason
     from . import messages_api  # Fork feature (saved messages): here for the same reason
     from . import repeater_announce_api  # here for the same reason
     from . import message_schedule_api  # Fork feature (scheduled messages): here for the same reason
@@ -176,6 +177,7 @@ def create_app(engine: Engine) -> web.Application:
     for path, handler in VERB_ROUTES.items():
         app.router.add_post(path, handler)
     app.router.add_get("/ws", websocket)
+    demo_web_sdr.add_routes(app)
     for name in ICONS:
         app.router.add_get(f"/{name}", icon)
     # Fork feature (site stylesheet): custom.css and its fonts.

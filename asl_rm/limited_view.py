@@ -154,7 +154,9 @@ startup data) and the opening for that address in the page's security policy
 (``web_sdr_opening``), which would name it as well. With ``access = everyone`` that
 is everyone who may watch the network; with ``login``, or a value there isn't, only
 logged-in users, and anyone else gets no sign that there is one. What is wrong with
-its setup (``web_sdr_setup``) is about running the site, so only admins get it.
+its setup (``web_sdr_setup``) is about running the site, so only admins get it. The
+demo's made-up one (#396) asks the same check before it lets anyone connect, and is
+wrapped by ``capped`` with a count of its own.
 
 Site tag colors (``site_tag_colors`` in the startup data) go with the tags
 they color, so ``limited`` keeps them all, a partner's included
@@ -714,17 +716,21 @@ def public_site_themes(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
     ]
 
 
-def _held_sockets(engine: Any) -> Counter[str]:
+def _held_sockets(engine: Any, count: str) -> Counter[str]:
     """Live connections held per client (``limit_key``) by people who aren't logged in, kept on the engine so each app
     counts its own."""
-    held = getattr(engine, "limited_sockets", None)
+    held = getattr(engine, count, None)
     if held is None:
-        held = engine.limited_sockets = Counter()
+        held = Counter()
+        setattr(engine, count, held)
     return held
 
 
-def capped(handler: Callable[[web.Request], Awaitable[web.StreamResponse]]) -> Callable[[web.Request], Awaitable[web.StreamResponse]]:
-    """Wrap the live connection's handler: in the limited view, each client holds at most SOCKETS_PER_ADDRESS.
+def capped(
+    handler: Callable[[web.Request], Awaitable[web.StreamResponse]], count: str = "limited_sockets",
+) -> Callable[[web.Request], Awaitable[web.StreamResponse]]:
+    """Wrap the live connection's handler: in the limited view, each client holds at most SOCKETS_PER_ADDRESS. Handlers
+    with another ``count`` don't share it.
 
     The client is the address after trusted-proxy handling, counted by
     ``limit_key``: an IPv6 address by its /64. A connection past the cap gets a
@@ -735,7 +741,7 @@ def capped(handler: Callable[[web.Request], Awaitable[web.StreamResponse]]) -> C
     async def wrapper(request: web.Request) -> web.StreamResponse:
         if not applies(request):
             return await handler(request)
-        held = _held_sockets(request.app["engine"])
+        held = _held_sockets(request.app["engine"], count)
         client = limit_key(request.remote or "")
         if held[client] >= SOCKETS_PER_ADDRESS:
             return web.json_response({"error": "too many live connections from this address; log in for more"}, status=429)
