@@ -1,0 +1,118 @@
+// The band a Web SDR shows (#397): its settings, its name and range, and where a frequency goes on it. Places are from 0 at
+// the band's low end to 1 at its high end, so they fit a picture that runs across or down. Frequencies are whole Hz.
+// Nothing here touches the page, so plain node tests it (tests/test_web_sdr_page.py).
+
+// Adds what came to the settings so far. They come in parts and in any order; a null takes one away.
+function webSdrMerge(settings, part) {
+  for (const [name, value] of Object.entries(part)) {
+    if (value === null) delete settings[name];
+    else settings[name] = value;
+  }
+}
+
+// What the settings and the list of names add up to, or null while there is no band. The name can come after the band.
+function webSdrBand({ sdr_id: radio, profile_id: profile, center_freq: center, samp_rate: rate }, profiles) {
+  if (!(Number.isFinite(center) && center > 0 && Number.isFinite(rate) && rate > 0)) return null;
+  const name = profiles.find((one) => one?.id === `${radio}|${profile}`)?.name ?? "";
+  return { name: String(name), low: Math.round(center - rate / 2), high: Math.round(center + rate / 2) };
+}
+
+function webSdrPlace({ low, high }, frequency) {
+  return (frequency - low) / (high - low);
+}
+
+function webSdrWithin({ low, high }, frequency) {
+  return frequency >= low && frequency <= high;
+}
+
+// In MHz, with no more decimals than it takes to be right, but at least one: 145.7, 442.976.
+function webSdrMegahertz(frequency) {
+  return (frequency / 1e6).toFixed(3).replace(/0{1,2}$/, "");
+}
+
+// As people write a channel, with three decimals and more only where it has them: 147.300, 446.00625.
+function webSdrChannel(frequency) {
+  return (frequency / 1e6).toFixed(5).replace(/0{1,2}$/, "");
+}
+
+function webSdrRange({ low, high }) {
+  return `${webSdrMegahertz(low)}–${webSdrMegahertz(high)} MHz`;
+}
+
+// A node's frequency from its text in nodes.ini, or null: the first number with a decimal point, so not the 2 of "2 m
+// 146.940". The server tells admins of a node without one by the same rule (megahertz in asl_rm/web_sdr.py).
+function webSdrFrequency(text) {
+  const found = /[0-9]+\.[0-9]+/.exec(text ?? "");
+  return found ? Math.round(Number(found[0]) * 1e6) : null;
+}
+
+// The nodes that have a frequency, one entry for each frequency with every name on it, lowest first.
+function webSdrPlaced(nodes) {
+  const found = new Map();
+  for (const { name, frequency: text } of nodes) {
+    const frequency = webSdrFrequency(text);
+    if (frequency === null) continue;
+    if (!found.has(frequency)) found.set(frequency, { frequency, names: [] });
+    found.get(frequency).names.push(name);
+  }
+  return [...found.values()].sort((a, b) => a.frequency - b.frequency);
+}
+
+const WEB_SDR_TICK_ROOM = 100; // pixels from one number on the scale to the next, at least
+const WEB_SDR_TICK_EDGE = 24; // and from the middle of one to the edge, so that none is cut off
+
+// The scale's numbers for a band drawn `size` pixels long: every 1, 2 or 5 of something, as close as there is room for.
+function webSdrTicks(band, size) {
+  const least = ((band.high - band.low) * WEB_SDR_TICK_ROOM) / size;
+  const ten = 10 ** Math.floor(Math.log10(least));
+  const step = Math.max(1000, ten * [1, 2, 5, 10].find((times) => times * ten >= least));
+  const decimals = Math.max(1, 6 - Math.floor(Math.log10(step)));
+  const ticks = [];
+  for (let frequency = Math.ceil(band.low / step) * step; frequency <= band.high; frequency += step) {
+    const at = webSdrPlace(band, frequency) * size;
+    if (at >= WEB_SDR_TICK_EDGE && at <= size - WEB_SDR_TICK_EDGE) ticks.push({ frequency, text: (frequency / 1e6).toFixed(decimals) });
+  }
+  return ticks;
+}
+
+// Where names go along `size` pixels: each at its own place, or as near to it as leaves `gap` pixels between it and the next
+// and none of it past an edge. Takes each name's place (`at`, its middle) and width, and gives its `left` and `width`, in
+// the order given. Where there are more than fit, the widest ones are cut to the same width.
+function webSdrSpread(names, size, gap) {
+  const room = size - gap * (names.length - 1);
+  let most = Infinity;
+  // Names narrower than their share leave the rest of it to the others.
+  let [left, count] = [room, names.length];
+  if (names.reduce((sum, { width }) => sum + width, 0) > room) {
+    for (const { width } of [...names].sort((a, b) => a.width - b.width)) {
+      if (width > left / count) {
+        most = left / count;
+        break;
+      }
+      left -= width;
+      count -= 1;
+    }
+  }
+  // Names that would touch become one block, as far from each one's own place as from the others'.
+  const blocks = [];
+  for (const name of names.map(({ at, width }, index) => ({ index, at, width: Math.min(width, most) })).sort((a, b) => a.at - b.at)) {
+    let block = { names: [name] };
+    for (;;) {
+      let [offset, wanted] = [0, 0];
+      for (const one of block.names) {
+        one.offset = offset;
+        wanted += one.at - one.width / 2 - offset;
+        offset += one.width + gap;
+      }
+      block.size = offset - gap;
+      block.left = Math.max(0, Math.min(size - block.size, wanted / block.names.length));
+      const before = blocks.at(-1);
+      if (!before || before.left + before.size + gap <= block.left) break;
+      block = { names: [...blocks.pop().names, ...block.names] };
+    }
+    blocks.push(block);
+  }
+  const places = [];
+  for (const block of blocks) for (const { index, offset, width } of block.names) places[index] = { left: block.left + offset, width };
+  return places;
+}

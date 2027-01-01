@@ -2916,6 +2916,7 @@ async function boot() {
     return;
   }
   rememberDashboard(selectedHash());
+  if (state.boot.web_sdr && !netmapOnly) wireWebSdr(); // js/web-sdr-dock.js
   // A logged-out page on a login-only site would only be refused; login reloads the page.
   if (state.boot.public !== "none" || state.boot.user) connectSocket();
   // Fork feature (public limited): someone who isn't logged in has no favorites to load or watch.

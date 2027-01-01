@@ -1,0 +1,62 @@
+/* The Web SDR dock (js/web-sdr-dock.js): along the window's bottom, over the page and under its menus, toasts and the
+   map's details. --web-sdr-room is its height, or its tab's, which the page leaves free below itself. */
+.web-sdr {
+  --fall: #04060c; /* the picture is dark in every theme, like the program it comes from */
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  min-height: 15.3rem;
+  background: var(--bg-raise);
+  border-top: 1px solid var(--line);
+  box-shadow: 0 -6px 18px rgb(0 0 0 / 0.3);
+}
+.web-sdr.tall { min-height: max(15.3rem, 55vh); min-height: max(15.3rem, 55dvh); }
+.web-sdr button { padding: 0.25rem 0.6rem; border-radius: 6px; font-size: 0.85rem; }
+
+html[data-web-sdr] body { padding-bottom: var(--web-sdr-room); }
+/* So that what the keyboard goes to, or a script scrolls to, isn't left under the dock. */
+html[data-web-sdr="dock"] { scroll-padding-bottom: var(--web-sdr-room); }
+html[data-web-sdr="dock"] .toasts { bottom: calc(var(--web-sdr-room) + 1rem); }
+@media (min-width: 981px) {
+  /* css/drawer.css: Last heard is no taller than the window. */
+  html[data-web-sdr="dock"] body.drawer-layout.heard-fit .side > #heard { max-height: min(calc(100dvh - 1.5rem - var(--web-sdr-room)), var(--heard-room, 100dvh)); }
+}
+/* The Stats page is a dialog over the dashboard, and the dock isn't part of it. */
+body:has(.stats-page[open]) :is(.web-sdr, .web-sdr-tab) { visibility: hidden; }
+
+.web-sdr-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.8rem; padding: 0.45rem 1.2rem; }
+.web-sdr-head h2 { max-width: 18rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.05rem; }
+.web-sdr-band { color: var(--muted); font-family: var(--mono); font-size: 0.82rem; }
+.web-sdr-band b { color: var(--text); font-family: var(--sans); font-size: 0.95rem; }
+.web-sdr-absent { color: var(--muted); font-size: 0.8rem; }
+.web-sdr-buttons { display: flex; gap: 0.5rem; margin-left: auto; }
+
+.web-sdr-scale { position: relative; flex: none; height: 3.2rem; overflow: hidden; background: var(--bg); border-block: 1px solid var(--line); }
+/* A number covers a repeater's line that passes behind it. */
+.web-sdr-tick { position: absolute; bottom: 0; z-index: 1; transform: translateX(-50%); padding: 0 2px 6px; background: var(--bg); color: var(--muted); font: 0.72rem/1 var(--mono); }
+.web-sdr-tick::after { content: ""; position: absolute; left: 50%; bottom: 0; height: 5px; border-left: 1px solid var(--idle); }
+.web-sdr-lines { position: absolute; inset: 0; width: 100%; height: 100%; stroke: var(--accent); }
+.web-sdr-marks { margin: 0; padding: 0; list-style: none; }
+.web-sdr-mark {
+  position: absolute;
+  top: 5px;
+  display: flex;
+  align-items: baseline;
+  gap: 0.35rem;
+  padding: 0.15rem 0.5rem;
+  background: var(--bg-raise);
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+.web-sdr-mark span { overflow: hidden; text-overflow: ellipsis; }
+.web-sdr-mark.cut small { display: none; }
+.web-sdr-mark small { color: var(--muted); font-family: var(--mono); }
+
+.web-sdr-fall { position: relative; flex: 1; min-height: 5.5rem; overflow: hidden; background: var(--fall); }
+.web-sdr-fall canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+button.web-sdr-tab { position: fixed; left: 1.2rem; bottom: 0; z-index: 20; padding: 0.4rem 0.9rem; background: var(--bg-raise); border-bottom: 0; border-radius: 8px 8px 0 0; font-size: 0.85rem; }

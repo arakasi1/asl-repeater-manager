@@ -1838,8 +1838,11 @@ The records were in two places: Connections in the header, and the action log in
 
 ## Web SDR
 
-A site can name a [Web SDR](web-sdr.md), its own or someone else's, for viewers' browsers to connect to ([ADR 0012](adr/0012-viewers-browsers-connect-straight-to-the-web-sdr.md), #393). Nothing shows on the dashboard itself yet.
+A site can name a [Web SDR](web-sdr.md), its own or someone else's, for viewers' browsers to connect to ([ADR 0012](adr/0012-viewers-browsers-connect-straight-to-the-web-sdr.md), #393). Its live waterfall then shows along the bottom of the dashboard. There is no sound yet.
 
+- **The Web SDR dock** opens by itself on a desktop or tablet: the band's name and real range, a scale, the site's repeaters marked at their frequencies, and the waterfall with the newest line on top. Repeaters outside the band are listed as not in it, two on one frequency share a mark, and where they are close together the names move aside and a line leads to each frequency. When somebody changes the band on the Web SDR, all of it follows (#397).
+- **Hide** and **Taller:** each browser remembers them. Hidden, the dock is a small tab at the bottom left and disconnects at once. It starts hidden where the system asks for reduced motion. The page leaves room below itself, and toasts and Last heard stay above the dock. It isn't on the Admin, History and Stats pages, the pop-out map or a phone.
+- **A good guest:** the page can't send the messages that change the band for the Web SDR's other users, and it leaves a program older than 1.2.0 right after its greeting. A connection that ends isn't tried again by itself. [Several dashboards at one address](web-sdr.md#several-dashboards-at-one-address) says how opening many at once can get an address banned.
 - **The address** is checked as the dashboard starts. A bad one turns only this feature off, with one warning in the log that never repeats what was typed, since it may hold a password (#394).
 - **Who gets it:** with `access = everyone`, everyone who may watch the network. With `access = login`, only people who are logged in, and nobody else is told that there is one. The server leaves out the address, the name and the opening in the page's security policy together.
 - **The security policy** still keeps the page from connecting anywhere but the dashboard and that one address. Only the page itself carries the opening. Scripts, icons and errors keep the closed policy, so a cache in front of the dashboard can't pass the address on.

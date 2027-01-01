@@ -133,6 +133,19 @@ The demo's traffic never shows as a difference: both pages get the same recordin
 - the styles of `::selection`, `::first-line`, `::first-letter` and the `::-webkit-` parts, such as a slider's thumb or a scrollbar;
 - what is inside an image or font file, what a script draws on a canvas, and what is in the page's `<head>` apart from its title.
 
+### Checking the Web SDR dock
+
+`tools/web-sdr-check.sh` opens a running hub demo in a browser, in many windows one after another, and checks the [Web SDR dock](web-sdr.md#the-dock) there: what it shows, hiding, height and what is remembered, the room it leaves at six window sizes, where it must not be, a change of band, and connections that end. Run it for every change to the dock, in all three browsers and with the map on and off:
+
+```bash
+tools/web-sdr-check.sh 8701                                       # a demo from tools/demo.sh start hub 8701
+tools/web-sdr-check.sh 8701 --browser webkit --shots /tmp/dock    # firefox or webkit; --shots writes pictures to look at
+```
+
+It takes about a minute, prints what is wrong and how many checks there were, and exits 0, 1 if anything is wrong, or 2 if it couldn't check. It changes the band of that demo's made-up Web SDR for a moment. An automated browser shows every tab, so for a hidden tab it only checks that nothing is drawn while the browser gives no frames.
+
+What needs no page is tested in plain `node` on every commit (`tests/test_web_sdr_page.py`, skipped without `node`): decoding the waterfall, placing frequencies, adding up settings, and what a connection does and may send.
+
 ### A real Web SDR to try things on
 
 `tools/openwebrx.sh` runs a real OpenWebRX+ in Docker on your machine, with two made-up radios, so that what the dashboard relies on can be tried without a receiver and without disturbing anyone's. Use it by hand: it isn't part of the tests, GitHub's runs or the package. It needs `docker`, and `python3` with numpy and aiohttp. The first start downloads the image (about 400 MB).
@@ -223,7 +236,7 @@ To try the workflow without publishing, run it by hand from the repo's **Actions
 - `debian/` Debian packaging
 - `deploy/` package build script, config generator, Apache snippet, root helper, node status updater
 - `docs/` the documentation pages linked from the README
-- `tools/` development helpers: `demo.sh` for throwaway demos, `map-check.sh` for the network map's drawing, `page-diff.sh` for what a change did to the page, `openwebrx.sh` for a real Web SDR to try things on, `release.sh` for a release's version and changelog entry
+- `tools/` development helpers: `demo.sh` for throwaway demos, `map-check.sh` for the network map's drawing, `page-diff.sh` for what a change did to the page, `web-sdr-check.sh` for the Web SDR dock, `openwebrx.sh` for a real Web SDR to try things on, `release.sh` for a release's version and changelog entry
 - `data/` SQLite users and login sessions, last heard, daily totals, connection history, the action log, scheduled actions, scheduled links, saved messages, and the node directory cache for the demo
 - `images/` screenshots for the README
 
