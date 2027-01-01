@@ -76,7 +76,7 @@ function webSdrMegahertz(frequency) {
 
 // As people write a channel, with three decimals and more only where it has them: 147.300, 446.00625.
 function webSdrChannel(frequency) {
-  return (frequency / 1e6).toFixed(5).replace(/0{1,2}$/, "");
+  return (frequency / 1e6).toFixed(6).replace(/0{1,3}$/, "");
 }
 
 function webSdrRange({ low, high }) {

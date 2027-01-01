@@ -40,7 +40,7 @@ Operators see what people and the dashboard did to the nodes: links and other no
 They never see:
 
 - logins, lockouts, password changes, and users added, edited or removed;
-- the site's settings: themes, the logo and how **Disconnect first** starts;
+- the site's settings: themes, the logo, how **Disconnect first** starts and the Web SDR's bookmarks;
 - config files, Asterisk and server restarts, and settings backups;
 - any address. There is no such field in the list and no `from` column in the CSV. An address or a login inside a detail or a target, such as the one Asterisk didn't answer at, reads `(hidden)`;
 - that an account was removed or limited. Where that is why something scheduled didn't run, the detail reads "its owner may no longer run it".

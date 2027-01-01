@@ -8,6 +8,7 @@ On a desktop or tablet, the **Web SDR dock** opens by itself along the bottom of
 
 - **The name and the band:** the band's name as the Web SDR gives it, beside the range it really shows. Both follow when somebody changes the band there.
 - **Your repeaters** at their frequencies, each a button that [listens](#listening) with a line down to its signal. Two on one frequency share one. Any outside the band are listed after **Not in this band**. Every node with a [`frequency`](configuration.md#node-roles-labels-and-operators) counts, partners' included.
+- **Your bookmarks,** other frequencies that an admin [chose to name](#bookmarks), in a quieter row below the repeaters. A mode other than FM stands beside the name. One without room for its name is a small line, and the mouse shows its name, frequency and mode. One in a mode that the Web SDR lacks is dimmed, and says so under the mouse. On a repeater's frequency only the repeater shows.
 - **The waterfall:** the newest line is on top, and the stronger a signal the brighter it is.
 - **Taller** makes it just over half the window, and **Hide** leaves a small **▴ Web SDR** tab at the bottom left. Each browser remembers both. Where the system asks for reduced motion it starts hidden.
 
@@ -20,9 +21,9 @@ The dashboard never changes the band, which would change it for everyone else th
 
 ### Listening
 
-- **Click a repeater, or anywhere on the waterfall,** to hear what is on that frequency over the air, whether or not the repeater is linked. The frequency and the mode show under the mouse first. A click a few pixels from a repeater means the repeater, and anywhere else the nearest 5 kHz. Everything plays in FM so far.
+- **Click a repeater, a bookmark, or anywhere on the waterfall,** to hear what is on that frequency over the air, whether or not the repeater is linked. The frequency and the mode show under the mouse first. A click a few pixels from a repeater or a bookmark means that one, and anywhere else the nearest 5 kHz. A bookmark plays in its own mode, and everything else in FM.
 - **With a finger,** move it along the waterfall to see the frequencies, and lift it to listen. Lifted above or below the waterfall it changes nothing.
-- **By keyboard,** the repeaters are buttons, and the waterfall comes after them. There, left and right move a marker by 5 kHz and stop at each repeater on the way, and Enter listens.
+- **By keyboard,** the repeaters are buttons. The bookmarks come next, all together: left and right go from one to the next, **Home** and **End** to the first and the last, and Enter listens. The waterfall is last. There, left and right move a marker by 5 kHz and stop at each repeater and bookmark on the way, and Enter listens.
 - **Stop** ends the sound and keeps the waterfall and the frequency. **Listen** brings it back.
 - **The volume** is beside it. At zero it counts as not listening. Your browser remembers the last volume that could be heard, and nothing else about listening: not the frequency, nor that you were listening.
 - **It never plays by itself.** Sound comes only after a click or Enter, and only on the connection it was asked for. After a break, a pause, a lost connection or a reload the waterfall comes back alone.
@@ -102,6 +103,23 @@ On the Admin page's **Web SDR** tab, **Check** connects to the Web SDR from your
 - **Pressing it again and again** is safe: its connections are at least 2 seconds apart, one at a time, so they don't get you [banned](#several-dashboards-at-one-address).
 - **Leaving the tab** ends a check that is running.
 
+### Bookmarks
+
+On the same tab, admins keep the list of other frequencies to name in the dock, such as simplex channels and another area's repeaters. Each has:
+
+| | |
+| --- | --- |
+| **Name** | 1 to 40 characters, on one line |
+| **Frequency** | In MHz, such as `146.520`, with up to 6 decimals (to the Hz). Above 0 and below 1,000,000 MHz, which is as far as the dock can show a Web SDR's band |
+| **Mode** | FM, AM, USB, LSB, CW, DMR, YSF, D-STAR, NXDN, P25 or M17 |
+
+- **One for each frequency,** and at most 200.
+- **Each change saves at once.** Dashboards that are open get it when they next load.
+- **"Not shown: Ridge Hill is on this frequency"** under a name means that one of your repeaters is on the same channel, where the dock shows only the repeater. Less than 1 kHz apart counts as the same: a repeater's `frequency` is often written with three decimals, such as 446.006 for 446.00625.
+- **With a bad address** the list works all the same, so it can be ready before the Web SDR is.
+- **Who sees them:** whoever [gets the address](#who-gets-the-address). The list to edit goes to admins only.
+- **They are in the [settings backup](backup.md),** with the users. Each change is in the [action log](action-log.md), for admins only.
+
 ### Several dashboards at one address
 
 OpenWebRX+ takes many connections at almost the same moment for a robot. About five from one address within a few seconds ban that address for 12 hours. A browser that restores a window full of dashboard tabs can do that, and so can several people in one building who open the dashboard together. Connections 2 seconds or more apart are safe.
@@ -118,7 +136,7 @@ A mistake never stops the dashboard from starting. It is logged as a warning, an
 
 ## Who gets the address
 
-The server decides, for the address, the name and everything else about it at once:
+The server decides, for the address, the name, the bookmarks and everything else about it at once:
 
 | | Not logged in: `public = none` | `read` or `limited` | Logged in, any role |
 |---|---|---|---|

@@ -94,6 +94,7 @@ def create_app(engine: Engine) -> web.Application:
     from . import message_schedule_api  # Fork feature (scheduled messages): here for the same reason
     from . import scheduled_links_api  # Fork feature (scheduled links): here, since it imports this module
     from . import site_logo_api  # Fork feature (site logo): here for the same reason
+    from . import web_sdr_api  # here for the same reason
 
     app = web.Application(middlewares=[forwarded, headers, guard])
     app["engine"] = engine
@@ -178,6 +179,7 @@ def create_app(engine: Engine) -> web.Application:
         app.router.add_post(path, handler)
     app.router.add_get("/ws", websocket)
     demo_web_sdr.add_routes(app)
+    web_sdr_api.add_routes(app)
     for name in ICONS:
         app.router.add_get(f"/{name}", icon)
     # Fork feature (site stylesheet): custom.css and its fonts.
@@ -487,7 +489,8 @@ ASSETS = (
     "js/pages.js", "css/pages.css", "js/admin-status.js", "js/admin-database.js", "css/admin-database.css",  # Fork feature (Admin page, #298)
     "js/admin-web-sdr.js", "css/admin-web-sdr.css",
     "js/web-sdr-lines.js", "js/web-sdr-band.js", "js/web-sdr-radio.js", "js/web-sdr-link.js", "js/web-sdr-when.js", "js/web-sdr-check.js",
-    "js/web-sdr-sound.js", "js/web-sdr-listen.js", "js/web-sdr-player.js", "js/web-sdr-picture.js", "js/web-sdr-tuner.js", "js/web-sdr-dock.js",
+    "js/web-sdr-modes.js", "js/web-sdr-bookmarks.js", "js/web-sdr-sound.js", "js/web-sdr-listen.js", "js/web-sdr-player.js", "js/web-sdr-picture.js", "js/web-sdr-tuner.js",
+    "js/web-sdr-dock.js",
     "css/web-sdr.css",
 )
 

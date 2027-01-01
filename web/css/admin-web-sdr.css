@@ -7,3 +7,23 @@
 .web-sdr-found dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.2rem 0.9rem; margin: 0.4rem 0; font-size: 0.9rem; }
 .web-sdr-found dt { color: var(--muted); }
 .web-sdr-found dd { margin: 0; }
+
+#web-sdr-bookmark-add { margin: 0.2rem 0 0.6rem; }
+#web-sdr-bookmarks-table td { vertical-align: middle; }
+#web-sdr-bookmarks-table .web-sdr-bookmark-name { font-weight: 600; overflow-wrap: anywhere; }
+#web-sdr-bookmarks-table .web-sdr-bookmark-channel { font-family: var(--mono); white-space: nowrap; }
+#web-sdr-bookmarks-table .web-sdr-bookmark-mode { white-space: nowrap; }
+#web-sdr-bookmarks-table .row-actions { white-space: nowrap; }
+.web-sdr-unshown { display: block; color: var(--muted); font-size: 0.85rem; font-weight: 400; }
+#web-sdr-bookmark-dialog { width: min(24rem, 94vw); }
+@media (pointer: coarse), (max-width: 640px) {
+  #web-sdr-bookmarks-table button { min-height: 44px; min-width: 44px; padding-inline: 0.8rem; font-size: 0.9rem; }
+}
+@media (max-width: 640px) {
+  /* A bookmark in lines: its name over its frequency and mode, with the buttons beside them. */
+  #web-sdr-bookmarks-table thead { display: none; }
+  #web-sdr-bookmarks-table tr { display: grid; grid-template-columns: max-content 1fr auto; gap: 0.1rem 0.7rem; padding: 0.6rem 0; border-bottom: 1px solid var(--line); }
+  #web-sdr-bookmarks-table td { padding: 0; border: 0; }
+  #web-sdr-bookmarks-table .web-sdr-bookmark-name { grid-area: 1 / 1 / 2 / 3; }
+  #web-sdr-bookmarks-table .row-actions { grid-area: 1 / 3 / span 2; align-self: center; }
+}

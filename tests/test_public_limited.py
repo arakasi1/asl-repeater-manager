@@ -14,7 +14,8 @@ from aiohttp import WSMsgType, WSServerHandshakeError, web
 from aiohttp.test_utils import AioHTTPTestCase
 
 from asl_rm import (
-    demo_web_sdr, message_schedule_api, messages_api, netmap_far, repeater_announce_api, server, site_logo, site_logo_api, socket_messages, web_sdr, wording,
+    demo_web_sdr, message_schedule_api, messages_api, netmap_far, repeater_announce_api, server, site_logo, site_logo_api, socket_messages, web_sdr, web_sdr_api,
+    web_sdr_bookmarks, wording,
 )
 from asl_rm.airtime import TxCounters
 from asl_rm.astdb import NodeDirectory
@@ -213,6 +214,7 @@ class WebSdrTests(SiteApp, AioHTTPTestCase):
     async def get_application(self):
         app = await super().get_application()
         app.router.add_get("/", server.index)
+        web_sdr_api.add_routes(app)
         self.tokens = {role: self.log_in(role) for role in self.ROLES}
         return app
 
@@ -250,6 +252,23 @@ class WebSdrTests(SiteApp, AioHTTPTestCase):
                     sdr, opened, _ = await self.given(public, self.tokens.get(role))
                     self.assertEqual(sdr, {"url": f"https://{self.ADDRESS}/", "name": "Hilltop"} if may else None)
                     self.assertIs(opened, may)
+
+    async def test_the_bookmarks_go_only_to_whoever_gets_the_address(self):
+        """And the list to edit only to admins, also where the address is bad and nobody gets the Web SDR (#402)."""
+        kept = [{"name": "Foxhunt", "frequency": 146_565_000, "mode": "nfm"}, {"name": "Net on sideband", "frequency": 146_600_000, "mode": "usb"}]
+        for entry in kept:
+            web_sdr_bookmarks.add(self.auth, entry)
+        for access, url in (("everyone", "https://sdr.example"), ("login", "https://sdr.example"), ("members", "https://sdr.example"), ("everyone", "sdr.example")):
+            self.set_up(access, url)
+            for public in ("read", "limited", "none", "members"):
+                for role in (None, *self.ROLES):
+                    with self.subTest(access=access, url=url, public=public, role=role):
+                        may = url.startswith("https") and (role is not None or (access == "everyone" and public in ("read", "limited")))
+                        _, startup = await self.ask("/api/bootstrap", public, self.tokens.get(role))
+                        self.assertEqual(startup.pop("web_sdr", {}).get("bookmarks"), kept if may else None)
+                        self.assertNotIn("Foxhunt", json.dumps(startup))
+                        status, reply = await self.ask("/api/bookmarks", public, self.tokens.get(role))
+                        self.assertEqual((status, reply.get("bookmarks")), (200, kept) if role == "admin" else (401, None))
 
     async def test_only_admins_get_its_setup(self):
         for url, address in ((f"https://{self.ADDRESS}", f"https://{self.ADDRESS}/"), (f"https://{self.ADDRESS}:0", "")):

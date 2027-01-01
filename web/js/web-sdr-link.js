@@ -15,6 +15,7 @@ const WEB_SDR_BAND = ["sdr_id", "profile_id", "center_freq", "samp_rate"]; // th
 const WEB_SDR_PART_MS = 300;
 const WEB_SDR_LONGEST = 1_000_000; // characters in a text message; a long list of bookmarks has a fraction of that
 const WEB_SDR_PROFILES = 500; // of a list of bands, at most
+const WEB_SDR_OFFERS = 500; // of a list of modes, at most, and of what one of them needs
 const WEB_SDR_PLACES = 100_000; // viewers at once: more than any Web SDR has
 const WEB_SDR_CLOCK = { now: () => Date.now(), after: (ms, act) => setTimeout(act, ms), cancel: (timer) => clearTimeout(timer) };
 
@@ -29,6 +30,7 @@ function webSdrAddress(url, page) {
 //   band(band)     the band shown now (webSdrBand), or null from the first sign of a change until all of it is known
 //   line(levels)   a waterfall line of that band (webSdrLines)
 //   sound(data)    an audio message after its type byte, whatever the band is: webSdrSound loses its place without one (optional)
+//   modes()        `modes` is known, or another (optional)
 //   radios()       `radios` is another list (optional)
 //   radioless()    the Web SDR has no radio that works; it stays connected, and a band follows once one does (optional)
 //   reached()      `reached` is another (optional)
@@ -38,6 +40,8 @@ function webSdrAddress(url, page) {
 //   settings, details, version   as they add up; the Web SDR's own of itself; its program's
 //   radios, radio                webSdrRadios; the id of the one shown, "" while there is no band
 //   places                       { taken, all }, this viewer's own included, or null while either isn't known
+//   modes                        the keys of the modes it can play, or null until it has said which those are
+//   offers                       all of its modes as they came, for js/web-sdr-bookmarks.js, or null
 //   reached                      how far it got: "", then "open", then "greeted"
 //   ended                        why it ended, "" while it hasn't or after close():
 //     "barred"                   the browser won't even try, as with http:// from an https:// page
@@ -49,6 +53,8 @@ function webSdrConnect(address, on, { open = (to) => new WebSocket(to), clock = 
   let profiles = [];
   let band = null;
   let taken = null; // places, by its own count
+  let features = null; // what its program can do: the names
+  let offers = null; // its modes, each with the features it needs
   let change = null; // while the band changes: which parts have come, and the timer
   let over = false;
   let socket = null;
@@ -63,6 +69,8 @@ function webSdrConnect(address, on, { open = (to) => new WebSocket(to), clock = 
       const all = link.settings.max_clients;
       return [taken, all].every((count) => Number.isInteger(count) && count >= 0 && count <= WEB_SDR_PLACES) ? { taken, all } : null;
     },
+    modes: null,
+    get offers() { return offers; },
     reached: "",
     ended: "",
     // Sends a message of one of the allowed types, and says whether it went: not before the greeting nor after the end.
@@ -119,6 +127,12 @@ function webSdrConnect(address, on, { open = (to) => new WebSocket(to), clock = 
     change.timer = clock.after(WEB_SDR_PART_MS, settle);
   };
 
+  const offer = () => {
+    const met = ({ requirements: needs }) => !Array.isArray(needs) || needs.slice(0, WEB_SDR_OFFERS).every((name) => features.has(name));
+    link.modes = features && offers ? offers.filter((mode) => mode && met(mode)).map((mode) => webSdrText(mode.modulation)) : null;
+    on.modes?.();
+  };
+
   const greet = (text) => {
     if (!text.startsWith("CLIENT DE SERVER")) return;
     const [, version = "", major = 0, minor = 0] = /version=v?((\d+)\.(\d+)\S*)/.exec(text.slice(0, 200)) ?? [];
@@ -143,6 +157,12 @@ function webSdrConnect(address, on, { open = (to) => new WebSocket(to), clock = 
     } else if (type === "clients") {
       taken = value;
       on.places?.();
+    } else if (type === "features") {
+      features = new Set(Object.entries(value ?? {}).slice(0, WEB_SDR_OFFERS).filter(([, has]) => has === true).map(([name]) => name));
+      offer();
+    } else if (type === "modes") {
+      offers = Array.isArray(value) ? value.slice(0, WEB_SDR_OFFERS) : null;
+      offer();
     } else if (type === "sdr_error") {
       on.radioless?.();
     } else if (type === "backoff") { // the one refusal there is, in words; it closes right after

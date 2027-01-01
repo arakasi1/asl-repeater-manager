@@ -70,6 +70,27 @@ body:has(.stats-page[open]) :is(.web-sdr, .web-sdr-tab) { visibility: hidden; }
 .web-sdr-mark.cut small { display: none; }
 .web-sdr-mark small { color: var(--muted); font-family: var(--mono); }
 
+/* The site's bookmarks, quieter than its repeaters. One without room for its name is a tick. What is under the mouse or the
+   keyboard shows all of its words, over its neighbors, which the mouse still finds below it. */
+.web-sdr-scale.booked { height: 4.6rem; }
+.web-sdr-books { position: absolute; inset: 2.05rem 0 auto; height: 1.1rem; }
+.web-sdr .web-sdr-book { position: absolute; top: 0; height: 100%; padding: 0; background: var(--bg); border: 0; border-radius: 3px; color: var(--muted); font-size: 0.74rem; line-height: 1.1rem; white-space: nowrap; }
+.web-sdr-book > span { position: absolute; top: 0; left: 0; padding: 0 4px; border-radius: inherit; }
+.web-sdr-book small { font-family: var(--mono); font-size: 0.68rem; }
+.web-sdr-book.tick .web-sdr-book-name, .web-sdr-book .web-sdr-book-all { visibility: hidden; }
+.web-sdr .web-sdr-book.tick { background: none; }
+.web-sdr-book.tick::before { content: ""; position: absolute; inset: 3px calc(50% - 1px) 0; background: currentcolor; }
+.web-sdr-book .web-sdr-book-all { z-index: 2; background: var(--bg-raise); box-shadow: 0 0 0 1px var(--muted); color: var(--text); pointer-events: none; }
+.web-sdr-book:is(:hover, :focus-visible) { z-index: 2; }
+.web-sdr-book:is(:hover, :focus-visible) .web-sdr-book-all { visibility: visible; }
+.web-sdr .web-sdr-book:focus-visible { outline: none; }
+.web-sdr-book:focus-visible .web-sdr-book-all { box-shadow: 0 0 0 2px var(--accent); }
+.web-sdr .web-sdr-book[aria-disabled="true"] { color: color-mix(in srgb, var(--muted) 55%, var(--bg)); cursor: default; }
+.web-sdr-lacks { color: var(--warn); }
+.web-sdr .web-sdr-book.on:not(.tick) { background: var(--local); color: var(--bg); }
+.web-sdr .web-sdr-book.on.tick { color: var(--local); }
+.web-sdr-book-line { stroke: var(--muted); }
+
 .web-sdr-fall { position: relative; flex: 1; min-height: 5.5rem; overflow: hidden; background: var(--fall); }
 .web-sdr-fall canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .web-sdr-fall.still canvas { opacity: 0.28; }

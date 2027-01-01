@@ -52,6 +52,7 @@ FORBIDDEN = frozenset({
     # Site settings
     "set site theme", "reset everyone's theme", "add site theme", "rename site theme", "remove site theme",
     "upload site logo", "replace site logo", "remove site logo", "set disconnect first default",
+    "add Web SDR bookmark", "edit Web SDR bookmark", "delete Web SDR bookmark",
     # Config files, restarts and backups
     "save file", "restore file", "admin action", "reload Asterisk", "restart app_rpt", "restart Asterisk", "reboot server",
     "shut down server", "download settings backup", "restore settings backup",

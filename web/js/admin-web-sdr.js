@@ -5,12 +5,16 @@
 // Check (#403) tries the address from this browser, as a viewer's would: the dashboard's server never connects to it. It
 // runs only when pressed. js/web-sdr-check.js decides what it found.
 //
-// Loaded after js/pages.js, whose addPageTab lists it. Uses app.js's globals (state), js/admin-status.js's sysRows and
-// pages.js's and web-sdr-check.js's only when called.
+// Bookmarks (#402) are the frequencies the dock names besides the site's repeaters. They are kept by the server, which checks
+// them, and each change saves at once. The list works with a bad address too.
+//
+// Loaded after js/pages.js, whose addPageTab lists it. Uses app.js's globals (state, $, api, smallButton), js/popups.js,
+// js/admin-status.js's sysRows and the js/web-sdr-*.js scripts only when called.
 
 // checks: every check this page makes (webSdrChecks), kept while the tab is closed, since they have to be some time apart.
-// stop: ends the one that runs.
-const webSdrAdmin = { checks: null, stop: null };
+// stop: ends the one that runs. bookmarks: the server's last answer. editing: the one in the form, or null for a new one.
+// dirty: the form was changed since it opened.
+const webSdrAdmin = { checks: null, stop: null, bookmarks: [], editing: null, dirty: false };
 
 addPageTab("admin", {
   id: "web-sdr",
@@ -19,11 +23,19 @@ addPageTab("admin", {
   available: () => Boolean(state.boot.web_sdr_setup), // the server sends it to admins only
   build(panel) {
     const { url } = state.boot.web_sdr_setup;
+    Object.assign(webSdrAdmin, { bookmarks: [], editing: null, dirty: false });
     panel.append(webSdrSetupSection(state.boot.web_sdr_setup));
-    if (!url) return; // there is nothing to check, and the problems say why
-    webSdrAdmin.checks ??= webSdrChecks(url, location.href, webSdrAnswers);
-    panel.append(webSdrCheckSection(url));
+    if (url) { // without one there is nothing to check, and the problems say why
+      webSdrAdmin.checks ??= webSdrChecks(url, location.href, webSdrAnswers);
+      panel.append(webSdrCheckSection(url));
+    }
+    panel.append(webSdrBookmarksSection(), webSdrBookmarkDialog());
   },
+  async load(stale) {
+    const { bookmarks } = await api("/api/bookmarks");
+    if (!stale()) webSdrListBookmarks(bookmarks);
+  },
+  unsaved: () => (webSdrAdmin.dirty ? PAGE_DISCARD : ""), // the form goes with the tab
   leave() {
     webSdrAdmin.stop?.();
     webSdrAdmin.stop = null;
@@ -95,4 +107,124 @@ function webSdrAnswers(address, said) {
   fetch(address, { mode: "no-cors", credentials: "omit", referrerPolicy: "no-referrer", cache: "no-store", signal })
     .then(() => said(true), () => setTimeout(said, 300, false));
   return () => over.abort();
+}
+
+// ---- Bookmarks ----
+
+function webSdrBookmarksSection() {
+  const heading = pageEl("h3", { id: "web-sdr-bookmarks-title", textContent: "Bookmarks" });
+  const add = pageEl("button", { type: "button", id: "web-sdr-bookmark-add", textContent: "Add bookmark", disabled: true }); // until the list is there
+  add.addEventListener("click", () => webSdrEditBookmark(null));
+  const section = pageEl("section", { id: "web-sdr-bookmarks", className: "site-section" }, heading,
+    pageEl("p", { className: "hint", textContent: "Other frequencies to name in the dock, below your repeaters. Each change saves at once, and dashboards that are open get it when they next load." }),
+    add, pageEl("div", { id: "web-sdr-bookmarks-table", className: "page-table" }));
+  section.setAttribute("aria-labelledby", heading.id);
+  return section;
+}
+
+function webSdrListBookmarks(bookmarks) {
+  webSdrAdmin.bookmarks = bookmarks;
+  $("web-sdr-bookmark-add").disabled = false;
+  const repeaters = webSdrRepeaters();
+  const table = pageTable("Name", "Frequency", "Mode", pageEl("span", { className: "visually-hidden", textContent: "Edit or delete" }));
+  const body = table.createTBody();
+  for (const bookmark of bookmarks) {
+    const { name, frequency, mode } = bookmark;
+    const on = webSdrOnRepeater(frequency, repeaters)?.names;
+    const why = on ? [pageEl("span", { className: "web-sdr-unshown", textContent: `Not shown: ${on.join(" and ")} ${on.length > 1 ? "are" : "is"} on this frequency` })] : [];
+    const buttons = [["Edit", () => webSdrEditBookmark(bookmark)], ["Delete", () => webSdrDeleteBookmark(bookmark)]].map(([label, act]) => {
+      const button = smallButton(label, act);
+      button.setAttribute("aria-label", `${label} ${name}, ${webSdrChannel(frequency)}`); // two can have one name
+      return button;
+    });
+    body.insertRow().append(
+      pageEl("td", { className: "web-sdr-bookmark-name" }, name, ...why),
+      pageEl("td", { className: "web-sdr-bookmark-channel", textContent: webSdrChannel(frequency) }),
+      pageEl("td", { className: "web-sdr-bookmark-mode", textContent: webSdrModeOf(null, mode).name }),
+      pageEl("td", { className: "row-actions" }, ...buttons),
+    );
+  }
+  // The buttons are new ones: the keyboard stays on the one it was on, or goes to Add when its bookmark is gone.
+  const place = $("web-sdr-bookmarks-table");
+  const focused = place.contains(document.activeElement) && document.activeElement.getAttribute("aria-label");
+  place.replaceChildren(bookmarks.length ? table : pageEl("p", { className: "muted", textContent: "No bookmarks yet." }));
+  if (focused) ([...place.querySelectorAll("button")].find((button) => button.getAttribute("aria-label") === focused) ?? $("web-sdr-bookmark-add")).focus();
+}
+
+function webSdrDeleteBookmark({ name, frequency }) {
+  if (!confirm(`Delete the bookmark ${name}, ${webSdrChannel(frequency)}?`)) return;
+  pageLoad(async (stale) => {
+    let gone;
+    try {
+      gone = await api(`/api/bookmarks/${frequency}`, { method: "DELETE" });
+    } catch (error) {
+      if (error.status !== 404) throw error;
+      gone = await api("/api/bookmarks"); // another admin was first
+    }
+    if (!stale()) webSdrListBookmarks(gone.bookmarks);
+  });
+}
+
+function webSdrBookmarkDialog() {
+  const dialog = pageEl("dialog", { id: "web-sdr-bookmark-dialog" });
+  dialog.setAttribute("aria-labelledby", "web-sdr-bookmark-title");
+  dialog.innerHTML = `
+    <form id="web-sdr-bookmark-form">
+      <h2 id="web-sdr-bookmark-title"></h2>
+      <label>Name <input name="name" autocomplete="off" required></label>
+      <label>Frequency in MHz <input name="frequency" autocomplete="off" inputmode="decimal" placeholder="146.520" required></label>
+      <label>Mode <select name="mode"></select></label>
+      <p id="web-sdr-bookmark-error" class="form-error" role="alert"></p>
+      <div class="dialog-actions"><button type="submit"></button></div>
+    </form>`;
+  const form = dialog.querySelector("form");
+  form.addEventListener("input", () => {
+    webSdrAdmin.dirty = true;
+    $("web-sdr-bookmark-error").textContent = "";
+  });
+  form.addEventListener("submit", webSdrSaveBookmark);
+  popup(dialog, { unsaved: () => webSdrAdmin.dirty });
+  dialog.addEventListener("close", () => { webSdrAdmin.dirty = false; });
+  return dialog;
+}
+
+function webSdrEditBookmark(bookmark) {
+  const form = $("web-sdr-bookmark-form");
+  webSdrAdmin.editing = bookmark;
+  form.reset();
+  $("web-sdr-bookmark-title").textContent = bookmark ? "Edit bookmark" : "Add bookmark";
+  const mode = bookmark?.mode ?? WEB_SDR_FM.key;
+  // One of the Web SDR's own that isn't offered stays what it is, unless another is picked.
+  const offered = WEB_SDR_MODES.some(({ key }) => key === mode) ? WEB_SDR_MODES : [...WEB_SDR_MODES, webSdrModeOf(null, mode)];
+  form.mode.replaceChildren(...offered.map(({ key, name }) => new Option(name, key)));
+  form.mode.value = mode;
+  form.elements.name.value = bookmark?.name ?? ""; // form.name is the form's own
+  form.frequency.value = bookmark ? webSdrChannel(bookmark.frequency) : "";
+  $("web-sdr-bookmark-error").textContent = "";
+  form.querySelector("[type=submit]").textContent = bookmark ? "Save changes" : "Add bookmark";
+  $("web-sdr-bookmark-dialog").showModal();
+}
+
+// What is wrong with it is the server's to say: a frequency that isn't one goes to it as null.
+async function webSdrSaveBookmark(event) {
+  event.preventDefault();
+  const form = event.target;
+  const dialog = form.closest("dialog");
+  const { editing } = webSdrAdmin;
+  const body = { name: form.elements.name.value, frequency: webSdrHertz(form.frequency.value), mode: form.mode.value };
+  const submit = form.querySelector("[type=submit]");
+  submit.disabled = true;
+  let saved;
+  try {
+    saved = editing ? await api(`/api/bookmarks/${editing.frequency}`, { method: "PUT", body }) : await api("/api/bookmarks", { method: "POST", body });
+  } catch (error) {
+    form.querySelector("#web-sdr-bookmark-error").textContent = error.message;
+    if (error.status === 404 && dialog.isConnected) pageLoad(); // another admin deleted or moved it: the list is old
+    return;
+  } finally {
+    submit.disabled = false;
+  }
+  if (!dialog.isConnected) return; // another tab was opened meanwhile
+  dialog.close();
+  webSdrListBookmarks(saved.bookmarks);
 }

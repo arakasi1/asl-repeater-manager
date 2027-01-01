@@ -10,11 +10,8 @@
 // to obey within half a second, and until then nothing that comes is played.
 //
 // Nothing here touches the page: a test gives it a player and a clock (tests/test_web_sdr_listening.py). Loaded after
-// js/web-sdr-when.js and js/web-sdr-sound.js.
+// js/web-sdr-when.js, js/web-sdr-modes.js and js/web-sdr-sound.js.
 
-// A mode: what the Web SDR calls it, its name, its filter in Hz to each side of the frequency, and whether the squelch works in
-// it. Digital modes play on when it is closed.
-const WEB_SDR_FM = { key: "nfm", name: "FM", low: -4000, high: 4000, squelched: true };
 const WEB_SDR_OPEN = -150; // dB: a squelch that lets everything through
 const WEB_SDR_CLOSED = 100; // dB: nothing gets that high
 // ms after tuning in which what comes is still from before: a real one took up to 100, and the network takes some.

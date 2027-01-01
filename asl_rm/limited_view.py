@@ -149,12 +149,13 @@ lasts (``may_see_open_hub_marks``, ``open_hub_marks_for``,
 #248).
 
 The Web SDR (``[web_sdr]``, #394) is the site's to keep to people who are logged in, so one check,
-``web_sdr``, decides who gets all there is of it: its address and name (``web_sdr`` in the
-startup data) and the opening for that address in the page's security policy
+``web_sdr``, decides who gets all there is of it: its address, its name and the site's bookmarks for it (``web_sdr`` in
+the startup data) and the opening for that address in the page's security policy
 (``web_sdr_opening``), which would name it as well. With ``access = everyone`` that
 is everyone who may watch the network; with ``login``, or a value there isn't, only
 logged-in users, and anyone else gets no sign that there is one. What is wrong with
-its setup (``web_sdr_setup``) is about running the site, so only admins get it. The
+its setup (``web_sdr_setup``) is about running the site, so only admins get it, and only they get the list of bookmarks
+to edit (``web_sdr_api.py``), with an address that can't be used too. The
 demo's made-up one (#396) asks the same check before it lets anyone connect, and is
 wrapped by ``capped`` with a count of its own.
 
@@ -258,6 +259,7 @@ from typing import Any
 
 from aiohttp import web
 
+from . import web_sdr_bookmarks
 from .limit_key import limit_key
 from .netmap import is_on as map_is_on
 from .schedule_flags import KINDS, LINK, MESSAGE
@@ -664,11 +666,15 @@ def web_sdr_opening(request: web.Request) -> str:
     return found.opening if found is not None else ""
 
 
-def public_web_sdr(request: web.Request) -> dict[str, str] | None:
-    """The Web SDR as the startup data has it for whoever may have it: its address and the name the site gave it ("" for
-    its own), and nothing of how it is set up. None to leave the key out."""
+def public_web_sdr(request: web.Request) -> dict[str, Any] | None:
+    """The Web SDR as the startup data has it for whoever may have it: its address, the name the site gave it ("" for its
+    own) and the site's bookmarks (each one's name, frequency and mode; no key without any), and nothing of how it is set up.
+    None to leave the key out."""
     found = web_sdr(request)
-    return {"url": found.url, "name": found.name} if found is not None else None
+    if found is None:
+        return None
+    bookmarks = web_sdr_bookmarks.listed(request.app["engine"].auth)
+    return {"url": found.url, "name": found.name, **({"bookmarks": bookmarks} if bookmarks else {})}
 
 
 def web_sdr_setup(request: web.Request) -> dict[str, Any] | None:

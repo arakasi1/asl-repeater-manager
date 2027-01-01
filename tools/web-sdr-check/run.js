@@ -741,6 +741,160 @@ async function checkWebSdr(page, { port, shots, user, only }) {
       }
     },
 
+    // The site's bookmarks: a quieter row with a name where there is room, each to be clicked in its own mode.
+    async bookmarks() {
+      const few = [[145.71, "At the low edge"], [146.52, "Simplex calling"], [146.5402, "Sideband", "usb"], [146.9405, "Hidden by Valley"], [147.18, "Snow Canyon", "dmr"],
+        [147.4, "Fusion", "ysf"], [147.66, "Transit", "tetra"], [148.095, "A long name at the high edge"], [447.5, "Another band"]];
+      const many = Array.from({ length: 200 }, (_, index) => [145.701 + index * 0.012, `Channel ${index}`, index % 4 ? "nfm" : "am"]);
+      const list = (all) => all.map(([megahertz, name, mode = "nfm"]) => ({ name, frequency: Math.round(megahertz * 1e6), mode }));
+      const given = (all) => (tab) => tab.route("**/api/bootstrap", async (route) => {
+        const reply = await route.fetch();
+        const boot = await reply.json();
+        boot.web_sdr.bookmarks = list(all);
+        await route.fulfill({ response: reply, json: boot });
+      });
+      // A Web SDR without YSF.
+      const without = (socket) => {
+        const server = socket.connectToServer();
+        server.onMessage((message) => {
+          if (typeof message === "string" && message.startsWith('{"type": "modes"')) {
+            const modes = JSON.parse(message);
+            modes.value = modes.value.filter(({ modulation }) => modulation !== "ysf");
+            socket.send(JSON.stringify(modes));
+          } else {
+            socket.send(message);
+          }
+        });
+      };
+      // Every one is under the mouse somewhere, and nothing of one is on another or outside the window.
+      const row = (tab) => tab.evaluate(() => {
+        const all = [...document.querySelectorAll(".web-sdr-book")];
+        const boxes = all.map((book) => {
+          const { left, right, top, height } = book.getBoundingClientRect();
+          const name = book.firstChild.getBoundingClientRect();
+          const tick = book.classList.contains("tick");
+          return { left, right, tick, found: document.elementFromPoint((left + right) / 2, top + height / 2)?.closest("button") === book, whole: tick || (name.left >= left - 0.5 && name.right <= right + 0.5) };
+        });
+        return {
+          count: all.length,
+          apart: boxes.every(({ left, right, tick }, index) => left >= 0 && right <= innerWidth + 0.05 && (!index || left >= boxes[index - 1].right + (tick && boxes[index - 1].tick ? -0.05 : 3.9))),
+          found: boxes.every(({ found }) => found),
+          whole: boxes.every(({ whole }) => whole),
+          stops: all.filter((book) => book.tabIndex === 0).length,
+        };
+      });
+      const right = (count) => ({ count, apart: true, found: true, whole: true, stops: 1 });
+      const all = (tab, name) => tab.locator(".web-sdr-book", { hasText: name }).locator(".web-sdr-book-all");
+      for (const [theme, width] of [["dark", 1440], ["light", 700]]) {
+        const what = `bookmarks, ${width}`;
+        const tab = await open({ theme, width, before: given(few), fake: without });
+        await tab.waitForFunction(() => document.querySelector('.web-sdr-book[aria-disabled="true"]'));
+        await drawn(tab, 5);
+        is(`${what}: a row of them`, await row(tab), right(7));
+        is(`${what}: the scale has room for it`, await tab.evaluate(() => {
+          const [marks, books, tick] = [".web-sdr-mark", ".web-sdr-books", ".web-sdr-tick"].map((one) => document.querySelector(one).getBoundingClientRect());
+          return marks.bottom <= books.top && books.bottom <= tick.top;
+        }));
+        const fall = await box(tab, ".web-sdr-fall");
+        is(`${what}: and the waterfall keeps its own`, [fall.bottom - fall.top >= 80, Math.round(fall.bottom), await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth)], [true, 900, true]);
+        const book = (name) => tab.locator(".web-sdr").getByRole("button", { name });
+        is(`${what}: modes other than FM are labeled`, await tab.locator(".web-sdr-book-name").allTextContents(),
+          ["At the low edge", "Simplex calling", "Sideband USB", "Snow Canyon DMR", "Fusion YSF", "Transit TETRA", "A long name at the high edge"]);
+        await book("At the low edge").hover();
+        is(`${what}: the mouse names it, inside the window`, [await all(tab, "At the low edge").isVisible(), (await box(tab, ".web-sdr-book:hover .web-sdr-book-all")).left >= 0], [true, true]);
+        await book("Snow Canyon").click();
+        await does(tab, "on");
+        is(`${what}: one plays in its own mode`, [await now(tab), sent(tab)[1].mod, sent(tab)[1].offset_freq, await book("Snow Canyon").getAttribute("aria-current")], ["🔊 Snow Canyon 147.180 DMR", "dmr", 280_000, "true"]);
+        await book("Transit").click();
+        is(`${what}: also in one that only the Web SDR has`, [await now(tab), sent(tab).at(-2).mod, sent(tab).at(-2).low_cut], ["🔊 Transit 147.660 TETRA", "tetra", -12500]);
+        const before = sent(tab).length;
+        await book("Fusion").hover();
+        is(`${what}: one it can't play says why`, await all(tab, "Fusion").innerText(), "Fusion 147.400 YSF The Web SDR has no YSF");
+        if (shots) await tab.screenshot({ path: `${shots}/bookmarks-${theme}.png` });
+        await book("Fusion").click({ force: true });
+        is(`${what}: and doesn't try`, [await now(tab), sent(tab).length], ["🔊 Transit 147.660 TETRA", before]);
+
+        const label = tab.locator(".web-sdr-aim span");
+        await tab.mouse.move(...await at(tab, 146.5402, width === 1440 ? 5 : 0));
+        is(`${what}: the waterfall snaps to one`, await label.innerText(), "Sideband 146.5402 USB");
+        await tab.mouse.move(...await at(tab, 146.9405));
+        is(`${what}: but to the repeater where both are`, await label.innerText(), "Valley 146.940 FM");
+        await tab.mouse.move(...await at(tab, 147.4));
+        is(`${what}: and not to one that can't be played`, /^147\.(395|400|405) FM$/.test(await label.innerText()));
+        await tab.mouse.move(300, 200);
+
+        await mark(tab, "Ridge Hill").focus();
+        await tab.keyboard.press("Tab");
+        const on = () => tab.evaluate(() => document.activeElement.getAttribute("aria-label"));
+        is(`${what}: the keyboard comes to the last one clicked`, await on(), "Fusion 147.400 YSF (The Web SDR has no YSF)");
+        await tab.keyboard.press("Home");
+        await tab.keyboard.press("ArrowLeft");
+        await tab.keyboard.press("ArrowRight");
+        is(`${what}: and goes from one to the next`, [await on(), await all(tab, "Simplex calling").isVisible()], ["Simplex calling 146.520 FM", true]);
+        await tab.keyboard.press("Enter");
+        is(`${what}: Enter listens`, await now(tab), "🔊 Simplex calling 146.520 FM");
+        await tab.keyboard.press("End");
+        is(`${what}: to the last`, [await on(), (await box(tab, ".web-sdr-book:focus .web-sdr-book-all")).right <= width], ["A long name at the high edge 148.095 FM", true]);
+        await tab.keyboard.press("Tab");
+        is(`${what}: then the waterfall`, await tab.evaluate(() => document.activeElement.className), "web-sdr-tuner");
+        await done(what, tab);
+      }
+      // As many as there can be.
+      const tab = await open({ width: 2560, before: given(many) });
+      await named(tab, "VHF");
+      for (const width of [2560, 1440, 700]) {
+        await tab.setViewportSize({ width, height: 900 });
+        await tab.waitForFunction((wide) => document.querySelector(".web-sdr-scale").clientWidth === wide && document.querySelector(".web-sdr-book:last-child").getBoundingClientRect().right > wide - 20
+          && document.querySelector(".web-sdr-book:last-child").getBoundingClientRect().right <= wide + 1, width);
+        is(`200 bookmarks, ${width}`, await row(tab), right(200));
+        await tab.locator(".web-sdr-book").nth(150).hover();
+        is(`200 bookmarks, ${width}: the mouse names one`, await tab.locator(".web-sdr-book-all:visible").allInnerTexts(), ["Channel 150 147.501 FM"]);
+        if (shots) await tab.screenshot({ path: `${shots}/bookmarks-200-${width}.png` });
+      }
+      await done("200 bookmarks", tab);
+    },
+
+    // The Admin page's list of them.
+    async listed() {
+      for (const [theme, width] of [["dark", 1440], ["light", 390]]) {
+        const what = `the list, ${width}`;
+        const tab = await open({ theme, width, height: 900, path: "/?view=admin&tab=web-sdr" });
+        tab.on("dialog", (dialog) => dialog.accept());
+        const [form, rows] = [tab.locator("#web-sdr-bookmark-form"), tab.locator("#web-sdr-bookmarks-table tbody tr")];
+        const button = (name) => tab.getByRole("button", { name, exact: true });
+        const fill = async (name, frequency, mode) => {
+          await form.getByLabel("Name").fill(name);
+          await form.getByLabel("Frequency").fill(frequency);
+          if (mode) await form.getByLabel("Mode").selectOption(mode);
+          await form.locator("[type=submit]").click();
+        };
+        const shown = () => rows.allInnerTexts().then((texts) => texts.map((text) => text.replace(/\s+/g, " ").trim()));
+        await tab.getByText("No bookmarks yet.").waitFor();
+        await button("Add bookmark").first().click();
+        is(`${what}: the 11 modes`, await form.locator("option").allInnerTexts(), ["FM", "AM", "USB", "LSB", "CW", "DMR", "YSF", "D-STAR", "NXDN", "P25", "M17"]);
+        await fill("Foxhunt", "146,565");
+        await tab.locator("#web-sdr-bookmark-error", { hasText: "in MHz" }).waitFor();
+        if (shots) await tab.screenshot({ path: `${shots}/list-form-${theme}.png` });
+        await fill("Foxhunt", "146.565", "D-STAR");
+        await until(async () => await rows.count() === 1);
+        await button("Add bookmark").first().click();
+        await fill("The valley's own", "146.9404");
+        await until(async () => await rows.count() === 2);
+        is(`${what}: what is kept, and why one doesn't show`, await shown(), ["Foxhunt 146.565 D-STAR EditDelete", "The valley's own Not shown: Valley is on this frequency 146.9404 FM EditDelete"]);
+        is(`${what}: no sideways scroll`, await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        if (shots) await tab.screenshot({ path: `${shots}/list-${theme}.png`, fullPage: true });
+        await button("Edit Foxhunt, 146.565").click();
+        is(`${what}: the form has what is there`, await form.evaluate((one) => [one.elements.name.value, one.frequency.value, one.mode.value]), ["Foxhunt", "146.565", "dstar"]);
+        await fill("Foxhunt", "146.580", "FM");
+        await rows.first().getByText("146.580").waitFor();
+        is(`${what}: the keyboard isn't lost`, await tab.evaluate(() => document.activeElement !== document.body));
+        for (const name of ["Delete The valley's own, 146.9404", "Delete Foxhunt, 146.580"]) await button(name).click();
+        await tab.getByText("No bookmarks yet.").waitFor();
+        tab.trouble = tab.trouble.filter((text) => !/status of 400/.test(text)); // the refused frequency
+        await done(what, tab);
+      }
+    },
+
     // When a page that is only watching lets go. Hours pass here in a moment, by the browser's own clock.
     async hidden() {
       const tab = await open({ browserClock: "2026-12-31T12:00:00Z" });
@@ -947,7 +1101,7 @@ async function checkWebSdr(page, { port, shots, user, only }) {
   // These change the made-up Web SDR for everyone, so each has it to itself. The others run side by side, a few at a time:
   // more would leave it busy.
   const wanted = Object.keys(parts).filter((name) => !only.length || only.includes(name));
-  const alone = ["band", "pressed", "radios", "own", "busy"].filter((name) => wanted.includes(name));
+  const alone = ["band", "pressed", "radios", "own", "busy", "listed"].filter((name) => wanted.includes(name));
   const longest = ["room", "small", "states", "listens", "hushed"]; // first, so that none of them is left over
   const together = wanted.filter((name) => !alone.includes(name)).sort((a, b) => longest.includes(b) - longest.includes(a));
   await Promise.all([1, 2, 3].map(async () => { while (together.length) await run(together.shift()); }));

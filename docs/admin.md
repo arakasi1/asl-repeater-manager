@@ -25,7 +25,7 @@ Each change is saved as you make it, and is in the [action log](action-log.md).
 
 ### Web SDR
 
-There when `asl-rm.ini` names a [Web SDR](web-sdr.md): the address in use, and every problem found in its setup when the dashboard started. It is set in the file, not here. **Check** [tries the address from your browser](web-sdr.md#check-it-from-your-browser) and says what is wrong if it doesn't work.
+There when `asl-rm.ini` names a [Web SDR](web-sdr.md): the address in use, and every problem found in its setup when the dashboard started. It is set in the file, not here. **Check** [tries the address from your browser](web-sdr.md#check-it-from-your-browser) and says what is wrong if it doesn't work. **Bookmarks** are [other frequencies to name in the dock](web-sdr.md#bookmarks): add, edit and delete them here. They work with a bad address too.
 
 ### Status
 
