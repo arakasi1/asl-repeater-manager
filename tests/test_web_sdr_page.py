@@ -100,18 +100,39 @@ class WaterfallTests(unittest.TestCase):
         self.assertEqual(call("webSdrStrongest", line, 3), [-60, -20, -10])
         self.assertEqual(call("webSdrStrongest", [-60, -20], 4), [-60, -60, -20, -20])
 
-    def test_colors_run_from_the_lowest_level_to_the_highest(self) -> None:
-        def brightness(levels: list, known: dict) -> list[int]:
-            return [sum(color >> shift & 255 for shift in (0, 8, 16)) for color in call("webSdrColors", levels, len(levels), known)]
+    def brightness(self, levels: list, known: dict) -> list[int]:
+        return [sum(color >> shift & 255 for shift in (0, 8, 16)) for color in call("webSdrColors", levels, len(levels), known)]
+
+    def test_colors_run_from_below_the_noise_to_the_highest_level(self) -> None:
         known = {"waterfall_levels": {"min": -90, "max": -10}}
-        steps = brightness([-90, -70, -50, -30, -10], known)
+        noise = [-80] * 20
+        steps = self.brightness([*noise, -200, -100, -80, -60, -40, -20, -10], known)[20:]
         self.assertEqual(steps, sorted(set(steps)))
-        self.assertEqual(brightness([-200, 20], known), [steps[0], steps[-1]])
-        self.assertEqual(brightness([-88, -20], {}), [steps[0], steps[-1]], "the usual levels, where it names none")
+        self.assertEqual(self.brightness([*noise, 20], known)[20], steps[-1])
         for wrong in (None, {}, {"min": "low", "max": 0}, {"min": -20, "max": -20}):
-            self.assertEqual(brightness([-88, -20], {"waterfall_levels": wrong}), [steps[0], steps[-1]])
+            with self.subTest(wrong):
+                self.assertEqual(self.brightness([*noise, -20], {"waterfall_levels": wrong})[20], steps[-1], "the usual highest level")
+        self.assertEqual(self.brightness([*noise, -20], {})[20], steps[-1])
         self.assertTrue(all(color >> 24 == 255 for color in call("webSdrColors", [-60, -20], 2, {})), "opaque")
 
+    def test_noise_shows_wherever_the_owner_set_the_lowest_level(self) -> None:
+        """On a real one the noise was 1 dB above it, and the whole waterfall was black."""
+        line = [*[-87] * 20, -77]
+        shown = [self.brightness(line, {"waterfall_levels": {"min": lowest, "max": -38}}) for lowest in (-120, -88, -60)]
+        self.assertEqual(shown[0], shown[1])
+        self.assertEqual(shown[1], shown[2])
+        noise, weak = shown[0][0], shown[0][-1]
+        self.assertGreater(noise, 150)
+        self.assertGreater(weak, noise * 1.5, "10 dB above the noise")
+
+    def test_noise_stays_noise_in_a_busy_band_and_with_a_highest_level_below_it(self) -> None:
+        known = {"waterfall_levels": {"min": -88, "max": -38}}
+        quiet = self.brightness([-87] * 20, known)[0]
+        self.assertEqual(self.brightness([*[-87] * 8, *[-50] * 12], known)[0], quiet)
+        self.assertEqual(self.brightness([-87] * 20, {"waterfall_levels": {"min": -120, "max": -100}})[0], quiet)
+        for broken in ([None] * 4, [-1e38] * 4, [1e38, -1e38, 0, 0]):
+            with self.subTest(broken):
+                self.assertEqual(len(self.brightness(broken, known)), 4)
 
 @unittest.skipUnless(shutil.which("node"), "the page's scripts run in node")
 class BandTests(unittest.TestCase):

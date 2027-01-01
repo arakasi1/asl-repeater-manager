@@ -63,9 +63,12 @@ function webSdrStrongest(levels, across) {
   return found;
 }
 
-// From the lowest level to the highest: how far along, then red, green and blue. At the usual levels the noise is a third of
-// the way up, so the dark blue reaches that far.
-const WEB_SDR_SHADES = [[0, 4, 6, 18], [0.38, 10, 26, 76], [0.55, 20, 120, 170], [0.75, 240, 210, 80], [1, 255, 250, 235]];
+// From the lowest level to the highest: how far along, then red, green and blue. The noise is at WEB_SDR_NOISE_AT: blue enough to
+// be seen, and far enough below the light blue that a weak signal stands out.
+const WEB_SDR_SHADES = [[0, 4, 6, 18], [0.35, 18, 52, 122], [0.5, 30, 150, 200], [0.7, 240, 210, 80], [1, 255, 250, 235]];
+const WEB_SDR_NOISE_AT = 0.35;
+const WEB_SDR_NOISE_PART = 1 / 4; // of a line's pixels are no stronger than its noise, also where most of the band is busy
+const WEB_SDR_REACH = 30; // dB from the noise to the brightest color at the least, or the noise itself would flicker
 const WEB_SDR_LEVELS = { min: -88, max: -20 }; // OpenWebRX's own, for a Web SDR that names none
 
 // 256 colors, each as the four bytes of a pixel in one number, as a picture's data has them: red is the lowest.
@@ -78,9 +81,13 @@ const WEB_SDR_COLORS = Uint32Array.from({ length: 256 }, (_, shade) => {
   return ((255 << 24) | (blue << 16) | (green << 8) | red) >>> 0;
 });
 
-// A line as the colors of `across` pixels, on the scale the Web SDR's owner has set.
+// A line as the colors of `across` pixels. The brightest is where the Web SDR's owner has set it, but the darkest goes by the
+// noise: the owner's own page can have other colors, in which noise at the very bottom is easy to see. In ours it was black.
 function webSdrColors(levels, across, { waterfall_levels: set }) {
-  const { min, max } = Number.isFinite(set?.min) && Number.isFinite(set.max) && set.max > set.min ? set : WEB_SDR_LEVELS;
-  const scale = 255 / (max - min);
-  return Uint32Array.from(webSdrStrongest(levels, across), (level) => WEB_SDR_COLORS[Math.max(0, Math.min(255, Math.round((level - min) * scale))) || 0]);
+  const { max } = Number.isFinite(set?.min) && Number.isFinite(set.max) && set.max > set.min ? set : WEB_SDR_LEVELS;
+  const strongest = webSdrStrongest(levels, across);
+  const noise = strongest.slice().sort()[Math.floor((across - 1) * WEB_SDR_NOISE_PART)];
+  const scale = (255 * (1 - WEB_SDR_NOISE_AT)) / Math.max(WEB_SDR_REACH, max - noise);
+  const shade = (level) => Math.max(0, Math.min(255, Math.round(255 * WEB_SDR_NOISE_AT + (level - noise) * scale))) || 0;
+  return Uint32Array.from(strongest, (level) => WEB_SDR_COLORS[shade(level)]);
 }
