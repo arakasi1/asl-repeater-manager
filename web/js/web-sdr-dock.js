@@ -11,8 +11,12 @@
 // the waterfall's part. The squelch sets itself or is set by hand, and a menu has the modes (#401). Anything else on the page
 // that wants quiet calls webSdrStop, which does what Stop does.
 //
+// A phone gets a page of its own in place of the dock (#405, js/web-sdr-phone.js). It is another view of the same connection,
+// sound and words, so what both show is made and painted here, in whichever of the two there is.
+//
 // app.js calls wireWebSdr on the live dashboard, never on a full page or the map-only page, where the server gave this
-// person a Web SDR. Uses app.js's state and loggedIn, and js/network.js's labelBesideFrequency, only when called.
+// person a Web SDR. Uses app.js's state and loggedIn, js/network.js's labelBesideFrequency and js/web-sdr-phone.js, only when
+// called.
 
 const WEB_SDR_KEY = "asl-rm-web-sdr-dock";
 const WEB_SDR_PHONE = "(max-width: 640px), (max-height: 480px)"; // a phone gets no dock
@@ -20,14 +24,16 @@ const WEB_SDR_GAP = 4; // pixels between two repeaters' names
 const WEB_SDR_VOLUME = 0.7; // where nobody has chosen
 const WEB_SDR_SQUELCH = { least: -120, most: 0 }; // dB: the slider's ends, from below a good receiver's noise to all it can take
 
-// hidden, tall, radio, volume: what this browser chose. dock, tab: the two elements, of which one shows at most. placed: the site's
-// nodes with a frequency (webSdrPlaced). bookmarks: the site's, less any on a repeater's channel; playable: those in a mode that
-// the Web SDR has, as far as is known. when: the connection, over all its tries (webSdrWhen). band, name: what is drawn and
-// what the Web SDR calls itself, which both outlive a connection. listen, player, tuner: what is heard (webSdrListen), the
-// browser's sound (webSdrPlayer) and the waterfall to click on (webSdrTuner). frame, meter: the browser's, asked for to paint in,
-// all of it and the squelch's bar alone. ahead: how far the dashboard's clock is ahead of this browser's, in ms, by what its
-// replies say (app.js's api, webSdrAhead).
-const webSdr = { hidden: false, tall: false, radio: "", volume: WEB_SDR_VOLUME, dock: null, tab: null, picture: null, placed: [], bookmarks: [], playable: [], when: null, listen: null, player: null, tuner: null, band: null, name: "", frame: 0, meter: 0, phone: null, ahead: 0 };
+// hidden, tall, radio, volume: what this browser chose. dock, tab: the two elements, of which one shows at most. shows: "dock",
+// "tab", "page" on a phone that has it open, or "" on one that hasn't. box, picture, tuner, places, hint, rest: the view that is
+// painted, which is the dock (docked) but while a phone's page is open: its element, its waterfall, what one points at there
+// (webSdrTuner), what paints the names, what it says while nothing plays, and where the keyboard goes when what it was on is gone.
+// placed: the site's nodes with a frequency (webSdrPlaced). bookmarks: the site's, less any on a repeater's channel; playable: those
+// in a mode that the Web SDR has, as far as is known. when: the connection, over all its tries (webSdrWhen). band, name: what is
+// drawn and what the Web SDR calls itself, which both outlive a connection. listen, player: what is heard (webSdrListen) and the
+// browser's sound (webSdrPlayer). frame, meter: the browser's, asked for to paint in, all of it and the squelch's bar alone. ahead:
+// how far the dashboard's clock is ahead of this browser's, in ms, by what its replies say (app.js's api, webSdrAhead).
+const webSdr = { hidden: false, tall: false, radio: "", volume: WEB_SDR_VOLUME, dock: null, tab: null, shows: null, box: null, picture: null, tuner: null, places: null, hint: "", rest: "", docked: null, placed: [], bookmarks: [], playable: [], when: null, listen: null, player: null, band: null, name: "", frame: 0, meter: 0, phone: null, ahead: 0 };
 
 function webSdrEl(tag, className = "", ...children) {
   const element = document.createElement(tag);
@@ -94,6 +100,7 @@ function wireWebSdr() {
   webSdrBuild();
   webSdr.phone = matchMedia(WEB_SDR_PHONE);
   webSdr.phone.addEventListener("change", webSdrArrange);
+  webSdrPhoneWire();
   webSdrArrange();
 }
 
@@ -105,9 +112,54 @@ function webSdrRepeaters() {
 function webSdrBuild() {
   const dock = webSdrEl("section", "web-sdr");
   dock.setAttribute("aria-label", "Web SDR");
+  const taller = webSdrButton("", () => webSdrChoose({ tall: !webSdr.tall }));
+  taller.classList.add("web-sdr-taller");
+  const hide = webSdrButton("Hide", () => {
+    webSdrChoose({ hidden: true });
+    webSdr.tab.focus();
+  });
+  hide.classList.add("web-sdr-hide");
+  const { fall, ...waterfall } = webSdrFall();
+  dock.append(
+    webSdrEl("div", "web-sdr-head", webSdrEl("h2"), webSdrEl("span", "web-sdr-band"), ...webSdrRadioPart(), webSdrSoundPart(webSdrVolume()), webSdrEl("span", "web-sdr-absent"),
+      webSdrEl("span", "web-sdr-buttons", ...webSdrOwnPage(), taller, hide)),
+    webSdrEl("div", "web-sdr-scale"),
+    fall,
+  );
+  fall.append(webSdrSay()); // over it, and its clicks go through to it
+  const tab = webSdrButton("▴ Web SDR", () => {
+    webSdrChoose({ hidden: false });
+    hide.focus();
+  });
+  tab.classList.add("web-sdr-tab");
+  const docked = { box: dock, ...waterfall, places: webSdrPaintScale, hint: "Click a repeater or the waterfall to listen", rest: ".web-sdr-taller" };
+  Object.assign(webSdr, { dock, tab, docked, ...docked });
+  document.body.append(dock, tab);
+  // The width decides where the names go, and the height how much room the page leaves below itself.
+  const sizes = new ResizeObserver(webSdrFit);
+  sizes.observe(dock);
+  sizes.observe(fall); // it gives way when the line above it needs more room, and the dock stays as it is
+  sizes.observe(tab);
+}
+
+// The waterfall, which runs across or `down`: its box, the picture in it and what one can click on there.
+function webSdrFall(down = false) {
   const canvas = webSdrEl("canvas");
   canvas.setAttribute("role", "img");
   canvas.setAttribute("aria-label", "Waterfall");
+  const fall = webSdrEl("div", "web-sdr-fall", canvas);
+  const tuner = webSdrTuner(fall, {
+    band: () => webSdr.band,
+    places: () => [...webSdr.placed, ...webSdr.playable],
+    tuned: () => webSdr.listen.tuned?.frequency ?? null,
+    named: webSdrNamed,
+    tune: (frequency) => webSdr.listen.tune(frequency, webSdrModeAt(frequency)),
+  }, down);
+  return { fall, picture: webSdrPicture(canvas, down), tuner };
+}
+
+// The switch between radios, and the words for one that stopped working.
+function webSdrRadioPart() {
   const pick = webSdrEl("select", "web-sdr-radio");
   pick.setAttribute("aria-label", "Radio");
   pick.addEventListener("change", () => {
@@ -118,52 +170,31 @@ function webSdrBuild() {
   });
   const moved = webSdrEl("span", "web-sdr-moved");
   moved.setAttribute("role", "status");
+  return [pick, moved];
+}
+
+// Why there is no picture, and what to do about it.
+function webSdrSay() {
   const words = webSdrEl("span");
   words.setAttribute("role", "status");
   const left = webSdrEl("b", "web-sdr-left"); // by itself, or a screen reader would say every second of it
-  const say = webSdrEl("div", "web-sdr-say", words, left, webSdrButton("Try now", () => webSdr.when.tryNow()), ...webSdrSetupLink());
-  const taller = webSdrButton("", () => webSdrChoose({ tall: !webSdr.tall }));
-  taller.classList.add("web-sdr-taller");
-  const hide = webSdrButton("Hide", () => {
-    webSdrChoose({ hidden: true });
-    webSdr.tab.focus();
-  });
-  hide.classList.add("web-sdr-hide");
-  dock.append(
-    webSdrEl("div", "web-sdr-head", webSdrEl("h2"), webSdrEl("span", "web-sdr-band"), pick, moved, webSdrSoundPart(), webSdrEl("span", "web-sdr-absent"),
-      webSdrEl("span", "web-sdr-buttons", ...webSdrOwnPage(), taller, hide)),
-    webSdrEl("div", "web-sdr-scale"),
-    webSdrEl("div", "web-sdr-fall", canvas),
-  );
-  webSdr.tuner = webSdrTuner(canvas.parentElement, {
-    band: () => webSdr.band,
-    places: () => [...webSdr.placed, ...webSdr.playable],
-    tuned: () => webSdr.listen.tuned?.frequency ?? null,
-    named: webSdrNamed,
-    tune: (frequency) => webSdr.listen.tune(frequency, webSdrModeAt(frequency)),
-  });
-  canvas.parentElement.append(say); // over it, and its clicks go through to it
-  const tab = webSdrButton("▴ Web SDR", () => {
-    webSdrChoose({ hidden: false });
-    hide.focus();
-  });
-  tab.classList.add("web-sdr-tab");
-  Object.assign(webSdr, { dock, tab });
-  document.body.append(dock, tab);
-  webSdr.picture = webSdrPicture(canvas);
-  // The width decides where the names go, and the height how much room the page leaves below itself.
-  const sizes = new ResizeObserver(webSdrFit);
-  sizes.observe(dock);
-  sizes.observe(canvas.parentElement); // it gives way when the line above it needs more room, and the dock stays as it is
-  sizes.observe(tab);
+  return webSdrEl("div", "web-sdr-say", words, left, webSdrButton("Try now", () => webSdr.when.tryNow()), ...webSdrSetupLink());
 }
 
-// What plays and in which mode, Listen or Stop, the volume and the squelch.
-function webSdrSoundPart() {
+// What plays and in which mode, Listen or Stop, the volume if there is one, and the squelch.
+function webSdrSoundPart(...volume) {
   const now = webSdrEl("span", "web-sdr-now", webSdrEl("span"), webSdrEl("span", "web-sdr-why"));
   now.setAttribute("role", "status");
   const play = webSdrButton("Listen", () => (webSdr.listen.active ? webSdr.listen.stop() : webSdr.listen.play()));
   play.classList.add("web-sdr-play");
+  const mode = webSdrEl("select", "web-sdr-mode");
+  mode.title = "Mode";
+  mode.setAttribute("aria-label", "Mode");
+  mode.addEventListener("change", () => webSdr.listen.mode(WEB_SDR_MODES.find(({ key }) => key === mode.value)));
+  return webSdrEl("span", "web-sdr-sound", now, mode, play, ...volume, webSdrSquelchPart());
+}
+
+function webSdrVolume() {
   const volume = webSdrEl("input", "web-sdr-volume");
   Object.assign(volume, { type: "range", min: 0, max: 100, step: 5, value: Math.round(webSdr.volume * 100), title: "Volume" });
   volume.setAttribute("aria-label", "Volume");
@@ -172,11 +203,7 @@ function webSdrSoundPart() {
     webSdr.listen.turn(volume.value / 100);
     webSdrRemember({ volume: webSdr.listen.audible });
   });
-  const mode = webSdrEl("select", "web-sdr-mode");
-  mode.title = "Mode";
-  mode.setAttribute("aria-label", "Mode");
-  mode.addEventListener("change", () => webSdr.listen.mode(WEB_SDR_MODES.find(({ key }) => key === mode.value)));
-  return webSdrEl("span", "web-sdr-sound", now, mode, play, volume, webSdrSquelchPart());
+  return volume;
 }
 
 // The squelch's slider, with the level on the channel behind it, and Auto.
@@ -195,7 +222,7 @@ function webSdrSquelchPart() {
   return webSdrEl("span", "web-sdr-squelch", name, webSdrEl("span", "web-sdr-slide", meter, level), auto);
 }
 
-// A frequency as the dock writes it: the name of what is there, if anything, the frequency, and the mode it is heard in.
+// A frequency as it is written here: the name of what is there, if anything, the frequency, and the mode it is heard in.
 function webSdrNamed(frequency, mode = webSdrModeAt(frequency)) {
   const on = (place) => place.frequency === frequency;
   const names = webSdr.placed.find(on)?.names.join(", ") ?? webSdr.playable.find(on)?.name;
@@ -248,20 +275,26 @@ function webSdrRemember(choice) {
   }
 }
 
-// Shows the dock, its tab or, on a phone, neither, and is connected only for the dock.
+// Shows the dock or its tab, or on a phone the link to its page or that page, and is connected only for the dock and the page.
+// From one to another everything ends. A phone that is turned has the same page before and after.
 function webSdrArrange() {
   if (!webSdr.dock) return; // webSdrEnd
   const { dock, tab, hidden, tall, phone } = webSdr;
-  const shows = phone.matches ? "" : hidden ? "tab" : "dock";
+  if (!phone.matches && webSdrPhoneAsked()) webSdrPhoneLeave();
+  const shows = phone.matches ? (webSdrPhoneAsked() ? "page" : "") : hidden ? "tab" : "dock";
+  if (shows !== webSdr.shows) {
+    webSdr.when.stop();
+    webSdr.shows = shows;
+    webSdrPhoneArrange();
+  }
   dock.hidden = shows !== "dock";
   tab.hidden = shows !== "tab";
   dock.classList.toggle("tall", tall);
   dock.querySelector(".web-sdr-taller").textContent = tall ? "Shorter" : "Taller";
-  if (shows) document.documentElement.dataset.webSdr = shows; // css/web-sdr.css leaves room on the page by it
+  if (["dock", "tab"].includes(shows)) document.documentElement.dataset.webSdr = shows; // css/web-sdr.css leaves room on the page by it
   else delete document.documentElement.dataset.webSdr;
   webSdrFit();
-  if (shows === "dock") webSdr.when.start();
-  else webSdr.when.stop();
+  if (["dock", "page"].includes(shows)) webSdr.when.start();
 }
 
 // The login has ended, and without one there is no Web SDR here: lets go of it and leaves nothing of it to see. The page
@@ -275,6 +308,7 @@ function webSdrEnd() {
   cancelAnimationFrame(webSdr.meter);
   dock.remove();
   tab.remove();
+  webSdrPhoneEnd();
   webSdr.dock = webSdr.tab = null;
   delete state.boot.web_sdr;
   delete document.documentElement.dataset.webSdr;
@@ -290,14 +324,14 @@ function webSdrPaint() {
     webSdrPaintRadios();
     webSdrPaintState();
     webSdrPaintSound();
-    webSdrPaintScale();
+    webSdr.places();
   });
 }
 
 // Whether there is a picture, and if not, why.
 function webSdrPaintState() {
-  const { dock, when } = webSdr;
-  const say = dock.querySelector(".web-sdr-say");
+  const { box, when } = webSdr;
+  const say = box.querySelector(".web-sdr-say");
   const again = say.querySelector("button");
   const tried = say.contains(document.activeElement);
   say.querySelector("span").textContent = when.words;
@@ -314,32 +348,32 @@ function webSdrPaintState() {
     setup.hidden = when.state !== "unreachable";
     if (left && setup.hidden) again.focus();
   }
-  if (again.hidden && tried) dock.querySelector(".web-sdr-taller").focus();
-  dock.querySelector(".web-sdr-fall").classList.toggle("still", Boolean(when.words));
+  if (again.hidden && tried) box.querySelector(webSdr.rest).focus();
+  box.querySelector(".web-sdr-fall").classList.toggle("still", Boolean(when.words));
 }
 
 // The switch between radios, where there is more than one, and what to say after one stopped working.
 function webSdrPaintRadios() {
-  const { dock, when: { radio } } = webSdr;
-  const pick = dock.querySelector(".web-sdr-radio");
+  const { box, when: { radio } } = webSdr;
+  const pick = box.querySelector(".web-sdr-radio");
   const options = radio.list.map(({ id, name }) => new Option(name, id));
   const same = options.length === pick.length && options.every(({ text, value }, index) => text === pick[index].text && value === pick[index].value);
   if (!same) pick.replaceChildren(...options); // this would close it, if someone has it open
   pick.value = radio.picked;
   pick.hidden = options.length < 2;
   const now = radio.list.find(({ id }) => id === radio.picked)?.name;
-  dock.querySelector(".web-sdr-moved").textContent = radio.lost && now ? `${radio.lost} stopped working, so the Web SDR moved you to ${now}.` : "";
+  box.querySelector(".web-sdr-moved").textContent = radio.lost && now ? `${radio.lost} stopped working, so the Web SDR moved you to ${now}.` : "";
 }
 
 // What plays, or why it doesn't. It says that it plays only while it does.
 function webSdrPaintSound() {
-  const { dock, band, listen, tuner, when } = webSdr;
+  const { box, band, listen, tuner, when } = webSdr;
   const { state: does, tuned, words, can } = listen;
   const named = tuned && can ? webSdrNamed(tuned.frequency, tuned.mode) : "";
-  const hint = band && when.state === "watching" && !words ? "Click a repeater or the waterfall to listen" : "";
+  const hint = band && when.state === "watching" && !words ? webSdr.hint : "";
   const [start, end] = { on: ["🔊 ", ""], waiting: ["Tuning to ", "…"], muted: ["🔇 ", ", muted"] }[does] ?? ["", ""];
   const text = named ? `${start}${named}${end}` : hint;
-  const now = dock.querySelector(".web-sdr-now");
+  const now = box.querySelector(".web-sdr-now");
   now.classList.toggle("on", does === "on");
   now.classList.toggle("idle", !named);
   const [first, why] = now.children;
@@ -349,29 +383,30 @@ function webSdrPaintSound() {
     if (named) first.replaceChildren(text.slice(0, -` ${tuned.mode.name}${end}`.length), webSdrEl("span", "visually-hidden", ` ${tuned.mode.name}`), end);
   }
   if (why.textContent !== words) why.textContent = words;
-  const play = dock.querySelector(".web-sdr-play");
+  const play = box.querySelector(".web-sdr-play");
   play.textContent = listen.active ? "Stop" : "Listen";
-  const volume = dock.querySelector(".web-sdr-volume");
-  if (Number(volume.value) !== Math.round(listen.volume * 100)) volume.value = listen.volume * 100; // Listen ends being muted
-  const part = dock.querySelector(".web-sdr-sound");
+  const volume = box.querySelector(".web-sdr-volume"); // the phone's page has none
+  if (volume && Number(volume.value) !== Math.round(listen.volume * 100)) volume.value = listen.volume * 100; // Listen ends being muted
+  const part = box.querySelector(".web-sdr-sound");
   const held = part.contains(document.activeElement);
-  play.hidden = volume.hidden = !named;
+  play.hidden = !named;
+  if (volume) volume.hidden = !named;
   webSdrPaintModes(named ? tuned.mode : null);
   webSdrPaintSquelch(named ? tuned.mode : null);
-  if (held && !document.activeElement.getClientRects().length) dock.querySelector(play.hidden ? ".web-sdr-taller" : ".web-sdr-mode").focus();
-  for (const mark of dock.querySelectorAll(".web-sdr-mark, .web-sdr-book")) {
+  if (held && !document.activeElement.getClientRects().length) box.querySelector(play.hidden ? webSdr.rest : ".web-sdr-mode").focus();
+  for (const mark of box.querySelectorAll(".web-sdr-mark, .web-sdr-book")) {
     const here = Boolean(named) && Number(mark.dataset.frequency) === tuned.frequency;
     mark.classList.toggle("on", here && listen.active);
     if (here) mark.setAttribute("aria-current", "true");
     else mark.removeAttribute("aria-current");
   }
-  dock.querySelector(".web-sdr-tuned").classList.toggle("on", listen.active);
+  box.querySelector(".web-sdr-tuned").classList.toggle("on", listen.active);
   tuner.paint();
 }
 
 // The menu of the modes that the Web SDR has, and the one that is tuned in any case.
 function webSdrPaintModes(tuned) {
-  const pick = webSdr.dock.querySelector(".web-sdr-mode");
+  const pick = webSdr.box.querySelector(".web-sdr-mode");
   pick.hidden = !tuned;
   if (!tuned) return;
   const modes = WEB_SDR_MODES.filter(({ key }) => key === tuned.key || webSdrHasMode(webSdr.when.link, key));
@@ -383,7 +418,7 @@ function webSdrPaintModes(tuned) {
 
 // The squelch, in the modes that have one. Auto moves the slider too.
 function webSdrPaintSquelch(tuned) {
-  const part = webSdr.dock.querySelector(".web-sdr-squelch");
+  const part = webSdr.box.querySelector(".web-sdr-squelch");
   part.hidden = !tuned?.squelched;
   if (part.hidden) return;
   const { auto, level } = webSdr.listen.squelch;
@@ -400,7 +435,7 @@ function webSdrPaintMeter() {
   webSdr.meter = 0;
   const { least, most } = WEB_SDR_SQUELCH;
   const { signal, squelch: { level } } = webSdr.listen;
-  const bar = webSdr.dock.querySelector(".web-sdr-meter span");
+  const bar = webSdr.box.querySelector(".web-sdr-meter span");
   bar.style.width = `${signal === null ? 0 : Math.max(0, Math.min(1, (signal - least) / (most - least))) * 100}%`;
   bar.classList.toggle("heard", signal !== null && level !== null && signal > level);
 }
@@ -415,17 +450,17 @@ function webSdrShowBand(band) {
 
 // What the Web SDR says of itself is anyone's text, so it only ever goes in as text.
 function webSdrPaintHead() {
-  const { dock, band, placed, when } = webSdr;
+  const { box, band, placed, when } = webSdr;
   webSdr.name = webSdrText(when.link?.details.receiver_name).trim() || webSdr.name;
-  const heading = dock.querySelector("h2");
+  const heading = box.querySelector("h2");
   heading.textContent = heading.title = state.boot.web_sdr.name || webSdr.name || "Web SDR";
   if (!band) return;
   const range = webSdrRange(band);
-  dock.querySelector(".web-sdr-band").replaceChildren(webSdrEl("b", "", band.name), " ", range);
-  dock.querySelector(".web-sdr-band b").title = band.name; // where it is cut off
+  box.querySelector(".web-sdr-band").replaceChildren(webSdrEl("b", "", band.name), " ", range);
+  box.querySelector(".web-sdr-band b").title = band.name; // where it is cut off
   const gone = placed.filter(({ frequency }) => !webSdrWithin(band, frequency)).flatMap(({ names }) => names);
-  dock.querySelector(".web-sdr-absent").textContent = gone.length ? `Not in this band: ${gone.join(", ")}` : "";
-  dock.querySelector("canvas").setAttribute("aria-label", `Waterfall of ${[band.name, range].filter(Boolean).join(", ")}`);
+  box.querySelector(".web-sdr-absent").textContent = gone.length ? `Not in this band: ${gone.join(", ")}` : "";
+  box.querySelector("canvas").setAttribute("aria-label", `Waterfall of ${[band.name, range].filter(Boolean).join(", ")}`);
 }
 
 // A repeater's button, at its frequency.
@@ -439,10 +474,26 @@ function webSdrMark(frequency, names) {
   return mark;
 }
 
+function webSdrMarks() {
+  const list = webSdrEl("ul", "web-sdr-marks");
+  list.setAttribute("aria-label", "Repeaters in this band");
+  return list;
+}
+
+// Puts the buttons of the repeaters in the band into their list: `here`, their places, and `marks`, the buttons.
+function webSdrPaintMarks(list) {
+  const here = webSdr.placed.filter(({ frequency }) => webSdrWithin(webSdr.band, frequency));
+  const before = new Map([...list.querySelectorAll(".web-sdr-mark")].map((mark) => [mark.dataset.frequency, mark]));
+  // One that was there stays the same element: a click on it may have begun, and the keyboard may be on it.
+  const marks = here.map(({ frequency, names }) => before.get(String(frequency)) ?? webSdrMark(frequency, names));
+  if (marks.length !== before.size || marks.some((mark) => !mark.parentNode)) list.replaceChildren(...marks.map((mark) => webSdrEl("li", "", mark)));
+  return { here, marks };
+}
+
 // The scale's numbers, and above them the repeaters that are in the band, each with a line down to its frequency. Where
 // repeaters are close together their names move aside, and the lines slant.
 function webSdrPaintScale() {
-  const { dock, band, placed } = webSdr;
+  const { dock, band } = webSdr;
   const scale = dock.querySelector(".web-sdr-scale");
   const size = scale.clientWidth;
   if (!band || !size) return;
@@ -452,13 +503,8 @@ function webSdrPaintScale() {
     tick.style.left = `${at(frequency)}px`;
     return tick;
   });
-  const here = placed.filter(({ frequency }) => webSdrWithin(band, frequency));
-  const before = new Map([...scale.querySelectorAll(".web-sdr-mark")].map((mark) => [mark.dataset.frequency, mark]));
-  // One that was there stays the same element: a click on it may have begun, and the keyboard may be on it.
-  const marks = here.map(({ frequency, names }) => before.get(String(frequency)) ?? webSdrMark(frequency, names));
-  const list = scale.querySelector(".web-sdr-marks") ?? webSdrEl("ul", "web-sdr-marks");
-  list.setAttribute("aria-label", "Repeaters in this band");
-  if (marks.length !== before.size || marks.some((mark) => !mark.isConnected)) list.replaceChildren(...marks.map((mark) => webSdrEl("li", "", mark)));
+  const list = scale.querySelector(".web-sdr-marks") ?? webSdrMarks();
+  const { here, marks } = webSdrPaintMarks(list);
   for (const mark of marks) mark.style.width = ""; // as wide as it wants to be, to measure
   const lines = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   lines.setAttribute("class", "web-sdr-lines");
@@ -493,28 +539,26 @@ function webSdrBookmark({ frequency }) {
   return mark;
 }
 
-// The quieter row: the site's bookmarks that are in the band, each with a short line to its frequency. There can be 200, so
-// together they are one stop for the keyboard, with the arrows from one to the next.
-function webSdrPaintBookmarks(scale, lines, at) {
+// The bookmarks' place. There can be 200, so together they are one stop for the keyboard, with the arrows from one to the next.
+function webSdrBooks() {
+  const row = webSdrEl("div", "web-sdr-books");
+  row.setAttribute("role", "toolbar");
+  row.setAttribute("aria-label", "Bookmarks in this band");
+  row.addEventListener("keydown", webSdrWalk);
+  row.addEventListener("focusin", ({ target }) => webSdrStopAt(row, target));
+  return row;
+}
+
+// Puts the site's bookmarks that are in the band in there, each with its words: `here`, the bookmarks, and `marks`, their buttons.
+function webSdrPaintBooks(row) {
   const { band, bookmarks, when: { link } } = webSdr;
   webSdr.playable = bookmarks.filter(({ mode }) => webSdrHasMode(link, mode));
   const here = bookmarks.filter(({ frequency }) => webSdrWithin(band, frequency));
-  let row = scale.querySelector(".web-sdr-books");
-  if (!row) {
-    row = webSdrEl("div", "web-sdr-books");
-    row.setAttribute("role", "toolbar");
-    row.setAttribute("aria-label", "Bookmarks in this band");
-    row.addEventListener("keydown", webSdrWalk);
-    row.addEventListener("focusin", ({ target }) => webSdrStopAt(row, target));
-    scale.append(row);
-  }
   row.hidden = !here.length;
-  scale.classList.toggle("booked", here.length > 0);
   const before = new Map([...row.children].map((mark) => [mark.dataset.frequency, mark]));
   const marks = here.map((bookmark) => before.get(String(bookmark.frequency)) ?? webSdrBookmark(bookmark)); // as with the repeaters
-  if (marks.length !== before.size || marks.some((mark) => !mark.isConnected)) row.replaceChildren(...marks);
-  if (!marks.length) return;
-  webSdrStopAt(row, marks.find((mark) => mark.tabIndex === 0) ?? marks[0]);
+  if (marks.length !== before.size || marks.some((mark) => !mark.parentNode)) row.replaceChildren(...marks);
+  if (marks.length) webSdrStopAt(row, marks.find((mark) => mark.tabIndex === 0) ?? marks[0]);
   for (const [index, mark] of marks.entries()) {
     const { name, frequency, mode: key } = here[index];
     const mode = webSdrModeOf(link, key).name;
@@ -527,6 +571,19 @@ function webSdrPaintBookmarks(scale, lines, at) {
     short.replaceChildren(name, ...(key === WEB_SDR_FM.key ? [] : [" ", webSdrEl("small", "", mode)]));
     all.replaceChildren(name, " ", webSdrEl("small", "", `${webSdrChannel(frequency)} ${mode}`), ...(lacks ? [" ", webSdrEl("span", "web-sdr-lacks", lacks)] : []));
   }
+  return { here, marks };
+}
+
+// The quieter row: the bookmarks, each with a short line to its frequency.
+function webSdrPaintBookmarks(scale, lines, at) {
+  let row = scale.querySelector(".web-sdr-books");
+  if (!row) {
+    row = webSdrBooks();
+    scale.append(row);
+  }
+  const { here, marks } = webSdrPaintBooks(row);
+  scale.classList.toggle("booked", here.length > 0);
+  if (!marks.length) return;
   const size = scale.clientWidth;
   const wide = marks.map((mark) => [...mark.children].map((words) => Math.ceil(words.getBoundingClientRect().width)));
   const places = webSdrRow(here.map(({ frequency }, index) => ({ at: at(frequency), width: wide[index][0] })), size, WEB_SDR_GAP);
@@ -554,20 +611,21 @@ function webSdrWalk(event) {
   if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
   const marks = [...event.currentTarget.children];
   const now = marks.indexOf(event.target);
-  const next = { ArrowLeft: now - 1, ArrowRight: now + 1, Home: 0, End: marks.length - 1 }[event.key];
+  const down = event.currentTarget.getAttribute("aria-orientation") === "vertical"; // the phone's list
+  const next = { ArrowLeft: now - 1, ArrowRight: now + 1, ...(down && { ArrowUp: now - 1, ArrowDown: now + 1 }), Home: 0, End: marks.length - 1 }[event.key];
   if (next === undefined) return;
   event.preventDefault();
   marks[next]?.focus();
 }
 
-// After the window or the dock changed size.
+// After the window, the dock or the phone's page changed size.
 function webSdrFit() {
-  const { dock, tab, picture } = webSdr;
+  const { dock, tab, shows } = webSdr;
   if (!dock) return;
   const room = dock.hidden ? tab.offsetHeight : dock.offsetHeight;
   document.documentElement.style.setProperty("--web-sdr-room", `${room}px`);
   heardRoom(); // js/heard-panel.js: the page is as much longer, or shorter
-  if (dock.hidden) return;
-  picture.fit();
-  webSdrPaintScale();
+  if (!["dock", "page"].includes(shows)) return;
+  webSdr.picture.fit();
+  webSdr.places();
 }

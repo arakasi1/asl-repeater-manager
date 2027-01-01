@@ -17,7 +17,20 @@ On a desktop or tablet, the **Web SDR dock** opens by itself along the bottom of
 
 It is connected only while it is open, and takes one of the Web SDR's places for that time. Hiding it disconnects at once, and so does a login that ends on a site where it takes one to have the Web SDR. A dock that nobody uses [lets go by itself](#when-the-dock-lets-go).
 
-The dashboard never changes the band, which would change it for everyone else there. The dock isn't on the Admin, History and Stats pages, the pop-out map, or a phone (a window up to 640 px wide or 480 px high).
+The dashboard never changes the band, which would change it for everyone else there. The dock isn't on the Admin, History and Stats pages or the pop-out map, and a phone has [a page of its own](#on-a-phone) instead.
+
+### On a phone
+
+A window up to 640 px wide or up to 480 px high counts as a phone, a small window on a computer too. Tablets get the dock. In place of the dock there is a **Web SDR** link above the map, or above the list where the map is off. Nothing connects, and no data is used, until someone taps it. It opens a full page:
+
+- **The band runs down the side,** from the lowest frequency on top to the highest, with the newest line of the waterfall at the left. The scale beside it has your repeaters' frequencies at their places, and a small line for each bookmark.
+- **The list beside it** has the repeaters first and then the bookmarks, each to tap and hear. One in a mode that the Web SDR lacks is dimmed and says so, and repeaters outside the band are named at the end.
+- **A tap on the waterfall** listens there: to the repeater or bookmark close to it, or else to the nearest 5 kHz. Moving a finger along it does nothing. A phone shows several kHz in each pixel, so for a frequency that has to be exact, [name it](#bookmarks).
+- **The rest is the dock's:** the radios, the [modes](#another-mode), the [squelch](#the-squelch), [when it lets go](#when-the-dock-lets-go), [what it says](#when-there-is-nothing-to-show), and **Web SDR's page ↗** for people who are logged in. There is no volume slider, since a phone has buttons for that.
+- **Leaving it ends everything at once,** sound included: **← Dashboard**, the phone's own Back, or closing the tab. So does a window that grows to a tablet's size, such as a phone that unfolds, which then gets the dock. Turning the phone changes only the layout, and the sound goes on.
+- **Many phones stop the sound when they are locked,** or when you go to another app. That is the phone's doing. Back within a minute it goes on by itself where the phone allows that, and after that **Listen** brings it back.
+
+Its address is `/?view=web-sdr`, so it can be a phone's own bookmark. In a larger window that address opens the dashboard with its dock.
 
 ### Listening
 

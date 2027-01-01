@@ -1,0 +1,86 @@
+/* The Web SDR on a phone (js/web-sdr-phone.js): the link above the map, and the page it opens. What the page has in common with
+   the dock is in css/web-sdr.css. */
+.web-sdr-link { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; min-height: 44px; margin: 0.5rem 1.2rem 0.8rem; padding: 0.4rem 0.9rem; background: var(--bg-raise); border: 1px solid var(--line); border-radius: 8px; color: var(--text); text-decoration: none; }
+.web-sdr-link small { margin-left: 0.3rem; color: var(--muted); }
+
+/* The dashboard stays as it is below the page, but for dialogs and toasts, which still show. */
+html.web-sdr-open { overscroll-behavior: none; } /* a finger that pulls the waterfall down would load the page again */
+html.web-sdr-open :is(header.top, #welcome, #setup-banner, #node-nav, #nodes-notice, #control, main.layout, footer.legend) { display: none; }
+
+/* As high as what shows of the window while a phone's address bar comes and goes. The sides are for its notch. */
+.web-sdr-page {
+  --fall: #04060c;
+  --edge: 0.6rem;
+  display: grid;
+  grid-template: "top top top" auto "fall scale list" minmax(12rem, 1fr) "foot foot foot" auto / minmax(0, 1fr) 3.7rem minmax(8.5rem, 45%);
+  height: 100vh;
+  height: 100dvh;
+  min-height: 24rem;
+  padding: max(var(--edge), env(safe-area-inset-top)) max(var(--edge), env(safe-area-inset-right)) max(var(--edge), env(safe-area-inset-bottom)) max(var(--edge), env(safe-area-inset-left));
+  background: var(--bg);
+}
+.web-sdr-page :is(button, select) { min-width: 44px; min-height: 44px; }
+.web-sdr-page select { font-size: max(16px, 1rem); } /* iOS makes the page larger for one that is smaller */
+.web-sdr-page a { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); }
+
+.web-sdr-top { grid-area: top; display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.8rem; padding-bottom: 0.4rem; }
+.web-sdr-top h2 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.05rem; }
+.web-sdr-top select { max-width: 9rem; }
+.web-sdr-top .web-sdr-band { width: 100%; }
+
+.web-sdr-page .web-sdr-fall { grid-area: fall; min-height: 0; border-radius: 6px 0 0 6px; user-select: none; -webkit-user-select: none; }
+.web-sdr-page .web-sdr-tuner { touch-action: pan-y pinch-zoom; }
+.web-sdr-page :is(.web-sdr-aim, .web-sdr-tuned) { inset: auto 0; }
+.web-sdr-page .web-sdr-aim { border: 0; border-top: 1px dashed rgb(255 255 255 / 0.7); }
+.web-sdr-page .web-sdr-aim span { top: auto; bottom: 1.6rem; white-space: normal; } /* clear of the finger */
+.web-sdr-page .web-sdr-aim.end span { inset: 1.6rem auto auto 5px; }
+.web-sdr-page .web-sdr-tuned { width: auto; height: 9px; transform: translateY(-50%); border-width: 1px 0; }
+
+.web-sdr-down { grid-area: scale; position: relative; overflow: hidden; background: var(--bg-raise); border-block: 1px solid var(--line); font: 0.72rem/14px var(--mono); }
+.web-sdr-down span { position: absolute; left: 0; }
+.web-sdr-number { padding: 0 3px 0 9px; transform: translateY(-50%); color: var(--muted); }
+.web-sdr-number::before { content: ""; position: absolute; left: 0; top: 50%; width: 5px; border-top: 1px solid var(--idle); }
+.web-sdr-number.ours { color: var(--accent); font-weight: 600; }
+.web-sdr-number.ours::before { content: none; }
+.web-sdr-line { width: 4px; border-top: 1px solid var(--muted); }
+.web-sdr-line.ours { width: 7px; border-top: 2px solid var(--accent); transform: translateY(-50%); }
+
+.web-sdr-list { grid-area: list; overflow: hidden auto; overscroll-behavior: contain; padding: 0 0.35rem 0.35rem; background: var(--bg-raise); border: 1px solid var(--line); border-radius: 0 6px 6px 0; }
+.web-sdr-list h3 { padding: 0.5rem 0.3rem 0.25rem; color: var(--muted); font-size: 0.75rem; font-weight: 600; }
+.web-sdr-list .web-sdr-absent { padding: 0.6rem 0.3rem 0.2rem; overflow-wrap: anywhere; }
+.web-sdr-list .web-sdr-absent:empty { display: none; }
+.web-sdr-list li + li, .web-sdr-page .web-sdr-book + .web-sdr-book { margin-top: 0.35rem; }
+.web-sdr-page :is(.web-sdr-mark, .web-sdr-book) { display: block; width: 100%; padding: 0.3rem 0.5rem; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; color: var(--text); font-size: 0.9rem; line-height: 1.25; text-align: left; overflow-wrap: anywhere; }
+.web-sdr-page .web-sdr-mark { border-color: var(--accent); }
+.web-sdr-page :is(.web-sdr-mark, .web-sdr-book) small { display: block; color: var(--muted); font: 0.75rem var(--mono); }
+.web-sdr-page :is(.web-sdr-mark, .web-sdr-book).on { background: var(--local); border-color: var(--local); color: var(--bg); }
+.web-sdr-page .on small { color: inherit; }
+.web-sdr-page .web-sdr-books { position: static; height: auto; }
+.web-sdr-page .web-sdr-book-name { display: none; }
+.web-sdr-page .web-sdr-book .web-sdr-book-all { position: static; display: block; padding: 0; background: none; box-shadow: none; color: inherit; visibility: visible; }
+.web-sdr-page .web-sdr-book[aria-disabled="true"] { background: none; color: var(--muted); -webkit-tap-highlight-color: transparent; }
+.web-sdr-page .web-sdr-lacks { font-size: 0.78rem; }
+
+.web-sdr-foot { grid-area: foot; display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.8rem; min-height: 7.2rem; align-content: start; padding-top: 0.4rem; }
+.web-sdr-page .web-sdr-say { position: static; justify-content: start; padding: 0; color: inherit; text-align: left; }
+.web-sdr-page .web-sdr-say :is(button, a) { border-color: var(--line); }
+.web-sdr-page .web-sdr-sound { flex: 1 1 100%; min-width: 0; }
+.web-sdr-page .web-sdr-now { flex: 1; min-width: 9rem; font-size: 1rem; }
+.web-sdr-page .web-sdr-squelch { flex: 1 1 100%; min-width: 0; }
+.web-sdr-page .web-sdr-slide { flex: 1; min-width: 0; height: 44px; }
+.web-sdr-page .web-sdr-meter { inset: 14px 0; padding: 0 0.7rem; }
+.web-sdr-page .web-sdr-level::-webkit-slider-runnable-track { height: 44px; }
+.web-sdr-page .web-sdr-level::-moz-range-track { height: 44px; }
+.web-sdr-page .web-sdr-level::-webkit-slider-thumb { width: 1.4rem; height: 32px; margin-top: 6px; border-radius: 6px; }
+.web-sdr-page .web-sdr-level::-moz-range-thumb { width: 1.4rem; height: 32px; border-radius: 6px; }
+
+/* On its side there is no height to spare, so what was above and below the list goes beside it. */
+@media (max-height: 480px) and (min-width: 560px) {
+  .web-sdr-page { grid-template: "fall scale list top" auto "fall scale list foot" minmax(0, 1fr) / minmax(8rem, 1fr) 3.7rem minmax(9rem, 27%) minmax(12.5rem, 32%); min-height: 17rem; }
+  .web-sdr-page :is(.web-sdr-top, .web-sdr-foot) { padding-left: 0.8rem; }
+  .web-sdr-top h2 { order: 1; flex: 1 1 100%; }
+  .web-sdr-top .web-sdr-band { order: 1; }
+  .web-sdr-top select { flex: 1; min-width: 0; max-width: 12rem; }
+  .web-sdr-foot { min-height: 0; overflow: hidden auto; }
+  .web-sdr-page .web-sdr-now { flex: 1 1 100%; }
+}

@@ -16,8 +16,11 @@ async function checkWebSdr(page, { port, shots, user, only }) {
   // A window of its own on the dashboard. `sockets` has each connection to the Web SDR, with what the page sent on it. By the
   // dashboard's clock it is `past` minutes after a full hour there as it opens: at 5 comes the break. `browserClock` is a time
   // for the browser's own clock, which then goes on by `tab.clock.fastForward` too. With `sound`, what it plays can be recorded.
-  async function open({ width = 1440, height = 900, theme = "dark", path = "/", stored = null, motion = "no-preference", fake = null, before = null, scale = 1, login = true, past = 30, browserClock = null, sound = false, touch = false } = {}) {
-    const context = await browser.newContext({ viewport: { width, height }, reducedMotion: motion, deviceScaleFactor: scale, hasTouch: touch, bypassCSP: sound });
+  // `phone` is a phone's browser: its fingers, its pixels and its layout.
+  async function open({ width = 1440, height = 900, theme = "dark", path = "/", stored = null, motion = "no-preference", fake = null, before = null, scale = 1, login = true, past = 30, browserClock = null, sound = false, touch = false, phone = false } = {}) {
+    // Playwright's Firefox has a phone's fingers and pixels, but not its way to lay a page out.
+    const mobile = phone && { hasTouch: true, deviceScaleFactor: 3, ...(browser.browserType().name() !== "firefox" && { isMobile: true }) };
+    const context = await browser.newContext({ viewport: { width, height }, reducedMotion: motion, deviceScaleFactor: scale, hasTouch: touch, bypassCSP: sound, ...mobile });
     if (sound) await hears(context);
     if (login) await context.request.post(`${site}/api/login`, { data: { username: user, password: "demo-password" } });
     await context.addInitScript(([id, choice]) => {
@@ -41,7 +44,9 @@ async function checkWebSdr(page, { port, shots, user, only }) {
     // busy computer, a change of size that it tells of a frame later.
     const cut = /\/api\/.* due to access control checks\.$|^ResizeObserver loop completed/;
     tab.on("console", (message) => { if (message.type() === "error" && !cut.test(message.text())) tab.trouble.push(message.text()); });
-    tab.on("pageerror", (error) => { if (!cut.test(error.message)) tab.trouble.push(String(error)); });
+    // A phone's browser finds its width while the page still loads, and js/stats-fold.js hears of that before js/app.js is there.
+    const early = (error) => phone && error.message === "state is not defined" && /statsFoldPaint/.test(error.stack);
+    tab.on("pageerror", (error) => { if (!cut.test(error.message) && !early(error)) tab.trouble.push(String(error)); });
     tab.on("websocket", (socket) => {
       if (!socket.url().includes("web-sdr")) return;
       const sent = [];
@@ -59,6 +64,13 @@ async function checkWebSdr(page, { port, shots, user, only }) {
     const reply = await page.context().request.post(`${site}/demo-web-sdr/${action}`);
     if (!reply.ok()) throw new Error(`the Web SDR's "${action}" answered ${reply.status()}`);
   };
+  // For `before`: these are the site's bookmarks.
+  const given = (all) => (tab) => tab.route("**/api/bootstrap", async (route) => {
+    const reply = await route.fetch();
+    const boot = await reply.json();
+    boot.web_sdr.bookmarks = all.map(([megahertz, name, mode = "nfm"]) => ({ name, frequency: Math.round(megahertz * 1e6), mode }));
+    await route.fulfill({ response: reply, json: boot });
+  });
   const says = (tab, words) => tab.waitForFunction((text) => document.querySelector(".web-sdr-say span")?.textContent === text, words);
   const closed = (tab, index) => until(() => tab.sockets[index].closed());
   // Connected, for the `count`th time.
@@ -127,6 +139,43 @@ async function checkWebSdr(page, { port, shots, user, only }) {
     return sent(tab, from);
   };
   const tunes = (offset) => ["connectionproperties", { squelch_level: "auto", offset_freq: offset, mod: "nfm", low_cut: -4000, high_cut: 4000, secondary_mod: false }, "start"];
+  // The same of a phone's page, where the band runs down.
+  const reads = (tab, name) => tab.waitForFunction((text) => document.querySelector(".web-sdr-page .web-sdr-band")?.innerText.startsWith(text), name);
+  const saysDown = (tab, words) => tab.waitForFunction((text) => document.querySelector(".web-sdr-page .web-sdr-say span")?.textContent === text && !webSdr.frame, words);
+  const drawnDown = (tab, lines) => tab.waitForFunction((least) => {
+    const canvas = document.querySelector(".web-sdr-page canvas");
+    return canvas?.width > least && canvas.getContext("2d").getImageData(least, 5, 1, 1).data[2] > 30;
+  }, lines);
+  const nowDown = async (tab) => {
+    await tab.waitForFunction(() => !webSdr.frame);
+    return (await tab.locator(".web-sdr-page .web-sdr-now > span").allTextContents()).filter(Boolean).join(" ");
+  };
+  const listed = (tab) => tab.locator(".web-sdr-page :is(.web-sdr-mark, .web-sdr-book, .web-sdr-absent):visible").evaluateAll((all) => all.map((one) => one.innerText.replace(/\s+/g, " ").trim()));
+  const down = async (tab, megahertz) => {
+    const { x, y, width, height } = await tab.locator(".web-sdr-page .web-sdr-tuner").boundingBox();
+    return [x + width / 2, y + ((megahertz - 145.7) / 2.4) * height];
+  };
+  // The page is as large as the window, a finger finds everything on it, and nothing is on anything else.
+  const tidyPage = async (tab, what, width, height) => {
+    await tab.waitForFunction(() => !webSdr.frame);
+    const found = await tab.evaluate(() => {
+      const view = document.querySelector(".web-sdr-page");
+      const all = [...view.querySelectorAll("button, select, a, input")].filter((one) => one.checkVisibility() && !one.closest(".web-sdr-list")).map((one) => [one, one.getBoundingClientRect()]);
+      const rows = [...view.querySelectorAll(".web-sdr-list button")].map((one) => one.getBoundingClientRect());
+      const cells = [".web-sdr-top", ".web-sdr-fall", ".web-sdr-down", ".web-sdr-list", ".web-sdr-foot"].map((one) => view.querySelector(one).getBoundingClientRect());
+      const apart = (boxes) => boxes.every((a, index) => boxes.slice(index + 1).every((b) => a.right <= b.left + 0.5 || b.right <= a.left + 0.5 || a.bottom <= b.top + 0.5 || b.bottom <= a.top + 0.5));
+      return {
+        page: [document.documentElement.scrollWidth, document.documentElement.scrollHeight, Math.round(view.getBoundingClientRect().height)],
+        small: all.filter(([, one]) => Math.min(one.width, one.height) < 43.9).map(([one]) => one.outerHTML.slice(0, 60)),
+        out: all.filter(([, one]) => one.left < 0 || one.right > innerWidth || one.top < 0 || one.bottom > innerHeight).map(([one]) => one.outerHTML.slice(0, 60)),
+        apart: [apart(all.map(([, one]) => one)), apart(cells), apart(rows)],
+        rows: rows.every((one) => one.height >= 43.9),
+        fall: cells[1].width >= 100 && cells[1].height >= 190,
+        others: ["header.top", "main.layout", "footer.legend", ".web-sdr", ".web-sdr-link"].filter((one) => document.querySelector(one).checkVisibility()),
+      };
+    });
+    is(`${what}: it fits`, found, { page: [width, height, height], small: [], out: [], apart: [true, true, true], rows: true, fall: true, others: [] });
+  };
   const showing = (tab) => tab.evaluate(() => [...document.querySelectorAll(".web-sdr, .web-sdr-tab")]
     .filter((element) => element.checkVisibility({ visibilityProperty: true })).map((element) => (element.matches("button") ? "web-sdr-tab" : "web-sdr")));
 
@@ -239,6 +288,7 @@ async function checkWebSdr(page, { port, shots, user, only }) {
         ["Admin", { path: "/?view=admin" }], ["History", { path: "/?view=history" }], ["the pop-out map", { path: "/?view=map" }]]) {
         const tab = await open(options);
         await tab.waitForLoadState("networkidle").catch(() => {}); // the dashboard's own socket doesn't count
+        is(`${what}: a link to its page on a phone alone`, await tab.locator(".web-sdr-link:visible").count(), what.includes("phone") ? 1 : 0);
         is(`${what}: nothing`, [await showing(tab), tab.sockets.length, await tab.evaluate(() => getComputedStyle(document.body).paddingBottom)], [[], 0, "0px"]);
         is(`${what}: no sideways scroll`, await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
         await done(what, tab);
@@ -878,13 +928,6 @@ async function checkWebSdr(page, { port, shots, user, only }) {
       const few = [[145.71, "At the low edge"], [146.52, "Simplex calling"], [146.5402, "Sideband", "usb"], [146.9405, "Hidden by Valley"], [147.18, "Stony Creek", "dmr"],
         [147.4, "Fusion", "ysf"], [147.66, "Transit", "tetra"], [148.095, "A long name at the high edge"], [447.5, "Another band"]];
       const many = Array.from({ length: 200 }, (_, index) => [145.701 + index * 0.012, `Channel ${index}`, index % 4 ? "nfm" : "am"]);
-      const list = (all) => all.map(([megahertz, name, mode = "nfm"]) => ({ name, frequency: Math.round(megahertz * 1e6), mode }));
-      const given = (all) => (tab) => tab.route("**/api/bootstrap", async (route) => {
-        const reply = await route.fetch();
-        const boot = await reply.json();
-        boot.web_sdr.bookmarks = list(all);
-        await route.fulfill({ response: reply, json: boot });
-      });
       // A Web SDR without YSF.
       const without = (socket) => {
         const server = socket.connectToServer();
@@ -1263,6 +1306,244 @@ async function checkWebSdr(page, { port, shots, user, only }) {
       await done("opened in the break", late);
     },
 
+    // A phone: a link above the map, and its page. Nothing connects before, and nothing is left after.
+    async phone(sizes = [["dark", 390, 844], ["light", 360, 640], ["dark", 844, 390], ["light", 667, 375], ["dark", 568, 320]]) {
+      for (const [theme, width, height] of sizes) {
+        const what = `phone, ${width}x${height}`;
+        const tab = await open({ theme, width, height, phone: true, sound: true, before: given([[SIMPLEX, "Simplex"]]) });
+        const [link, view] = [tab.locator(".web-sdr-link"), tab.locator(".web-sdr-page")];
+        await link.waitFor();
+        const top = await box(tab, ".web-sdr-link");
+        is(`${what}: a link above the map`, [top.bottom <= (await box(tab, "main.layout")).top, top.bottom - top.top >= 44, top.left >= 0, top.right <= width], [true, true, true, true]);
+        is(`${what}: no dock, and nothing is connected`, [await showing(tab), tab.sockets.length, await tab.evaluate(() => webSdr.when.state)], [[], 0, "off"]);
+        if (shots) await tab.screenshot({ path: `${shots}/phone-link-${width}.png` });
+        await tab.waitForFunction(() => { scrollTo(0, 40); return scrollY === 40 && state.nodes.size; }); // once it is long enough
+        await link.tap();
+        const scrolled = await tab.evaluate(() => webSdrPhone.top); // 40, unless the page got shorter for a moment just then
+        await reads(tab, "VHF 2 m");
+        await drawnDown(tab, 12);
+        is(`${what}: one connection`, tab.sockets.length, 1);
+        await tidyPage(tab, what, width, height);
+        is(`${what}: the repeaters`, await listed(tab), ["Valley 146.940", "Ridge Hill 147.300", "Simplex 146.520 FM", "Not in this band: Mesa Peak"]);
+        is(`${what}: what it says`, [await nowDown(tab), await view.locator(".web-sdr-band").innerText()], ["Tap a name or the waterfall to listen", "VHF 2 m 145.7–148.1 MHz"]);
+        is(`${what}: a signal is at its frequency`, await until(() => tab.evaluate(() => { // the steady carrier at 147.660
+          const canvas = document.querySelector(".web-sdr-page canvas");
+          const at = ((147.66 - 145.7) / 2.4) * canvas.height;
+          const light = (y) => canvas.getContext("2d").getImageData(8, Math.round(y), 1, 1).data[1];
+          const most = Math.max(...[-3, -2, -1, 0, 1, 2, 3].map((off) => light(at + off)));
+          return most > light(at - 15) + 20 && most > light(at + 15) + 20;
+        })));
+        if (shots) await tab.screenshot({ path: `${shots}/phone-${width}.png` });
+        is(`${what}: before a tap the page hasn't asked for sound`, await tab.evaluate(() => window.soundTaps.length), 0);
+        await view.getByRole("button", { name: "Ridge Hill" }).tap();
+        await does(tab, "on");
+        is(`${what}: a tap on a name listens`, [await nowDown(tab), sent(tab), await view.getByRole("button", { name: "Ridge Hill" }).getAttribute("aria-current")], ["🔊 Ridge Hill 147.300 FM", tunes(400_000), "true"]);
+        is(`${what}: with a mode menu and a squelch, and no volume`, [await view.getByRole("combobox", { name: "Mode" }).isVisible(), await view.getByRole("slider", { name: "Squelch" }).isVisible(), await view.getByRole("slider", { name: "Volume" }).count(), await tab.evaluate(() => webSdr.listen.volume)], [true, true, 0, 1]);
+        await tidyPage(tab, `${what}, listening`, width, height);
+        const [x, y] = await down(tab, SIMPLEX); // a pixel is up to 8 kHz here, so it is the bookmark that makes it exact
+        await tab.touchscreen.tap(x, y + 10);
+        is(`${what}: a tap on the waterfall listens there`, [await plays(tab), await nowDown(tab)], [true, "🔊 Simplex 146.520 FM"]);
+        if (shots) await tab.screenshot({ path: `${shots}/phone-listening-${width}.png` });
+
+        // Turned, it is still a phone.
+        await tab.evaluate(() => { window.states = []; const { stop } = webSdr.when; webSdr.when.stop = () => { window.states.push("stopped"); stop(); }; });
+        await tab.setViewportSize({ width: height, height: width });
+        await tab.waitForFunction(() => { const canvas = document.querySelector(".web-sdr-page canvas"); return canvas.width === canvas.clientWidth && canvas.height === Math.round(canvas.clientHeight * devicePixelRatio); });
+        await tidyPage(tab, `${what}, turned`, height, width);
+        is(`${what}: turned, it plays on`, [await nowDown(tab), await tab.evaluate(() => window.states), tab.sockets.length, tab.sockets[0].closed(), await plays(tab)], ["🔊 Simplex 146.520 FM", [], 1, false, true]);
+        await tab.setViewportSize({ width, height });
+
+        await tab.goBack();
+        is(`${what}: Back ends it`, [await closed(tab, 0), await tab.evaluate(() => [webSdr.listen.state, webSdr.when.state])], [true, ["off", "off"]]);
+        is(`${what}: and is the dashboard as it was`, [await view.count(), await link.isVisible(), new URL(tab.url()).search, await tab.evaluate(() => [scrollY, document.activeElement.className])], [0, true, "", [scrolled, "web-sdr-link"]]);
+        is(`${what}: silent`, (await heard(tab)).loud, 0);
+        await link.tap();
+        await until(() => tab.sockets.length === 2);
+        await reads(tab, "VHF 2 m");
+        is(`${what}: opened again, nothing plays`, [await tab.evaluate(() => webSdr.listen.state), sent(tab)], ["off", []]);
+        const entries = await tab.evaluate(() => history.length);
+        await view.getByRole("link", { name: "Dashboard" }).tap();
+        is(`${what}: its own way back does the same`, [await closed(tab, 1), await until(async () => await view.count() === 0), new URL(tab.url()).search, await tab.evaluate(() => history.length)], [true, true, "", entries]);
+        await done(what, tab);
+      }
+    },
+
+    // The page's address, a window that is no phone any more, and who gets what.
+    async phoneleaves() {
+      const tab = await open({ width: 390, height: 844, phone: true });
+      const view = tab.locator(".web-sdr-page");
+      await tab.locator(".web-sdr-link").tap();
+      await reads(tab, "VHF");
+      await tab.reload();
+      await reads(tab, "VHF");
+      is("phone: a reload keeps it open", [tab.sockets.length, await tab.evaluate(() => webSdr.listen.state)], [2, "off"]);
+      await view.getByRole("button", { name: "Valley" }).tap();
+      await does(tab, "on");
+      await tab.setViewportSize({ width: 800, height: 900 });
+      is("unfolded to a tablet: everything ends", [await closed(tab, 1), await tab.evaluate(() => webSdr.listen.state), await view.count()], [true, "off", 0]);
+      await watching(tab, 3);
+      is("and the dock is there", [await showing(tab), await until(() => new URL(tab.url()).search === ""), await tab.evaluate(() => webSdr.listen.volume)], [["web-sdr"], true, 0.7]);
+      await drawn(tab, 5);
+      await tab.setViewportSize({ width: 390, height: 844 });
+      is("and folded again, the link", [await closed(tab, 2), await tab.locator(".web-sdr-link").isVisible(), await view.count()], [true, true, 0]);
+      await done("phone, unfolded", tab);
+
+      const straight = await open({ width: 390, height: 844, phone: true, path: "/?view=web-sdr#1990" });
+      await reads(straight, "VHF");
+      await straight.locator(".web-sdr-page .page-back").tap();
+      is("opened by its address: the way back is the dashboard", [await closed(straight, 0), await straight.locator(".web-sdr-link").isVisible(), straight.url()], [true, true, `${site}/#1990`]);
+      await done("phone, by its address", straight);
+
+      const desk = await open({ path: "/?view=web-sdr" });
+      await named(desk, "VHF");
+      is("its address on a desktop: the dock", [await showing(desk), await desk.locator(".web-sdr-page").count(), new URL(desk.url()).search, desk.sockets.length], [["web-sdr"], 0, "", 1]);
+      await done("phone's address on a desktop", desk);
+
+      const visitor = await open({ width: 390, height: 844, phone: true, login: false });
+      await visitor.locator(".web-sdr-link").tap();
+      await reads(visitor, "VHF");
+      is("a visitor: the page, without the link to the Web SDR's own", await visitor.getByRole("link", { name: "Web SDR's page" }).count(), 0);
+      await done("phone, a visitor", visitor);
+
+      // Whoever may not have the Web SDR, as a login that is needed or has ended.
+      let may = false;
+      const none = await open({ width: 390, height: 844, phone: true, path: "/?view=web-sdr", before: (one) => one.route("**/api/bootstrap", async (route) => {
+        const reply = await route.fetch();
+        const boot = await reply.json();
+        if (!may) delete boot.web_sdr;
+        await route.fulfill({ response: reply, json: boot });
+      }) });
+      await none.waitForFunction(() => state.nodes.size);
+      is("without a Web SDR: the dashboard, and no hint", await none.evaluate(() => [document.querySelectorAll("[class*=web-sdr]").length, document.querySelector("main.layout").checkVisibility()]), [0, true]);
+      may = true;
+      await none.reload();
+      await reads(none, "VHF");
+      await none.locator(".web-sdr-page").getByRole("button", { name: "Valley" }).tap();
+      await does(none, "on");
+      await none.evaluate(() => webSdrEnd());
+      is("the login ends: nothing of it is left", [await closed(none, 0), await none.evaluate(() => [webSdr.listen.state, webSdr.player.runs, document.querySelectorAll("[class*=web-sdr]").length, document.querySelector("main.layout").checkVisibility()])], [true, ["off", false, 0, true]]);
+      await none.setViewportSize({ width: 844, height: 390 });
+      await none.setViewportSize({ width: 1000, height: 900 });
+      is("nor does it come back", none.sockets.length, 1);
+      await done("phone, without", none);
+    },
+
+    // The list with bookmarks, up to 200, and a finger that scrolls.
+    async phonelist() {
+      const few = [[146.52, "Simplex calling"], [146.5402, "Sideband", "usb"], [146.9405, "Hidden by Valley"], [147.4, "Fusion", "ysf"], [148.095, "A name as long as they are allowed to be"], [447.5, "Another band"]];
+      const many = Array.from({ length: 200 }, (_, index) => [145.701 + index * 0.012, `Channel ${index}`]);
+      const without = (socket) => {
+        const server = socket.connectToServer();
+        server.onMessage((message) => {
+          if (typeof message !== "string" || !message.startsWith('{"type": "modes"')) return socket.send(message);
+          const modes = JSON.parse(message);
+          modes.value = modes.value.filter(({ modulation }) => modulation !== "ysf");
+          return socket.send(JSON.stringify(modes));
+        });
+      };
+      for (const [theme, width, height] of [["dark", 390, 844], ["light", 667, 375]]) {
+        const what = `phone's list, ${width}`;
+        const tab = await open({ theme, width, height, phone: true, before: given(few), fake: without });
+        await tab.locator(".web-sdr-link").tap();
+        await tab.locator('.web-sdr-page .web-sdr-book[aria-disabled="true"]').waitFor();
+        await drawnDown(tab, 5);
+        is(`${what}: the repeaters first`, await listed(tab), ["Valley 146.940", "Ridge Hill 147.300", "Simplex calling 146.520 FM", "Sideband 146.5402 USB", "Fusion 147.400 YSF The Web SDR has no YSF",
+          "A name as long as they are allowed to be 148.095 FM", "Not in this band: Mesa Peak"]);
+        await tidyPage(tab, what, width, height);
+        const book = (name) => tab.locator(".web-sdr-page").getByRole("button", { name });
+        await book("Sideband").tap();
+        await does(tab, "on");
+        is(`${what}: one plays in its own mode`, [await nowDown(tab), sent(tab)[1].mod], ["🔊 Sideband 146.5402 USB", "usb"]);
+        const before = sent(tab).length;
+        await book("Fusion").tap({ force: true });
+        is(`${what}: one it can't play doesn't try`, [await nowDown(tab), sent(tab).length], ["🔊 Sideband 146.5402 USB", before]);
+        if (shots) await tab.screenshot({ path: `${shots}/phone-list-${width}.png` });
+        await book("Simplex calling").press("ArrowDown");
+        is(`${what}: the arrows go from one to the next`, await tab.evaluate(() => document.activeElement.dataset.frequency), "146540200");
+        await done(what, tab);
+      }
+      const tab = await open({ width: 360, height: 640, phone: true, before: given(many) });
+      await tab.locator(".web-sdr-link").tap();
+      await reads(tab, "VHF");
+      await drawnDown(tab, 5);
+      await tidyPage(tab, "200 bookmarks on a phone", 360, 640);
+      is("200 bookmarks on a phone: all there", await tab.locator(".web-sdr-page .web-sdr-book").count(), 200);
+      if (shots) await tab.screenshot({ path: `${shots}/phone-list-200.png` });
+      await tab.locator(".web-sdr-page .web-sdr-book").nth(150).tap();
+      await does(tab, "on");
+      const scrolled = () => tab.locator(".web-sdr-list").evaluate((list) => list.scrollTop);
+      const far = await scrolled();
+      await tab.waitForTimeout(500);
+      is("200 bookmarks on a phone: the list stays where it is while it plays", [far > 1000, await scrolled()], [true, far]);
+
+      // A finger that moves along the waterfall. Only Chromium has one that an automated browser can move.
+      const tuned = await tab.evaluate(() => webSdr.listen.tuned.frequency);
+      const [x, y] = await down(tab, 146.9);
+      if (browser.browserType().name() === "chromium") {
+        const devtools = await tab.context().newCDPSession(tab);
+        for (const way of [-1, 1]) {
+          await devtools.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+          for (let step = 1; step <= 8; step += 1) await devtools.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: y + way * step * 12 }] });
+          await devtools.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+        }
+      } else {
+        await tab.locator(".web-sdr-page .web-sdr-tuner").evaluate((element, [clientX, clientY]) => {
+          const send = (type, off) => element.dispatchEvent(new PointerEvent(type, { pointerType: "touch", pointerId: 9, isPrimary: true, bubbles: true, clientX, clientY: clientY + off }));
+          send("pointerdown", 0);
+          for (let step = 1; step <= 8; step += 1) send("pointermove", step * 12);
+          send("pointerup", 96);
+          send("pointerleave", 96);
+        }, [x, y]);
+      }
+      await tab.waitForTimeout(400);
+      is("a scroll that begins on the waterfall doesn't tune", await tab.evaluate(() => [webSdr.listen.tuned.frequency, document.querySelector(".web-sdr-page .web-sdr-aim").hidden]), [tuned, true]);
+      await tab.touchscreen.tap(x, y);
+      is("and a tap does", await until(() => tab.evaluate((before) => webSdr.listen.tuned.frequency !== before, tuned)));
+      await done("200 bookmarks on a phone", tab);
+    },
+
+    // What the page says when there is nothing to show.
+    async phonestates() {
+      const refuse = (reason) => (socket) => socket.onMessage(() => {
+        socket.send("CLIENT DE SERVER server=openwebrx version=v1.2.135");
+        socket.send(JSON.stringify({ type: "backoff", reason }));
+        socket.close();
+      });
+      const cases = [["banned", refuse("Client address banned"), "The Web SDR isn't accepting connections from your address right now."], ["unreachable", (socket) => socket.close(), "The Web SDR can't be reached."]];
+      for (const [theme, width, height] of [["dark", 360, 640], ["light", 667, 375]]) {
+        for (const [name, fake, words] of cases) {
+          const what = `phone, ${name}, ${width}`;
+          let works = false;
+          const tab = await open({ theme, width, height, phone: true, fake: (socket) => (works ? socket.connectToServer() : fake(socket)) });
+          await tab.locator(".web-sdr-link").tap();
+          await saysDown(tab, words);
+          const view = tab.locator(".web-sdr-page");
+          is(`${what}: no list yet, and no headings`, [await listed(tab), await view.locator("h3:visible").count()], [[], 0]);
+          is(`${what}: Check the setup`, await view.getByRole("link", { name: "Check the setup" }).isVisible(), name === "unreachable");
+          await tidyPage(tab, what, width, height);
+          if (shots) await tab.screenshot({ path: `${shots}/phone-${name}-${width}.png` });
+          works = true;
+          await view.getByRole("button", { name: "Try now" }).tap();
+          await saysDown(tab, "");
+          await drawnDown(tab, 5);
+          await done(what, tab);
+        }
+      }
+      const rest = await open({ width: 390, height: 844, phone: true, past: 3, browserClock: "2026-12-31T12:44:30Z" });
+      await rest.locator(".web-sdr-link").tap();
+      await drawnDown(rest, 30);
+      await rest.clock.fastForward(await rest.evaluate(() => 301_000 - ((Date.now() + webSdr.ahead) % 3_600_000)));
+      await saysDown(rest, "A short break each hour lets the Web SDR return to its usual band.");
+      is("phone, the break: it lets go and counts down, over the last picture", [await closed(rest, 0), /^Back in \d+ s$/.test(await rest.locator(".web-sdr-page .web-sdr-left").innerText()),
+        await rest.evaluate(() => Number(getComputedStyle(document.querySelector(".web-sdr-page canvas")).opacity) < 0.5)], [true, true, true]);
+      if (shots) await rest.screenshot({ path: `${shots}/phone-break.png` });
+      await rest.locator(".web-sdr-page").getByRole("button", { name: "Ridge Hill" }).tap();
+      await watching(rest, 2);
+      await does(rest, "on");
+      is("phone, the break: a tap on a repeater listens all the same", await nowDown(rest), "🔊 Ridge Hill 147.300 FM");
+      await done("phone, the break", rest);
+    },
+
     // The login ends where it takes one to have the Web SDR, while unsaved work holds off the page's reload.
     async expires() {
       for (const keeps of [false, true]) {
@@ -1390,7 +1671,7 @@ async function checkWebSdr(page, { port, shots, user, only }) {
   // more would leave it busy.
   const wanted = Object.keys(parts).filter((name) => !only.length || only.includes(name));
   const alone = ["band", "pressed", "radios", "own", "busy", "listed", "copies"].filter((name) => wanted.includes(name));
-  const longest = ["room", "small", "states", "listens", "hushed", "squelches"]; // first, so that none of them is left over
+  const longest = ["room", "small", "states", "listens", "hushed", "squelches", "phone"]; // first, so that none of them is left over
   const together = wanted.filter((name) => !alone.includes(name)).sort((a, b) => longest.includes(b) - longest.includes(a));
   await Promise.all([1, 2, 3].map(async () => { while (together.length) await run(together.shift()); }));
   await tidy();

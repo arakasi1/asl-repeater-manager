@@ -1,13 +1,16 @@
 // Picking a frequency on the Web SDR's waterfall (#400): a marker with the frequency under the mouse, the finger or, by the
 // arrows, the keyboard, and a click or Enter on it. What a place on the picture means is js/web-sdr-band.js's to say.
+//
+// On a picture that runs down, a phone's (#405), a finger that moves means to scroll, so only a tap listens.
 
 const WEB_SDR_NEAR = 8; // pixels from a mark in which a click means the mark
 const WEB_SDR_NEAR_TOUCH = 16; // a finger is less exact
 const WEB_SDR_DRAGGED = 10; // pixels a finger moves before it is a drag, which the browser makes no click of
 
 // Lies over `fall`, the picture's box. `ask` has what it goes by: band(), places() (webSdrPlaced), tuned(), a frequency or null,
-// named(frequency), its words, and tune(frequency), which is told of a click. paint() shows a change of any of them.
-function webSdrTuner(fall, ask) {
+// named(frequency), its words, and tune(frequency), which is told of a click. paint() shows a change of any of them. With
+// `down` the picture runs down, its lowest frequency on top.
+function webSdrTuner(fall, ask, down = false) {
   const words = webSdrEl("span");
   const aim = webSdrEl("div", "web-sdr-aim", words);
   const tuned = webSdrEl("div", "web-sdr-tuned");
@@ -16,6 +19,7 @@ function webSdrTuner(fall, ask) {
   over.tabIndex = 0;
   over.setAttribute("role", "slider");
   over.setAttribute("aria-label", "Frequency on the waterfall. Enter listens");
+  if (down) over.setAttribute("aria-orientation", "vertical");
   aim.hidden = over.hidden = true;
   fall.append(over);
   let at = null; // the frequency pointed at
@@ -26,13 +30,14 @@ function webSdrTuner(fall, ask) {
   const move = (element, frequency) => {
     const band = ask.band();
     element.hidden = !(band && frequency !== null && webSdrWithin(band, frequency));
-    if (!element.hidden) element.style.left = `${webSdrPlace(band, frequency) * 100}%`;
+    if (!element.hidden) element.style[down ? "top" : "left"] = `${webSdrPlace(band, frequency) * 100}%`;
   };
   const point = (frequency) => {
     at = frequency;
     words.textContent = ask.named(at);
     move(aim, at);
-    aim.classList.toggle("end", webSdrPlace(ask.band(), at) > 0.8); // the words go to its other side
+    const place = webSdrPlace(ask.band(), at);
+    aim.classList.toggle("end", down ? place < 0.2 : place > 0.8); // the words go to its other side
     describe();
   };
   // Where the keyboard begins: at what was pointed at or is tuned, or else in the middle.
@@ -50,9 +55,9 @@ function webSdrTuner(fall, ask) {
   };
   // The frequency under the mouse or a finger, or null outside the picture.
   const under = ({ clientX, clientY }) => {
-    const { left, right, top, bottom, width } = over.getBoundingClientRect();
+    const { left, right, top, bottom, width, height } = over.getBoundingClientRect();
     if (clientX < left || clientX > right || clientY < top || clientY > bottom) return null;
-    return webSdrAim(ask.band(), width, clientX - left, ask.places(), touch ? WEB_SDR_NEAR_TOUCH : WEB_SDR_NEAR).frequency;
+    return webSdrAim(ask.band(), down ? height : width, down ? clientY - top : clientX - left, ask.places(), touch ? WEB_SDR_NEAR_TOUCH : WEB_SDR_NEAR).frequency;
   };
   const follow = (event) => {
     keys = false;
@@ -69,7 +74,7 @@ function webSdrTuner(fall, ask) {
   over.addEventListener("pointermove", follow);
   over.addEventListener("pointerdown", (event) => {
     follow(event);
-    finger = touch ? event.clientX : null;
+    finger = touch && !down ? event.clientX : null;
   });
   over.addEventListener("pointerup", (event) => {
     const dragged = finger !== null && Math.abs(event.clientX - finger) > WEB_SDR_DRAGGED;
@@ -92,7 +97,7 @@ function webSdrTuner(fall, ask) {
   });
   over.addEventListener("blur", leave);
   over.addEventListener("keydown", (event) => {
-    const way = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+    const way = { ArrowLeft: -1, ArrowRight: 1, ...(down && { ArrowUp: -1, ArrowDown: 1 }) }[event.key];
     if ((!way && event.key !== "Enter") || event.ctrlKey || event.altKey || event.metaKey) return;
     event.preventDefault();
     keys = true;

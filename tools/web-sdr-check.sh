@@ -2,7 +2,8 @@
 # Checks the Web SDR dock in a browser, on a running hub demo (tools/demo.sh start hub PORT), whose made-up Web SDR it
 # uses: that it opens, hides and remembers, leaves the page its room, follows a change of band, says what is wrong when there
 # is nothing to show, lets go when it is only watching, switches radios, and never connects where or when it shouldn't. And
-# that a click listens: what would come out of the speakers is measured, and kept from them.
+# that a click listens: what would come out of the speakers is measured, and kept from them. The same for the page that a phone
+# has in place of the dock.
 #
 #   tools/web-sdr-check.sh PORT [--browser firefox|webkit] [--shots DIR] [--only PART[,PART]...]
 #
@@ -18,7 +19,7 @@ set -euo pipefail
 TOOLS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 usage() {
-  sed -n '6p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2
+  sed -n '8p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2
   exit 2
 }
 

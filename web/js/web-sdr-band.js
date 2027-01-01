@@ -106,15 +106,15 @@ const WEB_SDR_TICK_ROOM = 100; // pixels from one number on the scale to the nex
 const WEB_SDR_TICK_EDGE = 24; // and from the middle of one to the edge, so that none is cut off
 
 // The scale's numbers for a band drawn `size` pixels long: every 1, 2 or 5 of something, as close as there is room for.
-function webSdrTicks(band, size) {
-  const least = ((band.high - band.low) * WEB_SDR_TICK_ROOM) / size;
+function webSdrTicks(band, size, room = WEB_SDR_TICK_ROOM) {
+  const least = ((band.high - band.low) * room) / size;
   const ten = 10 ** Math.floor(Math.log10(least));
   const step = Math.max(1000, ten * [1, 2, 5, 10].find((times) => times * ten >= least));
   const decimals = Math.max(1, 6 - Math.floor(Math.log10(step)));
   const ticks = [];
   const first = Math.ceil(band.low / step);
   // Counted, and no more than there is room for: among very large numbers, adding a step changes nothing.
-  const count = Math.min(Math.floor(band.high / step) - first + 1, size / WEB_SDR_TICK_ROOM + 1);
+  const count = Math.min(Math.floor(band.high / step) - first + 1, size / room + 1);
   for (let index = 0; index < count; index += 1) {
     const frequency = (first + index) * step;
     const at = webSdrPlace(band, frequency) * size;

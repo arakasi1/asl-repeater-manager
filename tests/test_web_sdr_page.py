@@ -167,6 +167,8 @@ class BandTests(unittest.TestCase):
         self.assertEqual(wide[6]["frequency"], 147_000_000)
         self.assertEqual([tick["text"] for tick in call("webSdrTicks", band, 660)], ["146.0", "146.5", "147.0", "147.5", "148.0"])
         self.assertEqual(call("webSdrTicks", {"low": 146_990_000, "high": 147_014_000}, 700)[0]["text"], "146.995")
+        self.assertEqual([tick["text"] for tick in call("webSdrTicks", band, 700, 56)], [tick["text"] for tick in wide],
+                         "closer where they stand above each other, as on a phone")
 
     def test_names_keep_clear_of_each_other_and_of_the_edges(self) -> None:
         def lay(*marks: tuple[float, float], across: float = 1000) -> list[tuple[float, float]]:
