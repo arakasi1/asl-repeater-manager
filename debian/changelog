@@ -1,3 +1,9 @@
+asl-repeater-manager (1.7.1) unstable; urgency=medium
+
+  * The Web SDR's waterfall is no longer nearly black on a receiver whose lowest waterfall level is close to its noise. The noise now always shows as a clear blue, and weak signals stand out from it, whatever lowest level its owner has set. Nothing needs to be changed on the Web SDR.
+
+ -- Cody Anderson <70287898+arakasi1@users.noreply.github.com>  Fri, 01 Jan 2027 16:02:11 -0700
+
 asl-repeater-manager (1.7.0) unstable; urgency=medium
 
   * New: a Web SDR's live waterfall and audio on the dashboard. Name an OpenWebRX or OpenWebRX+ receiver (1.2.0 or later), your own or someone else's, with url under [web_sdr] in asl-rm.ini, and a dock along the bottom of the page shows its band with your repeaters marked at their frequencies. Without that setting nothing changes.
