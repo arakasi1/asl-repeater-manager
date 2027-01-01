@@ -52,8 +52,8 @@ An unknown value falls back to `read`.
 | [Network map](features.md#network-map), when it's on | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | [Network map's **Pop out** button and map-only page](features.md#network-map-the-map-only-page-and-pop-out) (`/?view=map`), as the map | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | [Network map's far rings](features.md#network-map-far-rings), with `asl`: their **+N** counts, and opening and closing branches (for everyone looking) | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| The [Web SDR](web-sdr.md)'s address and name, when one is set | ✗ | ✓ (✗ with `access = login`) | ✓ (✗ with `access = login`) | ✓ | ✓ | ✓ |
-| What is wrong with the Web SDR's setup | ✗ | ✗ | ✗ | ✗ | ✗ | ✓ |
+| The [Web SDR](web-sdr.md), when one is set: its address, name and [bookmarks](web-sdr.md#bookmarks) | ✗ | ✓ (✗ with `access = login`) | ✓ (✗ with `access = login`) | ✓ | ✓ | ✓ |
+| What is wrong with the Web SDR's setup, **Check**, its list of bookmarks to edit, and the copy of its own | ✗ | ✗ | ✗ | ✗ | ✗ | ✓ |
 | Each hub's [next scheduled link](scheduled-links.md#what-is-next-on-the-hub-card): its name and start time | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Each hub box's [schedule line](scheduled-links.md#on-now-and-up-next-in-the-hub-box) and its week's agenda, with the map on: the names, start and end times, whether each is one-time, and whether one is on now | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | The name of the [scheduled link](scheduled-links.md) that made a link, and [when it ends](scheduled-links.md#when-it-ends-on-the-hub-card) | ✗ | ✗ | ✗ | ✓ | ✓ | ✓ |

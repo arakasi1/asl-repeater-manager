@@ -1,10 +1,10 @@
 # 12. Viewers' browsers connect straight to the Web SDR
 
-Date: 2027-01-01. Status: accepted, not built yet. Settled with Cody (#382, in the map #379; spec #393).
+Date: 2027-01-01. Status: accepted, and built in #394 to #406. Settled with Cody (#382, in the map #379; spec #393).
 
 ## Context
 
-The dashboard is to show a Web SDR's waterfall and play its audio. The Web SDR may belong to someone else. Each connection to it takes one of its places and always carries the waterfall, about 150 kbit/s, and audio is one frequency per connection. The dashboard's page may connect only to the dashboard itself, by its Content-Security-Policy.
+The dashboard shows a Web SDR's waterfall and plays its audio. The Web SDR may belong to someone else. Each connection to it takes one of its places and always carries the waterfall, about 150 kbit/s, and audio is one frequency per connection. The dashboard's page may connect only to the dashboard itself, by its Content-Security-Policy.
 
 ## Decision
 
@@ -18,8 +18,9 @@ The dashboard is to show a Web SDR's waterfall and play its audio. The Web SDR m
 
 ## Consequences
 
-- Every open dock takes a place. So pages let go when nobody is looking, and keep a quarter of the places free.
-- The firm limits are the Web SDR's own. The dashboard can only tell its own pages not to connect.
-- The Web SDR's owner sees viewers' addresses, and viewers can read its address and everything it sends, its coordinates included. The docs have to say so.
+- Every open dock takes a place. So pages that only watch let go when nobody is looking, keep a quarter of the places free, and all leave for a moment each hour, so that a radio can return to its scheduled band.
+- The firm limits are the Web SDR's own. The dashboard can only tell its own pages not to connect, and each of them goes by itself: it can't know of others at the same address, and several that connect at once can get that address banned.
+- The messages that change the band for everyone are never sent. That too is only the page's doing, since the connection doesn't pass the dashboard.
+- The Web SDR's owner sees viewers' addresses, and viewers can read its address and everything it sends, its coordinates included. [The docs](../web-sdr.md#what-viewers-and-the-owner-see) say so.
 - A dashboard on HTTPS needs a Web SDR on HTTPS.
-- A server-side check can't tell whether viewers can connect, so **Check** runs in the admin's browser.
+- A server-side check can't tell whether viewers can connect, so **Check** runs in the admin's browser, and so does the copy of the Web SDR's own bookmarks.

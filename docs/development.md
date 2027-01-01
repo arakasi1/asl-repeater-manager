@@ -156,18 +156,43 @@ The demo's traffic never shows as a difference: both pages get the same recordin
 
 ### Checking the Web SDR dock
 
-`tools/web-sdr-check.sh` opens a running hub demo in a browser, in many windows, and checks the [Web SDR dock](web-sdr.md#the-dock) there: what it shows, hiding, height and what is remembered, the room it leaves at six window sizes, where it must not be, a change of band, connections that end, what it says when there is nothing to show and who gets **Check the setup**, several radios, listening (below), the squelch and the modes, who talks on a digital frequency and that nothing moves as calls come and go, at six widths and on four phones, nonsense from the Web SDR, when it lets go (hours pass in a moment there, by the browser's clock), a login that ends, the Admin page's list of bookmarks and the copy of the Web SDR's own, and the made-up one's own page. Its `phone`, `phoneleaves`, `phonelist` and `phonestates` parts do the same for [a phone's page](web-sdr.md#on-a-phone), with a phone's size, touch and pixels, upright and on its side. Run it for every change to the dock or that page, in all three browsers and with the map on and off:
+`tools/web-sdr-check.sh` opens a running hub demo in a browser, in many windows, and checks the [Web SDR dock](web-sdr.md#the-dock), [a phone's page](web-sdr.md#on-a-phone) and the Admin page's tab. Run it for every change to any of them, in all three browsers and with the map on and off:
 
 ```bash
 tools/web-sdr-check.sh 8701                                       # a demo from tools/demo.sh start hub 8701
 tools/web-sdr-check.sh 8701 --browser webkit --shots /tmp/dock    # firefox or webkit; --shots writes pictures to look at
+tools/web-sdr-check.sh 8701 --only paused,busy                    # just these parts
 ```
 
-It takes about three minutes, prints what is wrong, how many checks there were and how long each part took, and exits 0, 1 if anything is wrong, or 2 if it couldn't check. It presses the buttons of that demo's made-up Web SDR, for everyone on it, and ends with `start`. Parts that leave it alone run side by side, three at a time, and `--only paused,busy` runs just these. Run one browser at a time: where the computer can't keep up, waits run out. An automated browser shows every tab, so a hidden one is imitated.
+| Part | What it checks |
+| --- | --- |
+| `opens`, `remembers` | What shows, in both themes; hiding, height and what the browser remembers |
+| `room`, `small` | The room it leaves on the page, at six window sizes |
+| `absent` | Where it must not be: a phone, full pages, the pop-out map, Stats |
+| `band`, `radios`, `moves` | Somebody else changes the band; several radios, one that fails and one that never comes; both under a listener |
+| `ends`, `states`, `pressed` | Connections that end, what it says when there is nothing to show, **Try now** and who gets **Check the setup** |
+| `turns` | However fast somebody clicks, connections are 2 seconds apart |
+| `hidden`, `paused`, `rests`, `busy`, `expires` | When it lets go and comes back (hours pass in a moment, by the browser's clock), and a login that ends |
+| `listens`, `aims`, `hushed` | A click plays what is there and **Stop** ends it; the frequency under the mouse, a finger and the keyboard; the volume, a browser that stops the sound, and the alerts' chime |
+| `squelches`, `modes`, `calls` | The squelch, the mode menu, and who talks on a digital frequency, at six widths and without anything moving |
+| `crowd`, `bookmarks` | Names close together, and up to 200 bookmarks |
+| `phone`, `phoneleaves`, `phonelist`, `phonestates`, `phonecalls` | A phone's page, with a phone's size, touch and pixels, upright and on its side |
+| `listed`, `copies` | The Admin page's list of bookmarks, two admins at it, and the copy of the Web SDR's own |
+| `nonsense`, `frames` | What makes no sense from the Web SDR, and that it draws only in the browser's frames |
+| `own` | The made-up one's own page |
+
+It takes about three minutes, prints what is wrong, how many checks there were and how long each part took, and exits 0, 1 if anything is wrong, or 2 if it couldn't check. It presses the buttons of that demo's made-up Web SDR, for everyone on it, and ends with `start`. Parts that leave it alone run side by side, three at a time. Run one browser at a time: where the computer can't keep up, waits run out. An automated browser shows every tab, so a hidden one is imitated.
 
 Sound is measured, not listened to: all that the page would play goes through a tap instead of to the speakers (`tools/web-sdr-check/sound.js`), so a run is silent. It checks that the tone of the signal that was clicked comes out, that there is nothing after **Stop**, at volume 0, before any click and on an empty channel, that the squelch opens for who talks and shuts after them, and that the alerts' chime still sounds.
 
-What needs no page is tested in plain `node` on every commit (`tests/test_web_sdr_page.py`, `tests/test_web_sdr_listening.py`, `tests/test_web_sdr_squelch.py`, `tests/test_web_sdr_calls.py`, `tests/test_web_sdr_bookmarks.py` and `tests/test_web_sdr_letting_go.py`, skipped without `node`): decoding the waterfall and the audio, laying it end to end for a sound card whose clock is off, that nothing plays without a click in any state, where the squelch sets itself beside busy neighbors, at the band's edge and after a change of gain, what is said of a digital call and what never is, placing frequencies and up to 200 bookmarks, adding up settings, what a connection does and may send, and when the page connects, tries again, lets go and gives up, on a made-up clock, also with 60 pages on one Web SDR. Odd values in everything a Web SDR sends are among them, since none may hang the page or break it.
+What needs no page is tested in plain `node` on every commit (`tests/test_web_sdr_*.py`, skipped without `node`; `tests/web_sdr_page/run.js` has the scripts):
+
+- decoding the waterfall and the audio, and laying it end to end for a sound card whose clock is off;
+- adding up settings, what a connection does and may send, and odd values in everything a Web SDR sends, since none may hang the page or break it;
+- when the page connects, tries again, lets go and gives up, on a made-up clock, also with 60 pages on one Web SDR;
+- that nothing plays without a click in any state, where the squelch sets itself beside busy neighbors, at the band's edge and after a change of gain, and what is said of a digital call and what never is;
+- placing frequencies and up to 200 bookmarks;
+- what **Check** finds and says, and how a copy reads, sorts and ticks the Web SDR's own bookmarks.
 
 ### A real Web SDR to try things on
 
