@@ -159,13 +159,14 @@ function webSdrListBookmarks(bookmarks) {
   if (focused) ([...place.querySelectorAll("button")].find((button) => button.getAttribute("aria-label") === focused) ?? $("web-sdr-bookmark-add")).focus();
 }
 
-function webSdrDeleteBookmark({ name, frequency }) {
+function webSdrDeleteBookmark({ name, frequency, mode }) {
   if (!confirm(`Delete the bookmark ${name}, ${webSdrChannel(frequency)}?`)) return;
   pageLoad(async (stale) => {
     let gone;
     try {
-      gone = await api(`/api/bookmarks/${frequency}`, { method: "DELETE" });
+      gone = await api(`/api/bookmarks/${frequency}`, { method: "DELETE", body: { was: { name, mode } } });
     } catch (error) {
+      if (error.data?.bookmarks && !stale()) webSdrListBookmarks(error.data.bookmarks); // another admin changed it: what it is now
       if (error.status !== 404) throw error;
       gone = await api("/api/bookmarks"); // another admin was first
     }
@@ -213,6 +214,11 @@ function webSdrEditBookmark(bookmark) {
   $("web-sdr-bookmark-dialog").showModal();
 }
 
+// What the server says is wrong, where more follows.
+function webSdrSentence(text) {
+  return `${text[0].toUpperCase()}${text.slice(1)}.`;
+}
+
 // What is wrong with it is the server's to say: a frequency that isn't one goes to it as null.
 async function webSdrSaveBookmark(event) {
   event.preventDefault();
@@ -224,9 +230,18 @@ async function webSdrSaveBookmark(event) {
   submit.disabled = true;
   let saved;
   try {
-    saved = editing ? await api(`/api/bookmarks/${editing.frequency}`, { method: "PUT", body }) : await api("/api/bookmarks", { method: "POST", body });
+    saved = editing ? await api(`/api/bookmarks/${editing.frequency}`, { method: "PUT", body: { ...body, was: { name: editing.name, mode: editing.mode } } })
+      : await api("/api/bookmarks", { method: "POST", body });
   } catch (error) {
-    form.querySelector("#web-sdr-bookmark-error").textContent = error.message;
+    const now = error.data?.bookmarks;
+    let more = "";
+    if (now && dialog.isConnected) { // another admin changed it: what was typed stays, and can take the place of what it is now
+      webSdrListBookmarks(now);
+      const there = now.find(({ frequency }) => frequency === editing.frequency);
+      webSdrAdmin.editing = there;
+      more = ` It is ${there.name}, ${webSdrModeOf(null, there.mode).name} now. Save again to change that.`;
+    }
+    form.querySelector("#web-sdr-bookmark-error").textContent = more ? webSdrSentence(error.message) + more : error.message;
     if (error.status === 404 && dialog.isConnected) pageLoad(); // another admin deleted or moved it: the list is old
     return;
   } finally {

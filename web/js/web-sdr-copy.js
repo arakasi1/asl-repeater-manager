@@ -44,22 +44,23 @@ function webSdrCopyName(text) {
 }
 
 // What one of its own bookmarks is heard in, by what the Web SDR says of its modes (`offers`): `mode`, a key, and for a text
-// mode, which becomes the one it rides on, its name as `text`. { silent }, its name, where there is nothing to hear, and null
-// where it doesn't say enough.
+// mode, which becomes the one it rides on, its name as `text`. { silent }, its name, where there is nothing that could be heard
+// here, and null where it doesn't say enough.
 function webSdrCopyMode(offers, { modulation: key, underlying }) {
   if (typeof key !== "string") return null;
   const find = (wanted) => offers.find((offer) => offer?.modulation === wanted);
   const ours = (wanted) => WEB_SDR_MODES.some((mode) => mode.key === wanted);
   const heard = (wanted, offer) => ours(wanted) || (offer && offer.type !== "digimode" && !offer.underlying && /^[a-z0-9-]{1,32}$/.test(wanted));
   const own = find(key);
+  const name = webSdrText(own?.name).trim() || key.slice(0, WEB_SDR_MOST.text).toUpperCase();
+  if (WEB_SDR_WIDE.has(key)) return { silent: name };
   if (heard(key, own)) return { mode: key, text: "" };
   if (!Array.isArray(own?.underlying)) return null;
   const rides = own.underlying.slice(0, WEB_SDR_RIDES);
   // Some can ride on more than one, and then the bookmark says which.
   const on = rides.includes(underlying) ? underlying : rides[0];
-  const text = webSdrText(own.name).trim() || key.slice(0, WEB_SDR_MOST.text).toUpperCase();
-  if (on === WEB_SDR_SILENT) return { silent: text };
-  return typeof on === "string" && heard(on, find(on)) ? { mode: on, text } : null;
+  if (on === WEB_SDR_SILENT || WEB_SDR_WIDE.has(on)) return { silent: name };
+  return typeof on === "string" && heard(on, find(on)) ? { mode: on, text: name } : null;
 }
 
 // Its own bookmarks as the admin gets to see them, against the site's list (`listed`) and the repeaters (webSdrPlaced). Each
@@ -69,7 +70,7 @@ function webSdrCopyMode(offers, { modulation: key, underlying }) {
 //                   tick on that frequency, this one included
 //   same, repeaters, twice, unusable   how many: in the list already, on a repeater's channel, there more than once, and not a
 //                   bookmark of this band that can be kept
-//   silent          the names of the modes of those without sound
+//   silent          the names of the modes of those that can't be heard here
 // `more` is true where there were more than WEB_SDR_OWN, and only so many were looked at.
 function webSdrCopySort({ bookmarks, offers }, band, listed, placed) {
   const found = { fresh: [], differ: [], same: 0, repeaters: 0, twice: 0, unusable: 0, silent: [], more: bookmarks.length > WEB_SDR_OWN };
@@ -116,7 +117,7 @@ function webSdrCopyCounts({ same, repeaters, twice, unusable, silent, more }) {
   return [
     ...count(same, "is in the list already.", "are in the list already."),
     ...count(repeaters, "is on a repeater's frequency, where only the repeater shows.", "are on repeaters' frequencies, where only the repeater shows."),
-    ...count(silent.length, `is in a mode without sound (${named}).`, `are in ${modes.length > 1 ? "modes" : "a mode"} without sound (${named}).`),
+    ...count(silent.length, `is in a mode that can't be heard here (${named}).`, `are in ${modes.length > 1 ? "modes" : "a mode"} that can't be heard here (${named}).`),
     ...count(twice, "is there twice.", "are there twice."),
     ...count(unusable, `can't be used: it has ${why}`, `can't be used: they have ${why}`),
     ...(more ? [`There are more than ${WEB_SDR_OWN}, and only the first ${WEB_SDR_OWN} were looked at.`] : []),

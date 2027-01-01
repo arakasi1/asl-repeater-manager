@@ -23,7 +23,6 @@ const WEB_SDR_OLD = 200;
 const WEB_SDR_TAIL = 1500;
 const WEB_SDR_PACE = 200; // ms from one change of the squelch to the next: a Web SDR may drop a viewer that sends too much
 const WEB_SDR_ALLOWED = 1000; // ms for the browser to start the sound after a click
-const WEB_SDR_MOVING = 5000; // ms to wait for the radio that was asked for, which may never come
 const WEB_SDR_RESUMES = 60_000; // ms after the browser stopped it in which it may go on without a click
 
 // `when` is the page's connection (webSdrWhen), which has to pass on band(), line(), meter(), metadata(), radios(), sound() and
@@ -43,7 +42,7 @@ function webSdrListen(when, player, changed, { volume = 1, clock = WEB_SDR_CLOCK
   let place = null; // the radio and the range of the last band there was
   let pacing = null; // the timer until the squelch may change again
   // What a click has asked for, until it is over:
-  //   link, radio       the connection and the radio it is for, each null until it is known
+  //   link, radio       the connection and the radio it is for, each null until it is there
   //   since             when it was tuned, or null before that and while the band changes
   //   tuned             whether it has been
   //   level             the squelch that the Web SDR was told
@@ -120,11 +119,10 @@ function webSdrListen(when, player, changed, { volume = 1, clock = WEB_SDR_CLOCK
       player.open();
       asked = { link: null, radio: null, since: null, tuned: false, level: null, meter: null, patient: true, ran: player.runs, blocked: null };
       when.tryNow();
-      if (!when.live) { // the dock is hidden
+      if (!when.live && !when.coming) { // the dock is hidden
         over();
         return;
       }
-      asked.link = when.link;
       wait(WEB_SDR_ALLOWED, () => {
         wait(WEB_SDR_MOVING - WEB_SDR_ALLOWED, () => {
           asked.patient = false;
@@ -216,7 +214,7 @@ function webSdrListen(when, player, changed, { volume = 1, clock = WEB_SDR_CLOCK
     gone() {
       sound = webSdrSound();
       band = null;
-      if (asked?.link) over(why); // one without is waiting for the connection that this one makes way for
+      if (asked && !when.coming) over(why); // or this one only makes way for the connection that was asked for
       told = null;
     },
   };
@@ -247,6 +245,7 @@ function webSdrListen(when, player, changed, { volume = 1, clock = WEB_SDR_CLOCK
 
   // Tunes, once the band is there and the viewer is on the radio this browser keeps to.
   const start = () => {
+    if (asked && when.live) asked.link ??= when.link;
     if (!asked?.link || asked.since !== null || !band) return;
     if (when.radio.moving && asked.patient) return;
     const { link } = asked;

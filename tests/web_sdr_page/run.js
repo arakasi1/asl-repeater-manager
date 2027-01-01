@@ -21,6 +21,8 @@
 //   ["touch"]             someone uses the page
 //   ["listens", yes]      someone listens, or no longer does
 //   ["sleep", ms]         the computer sleeps: the clock goes on, and what was to be done by then wasn't
+//   ["frozen", ms]        the browser froze the page: what was to be done by then is done first of all now, late, and what came
+//                         in the meantime is only read after it
 //   ["ahead", ms]         the dashboard's clock is this much ahead of the browser's from now on
 // And these, for listening (js/web-sdr-listen.js):
 //   ["click", hertz, mode]  someone clicks a frequency; in FM, if no mode is given. { is: key } is one of the page's
@@ -44,16 +46,18 @@
 // { ticks: [...] } is somebody at the checklist of the Web SDR's own bookmarks (runTicks).
 //
 // { crowds: [...] } is many pages on one Web SDR, which has its own part of this, crowd.js. { sounds: [{ compression, messages },
-// ...] } is each connection's audio, decoded, { stretches } the same at a sound card's rate, and { buffers } hours of it.
+// ...] } is each connection's audio, decoded, { stretches } the same at a sound card's rate, and { buffers } hours of it. { players } is the
+// browser's sound itself, started and stopped (runPlayer).
 
 const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
 const { runCrowd } = require("./crowd.js");
 
-const SCRIPTS = ["lines", "band", "link", "radio", "when", "check", "modes", "bookmarks", "copy", "squelch", "sound", "call", "listen"].map((name) => `web/js/web-sdr-${name}.js`);
+const SCRIPTS = ["lines", "band", "link", "radio", "when", "check", "modes", "bookmarks", "copy", "squelch", "sound", "call", "listen", "player"].map((name) => `web/js/web-sdr-${name}.js`);
 
-const scope = vm.createContext({ URL }); // a browser's too, and no part of the page
+// What a browser has too, and no part of the page. `window` and the timers are js/web-sdr-player.js's, which runPlayer makes up.
+const scope = vm.createContext({ URL, window: {} });
 for (const name of SCRIPTS) {
   vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "..", name), "utf8"), scope, { filename: name });
 }
@@ -93,6 +97,11 @@ function madeUpClock() {
     sleep(ms) {
       now += ms;
       for (const one of timers.values()) one.at += ms;
+    },
+    freeze(ms) {
+      now += ms;
+      const due = [...timers].filter(([, { at }]) => at <= now).sort(([, a], [, b]) => a.at - b.at);
+      for (const [timer, { act }] of due) if (timers.delete(timer)) act();
     },
   };
 }
@@ -138,7 +147,7 @@ function runLink(steps) {
 
 // A visit's log: [when, what, ...], with the time in seconds. "connects" and "hangs up" are connections, "says" is the state
 // and the words for it, "line" the first of those that came in a row, and "radio" what the switch has: the radios, the
-// one picked, and the one that stopped working. "left" is a countdown's next second. "listen" is the state of listening and
+// one picked, and the one that stopped working; "missed" is one that was picked and didn't come. "left" is a countdown's next second. "listen" is the state of listening and
 // the words for it, "opens" and "silence" what the browser's sound was told, and "sound" each message that could be heard.
 // "calls" is what shows of the digital calls that are on (js/web-sdr-call.js), a line for each, and "speaks" what a screen
 // reader is told of them.
@@ -203,6 +212,7 @@ function runVisit({ steps, random = 0.5, radio = "", visible = true, ahead = nul
       listen.radios();
       const now = ["radio", plain(when.radio.list.map(({ name }) => name)), when.radio.picked, when.radio.lost];
       if (JSON.stringify(log.findLast(([, what]) => what === "radio")?.slice(1)) !== JSON.stringify(now)) write(...now);
+      if ((log.findLast(([, what]) => what === "missed")?.[2] ?? "") !== when.radio.missed) write("missed", when.radio.missed);
     },
   }, { radio, visible, clock, random: () => random, listening: () => listens || listen.active, time: ahead === null ? null : () => clock.now() + ahead });
   const listen = scope.webSdrListen(when, player, () => {
@@ -236,6 +246,7 @@ function runVisit({ steps, random = 0.5, radio = "", visible = true, ahead = nul
     else if (step === "listens") listens = given[0];
     else if (step === "ahead") ahead = given[0];
     else if (step === "sleep") clock.sleep(given[0]);
+    else if (step === "frozen") clock.freeze(given[0]);
     else if (step === "wait") clock.wait(given[0]);
     else throw new Error(`no step "${step}"`);
   }
@@ -302,6 +313,58 @@ function runStretch({ rate, pieces }) {
   return pieces.flatMap((piece) => Array.from(stretch(Float32Array.from(piece))));
 }
 
+// The browser's own sound (js/web-sdr-player.js) under js/web-sdr-listen.js, on a made-up clock and a made-up AudioContext, which as
+// a real one does starts and stops a moment after it is asked to. Gives the state of listening after each step: ["click"],
+// ["hush"], ["listen"], ["wait", ms], and ["browser", state] for what the browser does by itself.
+function runPlayer({ steps, late = 20 }) {
+  const clock = madeUpClock();
+  let context = null;
+  const gain = () => ({ gain: { setTargetAtTime() {}, setValueAtTime() {}, linearRampToValueAtTime() {} }, connect() {} });
+  scope.setTimeout = (act, ms) => clock.after(ms, act);
+  scope.clearTimeout = clock.cancel;
+  scope.window.AudioContext = class {
+    constructor() {
+      context = this;
+      Object.assign(this, { state: "suspended", sampleRate: 48_000, currentTime: 0, told: [] });
+    }
+
+    addEventListener(_kind, act) { this.told.push(act); }
+    createGain() { return gain(); }
+    goes(state) {
+      if (this.state === state) return;
+      this.state = state;
+      for (const act of this.told) act();
+    }
+
+    // In place of a promise, whose turn would come only after all the steps.
+    asked(state) {
+      const then = [];
+      clock.after(late, () => {
+        this.goes(state);
+        for (const act of then) act();
+      });
+      const promise = { then(act) { then.push(act); return promise; }, catch: () => promise };
+      return promise;
+    }
+
+    resume() { return this.asked("running"); }
+    suspend() { return this.asked("suspended"); }
+  };
+  const link = { radio: "vhf", settings: { center_freq: 146_900_000 }, send: () => true };
+  const player = scope.webSdrPlayer(() => listen.browser());
+  const listen = scope.webSdrListen({ live: true, link, radio: { moving: false }, tryNow() {} }, player, () => {}, { clock });
+  listen.band({ name: "2 m", low: 145_700_000, high: 148_100_000 });
+  return steps.map(([step, given]) => {
+    if (step === "click") listen.tune(147_300_000);
+    else if (step === "hush") listen.stop();
+    else if (step === "listen") listen.play();
+    else if (step === "wait") clock.wait(given);
+    else if (step === "browser") context.goes(given);
+    else throw new Error(`no step "${step}"`);
+    return [listen.state, listen.words, context.state];
+  });
+}
+
 // Hours of messages laid end to end for a sound card whose clock is `off` by this part of it. Each comes up to 60 ms late. In
 // `gaps`, [from, for] in seconds, none are sent, and in `stalls` they are sent and wait. Says how often it started anew, how
 // far ahead of the card it was at the least, at the most and at the end, and how fast it played.
@@ -333,7 +396,7 @@ function runBuffer({ rate, seconds, off = 0, gaps = [], stalls = [] }) {
   return found;
 }
 
-const { calls = [], links = [], visits = [], checks = [], ticks = [], crowds = [], sounds = [], stretches = [], buffers = [] } = JSON.parse(fs.readFileSync(0, "utf8"), (_key, value) => (typeof value?.base64 === "string" ? bytes(value.base64) : value));
+const { calls = [], links = [], visits = [], checks = [], ticks = [], crowds = [], sounds = [], stretches = [], buffers = [], players = [] } = JSON.parse(fs.readFileSync(0, "utf8"), (_key, value) => (typeof value?.base64 === "string" ? bytes(value.base64) : value));
 process.stdout.write(JSON.stringify({
   calls: calls.map(([name, ...given]) => plain(scope[name](...given))),
   links: links.map(runLink),
@@ -344,4 +407,5 @@ process.stdout.write(JSON.stringify({
   sounds: sounds.map(runSound),
   stretches: stretches.map(runStretch),
   buffers: buffers.map(runBuffer),
+  players: players.map(runPlayer),
 }));

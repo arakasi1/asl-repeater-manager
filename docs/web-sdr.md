@@ -8,11 +8,11 @@ On a desktop or tablet, the **Web SDR dock** opens by itself along the bottom of
 
 - **The name and the band:** the band's name as the Web SDR gives it, beside the range it really shows. Both follow when somebody changes the band there.
 - **Your repeaters** at their frequencies, each a button that [listens](#listening) with a line down to its signal. Two on one frequency share one. Any outside the band are listed after **Not in this band**. Every node with a [`frequency`](configuration.md#node-roles-labels-and-operators) counts, partners' included.
-- **Your bookmarks,** other frequencies that an admin [chose to name](#bookmarks), in a quieter row below the repeaters. A mode other than FM stands beside the name. One without room for its name is a small line, and the mouse shows its name, frequency and mode. One in a mode that the Web SDR lacks is dimmed, and says so under the mouse. On a repeater's frequency only the repeater shows.
+- **Your bookmarks,** other frequencies that an admin [chose to name](#bookmarks), in a quieter row below the repeaters. A mode other than FM stands beside the name. One without room for its name is a small line, and the mouse shows its name, frequency and mode. One in a mode that the Web SDR lacks, or that the dashboard [can't play](#another-mode), is dimmed, and says so under the mouse. On a repeater's frequency only the repeater shows.
 - **The waterfall:** the newest line is on top, and the stronger a signal the brighter it is.
 - **Taller** makes it just over half the window, and **Hide** leaves a small **▴ Web SDR** tab at the bottom left. Each browser remembers both. Where the system asks for reduced motion it starts hidden.
 
-- **A Web SDR with several radios** has a switch for them beside the band. It moves only you, never anyone else there, and your browser remembers it. A radio is called what the names of its bands start with. If one stops working and the Web SDR moves you to another, the dock follows and says so.
+- **A Web SDR with several radios** has a switch for them beside the band. It moves only you, never anyone else there, and your browser remembers it. A radio is called what the names of its bands start with. If one stops working and the Web SDR moves you to another, the dock follows and says so. It also says when the one you picked doesn't come within 5 seconds, and you stay where you are.
 - **Web SDR's page ↗**, for people who are logged in, opens the Web SDR's own page in a new tab, for what the dashboard leaves out.
 
 It is connected only while it is open, and takes one of the Web SDR's places for that time. Hiding it disconnects at once, and so does a login that ends on a site where it takes one to have the Web SDR. A dock that nobody uses [lets go by itself](#when-the-dock-lets-go).
@@ -24,7 +24,7 @@ The dashboard never changes the band, which would change it for everyone else th
 A window up to 640 px wide or up to 480 px high counts as a phone, a small window on a computer too. Tablets get the dock. In place of the dock there is a **Web SDR** link above the map, or above the list where the map is off. Nothing connects, and no data is used, until someone taps it. It opens a full page:
 
 - **The band runs down the side,** from the lowest frequency on top to the highest, with the newest line of the waterfall at the left. The scale beside it has your repeaters' frequencies at their places, and a small line for each bookmark.
-- **The list beside it** has the repeaters first and then the bookmarks, each to tap and hear. One in a mode that the Web SDR lacks is dimmed and says so, and repeaters outside the band are named at the end.
+- **The list beside it** has the repeaters first and then the bookmarks, each to tap and hear. One that can't be played is dimmed and says why, and repeaters outside the band are named at the end.
 - **A tap on the waterfall** listens there: to the repeater or bookmark close to it, or else to the nearest 5 kHz. Moving a finger along it does nothing. A phone shows several kHz in each pixel, so for a frequency that has to be exact, [name it](#bookmarks).
 - **The rest is the dock's:** the radios, the [modes](#another-mode), the [squelch](#the-squelch), [who talks on a digital frequency](#who-talks-on-a-digital-frequency), [when it lets go](#when-the-dock-lets-go), [what it says](#when-there-is-nothing-to-show), and **Web SDR's page ↗** for people who are logged in. There is no volume slider, since a phone has buttons for that.
 - **Leaving it ends everything at once,** sound included: **← Dashboard**, the phone's own Back, or closing the tab. So does a window that grows to a tablet's size, such as a phone that unfolds, which then gets the dock. Turning the phone changes only the layout, and the sound goes on.
@@ -52,13 +52,15 @@ Its address is `/?view=web-sdr`, so it can be a phone's own bookmark. In a large
 - **Auto** is on from the start. It puts the squelch 10 dB above the noise beside your frequency: up to 100 kHz to each side, averaged over the last 3 seconds, going by the quietest quarter of it. The frequency itself is left out, so somebody who talks there isn't shut out, and busy neighbors don't count either. It follows when the noise changes, such as after someone turns the Web SDR's gain.
 - **It begins with silence, never with hiss.** For the first third of a second after a band is shown, before the noise is known, the squelch is closed. Someone who is already talking is heard as soon as the Web SDR has measured them, within about half a second.
 - **The slider** sets it by hand. The bar behind it is the signal on your frequency, in a stronger color while it gets through, so for a weak station put the slider just below where the bar reaches when it talks. All the way to the left it is open and lets everything through.
-- **By hand it stays** for the next frequencies too, until you press **Auto**, the band changes or the page closes. Your browser remembers nothing about it.
+- **By hand it stays** for the next frequencies too, until you press **Auto**, the band changes or the page closes, a phone's page too. Hiding the dock doesn't change it. Your browser remembers nothing about it.
 - **What Auto can't know:** interference on the frequency itself isn't in the noise beside it, so it can come through, and a station less than 10 dB above the noise stays shut out. The slider is for both.
 - The digital modes have no squelch, so there it is gone, and [who talks](#who-talks-on-a-digital-frequency) has its place.
 
 #### Another mode
 
 The menu beside what is playing has FM, AM, USB, LSB, CW, DMR, YSF, D-STAR, NXDN, P25 and M17, less any that the Web SDR says it doesn't have. It is for the frequency you are on: the next click plays a bookmark in its own mode, and anything else in FM. That is how to hear the digital side of a repeater that has both. In a digital mode you hear only calls in that mode. Picked while nothing plays, it is for the next **Listen**.
+
+Sound that a Web SDR sends at a higher rate or in stereo can't be played here: WFM, broadcast FM, DRM, DAB, HD Radio and IQ. Use the Web SDR's own page for those.
 
 CW is tuned as on the Web SDR's own page, 800 Hz below the signal.
 
@@ -105,7 +107,7 @@ The last picture stays, dimmed, and the dock says why:
 | The Web SDR isn't sending a picture. | Nothing came for 15 seconds, nor after connecting once more. Sound that someone listens to counts too | Tries again about once a minute |
 | The Web SDR can't be reached. | Anything else: nothing answers, the connection was lost, or it is older than 1.2.0 | Tries again about once a minute |
 
-**Try now** tries at once. Where the Web SDR can't be reached, admins also get **Check the setup**, which opens [the Admin page's tab](#check-it-from-your-browser). The dashboard tries by itself only in a tab that you can see, and at random moments, so that many dashboards at one address don't all come back together. An address that is banned while it is connected isn't told: the dock then says at first that the Web SDR can't be reached, and learns the reason on its next try.
+**Try now** tries at once. However often it is pressed, one page's connections are at least 2 seconds apart, so that no amount of clicking gets an address [banned](#several-dashboards-at-one-address); until then it says "Connecting…". Where the Web SDR can't be reached, admins also get **Check the setup**, which opens [the Admin page's tab](#check-it-from-your-browser). The dashboard tries by itself only in a tab that you can see, and at random moments, so that many dashboards at one address don't all come back together. An address that is banned while it is connected isn't told: the dock then says at first that the Web SDR can't be reached, and learns the reason on its next try.
 
 ## Setting it up
 
@@ -156,6 +158,7 @@ On the same tab, admins keep the list of other frequencies to name in the dock, 
 
 - **One for each frequency,** and at most 200.
 - **Each change saves at once.** Dashboards that are open get it when they next load.
+- **Two admins at once:** if another admin changed a bookmark since you last saw it, your change or deletion isn't made. You see what it is now, and can save or delete again.
 - **"Not shown: Ridge Hill is on this frequency"** under a name means that one of your repeaters is on the same channel, where the dock shows only the repeater. Less than 1 kHz apart counts as the same: a repeater's `frequency` is often written with three decimals, such as 446.006 for 446.00625.
 - **With a bad address** the list works all the same, so it can be ready before the Web SDR is.
 - **The Web SDR has bookmarks of its own,** which you can [copy](#copy-the-web-sdrs-own-bookmarks) instead of typing them.
@@ -171,7 +174,7 @@ On the same tab, admins keep the list of other frequencies to name in the dock, 
 - **New:** tick them one by one, or press **Select all new**. Where more are new than your list has room for, that ticks as many as fit, lowest frequency first.
 - **Different in the list:** yours has another name or mode on that frequency. Both are shown, and a tick takes the Web SDR's.
 - **Two on one frequency:** only one can be ticked, and ticking the other takes its place. **Select all new** takes the first.
-- **Only counted:** those in your list already, those on your repeaters' frequencies (less than 1 kHz away), those without sound, those there twice, and those that can't be used: without a name, with no frequency in the band, or in a mode that the Web SDR says nothing of.
+- **Only counted:** those in your list already, those on your repeaters' frequencies (less than 1 kHz away), those in a mode that can't be heard here, those there twice, and those that can't be used: without a name, with no frequency in the band, or in a mode that the Web SDR says nothing of.
 - **A long name** is cut to 40 characters, and the checklist says so.
 - **The 200:** the line above the button always says how many more fit. With too many ticked it says how many to untick, and the button waits.
 
@@ -179,7 +182,7 @@ On the same tab, admins keep the list of other frequencies to name in the dock, 
 | --- | --- |
 | One of the 11 above | The same |
 | A text mode, such as packet or FT8 | The mode it rides on, as the Web SDR says: FM for packet, USB for FT8. You hear the tones, and no text shows |
-| One without sound, such as ADS-B | Left out |
+| One without sound, such as ADS-B, or whose sound [can't be played here](#another-mode), such as WFM | Left out |
 | Another with sound, such as TETRA | Kept as it is |
 
 The copy is taken as a whole or not at all. If another admin changed one of the same bookmarks in the meantime, or filled the list, nothing is copied: the checklist then shows the list as it is now, without the ticks that no longer fit it, and says why. What they changed elsewhere in the list stays.

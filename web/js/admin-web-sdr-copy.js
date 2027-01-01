@@ -175,6 +175,6 @@ async function webSdrCopySend() {
       ticks.changed(now);
       webSdrCopyList(ticks.link);
     }
-    $("web-sdr-copy-error").textContent = `${failed.message[0].toUpperCase()}${failed.message.slice(1)}.${now ? " Look again at what is ticked." : ""}`;
+    $("web-sdr-copy-error").textContent = webSdrSentence(failed.message) + (now ? " Look again at what is ticked." : "");
   }
 }

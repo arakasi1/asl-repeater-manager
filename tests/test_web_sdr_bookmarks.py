@@ -49,6 +49,13 @@ class Bookmarks(Site):
         reply = await self.client.request(method, f"{LIST}/{at}" if at != "" else LIST, json=body, headers={"Cookie": f"asl-rm={token}"})
         return reply.status, await reply.json(content_type=None)
 
+    async def change(self, method: str, at: int, body: dict | None = None, was: object = ...):
+        """Edit or delete one as an admin who saw it as it is now, or as ``was``."""
+        there = next((item for item in await self.listed() if item["frequency"] == at), None)
+        if was is ...:
+            was = there and {"name": there["name"], "mode": there["mode"]}
+        return await self.ask(method, at, {**(body or {}), "was": was})
+
     async def listed(self) -> list[dict]:
         return (await self.ask())[1]["bookmarks"]
 
@@ -77,8 +84,8 @@ class ListTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(await site.ask("POST", body=CALLING), (200, {"bookmarks": [CALLING]}))
             self.assertEqual(await site.ask("POST", body=BEACON), (200, {"bookmarks": [BEACON, CALLING]}), "lowest first")
             moved = {"name": "Calling", "frequency": 146_550_000, "mode": "am"}
-            self.assertEqual(await site.ask("PUT", 146_520_000, moved), (200, {"bookmarks": [BEACON, moved]}))
-            self.assertEqual(await site.ask("DELETE", 144_300_000), (200, {"bookmarks": [moved]}))
+            self.assertEqual(await site.change("PUT", 146_520_000, moved), (200, {"bookmarks": [BEACON, moved]}))
+            self.assertEqual(await site.change("DELETE", 144_300_000), (200, {"bookmarks": [moved]}))
             self.assertEqual(await site.listed(), [moved])
 
     async def test_it_works_with_a_bad_address_and_not_without_a_web_sdr(self):
@@ -87,14 +94,14 @@ class ListTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(await site.listed(), [CALLING])
         async with Bookmarks() as site:
             for method, at in (("GET", ""), ("POST", ""), ("PUT", 146_520_000), ("DELETE", 146_520_000)):
-                self.assertEqual((await site.ask(method, at, CALLING if method in ("POST", "PUT") else None))[0], 404, method)
+                self.assertEqual((await site.ask(method, at, CALLING if method != "GET" else None))[0], 404, method)
 
     async def test_only_for_admins(self):
         async with Bookmarks(ADDRESS) as site:
             await site.ask("POST", body=CALLING)
             for role in ("", "viewer", "operator"):
                 token = site.log_in(role) if role else "nobody"
-                for method, at, body in (("GET", "", None), ("POST", "", BEACON), ("PUT", 146_520_000, BEACON), ("DELETE", 146_520_000, None)):
+                for method, at, body in (("GET", "", None), ("POST", "", BEACON), ("PUT", 146_520_000, BEACON), ("DELETE", 146_520_000, {})):
                     with self.subTest(role=role, method=method):
                         self.assertEqual(await site.ask(method, at, body, token), (401, {"error": "admin required"}))
             self.assertEqual(await site.listed(), [CALLING])
@@ -145,25 +152,46 @@ class ListTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(status, 200)
             status, reply = await site.ask("POST", body={**CALLING, "frequency": 144_000_000})
             self.assertEqual((status, reply["error"]), (400, "the list is full: it holds 200 bookmarks"))
-            self.assertEqual((await site.ask("PUT", 146_000_000, {**CALLING, "frequency": 144_000_000}))[0], 200, "a change still fits")
+            self.assertEqual((await site.change("PUT", 146_000_000, {**CALLING, "frequency": 144_000_000}))[0], 200, "a change still fits")
             self.assertEqual(len(await site.listed()), 200)
 
     async def test_what_another_admin_removed_or_moved_is_gone(self):
         async with Bookmarks(ADDRESS) as site:
             await site.ask("POST", body=CALLING)
-            await site.ask("PUT", 146_520_000, {**CALLING, "frequency": 146_550_000})
-            for method, body in (("PUT", {**CALLING, "name": "Mine"}), ("DELETE", None)):
+            await site.change("PUT", 146_520_000, {**CALLING, "frequency": 146_550_000})
+            for method, body in (("PUT", {**CALLING, "name": "Mine"}), ("DELETE", {})):
                 status, reply = await site.ask(method, 146_520_000, body)
                 self.assertEqual((status, reply["error"]), (404, "there is no bookmark on 146.520 MHz any more"))
             self.assertEqual(await site.listed(), [{**CALLING, "frequency": 146_550_000}])
 
+    async def test_what_another_admin_changed_meanwhile_is_never_undone(self):
+        """Each says what the admin saw there, as a copy does."""
+        was = {"name": "Simplex calling", "mode": "nfm"}
+        theirs = {**CALLING, "mode": "dmr"}
+        async with Bookmarks(ADDRESS) as site:
+            await site.ask("POST", body=CALLING)
+            await site.change("PUT", 146_520_000, theirs)
+            entries = len(site.logged())
+            for method, body, done in (("PUT", {**CALLING, "name": "Renamed"}, "saved"), ("DELETE", {}, "deleted")):
+                for what, saw in (("as it was before", was), ("nothing", None), ("nonsense", [1])):
+                    with self.subTest(method, saw=what):
+                        status, reply = await site.change(method, 146_520_000, body, saw)
+                        self.assertEqual((status, reply), (409, {"error": f"what is on 146.520 MHz changed meanwhile, so nothing was {done}", "bookmarks": [theirs]}))
+                with self.subTest(method, saw="it says nothing of it"):
+                    self.assertEqual((await site.ask(method, 146_520_000, body))[0], 409)
+            self.assertEqual(await site.listed(), [theirs])
+            self.assertEqual({row[4] for row in site.logged()[:-entries]}, {"refused"})
+            self.assertEqual((await site.change("PUT", 146_520_000, theirs, was))[0], 200, "both wanted the same")
+            self.assertEqual((await site.change("PUT", 146_520_000, {**CALLING, "name": "Renamed"}))[0], 200, "after a look at it")
+            self.assertEqual((await site.change("DELETE", 146_520_000))[1], {"bookmarks": []})
+
     async def test_each_change_is_in_the_action_log(self):
         async with Bookmarks(ADDRESS) as site:
             await site.ask("POST", body=CALLING)
-            await site.ask("PUT", 146_520_000, {"name": "Calling", "frequency": 446_006_250, "mode": "dstar"})
-            await site.ask("PUT", 446_006_250, {"name": "Calling", "frequency": 446_006_250, "mode": "dstar"})
+            await site.change("PUT", 146_520_000, {"name": "Calling", "frequency": 446_006_250, "mode": "dstar"})
+            await site.change("PUT", 446_006_250, {"name": "Calling", "frequency": 446_006_250, "mode": "dstar"})
             await site.ask("POST", body={**BEACON, "frequency": 446_006_250})
-            await site.ask("DELETE", 446_006_250)
+            await site.change("DELETE", 446_006_250)
             self.assertEqual(site.logged()[::-1], [
                 ("boss", "add Web SDR bookmark", "Simplex calling", "146.520 MHz FM", "done"),
                 ("boss", "edit Web SDR bookmark", "Calling", "446.00625 MHz D-STAR · was Simplex calling, 146.520 MHz FM", "done"),
@@ -299,7 +327,7 @@ class RestoredTests(unittest.IsolatedAsyncioTestCase):
         site_of_others = {"name": "Transit", "frequency": 145_100_000, "mode": "tetra"}
         async with Bookmarks(ADDRESS) as site:
             site.auth.set_setting("web_sdr_bookmarks", json.dumps([site_of_others, CALLING]))
-            self.assertEqual((await site.ask("PUT", 145_100_000, {**site_of_others, "name": "Buses"}))[0], 200)
+            self.assertEqual((await site.change("PUT", 145_100_000, {**site_of_others, "name": "Buses"}))[0], 200)
             self.assertEqual((await site.ask("PUT", 146_520_000, {**CALLING, "mode": "tetra"}))[0], 400, "no other can take it")
             self.assertEqual([item["mode"] for item in await site.listed()], ["tetra", "nfm"])
             self.assertEqual(site.logged()[-1][3], "145.100 MHz TETRA · was Transit, 145.100 MHz TETRA")

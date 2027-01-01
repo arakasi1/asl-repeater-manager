@@ -132,6 +132,22 @@ async def digital(port: int) -> None:
             print(f"  back to {mod}: {sound(viewer, again)}; bytes between SYNCs since the start: {blocks}")
 
 
+async def sounds(port: int) -> None:
+    """In which kind of message each mode sends its sound: 2, or 4 and 6 for those the dashboard can't play."""
+    async with Viewer(port) as viewer:
+        await viewer.ready()
+        await viewer.until(lambda: viewer.seen("modes"), "the modes")
+        for mode in viewer.seen("modes")[-1]["value"]:
+            if mode["type"] != "analog":  # the others ride on one of these
+                continue
+            cut = mode.get("bandpass") or {"low_cut": -4000, "high_cut": 4000}
+            freq = next((signal.freq for signal in TWO.signals if signal.kind == mode["modulation"]), FM)
+            start = await viewer.listen(freq, mode["modulation"], (cut["low_cut"], cut["high_cut"])) + 0.6
+            await asyncio.sleep(9 if freq != FM else 4)  # a call comes and goes
+            kinds = {kind: len(viewer.of(kind, start)) for kind in sorted({kind for when, kind, _ in viewer.binary if when >= start} - {WATERFALL})}
+            print(f"{mode['modulation']:8} " + (", ".join(f"{count} of type {kind}" for kind, count in kinds.items()) or "nothing, with no signal of its kind"))
+
+
 async def refusals(port: int) -> None:
     """What a setting the server won't take does to the others in its message, here a squelch that should close."""
     async with Viewer(port) as viewer:
@@ -276,7 +292,7 @@ async def schedule(port: int) -> None:
 
 
 QUESTIONS = {ask.__name__: ask for ask in (
-    opening, level, stop, digital, refusals, change, radio, reconnect, ban, lines, schedule)}
+    opening, level, stop, digital, sounds, refusals, change, radio, reconnect, ban, lines, schedule)}
 
 
 def main() -> None:

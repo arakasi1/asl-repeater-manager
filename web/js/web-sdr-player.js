@@ -16,7 +16,8 @@ const WEB_SDR_GLIDE = 0.005; // s, of which it takes a few to get from one volum
 const WEB_SDR_IDLE = 500; // ms from Stop until the browser lets go of the sound card: someone may click again at once
 
 //   open()          someone clicked to listen: the browser lets a page play only after that, and only if this is called at once
-//   runs            whether the browser plays
+//   runs            whether the browser plays. Not from the moment the page lets go of the card: the browser says so a little
+//                   later, which would otherwise look as if it had stopped the sound itself
 //   play(samples)   what follows, at WEB_SDR_RATE
 //   silence()       ends all that plays or waits, at once. rest() does too, and nothing more is to come until open()
 //   volume(part)    from 0 to 1, and 0 is silence
@@ -30,6 +31,7 @@ function webSdrPlayer(changed) {
   let edge = null; // the gain that ends all that is planned
   let last = null; // the last moment of what is planned: its samples as they came, and the fading sound made of them
   let idle = null; // the timer until the card is let go of
+  let left = null; // the last time it was, until it is back: a token
   const playing = new Set();
 
   const plan = (samples, at) => {
@@ -45,7 +47,7 @@ function webSdrPlayer(changed) {
   };
 
   const player = {
-    get runs() { return context?.state === "running"; },
+    get runs() { return !left && context?.state === "running"; },
     open() {
       clearTimeout(idle);
       if (!context) {
@@ -62,7 +64,13 @@ function webSdrPlayer(changed) {
         level.connect(context.destination);
         buffer = webSdrBuffer(context.sampleRate);
       }
-      if (!player.runs) context.resume().catch(() => {}); // refused: then it just doesn't run
+      if (player.runs) return;
+      const from = left;
+      context.resume().then(() => {
+        if (left !== from) return; // it was let go of again
+        left = null;
+        changed();
+      }).catch(() => {}); // refused: then it just doesn't run
     },
     volume(to) {
       part = to;
@@ -104,13 +112,17 @@ function webSdrPlayer(changed) {
     rest() {
       player.silence();
       clearTimeout(idle);
-      if (context) idle = setTimeout(() => context.suspend().catch(() => {}), WEB_SDR_IDLE);
+      if (!context) return;
+      idle = setTimeout(() => {
+        left = {};
+        context.suspend().catch(() => {});
+      }, WEB_SDR_IDLE);
     },
     close() {
       clearTimeout(idle);
       context?.removeEventListener("statechange", changed);
       context?.close().catch(() => {});
-      context = level = buffer = edge = last = null;
+      context = level = buffer = edge = last = left = null;
       playing.clear();
     },
   };

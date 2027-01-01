@@ -13,11 +13,16 @@ const WEB_SDR_BAND = ["sdr_id", "profile_id", "center_freq", "samp_rate"]; // th
 // A change of band comes in two parts, about 30 ms apart when tried. The second is waited for no longer than this, since
 // there is none where only one thing changed.
 const WEB_SDR_PART_MS = 300;
+// ms for a second part that is known to be on its way, over a network that stood still.
+const WEB_SDR_PART_LATE = 5000;
 const WEB_SDR_LONGEST = 1_000_000; // characters in a text message; a long list of bookmarks has a fraction of that
 const WEB_SDR_PROFILES = 500; // of a list of bands, at most
 const WEB_SDR_OFFERS = 500; // of a list of modes, at most, and of what one of them needs
 const WEB_SDR_OWN = 2000; // of its own bookmarks for a band, at most
 const WEB_SDR_PLACES = 100_000; // viewers at once: more than any Web SDR has
+// ms from one connection to the next, however often someone clicks: OpenWebRX+ bans an address for 12 hours after about five
+// within a few seconds, and never at 2 seconds apart.
+const WEB_SDR_APART = 2000;
 const WEB_SDR_CLOCK = { now: () => Date.now(), after: (ms, act) => setTimeout(act, ms), cancel: (timer) => clearTimeout(timer) };
 
 // The address of the socket of the Web SDR at `url`, which can be relative to the page's own (the demo's is).
@@ -64,6 +69,7 @@ function webSdrConnect(address, on, { open = (to) => new WebSocket(to), clock = 
   let offers = null; // its modes, each with the features it needs
   let bookmarks = null; // its own, since the band last moved
   let change = null; // while the band changes: which parts have come, and the timer
+  let radioless = false; // it said that it has no radio, and nothing of a band since
   let over = false;
   let socket = null;
 
@@ -117,6 +123,7 @@ function webSdrConnect(address, on, { open = (to) => new WebSocket(to), clock = 
   const settle = () => {
     clock.cancel(change?.timer);
     change = null;
+    radioless = false;
     tell(webSdrBand(link.settings, profiles));
   };
 
@@ -125,17 +132,23 @@ function webSdrConnect(address, on, { open = (to) => new WebSocket(to), clock = 
     // A list follows each of these two, so the one between them is still the old band's.
     if (["center_freq", "samp_rate"].some((name) => name in part && (part[name] ?? undefined) !== link.settings[name])) bookmarks = null;
     webSdrMerge(link.settings, part);
-    if (!changed && !change) return;
-    change ??= { center: false, rest: false, timer: null };
+    // After "no radio" the same settings mean that it is back.
+    if (!changed && !change && !(radioless && WEB_SDR_BAND.some((name) => name in part))) return;
+    change ??= { center: false, rest: false, late: false, timer: null };
     change.center ||= "center_freq" in part;
     change.rest ||= "samp_rate" in part || "profile_id" in part;
+    // The first part has how far from the center a viewer starts, counted from the center before: where that is outside what
+    // the radio shows, the new one is still to come. Between two bands that lie close together there is no such sign.
+    const { samp_rate: rate } = link.settings;
+    const { start_offset_freq: offset } = part;
+    change.late ||= !("center_freq" in part) && Number.isFinite(offset) && Number.isFinite(rate) && Math.abs(offset) > rate / 2;
     if (change.center && change.rest) {
       settle();
       return;
     }
     tell(null);
     clock.cancel(change.timer);
-    change.timer = clock.after(WEB_SDR_PART_MS, settle);
+    change.timer = clock.after(change.late ? WEB_SDR_PART_LATE : WEB_SDR_PART_MS, settle);
   };
 
   const offer = () => {
@@ -163,7 +176,7 @@ function webSdrConnect(address, on, { open = (to) => new WebSocket(to), clock = 
     if (type === "profiles") {
       profiles = Array.isArray(value) ? value.slice(0, WEB_SDR_PROFILES) : [];
       link.radios = webSdrRadios(profiles);
-      if (!change) settle(); // the name can have changed
+      if (!change && !radioless) settle(); // the name can have changed
       on.radios?.();
     } else if (type === "clients") {
       taken = value;
@@ -180,6 +193,10 @@ function webSdrConnect(address, on, { open = (to) => new WebSocket(to), clock = 
       bookmarks = Array.isArray(value) ? value.slice(0, WEB_SDR_OWN + 1) : null;
       on.bookmarks?.();
     } else if (type === "sdr_error") {
+      clock.cancel(change?.timer);
+      change = null;
+      radioless = true;
+      tell(null); // a real one has taken its settings away by now, and another may not
       on.radioless?.();
     } else if (type === "backoff") { // the one refusal there is, in words; it closes right after
       const words = webSdrText(reason);
@@ -212,6 +229,7 @@ function webSdrConnect(address, on, { open = (to) => new WebSocket(to), clock = 
       read(data);
     } else if (data.byteLength) {
       const [type] = new Uint8Array(data, 0, 1);
+      if (type === 1 && radioless) settle(); // a picture without a word about it: there is a radio again
       if (type === 2) on.sound?.(new Uint8Array(data, 1));
       else if (type === 1 && band) for (const levels of webSdrLines(new Uint8Array(data, 1), link.settings)) on.line(levels);
     }

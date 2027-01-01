@@ -43,9 +43,11 @@ async def bookmark_edit(request: web.Request) -> web.Response:
         return refusal
     body = await _json(request)
     try:
-        before, after = bookmarks.edit(_auth(request), int(request.match_info["frequency"]), body)
+        before, after = bookmarks.edit(_auth(request), int(request.match_info["frequency"]), body, body.get("was"))
     except bookmarks.NoBookmark as exc:
         return web.json_response({"error": str(exc)}, status=404)
+    except bookmarks.ListChanged as exc:
+        return _changed(request, exc)
     if after != before:
         _log(request, "edit Web SDR bookmark", target=after["name"],
              detail=f"{bookmarks.described(after)} · was {before['name']}, {bookmarks.described(before)}")
@@ -55,10 +57,13 @@ async def bookmark_edit(request: web.Request) -> web.Response:
 async def bookmark_delete(request: web.Request) -> web.Response:
     if (refusal := _refusal(request)) is not None:
         return refusal
+    body = await _json(request)
     try:
-        gone = bookmarks.delete(_auth(request), int(request.match_info["frequency"]))
+        gone = bookmarks.delete(_auth(request), int(request.match_info["frequency"]), body.get("was"))
     except bookmarks.NoBookmark as exc:
         return web.json_response({"error": str(exc)}, status=404)
+    except bookmarks.ListChanged as exc:
+        return _changed(request, exc)
     _log(request, "delete Web SDR bookmark", target=gone["name"], detail=bookmarks.described(gone))
     return _reply(_auth(request))
 
@@ -71,7 +76,7 @@ async def bookmarks_copy(request: web.Request) -> web.Response:
     try:
         added, changed = bookmarks.copy(_auth(request), body.get("bookmarks"))
     except bookmarks.ListChanged as exc:
-        return web.json_response({"error": str(exc), "bookmarks": bookmarks.listed(_auth(request))}, status=409)
+        return _changed(request, exc)
     if added or changed:
         band = body.get("band")
         counts = ", ".join(f"{len(some)} {what}" for some, what in ((added, "new"), (changed, "changed")) if some)
@@ -79,6 +84,11 @@ async def bookmarks_copy(request: web.Request) -> web.Response:
         each = [f"{_named(after)} (was {_named(before)})" for before, after in changed] + [_named(entry) for entry in added]
         _log(request, "copy Web SDR bookmarks", target=clean_name(band) if isinstance(band, str) else "", detail=f"{counts}: {'; '.join(each)}")
     return _reply(_auth(request))
+
+
+def _changed(request: web.Request, exc: bookmarks.ListChanged) -> web.Response:
+    """What is wrong, and the list as it is now, to look at again."""
+    return web.json_response({"error": str(exc), "bookmarks": bookmarks.listed(_auth(request))}, status=409)
 
 
 def _named(entry: dict) -> str:

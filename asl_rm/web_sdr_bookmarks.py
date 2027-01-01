@@ -6,7 +6,9 @@ a backup is a file that anyone may have changed, and everyone with the dock is s
 
 A bookmark is known by its frequency, in whole Hz as a Web SDR's settings have it, since there is one for each. Nothing
 here waits between reading the list and storing it, so two admins' changes can't both take the last place or one
-frequency. A copy of the Web SDR's own (#404) is taken as a whole or not at all. Who is sent the list is
+frequency. And each change says what the admin saw on the frequency, the name and the mode in ``was``, or None for nothing:
+where that isn't what is there, another admin was at it, and nothing they did is undone. A copy of the Web SDR's own
+(#404) is taken as a whole or not at all. Who is sent the list is
 ``limited_view.py``'s to say; the admin routes are ``web_sdr_api.py``.
 """
 
@@ -38,7 +40,7 @@ class NoBookmark(LookupError):
 
 
 class ListChanged(ValueError):
-    """The list isn't what a copy was ticked from any more, or has no room for it."""
+    """The list isn't what an admin went by any more, or has no room for what was copied."""
 
 
 def listed(auth: Any) -> list[dict]:
@@ -69,21 +71,24 @@ def add(auth: Any, typed: dict) -> dict:
     return entry
 
 
-def edit(auth: Any, frequency: int, typed: dict) -> tuple[dict, dict]:
+def edit(auth: Any, frequency: int, typed: dict, was: Any) -> tuple[dict, dict]:
     """Changes the bookmark on a frequency, which can change too, and returns it as it was and as it is."""
     entries = listed(auth)
     before = _on(entries, frequency)
     entry = _clean(typed, lambda mode: mode in MODES or mode == before["mode"])
     others = [item for item in entries if item is not before]
     _refuse_taken(others, entry)
+    if entry != before:
+        _refuse_changed(before, was, "saved")
     _save(auth, [*others, entry])
     return before, entry
 
 
-def delete(auth: Any, frequency: int) -> dict:
+def delete(auth: Any, frequency: int, was: Any) -> dict:
     """Deletes the bookmark on a frequency and returns it."""
     entries = listed(auth)
     gone = _on(entries, frequency)
+    _refuse_changed(gone, was, "deleted")
     _save(auth, [item for item in entries if item is not gone])
     return gone
 
@@ -92,9 +97,8 @@ def copy(auth: Any, entries: Any) -> tuple[list[dict], list[tuple[dict, dict]]]:
     """Takes what an admin ticked of the Web SDR's own bookmarks, all of it or nothing, and returns the new ones and
     each changed one as it was and as it is.
 
-    An entry on a frequency that has one takes its place. Each says what the admin saw there, the name and the mode in
-    ``was``, or None for nothing. Where that isn't what is there now, another admin was at it, and ListChanged is raised
-    before anything they did is undone. What they did on other frequencies stays and is in nobody's way.
+    An entry on a frequency that has one takes its place, if that is what the admin saw there. What another admin did
+    meanwhile on other frequencies stays and is in nobody's way.
     """
     if not isinstance(entries, list) or not entries:
         raise ValueError("tick at least one bookmark to copy")
@@ -112,8 +116,7 @@ def copy(auth: Any, entries: Any) -> tuple[list[dict], list[tuple[dict, dict]]]:
         before = there.get(frequency)
         if before == entry:
             continue
-        if item.get("was") != (before and {"name": before["name"], "mode": before["mode"]}):
-            raise ListChanged(f"what is on {channel(frequency)} changed meanwhile, so nothing was copied")
+        _refuse_changed(before or {"frequency": frequency}, item.get("was"), "copied")
         if before is None:
             added.append(entry)
         else:
@@ -165,6 +168,12 @@ def _refuse_taken(entries: list[dict], entry: dict) -> None:
     for other in entries:
         if other["frequency"] == entry["frequency"]:
             raise ValueError(f"{other['name']} is on {channel(other['frequency'])} already")
+
+
+def _refuse_changed(there: dict, was: Any, done: str) -> None:
+    """Refuses what goes by something else than is there now. Nothing on a frequency is an entry without a name."""
+    if was != ({"name": there["name"], "mode": there["mode"]} if "name" in there else None):
+        raise ListChanged(f"what is on {channel(there['frequency'])} changed meanwhile, so nothing was {done}")
 
 
 def _sorted(entries: Any) -> list[dict]:

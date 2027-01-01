@@ -688,13 +688,17 @@ class LimitTests(DemoWebSdrCase):
                 async with Viewer(site.client) as fourth:
                     await fourth.opening()
 
-    async def test_connections_that_say_nothing_are_few_and_short(self):
+    async def test_connections_that_say_nothing_are_few(self):
+        with mock.patch.object(demo_web_sdr, "SOCKETS", 2), mock.patch.object(demo_web_sdr, "HELLO_SECONDS", 120):
+            async with Site(ON, demo=True) as site, Viewer(site.client, hello=None), Viewer(site.client, hello=None):
+                with self.assertRaises(WSServerHandshakeError) as refused:
+                    await site.client.ws_connect(SOCKET)
+                self.assertEqual(refused.exception.status, 503)
+
+    async def test_connections_that_say_nothing_are_short(self):
         with mock.patch.object(demo_web_sdr, "SOCKETS", 2), mock.patch.object(demo_web_sdr, "HELLO_SECONDS", 0.2):
             async with Site(ON, demo=True) as site:
                 async with Viewer(site.client, hello=None) as silent, Viewer(site.client, hello="GET /") as wrong:
-                    with self.assertRaises(WSServerHandshakeError) as refused:
-                        await site.client.ws_connect(SOCKET)
-                    self.assertEqual(refused.exception.status, 503)
                     await silent.rest()
                     await wrong.rest()
                     self.assertEqual(silent.got + wrong.got, [])

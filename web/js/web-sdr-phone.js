@@ -84,6 +84,7 @@ function webSdrPhoneArrange() {
     Object.assign(webSdr, webSdr.docked);
     was.remove();
     listen.turn(webSdr.volume);
+    listen.squelchTo(null); // set by hand it is for as long as the page is open
     scrollTo(0, top);
     if (!link.hidden) link.focus({ preventScroll: true });
   }

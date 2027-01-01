@@ -6,9 +6,6 @@
 // (tests/test_web_sdr_check.py). Loaded after js/web-sdr-link.js and js/web-sdr-when.js.
 
 const WEB_SDR_STEP = 10_000; // ms for each: to connect, to be greeted, to get a picture, and for a plain web request
-// From one connection to the next, however often someone presses: OpenWebRX+ bans an address for 12 hours after about five
-// within a few seconds, and never at 2 seconds apart.
-const WEB_SDR_APART = 2000;
 
 // Each outcome's words. After the first five the address is right.
 const WEB_SDR_FINDS = {

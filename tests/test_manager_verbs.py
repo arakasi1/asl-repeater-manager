@@ -475,9 +475,20 @@ class HubControlTests(VerbCase):
         ])
 
     async def test_a_second_change_waits_for_the_first(self):
+        # Its link doesn't come up before the second was answered, however long that takes on a busy computer.
+        answered = False
+        read = self.engine.node_io.read
+
+        async def still_connecting(node):
+            snapshot = await read(node)
+            return snapshot if answered else {**snapshot, "conns": [conn for conn in snapshot["conns"] if {node, conn["node"]} != {EVENT_1, CANYON}]}
+
+        self.engine.node_io.read = still_connecting
+        self.engine.verbs.confirm_seconds = 120
         first = asyncio.create_task(self.post("move", node=CANYON, target=EVENT_1, confirm=True))
         await self.until(lambda: self.sent)
         status, data = await self.post("move", node=CANYON, target=EVENT_2, confirm=True)
+        answered = True
         self.assertEqual(status, 400)
         self.assertIn("still running", data["error"])
         self.assertTrue((await first)[1]["ok"])

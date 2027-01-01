@@ -12,7 +12,7 @@ import unittest
 import test_web_sdr_page as page
 from test_web_sdr import Site
 from test_web_sdr_page import GREETING, call, came, config, node
-from web_sdr_viewer import Viewer, kind
+from web_sdr_viewer import Viewer, capture, kind
 
 from asl_rm.scheduled_links import clean_name
 
@@ -209,6 +209,16 @@ class SortTests(unittest.TestCase):
         self.assertEqual(brief(found["fresh"]), [("Buses", 145_804_000, "tetra"), ("Talk", 145_805_000, "ysf")], "also one of ours that it doesn't list")
         self.assertEqual(found["fresh"][0]["text"], "")
 
+    def test_a_mode_whose_sound_the_page_cant_play_is_left_out_too(self) -> None:
+        """A real one sends the sound of these in messages of another kind (tests/web_sdr/README.md)."""
+        real = next(message["received"]["value"] for message in capture("opening")["messages"] if isinstance(message.get("received"), dict) and message["received"]["type"] == "modes")
+        wide = ["wfm", "bcfm", "iq", "drm", "dab", "hdr"]
+        found = sort([one(mode, 145_801_000 + index, mode) for index, mode in enumerate([*wide, "sam", "freedv", "tetra"])], modes=real)
+        self.assertEqual(found["silent"], ["WFM", "BCFM", "IQ", "DRM", "DAB", "HDR"])
+        self.assertEqual([entry["mode"] for entry in found["fresh"]], ["sam", "freedv", "tetra"])
+        rides = [*real, {"modulation": "rds", "name": "RDS", "type": "digimode", "underlying": ["wfm"]}]
+        self.assertEqual(sort([one("RDS", 145_801_000, "rds")], modes=rides)["silent"], ["RDS"], "nor one that rides on such a mode")
+
     def test_a_mode_it_says_nothing_of_cant_be_used(self) -> None:
         modes = [{"modulation": "loop", "type": "digimode", "underlying": ["loop"]}, {"modulation": "none", "type": "digimode", "underlying": []}, {"modulation": "bare", "type": "digimode"},
                  {"modulation": "Upper case", "type": "analog"}, {"modulation": "x" * 33, "type": "analog"}, {"modulation": "lost", "type": "digimode", "underlying": ["unknown"]}]
@@ -333,10 +343,10 @@ class CountTests(unittest.TestCase):
         nothing = {"fresh": [], "differ": [], "same": 0, "repeaters": 0, "twice": 0, "unusable": 0, "silent": [], "more": False}
         self.assertEqual(call("webSdrCopyCounts", nothing), [])
         self.assertEqual(call("webSdrCopyCounts", {**nothing, "same": 1, "repeaters": 1, "twice": 1, "unusable": 1, "silent": ["ADSB"], "more": True}), [
-            "1 is in the list already.", "1 is on a repeater's frequency, where only the repeater shows.", "1 is in a mode without sound (ADSB).", "1 is there twice.",
+            "1 is in the list already.", "1 is on a repeater's frequency, where only the repeater shows.", "1 is in a mode that can't be heard here (ADSB).", "1 is there twice.",
             "1 can't be used: it has no name, no frequency in this band, or a mode the Web SDR doesn't describe.", "There are more than 2000, and only the first 2000 were looked at."])
         self.assertEqual(call("webSdrCopyCounts", {**nothing, "same": 3, "repeaters": 2, "twice": 2, "unusable": 12, "silent": ["ADSB", "ISM", "ADSB", "A", "B", "C"]}), [
-            "3 are in the list already.", "2 are on repeaters' frequencies, where only the repeater shows.", "6 are in modes without sound (ADSB, ISM, A and more).", "2 are there twice.",
+            "3 are in the list already.", "2 are on repeaters' frequencies, where only the repeater shows.", "6 are in modes that can't be heard here (ADSB, ISM, A and more).", "2 are there twice.",
             "12 can't be used: they have no name, no frequency in this band, or a mode the Web SDR doesn't describe."])
 
 

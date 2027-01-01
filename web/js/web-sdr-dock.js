@@ -394,7 +394,8 @@ function webSdrPaintRadios() {
   pick.hidden = options.length < 2;
   const now = radio.list.find(({ id }) => id === radio.picked)?.name;
   const moved = box.querySelector(".web-sdr-moved");
-  const words = radio.lost && now ? `${radio.lost} stopped working, so the Web SDR moved you to ${now}.` : "";
+  const lost = radio.lost ? `${radio.lost} stopped working, so the Web SDR moved you to` : radio.missed && `${radio.missed} isn't available right now, so you are still on`;
+  const words = lost && now ? `${lost} ${now}.` : "";
   if (moved.textContent !== words) moved.textContent = moved.title = words;
 }
 
@@ -605,14 +606,17 @@ function webSdrPaintBooks(row) {
   for (const [index, mark] of marks.entries()) {
     const { name, frequency, mode: key } = here[index];
     const mode = webSdrModeOf(link, key).name;
-    const lacks = webSdr.playable.includes(here[index]) ? "" : `The Web SDR has no ${mode}`;
+    const lacks = webSdr.playable.includes(here[index]) ? "" : webSdrLacks(key, mode);
     const words = [name, webSdrChannel(frequency), mode, lacks && `(${lacks})`].filter(Boolean).join(" ");
     if (mark.getAttribute("aria-label") === words) continue;
     mark.setAttribute("aria-label", words);
     mark.setAttribute("aria-disabled", String(Boolean(lacks)));
     const [short, all] = mark.children;
-    short.replaceChildren(name, ...(key === WEB_SDR_FM.key ? [] : [" ", webSdrEl("small", "", mode)]));
-    all.replaceChildren(name, " ", webSdrEl("small", "", `${webSdrChannel(frequency)} ${mode}`), ...(lacks ? [" ", webSdrEl("span", "web-sdr-lacks", lacks)] : []));
+    const label = key === WEB_SDR_FM.key ? "" : mode;
+    short.replaceChildren(name, ...(label && [" ", webSdrEl("small", "", label)]));
+    // Under the mouse it says what a click gives. In the phone's list it is there all the time, and is a label.
+    const given = webSdr.box === webSdr.dock ? mode : label;
+    all.replaceChildren(name, " ", webSdrEl("small", "", [webSdrChannel(frequency), given].filter(Boolean).join(" ")), ...(lacks ? [" ", webSdrEl("span", "web-sdr-lacks", lacks)] : []));
   }
   return { here, marks };
 }

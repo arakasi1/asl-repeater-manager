@@ -19,7 +19,18 @@ const WEB_SDR_MODES = [
 ];
 const [WEB_SDR_FM] = WEB_SDR_MODES;
 
-// Whether the Web SDR on this connection has a mode, by what it said of itself. As long as it hasn't, each counts as there.
+// Modes whose sound the page can't play, since a Web SDR sends it in another kind of message, at a higher rate and mostly in
+// stereo. Its list of modes doesn't say so, so this goes by what it calls them. The first three were seen to on a real one
+// (`tools/openwebrx.sh ask PORT sounds`). The others are so by how its program has them, and say nothing without a signal.
+const WEB_SDR_WIDE = new Set(["wfm", "bcfm", "iq", "drm", "dab", "hdr"]);
+
+// Whether a mode can be listened to on this connection: the page can play it, and the Web SDR has it, by what it said of itself.
+// As long as it hasn't, each counts as there.
 function webSdrHasMode(link, key) {
-  return !link?.modes || link.modes.includes(key);
+  return !WEB_SDR_WIDE.has(key) && (!link?.modes || link.modes.includes(key));
+}
+
+// And why not, with what the mode is called.
+function webSdrLacks(key, name) {
+  return WEB_SDR_WIDE.has(key) ? `This page can't play ${name}` : `The Web SDR has no ${name}`;
 }

@@ -10,7 +10,7 @@ Nothing in them is from a real receiver or this project's machines: the site, si
 - `settings`: what all `config` messages before the capture add up to. `waterfall_colors` is left out; `opening.json` has it.
 - `messages`, in order, each with `at`, seconds from the start of the capture:
   - `received`: a text message, parsed (the greeting isn't JSON, so it is a string);
-  - `binary`: a whole binary message in base64, its type byte included: 1 is waterfall, 2 is audio;
+  - `binary`: a whole binary message in base64, its type byte included: 1 is waterfall, 2 is audio. WFM sends its audio as 4, and broadcast FM and IQ theirs as 6, which the dashboard can't play; none are captured;
   - `sent`: what the viewer sent.
 - `expected`: what it decodes to (below), or `settings_after`, what the settings add up to at the end, where a null means removed.
 

@@ -197,6 +197,8 @@ OPEN = ["squelch", -150]  # by hand, so that all that comes is meant to be heard
 OPENING = [["open"], ["text", GREETING], config(fft_size=64, fft_compression="none", audio_compression="adpcm", max_clients=20), ON_VHF, NAMES, OPEN, LINE]
 SOUND = ["binary", base64.b64encode(b"\x02SYNC\0\0\0\0" + b"\x17" * 40).decode()]
 SETTLES = ["wait", 300]  # until what was on its way when it tuned has gone by
+NO_RADIO = ["text", {"type": "sdr_error", "value": "No SDR Devices available"}]
+TURN = ["wait", 2000]  # until a page that has just connected may connect again for a click
 FM_ONLY = {"mod": "nfm", "low_cut": -4000, "high_cut": 4000, "secondary_mod": False}
 DMR = {"key": "dmr", "name": "DMR", "low": -6250, "high": 6250, "squelched": False}
 
@@ -333,10 +335,22 @@ class BandChangeTests(unittest.TestCase):
         log = visit(*OPENING[:4], ["click", RIDGE], NAMES, LINE)
         self.assertEqual(len(sent(log)), 3)
 
+    def test_after_no_radio_a_click_plays_however_the_band_comes_back(self) -> None:
+        """A real one takes the settings away first, and then they come again. Another may say that there is no radio and leave
+        them, and then send the same ones, or only go on with its picture."""
+        gone = config(profile_id=None, center_freq=None, samp_rate=None)
+        for what, steps in (("taken away", [gone, NO_RADIO, ON_VHF, LINE]), ("the same again", [NO_RADIO, ON_VHF, LINE]), ("only a picture", [NO_RADIO, LINE]),
+                            ("its list first", [NO_RADIO, NAMES, ON_VHF, LINE])):
+            with self.subTest(what):
+                log = visit(*self.PLAYS, *steps[:-1], ["wait", 300], steps[-1], ["click", RIDGE], SETTLES, SOUND)
+                self.assertEqual(of(log, "says")[-1][2], "watching")
+                self.assertEqual([of(log, "listen")[-1][2], sounds(log)], ["on", 2])
+                self.assertEqual(sent(log)[-3]["params"]["output_rate"], 12000, "it was tuned")
+
     def test_on_another_radio_it_stops_also_where_that_has_the_frequency(self) -> None:
         moves = [config(profile_id=None, center_freq=None, samp_rate=None), config(sdr_id="hf", profile_id="2m", center_freq=146_900_000, samp_rate=2_400_000), LINE]
         picks = [["pick", "hf"], ["hush"], *moves]  # as the page does it
-        for act in (picks, moves, [["text", {"type": "sdr_error", "value": "none"}]]):
+        for act in (picks, moves, [NO_RADIO]):
             with self.subTest(len(act)):
                 log = visit(*self.PLAYS, *act, SETTLES, SOUND)
                 self.assertEqual([of(log, "listen")[-1][2:], sounds(log)], [["off", ""], 1])
@@ -382,8 +396,24 @@ class BrowserTests(unittest.TestCase):
             self.assertEqual(states(log)[-1], "blocked", off)
 
     def test_disconnected_meanwhile_it_takes_a_click(self) -> None:
-        log = visit(*self.PLAYS, ["browser", "stops"], ["lost"], ["try"], *OPENING, ["back"], ["browser", "plays"], SETTLES, SOUND)
+        log = visit(*self.PLAYS, ["browser", "stops"], ["lost"], ["try"], TURN, *OPENING, ["back"], ["browser", "plays"], SETTLES, SOUND)
         self.assertEqual([of(log, "listen")[-1][2:], sounds(log)], [["off", self.STOPPED], 1])
+
+
+@NEEDS_NODE
+class PlayerTests(unittest.TestCase):
+    """The browser's sound itself: half a second after Stop it is let go of, and a browser takes a moment for that."""
+
+    def test_listen_just_as_it_is_let_go_of_isnt_the_browser_stopping_it(self) -> None:
+        cases = [(late, after) for late in (5, 20, 200) for after in range(450, 750, 10)]
+        runs = node(players=[{"late": late, "steps": [["click"], ["wait", 300], ["hush"], ["wait", after], ["listen"], ["wait", 2000], ["hush"], ["wait", 2000]]}
+                             for late, after in cases])["players"]
+        for case, found in zip(cases, runs, strict=True):
+            self.assertEqual([found[-3], found[-1]], [["on", "", "running"], ["off", "", "suspended"]], case)
+
+    def test_the_browser_stopping_it_is_still_told(self) -> None:
+        found = node(players=[{"steps": [["click"], ["wait", 300], ["browser", "suspended"], ["browser", "running"]]}])["players"][0]
+        self.assertEqual([state for state, *_ in found], ["on", "on", "blocked", "on"])
 
 
 @NEEDS_NODE
@@ -392,7 +422,6 @@ class OnlyAfterAClickTests(unittest.TestCase):
     page can be in and everything that can happen to it, two things in a row."""
 
     HOUR = 3_600_000
-    NO_RADIO = ["text", {"type": "sdr_error", "value": "No SDR Devices available"}]
     REFUSED = [["text", {"type": "backoff", "reason": "Too many clients"}], ["lost"]]
     AWAY = config(profile_id=None, center_freq=None, samp_rate=None)
     # How each state comes about. The visit starts at a full hour, so the break is 5 minutes away.
@@ -417,8 +446,8 @@ class OnlyAfterAClickTests(unittest.TestCase):
         "refused": REFUSED,
         "hidden a while": [["visible", False], ["wait", 120_000], ["visible", True], ["back"], ["wait", 3000]],
         "looked at": [["visible", False], ["visible", True], ["back"], ["touch"]],
-        "try now": [["try"]],
-        "dock hidden and shown": [["stop"], ["start"]],
+        "try now": [["try"], TURN],
+        "dock hidden and shown": [["stop"], ["start"], TURN],
         "another band": [ON_70CM, ON_VHF],
         "another radio": [["pick", "uhf"], ["hush"], AWAY, ON_UHF, ["pick", "vhf"], ["hush"], AWAY, ON_VHF],
         "moved off the radio": [AWAY, ON_UHF, AWAY, ON_VHF],
@@ -429,7 +458,7 @@ class OnlyAfterAClickTests(unittest.TestCase):
     }
     # After these whoever listened no longer does. The others leave a listener alone, or are longer than a connection lasts here.
     ENDS = ["lost", "refused", "dock hidden and shown", "another band", "another radio", "moved off the radio", "without a radio", "stop"]
-    LISTENS = [["click", RIDGE], *OPENING, SETTLES, SOUND]
+    LISTENS = [["click", RIDGE], TURN, *OPENING, SETTLES, SOUND]
     REST = [SOUND, *OPENING, SETTLES, SOUND, ["wait", 100_000], *OPENING, SETTLES, SOUND]
 
     def run_all(self, visits: dict[tuple, list]) -> dict[tuple, list[list]]:

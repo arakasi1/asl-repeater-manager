@@ -123,5 +123,6 @@ function statsFoldToggle(id, button) {
   });
 }
 
-// A window that changes width can change the form, with no map on the screen to draw.
-addEventListener("resize", () => requestAnimationFrame(statsFoldPaint));
+// A window that changes width can change the form, with no map on the screen to draw. A phone finds its width while the page
+// still loads, before js/app.js is there.
+addEventListener("DOMContentLoaded", () => addEventListener("resize", () => requestAnimationFrame(statsFoldPaint)));

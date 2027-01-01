@@ -265,7 +265,7 @@ class ByHandTests(unittest.TestCase):
         for what, change in (("band", on_band(other, "other")), ("radio", config(sdr_id="uhf", profile_id="2m", center_freq=VHF.center, samp_rate=VHF.rate))):
             with self.subTest(what):
                 self.assertAlmostEqual(self.last(["click", RIDGE], ["squelch", -90], ["hush"], change, ["wait", 300], *air(1, band=other), ["click", RIDGE]), CHANNEL + 10, delta=0.5)
-        self.assertEqual(self.last(["click", RIDGE], ["squelch", -90], ["lost"], ["try"], *self.WATCHING, ["click", RIDGE]), -90, "the same band on another connection")
+        self.assertEqual(self.last(["click", RIDGE], ["squelch", -90], ["lost"], ["wait", 2000], ["try"], *self.WATCHING, ["click", RIDGE]), -90, "the same band on another connection")
 
     def test_a_dragged_slider_sends_little_and_its_last_place_arrives(self) -> None:
         drag = [step for at in range(200) for step in (["squelch", -100 + at / 4], ["wait", 10])]
@@ -333,6 +333,14 @@ class ModeTests(unittest.TestCase):
         self.assertEqual(self.modes(*reversed(text)), self.modes(*text))
         fewer = ["text", {"type": "modes", "value": [mode for mode in modes if mode["modulation"] != "cw"]}]
         self.assertEqual(self.modes(said[0], said[1], fewer), [key for key in self.KEYS if key != "cw"])
+
+    def test_it_plays_none_of_those_that_send_their_sound_another_way(self) -> None:
+        said = [["text", message["received"]] for message in capture("opening")["messages"] if isinstance(message.get("received"), dict) and message["received"]["type"] in ("modes", "features")]
+        for messages in ([], said):
+            link = node(links=[[["open"], ["text", GREETING], *messages]])["links"][0]
+            self.assertEqual([key for key in ("wfm", "bcfm", "iq", "drm", "dab", "hdr", "sam", "tetra") if call("webSdrHasMode", link, key)], ["sam", "tetra"])
+        self.assertEqual(call("webSdrLacks", "wfm", "WFM"), "This page can't play WFM")
+        self.assertEqual(call("webSdrLacks", "ysf", "YSF"), "The Web SDR has no YSF")
 
     def test_as_long_as_it_hasnt_said_each_counts_as_there(self) -> None:
         features = ["text", {"type": "features", "value": {"core": True}}]

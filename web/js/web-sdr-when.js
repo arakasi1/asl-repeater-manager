@@ -4,7 +4,7 @@
 //
 // OpenWebRX+ bans an address for 12 hours after about five connections within a few seconds. Many pages can be at one
 // address, and they all lose the Web SDR at the same moment. So everything done without a click is spread out at random,
-// and nothing is tried in a tab nobody sees.
+// and nothing is tried in a tab nobody sees. What is done by clicks, one page does no more often than every WEB_SDR_APART.
 //
 // A page that is connected and that nobody listens to is only watching, and is a guest. It lets go when nobody looks at it,
 // it makes room while fewer than a quarter of the places are free, and once an hour it leaves together with all the others:
@@ -49,6 +49,7 @@ const WEB_SDR_LEAVE = 10_000;
 const WEB_SDR_LEAVE_EACH = 5000;
 const WEB_SDR_LEAVE_MOST = 60; // viewers that count for that
 const WEB_SDR_LOOK_AGAIN = [200_000, 400_000]; // for room, after leaving because it was busy
+const WEB_SDR_FROZEN = 1000; // later than it was to run, a timer says that the browser had stopped the page or the computer slept
 const WEB_SDR_TICK = 5000; // at most from one look at all of these to the next: a computer that slept is late for each
 
 // Whether fewer than a quarter of a Web SDR's places are free, or none at all where it has fewer than four. `places` are the
@@ -81,6 +82,8 @@ function webSdrAhead(known, date, asked, now) {
 function webSdrWhen(connect, page, { visible = true, radio = "", listening = () => false, time = null, clock = WEB_SDR_CLOCK, random = Math.random } = {}) {
   let link = null; // the newest, which may have ended
   let live = false; // it hasn't
+  let coming = false; // somebody asked for a connection, which is made as soon as it may be
+  let last = -Infinity; // when it last connected
   let due = false; // a try is, and waits for the tab to show
   let again = false; // it connected once more after a silence, and no line has come since
   let crowded = false; // it left for want of room or found none, so it stays only where there is some
@@ -89,6 +92,7 @@ function webSdrWhen(connect, page, { visible = true, radio = "", listening = () 
   let timer = null;
   let next = null; // the next try
   let quiet = null; // no line came
+  let moving = null; // the radio that was asked for
   let unseen = null; // the tab is hidden
   let untouched = null; // nobody uses the page
   let leaving = null; // it is busy, and this is when this page makes room
@@ -101,20 +105,28 @@ function webSdrWhen(connect, page, { visible = true, radio = "", listening = () 
     get link() { return link; },
     // Whether `link` still goes on.
     get live() { return live; },
-    radio: webSdrRadio(radio, (id) => link?.send("setsdr", { params: { sdr: id } })),
+    // Whether the connection that someone asked for is still to be made.
+    get coming() { return coming; },
+    radio: webSdrRadio(radio, (id) => {
+      link?.send("setsdr", { params: { sdr: id } });
+      if (!live) return; // it is asked for on the next connection
+      moving = span(WEB_SDR_MOVING);
+      arm();
+    }),
 
     // The dock opens.
     start() {
       if (when.state !== "off") return;
       unseen = span(WEB_SDR_UNSEEN);
       untouched = span(WEB_SDR_UNTOUCHED);
-      say("connecting");
-      go();
-      arm();
+      come();
     },
     // It is hidden: everything ends at once.
     stop() {
+      const asked = coming;
+      coming = false;
       letGo();
+      if (asked) page.gone?.();
       next = null;
       due = again = crowded = false;
       say("off");
@@ -126,9 +138,7 @@ function webSdrWhen(connect, page, { visible = true, radio = "", listening = () 
       const waits = ["connecting", "break"].includes(when.state);
       if (["off", "watching"].includes(when.state) || (waits && (live || !listening()))) return;
       when.touch();
-      say("connecting");
-      go();
-      arm();
+      come();
     },
     // The tab shows, or is hidden.
     see(shows) {
@@ -163,7 +173,7 @@ function webSdrWhen(connect, page, { visible = true, radio = "", listening = () 
     const went = live;
     link?.close();
     live = false;
-    quiet = leaving = null;
+    quiet = leaving = moving = null;
     if (went) page.gone?.();
   };
   // A try by itself. The words stay as they are until it has ended otherwise.
@@ -195,6 +205,7 @@ function webSdrWhen(connect, page, { visible = true, radio = "", listening = () 
       if (leaving) found.push([left(leaving), makeRoom]);
     }
     if (quiet) found.push([left(quiet), silence]);
+    if (moving && when.radio.asked) found.push([left(moving), stay]);
     if (next) found.push([left(next), attempt]);
     return found;
   };
@@ -213,7 +224,12 @@ function webSdrWhen(connect, page, { visible = true, radio = "", listening = () 
     const soon = waits().map(([ms]) => ms);
     if (!soon.length) return;
     if (shown) soon.push(left(next) - 1000 * (shown - 1)); // its next second
-    timer = clock.after(Math.max(0, Math.ceil(Math.min(WEB_SDR_TICK, ...soon))), () => {
+    const ms = Math.max(0, Math.ceil(Math.min(WEB_SDR_TICK, ...soon)));
+    const at = clock.now() + ms;
+    timer = clock.after(ms, () => {
+      // A phone stops a page that it doesn't show. When that runs again, this comes first and the lines that came meanwhile
+      // after it, so they get a moment to be read before it is called a silence.
+      if (quiet && clock.now() - at > WEB_SDR_FROZEN && left(quiet) < WEB_SDR_TICK) quiet = span(WEB_SDR_TICK);
       waits().find(([ms]) => ms <= 0)?.[1]();
       arm();
     });
@@ -257,9 +273,15 @@ function webSdrWhen(connect, page, { visible = true, radio = "", listening = () 
       say("connecting");
     }
   };
+  // The radio that was asked for doesn't come, so the viewer stays where they are.
+  const stay = () => {
+    moving = null;
+    when.radio.late();
+    page.radios();
+  };
   const attempt = () => {
     next = null;
-    if (visible) {
+    if (visible || coming) {
       go();
     } else {
       due = true;
@@ -267,10 +289,27 @@ function webSdrWhen(connect, page, { visible = true, radio = "", listening = () 
     }
   };
 
+  // Connects for somebody who asked for it: at once, or as soon as WEB_SDR_APART has gone by since the last connection. Clicks
+  // would otherwise get an address banned in seconds.
+  const come = () => {
+    say("connecting");
+    coming = true;
+    const wait = Math.min(WEB_SDR_APART, last + WEB_SDR_APART - clock.now()); // never longer, whatever the clock was set to
+    if (wait > 0) {
+      letGo();
+      due = false;
+      next = span(wait);
+    } else {
+      go();
+    }
+    arm();
+  };
+
   // Connects, or in a break waits for its end and then for this page's own moment. What was connected ends either way. Those
   // who left for the break come back to their places first, so one that waits for a place looks again later than that.
   const go = () => {
     letGo();
+    coming = false;
     due = false;
     next = null;
     const since = sinceBreak();
@@ -286,6 +325,7 @@ function webSdrWhen(connect, page, { visible = true, radio = "", listening = () 
     if (when.state === "break") say("connecting");
     when.radio.renew();
     live = true;
+    last = clock.now();
     quiet = span(WEB_SDR_SILENCE);
     link = connect({
       band(band) {
