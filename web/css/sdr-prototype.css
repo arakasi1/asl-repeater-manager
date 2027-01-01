@@ -1,0 +1,100 @@
+/* PROTOTYPE, never merge (#384): looks for the Web SDR's drawer. See js/sdr-prototype.js. */
+.sdrp { --fall: #04060c; color: var(--text); font-size: 0.9rem; }
+.sdrp button, .sdrp-bar button { border-radius: 6px; padding: 0.25rem 0.6rem; font-size: 0.85rem; }
+.sdrp-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.8rem; }
+.sdrp-head h2 { font-size: 1.05rem; }
+.sdrp-band { color: var(--muted); font-family: var(--mono); font-size: 0.82rem; }
+.sdrp-band b { color: var(--text); font-family: var(--sans); font-size: 0.95rem; }
+.sdrp-now { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.sdrp-now.on { color: var(--local); font-weight: 600; }
+.sdrp-now.warned { color: var(--warn); }
+.sdrp-hint { color: var(--muted); }
+.sdrp-grow { flex: 1; }
+.sdrp-absent { color: var(--muted); font-size: 0.8rem; }
+.sdrp a { color: var(--accent); font-size: 0.82rem; }
+
+/* The picture: always dark, whatever the theme, like the program it comes from. */
+.sdrp-fall { position: relative; background: var(--fall); overflow: hidden; cursor: crosshair; }
+.sdrp-fall canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.sdrp-fall.still canvas { opacity: 0.28; }
+.sdrp-fall.blank canvas { opacity: 0; }
+.sdrp-fall:is(.still, .blank) { cursor: default; }
+.sdrp-say { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 0.8rem; flex-wrap: wrap; padding: 0.5rem 1rem; text-align: center; color: #eef2f6; z-index: 3; }
+.sdrp-tuned { position: absolute; background: rgb(249 177 62 / 0.28); border: 0 solid #f9b13e; pointer-events: none; z-index: 1; }
+.sdrp-hover { position: absolute; pointer-events: none; z-index: 2; color: #fff; font: 0.75rem var(--mono); white-space: nowrap; }
+.sdrp-hover span { position: absolute; background: #000c; padding: 0.1rem 0.35rem; border-radius: 4px; }
+.across .sdrp-tuned { top: 0; bottom: 0; border-width: 0 1px; transform: translateX(-50%); min-width: 7px; }
+.across .sdrp-hover { top: 0; bottom: 0; border-left: 1px dashed #fff9; }
+.across .sdrp-hover span { top: 4px; left: 5px; }
+.across .sdrp-hover.end span { left: auto; right: 5px; }
+.down .sdrp-tuned { left: 0; right: 0; border-width: 1px 0; transform: translateY(-50%); min-height: 7px; }
+.down .sdrp-hover { left: 0; right: 0; border-top: 1px dashed #fff9; }
+.down .sdrp-hover span { left: 4px; top: 4px; }
+
+/* Marks for the site's repeaters. */
+.sdrp-scale { position: relative; height: 3.1rem; background: var(--bg); border-bottom: 1px solid var(--line); overflow: hidden; }
+.sdrp-tick { position: absolute; bottom: 0; transform: translateX(-50%); color: var(--muted); font: 0.7rem var(--mono); padding-bottom: 5px; }
+.sdrp-tick::after { content: ""; position: absolute; left: 50%; bottom: 0; height: 4px; border-left: 1px solid var(--idle); }
+.sdrp .sdrp-mark { position: absolute; transform: translateX(-50%); background: var(--bg-raise); color: var(--text); border: 1px solid var(--accent); white-space: nowrap; z-index: 2; padding: 0.15rem 0.5rem; font-size: 0.8rem; }
+.sdrp-mark small { font-family: var(--mono); color: var(--muted); margin-left: 0.35rem; }
+.sdrp .sdrp-mark.on { background: #f9b13e; color: #111; border-color: #f9b13e; font-weight: 600; }
+.sdrp-mark.on small { color: #111; }
+.sdrp-scale .sdrp-mark { top: 4px; }
+
+/* A: a dock along the window's bottom */
+body.sdrp-docked { padding-bottom: var(--sdrp-dock); }
+body.sdrp-docked .toasts { bottom: calc(var(--sdrp-dock) + 1rem); }
+@media (min-width: 981px) { body.sdrp-docked.drawer-layout.heard-fit .side > #heard { max-height: min(calc(100dvh - 1.5rem - var(--sdrp-dock)), var(--heard-room, 100dvh)); } }
+.sdrp-a { position: fixed; inset: auto 0 0 0; z-index: 30; background: var(--bg-raise); border-top: 1px solid var(--line); box-shadow: 0 -8px 24px rgb(0 0 0 / 0.35); }
+.sdrp-a .sdrp-head { padding: 0.45rem 1.2rem; }
+.sdrp-a .sdrp-fall { height: 130px; }
+.sdrp-a.tall .sdrp-fall { height: 45vh; }
+.sdrp-a.shut { inset: auto auto 0 1.2rem; border: 1px solid var(--line); border-bottom: 0; border-radius: 8px 8px 0 0; }
+.sdrp-a.shut button { border: 0; padding: 0.5rem 0.9rem; }
+
+/* B: a thin strip above the map */
+.sdrp-b { margin: 0 1.2rem 0.8rem; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--bg-raise); display: grid; grid-template-columns: 15rem minmax(0, 1fr); }
+.sdrp-b .sdrp-side { padding: 0.5rem 0.75rem; display: flex; flex-direction: column; gap: 0.25rem; align-items: flex-start; font-size: 0.82rem; border-right: 1px solid var(--line); }
+.sdrp-b .sdrp-fall { min-height: 92px; }
+.sdrp-b.tall .sdrp-fall { min-height: 260px; }
+.sdrp-b .sdrp-mark { bottom: 6px; background: #000b; color: #fff; border-color: #fff8; }
+.sdrp-b .sdrp-mark small { color: #ccd; }
+.sdrp-b .sdrp-mark.on small { color: #111; }
+.sdrp-b .sdrp-row { display: flex; gap: 0.4rem; margin-top: auto; }
+.sdrp-b.shut { display: block; }
+.sdrp-b.shut .sdrp-side { flex-direction: row; align-items: center; border: 0; gap: 0.8rem; }
+
+/* C and the phone's page: the band runs down the side, with the repeaters as a list beside it */
+.sdrp-c { flex: none; }
+.sdrp-c .sdrp-head { margin-bottom: 0.5rem; }
+.sdrp-c .sdrp-body { display: grid; grid-template-columns: minmax(0, 1fr) 12.5rem; height: 300px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.sdrp-list { position: relative; background: var(--bg); border-left: 1px solid var(--line); }
+.sdrp-list .sdrp-tick { bottom: auto; left: 8px; transform: translateY(-50%); padding: 0; }
+.sdrp-list .sdrp-tick::after { left: -8px; top: 50%; bottom: auto; height: 0; width: 5px; border: 0; border-top: 1px solid var(--idle); }
+.sdrp-list .sdrp-mark { left: 3.6rem; right: 0.4rem; transform: translateY(-50%); text-align: left; }
+.sdrp-list .sdrp-mark::before { content: ""; position: absolute; right: 100%; top: 50%; width: 3.5rem; border-top: 1px solid var(--accent); }
+.sdrp-list .sdrp-mark small { display: block; margin: 0; }
+.sdrp-c .sdrp-foot { margin-top: 0.5rem; display: flex; flex-wrap: wrap; gap: 0.3rem 0.8rem; align-items: center; min-height: 1.9rem; }
+
+/* Phone */
+.sdrp-phone-link { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; margin: 0.5rem 1.2rem; padding: 0.7rem 0.9rem; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-raise); color: var(--text) !important; text-decoration: none; font-size: 0.95rem !important; min-height: 44px; }
+.sdrp-phone-link small { color: var(--muted); }
+body.sdrp-full > :not(.sdrp-page, .sdrp-bar, script) { display: none !important; }
+.sdrp-page { padding: 0.7rem; height: 100dvh; display: flex; flex-direction: column; }
+.sdrp-page .sdrp-body { flex: 1; height: auto; grid-template-columns: minmax(0, 1fr) 10.5rem; }
+.sdrp-page button { min-height: 44px; min-width: 44px; }
+.sdrp-page .sdrp-foot { padding-bottom: 3.4rem; }
+
+/* The prototype's own switcher, not part of any design */
+.sdrp-bar { position: fixed; left: 50%; bottom: calc(var(--sdrp-dock, 0px) + 10px); transform: translateX(-50%); z-index: 99; display: flex; align-items: center; gap: 0.4rem; background: #ff3ea5; color: #000; padding: 0.3rem 0.5rem; border-radius: 99px; box-shadow: 0 4px 16px #000a; font-size: 0.8rem; white-space: nowrap; max-width: 98vw; }
+.sdrp-bar button, .sdrp-bar select { background: #000; color: #fff; border: 0; border-radius: 99px; padding: 0.2rem 0.55rem; font-size: 0.8rem; width: auto; }
+@media (max-width: 640px) { .sdrp-bar b { overflow: hidden; text-overflow: ellipsis; max-width: 5rem; } .sdrp-bar select { max-width: 7.5rem; } }
+
+/* The Web SDR's own bookmarks, in the dock */
+.sdrp-a .sdrp-scale { height: 4.4rem; }
+.sdrp .sdrp-other { position: absolute; top: 1.85rem; height: 1.15rem; transform: translateX(-50%); padding: 0 4px; border: 0; border-radius: 3px; background: transparent; color: var(--muted); font-size: 0.72rem; white-space: nowrap; }
+.sdrp .sdrp-other:hover { background: var(--line); color: var(--text); }
+.sdrp .sdrp-other.tick { width: 12px; }
+.sdrp .sdrp-other.tick::after { content: ""; position: absolute; left: 5px; top: 4px; bottom: 4px; border-left: 2px solid var(--muted); }
+.sdrp .sdrp-other.on { background: #f9b13e; color: #111; font-weight: 600; }
+.sdrp-call { color: var(--text); font-weight: 400; }
