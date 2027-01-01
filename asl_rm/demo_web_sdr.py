@@ -6,7 +6,7 @@ show it: the same messages in the same order, made up. demo_air.py makes what it
 It is there in demo mode only, and only for whoever ``limited_view.web_sdr`` gives the Web SDR to. To anyone else the
 address answers like one that doesn't exist. Visitors may open this socket, so what one can send is small, paced and
 mostly ignored, and what one can cause has a limit: a radio makes one line at a time, for all who watch it, and only
-while someone does.
+while someone does. Sound is made for each listener (#400, demo_sound.py), and only for those who asked for it.
 
 It has a page of its own (#398), for the same people, with a button for each state a real one can be in: another band,
 busy, full, this visitor banned, a radio lost, silent and stopped. Each is also a plain request. They act for everyone
@@ -30,6 +30,7 @@ from aiohttp import WSCloseCode, WSMsgType, web
 
 from . import limited_view
 from .demo_air import BINS, Air, Band, waterfall_line
+from .demo_sound import SECONDS, Receiver
 from .server import _cross_origin
 from .web_sdr import DEMO_URL
 
@@ -39,7 +40,7 @@ if TYPE_CHECKING:
 log = logging.getLogger("asl_rm")
 
 GREETING = "CLIENT DE SERVER server=openwebrx version=v1.2.135"
-WATERFALL = b"\x01"  # the first byte of a binary message says what it is
+WATERFALL, AUDIO = b"\x01", b"\x02"  # the first byte of a binary message says what it is
 LINES_A_SECOND = 9
 PLACES = 20  # viewers at once, as on a real one; the next is told that it is full
 # Connections at once: room for those being told so, and for those that haven't said hello.
@@ -142,6 +143,8 @@ class Viewer:
         self.socket = socket
         self.address = _address(request)
         self.radio: Radio | None = None
+        self.receiver: Receiver | None = None  # what it listens to on that radio
+        self._playing: asyncio.Task | None = None
         self._request = request
         self._waiting: asyncio.Queue[str | bytes | None] = asyncio.Queue(WAITING)
 
@@ -156,6 +159,26 @@ class Viewer:
         """Hang up once it has these and all that waits before them."""
         for message in (*messages, None):
             self.send(message)
+
+    def play(self) -> None:
+        """Send it what its receiver hears, until it moves to another radio or leaves."""
+        if self._playing is None and self.receiver is not None:
+            self._playing = asyncio.create_task(self._play(), name="made-up Web SDR: sound")
+
+    def quiet(self) -> None:
+        if self._playing is not None:
+            self._playing.cancel()
+        self._playing = self.receiver = None
+
+    async def _play(self) -> None:
+        clock = asyncio.get_running_loop().time
+        due = clock()
+        while True:
+            audio = self.radio.hear(self.receiver)
+            if audio is not None:
+                self.send(AUDIO + audio)
+            due = max(due + SECONDS, clock() - 4 * SECONDS)  # in step, or a page would run out of it
+            await asyncio.sleep(due - clock())
 
     def _login_stands(self) -> bool:
         return self._request["user"] is None or limited_view.login_stands(self._request)
@@ -213,7 +236,7 @@ class Radio:
         """Show this radio to a viewer, its band's settings first."""
         for message in (_message("config", self.settings()), *self.lists()):
             viewer.send(message)
-        viewer.radio = self
+        viewer.radio, viewer.receiver = self, Receiver(self.band)
         self.viewers.add(viewer)
         if asyncio.get_running_loop().time() >= self._next:
             self._show_line()
@@ -224,6 +247,7 @@ class Radio:
 
     def leave(self, viewer: Viewer) -> None:
         self.viewers.discard(viewer)
+        viewer.quiet()
         viewer.radio = None
         if not self.viewers and self._lines is not None:
             self._lines.cancel()
@@ -257,6 +281,10 @@ class Radio:
     def silence(self, silent: bool) -> None:
         """Make no lines, and don't say so; or make them again."""
         self._silent, self._line = silent, None
+
+    def hear(self, receiver: Receiver) -> bytes | None:
+        """A listener's next audio. One that is silent sends none of that either."""
+        return None if self._silent else receiver.hear(self.band, self._air.signals(self.band, self._clock()))
 
     def _tell(self, message: str | bytes) -> None:
         for viewer in self.viewers:
@@ -402,9 +430,13 @@ class DemoWebSdr:
             asked = _asked(message.data) if message.type is WSMsgType.TEXT else None
             if asked is None:
                 continue
-            kind, params = asked
+            kind, params, action = asked
             if kind == "setsdr":
                 self._move(viewer, str(params.get("sdr")))
+            elif kind == "dspcontrol" and viewer.receiver is not None:
+                viewer.receiver.tune(params)
+                if action == "start":
+                    viewer.play()
             elif kind == "selectprofile":  # the one message that changes something for others, as on a real one
                 radio, _, band = str(params.get("profile")).partition("|")
                 if radio in self.radios and radio not in self._lost:
@@ -557,8 +589,8 @@ def _address(request: web.Request) -> str:
     return limited_view.limit_key(request.remote or "")
 
 
-def _asked(text: str) -> tuple[str, dict[str, Any]] | None:
-    """The kind and the parameters of a viewer's message, or None for one that is neither."""
+def _asked(text: str) -> tuple[str, dict[str, Any], Any] | None:
+    """The kind, the parameters and the action of a viewer's message, or None for one that is none."""
     try:
         message = json.loads(text)
     except (ValueError, RecursionError):  # nested too deep, which a small message can be
@@ -566,7 +598,7 @@ def _asked(text: str) -> tuple[str, dict[str, Any]] | None:
     if not isinstance(message, dict):
         return None
     kind, params = message.get("type"), message.get("params")
-    return str(kind), params if isinstance(params, dict) else {}
+    return str(kind), params if isinstance(params, dict) else {}, message.get("action")
 
 
 BUTTONS: dict[str, tuple[str, str, Callable[[DemoWebSdr, str], None]]] = {

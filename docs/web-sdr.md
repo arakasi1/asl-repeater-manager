@@ -1,13 +1,13 @@
 # Web SDR
 
-A Web SDR is a receiver on the internet that people listen to in a browser. You can name one here, your own or someone else's, as long as it runs OpenWebRX or OpenWebRX+, 1.2.0 or later. The dashboard then shows its live waterfall, with your repeaters marked on it. There is no sound yet.
+A Web SDR is a receiver on the internet that people listen to in a browser. You can name one here, your own or someone else's, as long as it runs OpenWebRX or OpenWebRX+, 1.2.0 or later. The dashboard then shows its live waterfall, with your repeaters marked on it, and one click plays what is heard on a frequency over the air.
 
 ## The dock
 
 On a desktop or tablet, the **Web SDR dock** opens by itself along the bottom of the dashboard:
 
 - **The name and the band:** the band's name as the Web SDR gives it, beside the range it really shows. Both follow when somebody changes the band there.
-- **Your repeaters** at their frequencies, each with a line down to its signal. Two on one frequency share a mark. Any outside the band are listed after **Not in this band**. Every node with a [`frequency`](configuration.md#node-roles-labels-and-operators) counts, partners' included.
+- **Your repeaters** at their frequencies, each a button that [listens](#listening) with a line down to its signal. Two on one frequency share one. Any outside the band are listed after **Not in this band**. Every node with a [`frequency`](configuration.md#node-roles-labels-and-operators) counts, partners' included.
 - **The waterfall:** the newest line is on top, and the stronger a signal the brighter it is.
 - **Taller** makes it just over half the window, and **Hide** leaves a small **▴ Web SDR** tab at the bottom left. Each browser remembers both. Where the system asks for reduced motion it starts hidden.
 
@@ -18,9 +18,26 @@ It is connected only while it is open, and takes one of the Web SDR's places for
 
 The dashboard never changes the band, which would change it for everyone else there. The dock isn't on the Admin, History and Stats pages, the pop-out map, or a phone (a window up to 640 px wide or 480 px high).
 
+### Listening
+
+- **Click a repeater, or anywhere on the waterfall,** to hear what is on that frequency over the air, whether or not the repeater is linked. The frequency and the mode show under the mouse first. A click a few pixels from a repeater means the repeater, and anywhere else the nearest 5 kHz. Everything plays in FM so far.
+- **With a finger,** move it along the waterfall to see the frequencies, and lift it to listen. Lifted above or below the waterfall it changes nothing.
+- **By keyboard,** the repeaters are buttons, and the waterfall comes after them. There, left and right move a marker by 5 kHz and stop at each repeater on the way, and Enter listens.
+- **Stop** ends the sound and keeps the waterfall and the frequency. **Listen** brings it back.
+- **The volume** is beside it. At zero it counts as not listening. Your browser remembers the last volume that could be heard, and nothing else about listening: not the frequency, nor that you were listening.
+- **It never plays by itself.** Sound comes only after a click or Enter, and only on the connection it was asked for. After a break, a pause, a lost connection or a reload the waterfall comes back alone.
+- **Nobody is cut off while they listen,** however long the net takes and whether or not the tab shows: the dock [lets go](#when-the-dock-lets-go) only when it is just watching. A Web SDR that is full, or a connection that is lost, does end it.
+- **When somebody changes the band** and your frequency is still in it, the sound carries on after a short gap. Otherwise it stops and the dock says why: "Audio stopped: the radio moved to 70 cm." Switching to another radio stops it too.
+- **"Your browser stopped the sound"** shows when your browser won't play, such as after it paused the page. If you come back to the page within a minute and it is still connected, the sound goes on by itself where the browser allows that. After that, press **Listen**.
+- **What you hear is a little behind,** about half a second, so that a slow network leaves no gaps. Where messages keep coming late it waits up to a second.
+- **Where nobody talks you hear hiss,** as on a radio with its squelch open.
+- **The alerts' chime** plays as before, over it.
+
+It works on a dashboard over plain HTTP too, as long as the Web SDR can be [reached from there](#check-it-from-your-browser).
+
 ### When the dock lets go
 
-The Web SDR has other users, and often a schedule of its own. So a dock that is only watching, which all are while there is no sound, doesn't hold its place all day. These times are fixed:
+The Web SDR has other users, and often a schedule of its own. So a dock that is only watching doesn't hold its place all day. Listening means that someone clicked to listen, hasn't stopped or muted it, and their browser lets it play; a silent channel still counts. None of this is for them. These times are fixed:
 
 | When | What it does |
 | --- | --- |
@@ -30,7 +47,7 @@ The Web SDR has other users, and often a schedule of its own. So a dock that is 
 | Fewer than a quarter of the Web SDR's places are free, or none where it has fewer than four | Docks leave one by one, at random moments, until the quarter is free. Each that left looks again about every 5 minutes, and stays only if it takes none of that quarter |
 
 - **The hourly break** is there because OpenWebRX brings a radio back to its scheduled band only once nobody has been connected to it for 10 seconds, and holds back a scheduled change for as long as anyone is. It goes by the dashboard's clock, whatever a viewer's own computer says, so keep that one right. In a time zone that is half an hour off, it comes at 35 past. It can't help while someone else is connected, such as a visitor on the Web SDR's own page or another site's dashboard.
-- **A page opened during the break**, or **Try now** pressed in it, waits for its end.
+- **A page opened during the break**, or **Try now** pressed in it, waits for its end. A click to listen doesn't: it connects at once, also from a pause and from a Web SDR that is busy.
 - **The quarter** counts everyone on the Web SDR, by the numbers it sends itself. On one with 20 places, docks leave 5 free for its own visitors.
 
 ### When there is nothing to show
@@ -39,11 +56,11 @@ The last picture stays, dimmed, and the dock says why:
 
 | It says | What that means | What it does |
 | --- | --- | --- |
-| The Web SDR is busy. Click a repeater to listen. | It [left to make room](#when-the-dock-lets-go). There is no listening yet | Looks again about every 5 minutes |
+| The Web SDR is busy. Click a repeater to listen. | It [left to make room](#when-the-dock-lets-go). A click on a repeater or the waterfall connects again and listens | Looks again about every 5 minutes |
 | The Web SDR is full. | All its places are taken, or all that one address may have | Tries again about once a minute |
 | The Web SDR isn't accepting connections from your address right now. | It has banned your address, most likely for [too many connections at once](#several-dashboards-at-one-address) | Nothing, until you press **Try now** |
 | The Web SDR has no radio available right now. | It answers, but none of its radios works | Stays connected, and carries on when one returns |
-| The Web SDR isn't sending a picture. | Nothing came for 15 seconds, nor after connecting once more | Tries again about once a minute |
+| The Web SDR isn't sending a picture. | Nothing came for 15 seconds, nor after connecting once more. Sound that someone listens to counts too | Tries again about once a minute |
 | The Web SDR can't be reached. | Anything else: nothing answers, the connection was lost, or it is older than 1.2.0 | Tries again about once a minute |
 
 **Try now** tries at once. Where the Web SDR can't be reached, admins also get **Check the setup**, which opens [the Admin page's tab](#check-it-from-your-browser). The dashboard tries by itself only in a tab that you can see, and at random moments, so that many dashboards at one address don't all come back together. An address that is banned while it is connected isn't told: the dock then says at first that the Web SDR can't be reached, and learns the reason on its next try.

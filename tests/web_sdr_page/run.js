@@ -22,6 +22,13 @@
 //   ["listens", yes]      someone listens, or no longer does
 //   ["sleep", ms]         the computer sleeps: the clock goes on, and what was to be done by then wasn't
 //   ["ahead", ms]         the dashboard's clock is this much ahead of the browser's from now on
+// And these, for listening (js/web-sdr-listen.js):
+//   ["click", hertz, mode]  someone clicks a frequency; in FM, if no mode is given
+//   ["listen"], ["hush"]  they press Listen, or Stop
+//   ["volume", part]      they move the slider, from 0 to 1
+//   ["browser", does]     the browser "stops" the sound, "plays" it again, or "refuses" from now on to start any
+//   ["back"]              they come back to the page
+//   ["set clock", ms]     the computer's clock is set, forward or back, and nothing waits for longer or shorter
 // Its `random` is used for every random number, and `radio` is the one the browser remembers. `ahead` is how far the
 // dashboard's clock is ahead from the start; without it that isn't known, and there are no breaks.
 //
@@ -31,14 +38,15 @@
 //   ["answers", yes]      the plain web request gets an answer, or fails
 // Its `url` and `page` are the Web SDR's address and the page's.
 //
-// { crowds: [...] } is many pages on one Web SDR, which has its own part of this, crowd.js.
+// { crowds: [...] } is many pages on one Web SDR, which has its own part of this, crowd.js. { sounds: [{ compression, messages },
+// ...] } is each connection's audio, decoded, { stretches } the same at a sound card's rate, and { buffers } hours of it.
 
 const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
 const { runCrowd } = require("./crowd.js");
 
-const SCRIPTS = ["lines", "band", "link", "radio", "when", "check"].map((name) => `web/js/web-sdr-${name}.js`);
+const SCRIPTS = ["lines", "band", "link", "radio", "when", "check", "sound", "listen"].map((name) => `web/js/web-sdr-${name}.js`);
 
 const scope = vm.createContext({ URL }); // a browser's too, and no part of the page
 for (const name of SCRIPTS) {
@@ -56,9 +64,11 @@ const plain = (value) => JSON.parse(JSON.stringify(value ?? null, (_key, one) =>
 function madeUpClock() {
   const timers = new Map();
   let now = 0;
+  let set = 0;
   let last = 0;
   return {
-    now: () => now,
+    now: () => now + set,
+    set: (ms) => { set += ms; },
     after: (ms, act) => { timers.set(last += 1, { at: now + ms, act }); return last; },
     cancel: (timer) => timers.delete(timer),
     wait(ms) {
@@ -121,7 +131,8 @@ function runLink(steps) {
 
 // A visit's log: [when, what, ...], with the time in seconds. "connects" and "hangs up" are connections, "says" is the state
 // and the words for it, "line" the first of those that came in a row, and "radio" what the switch has: the radios, the
-// one picked, and the one that stopped working. "left" is a countdown's next second.
+// one picked, and the one that stopped working. "left" is a countdown's next second. "listen" is the state of listening and
+// the words for it, "opens" and "silence" what the browser's sound was told, and "sound" each message that could be heard.
 function runVisit({ steps, random = 0.5, radio = "", visible = true, ahead = null }) {
   const log = [];
   const clock = madeUpClock();
@@ -129,6 +140,26 @@ function runVisit({ steps, random = 0.5, radio = "", visible = true, ahead = nul
   let socket = null;
   let listens = false;
   let said = "";
+  let heard = JSON.stringify(["listen", "off", ""]);
+  // In place of the browser's sound. It starts a moment after it is asked to.
+  let lets = true;
+  let volume = 0;
+  const player = {
+    runs: false,
+    open() {
+      write("opens");
+      clock.after(50, () => runs(lets));
+    },
+    volume: (part) => { volume = part; },
+    play(samples) { if (player.runs && volume) write("sound", samples.length); },
+    silence: () => write("silence"),
+    rest: () => write("silence"),
+  };
+  const runs = (yes) => {
+    if (yes === player.runs) return;
+    player.runs = yes;
+    listen.browser();
+  };
   const open = () => {
     const mine = { send: (text) => write("sends", text), close: () => write("hangs up") };
     write("connects");
@@ -140,8 +171,11 @@ function runVisit({ steps, random = 0.5, radio = "", visible = true, ahead = nul
       if (when.state !== said) write("says", said = when.state, when.words);
       if (when.left) write("left", when.left);
     },
+    gone: () => listen.gone(),
+    sound: (data) => listen.sound(data),
     // Each is drawn as the dock draws it, which mustn't fail whatever came.
     band(band) {
+      listen.band(band);
       if (!band) return;
       scope.webSdrRange(band);
       scope.webSdrTicks(band, 1440);
@@ -152,13 +186,28 @@ function runVisit({ steps, random = 0.5, radio = "", visible = true, ahead = nul
       if (log.at(-1)[1] !== "line") write("line");
     },
     radios: () => {
+      listen.radios();
       const now = ["radio", plain(when.radio.list.map(({ name }) => name)), when.radio.picked, when.radio.lost];
       if (JSON.stringify(log.findLast(([, what]) => what === "radio")?.slice(1)) !== JSON.stringify(now)) write(...now);
     },
-  }, { radio, visible, clock, random: () => random, listening: () => listens, time: ahead === null ? null : () => clock.now() + ahead });
+  }, { radio, visible, clock, random: () => random, listening: () => listens || listen.active, time: ahead === null ? null : () => clock.now() + ahead });
+  const listen = scope.webSdrListen(when, player, () => {
+    const now = ["listen", listen.state, listen.words];
+    if (JSON.stringify(now) !== heard) write(...now);
+    heard = JSON.stringify(now);
+  }, { clock, volume: 0.5 });
   for (const [step, ...given] of steps) {
     if (came(socket, step, given)) continue;
-    if (step === "start") when.start();
+    if (step === "click") listen.tune(given[0], given[1]);
+    else if (step === "listen") listen.play();
+    else if (step === "hush") listen.stop();
+    else if (step === "volume") listen.turn(given[0]);
+    else if (step === "back") listen.back();
+    else if (step === "set clock") clock.set(given[0]);
+    else if (step === "browser") {
+      lets = given[0] !== "refuses";
+      if (lets) runs(given[0] === "plays");
+    } else if (step === "start") when.start();
     else if (step === "stop") when.stop();
     else if (step === "try") when.tryNow();
     else if (step === "visible") when.see(given[0]);
@@ -202,11 +251,57 @@ function runCheck({ steps, url = "http://sdr.example:8073/", page = "http://club
   return { log, mixed: checks.mixed };
 }
 
-const { calls = [], links = [], visits = [], checks = [], crowds = [] } = JSON.parse(fs.readFileSync(0, "utf8"), (_key, value) => (value?.base64 ? bytes(value.base64) : value));
+// What each message of one connection's audio decodes to.
+function runSound({ compression, messages }) {
+  const sound = scope.webSdrSound();
+  return messages.map((data) => Array.from(sound.hear(data, compression)));
+}
+
+// A connection's audio at the sound card's rate, its pieces joined.
+function runStretch({ rate, pieces }) {
+  const stretch = scope.webSdrStretch(12_000, rate);
+  return pieces.flatMap((piece) => Array.from(stretch(Float32Array.from(piece))));
+}
+
+// Hours of messages laid end to end for a sound card whose clock is `off` by this part of it. Each comes up to 60 ms late. In
+// `gaps`, [from, for] in seconds, none are sent, and in `stalls` they are sent and wait. Says how often it started anew, how
+// far ahead of the card it was at the least, at the most and at the end, and how fast it played.
+function runBuffer({ rate, seconds, off = 0, gaps = [], stalls = [] }) {
+  const buffer = scope.webSdrBuffer(rate);
+  const piece = new Float32Array(750);
+  const found = { starts: 0, least: Infinity, most: -Infinity, last: 0, whole: true, fastest: 0, slowest: Infinity };
+  let end = 0;
+  let late = 0;
+  let free = 0; // messages come in order, so none before this
+  for (let sent = 0; sent < seconds; sent += 750 / 12_000) {
+    if (gaps.some(([from, lasts]) => sent >= from && sent < from + lasts)) continue;
+    late = (late * 16_807 + 11) % 2_147_483_647;
+    const stall = stalls.find(([from, lasts]) => sent >= from && sent < from + lasts);
+    free = Math.max(free, sent + (late / 2_147_483_647) * 0.06, stall ? stall[0] + stall[1] : 0);
+    const now = free * (1 + off);
+    const next = buffer(piece, now);
+    if (!next) continue;
+    const frame = next.at * rate;
+    if (!next.joined) found.starts += 1;
+    else if (Math.abs(frame - end) > 1e-3) found.whole = false;
+    if (Math.abs(frame - Math.round(frame)) > 1e-3) found.whole = false;
+    end = Math.round(frame) + next.samples.length;
+    const fast = (750 * rate) / 12_000 / next.samples.length;
+    if (next.joined) [found.fastest, found.slowest] = [Math.max(found.fastest, fast), Math.min(found.slowest, fast)];
+    found.last = next.at - now;
+    [found.least, found.most] = [Math.min(found.least, found.last), Math.max(found.most, found.last)];
+  }
+  return found;
+}
+
+const { calls = [], links = [], visits = [], checks = [], crowds = [], sounds = [], stretches = [], buffers = [] } = JSON.parse(fs.readFileSync(0, "utf8"), (_key, value) => (typeof value?.base64 === "string" ? bytes(value.base64) : value));
 process.stdout.write(JSON.stringify({
   calls: calls.map(([name, ...given]) => plain(scope[name](...given))),
   links: links.map(runLink),
   visits: visits.map(runVisit),
   checks: checks.map(runCheck),
   crowds: crowds.map((given) => runCrowd(scope, madeUpClock(), given)),
+  sounds: sounds.map(runSound),
+  stretches: stretches.map(runStretch),
+  buffers: buffers.map(runBuffer),
 }));

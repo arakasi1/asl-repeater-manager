@@ -15,9 +15,10 @@ async function checkWebSdr(page, { port, shots, user, only }) {
 
   // A window of its own on the dashboard. `sockets` has each connection to the Web SDR, with what the page sent on it. By the
   // dashboard's clock it is `past` minutes after a full hour there as it opens: at 5 comes the break. `browserClock` is a time
-  // for the browser's own clock, which then goes on by `tab.clock.fastForward` too.
-  async function open({ width = 1440, height = 900, theme = "dark", path = "/", stored = null, motion = "no-preference", fake = null, before = null, scale = 1, login = true, past = 30, browserClock = null } = {}) {
-    const context = await browser.newContext({ viewport: { width, height }, reducedMotion: motion, deviceScaleFactor: scale });
+  // for the browser's own clock, which then goes on by `tab.clock.fastForward` too. With `sound`, what it plays can be recorded.
+  async function open({ width = 1440, height = 900, theme = "dark", path = "/", stored = null, motion = "no-preference", fake = null, before = null, scale = 1, login = true, past = 30, browserClock = null, sound = false, touch = false } = {}) {
+    const context = await browser.newContext({ viewport: { width, height }, reducedMotion: motion, deviceScaleFactor: scale, hasTouch: touch, bypassCSP: sound });
+    if (sound) await hears(context);
     if (login) await context.request.post(`${site}/api/login`, { data: { username: user, password: "demo-password" } });
     await context.addInitScript(([id, choice]) => {
       localStorage.setItem("asl-rm-theme", id);
@@ -100,6 +101,23 @@ async function checkWebSdr(page, { port, shots, user, only }) {
     is(`${what}: the words fit`, Math.min(words.top, other.top) >= fall.top && Math.max(words.bottom, other.bottom) <= fall.bottom && words.left >= 0 && other.right <= width);
     is(`${what}: no sideways scroll`, await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   };
+  // What is heard, for `seconds`, from the page's first AudioContext, which is the dock's unless an alert came before it.
+  const heard = async (tab, seconds = 0.3, index = 0) => listenTo((await record(tab, seconds))[index]);
+  // The made-up conversation on simplex is this tone, then a fifth of a second of another. Nobody talks for up to 17 seconds.
+  const [SIMPLEX, TONE] = [146.52, 800];
+  const plays = async (tab) => await until(async () => (await heard(tab)).tones.some((hertz) => Math.abs(hertz - TONE) < 8)) || until(async () => (await heard(tab)).tones.some((hertz) => Math.abs(hertz - TONE) < 8));
+  const at = async (tab, megahertz, off = 0) => {
+    const { x, y, width } = await tab.locator(".web-sdr-tuner").boundingBox();
+    return [x + ((megahertz - 145.7) / 2.4) * width + off, y + 30];
+  };
+  const mark = (tab, name) => tab.locator(".web-sdr").getByRole("button", { name }); // with the map off its card is a button too
+  const now = async (tab) => {
+    await tab.waitForFunction(() => !webSdr.frame); // it is painted
+    return (await tab.locator(".web-sdr-now").innerText()).replace(/\s+/g, " ");
+  };
+  const does = (tab, state) => tab.waitForFunction((wanted) => webSdr.listen.state === wanted && !webSdr.frame, state);
+  const sent = (tab, from = 1) => tab.sockets.at(-1).sent.slice(from).map((text) => JSON.parse(text)).map(({ type, action, params }) => (type === "dspcontrol" ? action ?? params : type));
+  const tunes = (offset) => ["connectionproperties", { squelch_level: -150, offset_freq: offset, mod: "nfm", low_cut: -4000, high_cut: 4000, secondary_mod: false }, "start"];
   const showing = (tab) => tab.evaluate(() => [...document.querySelectorAll(".web-sdr, .web-sdr-tab")]
     .filter((element) => element.checkVisibility({ visibilityProperty: true })).map((element) => (element.matches("button") ? "web-sdr-tab" : "web-sdr")));
 
@@ -465,6 +483,212 @@ async function checkWebSdr(page, { port, shots, user, only }) {
       await done("radios, one failing", tab);
     },
 
+    // A click plays what is there, Stop ends it, and nothing plays without one. Heard, and not only said.
+    async listens() {
+      const tab = await open({ sound: true });
+      await drawn(tab, 5);
+      is("before a click the page hasn't asked for sound", await tab.evaluate(() => window.soundTaps.length), 0);
+      is("it says what to do", await now(tab), "Click a repeater or the waterfall to listen");
+      const ridge = mark(tab, "Ridge Hill");
+      await ridge.press("Enter");
+      await does(tab, "on");
+      is("a repeater: what it sends", sent(tab), tunes(400_000));
+      is("a repeater: what it says", [await now(tab), await ridge.getAttribute("aria-current"), await tab.locator(".web-sdr-play").innerText()], ["🔊 Ridge Hill 147.300 FM", "true", "Stop"]);
+      is("a repeater: the keyboard stays on it", await tab.evaluate(() => document.activeElement.title), "Ridge Hill 147.300");
+      await tab.mouse.click(...await at(tab, SIMPLEX));
+      await does(tab, "on");
+      is("the waterfall: what it says", [await now(tab), await ridge.getAttribute("aria-current")], ["🔊 146.520 FM", null]);
+      is("the waterfall: the tone that is there comes out", await plays(tab));
+      if (shots) await tab.screenshot({ path: `${shots}/listening.png` });
+      const play = tab.locator(".web-sdr-play");
+      for (const [what, stop] of [["Stop", () => play.press("Enter")], ["the page's own way", () => tab.evaluate(() => webSdrStop())]]) {
+        const count = sent(tab).length;
+        await stop();
+        await tab.waitForTimeout(50);
+        is(`${what}: silence at once`, (await heard(tab, 0.5)).loud, 0);
+        is(`${what}: it closes the squelch and no more`, sent(tab, 1 + count), [{ squelch_level: 100 }]);
+        is(`${what}: the frequency stays`, [await now(tab), await play.innerText()], ["146.520 FM", "Listen"]);
+        const picture = () => tab.evaluate(() => document.querySelector(".web-sdr canvas").toDataURL());
+        const before = await picture();
+        is(`${what}: the waterfall goes on, on the same connection`, [await until(async () => await picture() !== before), tab.sockets.length, tab.sockets[0].closed()], [true, 1, false]);
+        await play.press("Enter");
+        await does(tab, "on");
+        is(`${what}: Listen brings it back`, await plays(tab));
+      }
+      await tab.reload();
+      await drawn(tab, 5);
+      is("after a reload nothing plays, and nothing of it is remembered", [await tab.evaluate(() => [window.soundTaps.length, webSdr.listen.state, webSdr.listen.tuned]), sent(tab)], [[0, "off", null], []]);
+      await done("listens", tab);
+    },
+
+    // The frequency under the mouse, a finger and the keyboard.
+    async aims() {
+      const tab = await open({ touch: true });
+      await drawn(tab, 5);
+      const label = tab.locator(".web-sdr-aim span");
+      for (const [megahertz, off, wanted] of [[147.3, 0, "Ridge Hill 147.300 FM"], [147.3, 7, "Ridge Hill 147.300 FM"], [147.3, 15, "147.325 FM"], [SIMPLEX, 1, "146.520 FM"], [146.94, -6, "Valley 146.940 FM"], [148.09, 0, "148.090 FM"]]) {
+        await tab.mouse.move(...await at(tab, megahertz, off));
+        is(`under the mouse at ${megahertz} ${off}`, await label.innerText(), wanted);
+        const words = await box(tab, ".web-sdr-aim span");
+        is(`and inside the window, at ${megahertz} ${off}`, [words.left >= 0, words.right <= 1440], [true, true]);
+      }
+      if (shots) await tab.screenshot({ path: `${shots}/aim-end.png` });
+      await tab.mouse.move(700, 300);
+      is("gone with the mouse", await label.isVisible(), false);
+      is("pointing isn't tuning", sent(tab), []);
+
+      const slider = tab.getByRole("slider", { name: "Frequency on the waterfall" });
+      await mark(tab, "Ridge Hill").focus();
+      await tab.keyboard.press("Tab");
+      is("the keyboard comes to the waterfall after the repeaters", await slider.evaluate((element) => element === document.activeElement));
+      is("and starts in the middle", await label.innerText(), "146.900 FM");
+      for (let step = 0; step < 9; step += 1) await tab.keyboard.press("ArrowRight");
+      is("right goes up by 5 kHz", await slider.getAttribute("aria-valuetext"), "146.945 FM");
+      await tab.keyboard.press("ArrowLeft");
+      is("left goes down", [await slider.getAttribute("aria-valuetext"), await label.innerText()], ["Valley 146.940 FM", "Valley 146.940 FM"]);
+      if (shots) await tab.screenshot({ path: `${shots}/aim-keys.png` });
+      await tab.keyboard.press("Enter");
+      await does(tab, "on");
+      is("Enter tunes", [await now(tab), sent(tab)], ["🔊 Valley 146.940 FM", tunes(40_000)]);
+      await tab.keyboard.press("ArrowRight");
+      is("and pointing elsewhere still isn't tuning", [await label.innerText(), await now(tab)], ["146.945 FM", "🔊 Valley 146.940 FM"]);
+
+      await tab.mouse.move(...await at(tab, 147.0));
+      await tab.mouse.down();
+      await tab.mouse.move(...await at(tab, 146.2), { steps: 5 });
+      is("dragged, it follows", await label.innerText(), "146.200 FM");
+      await tab.mouse.up();
+      is("and tunes where it is let go", await now(tab), "🔊 146.200 FM");
+      await tab.touchscreen.tap(...await at(tab, 147.3, 12));
+      is("a finger is less exact", await now(tab), "🔊 Ridge Hill 147.300 FM");
+      // A finger that moves makes no click. An automated browser has no way to move one, so these are the events alone.
+      const [from, to] = [await at(tab, 146.0), await at(tab, 147.9)];
+      const drag = (away) => tab.locator(".web-sdr-tuner").evaluate((element, [[x1, y1], [x2, y2], ends]) => {
+        const send = (type, clientX, clientY) => element.dispatchEvent(new PointerEvent(type, { pointerType: "touch", pointerId: 9, isPrimary: true, bubbles: true, clientX, clientY }));
+        send("pointerdown", x1, y1);
+        for (let step = 1; step <= 4; step += 1) send("pointermove", x1 + ((x2 - x1) * step) / 4, y1);
+        const seen = document.querySelector(".web-sdr-aim span").textContent;
+        send(ends, x2, y2);
+        send("pointerleave", x2, y2);
+        return seen;
+      }, [from, away ? [to[0], 100] : to, away === "canceled" ? "pointercancel" : "pointerup"]);
+      is("dragged up out of the picture, it changes nothing", [await drag("out"), await now(tab)], ["147.900 FM", "🔊 Ridge Hill 147.300 FM"]);
+      is("nor when the browser takes the finger for something else", [await drag("canceled"), await now(tab)], ["147.900 FM", "🔊 Ridge Hill 147.300 FM"]);
+      is("dragged along it, it tunes where it ends", [await drag(), await now(tab), await label.isVisible()], ["147.900 FM", "🔊 147.900 FM", false]);
+      await done("aims", tab);
+    },
+
+    // The volume, a browser that stops the sound, and the alerts' chime, which has a sound of its own.
+    async hushed() {
+      const tab = await open({ sound: true, browserClock: "2026-12-31T12:00:00Z" });
+      await drawn(tab, 5);
+      const chimes = async (index) => {
+        const [all] = await Promise.all([record(tab, 1), tab.evaluate(() => chime())]);
+        return [880, 1320].map((hertz) => strength(all[index], hertz) > 10 * strength(all[index], 1100) && strength(all[index], hertz) > 0.001);
+      };
+      await tab.mouse.click(700, 300); // the browser wants a click first
+      await tab.evaluate(() => chime());
+      await tab.waitForFunction(() => window.soundTaps[0]?.audio.state === "running");
+      is("the chime, before anyone listens", await chimes(0), [true, true]);
+      await tab.mouse.click(...await at(tab, SIMPLEX));
+      await does(tab, "on");
+      const mine = (seconds) => heard(tab, seconds, 1);
+      const steady = () => until(async () => (await mine()).tones.some((hertz) => Math.abs(hertz - TONE) < 8));
+      is("it plays", await steady() || await steady());
+      is("the chime, while it plays", await chimes(0), [true, true]);
+      is("and it plays on", await until(async () => (await mine()).loud > 0.05));
+
+      const volume = tab.getByRole("slider", { name: "Volume" });
+      const saved = () => tab.evaluate(() => JSON.parse(localStorage.getItem("asl-rm-web-sdr-dock"))?.volume);
+      const loud = async () => (await mine(0.5)).loud;
+      const full = await loud();
+      await volume.fill("35");
+      await tab.waitForTimeout(100);
+      const half = await loud();
+      is("the volume: quieter", half > 0.005 && half < full * 0.6);
+      is("the volume: remembered", await saved(), 0.35);
+      await volume.fill("0");
+      await does(tab, "muted");
+      await tab.waitForTimeout(200);
+      is("the volume: nothing at 0", await loud() < 1e-6);
+      is("at 0 nobody listens", [await now(tab), await tab.locator(".web-sdr-play").innerText(), await tab.evaluate(() => webSdr.listen.active), await saved()], ["🔇 146.520 FM, muted", "Listen", false, 0.35]);
+      if (shots) await tab.screenshot({ path: `${shots}/muted.png` });
+      await tab.locator(".web-sdr-play").click();
+      await does(tab, "on");
+      is("Listen brings back the last that could be heard", [await volume.inputValue(), await until(async () => await loud() > 0.005)], ["35", true]);
+
+      const stops = async () => {
+        await tab.evaluate(() => window.soundTaps[1].audio.suspend());
+        await does(tab, "blocked");
+      };
+      await stops();
+      is("the browser stops it: it says so, beside Listen", [await now(tab), await tab.locator(".web-sdr-play").innerText(), await tab.evaluate(() => webSdr.listen.active)], ["146.520 FM Your browser stopped the sound", "Listen", false]);
+      if (shots) await tab.screenshot({ path: `${shots}/blocked.png` });
+      await tab.evaluate(() => document.dispatchEvent(new Event("visibilitychange"))); // the tab shows
+      await does(tab, "on");
+      is("back within a minute: it resumes", [await now(tab), await until(async () => await loud() > 0.005)], ["🔊 146.520 FM", true]);
+      await stops();
+      const connected = tab.sockets.length;
+      await tab.clock.fastForward(10_000);
+      await tab.clock.fastForward(51_000);
+      await does(tab, "off");
+      await tab.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+      await tab.evaluate(() => window.soundTaps[1].audio.resume());
+      is("after a minute: silence, and it still says so", [await loud(), await now(tab)], [0, "146.520 FM Your browser stopped the sound"]);
+      await tab.locator(".web-sdr-play").click();
+      await does(tab, "on");
+      is("until someone clicks", [await now(tab), await until(async () => await loud() > 0.005)], ["🔊 146.520 FM", true]);
+      is("with a connection of its own at most", tab.sockets.length <= connected + 1);
+      await tab.reload();
+      await drawn(tab, 5);
+      is("the volume: still that after a reload", await tab.locator(".web-sdr-volume").inputValue(), "35");
+      await done("hushed", tab);
+    },
+
+    // The band changes under a listener. Here only for this page, by messages put in between.
+    async moves() {
+      for (const [theme, width] of [["dark", 1440], ["light", 700]]) {
+        let socket = null;
+        const tab = await open({ theme, width, fake: (one) => {
+          socket = one;
+          one.connectToServer();
+        } });
+        const config = (value) => socket.send(JSON.stringify({ type: "config", value }));
+        await drawn(tab, 5);
+        await mark(tab, "Ridge Hill").click();
+        await does(tab, "on");
+        const marks = await tab.locator(".web-sdr-mark").evaluateAll((all) => all.map((mark) => mark.getBoundingClientRect()).map(({ left, right }) => left >= 0 && right <= innerWidth));
+        is(`moves, ${width}: the repeaters are all there`, marks, [true, true]);
+        const fitted = async (what) => {
+          const [dock, head, fall] = [await box(tab, ".web-sdr"), await box(tab, ".web-sdr-head"), await box(tab, ".web-sdr-fall")];
+          is(`${what}, ${width}: there is room`, [head.bottom <= fall.top, fall.bottom - fall.top >= 80, Math.round(dock.bottom), await tab.evaluate(() => document.querySelector(".web-sdr-head").scrollWidth <= innerWidth)], [true, true, 900, true]);
+          if (shots) await tab.screenshot({ path: `${shots}/${what}-${theme}.png` });
+        };
+        await fitted("listening");
+        config({ samp_rate: 2_048_000, profile_id: "2m-high" });
+        config({ center_freq: 147_000_000 });
+        await tab.waitForFunction(() => document.querySelector(".web-sdr-band").innerText.includes("145.976"));
+        await does(tab, "on");
+        is(`moves, ${width}: in range it carries on`, await now(tab), "🔊 Ridge Hill 147.300 FM");
+        config({ samp_rate: 2_048_000, profile_id: "70cm" });
+        config({ center_freq: 444_000_000 });
+        await does(tab, "off");
+        is(`moves, ${width}: out of range it says why`, [await now(tab), await tab.locator(".web-sdr-play").isVisible()], ["Audio stopped: the radio moved to VHF 70 cm.", false]);
+        await fitted("moved-away");
+        config({ samp_rate: 2_400_000, profile_id: "2m" });
+        config({ center_freq: 146_900_000 });
+        await named(tab, "VHF 2 m");
+        is(`moves, ${width}: and back, it waits for a click`, [await now(tab), await tab.locator(".web-sdr-play").innerText()], ["Ridge Hill 147.300 FM", "Listen"]);
+        await tab.locator(".web-sdr-play").click();
+        await does(tab, "on");
+        const pick = tab.getByRole("combobox", { name: "Radio" });
+        await pick.selectOption("UHF 70 cm");
+        await named(tab, "UHF 70 cm");
+        is(`moves, ${width}: another radio stops it`, [await tab.evaluate(() => webSdr.listen.state), await now(tab)], ["off", "Click a repeater or the waterfall to listen"]);
+        await done(`moves, ${width}`, tab);
+      }
+    },
+
     // The Web SDR's own page: a link for people who are logged in.
     async own() {
       const tab = await open();
@@ -540,23 +764,24 @@ async function checkWebSdr(page, { port, shots, user, only }) {
       for (const [theme, width] of [["dark", 1440], ["light", 700]]) {
         const tab = await open({ theme, width, browserClock: "2026-12-31T12:00:00Z" });
         await drawn(tab, 30);
-        // No line came in those hours either, so it connects once more, and the mouse has started the four hours over.
+        // The mouse starts the four hours over. No line came in those three either, so it may connect once more: not where one
+        // was still on its way.
         for (const turn of [0, 1]) {
           await tab.mouse.move(300 + turn, 300);
           await tab.clock.fastForward(3 * 3_600_000);
-          await closed(tab, turn);
           await tab.clock.fastForward(10_000);
-          await watching(tab, turn + 2);
+          await tab.waitForFunction(() => webSdr.when.state === "watching");
           await drawn(tab, 30);
         }
         await tab.clock.fastForward(4 * 3_600_000);
         await says(tab, "Paused, since nobody has used this page for 4 hours.");
-        is("paused: it let go", await closed(tab, 2));
+        const before = tab.sockets.length;
+        is("paused: it let go", await closed(tab, before - 1));
         is("paused: the last picture stays, dimmed", await dimmed(tab), [true, true]);
         await fits(tab, `paused, ${width}`, width);
         if (shots) await tab.screenshot({ path: `${shots}/paused-${theme}.png` });
         await tab.getByRole("button", { name: "Resume" }).press("Enter");
-        await watching(tab, 4);
+        await watching(tab, before + 1);
         await drawn(tab, 5);
         is("paused: the keyboard stays in the dock", await tab.evaluate(() => document.activeElement.closest(".web-sdr") !== null));
         await done(`paused, ${width}`, tab);
@@ -608,6 +833,8 @@ async function checkWebSdr(page, { port, shots, user, only }) {
           await route.fulfill({ response: reply, json: boot });
         }) });
         await drawn(tab, 5);
+        await mark(tab, "Ridge Hill").click();
+        await does(tab, "on");
         await tab.locator("#account-menu-label").click();
         await tab.locator("#account-btn").click();
         await tab.locator("#account-dialog input").first().pressSequentially("unsaved");
@@ -618,6 +845,7 @@ async function checkWebSdr(page, { port, shots, user, only }) {
           is(`${what}: the dock stays`, await showing(tab), ["web-sdr"]);
         } else {
           is(`${what}: it lets go`, await closed(tab, 0));
+          is(`${what}: and plays nothing`, await tab.evaluate(() => [webSdr.listen.state, webSdr.player.runs]), ["off", false]);
           is(`${what}: nothing of it is left`, await tab.evaluate(() => [document.querySelectorAll("[class^=web-sdr]").length, "webSdr" in document.documentElement.dataset,
             getComputedStyle(document.body).paddingBottom, "web_sdr" in state.boot]), [0, false, "0px", false]);
           await tab.setViewportSize({ width: 600, height: 900 });
@@ -658,9 +886,16 @@ async function checkWebSdr(page, { port, shots, user, only }) {
         await first.clock.fastForward(400_000);
         await watching(first, 3);
         await drawn(first, 5);
-        await second.getByRole("button", { name: "Try now" }).click();
+        await press("busy"); // still as busy for the other one, whom a click gets in all the same
+        await mark(second, "Ridge Hill").click();
         await watching(second, 2);
-        await drawn(second, 5);
+        await does(second, "on");
+        is("busy: a click on a repeater listens", await now(second), "🔊 Ridge Hill 147.300 FM");
+        for (let turn = 0; turn < 12; turn += 1) { // with a picture all along, or it would connect again
+          await second.clock.fastForward(9000);
+          await second.waitForTimeout(250);
+        }
+        is("busy: and keeps its place", [second.sockets.length, second.sockets[1].closed()], [2, false]);
       } finally {
         await press("start");
       }
@@ -713,7 +948,7 @@ async function checkWebSdr(page, { port, shots, user, only }) {
   // more would leave it busy.
   const wanted = Object.keys(parts).filter((name) => !only.length || only.includes(name));
   const alone = ["band", "pressed", "radios", "own", "busy"].filter((name) => wanted.includes(name));
-  const longest = ["room", "small", "states"]; // first, so that none of them is left over
+  const longest = ["room", "small", "states", "listens", "hushed"]; // first, so that none of them is left over
   const together = wanted.filter((name) => !alone.includes(name)).sort((a, b) => longest.includes(b) - longest.includes(a));
   await Promise.all([1, 2, 3].map(async () => { while (together.length) await run(together.shift()); }));
   await tidy();

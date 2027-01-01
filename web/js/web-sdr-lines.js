@@ -29,18 +29,23 @@ function webSdrLines(data, { fft_size: bins, fft_compression: compression }) {
   return lines;
 }
 
+// Four bits of compressed data, which move `state`, { value, place }, to the next value. A line and the audio
+// (js/web-sdr-sound.js) are the same code.
+function webSdrDecode(state, code) {
+  const step = WEB_SDR_STEPS[state.place];
+  const move = (step >> 3) + (code & 4 ? step : 0) + (code & 2 ? step >> 1 : 0) + (code & 1 ? step >> 2 : 0);
+  state.value = Math.max(-32768, Math.min(32767, code & 8 ? state.value - move : state.value + move));
+  state.place = Math.max(0, Math.min(WEB_SDR_STEPS.length - 1, state.place + WEB_SDR_MOVES[code & 7]));
+  return state.value;
+}
+
 // One compressed line. Each starts from nothing, so none needs the one before.
 function webSdrUnpack(line) {
   const levels = new Float32Array(line.length * 2 - WEB_SDR_PADDING);
-  let value = 0;
-  let place = 0;
+  const state = { value: 0, place: 0 };
   for (let at = 0; at < line.length * 2; at += 1) {
-    const code = at % 2 ? line[at >> 1] >> 4 : line[at >> 1] & 15; // the low half comes first
-    const step = WEB_SDR_STEPS[place];
-    const move = (step >> 3) + (code & 4 ? step : 0) + (code & 2 ? step >> 1 : 0) + (code & 1 ? step >> 2 : 0);
-    value = Math.max(-32768, Math.min(32767, code & 8 ? value - move : value + move));
-    place = Math.max(0, Math.min(WEB_SDR_STEPS.length - 1, place + WEB_SDR_MOVES[code & 7]));
-    if (at >= WEB_SDR_PADDING) levels[at - WEB_SDR_PADDING] = value / 100;
+    const level = webSdrDecode(state, at % 2 ? line[at >> 1] >> 4 : line[at >> 1] & 15) / 100; // the low half comes first
+    if (at >= WEB_SDR_PADDING) levels[at - WEB_SDR_PADDING] = level;
   }
   return levels;
 }

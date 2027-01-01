@@ -40,7 +40,7 @@ Its `nodes.ini` gives every node a `role` and `label` (the event hubs through ho
 
 #### The made-up Web SDR
 
-`url = demo` under `[web_sdr]` in its `asl-rm.ini` gives this demo a made-up [Web SDR](web-sdr.md), for the page to connect to without a receiver. It is a WebSocket at `demo-web-sdr/ws/` on the dashboard's own port and sends what a real OpenWebRX+ sends: the same messages in the same order, and a compressed waterfall of nine lines a second. The captures in [`tests/web_sdr/`](../tests/web_sdr/README.md) are the standard for that. So far it has no sound and no bookmarks of its own.
+`url = demo` under `[web_sdr]` in its `asl-rm.ini` gives this demo a made-up [Web SDR](web-sdr.md), for the page to connect to without a receiver. It is a WebSocket at `demo-web-sdr/ws/` on the dashboard's own port and sends what a real OpenWebRX+ sends: the same messages in the same order, and a compressed waterfall of nine lines a second. The captures in [`tests/web_sdr/`](../tests/web_sdr/README.md) are the standard for that. It has no bookmarks of its own yet.
 
 | Radio | Band | What is on it |
 | --- | --- | --- |
@@ -50,9 +50,10 @@ Its `nodes.ini` gives every node a `role` and `label` (the event hubs through ho
 
 - **The site's repeaters** are on the air exactly while they transmit in the demo, at the `frequency` in `nodes.ini`. Canyon Point has none there, so it isn't received. The others keep to scripts of their own (`STATIONS` in `asl_rm/demo_air.py`).
 - **Who is on the air, and how strong,** comes from one place, `Air.signals` in `asl_rm/demo_air.py`.
+- **Sound** (`asl_rm/demo_sound.py`) is made for each viewer who asked for it: two tones in turn for an FM signal, other ones on each frequency, hiss for nobody, and next to nothing for the steady carrier. The DMR repeater is tones in DMR and hiss in FM. It goes by the squelch, mode and filter a viewer sets, drops the rest of a message after a setting it won't take, and plays on for 0.4 seconds after the squelch closes, all as a real one does.
 - **A viewer moves itself** to the other radio with `setsdr`. As on a real one, `selectprofile` changes the band for everyone on that radio, which the dashboard's page never sends.
 - **Who may connect:** whoever gets the Web SDR's address. To anyone else, and outside demo mode, the address doesn't exist. It takes 20 viewers, like a real one, and tells the next that it is full.
-- **It makes lines only while someone watches,** one for each radio however many watch it. On a desktop computer the whole demo took about 5% of one processor with no viewer, and about 7% with one or ten.
+- **It makes lines only while someone watches,** one for each radio however many watch it. On a desktop computer the whole demo took about 5% of one processor with no viewer, and about 7% with one. Each listener adds about 1%: ten took 18% in all.
 
 **Its own page,** at `demo-web-sdr/` and behind **Web SDR's page ↗** in the dock, says how it is now and has a button for each state a real one can be in. Each button is also a plain request:
 
@@ -154,16 +155,18 @@ The demo's traffic never shows as a difference: both pages get the same recordin
 
 ### Checking the Web SDR dock
 
-`tools/web-sdr-check.sh` opens a running hub demo in a browser, in many windows, and checks the [Web SDR dock](web-sdr.md#the-dock) there: what it shows, hiding, height and what is remembered, the room it leaves at six window sizes, where it must not be, a change of band, connections that end, what it says when there is nothing to show and who gets **Check the setup**, several radios, nonsense from the Web SDR, when it lets go (hours pass in a moment there, by the browser's clock), a login that ends, and the made-up one's own page. Run it for every change to the dock, in all three browsers and with the map on and off:
+`tools/web-sdr-check.sh` opens a running hub demo in a browser, in many windows, and checks the [Web SDR dock](web-sdr.md#the-dock) there: what it shows, hiding, height and what is remembered, the room it leaves at six window sizes, where it must not be, a change of band, connections that end, what it says when there is nothing to show and who gets **Check the setup**, several radios, listening (below), nonsense from the Web SDR, when it lets go (hours pass in a moment there, by the browser's clock), a login that ends, and the made-up one's own page. Run it for every change to the dock, in all three browsers and with the map on and off:
 
 ```bash
 tools/web-sdr-check.sh 8701                                       # a demo from tools/demo.sh start hub 8701
 tools/web-sdr-check.sh 8701 --browser webkit --shots /tmp/dock    # firefox or webkit; --shots writes pictures to look at
 ```
 
-It takes about a minute and a half, prints what is wrong, how many checks there were and how long each part took, and exits 0, 1 if anything is wrong, or 2 if it couldn't check. It presses the buttons of that demo's made-up Web SDR, for everyone on it, and ends with `start`. Parts that leave it alone run side by side, three at a time, and `--only paused,busy` runs just these. Run one browser at a time: where the computer can't keep up, waits run out. An automated browser shows every tab, so a hidden one is imitated.
+It takes about two minutes, prints what is wrong, how many checks there were and how long each part took, and exits 0, 1 if anything is wrong, or 2 if it couldn't check. It presses the buttons of that demo's made-up Web SDR, for everyone on it, and ends with `start`. Parts that leave it alone run side by side, three at a time, and `--only paused,busy` runs just these. Run one browser at a time: where the computer can't keep up, waits run out. An automated browser shows every tab, so a hidden one is imitated.
 
-What needs no page is tested in plain `node` on every commit (`tests/test_web_sdr_page.py` and `tests/test_web_sdr_letting_go.py`, skipped without `node`): decoding the waterfall, placing frequencies, adding up settings, what a connection does and may send, and when the page connects, tries again, lets go and gives up, on a made-up clock, also with 60 pages on one Web SDR. Odd values in everything a Web SDR sends are among them, since none may hang the page or break it.
+Sound is measured, not listened to: all that the page would play goes through a tap instead of to the speakers (`tools/web-sdr-check/sound.js`), so a run is silent. It checks that the tone of the signal that was clicked comes out, that there is nothing after **Stop**, at volume 0 and before any click, and that the alerts' chime still sounds.
+
+What needs no page is tested in plain `node` on every commit (`tests/test_web_sdr_page.py`, `tests/test_web_sdr_listening.py` and `tests/test_web_sdr_letting_go.py`, skipped without `node`): decoding the waterfall and the audio, laying it end to end for a sound card whose clock is off, that nothing plays without a click in any state, placing frequencies, adding up settings, what a connection does and may send, and when the page connects, tries again, lets go and gives up, on a made-up clock, also with 60 pages on one Web SDR. Odd values in everything a Web SDR sends are among them, since none may hang the page or break it.
 
 ### A real Web SDR to try things on
 

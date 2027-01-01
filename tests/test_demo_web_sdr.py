@@ -15,7 +15,7 @@ from aiohttp import WSServerHandshakeError
 
 from asl_rm import demo_web_sdr
 from test_web_sdr import Site
-from web_sdr_viewer import LIMIT, Viewer, capture, captured, dB, decode, kind, power
+from web_sdr_viewer import LIMIT, Viewer, capture, captured, dB, decode, decode_audio, kind, power, tone
 
 ON = "[web_sdr]\nurl = demo\n"
 SOCKET = "/demo-web-sdr/ws/"
@@ -123,7 +123,7 @@ class MovingTests(DemoWebSdrCase):
             for text in ("", "hello", "[]", "3", "[" * 4000, '{"type": "setsdr"}', '{"type": "setsdr", "params": {"sdr": ["uhf"]}}',
                          '{"type": "setsdr", "params": "uhf"}', '{"type": "setsdr", "params": {"sdr": "hf"}}',
                          '{"type": "selectprofile", "params": {"profile": "vhf|6m"}}', '{"type": ["setsdr"], "params": {"sdr": "uhf"}}',
-                         '{"type": "setfrequency", "params": {"frequency": 147000000}}', '{"type": "dspcontrol", "action": "start"}'):
+                         '{"type": "setfrequency", "params": {"frequency": 147000000}}', '{"type": "dspcontrol", "action": "stop"}'):
                 await viewer.socket.send_str(text)
             await viewer.socket.send_bytes(b"\x01")
             await viewer.send("setsdr", params={"sdr": "uhf"})  # an answer to this means that all before it was read
@@ -213,6 +213,161 @@ class WaterfallTests(DemoWebSdrCase):
                 await other.send("setsdr", params={"sdr": "uhf"})
                 await other.until(lambda message: kind(message) == "config" and message["value"].get("center_freq"))
                 self.assertEqual(making(), ["made-up Web SDR: uhf", "made-up Web SDR: vhf"])
+            async with asyncio.timeout(LIMIT):
+                while making():
+                    await asyncio.sleep(0.01)
+
+
+class SoundTests(DemoWebSdrCase):
+    """What a listener gets, on a clock the test sets. It is held to the decoder, and the decoder to the real one's audio."""
+
+    SIMPLEX, CALLS, EMPTY, CARRIER = 146_520_000, 147_180_000, 146_200_000, 147_660_000  # STATIONS in demo_air.py
+    STOP = {"squelch_level": 100}
+    TALKS = NOON - NOON % 53 + 2  # somebody on SIMPLEX, in the first of the overs, which is 9 seconds long
+
+    async def viewer_at(self, site, viewer, moment):
+        """A viewer that has had its opening, at this moment of the demo's script."""
+        site.engine.clock = lambda: moment
+        await viewer.opening()
+
+    def test_the_decoder_reads_a_real_ones_audio(self):
+        for name in ("audio-fm", "audio-stop"):
+            expected = capture(name)["expected"]
+            samples = decode_audio([message for message in captured(name) if kind(message) == "audio"])
+            self.assertEqual(len(samples), expected["samples"])
+            self.assertEqual(tone(samples[:1200])[0], expected["tone_hz"])
+
+    async def test_nobody_gets_audio_who_hasnt_asked_for_it(self):
+        async with Site(ON, demo=True) as site, Viewer(site.client) as viewer, Viewer(site.client) as other:
+            await self.viewer_at(site, viewer, self.TALKS)
+            await other.opening()
+            await other.send("dspcontrol", params={"squelch_level": -150})  # tuning alone isn't enough
+            await viewer.listen(self.SIMPLEX)
+            await viewer.hear(4)
+            await other.line()
+            self.assertNotIn("audio", [kind(message) for message in other.got])
+
+    async def test_it_is_packed_as_a_real_ones_and_in_time(self):
+        async with Site(ON, demo=True) as site, Viewer(site.client) as viewer:
+            await self.viewer_at(site, viewer, self.TALKS)
+            await viewer.listen(self.SIMPLEX)
+            heard = await viewer.hear(20)
+            real = {len(message) for message in captured("audio-fm") if kind(message) == "audio"}
+            self.assertEqual({len(message) for message in heard}, real)
+            self.assertEqual(len(decode_audio(heard)) % 750, 0, "it begins with a SYNC")
+
+    async def test_each_signal_has_tones_of_its_own_and_an_empty_channel_hisses(self):
+        found = {}
+        async with Site(ON, demo=True) as site:
+            for name, frequency, cycle, second in (("simplex", self.SIMPLEX, 53, 2), ("repeater", 146_880_000, 47, 5), ("nobody", self.EMPTY, 53, 2),
+                                                   ("between overs", self.SIMPLEX, 53, 9.5), ("carrier", self.CARRIER, 60, 2), ("calls", self.CALLS, 41, 5)):
+                async with Viewer(site.client) as viewer:
+                    await self.viewer_at(site, viewer, NOON - NOON % cycle + second)
+                    await viewer.listen(frequency)
+                    samples = decode_audio(await viewer.hear(4))
+                    found[name] = (*tone(samples[200:1400]), max(map(abs, samples[200:])))
+        for name in ("simplex", "repeater"):
+            self.assertGreater(found[name][1], 0.9, name)
+        self.assertNotEqual(found["simplex"][0], found["repeater"][0])
+        for name in ("nobody", "between overs", "calls"):
+            self.assertLess(found[name][1], 0.3, name)
+            self.assertGreater(found[name][2], 3000, name)
+        self.assertLess(found["carrier"][2], found["nobody"][2] / 4, "a carrier is quiet")
+
+    async def test_a_repeater_is_heard_while_it_transmits(self):
+        async with Site(ON, demo=True) as site:
+            for second in (1, 18, 58, 133):
+                async with Viewer(site.client) as viewer:
+                    await self.viewer_at(site, viewer, NOON + second)
+                    await viewer.listen(147_300_000)
+                    heard = tone(decode_audio(await viewer.hear(4))[200:1400])[1] > 0.9
+                    self.assertEqual(heard, (await site.engine.node_io.read("1990"))["tx_keyed"], second)
+
+    async def test_closing_the_squelch_ends_it_after_a_moment_and_opening_it_brings_it_back(self):
+        async with Site(ON, demo=True) as site, Viewer(site.client) as viewer:
+            await self.viewer_at(site, viewer, self.TALKS)
+            await viewer.listen(self.SIMPLEX)
+            await viewer.hear(3)
+            await viewer.send("dspcontrol", params=self.STOP)
+            start = len(viewer.got)
+            for _ in range(12):  # more than a second
+                await viewer.line()
+            after = [kind(message) for message in viewer.got[start:]]
+            self.assertTrue(4 <= after.count("audio") <= 9, after.count("audio"))
+            self.assertNotIn("audio", after[len(after) // 2 + 3:])
+            self.assertIn("waterfall", after)
+            await viewer.send("dspcontrol", params={"squelch_level": -150})
+            heard = [message for message in viewer.got if kind(message) == "audio"] + await viewer.hear(6)
+            self.assertEqual(len(decode_audio(heard)), 750 * len(heard), "it carries on in the middle of a block")
+
+    async def test_the_squelch_goes_by_the_signal_on_the_channel(self):
+        """By the sum in tests/web_sdr/README.md: -50.8 for the noise in FM, and a signal's own power, here -24, over it."""
+        async with Site(ON, demo=True) as site:
+            for frequency, squelch, opens in ((self.EMPTY, -52, True), (self.EMPTY, -49, False), (self.SIMPLEX, -26, True), (self.SIMPLEX, -22, False)):
+                async with Viewer(site.client) as viewer:
+                    await self.viewer_at(site, viewer, self.TALKS)
+                    await viewer.listen(frequency, squelch)
+                    start = len(viewer.got)
+                    for _ in range(4):
+                        await viewer.line()
+                    self.assertEqual("audio" in [kind(message) for message in viewer.got[start:]], opens, (frequency, squelch))
+
+    async def test_a_digital_mode_plays_on_with_the_squelch_closed_and_has_only_its_own_calls(self):
+        async with Site(ON, demo=True) as site, Viewer(site.client) as viewer:
+            await self.viewer_at(site, viewer, NOON - NOON % 41 + 5)
+            await viewer.listen(self.CALLS, mod="dmr", low_cut=-6250, high_cut=6250)
+            self.assertGreater(tone(decode_audio(await viewer.hear(4))[200:1400])[1], 0.9)
+            await viewer.send("dspcontrol", params=self.STOP)
+            await viewer.hear(12)
+            await viewer.listen(self.SIMPLEX, mod="dmr")
+            start = len(viewer.got)
+            for _ in range(12):
+                await viewer.line()
+            self.assertNotIn("audio", [kind(message) for message in viewer.got[start + 30:]])
+
+    async def test_what_it_wont_take_ends_the_message(self):
+        async with Site(ON, demo=True) as site, Viewer(site.client) as viewer:
+            await self.viewer_at(site, viewer, self.TALKS)
+            await viewer.listen(self.SIMPLEX)
+            await viewer.hear(2)
+            for wrong in ({"offset_freq": 40000.5}, {"offset_freq": 10 ** 400}, {"offset_freq": True}, {"mod": "new"}, {"mod": ["nfm"]}, {"low_cut": "x"}, {"high_cut": None},
+                          {"secondary_mod": 3}, {"squelch_level": "100"}, {"squelch_level": float("inf")}, {"squelch_level": 10 ** 400}):
+                await viewer.send("dspcontrol", params={**wrong, **({} if "squelch_level" in wrong else self.STOP)})
+            await viewer.send("connectionproperties", params={"output_rate": 12000, "hd_output_rate": 48000})
+            self.assertGreater(tone(decode_audio((await viewer.hear(24))[-4:])[:600])[1], 0.8, "it is still open and where it was")
+
+    async def test_on_another_radio_it_takes_another_start_and_on_another_band_none(self):
+        with mock.patch.object(demo_web_sdr, "BAND_SECONDS", 0):
+            async with Site(ON, demo=True) as site, Viewer(site.client) as viewer:
+                await self.viewer_at(site, viewer, self.TALKS)
+                await viewer.listen(self.SIMPLEX)
+                await viewer.hear(2)
+                await viewer.send("selectprofile", params={"profile": "vhf|70cm"})
+                await viewer.until(lambda message: kind(message) == "config" and "center_freq" in message["value"])
+                await viewer.hear(4)
+                await viewer.send("setsdr", params={"sdr": "uhf"})
+                await viewer.until(lambda message: kind(message) == "config" and message["value"].get("center_freq"))
+                start = len(viewer.got)
+                await viewer.send("dspcontrol", params={"squelch_level": -150})
+                for _ in range(4):
+                    await viewer.line()
+                self.assertNotIn("audio", [kind(message) for message in viewer.got[start:]])
+                await viewer.send("dspcontrol", action="start")
+                await viewer.hear(1)
+
+    async def test_it_makes_sound_only_for_who_listens(self):
+        async with Site(ON, demo=True) as site:
+            def making():
+                return [task for task in asyncio.all_tasks() if "Web SDR: sound" in task.get_name()]
+
+            async with Viewer(site.client) as viewer, Viewer(site.client) as other:
+                await self.viewer_at(site, viewer, self.TALKS)
+                await other.opening()
+                self.assertEqual(making(), [])
+                for _ in range(5):
+                    await viewer.listen(self.SIMPLEX)
+                await viewer.hear(1)
+                self.assertEqual(len(making()), 1)
             async with asyncio.timeout(LIMIT):
                 while making():
                     await asyncio.sleep(0.01)

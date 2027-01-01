@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Checks the Web SDR dock in a browser, on a running hub demo (tools/demo.sh start hub PORT), whose made-up Web SDR it
 # uses: that it opens, hides and remembers, leaves the page its room, follows a change of band, says what is wrong when there
-# is nothing to show, lets go when it is only watching, switches radios, and never connects where or when it shouldn't.
+# is nothing to show, lets go when it is only watching, switches radios, and never connects where or when it shouldn't. And
+# that a click listens: what would come out of the speakers is measured, and kept from them.
 #
 #   tools/web-sdr-check.sh PORT [--browser firefox|webkit] [--shots DIR] [--only PART[,PART]...]
 #
@@ -69,7 +70,7 @@ trap 'exit 143' TERM
 browser open about:blank "${engine[@]}" > "$work/open.txt" 2>&1 || refuse "playwright-cli can't open a browser: $(tail -n 3 "$work/open.txt")"
 {
   echo "async (page) => {"
-  cat "$TOOLS/web-sdr-check/run.js"
+  cat "$TOOLS/web-sdr-check/run.js" "$TOOLS/web-sdr-check/sound.js"
   node -e 'const [port, shots, only] = process.argv.slice(1);
     console.log(`return JSON.stringify(await checkWebSdr(page, ${JSON.stringify({ port, shots, user: "demo-admin", only: only.split(",").filter(Boolean) })}));`)' "$port" "$shots" "$only"
   echo "}"

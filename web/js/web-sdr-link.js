@@ -28,6 +28,7 @@ function webSdrAddress(url, page) {
 // Connects, and says through `on` what comes of it:
 //   band(band)     the band shown now (webSdrBand), or null from the first sign of a change until all of it is known
 //   line(levels)   a waterfall line of that band (webSdrLines)
+//   sound(data)    an audio message after its type byte, whatever the band is: webSdrSound loses its place without one (optional)
 //   radios()       `radios` is another list (optional)
 //   radioless()    the Web SDR has no radio that works; it stays connected, and a band follows once one does (optional)
 //   reached()      `reached` is another (optional)
@@ -172,8 +173,10 @@ function webSdrConnect(address, on, { open = (to) => new WebSocket(to), clock = 
       if (typeof data === "string") greet(data);
     } else if (typeof data === "string") {
       read(data);
-    } else if (band && data.byteLength && new Uint8Array(data)[0] === 1) {
-      for (const levels of webSdrLines(new Uint8Array(data, 1), link.settings)) on.line(levels);
+    } else if (data.byteLength) {
+      const [type] = new Uint8Array(data, 0, 1);
+      if (type === 2) on.sound?.(new Uint8Array(data, 1));
+      else if (type === 1 && band) for (const levels of webSdrLines(new Uint8Array(data, 1), link.settings)) on.line(levels);
     }
   };
   return link;

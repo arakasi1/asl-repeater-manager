@@ -40,6 +40,35 @@ function webSdrWithin({ low, high }, frequency) {
   return frequency >= low && frequency <= high;
 }
 
+const WEB_SDR_STEP_HZ = 5000; // where nothing is marked, a frequency is a multiple of this
+
+// The nearest frequency to one that lies in the band and that someone may have meant: the nearest 5 kHz.
+function webSdrRound(band, frequency) {
+  const least = Math.ceil(band.low / WEB_SDR_STEP_HZ);
+  const most = Math.floor(band.high / WEB_SDR_STEP_HZ);
+  if (least > most) return Math.round(Math.max(band.low, Math.min(band.high, frequency)));
+  return Math.max(least, Math.min(most, Math.round(frequency / WEB_SDR_STEP_HZ))) * WEB_SDR_STEP_HZ;
+}
+
+// What someone who points `at` so many pixels along a picture of the band, `size` long, means: { frequency, place }, where
+// `place` is the one of `places` (webSdrPlaced) that is no more than `near` pixels away, or null.
+function webSdrAim(band, size, at, places, near) {
+  const hertz = (band.high - band.low) / size;
+  const frequency = band.low + at * hertz;
+  const off = (place) => Math.abs(place.frequency - frequency);
+  const place = places.filter((one) => webSdrWithin(band, one.frequency)).reduce((best, one) => (best && off(best) <= off(one) ? best : one), null);
+  if (place && off(place) <= near * hertz * (1 + 1e-9)) return { frequency: place.frequency, place };
+  return { frequency: webSdrRound(band, frequency), place: null };
+}
+
+// The next frequency up (`way` 1) or down (-1) from one, by 5 kHz, or the next of `places` where one comes before that.
+function webSdrNudge(band, frequency, way, places) {
+  const next = webSdrRound(band, (way > 0 ? Math.floor(frequency / WEB_SDR_STEP_HZ) + 1 : Math.ceil(frequency / WEB_SDR_STEP_HZ) - 1) * WEB_SDR_STEP_HZ);
+  const between = places.filter((one) => webSdrWithin(band, one.frequency) && (one.frequency - frequency) * way > 0 && (next - one.frequency) * way >= 0);
+  const place = between.reduce((best, one) => (best && (one.frequency - best.frequency) * way >= 0 ? best : one), null);
+  return { frequency: place?.frequency ?? next, place };
+}
+
 // In MHz, with no more decimals than it takes to be right, but at least one: 145.7, 442.976.
 function webSdrMegahertz(frequency) {
   return (frequency / 1e6).toFixed(3).replace(/0{1,2}$/, "");

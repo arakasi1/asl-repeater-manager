@@ -6,8 +6,9 @@ captures, so what it makes of our lines is what a page that reads a real Web SDR
 import asyncio
 import base64
 import json
+import struct
 from collections.abc import Callable
-from math import log10
+from math import cos, hypot, log10, pi, sin
 from pathlib import Path
 
 import aiohttp
@@ -17,6 +18,10 @@ HELLO = "SERVER DE CLIENT client=test type=receiver"
 WATERFALL = 1
 PADDING = 10  # values before the first bin of a compressed line
 LIMIT = 10  # seconds: only how long a failing test waits
+
+AUDIO = 2
+RATE = 12000  # audio samples a second
+BLOCK = 1001  # bytes of compressed audio after each SYNC and its four bytes
 
 # The IMA ADPCM standard's two tables.
 STEPS = [
@@ -41,15 +46,42 @@ def captured(name: str) -> list[dict | str | bytes]:
 
 def decode(line: bytes) -> list[int]:
     """A compressed waterfall line in hundredths of a dB, lowest frequency first."""
-    found, predictor, index = [], 0, 0
-    for byte in line:
+    return unpack(line, 0, 0)[PADDING:]
+
+
+def decode_audio(messages: list[bytes]) -> list[int]:
+    """A connection's audio messages, from its first SYNC on, as 16-bit samples."""
+    stream = b"".join(message[1:] for message in messages)
+    found, at = [], stream.find(b"SYNC")
+    while at >= 0 and len(stream) > at + 8:
+        if stream[at:at + 4] != b"SYNC":
+            raise AssertionError(f"no SYNC where one has to be, at {at}")
+        index, predictor = struct.unpack("<hh", stream[at + 4:at + 8])
+        found += unpack(stream[at + 8:at + 8 + BLOCK], predictor, index)
+        at += 8 + BLOCK
+    return found
+
+
+def tone(samples: list[int], tones: range = range(50, 3000, 50)) -> tuple[int, float]:
+    """The strongest of some tones, in Hz, and its share of all the sound's power."""
+    def strength(hertz: int) -> float:
+        turn = 2 * pi * hertz / RATE
+        return hypot(sum(one * cos(turn * at) for at, one in enumerate(samples)), sum(one * sin(turn * at) for at, one in enumerate(samples)))
+    best = max(tones, key=strength)
+    return best, 2 * strength(best) ** 2 / len(samples) / max(1, sum(one * one for one in samples))
+
+
+def unpack(data: bytes, predictor: int, index: int) -> list[int]:
+    """IMA ADPCM from a state on, two values in a byte, the first in its low half."""
+    found = []
+    for byte in data:
         for code in (byte & 15, byte >> 4):
             step = STEPS[index]
             move = (step >> 3) + (step if code & 4 else 0) + (step >> 1 if code & 2 else 0) + (step >> 2 if code & 1 else 0)
             predictor = max(-32768, min(32767, predictor - move if code & 8 else predictor + move))
             index = max(0, min(88, index + INDEX_MOVES[code & 7]))
             found.append(predictor)
-    return found[PADDING:]
+    return found
 
 
 def power(line: list[int], first: int, last: int) -> float:
@@ -114,7 +146,20 @@ class Viewer:
 
     async def line(self) -> list[int]:
         """The next waterfall line, decoded."""
-        return decode((await self.until(lambda message: isinstance(message, bytes)))[-1][1:])
+        return decode((await self.until(lambda message: kind(message) == "waterfall"))[-1][1:])
+
+    async def listen(self, frequency: int, squelch: float = -150, **params) -> None:
+        """Tune and start the audio, as a page does."""
+        await self.send("dspcontrol", params={"squelch_level": squelch, "offset_freq": frequency - self.config["center_freq"], "mod": "nfm",
+                                              "low_cut": -4000, "high_cut": 4000, "secondary_mod": False, **params})
+        await self.send("dspcontrol", action="start")
+
+    async def hear(self, count: int) -> list[bytes]:
+        """The next audio messages."""
+        found = []
+        for _ in range(count):
+            found.append((await self.until(lambda message: kind(message) == "audio"))[-1])
+        return found
 
     async def rest(self) -> None:
         """Read until the other side closes."""
@@ -129,7 +174,7 @@ class Viewer:
 
 
 def kind(message: dict | str | bytes) -> str:
-    """What a message is: a JSON message's type, ``greeting``, or ``waterfall``."""
+    """What a message is: a JSON message's type, ``greeting``, ``waterfall`` or ``audio``."""
     if isinstance(message, bytes):
-        return "waterfall" if message[0] == WATERFALL else f"binary {message[0]}"
+        return {WATERFALL: "waterfall", AUDIO: "audio"}.get(message[0], f"binary {message[0]}")
     return message["type"] if isinstance(message, dict) else "greeting"

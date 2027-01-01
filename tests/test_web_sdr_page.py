@@ -390,13 +390,14 @@ class NonsenseTests(unittest.TestCase):
 
     def test_nothing_in_any_message_hangs_or_throws(self) -> None:
         line = came("waterfall-2m")[0]
-        names = ["sdr_id", "profile_id", "center_freq", "samp_rate", "fft_size", "fft_compression", "waterfall_levels", "max_clients", "__proto__", "new"]
+        names = ["sdr_id", "profile_id", "center_freq", "samp_rate", "fft_size", "fft_compression", "waterfall_levels", "max_clients", "audio_compression", "__proto__", "new"]
         for value in self.VALUES:
             messages = [f'{{"type": "config", "value": {{"{name}": {value}}}}}' for name in names]
             messages += [f'{{"type": "{kind}", "value": {value}}}' for kind in ("config", "profiles", "receiver_details", "sdr_error", "clients", "modes", "new")]
             messages += [f'{{"type": "profiles", "value": [{value}, {{"id": {value}, "name": {value}}}, {{"id": "vhf|2m", "name": {value}}}]}}',
                          f'{{"type": "receiver_details", "value": {{"receiver_name": {value}}}}}', f'{{"type": {value}, "value": {value}}}', value]
-            steps = [step for message in messages for step in (["text", message], ["wait", 300], line)]
+            sound = ["binary", base64.b64encode(b"\x02SYNC\xff\x7f\0\x80" + b"\xff" * 300).decode()]  # with a state no decoder has
+            steps = [["click", 147_300_000], ["wait", 300], *(step for message in messages for step in (["text", message], ["wait", 300], line, sound))]
             with self.subTest(value[:60]):
                 log = visit(*OPENING, *steps, *came("waterfall-2m"), ["text", f'{{"type": "backoff", "reason": {value}}}'])
                 self.assertEqual(of(log, "says")[-1][2], "unreachable", "the refusal, in words we don't know")

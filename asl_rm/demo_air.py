@@ -118,7 +118,7 @@ def waterfall_line(band: Band, signals: list[Signal]) -> bytes:
         for where, share in _spread(signal, band):
             level = 10 ** (levels[where] / 1000) + share * 10 ** ((signal.power + FULL_BIN) / 10)
             levels[where] = round(1000 * math.log10(level))
-    return _compress([levels[0]] * PADDING + levels)
+    return compress([levels[0]] * PADDING + levels)[0]
 
 
 @cache
@@ -160,12 +160,12 @@ CODES = tuple(
     for place, step in enumerate(STEPS))
 
 
-def _compress(values: list[int]) -> bytes:
-    """An even number of values as IMA ADPCM from 0 and 0, two in a byte, the first in its low half.
+def compress(values: list[int], value: int = 0, place: int = 0) -> tuple[bytes, int, int]:
+    """An even number of values as IMA ADPCM, two in a byte, the first in its low half. It goes on from a ``value`` and its
+    ``place`` in STEPS, and returns the two it ends with.
 
-    The levels are far from the ends of 16 bits, so nothing here has to keep the value inside them as a decoder does.
+    What is made up here is far from the ends of 16 bits, so nothing has to keep the value inside them as a decoder does.
     """
-    value = place = 0
     codes = []
     for wanted in values:
         step, moves, places = CODES[place]
@@ -183,4 +183,4 @@ def _compress(values: list[int]) -> bytes:
             value += moves[code]
             codes.append(code)
         place = places[code]
-    return bytes([low | high << 4 for low, high in zip(codes[::2], codes[1::2], strict=True)])
+    return bytes([low | high << 4 for low, high in zip(codes[::2], codes[1::2], strict=True)]), value, place

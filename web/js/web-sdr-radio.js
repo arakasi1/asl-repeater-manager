@@ -25,6 +25,7 @@ function webSdrRadios(profiles) {
 // connections; `ask(id)` asks the Web SDR for one.
 //   list      the radios, each with a name: "Radio 2" for one that has none, the same number as long as the page is open
 //   picked    the id of the one the viewer is on or has just asked for
+//   moving    whether the viewer is about to be on another: one was asked for, or the browser's choice may still be
 //   lost      the name of the radio that stopped working, after the Web SDR moved the viewer off it; "" once it is back or
 //             they picked one
 function webSdrRadio(chosen, ask) {
@@ -36,6 +37,7 @@ function webSdrRadio(chosen, ask) {
   const radio = {
     list: [],
     get picked() { return asked || (on?.id ?? ""); },
+    get moving() { return Boolean(asked || (fresh && chosen)); },
     get lost() { return lost?.name ?? ""; },
     // There is a new connection, and the Web SDR starts it on a radio of its own choice.
     renew() {

@@ -72,6 +72,9 @@ function webSdrAhead(known, date, asked, now) {
 //   band(band)     as from the connection, and
 //   line(levels)   the same; the first line after any other state comes right after state()
 //   radios()       something about `radio` changed
+//   sound(data)    as from the connection (optional)
+//   gone()         the connection has ended, this page let go of it, or it has no radio any more: what anyone had asked for on
+//                  it is over, and a band that comes later is a new beginning (optional)
 // `visible` is whether the tab shows now, and `radio` the id of the radio the browser remembers. `listening()` says whether
 // someone listens, which spares the page everything but a dock that is hidden. `time()` is the dashboard's clock, in ms;
 // without it there are no breaks.
@@ -96,6 +99,8 @@ function webSdrWhen(connect, page, { visible = true, radio = "", listening = () 
     // Seconds until the page is back from a break, else 0.
     get left() { return when.state === "break" && next ? Math.max(0, Math.ceil(left(next) / 1000)) : 0; },
     get link() { return link; },
+    // Whether `link` still goes on.
+    get live() { return live; },
     radio: webSdrRadio(radio, (id) => link?.send("setsdr", { params: { sdr: id } })),
 
     // The dock opens.
@@ -155,9 +160,11 @@ function webSdrWhen(connect, page, { visible = true, radio = "", listening = () 
     page.state();
   };
   const letGo = () => {
+    const went = live;
     link?.close();
     live = false;
     quiet = leaving = null;
+    if (went) page.gone?.();
   };
   // A try by itself. The words stay as they are until it has ended otherwise.
   const later = (range, after = 0) => {
@@ -300,6 +307,11 @@ function webSdrWhen(connect, page, { visible = true, radio = "", listening = () 
         }
         page.line(levels);
       },
+      sound(data) {
+        // Someone who hears something isn't cut off because no picture comes.
+        if (quiet && listening()) quiet = span(WEB_SDR_SILENCE);
+        page.sound?.(data);
+      },
       places() {
         if (!leftForWantOfRoom()) arm();
       },
@@ -309,6 +321,7 @@ function webSdrWhen(connect, page, { visible = true, radio = "", listening = () 
       },
       radioless() {
         quiet = null; // it says so when it has one again
+        page.gone?.();
         say("radioless");
         arm();
       },

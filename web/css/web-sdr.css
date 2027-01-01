@@ -34,6 +34,14 @@ body:has(.stats-page[open]) :is(.web-sdr, .web-sdr-tab) { visibility: hidden; }
 .web-sdr-moved { color: var(--warn); font-size: 0.85rem; overflow-wrap: anywhere; }
 .web-sdr-moved:empty { margin-right: -0.8rem; } /* there for screen readers to notice what comes, but no gap */
 .web-sdr select { max-width: 12rem; padding: 0.2rem 0.4rem; border-radius: 6px; font-size: 0.85rem; }
+.web-sdr-sound { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.5rem; }
+.web-sdr-now { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.6rem; font-size: 0.9rem; overflow-wrap: anywhere; }
+.web-sdr-now.on { color: var(--local); font-weight: 600; }
+.web-sdr-now.idle { color: var(--muted); font-size: 0.85rem; }
+.web-sdr-why { color: var(--warn); }
+.web-sdr-now span:empty { display: none; }
+.web-sdr .web-sdr-play { font-weight: 600; }
+.web-sdr-volume { width: 6rem; padding: 0; accent-color: var(--accent); }
 .web-sdr-buttons { display: flex; align-items: center; gap: 0.5rem; margin-left: auto; }
 .web-sdr-buttons a { margin-right: 0.3rem; color: var(--accent); font-size: 0.82rem; white-space: nowrap; }
 
@@ -43,7 +51,7 @@ body:has(.stats-page[open]) :is(.web-sdr, .web-sdr-tab) { visibility: hidden; }
 .web-sdr-tick::after { content: ""; position: absolute; left: 50%; bottom: 0; height: 5px; border-left: 1px solid var(--idle); }
 .web-sdr-lines { position: absolute; inset: 0; width: 100%; height: 100%; stroke: var(--accent); }
 .web-sdr-marks { margin: 0; padding: 0; list-style: none; }
-.web-sdr-mark {
+.web-sdr .web-sdr-mark {
   position: absolute;
   top: 5px;
   display: flex;
@@ -51,11 +59,13 @@ body:has(.stats-page[open]) :is(.web-sdr, .web-sdr-tab) { visibility: hidden; }
   gap: 0.35rem;
   padding: 0.15rem 0.5rem;
   background: var(--bg-raise);
-  border: 1px solid var(--accent);
-  border-radius: 6px;
+  border-color: var(--accent);
   font-size: 0.8rem;
   white-space: nowrap;
 }
+.web-sdr .web-sdr-mark:hover { background: var(--line); }
+.web-sdr .web-sdr-mark.on { background: var(--local); border-color: var(--local); color: var(--bg); }
+.web-sdr-mark.on small { color: inherit; }
 .web-sdr-mark span { overflow: hidden; text-overflow: ellipsis; }
 .web-sdr-mark.cut small { display: none; }
 .web-sdr-mark small { color: var(--muted); font-family: var(--mono); }
@@ -63,6 +73,15 @@ body:has(.stats-page[open]) :is(.web-sdr, .web-sdr-tab) { visibility: hidden; }
 .web-sdr-fall { position: relative; flex: 1; min-height: 5.5rem; overflow: hidden; background: var(--fall); }
 .web-sdr-fall canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .web-sdr-fall.still canvas { opacity: 0.28; }
+/* A finger that moves along it picks a frequency. Two of them still make the page larger. */
+.web-sdr-tuner { position: absolute; inset: 0; cursor: crosshair; touch-action: pinch-zoom; }
+.web-sdr-tuner:focus-visible { outline-offset: -2px; }
+.web-sdr-aim, .web-sdr-tuned { position: absolute; top: 0; bottom: 0; pointer-events: none; }
+.web-sdr-aim { border-left: 1px dashed rgb(255 255 255 / 0.7); }
+.web-sdr-aim span { position: absolute; top: 4px; left: 5px; padding: 0.1rem 0.35rem; background: rgb(0 0 0 / 0.8); border-radius: 4px; color: #fff; font: 0.75rem var(--mono); white-space: nowrap; }
+.web-sdr-aim.end span { left: auto; right: 5px; }
+.web-sdr-tuned { width: 9px; transform: translateX(-50%); border: solid #8d98a5; border-width: 0 1px; }
+.web-sdr-tuned.on { background: rgb(249 177 62 / 0.28); border-color: #f9b13e; }
 /* Over the picture, so in colors for the dark in every theme. */
 .web-sdr-say { position: absolute; inset: 0; display: flex; flex-wrap: wrap; align-content: center; align-items: center; justify-content: center; gap: 0.5rem 0.8rem; padding: 0.5rem 1rem; color: #eef2f6; text-align: center; pointer-events: none; }
 .web-sdr-left { min-width: 6.5em; font-weight: inherit; font-variant-numeric: tabular-nums; text-align: left; } /* so that nothing moves as it counts */
