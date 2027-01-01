@@ -171,5 +171,9 @@ _Avoid_: Disconnect, for a hub (that takes a repeater or bridge off every link)
 : A radio receiver that people listen to in their browser, showing the band around it as a waterfall, such as one running OpenWebRX. It isn't a node, carries no link and never transmits. "Receiver" alone keeps its other meaning here: the one on a repeater or node.
 _Avoid_: receiver, alone, for this; WebSDR (the name of one such program)
 
+**Web SDR dock**
+: The part of the dashboard that shows a Web SDR's waterfall and plays what it hears, along the bottom of the window. Someone can hide it. A phone has a page of its own instead.
+_Avoid_: drawer (that is Find & favorites)
+
 **Carrier floor**
 : The RX level meter's zero for one key-up: the quietest 20 ms frame (`Min` in the driver's RxAudioStats) seen since the key-up's first second, digital silence (−96) aside. The driver measures its input before the DSP, so the carrier alone (CTCSS tone and noise) reads well above silence, and the floor stays there through speech. The tile draws the loudest frame from the floor up to 0 dBFS, and reads it as dB above the carrier. Not the squelch setting, and not a deviation in kHz.
