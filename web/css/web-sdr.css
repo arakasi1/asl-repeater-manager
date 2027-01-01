@@ -65,6 +65,7 @@ body:has(.stats-page[open]) :is(.web-sdr, .web-sdr-tab) { visibility: hidden; }
 .web-sdr-fall.still canvas { opacity: 0.28; }
 /* Over the picture, so in colors for the dark in every theme. */
 .web-sdr-say { position: absolute; inset: 0; display: flex; flex-wrap: wrap; align-content: center; align-items: center; justify-content: center; gap: 0.5rem 0.8rem; padding: 0.5rem 1rem; color: #eef2f6; text-align: center; pointer-events: none; }
+.web-sdr-left { min-width: 6.5em; font-weight: inherit; font-variant-numeric: tabular-nums; text-align: left; } /* so that nothing moves as it counts */
 .web-sdr-say :is(button, a) { pointer-events: auto; border-color: #8d98a5; color: inherit; }
 .web-sdr-say a { font-size: 0.85rem; }
 

@@ -4,7 +4,8 @@
 // asks for less motion.
 //
 // It is connected only while it is open: hiding it lets go at once. Otherwise js/web-sdr-when.js decides when it connects.
-// While there is nothing to show (#398), the last picture stays, dimmed, with the reason over it and Try now.
+// While there is nothing to show (#398), the last picture stays, dimmed, with the reason over it and Try now. Once the login
+// has ended where it takes one to have the Web SDR, js/expiry.js has all of it taken away (webSdrEnd).
 //
 // app.js calls wireWebSdr on the live dashboard, never on a full page or the map-only page, where the server gave this
 // person a Web SDR. Uses app.js's state and loggedIn, and js/network.js's labelBesideFrequency, only when called.
@@ -15,8 +16,9 @@ const WEB_SDR_GAP = 4; // pixels between two repeaters' names
 
 // hidden, tall, radio: what this browser chose. dock, tab: the two elements, of which one shows at most. placed: the site's
 // nodes with a frequency (webSdrPlaced). when: the connection, over all its tries (webSdrWhen). band, name: what is drawn and
-// what the Web SDR calls itself, which both outlive a connection. frame: the browser's, asked for to paint in.
-const webSdr = { hidden: false, tall: false, radio: "", dock: null, tab: null, picture: null, placed: [], when: null, band: null, name: "", frame: 0, phone: null };
+// what the Web SDR calls itself, which both outlive a connection. frame: the browser's, asked for to paint in. ahead: how far
+// the dashboard's clock is ahead of this browser's, in ms, by what its replies say (app.js's api, webSdrAhead).
+const webSdr = { hidden: false, tall: false, radio: "", dock: null, tab: null, picture: null, placed: [], when: null, band: null, name: "", frame: 0, phone: null, ahead: 0 };
 
 function webSdrEl(tag, className = "", ...children) {
   const element = document.createElement(tag);
@@ -52,8 +54,10 @@ function wireWebSdr() {
     band: (band) => band && webSdrShowBand(band),
     line: (levels) => webSdr.picture.add(levels, webSdr.when.link.settings),
     radios: webSdrPaint,
-  }, { visible: !document.hidden, radio: webSdr.radio });
+  }, { visible: !document.hidden, radio: webSdr.radio, time: () => Date.now() + webSdr.ahead });
   document.addEventListener("visibilitychange", () => webSdr.when.see(!document.hidden));
+  // Anywhere on the page, also where a click or a key is kept from going further.
+  for (const use of ["pointermove", "pointerdown", "wheel", "keydown"]) document.addEventListener(use, webSdr.when.touch, { capture: true, passive: true });
   webSdrBuild();
   webSdr.phone = matchMedia(WEB_SDR_PHONE);
   webSdr.phone.addEventListener("change", webSdrArrange);
@@ -77,7 +81,8 @@ function webSdrBuild() {
   moved.setAttribute("role", "status");
   const words = webSdrEl("span");
   words.setAttribute("role", "status");
-  const say = webSdrEl("div", "web-sdr-say", words, webSdrButton("Try now", () => webSdr.when.tryNow()), ...webSdrSetupLink());
+  const left = webSdrEl("b", "web-sdr-left"); // by itself, or a screen reader would say every second of it
+  const say = webSdrEl("div", "web-sdr-say", words, left, webSdrButton("Try now", () => webSdr.when.tryNow()), ...webSdrSetupLink());
   const taller = webSdrButton("", () => webSdrChoose({ tall: !webSdr.tall }));
   taller.classList.add("web-sdr-taller");
   const hide = webSdrButton("Hide", () => {
@@ -138,6 +143,7 @@ function webSdrChoose(choice) {
 
 // Shows the dock, its tab or, on a phone, neither, and is connected only for the dock.
 function webSdrArrange() {
+  if (!webSdr.dock) return; // webSdrEnd
   const { dock, tab, hidden, tall, phone } = webSdr;
   const shows = phone.matches ? "" : hidden ? "tab" : "dock";
   dock.hidden = shows !== "dock";
@@ -149,6 +155,22 @@ function webSdrArrange() {
   webSdrFit();
   if (shows === "dock") webSdr.when.start();
   else webSdr.when.stop();
+}
+
+// The login has ended, and without one there is no Web SDR here: lets go of it and leaves nothing of it to see. The page
+// reloads too, but unsaved work can hold that off for long.
+function webSdrEnd() {
+  const { dock, tab, when } = webSdr;
+  if (!dock) return;
+  when.stop();
+  cancelAnimationFrame(webSdr.frame);
+  dock.remove();
+  tab.remove();
+  webSdr.dock = webSdr.tab = null;
+  delete state.boot.web_sdr;
+  delete document.documentElement.dataset.webSdr;
+  document.documentElement.style.removeProperty("--web-sdr-room");
+  heardRoom(); // js/heard-panel.js
 }
 
 // Shows what the connection has told, in the browser's next frame: however much a Web SDR sends, once is enough.
@@ -169,8 +191,12 @@ function webSdrPaintState() {
   const again = say.querySelector("button");
   const tried = say.contains(document.activeElement);
   say.querySelector("span").textContent = when.words;
+  const left = say.querySelector(".web-sdr-left");
+  left.textContent = `Back in ${when.left} s`;
+  left.hidden = !when.left;
+  again.textContent = when.state === "paused" ? "Resume" : "Try now";
   // While it connects, the button stays if it was there, so that the keyboard isn't thrown off it.
-  if (when.state !== "connecting") again.hidden = !when.words;
+  if (when.state !== "connecting") again.hidden = !when.words || when.state === "break";
   else if (!tried) again.hidden = true;
   const setup = say.querySelector("a");
   if (setup) {
@@ -178,7 +204,7 @@ function webSdrPaintState() {
     setup.hidden = when.state !== "unreachable";
     if (left && setup.hidden) again.focus();
   }
-  if (!when.words && tried) dock.querySelector(".web-sdr-taller").focus();
+  if (again.hidden && tried) dock.querySelector(".web-sdr-taller").focus();
   dock.querySelector(".web-sdr-fall").classList.toggle("still", Boolean(when.words));
 }
 
@@ -262,6 +288,7 @@ function webSdrPaintScale() {
 // After the window or the dock changed size.
 function webSdrFit() {
   const { dock, tab, picture } = webSdr;
+  if (!dock) return;
   const room = dock.hidden ? tab.offsetHeight : dock.offsetHeight;
   document.documentElement.style.setProperty("--web-sdr-room", `${room}px`);
   heardRoom(); // js/heard-panel.js: the page is as much longer, or shorter

@@ -18,17 +18,25 @@
 //   ["try"]               someone clicks Try now
 //   ["visible", yes]      the tab shows, or is hidden
 //   ["pick", id]          someone picks a radio
-// Its `random` is used for every random number, and `radio` is the one the browser remembers.
+//   ["touch"]             someone uses the page
+//   ["listens", yes]      someone listens, or no longer does
+//   ["sleep", ms]         the computer sleeps: the clock goes on, and what was to be done by then wasn't
+//   ["ahead", ms]         the dashboard's clock is this much ahead of the browser's from now on
+// Its `random` is used for every random number, and `radio` is the one the browser remembers. `ahead` is how far the
+// dashboard's clock is ahead from the start; without it that isn't known, and there are no breaks.
 //
 // A check is an open Web SDR tab of the Admin page (js/web-sdr-check.js), over all its checks. It has these of its own:
 //   ["check"]             someone presses Check
 //   ["leave"]             the tab is left
 //   ["answers", yes]      the plain web request gets an answer, or fails
 // Its `url` and `page` are the Web SDR's address and the page's.
+//
+// { crowds: [...] } is many pages on one Web SDR, which has its own part of this, crowd.js.
 
 const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
+const { runCrowd } = require("./crowd.js");
 
 const SCRIPTS = ["lines", "band", "link", "radio", "when", "check"].map((name) => `web/js/web-sdr-${name}.js`);
 
@@ -56,13 +64,18 @@ function madeUpClock() {
     wait(ms) {
       const end = now + ms;
       for (;;) {
-        const [next] = [...timers].filter(([, { at }]) => at <= end).sort(([, a], [, b]) => a.at - b.at);
+        let next = null;
+        for (const one of timers) if (one[1].at <= end && !(next?.[1].at <= one[1].at)) next = one;
         if (!next) break;
         timers.delete(next[0]);
         now = Math.max(now, next[1].at);
         next[1].act();
       }
       now = end;
+    },
+    sleep(ms) {
+      now += ms;
+      for (const one of timers.values()) one.at += ms;
     },
   };
 }
@@ -108,12 +121,14 @@ function runLink(steps) {
 
 // A visit's log: [when, what, ...], with the time in seconds. "connects" and "hangs up" are connections, "says" is the state
 // and the words for it, "line" the first of those that came in a row, and "radio" what the switch has: the radios, the
-// one picked, and the one that stopped working.
-function runVisit({ steps, random = 0.5, radio = "", visible = true }) {
+// one picked, and the one that stopped working. "left" is a countdown's next second.
+function runVisit({ steps, random = 0.5, radio = "", visible = true, ahead = null }) {
   const log = [];
   const clock = madeUpClock();
   const write = (...entry) => log.push([clock.now() / 1000, ...entry]);
   let socket = null;
+  let listens = false;
+  let said = "";
   const open = () => {
     const mine = { send: (text) => write("sends", text), close: () => write("hangs up") };
     write("connects");
@@ -121,7 +136,10 @@ function runVisit({ steps, random = 0.5, radio = "", visible = true }) {
     return mine;
   };
   const when = scope.webSdrWhen((on) => scope.webSdrConnect("ws://sdr.example/ws/", on, { open, clock }), {
-    state: () => write("says", when.state, when.words),
+    state() {
+      if (when.state !== said) write("says", said = when.state, when.words);
+      if (when.left) write("left", when.left);
+    },
     // Each is drawn as the dock draws it, which mustn't fail whatever came.
     band(band) {
       if (!band) return;
@@ -137,7 +155,7 @@ function runVisit({ steps, random = 0.5, radio = "", visible = true }) {
       const now = ["radio", plain(when.radio.list.map(({ name }) => name)), when.radio.picked, when.radio.lost];
       if (JSON.stringify(log.findLast(([, what]) => what === "radio")?.slice(1)) !== JSON.stringify(now)) write(...now);
     },
-  }, { radio, visible, clock, random: () => random });
+  }, { radio, visible, clock, random: () => random, listening: () => listens, time: ahead === null ? null : () => clock.now() + ahead });
   for (const [step, ...given] of steps) {
     if (came(socket, step, given)) continue;
     if (step === "start") when.start();
@@ -145,6 +163,10 @@ function runVisit({ steps, random = 0.5, radio = "", visible = true }) {
     else if (step === "try") when.tryNow();
     else if (step === "visible") when.see(given[0]);
     else if (step === "pick") when.radio.pick(given[0]);
+    else if (step === "touch") when.touch();
+    else if (step === "listens") listens = given[0];
+    else if (step === "ahead") ahead = given[0];
+    else if (step === "sleep") clock.sleep(given[0]);
     else if (step === "wait") clock.wait(given[0]);
     else throw new Error(`no step "${step}"`);
   }
@@ -180,10 +202,11 @@ function runCheck({ steps, url = "http://sdr.example:8073/", page = "http://club
   return { log, mixed: checks.mixed };
 }
 
-const { calls = [], links = [], visits = [], checks = [] } = JSON.parse(fs.readFileSync(0, "utf8"), (_key, value) => (value?.base64 ? bytes(value.base64) : value));
+const { calls = [], links = [], visits = [], checks = [], crowds = [] } = JSON.parse(fs.readFileSync(0, "utf8"), (_key, value) => (value?.base64 ? bytes(value.base64) : value));
 process.stdout.write(JSON.stringify({
   calls: calls.map(([name, ...given]) => plain(scope[name](...given))),
   links: links.map(runLink),
   visits: visits.map(runVisit),
   checks: checks.map(runCheck),
+  crowds: crowds.map((given) => runCrowd(scope, madeUpClock(), given)),
 }));

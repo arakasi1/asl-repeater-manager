@@ -154,16 +154,16 @@ The demo's traffic never shows as a difference: both pages get the same recordin
 
 ### Checking the Web SDR dock
 
-`tools/web-sdr-check.sh` opens a running hub demo in a browser, in many windows one after another, and checks the [Web SDR dock](web-sdr.md#the-dock) there: what it shows, hiding, height and what is remembered, the room it leaves at six window sizes, where it must not be, a change of band, connections that end, what it says when there is nothing to show and who gets **Check the setup**, several radios, nonsense from the Web SDR, and the made-up one's own page. Run it for every change to the dock, in all three browsers and with the map on and off:
+`tools/web-sdr-check.sh` opens a running hub demo in a browser, in many windows, and checks the [Web SDR dock](web-sdr.md#the-dock) there: what it shows, hiding, height and what is remembered, the room it leaves at six window sizes, where it must not be, a change of band, connections that end, what it says when there is nothing to show and who gets **Check the setup**, several radios, nonsense from the Web SDR, when it lets go (hours pass in a moment there, by the browser's clock), a login that ends, and the made-up one's own page. Run it for every change to the dock, in all three browsers and with the map on and off:
 
 ```bash
 tools/web-sdr-check.sh 8701                                       # a demo from tools/demo.sh start hub 8701
 tools/web-sdr-check.sh 8701 --browser webkit --shots /tmp/dock    # firefox or webkit; --shots writes pictures to look at
 ```
 
-It takes about a minute and a half, prints what is wrong and how many checks there were, and exits 0, 1 if anything is wrong, or 2 if it couldn't check. It presses the buttons of that demo's made-up Web SDR, for everyone on it, and ends with `start`. An automated browser shows every tab, so for a hidden tab it only checks that nothing is drawn while the browser gives no frames.
+It takes about a minute and a half, prints what is wrong, how many checks there were and how long each part took, and exits 0, 1 if anything is wrong, or 2 if it couldn't check. It presses the buttons of that demo's made-up Web SDR, for everyone on it, and ends with `start`. Parts that leave it alone run side by side, three at a time, and `--only paused,busy` runs just these. Run one browser at a time: where the computer can't keep up, waits run out. An automated browser shows every tab, so a hidden one is imitated.
 
-What needs no page is tested in plain `node` on every commit (`tests/test_web_sdr_page.py`, skipped without `node`): decoding the waterfall, placing frequencies, adding up settings, what a connection does and may send, and when the page connects, tries again and gives up, on a made-up clock. Odd values in everything a Web SDR sends are among them, since none may hang the page or break it.
+What needs no page is tested in plain `node` on every commit (`tests/test_web_sdr_page.py` and `tests/test_web_sdr_letting_go.py`, skipped without `node`): decoding the waterfall, placing frequencies, adding up settings, what a connection does and may send, and when the page connects, tries again, lets go and gives up, on a made-up clock, also with 60 pages on one Web SDR. Odd values in everything a Web SDR sends are among them, since none may hang the page or break it.
 
 ### A real Web SDR to try things on
 

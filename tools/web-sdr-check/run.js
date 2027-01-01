@@ -2,7 +2,7 @@
 // tools/web-sdr-check.sh runs in the browser, through playwright-cli's run-code. Returns the script's exit code and what
 // it prints. What the dock works out without a page is tested in tests/test_web_sdr_page.py.
 
-async function checkWebSdr(page, { port, shots, user }) {
+async function checkWebSdr(page, { port, shots, user, only }) {
   const site = `http://127.0.0.1:${port}`;
   const browser = page.context().browser();
   const LIMIT = 15_000; // ms: only how long to wait before calling something broken
@@ -13,22 +13,34 @@ async function checkWebSdr(page, { port, shots, user }) {
     if (JSON.stringify(got) !== JSON.stringify(want)) failed.push(`${what}: got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`);
   };
 
-  // A window of its own on the dashboard. `sockets` has each connection to the Web SDR, with what the page sent on it.
-  async function open({ width = 1440, height = 900, theme = "dark", path = "/", stored = null, motion = "no-preference", fake = null, before = null, scale = 1, login = true } = {}) {
+  // A window of its own on the dashboard. `sockets` has each connection to the Web SDR, with what the page sent on it. By the
+  // dashboard's clock it is `past` minutes after a full hour there as it opens: at 5 comes the break. `browserClock` is a time
+  // for the browser's own clock, which then goes on by `tab.clock.fastForward` too.
+  async function open({ width = 1440, height = 900, theme = "dark", path = "/", stored = null, motion = "no-preference", fake = null, before = null, scale = 1, login = true, past = 30, browserClock = null } = {}) {
     const context = await browser.newContext({ viewport: { width, height }, reducedMotion: motion, deviceScaleFactor: scale });
     if (login) await context.request.post(`${site}/api/login`, { data: { username: user, password: "demo-password" } });
     await context.addInitScript(([id, choice]) => {
       localStorage.setItem("asl-rm-theme", id);
       if (choice && !localStorage.getItem("asl-rm-web-sdr-dock")) localStorage.setItem("asl-rm-web-sdr-dock", JSON.stringify(choice));
     }, [theme, stored]);
+    // What a page learns the dashboard's clock from. It goes on with the browser's, hours that pass in a moment included.
+    await context.addInitScript((ahead) => {
+      const { get } = Headers.prototype;
+      Headers.prototype.get = function shifted(name) {
+        const value = get.call(this, name);
+        return value && name === "Date" ? new Date(Date.now() + ahead).toUTCString() : value;
+      };
+    }, past * 60_000 - ((browserClock ? Date.parse(browserClock) : Date.now()) % 3_600_000));
+    if (browserClock) await context.clock.install({ time: new Date(browserClock) });
     const tab = await context.newPage();
     tab.setDefaultTimeout(LIMIT);
     tab.sockets = [];
     tab.trouble = [];
-    // WebKit calls a request of the dashboard's that a reload here cut off an error.
-    const cut = /\/api\/.* due to access control checks\.$/;
+    // WebKit calls a request of the dashboard's that a reload here cut off an error, and, with a clock that is made up or on a
+    // busy computer, a change of size that it tells of a frame later.
+    const cut = /\/api\/.* due to access control checks\.$|^ResizeObserver loop completed/;
     tab.on("console", (message) => { if (message.type() === "error" && !cut.test(message.text())) tab.trouble.push(message.text()); });
-    tab.on("pageerror", (error) => tab.trouble.push(String(error)));
+    tab.on("pageerror", (error) => { if (!cut.test(error.message)) tab.trouble.push(String(error)); });
     tab.on("websocket", (socket) => {
       if (!socket.url().includes("web-sdr")) return;
       const sent = [];
@@ -47,6 +59,14 @@ async function checkWebSdr(page, { port, shots, user }) {
     if (!reply.ok()) throw new Error(`the Web SDR's "${action}" answered ${reply.status()}`);
   };
   const says = (tab, words) => tab.waitForFunction((text) => document.querySelector(".web-sdr-say span")?.textContent === text, words);
+  const closed = (tab, index) => until(() => tab.sockets[index].closed());
+  // Connected, for the `count`th time.
+  const watching = async (tab, count) => {
+    await until(() => tab.sockets.length >= count);
+    await tab.waitForFunction(() => webSdr.when.state === "watching");
+    await says(tab, "");
+    is("connections so far", tab.sockets.length, count);
+  };
   const done = async (what, tab) => {
     is(`${what}: console`, tab.trouble, []);
     await tab.context().close();
@@ -69,6 +89,17 @@ async function checkWebSdr(page, { port, shots, user }) {
     const { top, bottom, left, right } = element.getBoundingClientRect();
     return { top, bottom, left, right };
   });
+  // Whether the picture is there, and dimmed.
+  const dimmed = (tab) => tab.evaluate(() => {
+    const canvas = document.querySelector(".web-sdr canvas");
+    return [canvas.getContext("2d").getImageData(5, 20, 1, 1).data[2] > 30, Number(getComputedStyle(canvas).opacity) < 0.5];
+  });
+  // Whether the words and what stands beside them are inside the picture.
+  const fits = async (tab, what, width, beside = ".web-sdr-say button") => {
+    const [words, other, fall] = [await box(tab, ".web-sdr-say span"), await box(tab, beside), await box(tab, ".web-sdr-fall")];
+    is(`${what}: the words fit`, Math.min(words.top, other.top) >= fall.top && Math.max(words.bottom, other.bottom) <= fall.bottom && words.left >= 0 && other.right <= width);
+    is(`${what}: no sideways scroll`, await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  };
   const showing = (tab) => tab.evaluate(() => [...document.querySelectorAll(".web-sdr, .web-sdr-tab")]
     .filter((element) => element.checkVisibility({ visibilityProperty: true })).map((element) => (element.matches("button") ? "web-sdr-tab" : "web-sdr")));
 
@@ -136,8 +167,8 @@ async function checkWebSdr(page, { port, shots, user }) {
     },
 
     // Nothing of the page is left under it, whatever the window's size.
-    async room() {
-      for (const [width, height] of [[1440, 900], [1440, 1200], [1440, 620], [1024, 700], [820, 1180], [641, 481]]) {
+    async room(sizes = [[1440, 900], [1440, 1200], [1440, 620]]) {
+      for (const [width, height] of sizes) {
         for (const stored of [{ hidden: false, tall: false }, { hidden: false, tall: true }, { hidden: true, tall: false }]) {
           const what = `${width}x${height}${stored.hidden ? " hidden" : stored.tall ? " taller" : ""}`;
           const tab = await open({ width, height, stored });
@@ -172,6 +203,8 @@ async function checkWebSdr(page, { port, shots, user }) {
         }
       }
     },
+
+    small: () => parts.room([[1024, 700], [820, 1180], [641, 481]]),
 
     // Where there is none, and so no connection.
     async absent() {
@@ -320,8 +353,10 @@ async function checkWebSdr(page, { port, shots, user }) {
       await admin.locator("#web-sdr-check button").waitFor();
       is("Check the setup: opens the tab, and nothing runs by itself", [new URL(admin.url()).search, asked], ["?view=admin&tab=web-sdr", 1]);
       await done("unreachable, an admin", admin);
+    },
 
-      // The made-up one's own states, as they come over a real connection.
+    // The made-up one's own states, as they come over a real connection.
+    async pressed() {
       const tab = await open();
       await named(tab, "VHF");
       await drawn(tab, 30);
@@ -329,10 +364,7 @@ async function checkWebSdr(page, { port, shots, user }) {
         for (const [action, words] of [["full", "The Web SDR is full."], ["ban", "The Web SDR isn't accepting connections from your address right now."]]) {
           await press(action);
           await says(tab, words);
-          is(`${action}: the last picture stays, dimmed`, await tab.evaluate(() => {
-            const canvas = document.querySelector(".web-sdr canvas");
-            return [canvas.getContext("2d").getImageData(5, 20, 1, 1).data[2] > 30, Number(getComputedStyle(canvas).opacity) < 0.5];
-          }), [true, true]);
+          is(`${action}: the last picture stays, dimmed`, await dimmed(tab), [true, true]);
           is(`${action}: with its band`, await tab.locator(".web-sdr-band").innerText(), "VHF 2 m 145.7–148.1 MHz");
           if (shots) await tab.screenshot({ path: `${shots}/demo-${action}.png` });
           await press("start");
@@ -485,6 +517,156 @@ async function checkWebSdr(page, { port, shots, user }) {
       }
     },
 
+    // When a page that is only watching lets go. Hours pass here in a moment, by the browser's own clock.
+    async hidden() {
+      const tab = await open({ browserClock: "2026-12-31T12:00:00Z" });
+      await drawn(tab, 5);
+      const show = (yes) => tab.evaluate((shows) => {
+        Object.defineProperty(document, "hidden", { configurable: true, value: !shows });
+        document.dispatchEvent(new Event("visibilitychange"));
+      }, yes);
+      await show(false);
+      await tab.clock.fastForward(61_000);
+      is("hidden for a minute: it lets go", await closed(tab, 0));
+      await tab.clock.fastForward(3_600_000);
+      await show(true);
+      await tab.clock.fastForward(3000);
+      await watching(tab, 2);
+      await drawn(tab, 5);
+      await done("hidden", tab);
+    },
+
+    async paused() {
+      for (const [theme, width] of [["dark", 1440], ["light", 700]]) {
+        const tab = await open({ theme, width, browserClock: "2026-12-31T12:00:00Z" });
+        await drawn(tab, 30);
+        // No line came in those hours either, so it connects once more, and the mouse has started the four hours over.
+        for (const turn of [0, 1]) {
+          await tab.mouse.move(300 + turn, 300);
+          await tab.clock.fastForward(3 * 3_600_000);
+          await closed(tab, turn);
+          await tab.clock.fastForward(10_000);
+          await watching(tab, turn + 2);
+          await drawn(tab, 30);
+        }
+        await tab.clock.fastForward(4 * 3_600_000);
+        await says(tab, "Paused, since nobody has used this page for 4 hours.");
+        is("paused: it let go", await closed(tab, 2));
+        is("paused: the last picture stays, dimmed", await dimmed(tab), [true, true]);
+        await fits(tab, `paused, ${width}`, width);
+        if (shots) await tab.screenshot({ path: `${shots}/paused-${theme}.png` });
+        await tab.getByRole("button", { name: "Resume" }).press("Enter");
+        await watching(tab, 4);
+        await drawn(tab, 5);
+        is("paused: the keyboard stays in the dock", await tab.evaluate(() => document.activeElement.closest(".web-sdr") !== null));
+        await done(`paused, ${width}`, tab);
+      }
+    },
+
+    // The browser's clock is 41 minutes off, and only the dashboard's counts.
+    async rests() {
+      const words = "A short break each hour lets the Web SDR return to its usual band.";
+      const count = (tab) => tab.locator(".web-sdr-left").innerText().then((text) => Number(/^Back in (\d+) s$/.exec(text)?.[1]));
+      for (const [theme, width] of [["dark", 1440], ["light", 700]]) {
+        const tab = await open({ theme, width, past: 3, browserClock: "2026-12-31T12:44:30Z" });
+        await drawn(tab, 30);
+        is("break: not before its time", tab.sockets[0].closed(), false);
+        await tab.clock.fastForward(await tab.evaluate(() => 301_000 - ((Date.now() + webSdr.ahead) % 3_600_000)));
+        await says(tab, words);
+        is("break: it lets go", await closed(tab, 0));
+        const first = await count(tab);
+        is("break: it says when it is back", first > 10 && first <= 80);
+        is("break: and counts down", await until(async () => await count(tab) < first));
+        is("break: a screen reader isn't told every second", await tab.locator(".web-sdr-say [role=status]").innerText(), words);
+        is("break: no button", await tab.locator(".web-sdr-say button").isVisible(), false);
+        is("break: the last picture stays, dimmed", await dimmed(tab), [true, true]);
+        await fits(tab, `break, ${width}`, width, ".web-sdr-left");
+        if (shots) await tab.screenshot({ path: `${shots}/break-${theme}.png` });
+        await tab.clock.fastForward(80_000);
+        await watching(tab, 2);
+        await drawn(tab, 5);
+        await done(`break, ${width}`, tab);
+      }
+      const late = await open({ past: 5.02, browserClock: "2026-12-31T12:44:30Z" });
+      await says(late, words);
+      is("opened in the break: it waits", late.sockets.length, 0);
+      await late.clock.fastForward(80_000);
+      await watching(late, 1);
+      await drawn(late, 5);
+      await done("opened in the break", late);
+    },
+
+    // The login ends where it takes one to have the Web SDR, while unsaved work holds off the page's reload.
+    async expires() {
+      for (const keeps of [false, true]) {
+        const what = keeps ? "login ended, for everyone" : "login ended";
+        let ended = false;
+        const tab = await open({ before: (one) => one.route("**/api/bootstrap", async (route) => {
+          const reply = await route.fetch();
+          const boot = await reply.json();
+          if (ended && !keeps) delete boot.web_sdr;
+          await route.fulfill({ response: reply, json: boot });
+        }) });
+        await drawn(tab, 5);
+        await tab.locator("#account-menu-label").click();
+        await tab.locator("#account-btn").click();
+        await tab.locator("#account-dialog input").first().pressSequentially("unsaved");
+        ended = true;
+        await tab.context().request.post(`${site}/api/logout`, { data: {} });
+        await tab.locator(".login-expired-note").waitFor();
+        if (keeps) {
+          is(`${what}: the dock stays`, await showing(tab), ["web-sdr"]);
+        } else {
+          is(`${what}: it lets go`, await closed(tab, 0));
+          is(`${what}: nothing of it is left`, await tab.evaluate(() => [document.querySelectorAll("[class^=web-sdr]").length, "webSdr" in document.documentElement.dataset,
+            getComputedStyle(document.body).paddingBottom, "web_sdr" in state.boot]), [0, false, "0px", false]);
+          await tab.setViewportSize({ width: 600, height: 900 });
+          await tab.setViewportSize({ width: 1440, height: 900 });
+          is(`${what}: nor does it come back`, [await showing(tab), tab.sockets.length], [[], 1]);
+          if (shots) await tab.screenshot({ path: `${shots}/login-ended.png` });
+        }
+        // What only a logged-in page may ask for, and the live connection that was ended.
+        tab.trouble = tab.trouble.filter((text) => !/status of 40[13]|^WebSocket connection to/.test(text));
+        await done(what, tab);
+      }
+    },
+
+    async busy() {
+      const words = "The Web SDR is busy. Click a repeater to listen.";
+      const tabs = [];
+      for (const [theme, width] of [["dark", 1440], ["light", 700]]) tabs.push(await open({ theme, width, browserClock: "2026-12-31T12:00:00Z" }));
+      const [first, second] = tabs;
+      for (const tab of tabs) await drawn(tab, 30);
+      try {
+        await press("busy"); // 17 of 20 places are taken now, and with one page less 16
+        await first.waitForFunction(() => webSdr.when.link.places.taken === 17);
+        is("busy: nobody leaves at once", tabs.map((tab) => tab.sockets[0].closed()), [false, false]);
+        await first.clock.fastForward(100_000);
+        await says(first, words);
+        is("busy: it lets go", await closed(first, 0));
+        is("busy: the last picture stays, dimmed", await dimmed(first), [true, true]);
+        await second.clock.fastForward(100_000);
+        await says(second, words);
+        for (const [tab, width] of [[first, 1440], [second, 700]]) {
+          await fits(tab, `busy, ${width}`, width);
+          if (shots) await tab.screenshot({ path: `${shots}/busy-${width}.png` });
+        }
+        await first.clock.fastForward(400_000);
+        is("busy: it looks again, and is gone again", await until(() => first.sockets.length === 2) && await closed(first, 1));
+        is("busy: and says the same", await first.locator(".web-sdr-say span").innerText(), words);
+        await press("start");
+        await first.clock.fastForward(400_000);
+        await watching(first, 3);
+        await drawn(first, 5);
+        await second.getByRole("button", { name: "Try now" }).click();
+        await watching(second, 2);
+        await drawn(second, 5);
+      } finally {
+        await press("start");
+      }
+      for (const tab of tabs) await done("busy", tab);
+    },
+
     // A tab nobody sees gets no frames from its browser. Here they are held back, since an automated browser shows every tab.
     async frames() {
       const tab = await open({ scale: 2 });
@@ -514,14 +696,30 @@ async function checkWebSdr(page, { port, shots, user }) {
     },
   };
 
-  const names = Object.keys(parts);
-  for (const name of names) {
+  const run = async (name) => {
+    const began = Date.now();
     try {
       await parts[name]();
     } catch (error) {
       failed.push(`${name}: ${String(error.message).split("\n")[0]}`);
-      for (const context of browser.contexts()) if (context !== page.context()) await context.close();
     }
+    took.push(`${name} ${Math.round((Date.now() - began) / 1000)} s`);
+  };
+  const tidy = async () => { // after a part that gave up
+    for (const context of browser.contexts()) if (context !== page.context()) await context.close();
+  };
+  const took = [];
+  // These change the made-up Web SDR for everyone, so each has it to itself. The others run side by side, a few at a time:
+  // more would leave it busy.
+  const wanted = Object.keys(parts).filter((name) => !only.length || only.includes(name));
+  const alone = ["band", "pressed", "radios", "own", "busy"].filter((name) => wanted.includes(name));
+  const longest = ["room", "small", "states"]; // first, so that none of them is left over
+  const together = wanted.filter((name) => !alone.includes(name)).sort((a, b) => longest.includes(b) - longest.includes(a));
+  await Promise.all([1, 2, 3].map(async () => { while (together.length) await run(together.shift()); }));
+  await tidy();
+  for (const name of alone) {
+    await run(name);
+    await tidy();
   }
-  return { code: failed.length ? 1 : 0, lines: [...failed, `${count} checks, ${failed.length} failed`] };
+  return { code: failed.length ? 1 : 0, lines: [...failed, `${count} checks, ${failed.length} failed`, took.join(", ")] };
 }

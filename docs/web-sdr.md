@@ -14,9 +14,24 @@ On a desktop or tablet, the **Web SDR dock** opens by itself along the bottom of
 - **A Web SDR with several radios** has a switch for them beside the band. It moves only you, never anyone else there, and your browser remembers it. A radio is called what the names of its bands start with. If one stops working and the Web SDR moves you to another, the dock follows and says so.
 - **Web SDR's page ↗**, for people who are logged in, opens the Web SDR's own page in a new tab, for what the dashboard leaves out.
 
-It is connected only while it is open, and takes one of the Web SDR's places for that time. Hiding it disconnects at once.
+It is connected only while it is open, and takes one of the Web SDR's places for that time. Hiding it disconnects at once, and so does a login that ends on a site where it takes one to have the Web SDR. A dock that nobody uses [lets go by itself](#when-the-dock-lets-go).
 
 The dashboard never changes the band, which would change it for everyone else there. The dock isn't on the Admin, History and Stats pages, the pop-out map, or a phone (a window up to 640 px wide or 480 px high).
+
+### When the dock lets go
+
+The Web SDR has other users, and often a schedule of its own. So a dock that is only watching, which all are while there is no sound, doesn't hold its place all day. These times are fixed:
+
+| When | What it does |
+| --- | --- |
+| Its tab has been hidden for 1 minute | Disconnects, and is back a few seconds after the tab shows |
+| Nobody has clicked, pressed a key or moved the mouse on the page for 4 hours | Pauses, until someone presses **Resume** |
+| 5 minutes past each hour | Disconnects together with every other dock on your site. 20 seconds later they begin to come back, each at its own moment within a minute, and count down to it |
+| Fewer than a quarter of the Web SDR's places are free, or none where it has fewer than four | Docks leave one by one, at random moments, until the quarter is free. Each that left looks again about every 5 minutes, and stays only if it takes none of that quarter |
+
+- **The hourly break** is there because OpenWebRX brings a radio back to its scheduled band only once nobody has been connected to it for 10 seconds, and holds back a scheduled change for as long as anyone is. It goes by the dashboard's clock, whatever a viewer's own computer says, so keep that one right. In a time zone that is half an hour off, it comes at 35 past. It can't help while someone else is connected, such as a visitor on the Web SDR's own page or another site's dashboard.
+- **A page opened during the break**, or **Try now** pressed in it, waits for its end.
+- **The quarter** counts everyone on the Web SDR, by the numbers it sends itself. On one with 20 places, docks leave 5 free for its own visitors.
 
 ### When there is nothing to show
 
@@ -24,6 +39,7 @@ The last picture stays, dimmed, and the dock says why:
 
 | It says | What that means | What it does |
 | --- | --- | --- |
+| The Web SDR is busy. Click a repeater to listen. | It [left to make room](#when-the-dock-lets-go). There is no listening yet | Looks again about every 5 minutes |
 | The Web SDR is full. | All its places are taken, or all that one address may have | Tries again about once a minute |
 | The Web SDR isn't accepting connections from your address right now. | It has banned your address, most likely for [too many connections at once](#several-dashboards-at-one-address) | Nothing, until you press **Try now** |
 | The Web SDR has no radio available right now. | It answers, but none of its radios works | Stays connected, and carries on when one returns |

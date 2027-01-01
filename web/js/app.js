@@ -47,12 +47,14 @@ const BASE = new URL(".", location.href).pathname.replace(/\/$/, "");
 
 async function api(path, { method = "GET", body } = {}) {
   const upload = body instanceof FormData;
+  const asked = Date.now();
   const response = await fetch(BASE + path, {
     method,
     credentials: "same-origin",
     headers: body && !upload ? { "Content-Type": "application/json" } : undefined,
     body: upload ? body : body ? JSON.stringify(body) : undefined,
   });
+  webSdr.ahead = webSdrAhead(webSdr.ahead, response.headers.get("Date"), asked, Date.now()); // js/web-sdr-when.js
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
     await checkLogin(response.status); // Fork fix (login expiry): js/expiry.js

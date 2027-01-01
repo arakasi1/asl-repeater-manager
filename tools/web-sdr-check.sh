@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # Checks the Web SDR dock in a browser, on a running hub demo (tools/demo.sh start hub PORT), whose made-up Web SDR it
 # uses: that it opens, hides and remembers, leaves the page its room, follows a change of band, says what is wrong when there
-# is nothing to show, switches radios, and never connects where or when it shouldn't.
+# is nothing to show, lets go when it is only watching, switches radios, and never connects where or when it shouldn't.
 #
-#   tools/web-sdr-check.sh PORT [--browser firefox|webkit] [--shots DIR]
+#   tools/web-sdr-check.sh PORT [--browser firefox|webkit] [--shots DIR] [--only PART[,PART]...]
 #
 # Without --browser it is playwright-cli's own, a Chromium. Run it with the map on and off (--set site.network_map=no). It
 # presses the buttons of the demo's Web SDR (full, stopped and so on), so not twice at once on one demo, and not on one that
-# somebody is looking at. --shots writes pictures to DIR, to
-# look at. What is checked is in tools/web-sdr-check/run.js.
+# somebody is looking at. --shots writes pictures to DIR, to look at. What is checked is in tools/web-sdr-check/run.js, whose
+# parts --only picks from.
 #
 # Exits 0 if all is right, 1 if anything isn't, and 2 for wrong usage or a demo or browser it can't use. Needs node, curl and
 # playwright-cli, and the demo's ASL_RM_DEMO_STATE if it was started with one.
@@ -32,12 +32,13 @@ done
 [[ "${1:-}" =~ ^[0-9]+$ ]] || usage
 port="$1"
 shift
-engine=() shots=""
+engine=() shots="" only=""
 while [[ $# -gt 0 ]]; do
   [[ $# -ge 2 ]] || usage
   case "$1" in
     --browser) [[ "$2" =~ ^(firefox|webkit)$ ]] || usage; engine=(--browser="$2") ;;
     --shots) shots="$2" ;;
+    --only) [[ "$2" =~ ^[a-z,]+$ ]] || usage; only="$2" ;;
     *) usage ;;
   esac
   shift 2
@@ -69,8 +70,8 @@ browser open about:blank "${engine[@]}" > "$work/open.txt" 2>&1 || refuse "playw
 {
   echo "async (page) => {"
   cat "$TOOLS/web-sdr-check/run.js"
-  node -e 'const [port, shots] = process.argv.slice(1);
-    console.log(`return JSON.stringify(await checkWebSdr(page, ${JSON.stringify({ port, shots, user: "demo-admin" })}));`)' "$port" "$shots"
+  node -e 'const [port, shots, only] = process.argv.slice(1);
+    console.log(`return JSON.stringify(await checkWebSdr(page, ${JSON.stringify({ port, shots, user: "demo-admin", only: only.split(",").filter(Boolean) })}));`)' "$port" "$shots" "$only"
   echo "}"
 } > "$work/check.js"
 # In the background, so a signal is acted on at once and not when the run is over.

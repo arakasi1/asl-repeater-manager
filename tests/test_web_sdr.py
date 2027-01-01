@@ -2,7 +2,9 @@
 
 import logging
 import tempfile
+import time
 import unittest
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 
 from aiohttp.test_utils import TestClient, TestServer
@@ -217,6 +219,14 @@ class SettingsTests(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("web_sdr_setup", await site.startup())
         async with Site("[web_sdr]\nurl = https://sdr.example\n") as site:
             self.assertEqual((await site.startup(admin=True))["web_sdr_setup"], {"url": "https://sdr.example/", "problems": []})
+
+    async def test_every_reply_says_what_time_it_is_here(self):
+        """The dock's hourly break goes by this clock (#399), which its page reads from the ``Date`` of what it asks for."""
+        async with Site("[web_sdr]\nurl = https://sdr.example\n") as site:
+            for path in ("/api/bootstrap", "/api/health"):
+                before = int(time.time())
+                said = parsedate_to_datetime((await site.get(path)).headers["Date"]).timestamp()
+                self.assertTrue(before <= said <= time.time(), path)
 
     async def test_a_site_without_an_address_is_as_before(self):
         for section in ("", "[web_sdr]\n", "[web_sdr]\nurl =\nname = Hilltop\naccess = maybe\n"):

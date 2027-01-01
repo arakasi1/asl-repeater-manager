@@ -69,6 +69,7 @@ async function loginStillValid() {
     state.boot.login_expires = boot.login_expires; // another tab may have logged in again
     return true;
   }
+  if (!boot.web_sdr) webSdrEnd(); // js/web-sdr-dock.js: whoever isn't logged in may not have it
   loginExpired();
   return false;
 }
