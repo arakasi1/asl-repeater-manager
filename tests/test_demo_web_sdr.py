@@ -1,10 +1,12 @@
-"""The demo's made-up Web SDR (#396), asked as a page does: over its WebSocket, on a dashboard in demo mode.
+"""The demo's made-up Web SDR (#396), asked as a page does: over its WebSocket, on a dashboard in demo mode. And its own
+page (#398), whose buttons put it in every state a real one can be in.
 
 What a real one sent (tests/web_sdr/) is the standard for the messages, their order and the compressed waterfall.
 """
 
 import asyncio
 import base64
+import re
 import struct
 import unittest
 from unittest import mock
@@ -257,6 +259,199 @@ class WhoTests(DemoWebSdrCase):
                     await viewer.opening()
                     site.auth.drop_session(site.token)
                     await viewer.rest()  # aiohttp 3.8 closes it with another code than the one it is given
+
+
+class ButtonTests(DemoWebSdrCase):
+    """Its own page, and what each button does for the people connected and for the next one."""
+
+    PAGE = "/demo-web-sdr/"
+    ACTIONS = ("band", "busy", "full", "ban", "radio", "silent", "stop", "start")
+
+    async def press(self, site, action, headers=None):
+        """A button, as a plain request. It answers with the page."""
+        reply = await site.client.post(self.PAGE + action, headers=headers or {})
+        self.assertEqual((reply.status, str(reply.url.path)), (200, self.PAGE))
+        return await reply.text()
+
+    async def until_it_says(self, site, text):
+        async with asyncio.timeout(LIMIT):
+            while text not in await (await site.get(self.PAGE)).text():
+                await asyncio.sleep(0.01)
+
+    async def refused(self, site, reason, headers=None):
+        """The next viewer is refused as a real one does it."""
+        async with Viewer(site.client, headers) as viewer:
+            await viewer.rest()
+            self.assert_like(viewer.got, captured("refused-full"))
+            self.assertEqual((viewer.got[-1], viewer.code), ({"type": "backoff", "reason": reason}, 1006))
+
+    async def welcome(self, site, headers=None):
+        async with Viewer(site.client, headers) as viewer:
+            await viewer.opening()
+            await viewer.line()
+
+    async def test_its_page_says_it_is_made_up_and_has_a_button_for_each_state(self):
+        async with Site(ON, demo=True) as site:
+            reply = await site.get(self.PAGE)
+            text = await reply.text()
+            self.assertEqual((reply.status, reply.content_type, reply.headers["Cache-Control"]), (200, "text/html", "no-store"))
+            self.assertIn("made up", text)
+            self.assertEqual(re.findall(r'<form method="post" action="([a-z]+)">', text), list(self.ACTIONS))
+
+    async def test_only_what_is_there_answers(self):
+        async with Site(ON, demo=True) as site:
+            for path, method, status in ((self.PAGE, "POST", 405), (self.PAGE + "full", "GET", 405), (self.PAGE + "nothing", "POST", 404),
+                                         (self.PAGE + "ws", "POST", 404)):
+                self.assertEqual((await site.get(path, method=method)).status, status, (path, method))
+            reply = await site.client.post(self.PAGE + "full", headers={"Origin": "https://elsewhere.example"})
+            self.assertEqual(reply.status, 403)
+            await self.welcome(site)
+
+    async def test_a_button_is_no_entry_in_the_action_log(self):
+        async with Site(ON, demo=True) as site:
+            site.engine.actions = mock.Mock()
+            for path in (self.PAGE, self.PAGE + "start", self.PAGE + "nothing"):
+                await site.get(path, admin=True, method="POST")
+            self.assertEqual(site.engine.actions.mock_calls, [])
+
+    async def test_the_band_changes_for_everyone_and_returns_once_they_have_left(self):
+        with mock.patch.object(demo_web_sdr, "IDLE_SECONDS", 0.05), mock.patch.object(demo_web_sdr, "BAND_SECONDS", 0):
+            async with Site(ON, demo=True) as site:
+                async with Viewer(site.client) as viewer, Viewer(site.client) as other:
+                    await viewer.opening()
+                    await other.opening()
+                    for band in ("70cm", "2m", "70cm"):
+                        await self.press(site, "band")
+                        for one in (viewer, other):
+                            await one.until(lambda message: kind(message) == "config" and "center_freq" in message["value"])
+                            self.assertEqual(one.config["profile_id"], band)
+                await self.until_it_says(site, "VHF is on 2 m")
+                await self.press(site, "band")  # with nobody there
+                await self.until_it_says(site, "VHF is on 2 m")
+
+    async def test_it_keeps_the_band_while_someone_is_there(self):
+        with mock.patch.object(demo_web_sdr, "IDLE_SECONDS", 0.05):
+            async with Site(ON, demo=True) as site, Viewer(site.client) as viewer:
+                await viewer.opening()
+                await self.welcome(site)  # someone else, who leaves
+                await self.press(site, "band")
+                await viewer.until(lambda message: kind(message) == "config" and "center_freq" in message["value"])
+                for _ in range(4):  # about half a second
+                    await viewer.line()
+                self.assertEqual(viewer.config["profile_id"], "70cm")
+
+    async def test_busy_leaves_fewer_than_a_quarter_of_the_places(self):
+        async with Site(ON, demo=True) as site, Viewer(site.client) as viewer:
+            await viewer.opening()
+            await self.press(site, "busy")
+            await viewer.until(lambda message: message == {"type": "clients", "value": 16})
+            self.assertEqual(viewer.config["max_clients"], 20)
+            async with Viewer(site.client) as other:  # there is still room for who wants to listen
+                await other.opening()
+                await viewer.until(lambda message: message == {"type": "clients", "value": 17})
+            await self.press(site, "start")
+            await viewer.until(lambda message: message == {"type": "clients", "value": 1})
+
+    async def test_full_tells_everyone_and_the_next_one(self):
+        async with Site(ON, demo=True) as site, Viewer(site.client) as viewer:
+            await viewer.opening()
+            await self.press(site, "full")
+            await viewer.rest()
+            self.assertEqual((viewer.got[-1], viewer.code), ({"type": "backoff", "reason": "Too many clients"}, 1006))
+            await self.refused(site, "Too many clients")
+            await self.press(site, "start")
+            await self.welcome(site)
+
+    async def test_a_ban_is_for_the_visitors_own_address_and_only_one_of_its_connections_is_told(self):
+        here, elsewhere, near = ({"X-Forwarded-For": address} for address in ("2001:db8::1", "192.0.2.9", "2001:db8::2"))
+        async with Site(ON, demo=True) as site:
+            site.engine.settings.trusted_proxies = ("127.0.0.1",)
+            async with Viewer(site.client, here) as first, Viewer(site.client, elsewhere) as other:
+                await first.opening()
+                await other.opening()
+                async with Viewer(site.client, here) as second:
+                    await second.opening()
+                    self.assertIn("Your address is banned", await self.press(site, "ban", here))
+                    await first.rest()
+                    await second.rest()
+                self.assertEqual(second.got[-1], captured("refused-banned")[-1])
+                self.assertNotIn("backoff", [kind(message) for message in first.got])
+                self.assertEqual((first.code, second.code), (1006, 1006))
+                await self.refused(site, "Client address banned", here)
+                await self.refused(site, "Client address banned", near)  # one visitor can have all of a /64
+                await other.line()
+                self.assertNotIn("Your address is banned", await (await site.client.get(self.PAGE, headers=elsewhere)).text())
+            await self.press(site, "start", here)
+            await self.welcome(site, here)
+
+    async def test_a_ban_ends_by_itself(self):
+        with mock.patch.object(demo_web_sdr, "BAN_SECONDS", 0.2):
+            async with Site(ON, demo=True) as site:
+                await self.press(site, "ban")
+                await self.until_it_says(site, "Your address is not banned")
+                await self.welcome(site)
+
+    async def test_a_lost_radio_moves_its_viewers_to_the_other_and_the_last_one_leaves_none(self):
+        async with Site(ON, demo=True) as site, Viewer(site.client) as viewer:
+            await viewer.opening()
+            await self.press(site, "radio")
+            moved = await viewer.until(lambda message: kind(message) == "config" and message["value"].get("center_freq"))
+            self.assertEqual([message["value"] for message in moved if kind(message) == "profiles"], [[{"id": "uhf|70cm", "name": "UHF 70 cm"}]])
+            real = [captured("no-radio")[index] for index in (0, 3)]  # its two radios failed together
+            self.assert_like([message for message in moved if kind(message) in ("profiles", "log_message")], real)
+            self.assertEqual(order(moved)[-4:], ["log_message", *order(captured("radio-change"))[:3]])
+            self.assertEqual(viewer.config["sdr_id"], "uhf")
+            async with Viewer(site.client) as other:
+                await other.opening()
+                self.assertEqual(other.config["sdr_id"], "uhf")
+                await other.send("setsdr", params={"sdr": "vhf"})
+                await other.send("selectprofile", params={"profile": "vhf|70cm"})
+                await self.press(site, "radio")
+                for one in (viewer, other):
+                    end = await one.until(lambda message: kind(message) == "sdr_error")
+                    while kind(end[0]) != "profiles":
+                        end.pop(0)
+                    self.assert_like(end, captured("no-radio")[2:])
+            async with Viewer(site.client) as late:
+                opening = await late.opening()
+                self.assertEqual(next(message for message in opening if kind(message) == "sdr_error"), captured("no-radio")[-1])
+                self.assertEqual([message["value"] for message in opening if kind(message) == "profiles"], [[]])
+                await self.press(site, "start")
+                for one in (viewer, late):  # they were still connected
+                    back = await one.until(lambda message: kind(message) == "profiles")
+                    self.assertEqual(len(back[-1]["value"]), 3)
+                    self.assertEqual(one.config["sdr_id"], "vhf")
+                    await one.line()
+
+    async def test_silent_it_sends_no_more_lines_and_says_nothing(self):
+        async with Site(ON, demo=True) as site, Viewer(site.client) as viewer:
+            await viewer.opening()
+            await viewer.line()
+            await self.press(site, "silent")
+            async with Viewer(site.client) as other:
+                self.assertNotIn("waterfall", [kind(message) for message in await other.opening()])
+                before = await viewer.until(lambda message: message == {"type": "clients", "value": 2})
+                self.assertEqual({kind(message) for message in before} - {"waterfall", "clients"}, set())
+                with mock.patch.object(demo_web_sdr, "waterfall_line", side_effect=AssertionError("it made one")):
+                    await other.send("setsdr", params={"sdr": "uhf"})
+                    moved = await other.until(lambda message: kind(message) == "bands")
+                    self.assertNotIn("waterfall", [kind(message) for message in moved])
+                await self.press(site, "start")
+                await viewer.line()
+                await other.line()
+
+    async def test_stopped_nothing_answers_but_its_page(self):
+        async with Site(ON, demo=True) as site, Viewer(site.client) as viewer:
+            await viewer.opening()
+            await self.press(site, "stop")
+            await viewer.rest()
+            self.assertNotIn("backoff", [kind(message) for message in viewer.got])
+            self.assertEqual(viewer.code, 1006)
+            with self.assertRaises(WSServerHandshakeError) as refused:
+                await site.client.ws_connect(SOCKET)
+            self.assertEqual(refused.exception.status, 503)
+            await self.press(site, "start")
+            await self.welcome(site)
 
 
 class LimitTests(DemoWebSdrCase):

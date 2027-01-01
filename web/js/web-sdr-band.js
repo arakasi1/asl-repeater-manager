@@ -1,20 +1,35 @@
 // The band a Web SDR shows (#397): its settings, its name and range, and where a frequency goes on it. Places are from 0 at
 // the band's low end to 1 at its high end, so they fit a picture that runs across or down. Frequencies are whole Hz.
 // Nothing here touches the page, so plain node tests it (tests/test_web_sdr_page.py).
+//
+// A Web SDR is somebody else's program. Nothing it sends may hang the page, throw in it or flood it, so every number, text
+// and list of its own that the page goes by is checked where it comes in, here and in the other scripts.
+
+const WEB_SDR_MOST = { text: 80, settings: 500 }; // characters of a name that is shown; settings that are kept
+const WEB_SDR_CENTER = 1e12; // Hz: a center is below this, with converters and all
+const WEB_SDR_RATES = [1000, 1e10]; // Hz: the least and the most of a band that a radio shows
+
+// Text from a Web SDR, no longer than a name can be, and "" for what is neither text nor a number. An object can't even be
+// made into text safely: String({ toString: 1 }) throws.
+function webSdrText(value, most = WEB_SDR_MOST.text) {
+  return typeof value === "string" ? value.slice(0, most) : Number.isFinite(value) ? String(value) : "";
+}
 
 // Adds what came to the settings so far. They come in parts and in any order; a null takes one away.
 function webSdrMerge(settings, part) {
+  let count = Object.keys(settings).length;
   for (const [name, value] of Object.entries(part)) {
     if (value === null) delete settings[name];
-    else settings[name] = value;
+    else if (Object.hasOwn(settings, name) || (count += 1) <= WEB_SDR_MOST.settings) settings[name] = value;
   }
 }
 
 // What the settings and the list of names add up to, or null while there is no band. The name can come after the band.
 function webSdrBand({ sdr_id: radio, profile_id: profile, center_freq: center, samp_rate: rate }, profiles) {
-  if (!(Number.isFinite(center) && center > 0 && Number.isFinite(rate) && rate > 0)) return null;
-  const name = profiles.find((one) => one?.id === `${radio}|${profile}`)?.name ?? "";
-  return { name: String(name), low: Math.round(center - rate / 2), high: Math.round(center + rate / 2) };
+  const [least, most] = WEB_SDR_RATES;
+  if (!(Number.isFinite(center) && center > 0 && center < WEB_SDR_CENTER && Number.isFinite(rate) && rate >= least && rate <= most)) return null;
+  const id = `${webSdrText(radio, Infinity)}|${webSdrText(profile, Infinity)}`;
+  return { name: webSdrText(profiles.find((one) => one?.id === id)?.name).trim(), low: Math.round(center - rate / 2), high: Math.round(center + rate / 2) };
 }
 
 function webSdrPlace({ low, high }, frequency) {
@@ -68,7 +83,11 @@ function webSdrTicks(band, size) {
   const step = Math.max(1000, ten * [1, 2, 5, 10].find((times) => times * ten >= least));
   const decimals = Math.max(1, 6 - Math.floor(Math.log10(step)));
   const ticks = [];
-  for (let frequency = Math.ceil(band.low / step) * step; frequency <= band.high; frequency += step) {
+  const first = Math.ceil(band.low / step);
+  // Counted, and no more than there is room for: among very large numbers, adding a step changes nothing.
+  const count = Math.min(Math.floor(band.high / step) - first + 1, size / WEB_SDR_TICK_ROOM + 1);
+  for (let index = 0; index < count; index += 1) {
+    const frequency = (first + index) * step;
     const at = webSdrPlace(band, frequency) * size;
     if (at >= WEB_SDR_TICK_EDGE && at <= size - WEB_SDR_TICK_EDGE) ticks.push({ frequency, text: (frequency / 1e6).toFixed(decimals) });
   }

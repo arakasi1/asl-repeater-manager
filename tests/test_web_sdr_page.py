@@ -1,5 +1,5 @@
 """The dock's logic (#397) in plain node, without a page: what the waterfall decodes to, where a frequency goes, how settings
-that come in parts add up, and what a connection does and may send.
+that come in parts add up, what a connection does and may send, when the page connects and what it says when it can't (#398).
 
 The captures of a real Web SDR in tests/web_sdr/ are the standard. tests/web_sdr_page/run.js has the scripts and a
 connection whose socket and clock are made up. What only a browser can show is tools/web-sdr-check.sh's.
@@ -303,6 +303,28 @@ class ConnectionTests(unittest.TestCase):
         log = self.run_steps(*came("refused-full"), ["lost"], ["lost"])["log"]
         self.assertEqual([entry for entry in log if entry[0] in ("band", "line", "closed")], [["closed"]])
 
+    def test_what_a_connection_ended_with(self) -> None:
+        """The dock needs some of these and the Admin page's Check all of them."""
+        greeted = ["text", GREETING]
+        for wanted, steps in (
+            (["", "unopened"], [["lost"]]),
+            (["open", "wordless"], [["open"], ["lost"]]),
+            (["open", "wordless"], [["open"], ["text", "hello"], ["lost"]]),
+            (["open", "old"], [["open"], ["text", "CLIENT DE SERVER server=openwebrx version=v1.1.0"]]),
+            (["greeted", "full"], [["open"], *came("refused-full"), ["lost"]]),
+            (["greeted", "banned"], [["open"], *came("refused-banned"), ["lost"]]),
+            (["greeted", "refused"], [["open"], greeted, ["text", {"type": "backoff", "reason": "Closed for the night"}]]),
+            (["greeted", "refused"], [["open"], greeted, ["text", {"type": "backoff"}]]),
+            (["greeted", "lost"], [["open"], *came("opening"), ["lost"]]),
+            (["", "barred"], [["barred"], ["wait", 0]]),
+            (["greeted", ""], [["open"], greeted]),
+            (["greeted", ""], [["open"], greeted, ["close"], ["lost"]]),
+        ):
+            with self.subTest(wanted, steps=len(steps)):
+                found = node(links=[steps])["links"][0]
+                self.assertEqual([found["reached"], found["ended"]], wanted)
+                self.assertEqual(found["log"].count(["closed"]), 1 if wanted[1] else 0)
+
     def test_what_makes_no_sense_is_ignored(self) -> None:
         told, settings = self.after_opening(
             ["text", "{"], ["text", "null"], ["text", "[1]"], ["text", {"type": "config"}], ["text", {"type": "config", "value": [1]}],
@@ -315,6 +337,272 @@ class ConnectionTests(unittest.TestCase):
         for url, wanted in (("https://sdr.example/", "wss://sdr.example/ws/"), ("http://sdr.example:8073/radio/", "ws://sdr.example:8073/radio/ws/"),
                             ("demo-web-sdr/", "wss://club.example/asl-rm/demo-web-sdr/ws/")):
             self.assertEqual(call("webSdrAddress", url, page), wanted)
+
+
+LINE = came("waterfall-2m")[0]
+OPENING = [["open"], *came("opening")]
+FULL, BANNED, NO_RADIO = ([["open"], *came(name), ["lost"]] for name in ("refused-full", "refused-banned", "no-radio"))
+WORDS = {
+    "connecting": "Connecting…",
+    "watching": "",
+    "full": "The Web SDR is full.",
+    "banned": "The Web SDR isn't accepting connections from your address right now.",
+    "radioless": "The Web SDR has no radio available right now.",
+    "silent": "The Web SDR isn't sending a picture.",
+    "unreachable": "The Web SDR can't be reached.",
+}
+
+
+@unittest.skipUnless(shutil.which("node"), "the page's scripts run in node")
+class NonsenseTests(unittest.TestCase):
+    """Nothing a Web SDR sends may hang the page, throw in it or flood it: it is somebody else's program. A hang here fails
+    by GIVE_UP."""
+
+    # As JSON, which has numbers Python's own doesn't write. The object is one that can't be made into text.
+    VALUES = ("1e300", "1e999", "-1e999", "-1", "0", "0.5", "-9.9999999", "-8", "1e-300", "true", '""', '"constructor"', '"__proto__"', "[]", "[[1]]",
+              '{"toString": 1, "valueOf": 1}', '{"min": {"toString": 1, "valueOf": 1}, "max": {"toString": 1, "valueOf": 1}}',
+              '{"min": -1e999, "max": 1e999}', json.dumps("x" * 100_000), json.dumps(" :" * 50_000))
+
+    def test_a_band_that_no_radio_has_is_none(self) -> None:
+        good = {"center_freq": 146_900_000, "samp_rate": 2_400_000}
+        for key, wrong in (("center_freq", 1e300), ("center_freq", 1e13), ("center_freq", -1), ("samp_rate", 1e300), ("samp_rate", 1e11), ("samp_rate", 1e-300),
+                           ("samp_rate", 0.5)):
+            with self.subTest(key=key, value=wrong):
+                self.assertIsNone(call("webSdrBand", {**good, key: wrong}, []))
+        for center, rate in ((16_000_000, 32_000_000), (10_489_750_000, 2_400_000), (77_500, 12_000), (98_000_000, 61_440_000)):
+            self.assertIsNotNone(call("webSdrBand", {"center_freq": center, "samp_rate": rate}, []), "these are real")
+
+    def test_a_scale_always_ends(self) -> None:
+        for low, high in ((1e300, 1e300), (1e300, 1.1e300), (1e17, 1e17 + 100_000), (-1e300, 1e300), (5, 5), (10, 5)):
+            for size in (1440, 1, 0):
+                with self.subTest(low=low, high=high, size=size):
+                    self.assertLessEqual(len(call("webSdrTicks", {"low": low, "high": high}, size)), 20)
+
+    def test_a_line_as_long_as_no_line_is_gives_none(self) -> None:
+        data = bytes(4108)
+        for bins in (-9.9999999, -9.5, -8, -10, 0, 0.5, 1, 1e300, 4096.5, True, "4096", [4096], None):
+            for compression in ("adpcm", "none"):
+                with self.subTest(bins=bins, compression=compression):
+                    self.assertEqual(call("webSdrLines", data, {"fft_size": bins, "fft_compression": compression}), [])
+        self.assertEqual(call("webSdrLines", bytes(1000 * (64 + 10) // 2), {"fft_size": 64, "fft_compression": "adpcm"}), [], "a thousand lines in one message")
+        for bins in (256, 1024, 16384):
+            self.assertEqual(len(call("webSdrLines", bytes((bins + 10) // 2), {"fft_size": bins, "fft_compression": "adpcm"})), 1, "these are real")
+
+    def test_nothing_in_any_message_hangs_or_throws(self) -> None:
+        line = came("waterfall-2m")[0]
+        names = ["sdr_id", "profile_id", "center_freq", "samp_rate", "fft_size", "fft_compression", "waterfall_levels", "max_clients", "__proto__", "new"]
+        for value in self.VALUES:
+            messages = [f'{{"type": "config", "value": {{"{name}": {value}}}}}' for name in names]
+            messages += [f'{{"type": "{kind}", "value": {value}}}' for kind in ("config", "profiles", "receiver_details", "sdr_error", "clients", "modes", "new")]
+            messages += [f'{{"type": "profiles", "value": [{value}, {{"id": {value}, "name": {value}}}, {{"id": "vhf|2m", "name": {value}}}]}}',
+                         f'{{"type": "receiver_details", "value": {{"receiver_name": {value}}}}}', f'{{"type": {value}, "value": {value}}}', value]
+            steps = [step for message in messages for step in (["text", message], ["wait", 300], line)]
+            with self.subTest(value[:60]):
+                log = visit(*OPENING, *steps, *came("waterfall-2m"), ["text", f'{{"type": "backoff", "reason": {value}}}'])
+                self.assertEqual(of(log, "says")[-1][2], "unreachable", "the refusal, in words we don't know")
+                self.assertLess(max(len(str(entry)) for entry in log if entry[1] != "sends"), 2000, "no name is longer than a name")
+        for greeting in ("CLIENT DE SERVER version=" + "1" * 1_000_000, "CLIENT DE SERVER " + "version=1." * 100_000, "CLIENT DE SERVER version=1.2." + "0" * 100_000):
+            self.assertLess(len(node(links=[[["open"], ["text", greeting]]])["links"][0]["version"]), 500)
+
+    def test_lists_without_end_are_cut(self) -> None:
+        many = ["text", {"type": "profiles", "value": [{"id": f"radio{index}|a", "name": f"Radio number {index}"} for index in range(5000)]}]
+        log = visit(*OPENING, many)
+        self.assertLessEqual(len(of(log, "radio")[-1][2]), 50)
+        # Radios under new names all the time, each list of them in place of the last.
+        log = visit(*OPENING, *[["text", {"type": "profiles", "value": [{"id": f"{turn}-{index}|a", "name": ""} for index in range(50)]}] for turn in range(2000)])
+        self.assertEqual(len(of(log, "radio")[-1][2]), 50)
+        settings = node(links=[[["open"], ["text", GREETING], *[config(**{f"new{turn}-{index}": 1 for index in range(1000)}) for turn in range(20)],
+                                config(center_freq=146_900_000, samp_rate=2_400_000)]])["links"][0]["settings"]
+        self.assertLess(len(settings), 1000)
+        long = ["text", {"type": "config", "value": {"center_freq": 444_000_000, "about": "x" * 2_000_000}}]
+        self.assertEqual(of(visit(*OPENING, long), "band"), of(visit(*OPENING), "band"), "a message that long isn't read")
+
+
+def visit(*steps: list, **given) -> list[list]:
+    """What a page with an open dock does: [seconds, what, ...]. ``random`` is every random number it gets."""
+    return node(visits=[{"steps": [["start"], *steps], **given}])["visits"][0]
+
+
+def of(log: list[list], *kinds: str) -> list[list]:
+    return [entry for entry in log if entry[1] in kinds]
+
+
+@unittest.skipUnless(shutil.which("node"), "the page's scripts run in node")
+class WhenTests(unittest.TestCase):
+    """When the page connects, tries again and gives up, and what it says meanwhile."""
+
+    def test_a_picture_from_the_start(self) -> None:
+        log = visit(*OPENING)
+        self.assertEqual(of(log, "connects", "says", "hangs up"), [[0, "says", "connecting", WORDS["connecting"]], [0, "connects"], [0, "says", "watching", ""]])
+
+    def test_what_went_wrong_in_the_specs_words_and_about_a_minute_to_the_next_try(self) -> None:
+        for state, steps in (("full", FULL), ("unreachable", [["lost"]]), ("unreachable", [["open"], ["lost"]]), ("unreachable", [*OPENING, ["lost"]]),
+                             ("unreachable", [["open"], ["text", "CLIENT DE SERVER server=openwebrx version=v1.1.0"]])):
+            for random, seconds in ((0, 40), (0.5, 60), (1, 80)):
+                with self.subTest(state, steps=len(steps), random=random):
+                    log = visit(*steps, ["wait", seconds * 1000 - 1], random=random)
+                    self.assertEqual(of(log, "says")[-1][2:], [state, WORDS[state]])
+                    self.assertEqual(len(of(log, "connects")), 1)
+                    log = visit(*steps, ["wait", seconds * 1000], *steps, ["wait", seconds * 1000], random=random)
+                    self.assertEqual(of(log, "connects"), [[0, "connects"], [seconds, "connects"], [2 * seconds, "connects"]])
+
+    def test_an_automatic_try_changes_the_words_only_once_it_knows_better(self) -> None:
+        log = visit(*FULL, ["wait", 60_000], *FULL, ["wait", 60_000], ["lost"], ["wait", 60_000], *OPENING)
+        self.assertEqual([entry[2] for entry in of(log, "says")], ["connecting", "full", "unreachable", "watching"])
+
+    def test_a_banned_address_is_never_tried_by_itself(self) -> None:
+        log = visit(*BANNED, ["wait", 86_400_000], ["visible", False], ["visible", True], ["wait", 86_400_000])
+        self.assertEqual(of(log, "says")[-1][2:], ["banned", WORDS["banned"]])
+        self.assertEqual(len(of(log, "connects")), 1)
+        log = visit(*BANNED, ["wait", 5000], ["try"], *OPENING)
+        self.assertEqual(of(log, "connects")[1:], [[5, "connects"]])
+        self.assertEqual(of(log, "says")[-1][2], "watching")
+
+    def test_a_ban_is_learned_on_the_next_try(self) -> None:
+        """The address's other connections only close: nobody tells them why."""
+        log = visit(*OPENING, ["lost"], ["wait", 60_000], *BANNED, ["wait", 86_400_000])
+        self.assertEqual([entry[2] for entry in of(log, "says")], ["connecting", "watching", "unreachable", "banned"])
+        self.assertEqual(len(of(log, "connects")), 2)
+
+    def test_automatic_tries_wait_for_a_visible_tab(self) -> None:
+        log = visit(*FULL, ["visible", False], ["wait", 600_000], ["visible", True], ["wait", 1999], random=0.5)
+        self.assertEqual(len(of(log, "connects")), 1)
+        log = visit(*FULL, ["visible", False], ["wait", 600_000], ["visible", True], ["wait", 2000], random=0.5)
+        self.assertEqual(of(log, "connects")[1:], [[602, "connects"]])
+        # Someone going through their tabs wakes none of them.
+        log = visit(*FULL, ["visible", False], ["wait", 600_000], *[["visible", True], ["wait", 900], ["visible", False], ["wait", 5000]] * 5, random=0)
+        self.assertEqual(len(of(log, "connects")), 1)
+        # One that isn't due yet keeps its time.
+        log = visit(*FULL, ["visible", False], ["wait", 10_000], ["visible", True], ["wait", 50_000])
+        self.assertEqual(of(log, "connects")[1:], [[60, "connects"]])
+
+    def test_without_a_line_for_15_seconds_it_connects_once_more_and_then_says_so(self) -> None:
+        told = OPENING[:-1]
+        self.assertEqual(len(of(visit(*told, LINE, ["wait", 14_999]), "hangs up")), 0)
+        for random, seconds in ((0, 0), (0.5, 5), (1, 10)):  # everyone on that Web SDR notices together
+            with self.subTest(random=random):
+                wait = 40 + 40 * random
+                log = visit(*told, LINE, ["wait", 15_000 + 1000 * seconds], *OPENING[:3], ["wait", 15_000], ["wait", 1000 * wait], *OPENING[:3],
+                            ["wait", 15_000], random=random)
+                self.assertEqual(of(log, "connects"), [[0, "connects"], [15 + seconds, "connects"], [30 + seconds + wait, "connects"]])
+                self.assertEqual([entry[2] for entry in of(log, "says")], ["connecting", "watching", "connecting", "silent"])
+                self.assertEqual(of(log, "says")[-1][0], 30 + seconds)
+        # A picture in between makes the next silence a first one again.
+        log = visit(*OPENING, ["wait", 20_000], *OPENING, ["wait", 20_000], *OPENING)
+        self.assertEqual([entry[2] for entry in of(log, "says")], ["connecting", "watching", "connecting", "watching", "connecting", "watching"])
+
+    def test_a_line_now_and_then_is_enough(self) -> None:
+        log = visit(*OPENING, *[["wait", 14_000], LINE] * 20)
+        self.assertEqual(len(of(log, "connects")), 1)
+
+    def test_what_never_greets_cannot_be_reached(self) -> None:
+        for steps in ([], [["open"]], [["open"], ["text", "hello"]]):
+            with self.subTest(steps):
+                log = visit(*steps, ["wait", 15_000])
+                self.assertEqual(log[-2:], [[15, "hangs up"], [15, "says", "unreachable", WORDS["unreachable"]]])
+
+    def test_without_a_radio_it_stays_connected_and_carries_on_when_one_returns(self) -> None:
+        gone = NO_RADIO[1:-1]
+        log = visit(*OPENING, *gone, ["wait", 3_600_000])
+        self.assertEqual(of(log, "says")[-1][2:], ["radioless", WORDS["radioless"]])
+        self.assertEqual(len(of(log, "connects", "hangs up")), 1)
+        back = [config(sdr_id="vhf", profile_id="2m", center_freq=146_900_000, samp_rate=2_400_000), LINE]
+        log = visit(*OPENING, *gone, ["wait", 3_600_000], *back)
+        self.assertEqual(of(log, "says")[-1], [3600, "says", "watching", ""])
+        self.assertEqual(len(of(log, "connects", "hangs up")), 1)
+        # One that returns and sends nothing isn't waited for forever.
+        log = visit(*OPENING, *gone, ["wait", 3_600_000], back[0], ["wait", 15_000])
+        self.assertEqual(log[-1][:3], [3615, "says", "connecting"])
+
+    def test_when_every_radio_dies_the_silence_comes_first(self) -> None:
+        """Nothing says so for 25 seconds, and the next connection is told at once."""
+        opening = [*OPENING[:4], ["text", {"type": "sdr_error", "value": "No SDR Devices available"}]]
+        log = visit(*OPENING, ["wait", 20_000], *opening, ["wait", 600_000])
+        self.assertEqual([[entry[0], entry[2]] for entry in of(log, "says")], [[0, "connecting"], [0, "watching"], [15, "connecting"], [20, "radioless"]])
+        self.assertEqual(len(of(log, "connects")), 2)
+
+    def test_try_now_connects_once_however_often_it_is_clicked(self) -> None:
+        for state, steps in (("full", FULL), ("banned", BANNED), ("unreachable", [["lost"]]), ("radioless", NO_RADIO[:-1])):
+            if state == "radioless":
+                steps = [*OPENING, *steps[1:]]
+            with self.subTest(state):
+                log = visit(*steps, ["wait", 3000], ["try"], ["try"], ["try"], ["wait", 1000], ["try"])
+                self.assertEqual(of(log, "connects")[1:], [[3, "connects"]])
+                self.assertEqual(of(log, "says")[-1][2], "connecting")
+        # And the try that was waiting isn't made as well.
+        log = visit(*FULL, ["wait", 59_000], ["try"], *OPENING, ["wait", 10_000])
+        self.assertEqual(len(of(log, "connects")), 2)
+
+    def test_hidden_and_shown_it_starts_over(self) -> None:
+        log = visit(*OPENING, ["stop"], ["wait", 600_000], ["start"])
+        self.assertEqual(of(log, "connects", "hangs up"), [[0, "connects"], [0, "hangs up"], [600, "connects"]])
+        for steps in (FULL, [*OPENING, ["wait", 16_000]]):
+            log = visit(*steps, ["stop"], ["wait", 600_000], ["visible", False], ["visible", True], ["try"], ["wait", 600_000])
+            self.assertEqual(len(of(log, "connects")), 1, "nothing is left that connects")
+
+
+def profiles(**names: dict[str, str]) -> list:
+    return ["text", {"type": "profiles", "value": [{"id": f"{radio}|{key}", "name": name} for radio, bands in names.items() for key, name in bands.items()]}]
+
+
+TWO = {"vhf": {"2m": "VHF 2 m", "70cm": "VHF 70 cm"}, "uhf": {"70cm": "UHF 70 cm"}}
+ON_VHF, ON_UHF = (config(sdr_id=radio, profile_id=profile, center_freq=center, samp_rate=2_400_000)
+                  for radio, profile, center in (("vhf", "2m", 146_900_000), ("uhf", "70cm", 448_600_000)))
+NO_BAND = config(profile_id=None, center_freq=None, samp_rate=None)
+
+
+@unittest.skipUnless(shutil.which("node"), "the page's scripts run in node")
+class RadioTests(unittest.TestCase):
+    """Several radios: what they are called, which one this viewer is on, and one that stops working."""
+
+    def asked(self, log: list[list]) -> list[str]:
+        sent = [json.loads(entry[2]) for entry in of(log, "sends") if entry[2].startswith("{")]
+        self.assertEqual({message["type"] for message in sent} - {"setsdr"}, set())
+        return [message["params"]["sdr"] for message in sent]
+
+    def test_a_radio_is_called_what_its_bands_have_in_common(self) -> None:
+        for bands, wanted in (
+            (["VHF 2 m", "VHF 70 cm"], "VHF"), (["UHF 70 cm"], "UHF 70 cm"), (["RSP 1: 2 m", "RSP 1: 70 cm"], "RSP 1"),
+            (["Airspy - 2 m", "Airspy - 70 cm"], "Airspy"), (["SDR", "SDR 2 m"], "SDR"), (["2 m", "70 cm"], ""), (["2 m", "20 m"], ""), ([""], ""),
+            (["Dachantenne 2m", "Dachantenne 23cm"], "Dachantenne"), ([None], ""),
+        ):
+            with self.subTest(bands):
+                value = [{"id": f"one|{index}", "name": name} for index, name in enumerate(bands)]
+                self.assertEqual(call("webSdrRadios", value), [{"id": "one", "name": wanted}])
+        self.assertEqual(call("webSdrRadios", [None, 1, {}, {"id": "nobar", "name": "x"}, {"id": 4, "name": "x"}]), [])
+
+    def test_the_switch_has_each_radio_and_where_the_viewer_is(self) -> None:
+        log = visit(["open"], ["text", GREETING], ON_VHF, profiles(**TWO), ["pick", "uhf"], NO_BAND, ON_UHF)
+        self.assertEqual([entry[2:] for entry in of(log, "radio")][-2:], [[["VHF", "UHF 70 cm"], "vhf", ""], [["VHF", "UHF 70 cm"], "uhf", ""]])
+        self.assertEqual(self.asked(log), ["uhf"])
+        self.assertEqual(of(log, "connects", "hangs up"), [[0, "connects"]])
+
+    def test_a_radio_without_a_name_keeps_its_number(self) -> None:
+        nameless = {"vhf": {"a": "2 m", "b": "70 cm"}, "uhf": {"a": "70 cm", "b": "23 cm"}}
+        log = visit(["open"], ["text", GREETING], ON_VHF, profiles(**nameless), profiles(uhf=nameless["uhf"]), NO_BAND, ON_UHF)
+        self.assertEqual(of(log, "radio")[-1][2:], [["Radio 2"], "uhf", "Radio 1"])
+
+    def test_the_browsers_choice_is_asked_for_on_each_connection(self) -> None:
+        start = [["open"], ["text", GREETING], ON_VHF, profiles(**TWO)]
+        log = visit(*start, NO_BAND, ON_UHF, ["lost"], ["wait", 60_000], *start, NO_BAND, ON_UHF, radio="uhf")
+        self.assertEqual(self.asked(log), ["uhf", "uhf"])
+        self.assertEqual({entry[4] for entry in of(log, "radio")}, {""}, "nothing stopped working")
+        self.assertEqual(self.asked(visit(*start, radio="vhf")), [], "it is there already")
+        self.assertEqual(self.asked(visit(*start, radio="hf")), [], "one that isn't there any more")
+        log = visit(*start, ["pick", "uhf"], ["pick", "vhf"])
+        self.assertEqual(self.asked(log), ["uhf", "vhf"], "back before it had moved")
+
+    def test_moved_off_a_radio_that_failed_it_says_so(self) -> None:
+        start = [["open"], ["text", GREETING], ON_VHF, profiles(**TWO)]
+        failed = [profiles(uhf=TWO["uhf"]), ["text", {"type": "log_message", "value": 'SDR device "VHF" has failed, selecting new device'}], NO_BAND, ON_UHF]
+        log = visit(*start, *failed)
+        self.assertEqual(of(log, "radio")[-1][2:], [["UHF 70 cm"], "uhf", "VHF"])
+        self.assertEqual(self.asked(log), [])
+        log = visit(*start, *failed, profiles(**TWO))
+        self.assertEqual(of(log, "radio")[-1][2:], [["VHF", "UHF 70 cm"], "uhf", ""], "it is back, and the viewer stays")
+        # Found out on the next connection, since a radio's silence comes before the word of it.
+        log = visit(*start, ["lost"], ["wait", 60_000], ["open"], ["text", GREETING], ON_UHF, profiles(uhf=TWO["uhf"]))
+        self.assertEqual(of(log, "radio")[-1][2:], [["UHF 70 cm"], "uhf", "VHF"])
 
 
 if __name__ == "__main__":

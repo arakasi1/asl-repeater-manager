@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Checks the Web SDR dock in a browser, on a running hub demo (tools/demo.sh start hub PORT), whose made-up Web SDR it
-# uses: that it opens, hides and remembers, leaves the page its room, follows a change of band, and never connects where
-# or when it shouldn't.
+# uses: that it opens, hides and remembers, leaves the page its room, follows a change of band, says what is wrong when there
+# is nothing to show, switches radios, and never connects where or when it shouldn't.
 #
 #   tools/web-sdr-check.sh PORT [--browser firefox|webkit] [--shots DIR]
 #
 # Without --browser it is playwright-cli's own, a Chromium. Run it with the map on and off (--set site.network_map=no). It
-# changes the band of the demo's Web SDR for a moment, so not twice at once on one demo. --shots writes pictures to DIR, to
+# presses the buttons of the demo's Web SDR (full, stopped and so on), so not twice at once on one demo, and not on one that
+# somebody is looking at. --shots writes pictures to DIR, to
 # look at. What is checked is in tools/web-sdr-check/run.js.
 #
 # Exits 0 if all is right, 1 if anything isn't, and 2 for wrong usage or a demo or browser it can't use. Needs node, curl and

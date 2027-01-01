@@ -11,9 +11,26 @@ On a desktop or tablet, the **Web SDR dock** opens by itself along the bottom of
 - **The waterfall:** the newest line is on top, and the stronger a signal the brighter it is.
 - **Taller** makes it just over half the window, and **Hide** leaves a small **▴ Web SDR** tab at the bottom left. Each browser remembers both. Where the system asks for reduced motion it starts hidden.
 
-It is connected only while it is open, and takes one of the Web SDR's places for that time. Hiding it disconnects at once. If the connection ends, the last picture stays until you hide the dock and show it again. A Web SDR older than 1.2.0 is disconnected as soon as it has said its version.
+- **A Web SDR with several radios** has a switch for them beside the band. It moves only you, never anyone else there, and your browser remembers it. A radio is called what the names of its bands start with. If one stops working and the Web SDR moves you to another, the dock follows and says so.
+- **Web SDR's page ↗**, for people who are logged in, opens the Web SDR's own page in a new tab, for what the dashboard leaves out.
+
+It is connected only while it is open, and takes one of the Web SDR's places for that time. Hiding it disconnects at once.
 
 The dashboard never changes the band, which would change it for everyone else there. The dock isn't on the Admin, History and Stats pages, the pop-out map, or a phone (a window up to 640 px wide or 480 px high).
+
+### When there is nothing to show
+
+The last picture stays, dimmed, and the dock says why:
+
+| It says | What that means | What it does |
+| --- | --- | --- |
+| The Web SDR is full. | All its places are taken, or all that one address may have | Tries again about once a minute |
+| The Web SDR isn't accepting connections from your address right now. | It has banned your address, most likely for [too many connections at once](#several-dashboards-at-one-address) | Nothing, until you press **Try now** |
+| The Web SDR has no radio available right now. | It answers, but none of its radios works | Stays connected, and carries on when one returns |
+| The Web SDR isn't sending a picture. | Nothing came for 15 seconds, nor after connecting once more | Tries again about once a minute |
+| The Web SDR can't be reached. | Anything else: nothing answers, the connection was lost, or it is older than 1.2.0 | Tries again about once a minute |
+
+**Try now** tries at once. The dashboard tries by itself only in a tab that you can see, and at random moments, so that many dashboards at one address don't all come back together. An address that is banned while it is connected isn't told: the dock then says at first that the Web SDR can't be reached, and learns the reason on its next try.
 
 ## Setting it up
 

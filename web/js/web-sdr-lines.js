@@ -11,13 +11,17 @@ const WEB_SDR_STEPS = [
 ];
 const WEB_SDR_MOVES = [-1, -1, -1, -1, 2, 4, 6, 8];
 const WEB_SDR_PADDING = 10; // values before the first bin of a compressed line, for the decoder to settle on
+const WEB_SDR_BINS = [16, 65536]; // in a line, the least and the most; OpenWebRX's own settings have 256 to 16384
+const WEB_SDR_LINES = 20; // in a message, at most; a starved server sent three
 
 // A waterfall message's lines, each with a level in dB for every bin, lowest frequency first. `data` is the message after
 // its type byte. Two lines can come in one, so it goes by the length of a line; what isn't whole lines gives none.
 function webSdrLines(data, { fft_size: bins, fft_compression: compression }) {
-  const length = { adpcm: (bins + WEB_SDR_PADDING) / 2, none: bins * 4 }[compression];
   const lines = [];
-  if (!(length > 0) || data.length % length) return lines;
+  const [least, most] = WEB_SDR_BINS;
+  if (!Number.isInteger(bins) || bins < least || bins > most) return lines;
+  const length = compression === "adpcm" ? (bins + WEB_SDR_PADDING) / 2 : compression === "none" ? bins * 4 : 0;
+  if (!length || !Number.isInteger(length) || data.length % length || data.length > WEB_SDR_LINES * length) return lines;
   for (let at = 0; at < data.length; at += length) {
     const line = data.slice(at, at + length); // a copy, since a number of four bytes can't start just anywhere
     lines.push(compression === "none" ? new Float32Array(line.buffer) : webSdrUnpack(line));
@@ -71,7 +75,7 @@ const WEB_SDR_COLORS = Uint32Array.from({ length: 256 }, (_, shade) => {
 
 // A line as the colors of `across` pixels, on the scale the Web SDR's owner has set.
 function webSdrColors(levels, across, { waterfall_levels: set }) {
-  const { min, max } = Number.isFinite(set?.min) && set.max > set.min ? set : WEB_SDR_LEVELS;
+  const { min, max } = Number.isFinite(set?.min) && Number.isFinite(set.max) && set.max > set.min ? set : WEB_SDR_LEVELS;
   const scale = 255 / (max - min);
   return Uint32Array.from(webSdrStrongest(levels, across), (level) => WEB_SDR_COLORS[Math.max(0, Math.min(255, Math.round((level - min) * scale))) || 0]);
 }

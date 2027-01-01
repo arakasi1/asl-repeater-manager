@@ -315,6 +315,25 @@ class DemoWebSdrSocketTests(SiteApp, AioHTTPTestCase):
                         _, startup = await self.ask("/api/bootstrap", public, self.tokens.get(role))
                         self.assertIs("web_sdr" in startup, may)
 
+    async def test_its_own_page_and_buttons_are_for_the_same_people(self):
+        for access in ("everyone", "login", "members"):
+            self.allow(access)
+            for public in ("read", "limited", "none", "members"):
+                self.engine.settings.public = public
+                for role in (None, *self.ROLES):
+                    may = role is not None or (access == "everyone" and public in ("read", "limited"))
+                    cookie = {"Cookie": f"asl-rm={self.tokens[role]}"} if role else {}
+                    for method, path in (("GET", ""), ("POST", "start"), ("POST", ""), ("GET", "start"), ("POST", "nothing")):
+                        with self.subTest(access=access, public=public, role=role, method=method, path=path):
+                            reply = await self.client.request(method, f"/{web_sdr.DEMO_URL}{path}", headers=cookie)
+                            if not may:
+                                nowhere = await self.client.request(method, "/nothing/", headers=cookie)
+                                self.assertEqual((reply.status, await reply.text()), (404, await nowhere.text()))
+                            elif (method, path) in (("GET", ""), ("POST", "start")):
+                                self.assertEqual(reply.status, 200)
+                            else:
+                                self.assertEqual(reply.status, 404 if path == "nothing" else 405)
+
     async def test_an_address_that_is_not_logged_in_holds_few_of_its_places(self):
         for _ in range(SOCKETS_PER_ADDRESS):
             self.assertEqual(await self.connect("limited"), 101)

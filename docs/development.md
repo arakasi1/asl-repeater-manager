@@ -40,7 +40,7 @@ Its `nodes.ini` gives every node a `role` and `label` (the event hubs through ho
 
 #### The made-up Web SDR
 
-`url = demo` under `[web_sdr]` in its `asl-rm.ini` gives this demo a made-up [Web SDR](web-sdr.md), for the page to connect to without a receiver. It is a WebSocket at `demo-web-sdr/ws/` on the dashboard's own port and sends what a real OpenWebRX+ sends: the same messages in the same order, and a compressed waterfall of nine lines a second. The captures in [`tests/web_sdr/`](../tests/web_sdr/README.md) are the standard for that. So far it has no sound, no bookmarks of its own and no page.
+`url = demo` under `[web_sdr]` in its `asl-rm.ini` gives this demo a made-up [Web SDR](web-sdr.md), for the page to connect to without a receiver. It is a WebSocket at `demo-web-sdr/ws/` on the dashboard's own port and sends what a real OpenWebRX+ sends: the same messages in the same order, and a compressed waterfall of nine lines a second. The captures in [`tests/web_sdr/`](../tests/web_sdr/README.md) are the standard for that. So far it has no sound and no bookmarks of its own.
 
 | Radio | Band | What is on it |
 | --- | --- | --- |
@@ -53,6 +53,25 @@ Its `nodes.ini` gives every node a `role` and `label` (the event hubs through ho
 - **A viewer moves itself** to the other radio with `setsdr`. As on a real one, `selectprofile` changes the band for everyone on that radio, which the dashboard's page never sends.
 - **Who may connect:** whoever gets the Web SDR's address. To anyone else, and outside demo mode, the address doesn't exist. It takes 20 viewers, like a real one, and tells the next that it is full.
 - **It makes lines only while someone watches,** one for each radio however many watch it. On a desktop computer the whole demo took about 5% of one processor with no viewer, and about 7% with one or ten.
+
+**Its own page,** at `demo-web-sdr/` and behind **Web SDR's page ↗** in the dock, says how it is now and has a button for each state a real one can be in. Each button is also a plain request:
+
+```bash
+curl -X POST http://127.0.0.1:8701/demo-web-sdr/full
+```
+
+| Request | What it does |
+| --- | --- |
+| `band` | VHF goes from 2 m to 70 cm, or back. Once a second at most |
+| `busy` | 15 places are taken by nobody, so that with one viewer fewer than a quarter are free |
+| `full` | Everyone connected is sent away as full, and so is whoever comes. A real one lets those who are there stay |
+| `ban` | Bans the address the request comes from, and no other, for 5 minutes. As on a real one, only the newest of its connections is told, and the others just close |
+| `radio` | VHF stops working and its viewers are moved to UHF. Once more, and there is no radio left |
+| `silent` | Everyone stays connected, and no waterfall comes |
+| `stop` | Everyone is disconnected, and nothing answers but the page |
+| `start` | Everything works again, and nobody is banned |
+
+They act for everyone connected, the ban aside, and last until `start` or until the demo stops. They are for whoever may connect, and another site's page can't press them. Ten seconds after the last viewer has left, each radio is back on its usual band.
 
 Start the demo without it with `tools/demo.sh start hub 8701 --set web_sdr.url=`, or add it to the stock demo with `--set web_sdr.url=demo`.
 
@@ -135,16 +154,16 @@ The demo's traffic never shows as a difference: both pages get the same recordin
 
 ### Checking the Web SDR dock
 
-`tools/web-sdr-check.sh` opens a running hub demo in a browser, in many windows one after another, and checks the [Web SDR dock](web-sdr.md#the-dock) there: what it shows, hiding, height and what is remembered, the room it leaves at six window sizes, where it must not be, a change of band, and connections that end. Run it for every change to the dock, in all three browsers and with the map on and off:
+`tools/web-sdr-check.sh` opens a running hub demo in a browser, in many windows one after another, and checks the [Web SDR dock](web-sdr.md#the-dock) there: what it shows, hiding, height and what is remembered, the room it leaves at six window sizes, where it must not be, a change of band, connections that end, what it says when there is nothing to show, several radios, nonsense from the Web SDR, and the made-up one's own page. Run it for every change to the dock, in all three browsers and with the map on and off:
 
 ```bash
 tools/web-sdr-check.sh 8701                                       # a demo from tools/demo.sh start hub 8701
 tools/web-sdr-check.sh 8701 --browser webkit --shots /tmp/dock    # firefox or webkit; --shots writes pictures to look at
 ```
 
-It takes about a minute, prints what is wrong and how many checks there were, and exits 0, 1 if anything is wrong, or 2 if it couldn't check. It changes the band of that demo's made-up Web SDR for a moment. An automated browser shows every tab, so for a hidden tab it only checks that nothing is drawn while the browser gives no frames.
+It takes about a minute and a half, prints what is wrong and how many checks there were, and exits 0, 1 if anything is wrong, or 2 if it couldn't check. It presses the buttons of that demo's made-up Web SDR, for everyone on it, and ends with `start`. An automated browser shows every tab, so for a hidden tab it only checks that nothing is drawn while the browser gives no frames.
 
-What needs no page is tested in plain `node` on every commit (`tests/test_web_sdr_page.py`, skipped without `node`): decoding the waterfall, placing frequencies, adding up settings, and what a connection does and may send.
+What needs no page is tested in plain `node` on every commit (`tests/test_web_sdr_page.py`, skipped without `node`): decoding the waterfall, placing frequencies, adding up settings, what a connection does and may send, and when the page connects, tries again and gives up, on a made-up clock. Odd values in everything a Web SDR sends are among them, since none may hang the page or break it.
 
 ### A real Web SDR to try things on
 

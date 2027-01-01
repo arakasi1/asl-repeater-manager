@@ -8,6 +8,11 @@ address answers like one that doesn't exist. Visitors may open this socket, so w
 mostly ignored, and what one can cause has a limit: a radio makes one line at a time, for all who watch it, and only
 while someone does.
 
+It has a page of its own (#398), for the same people, with a button for each state a real one can be in: another band,
+busy, full, this visitor banned, a radio lost, silent and stopped. Each is also a plain request. They act for everyone
+connected, and anyone who may press them can undo them all with Start. A ban is only ever for the address that asked for
+it, and it ends by itself.
+
 ``server.create_app`` calls ``add_routes``. This module imports server.py, never the other way round at import time.
 """
 
@@ -18,6 +23,7 @@ import json
 import logging
 import math
 from collections.abc import Callable
+from html import escape
 from typing import TYPE_CHECKING, Any
 
 from aiohttp import WSCloseCode, WSMsgType, web
@@ -43,6 +49,10 @@ WAITING = 100  # messages for a viewer that doesn't take them, about 11 s of wat
 MESSAGE_BYTES = 4096
 MESSAGES_A_SECOND, MESSAGES_AT_ONCE = 30, 100  # from one viewer: a dragged slider and more
 BAND_SECONDS = 1.0  # between two changes of a radio's band, since each is told to everyone on it
+IDLE_SECONDS = 10  # from the last viewer leaving until each radio is back on its usual band
+BUSY = PLACES * 3 // 4  # places the busy button takes: with one viewer more, fewer than a quarter are free
+BAN_SECONDS = 300  # a real one's ban lasts 12 hours
+BANS = 1000  # addresses at once; the oldest makes room
 LOGIN_SECONDS = 10  # how often a viewer's login is looked at again
 
 RADIOS: dict[str, tuple[str, dict[str, Band]]] = {
@@ -115,26 +125,40 @@ SECONDARY = _message("secondary_config", {"secondary_fft_size": 2048})
 LISTS = [
     _message("features", {"core": True, **{need: True for mode in MODES for need in mode["requirements"]}}),
     _message("modes", MODES),
-    _message("profiles", [{"id": f"{radio}|{key}", "name": f"{name} {band.name}"}
-                          for radio, (name, bands) in RADIOS.items() for key, band in bands.items()]),
 ]
+NO_RADIO = _message("sdr_error", "No SDR Devices available")
+FULL, BANNED = "Too many clients", "Client address banned"
+
+
+def _refusal(reason: str) -> list[str]:
+    """What a real one says to someone it won't take, before it hangs up."""
+    return [OPENS[0], json.dumps({"type": "backoff", "reason": reason})]
 
 
 class Viewer:
     """One connection that has said hello. What is sent to it waits in a queue, so that a slow one holds up nobody."""
 
-    def __init__(self, socket: web.WebSocketResponse, drop: Callable[[], None], login_stands: Callable[[], bool]):
+    def __init__(self, request: web.Request, socket: web.WebSocketResponse):
         self.socket = socket
+        self.address = _address(request)
         self.radio: Radio | None = None
-        self._drop = drop
-        self._login_stands = login_stands
-        self._waiting: asyncio.Queue[str | bytes] = asyncio.Queue(WAITING)
+        self._request = request
+        self._waiting: asyncio.Queue[str | bytes | None] = asyncio.Queue(WAITING)
 
-    def send(self, message: str | bytes) -> None:
+    def send(self, message: str | bytes | None) -> None:
         try:
             self._waiting.put_nowait(message)
         except asyncio.QueueFull:
-            self._drop()
+            if self._request.transport is not None:
+                self._request.transport.abort()
+
+    def send_away(self, *messages: str) -> None:
+        """Hang up once it has these and all that waits before them."""
+        for message in (*messages, None):
+            self.send(message)
+
+    def _login_stands(self) -> bool:
+        return self._request["user"] is None or limited_view.login_stands(self._request)
 
     async def write(self) -> None:
         """Send what waits until the connection ends, or the login it was opened with does."""
@@ -143,6 +167,9 @@ class Viewer:
         try:
             while True:
                 message = await self._waiting.get()
+                if message is None:
+                    _hang_up(self._request)
+                    return
                 if clock() >= look:
                     if not self._login_stands():
                         await self.socket.close(code=WSCloseCode.POLICY_VIOLATION, message=b"login ended")
@@ -159,7 +186,8 @@ class Radio:
     def __init__(self, key: str, bands: dict[str, Band], air: Air, clock: Callable[[], float]):
         self.key = key
         self.bands = bands
-        self.shows = next(iter(bands))
+        self.shows = self._usual = next(iter(bands))
+        self._silent = False
         self.viewers: set[Viewer] = set()
         self._air = air
         self._clock = clock
@@ -218,6 +246,18 @@ class Radio:
         for message in (_message("config", first), *old_lists, _message("config", second), *self.lists()):
             self._tell(message)
 
+    def next_band(self) -> str:
+        keys = list(self.bands)
+        return keys[(keys.index(self.shows) + 1) % len(keys)]
+
+    def return_to_usual(self) -> None:
+        """Show the band it starts with, when there is nobody to tell."""
+        self.shows, self._line = self._usual, None
+
+    def silence(self, silent: bool) -> None:
+        """Make no lines, and don't say so; or make them again."""
+        self._silent, self._line = silent, None
+
     def _tell(self, message: str | bytes) -> None:
         for viewer in self.viewers:
             viewer.send(message)
@@ -227,6 +267,8 @@ class Radio:
         going, or moving between radios, doesn't make more of them."""
         # Counted from when this one was due, to keep the pace, unless it comes late.
         self._next = max(self._next, asyncio.get_running_loop().time() - 0.5 / LINES_A_SECOND) + 1 / LINES_A_SECOND
+        if self._silent:
+            return
         self._line = WATERFALL + waterfall_line(self.band, self._air.signals(self.band, self._clock()))
         self._tell(self._line)
 
@@ -242,8 +284,24 @@ class DemoWebSdr:
     def __init__(self, engine: Engine):
         air = Air(engine)
         self.radios = {key: Radio(key, bands, air, lambda: engine.clock()) for key, (_name, bands) in RADIOS.items()}
-        self.viewers: set[Viewer] = set()
+        self.viewers: dict[Viewer, None] = {}  # in the order they came
+        self.stopped = self.silent = False  # nothing answers but its page; no waterfall comes
+        self.others = 0  # places taken by people who are only made up
+        self._lost: set[str] = set()  # the radios that don't work
+        self._bans: dict[str, float] = {}  # by address, until when on the loop's clock; the oldest first
+        self._idle: asyncio.TimerHandle | None = None  # until the radios return to their usual bands
         self._sockets: set[web.WebSocketResponse] = set()
+
+    @property
+    def taken(self) -> int:
+        return len(self.viewers) + self.others
+
+    def working(self) -> list[Radio]:
+        return [radio for key, radio in self.radios.items() if key not in self._lost]
+
+    def _profiles(self) -> str:
+        return _message("profiles", [{"id": f"{radio.key}|{key}", "name": f"{RADIOS[radio.key][0]} {band.name}"}
+                                     for radio in self.working() for key, band in radio.bands.items()])
 
     async def connect(self, request: web.Request) -> web.StreamResponse:
         """The WebSocket, for as long as it is open."""
@@ -253,6 +311,8 @@ class DemoWebSdr:
             raise web.HTTPNotFound()
         if _cross_origin(request):
             return web.json_response({"error": "cross-origin request was rejected"}, status=403)
+        if self.stopped:
+            return web.Response(status=503, text="stopped")
         if len(self._sockets) >= SOCKETS:
             return web.json_response({"error": "too many connections"}, status=503)
         # A real one compresses no messages either. The lines are compressed already, so it would only cost time.
@@ -270,39 +330,64 @@ class DemoWebSdr:
 
     async def _serve(self, request: web.Request, socket: web.WebSocketResponse) -> None:
         await socket.send_str(GREETING)
-        if len(self.viewers) >= PLACES:
-            await _refuse(request, socket, "Too many clients")
+        reason = BANNED if self.banned(_address(request)) else FULL if self.taken >= PLACES else None
+        if self.stopped or reason:  # it can have been stopped since this one connected
+            for message in _refusal(reason) if reason else ():
+                await socket.send_str(message)
+            _hang_up(request)
             return
-        viewer = Viewer(socket, drop=lambda: request.transport and request.transport.abort(),
-                        login_stands=lambda: request["user"] is None or limited_view.login_stands(request))
-        self.viewers.add(viewer)
+        viewer = Viewer(request, socket)
+        self.viewers[viewer] = None
+        self._rest()
         writing = asyncio.create_task(viewer.write())
         try:
             self._open(viewer)
             await self._listen(viewer)
         finally:
             writing.cancel()
-            self.viewers.discard(viewer)
+            del self.viewers[viewer]
             if viewer.radio is not None:
                 viewer.radio.leave(viewer)
             self._count()
+            self._rest()
 
     def _open(self, viewer: Viewer) -> None:
-        """Everything a viewer gets when it connects. It starts on the first radio."""
+        """Everything a viewer gets when it connects. It starts on the first radio that works."""
         for message in OPENS:
             viewer.send(message)
         self._count()
         viewer.send(LEVELS)
         viewer.send(SECONDARY)
-        next(iter(self.radios.values())).join(viewer)
-        for message in (*LISTS, _message("temperature", 50), _message("cpuusage", 0.1)):
+        self._join_first(viewer)
+        for message in (*LISTS, self._profiles(), _message("temperature", 50), _message("cpuusage", 0.1)):
             viewer.send(message)
 
     def _count(self) -> None:
         """Tell everyone how many are connected."""
-        message = _message("clients", len(self.viewers))
+        self._tell(_message("clients", self.taken))
+
+    def _tell(self, message: str) -> None:
         for viewer in self.viewers:
             viewer.send(message)
+
+    def _join_first(self, viewer: Viewer) -> None:
+        working = self.working()
+        if working:
+            working[0].join(viewer)
+        else:
+            viewer.send(NO_RADIO)
+
+    def _rest(self) -> None:
+        """While nobody is connected, count down to the usual bands."""
+        if self._idle is not None:
+            self._idle.cancel()
+            self._idle = None
+        if not self.viewers:
+            self._idle = asyncio.get_running_loop().call_later(IDLE_SECONDS, self._return_to_usual)
+
+    def _return_to_usual(self) -> None:
+        for radio in self.radios.values():
+            radio.return_to_usual()
 
     async def _listen(self, viewer: Viewer) -> None:
         """Do what a viewer asks for, until it leaves. Anything unknown is ignored, as a real one does."""
@@ -322,24 +407,129 @@ class DemoWebSdr:
                 self._move(viewer, str(params.get("sdr")))
             elif kind == "selectprofile":  # the one message that changes something for others, as on a real one
                 radio, _, band = str(params.get("profile")).partition("|")
-                if radio in self.radios:
+                if radio in self.radios and radio not in self._lost:
                     self.radios[radio].change_band(band)
             await asyncio.sleep(0)  # several that came together don't wait for anything else, so let their answers go out
 
     def _move(self, viewer: Viewer, key: str) -> None:
         """Show a viewer another radio, for itself alone."""
         old, new = viewer.radio, self.radios.get(key)
-        if new is None or new is old:
+        if new is None or new is old or key in self._lost:
             return
         if old is not None:
-            old.leave(viewer)
-            gone = {name: None for name in old.settings() if name not in ("sdr_id", "start_offset_freq")}
-            viewer.send(_message("config", {**gone, "sdr_id": old.key}))
+            self._take_off(viewer, old)
         viewer.send(SECONDARY)
         new.join(viewer)
 
+    def _take_off(self, viewer: Viewer, radio: Radio) -> None:
+        radio.leave(viewer)
+        gone = {name: None for name in radio.settings() if name not in ("sdr_id", "start_offset_freq")}
+        viewer.send(_message("config", {**gone, "sdr_id": radio.key}))
+
+    # What the buttons on its page do (BUTTONS), each for the visitor at an address.
+
+    def change_band(self, _address: str) -> None:
+        radio = next(iter(self.radios.values()))  # the one with a second band
+        if radio.key not in self._lost:
+            radio.change_band(radio.next_band())
+            self._rest()
+
+    def be_busy(self, _address: str) -> None:
+        self.others = BUSY
+        self._count()
+
+    def be_full(self, _address: str) -> None:
+        """A real one lets those who are there stay, but then nobody here would see what full looks like."""
+        self.others = PLACES
+        for viewer in self.viewers:
+            viewer.send_away(*_refusal(FULL))
+
+    def ban(self, address: str) -> None:
+        """Only the newest of an address's connections, which would have been one too many, is told."""
+        now = asyncio.get_running_loop().time()
+        self._bans.pop(address, None)
+        self._bans = {one: until for one, until in self._bans.items() if until > now}
+        if len(self._bans) >= BANS:
+            del self._bans[next(iter(self._bans))]
+        self._bans[address] = now + BAN_SECONDS
+        mine = [viewer for viewer in self.viewers if viewer.address == address]
+        for viewer in mine:
+            viewer.send_away(*(_refusal(BANNED) if viewer is mine[-1] else ()))
+
+    def banned(self, address: str) -> bool:
+        return self._bans.get(address, -math.inf) > asyncio.get_running_loop().time()
+
+    def lose_radio(self, _address: str) -> None:
+        """Its viewers are moved to the next that works, or told that none does."""
+        working = self.working()
+        if not working:
+            return
+        radio = working[0]
+        self._lost.add(radio.key)
+        self._tell(self._profiles())
+        for viewer in list(radio.viewers):
+            viewer.send(_message("log_message", f'SDR device "{RADIOS[radio.key][0]}" has failed, selecting new device'))
+            self._take_off(viewer, radio)
+            if len(working) > 1:
+                viewer.send(SECONDARY)
+            self._join_first(viewer)
+
+    def be_silent(self, _address: str) -> None:
+        self._silence(True)
+
+    def _silence(self, silent: bool) -> None:
+        self.silent = silent
+        for radio in self.radios.values():
+            radio.silence(silent)
+
+    def stop(self, _address: str) -> None:
+        self.stopped = True
+        for viewer in self.viewers:
+            viewer.send_away()
+
+    def start(self, _address: str) -> None:
+        """Everything works again, for everyone, and nobody is banned."""
+        self.stopped = False
+        self.others = 0
+        self._bans.clear()
+        self._silence(False)
+        if self._lost:
+            self._lost.clear()
+            for viewer in self.viewers:
+                if viewer.radio is None:
+                    self._join_first(viewer)
+            self._tell(self._profiles())
+        self._count()
+
+    async def page(self, request: web.Request) -> web.Response:
+        """Its own page, and behind ``{act}`` its buttons, which answer with the page."""
+        request["logged_unfinished"] = True
+        act = request.match_info.get("act")
+        if limited_view.web_sdr(request) is None or (act is not None and act not in BUTTONS):
+            raise web.HTTPNotFound()
+        wanted = ("GET", "HEAD") if act is None else ("POST",)  # guard() refuses a POST from another site's page
+        if request.method not in wanted:
+            raise web.HTTPMethodNotAllowed(request.method, wanted)
+        if act is None:
+            return web.Response(text=self._html(_address(request)), content_type="text/html", headers={"Cache-Control": "no-store"})
+        BUTTONS[act][2](self, _address(request))
+        return web.Response(status=303, headers={"Location": "./"})
+
+    def _html(self, address: str) -> str:
+        working = self.working()
+        now = [f"{RADIOS[radio.key][0]} is on {radio.band.name}." if radio in working else f"{RADIOS[radio.key][0]} doesn't work."
+               for radio in self.radios.values()]
+        pretended = f", {self.others} of them by nobody, as a button asked" if self.others else ""
+        now.append(f"{min(self.taken, PLACES)} of {PLACES} places are taken{pretended}.")
+        now.append("It is stopped." if self.stopped else "It sends no waterfall." if self.silent else "It is running.")
+        now.append("Your address is banned." if self.banned(address) else "Your address is not banned.")
+        rows = "".join(f'<form method="post" action="{act}"><button>{escape(label)}</button><span>{escape(does)}</span></form>'
+                       for act, (label, does, _do) in BUTTONS.items())
+        return PAGE.replace("{now}", "".join(f"<li>{escape(line)}</li>" for line in now)).replace("{buttons}", rows)
+
     async def close(self, _app: web.Application) -> None:
         """Let everyone go as the dashboard stops, which waits for its open connections."""
+        self.stopped = True
         await asyncio.gather(*(socket.close(code=WSCloseCode.GOING_AWAY, message=b"server restarting") for socket in list(self._sockets)),
                              return_exceptions=True)
 
@@ -356,12 +546,15 @@ async def _said_hello(socket: web.WebSocketResponse) -> bool:
     return False
 
 
-async def _refuse(request: web.Request, socket: web.WebSocketResponse, reason: str) -> None:
-    """Tell a viewer why it can't come in, and hang up. A real one gives no code either, so a browser reads 1006."""
-    await socket.send_str(OPENS[0])
-    await socket.send_str(json.dumps({"type": "backoff", "reason": reason}))
+def _hang_up(request: web.Request) -> None:
+    """Close a connection without a word. A real one gives no code either, so a browser reads 1006."""
     if request.transport is not None:
         request.transport.close()
+
+
+def _address(request: web.Request) -> str:
+    """Whose connection or click this is: an IPv6 address by its /64, which one visitor can have all of."""
+    return limited_view.limit_key(request.remote or "")
 
 
 def _asked(text: str) -> tuple[str, dict[str, Any]] | None:
@@ -376,6 +569,41 @@ def _asked(text: str) -> tuple[str, dict[str, Any]] | None:
     return str(kind), params if isinstance(params, dict) else {}
 
 
+BUTTONS: dict[str, tuple[str, str, Callable[[DemoWebSdr, str], None]]] = {
+    "band": ("Change the band", "VHF goes from 2 m to 70 cm, or back. It returns to 2 m 10 seconds after the last viewer has left.",
+             DemoWebSdr.change_band),
+    "busy": ("Busy", "Fewer than a quarter of its places are free.", DemoWebSdr.be_busy),
+    "full": ("Full", "Everyone connected is sent away, and nobody gets in.", DemoWebSdr.be_full),
+    "ban": ("Ban me", f"Your address only, for {BAN_SECONDS // 60} minutes.", DemoWebSdr.ban),
+    "radio": ("Lose a radio", "VHF stops working, and its viewers are moved to UHF. Once more, and no radio is left.", DemoWebSdr.lose_radio),
+    "silent": ("Go silent", "Everyone stays connected, but no waterfall comes.", DemoWebSdr.be_silent),
+    "stop": ("Stop", "Everyone is disconnected, and nothing answers but this page.", DemoWebSdr.stop),
+    "start": ("Start", "Everything works again, and nobody is banned.", DemoWebSdr.start),
+}
+PAGE = """<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Made-up Web SDR</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { max-width: 44rem; margin: 2rem auto; padding: 0 1rem; font: 1rem/1.5 system-ui, sans-serif; }
+  form { display: grid; grid-template-columns: 9.5rem 1fr; gap: 0.3rem 1rem; align-items: center; margin: 0.6rem 0; }
+  button { padding: 0.5rem; font: inherit; cursor: pointer; }
+  @media (max-width: 30rem) { form { grid-template-columns: 1fr; margin: 1.2rem 0; } }
+</style>
+<h1>Made-up Web SDR</h1>
+<p>This Web SDR is made up. It is part of the dashboard's demo: there is no receiver, and nobody on it is real.</p>
+<p>Each button puts it in a state that a real one can be in, to see what the dashboard does then. Except for <b>Ban me</b>, they
+act for everyone who is connected.</p>
+<h2>Now</h2>
+<ul>{now}</ul>
+<h2>Change it</h2>
+{buttons}
+</html>
+"""
+
+
 def add_routes(app: web.Application) -> None:
     """Nothing, unless the site's Web SDR is the made-up one, which it can be in demo mode only."""
     found = app["engine"].web_sdr
@@ -384,4 +612,6 @@ def add_routes(app: web.Application) -> None:
     sdr = DemoWebSdr(app["engine"])
     # Every method, since a refusal of the others would tell someone who may not have it that it is there.
     app.router.add_route("*", f"/{DEMO_URL}ws/", limited_view.capped(sdr.connect, "demo_web_sdr_sockets"))
+    app.router.add_route("*", f"/{DEMO_URL}", sdr.page)
+    app.router.add_route("*", f"/{DEMO_URL}{{act}}", sdr.page)
     app.on_shutdown.append(sdr.close)

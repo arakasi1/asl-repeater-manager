@@ -14,9 +14,9 @@ async function checkWebSdr(page, { port, shots, user }) {
   };
 
   // A window of its own on the dashboard. `sockets` has each connection to the Web SDR, with what the page sent on it.
-  async function open({ width = 1440, height = 900, theme = "dark", path = "/", stored = null, motion = "no-preference", fake = null, before = null, scale = 1 } = {}) {
+  async function open({ width = 1440, height = 900, theme = "dark", path = "/", stored = null, motion = "no-preference", fake = null, before = null, scale = 1, login = true } = {}) {
     const context = await browser.newContext({ viewport: { width, height }, reducedMotion: motion, deviceScaleFactor: scale });
-    await context.request.post(`${site}/api/login`, { data: { username: user, password: "demo-password" } });
+    if (login) await context.request.post(`${site}/api/login`, { data: { username: user, password: "demo-password" } });
     await context.addInitScript(([id, choice]) => {
       localStorage.setItem("asl-rm-theme", id);
       if (choice && !localStorage.getItem("asl-rm-web-sdr-dock")) localStorage.setItem("asl-rm-web-sdr-dock", JSON.stringify(choice));
@@ -41,6 +41,12 @@ async function checkWebSdr(page, { port, shots, user }) {
     await tab.waitForFunction(() => typeof state === "object" && state.boot?.title);
     return tab;
   }
+  // A button on the made-up Web SDR's own page. It changes the Web SDR for every window here.
+  const press = async (action) => {
+    const reply = await page.context().request.post(`${site}/demo-web-sdr/${action}`);
+    if (!reply.ok()) throw new Error(`the Web SDR's "${action}" answered ${reply.status()}`);
+  };
+  const says = (tab, words) => tab.waitForFunction((text) => document.querySelector(".web-sdr-say span")?.textContent === text, words);
   const done = async (what, tab) => {
     is(`${what}: console`, tab.trouble, []);
     await tab.context().close();
@@ -254,6 +260,184 @@ async function checkWebSdr(page, { port, shots, user }) {
       is("lost: shown again, it connects", await until(() => routes.length === 2));
       await drawn(tab, 5);
       await done("lost", tab);
+    },
+
+    // What it says when there is nothing to show, and Try now. When it tries by itself is tested without a browser.
+    async states() {
+      const greeting = "CLIENT DE SERVER server=openwebrx version=v1.2.135";
+      const refuse = (reason) => (socket) => socket.onMessage(() => {
+        socket.send(greeting);
+        socket.send(JSON.stringify({ type: "backoff", reason }));
+        socket.close();
+      });
+      const cases = [
+        ["full", refuse("Too many clients"), "The Web SDR is full."],
+        ["banned", refuse("Client address banned"), "The Web SDR isn't accepting connections from your address right now."],
+        ["no radio", (socket) => socket.onMessage(() => {
+          socket.send(greeting);
+          socket.send(JSON.stringify({ type: "sdr_error", value: "No SDR Devices available" }));
+        }), "The Web SDR has no radio available right now."],
+        ["unreachable", (socket) => socket.close(), "The Web SDR can't be reached."],
+      ];
+      for (const [what, fake, words] of cases) {
+        for (const [theme, width] of [["dark", 1440], ["light", 700]]) {
+          let works = false;
+          let asked = 0;
+          const tab = await open({ theme, width, fake: (socket) => {
+            asked += 1;
+            if (works) socket.connectToServer();
+            else fake(socket);
+          } });
+          await says(tab, words);
+          is(`${what}: one connection so far`, asked, 1);
+          const [say, again, fall] = [await box(tab, ".web-sdr-say span"), await box(tab, ".web-sdr-say button"), await box(tab, ".web-sdr-fall")];
+          is(`${what}, ${width}: the words fit`, Math.min(say.top, again.top) >= fall.top && Math.max(say.bottom, again.bottom) <= fall.bottom && say.left >= 0 && again.right <= width);
+          is(`${what}, ${width}: no sideways scroll`, await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+          if (shots) await tab.screenshot({ path: `${shots}/says-${what.replace(" ", "-")}-${theme}.png` });
+          works = true;
+          await tab.getByRole("button", { name: "Try now" }).press("Enter");
+          await drawn(tab, 5);
+          is(`${what}: Try now brings the picture, on one more connection`, [asked, await tab.locator(".web-sdr-say").innerText()], [2, ""]);
+          is(`${what}: the keyboard stays in the dock`, await tab.evaluate(() => document.activeElement.closest(".web-sdr") !== null));
+          await done(what, tab);
+        }
+      }
+
+      // The made-up one's own states, as they come over a real connection.
+      const tab = await open();
+      await named(tab, "VHF");
+      await drawn(tab, 30);
+      try {
+        for (const [action, words] of [["full", "The Web SDR is full."], ["ban", "The Web SDR isn't accepting connections from your address right now."]]) {
+          await press(action);
+          await says(tab, words);
+          is(`${action}: the last picture stays, dimmed`, await tab.evaluate(() => {
+            const canvas = document.querySelector(".web-sdr canvas");
+            return [canvas.getContext("2d").getImageData(5, 20, 1, 1).data[2] > 30, Number(getComputedStyle(canvas).opacity) < 0.5];
+          }), [true, true]);
+          is(`${action}: with its band`, await tab.locator(".web-sdr-band").innerText(), "VHF 2 m 145.7–148.1 MHz");
+          if (shots) await tab.screenshot({ path: `${shots}/demo-${action}.png` });
+          await press("start");
+          await tab.getByRole("button", { name: "Try now" }).click();
+          await says(tab, "");
+          await drawn(tab, 30);
+        }
+        await press("stop");
+        await says(tab, "The Web SDR can't be reached.");
+      } finally {
+        await press("start");
+      }
+      await done("the demo's states", tab);
+    },
+
+    // A Web SDR is somebody else's program: what it sends may not hang the page, break it or push things about.
+    async nonsense() {
+      const long = `<b>Bold</b> ${"W".repeat(5000)}`;
+      const config = (value) => JSON.stringify({ type: "config", value });
+      const band = (radio, center) => config({ sdr_id: radio, profile_id: "1", center_freq: center, samp_rate: 2_400_000, fft_size: 4096, fft_compression: "adpcm" });
+      const profiles = (radios) => JSON.stringify({ type: "profiles", value: radios.map((id) => ({ id: `${id}|1`, name: `${id} ${long}` })) });
+      for (const width of [1440, 700]) {
+        let socket = null;
+        const tab = await open({ width, fake: (one) => {
+          socket = one;
+          one.onMessage(() => {
+            one.send("CLIENT DE SERVER server=openwebrx version=v1.2.135");
+            one.send(JSON.stringify({ type: "receiver_details", value: { receiver_name: long } }));
+            one.send(band("a", 146_900_000));
+            one.send(profiles(["a", "b"]));
+          });
+        } });
+        await named(tab, "a <b>Bold</b> WWW");
+        is(`nonsense, ${width}: markup is text`, await tab.locator(".web-sdr-band b b").count(), 0);
+        for (const text of ['{"type":"config","value":{"center_freq":1e300}}', '{"type":"config","value":{"fft_size":-9.9999999}}', '{"type":"config","value":{"waterfall_levels":{"min":{"toString":1},"max":{"toString":1}}}}',
+          '{"type":"receiver_details","value":{"receiver_name":{"toString":1,"valueOf":1}}}', '{"type":"profiles","value":[null,{"id":{"toString":1},"name":{"toString":1}}]}']) socket.send(text);
+        socket.send(Buffer.concat([Buffer.from([1]), Buffer.alloc(200_000)]));
+        for (let turn = 0; turn < 3000; turn += 1) {
+          socket.send(band(turn % 2 ? "a" : "b", turn % 2 ? 146_900_000 : 448_500_000));
+          socket.send(profiles(turn % 2 ? ["a", "b"] : ["b"]));
+        }
+        socket.send(config({ center_freq: 147_000_000 }));
+        await tab.waitForFunction(() => document.querySelector(".web-sdr-band").innerText.includes("145.8–148.2 MHz"));
+        socket.send(profiles(["b"]));
+        socket.send(band("b", 448_500_000));
+        await tab.waitForFunction(() => document.querySelector(".web-sdr-moved").textContent.startsWith("a <b>Bold</b>"));
+        const [dock, hide, fall] = [await box(tab, ".web-sdr"), await box(tab, ".web-sdr-hide"), await box(tab, ".web-sdr-fall")];
+        is(`nonsense, ${width}: nothing is pushed out`, [hide.right <= width, hide.bottom < fall.top, fall.bottom - fall.top >= 80, Math.round(dock.bottom), dock.top > 450,
+          await tab.evaluate(() => document.querySelector(".web-sdr-head").scrollWidth <= innerWidth)], [true, true, true, 900, true, true]);
+        if (shots) await tab.screenshot({ path: `${shots}/nonsense-${width}.png` });
+        await done(`nonsense, ${width}`, tab);
+      }
+    },
+
+    // Several radios, each viewer on their own.
+    async radios() {
+      const tab = await open();
+      const other = await open();
+      await named(tab, "VHF");
+      await named(other, "VHF");
+      const pick = tab.getByRole("combobox", { name: "Radio" });
+      await pick.waitFor();
+      is("radios: their names", await pick.locator("option").allInnerTexts(), ["VHF", "UHF 70 cm"]);
+      await pick.selectOption("UHF 70 cm");
+      await named(tab, "UHF 70 cm");
+      await drawn(tab, 5);
+      is("radios: the marks follow", await tab.locator(".web-sdr-mark").evaluateAll((marks) => marks.map((mark) => mark.title)), ["Mesa Peak 448.500"]);
+      is("radios: nobody else is moved", [await other.locator(".web-sdr-band b").innerText(), await other.getByRole("combobox", { name: "Radio" }).inputValue()], ["VHF 2 m", "vhf"]);
+      is("radios: on the one connection, with one message", [tab.sockets.length, tab.sockets[0].sent.slice(1)], [1, ['{"params":{"sdr":"uhf"},"type":"setsdr"}']]);
+      if (shots) await tab.screenshot({ path: `${shots}/radios.png` });
+      await tab.reload();
+      await named(tab, "UHF 70 cm");
+      is("radios: remembered", await pick.inputValue(), "uhf");
+      await pick.selectOption("VHF");
+      await named(tab, "VHF 2 m");
+      await done("radios", other);
+      try {
+        await press("radio");
+        await named(tab, "UHF 70 cm");
+        const note = tab.locator(".web-sdr-moved");
+        is("radios: one failed, and it says so", await note.innerText(), "VHF stopped working, so the Web SDR moved you to UHF 70 cm.");
+        is("radios: no switch for one", await pick.isVisible(), false);
+        for (const width of [1440, 641]) {
+          await tab.setViewportSize({ width, height: 900 });
+          const [dock, head, words, fall] = [await box(tab, ".web-sdr"), await box(tab, ".web-sdr-head"), await box(tab, ".web-sdr-moved"), await box(tab, ".web-sdr-fall")];
+          is(`radios, ${width}: there is room to say so`, [words.right <= width, head.bottom <= fall.top, fall.bottom - fall.top >= 80, Math.round(dock.bottom)], [true, true, true, 900]);
+          if (shots) await tab.screenshot({ path: `${shots}/moved-${width}.png` });
+        }
+        await press("radio");
+        await says(tab, "The Web SDR has no radio available right now.");
+        await press("start");
+        await says(tab, "");
+        await drawn(tab, 5);
+        is("radios: they are back, on the same connection", [await pick.isVisible(), await note.isVisible(), tab.sockets.length], [true, false, 2]);
+      } finally {
+        await press("start");
+      }
+      await done("radios, one failing", tab);
+    },
+
+    // The Web SDR's own page: a link for people who are logged in.
+    async own() {
+      const tab = await open();
+      await named(tab, "VHF");
+      const link = tab.getByRole("link", { name: "Web SDR's page" });
+      is("own page: a new tab that can't reach back", await link.evaluate((a) => [a.href, a.target, a.rel]), [`${site}/demo-web-sdr/`, "_blank", "noopener"]);
+      const [opened] = await Promise.all([tab.context().waitForEvent("page"), link.click()]);
+      await opened.waitForLoadState();
+      is("own page: says it is made up", (await opened.locator("body").innerText()).includes("This Web SDR is made up."));
+      for (const [width, scheme] of [[1440, "dark"], [1440, "light"], [360, "dark"]]) {
+        await opened.emulateMedia({ colorScheme: scheme });
+        await opened.setViewportSize({ width, height: 800 });
+        is(`own page, ${width}: no sideways scroll`, await opened.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        if (shots) await opened.screenshot({ path: `${shots}/own-${width}-${scheme}.png` });
+      }
+      await opened.getByRole("button", { name: "Start" }).click();
+      await opened.waitForLoadState();
+      is("own page: a button comes back to it", opened.url(), `${site}/demo-web-sdr/`);
+      await done("own page", tab);
+      const visitor = await open({ login: false });
+      await named(visitor, "VHF");
+      is("own page: no link for who isn't logged in", await visitor.locator(".web-sdr a").count(), 0);
+      await done("own page, a visitor", visitor);
     },
 
     // Repeaters close together, and at the band's ends.
