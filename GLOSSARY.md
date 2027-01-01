@@ -175,5 +175,9 @@ _Avoid_: receiver, alone, for this; WebSDR (the name of one such program)
 : The part of the dashboard that shows a Web SDR's waterfall and plays what it hears, along the bottom of the window. Someone can hide it. A phone has a page of its own instead.
 _Avoid_: drawer (that is Find & favorites)
 
+**Web SDR bookmark** (in the dock and its settings, just **bookmark**)
+: A frequency the site chose to name on the Web SDR dock, with the mode to hear it in. The site's own repeaters aren't bookmarks. The Web SDR has bookmarks of its own, which the site can copy from: say "the Web SDR's own bookmarks" for those.
+_Avoid_: mark (Stats and the map have marks of their own), favorite
+
 **Carrier floor**
 : The RX level meter's zero for one key-up: the quietest 20 ms frame (`Min` in the driver's RxAudioStats) seen since the key-up's first second, digital silence (−96) aside. The driver measures its input before the DSP, so the carrier alone (CTCSS tone and noise) reads well above silence, and the floor stays there through speech. The tile draws the loudest frame from the floor up to 0 dBFS, and reads it as dB above the carrier. Not the squelch setting, and not a deviation in kHz.
