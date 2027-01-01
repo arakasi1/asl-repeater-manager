@@ -7,7 +7,7 @@ const WEB_SDR_NEAR = 8; // pixels from a mark in which a click means the mark
 const WEB_SDR_NEAR_TOUCH = 16; // a finger is less exact
 const WEB_SDR_DRAGGED = 10; // pixels a finger moves before it is a drag, which the browser makes no click of
 
-// Lies over `fall`, the picture's box. `ask` has what it goes by: band(), places() (webSdrPlaced), tuned(), a frequency or null,
+// Lies over `fall`, the picture's box. `ask` has what it goes by: band(), places(), which are anything with a `frequency`, tuned(), a frequency or null,
 // named(frequency), its words, and tune(frequency), which is told of a click. paint() shows a change of any of them. With
 // `down` the picture runs down, its lowest frequency on top.
 function webSdrTuner(fall, ask, down = false) {
@@ -57,7 +57,7 @@ function webSdrTuner(fall, ask, down = false) {
   const under = ({ clientX, clientY }) => {
     const { left, right, top, bottom, width, height } = over.getBoundingClientRect();
     if (clientX < left || clientX > right || clientY < top || clientY > bottom) return null;
-    return webSdrAim(ask.band(), down ? height : width, down ? clientY - top : clientX - left, ask.places(), touch ? WEB_SDR_NEAR_TOUCH : WEB_SDR_NEAR).frequency;
+    return webSdrAim(ask.band(), down ? height : width, down ? clientY - top : clientX - left, ask.places(), touch ? WEB_SDR_NEAR_TOUCH : WEB_SDR_NEAR);
   };
   const follow = (event) => {
     keys = false;
@@ -101,7 +101,7 @@ function webSdrTuner(fall, ask, down = false) {
     if ((!way && event.key !== "Enter") || event.ctrlKey || event.altKey || event.metaKey) return;
     event.preventDefault();
     keys = true;
-    if (way) point(webSdrNudge(ask.band(), from(), way, ask.places()).frequency);
+    if (way) point(webSdrNudge(ask.band(), from(), way, ask.places()));
     else if (!event.repeat) ask.tune(from());
   });
 

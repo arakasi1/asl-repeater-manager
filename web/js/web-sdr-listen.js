@@ -91,9 +91,7 @@ function webSdrListen(when, player, changed, { volume = 1, clock = WEB_SDR_CLOCK
       if (!listen.tuned || listen.tuned.mode.key === mode.key) return;
       listen.tuned = { ...listen.tuned, mode };
       if (asked && asked.since !== null) {
-        player.silence();
-        calls.clear();
-        asked.since = null;
+        retune();
         start();
       }
       changed();
@@ -174,11 +172,7 @@ function webSdrListen(when, player, changed, { volume = 1, clock = WEB_SDR_CLOCK
     // From the connection.
     band(next) {
       // Another range is another center, so what comes now is from some other frequency. Mostly a null comes in between.
-      if (asked && (next?.low !== band?.low || next?.high !== band?.high || (asked.radio ?? asked.link?.radio) !== asked.link?.radio)) {
-        player.silence();
-        calls.clear();
-        asked.since = null;
-      }
+      if (asked && (next?.low !== band?.low || next?.high !== band?.high || (asked.radio ?? asked.link?.radio) !== asked.link?.radio)) retune();
       if (next?.low !== band?.low || next?.high !== band?.high) squelch.forget();
       band = next;
       shown = next ?? shown;
@@ -219,6 +213,12 @@ function webSdrListen(when, player, changed, { volume = 1, clock = WEB_SDR_CLOCK
     },
   };
 
+  // What is asked for has to be tuned again, and nothing is heard until then.
+  const retune = () => {
+    player.silence();
+    calls.clear();
+    asked.since = null;
+  };
   const wait = (ms, act) => {
     clock.cancel(timer);
     timer = clock.after(ms, act);

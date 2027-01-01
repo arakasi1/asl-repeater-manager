@@ -33,6 +33,7 @@ function webSdrCopyRead(checks, chosen, done) {
 }
 
 const WEB_SDR_NAME = 40; // characters of a bookmark's name: the server's MOST_CHARACTERS
+const WEB_SDR_OTHER_MODE = /^[a-z0-9-]{1,32}$/; // what the server takes for one of the Web SDR's own: its OTHER_MODE
 const WEB_SDR_RIDES = 20; // modes that a text mode can ride on, at most
 const WEB_SDR_SILENT = "empty"; // what OpenWebRX has a mode without any sound ride on
 
@@ -50,7 +51,7 @@ function webSdrCopyMode(offers, { modulation: key, underlying }) {
   if (typeof key !== "string") return null;
   const find = (wanted) => offers.find((offer) => offer?.modulation === wanted);
   const ours = (wanted) => WEB_SDR_MODES.some((mode) => mode.key === wanted);
-  const heard = (wanted, offer) => ours(wanted) || (offer && offer.type !== "digimode" && !offer.underlying && /^[a-z0-9-]{1,32}$/.test(wanted));
+  const heard = (wanted, offer) => ours(wanted) || (offer && offer.type !== "digimode" && !offer.underlying && WEB_SDR_OTHER_MODE.test(wanted));
   const own = find(key);
   const name = webSdrText(own?.name).trim() || key.slice(0, WEB_SDR_MOST.text).toUpperCase();
   if (WEB_SDR_WIDE.has(key)) return { silent: name };

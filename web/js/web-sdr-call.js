@@ -1,6 +1,6 @@
 // What a Web SDR says of a digital call (#406): who talks, to whom, in which slot and through which repeater. Nothing here
 // touches the page, and nothing is kept once a call is over. js/web-sdr-listen.js passes on what comes and has the calls that
-// are on; js/web-sdr-dock.js shows them (webSdrCallsPart).
+// are on; js/web-sdr-controls.js shows them (webSdrCallsPart).
 //
 // All of it was sent over the air by strangers, so it is made into one short line of text, and a location in it is left out. The
 // fields that are meant for one (lat, lon, dprs, and the city, state and country of an ID that was looked up) are never read,

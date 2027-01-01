@@ -8,7 +8,8 @@
 // The list isn't at the signals' height, since it can hold 200 bookmarks and a finger needs 44 pixels for each. The scale beside the
 // waterfall has the repeaters' frequencies written at their places, as the list has them, and a line for each bookmark.
 //
-// js/web-sdr-dock.js has the connection, the sound and all that both views show; here is only what is the page's own.
+// js/web-sdr-dock.js has the connection and the sound, and with js/web-sdr-controls.js and js/web-sdr-marks.js all that both views
+// show; here is only what is the page's own.
 
 const WEB_SDR_LABEL = 14; // pixels: a frequency on the page's scale, and from one to the next
 const WEB_SDR_LABEL_ROOM = 56; // from one of the scale's own numbers to the next, at least
@@ -38,7 +39,7 @@ function webSdrPhoneWire() {
     webSdrPhone.top = scrollY;
     history.pushState({ webSdr: true }, "", webSdrPhoneHref(true)); // by this it is known that the dashboard is behind it
     webSdrArrange();
-    webSdr.box.querySelector(webSdr.rest).focus({ preventScroll: true });
+    webSdr.view.box.querySelector(webSdr.view.home).focus({ preventScroll: true });
   });
   webSdrPhone.link = link;
   document.querySelector("main.layout").before(link);
@@ -81,7 +82,7 @@ function webSdrPhoneArrange() {
     listen.turn(1); // a phone's own buttons are its volume
     scrollTo(0, 0);
   } else if (was) {
-    Object.assign(webSdr, webSdr.docked);
+    webSdr.view = webSdr.docked;
     was.remove();
     listen.turn(webSdr.volume);
     listen.squelchTo(null); // set by hand it is for as long as the page is open
@@ -109,14 +110,14 @@ function webSdrPhoneBuild() {
     fall, scale,
     webSdrEl("div", "web-sdr-list", headings[0], webSdrMarks(), headings[1], books, webSdrEl("p", "web-sdr-absent")),
     webSdrEl("div", "web-sdr-foot", moved, webSdrSay(), webSdrSoundPart(), ...webSdrOwnPage()));
-  Object.assign(webSdr, { box: page, ...waterfall, places: webSdrPhonePaint, hint: "Tap a name or the waterfall to listen", rest: ".page-back" });
+  webSdr.view = { box: page, ...waterfall, names: webSdrPhonePaint, hint: "Tap a name or the waterfall to listen", home: ".page-back" };
   document.querySelector("main.layout").before(page);
   new ResizeObserver(webSdrFit).observe(fall);
 }
 
 // The list and the scale.
 function webSdrPhonePaint() {
-  const { box, band } = webSdr;
+  const { view: { box }, band } = webSdr;
   const scale = box.querySelector(".web-sdr-down");
   const size = scale.clientHeight;
   if (!band || !size) return;

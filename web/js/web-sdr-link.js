@@ -1,5 +1,5 @@
-// A connection to a Web SDR (#397): what it says and what it is told. The dock has one, and so will whatever else connects,
-// so that no other script opens a socket to a Web SDR or can send it anything but what is allowed here.
+// A connection to a Web SDR (#397): what it says and what it is told. The dock, the phone's page and the Admin page's tab all
+// connect by this, so that no other script opens a socket to a Web SDR or can send it anything but what is allowed here.
 //
 // The Web SDR belongs to someone, and others are using it. Two of OpenWebRX's messages change the band for all of them,
 // selectprofile and setfrequency, so they aren't among WEB_SDR_SENDS and never may be.
@@ -128,9 +128,10 @@ function webSdrConnect(address, on, { open = (to) => new WebSocket(to), clock = 
   };
 
   const configure = (part) => {
-    const changed = WEB_SDR_BAND.some((name) => name in part && (part[name] ?? undefined) !== link.settings[name]);
+    const differs = (name) => name in part && (part[name] ?? undefined) !== link.settings[name];
+    const changed = WEB_SDR_BAND.some(differs);
     // A list follows each of these two, so the one between them is still the old band's.
-    if (["center_freq", "samp_rate"].some((name) => name in part && (part[name] ?? undefined) !== link.settings[name])) bookmarks = null;
+    if (["center_freq", "samp_rate"].some(differs)) bookmarks = null;
     webSdrMerge(link.settings, part);
     // After "no radio" the same settings mean that it is back.
     if (!changed && !change && !(radioless && WEB_SDR_BAND.some((name) => name in part))) return;

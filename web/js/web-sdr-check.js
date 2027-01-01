@@ -5,9 +5,9 @@
 // Nothing here touches the page: a test gives it a socket, a clock and the answer to the plain web request
 // (tests/test_web_sdr_check.py). Loaded after js/web-sdr-link.js and js/web-sdr-when.js.
 
-const WEB_SDR_STEP = 10_000; // ms for each: to connect, to be greeted, to get a picture, and for a plain web request
+const WEB_SDR_CHECK_STEP = 10_000; // ms for each: to connect, to be greeted, to get a picture, and for a plain web request
 
-// Each outcome's words. After the first five the address is right.
+// Each outcome's words. The first five mean that the address is right (WEB_SDR_RIGHT).
 const WEB_SDR_FINDS = {
   works: "It works from this browser.",
   full: `${WEB_SDR_WORDS.full} It is set up right.`,
@@ -92,13 +92,13 @@ function webSdrChecks(url, page, answers, { open, clock = WEB_SDR_CLOCK } = {}) 
       const settle = () => end(link.reached !== "greeted" ? "other" : pictured && band ? "works" : "silent");
       const ask = () => {
         link.close();
-        wait(WEB_SDR_STEP, () => end("nothing"));
+        wait(WEB_SDR_CHECK_STEP, () => end("nothing"));
         hush = answers(new URL(url, page).href, (yes) => end(yes ? "web" : "nothing"));
       };
       const go = () => {
         last = clock.now();
         link = webSdrConnect(address, {
-          reached: () => wait(WEB_SDR_STEP, settle),
+          reached: () => wait(WEB_SDR_CHECK_STEP, settle),
           band(next) {
             band = next;
             look();
@@ -118,7 +118,7 @@ function webSdrChecks(url, page, answers, { open, clock = WEB_SDR_CLOCK } = {}) 
             else ask();
           },
         }, { open, clock });
-        wait(WEB_SDR_STEP, ask);
+        wait(WEB_SDR_CHECK_STEP, ask);
       };
       // Never longer than that, whatever somebody does to the computer's clock.
       if (checks.mixed) wait(0, () => end("mixed"));

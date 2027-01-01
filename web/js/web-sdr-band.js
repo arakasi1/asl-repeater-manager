@@ -50,23 +50,21 @@ function webSdrRound(band, frequency) {
   return Math.max(least, Math.min(most, Math.round(frequency / WEB_SDR_STEP_HZ))) * WEB_SDR_STEP_HZ;
 }
 
-// What someone who points `at` so many pixels along a picture of the band, `size` long, means: { frequency, place }, where
-// `place` is the one of `places` (webSdrPlaced) that is no more than `near` pixels away, or null.
+// The frequency that someone means who points `at` so many pixels along a picture of the band, `size` long: that of the nearest
+// of `places`, which are anything with a `frequency`, if it is no more than `near` pixels away, or else the nearest 5 kHz.
 function webSdrAim(band, size, at, places, near) {
   const hertz = (band.high - band.low) / size;
   const frequency = band.low + at * hertz;
   const off = (place) => Math.abs(place.frequency - frequency);
   const place = places.filter((one) => webSdrWithin(band, one.frequency)).reduce((best, one) => (best && off(best) <= off(one) ? best : one), null);
-  if (place && off(place) <= near * hertz * (1 + 1e-9)) return { frequency: place.frequency, place };
-  return { frequency: webSdrRound(band, frequency), place: null };
+  return place && off(place) <= near * hertz * (1 + 1e-9) ? place.frequency : webSdrRound(band, frequency);
 }
 
 // The next frequency up (`way` 1) or down (-1) from one, by 5 kHz, or the next of `places` where one comes before that.
 function webSdrNudge(band, frequency, way, places) {
   const next = webSdrRound(band, (way > 0 ? Math.floor(frequency / WEB_SDR_STEP_HZ) + 1 : Math.ceil(frequency / WEB_SDR_STEP_HZ) - 1) * WEB_SDR_STEP_HZ);
-  const between = places.filter((one) => webSdrWithin(band, one.frequency) && (one.frequency - frequency) * way > 0 && (next - one.frequency) * way >= 0);
-  const place = between.reduce((best, one) => (best && (one.frequency - best.frequency) * way >= 0 ? best : one), null);
-  return { frequency: place?.frequency ?? next, place };
+  const between = places.map((one) => one.frequency).filter((one) => webSdrWithin(band, one) && (one - frequency) * way > 0 && (next - one) * way >= 0);
+  return between.reduce((best, one) => ((one - best) * way >= 0 ? best : one), next);
 }
 
 // In MHz, with no more decimals than it takes to be right, but at least one: 145.7, 442.976.

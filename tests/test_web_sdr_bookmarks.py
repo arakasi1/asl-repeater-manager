@@ -16,6 +16,7 @@ from aiohttp import FormData
 from test_web_sdr import Site
 from test_web_sdr_page import GREETING, call, node
 
+from asl_rm import web_sdr_bookmarks as bookmarks
 from asl_rm.actions import ActionLog
 
 ADDRESS = "[web_sdr]\nurl = https://sdr.example\n"
@@ -331,6 +332,17 @@ class RestoredTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await site.ask("PUT", 146_520_000, {**CALLING, "mode": "tetra"}))[0], 400, "no other can take it")
             self.assertEqual([item["mode"] for item in await site.listed()], ["tetra", "nfm"])
             self.assertEqual(site.logged()[-1][3], "145.100 MHz TETRA · was Transit, 145.100 MHz TETRA")
+
+
+@unittest.skipUnless(shutil.which("node"), "the page's scripts run in node")
+class SameRulesTests(unittest.TestCase):
+    def test_the_page_and_the_server_go_by_the_same_numbers(self):
+        """Each has them written down. Where they differ, the form offers what is refused, or a copy is one that differs for good."""
+        modes, name, most, pattern, center = node(constants=["WEB_SDR_MODES", "WEB_SDR_NAME", "WEB_SDR_HOLDS", "WEB_SDR_OTHER_MODE", "WEB_SDR_CENTER"])["constants"]
+        self.assertEqual({mode["key"]: mode["name"] for mode in modes}, bookmarks.MODES)
+        self.assertEqual([mode["key"] for mode in modes], list(bookmarks.MODES), "in this order in the menu")
+        self.assertEqual((name, most, center), (bookmarks.MOST_CHARACTERS, bookmarks.MOST, bookmarks.MOST_HERTZ + 1))
+        self.assertEqual(pattern, f"^{bookmarks.OTHER_MODE.pattern}$")
 
 
 @unittest.skipUnless(shutil.which("node"), "the page's scripts run in node")

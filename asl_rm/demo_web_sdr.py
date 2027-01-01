@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import logging
 import math
 from collections.abc import Callable
 from html import escape
@@ -30,14 +29,12 @@ from aiohttp import WSCloseCode, WSMsgType, web
 
 from . import limited_view
 from .demo_air import BINS, Air, Band, waterfall_line
-from .demo_sound import SECONDS, Receiver
+from .demo_sound import SECONDS, Listener
 from .server import _cross_origin
 from .web_sdr import DEMO_URL
 
 if TYPE_CHECKING:
     from .monitor import Engine
-
-log = logging.getLogger("asl_rm")
 
 GREETING = "CLIENT DE SERVER server=openwebrx version=v1.2.135"
 WATERFALL, AUDIO = b"\x01", b"\x02"  # the first byte of a binary message says what it is
@@ -171,7 +168,7 @@ class Viewer:
         self.socket = socket
         self.address = _address(request)
         self.radio: Radio | None = None
-        self.receiver: Receiver | None = None  # what it listens to on that radio
+        self.listener: Listener | None = None  # what it hears on that radio, and how
         self._playing: asyncio.Task | None = None
         self._request = request
         self._waiting: asyncio.Queue[str | bytes | None] = asyncio.Queue(WAITING)
@@ -189,27 +186,27 @@ class Viewer:
             self.send(message)
 
     def play(self) -> None:
-        """Send it what its receiver hears, who calls in DMR and how strong it is, until it moves to another radio or leaves."""
-        if self._playing is None and self.receiver is not None:
+        """Send it what it hears, who calls in DMR and how strong it is, until it moves to another radio or leaves."""
+        if self._playing is None and self.listener is not None:
             self._playing = asyncio.create_task(self._play(), name="made-up Web SDR: sound")
 
     def quiet(self) -> None:
         if self._playing is not None:
             self._playing.cancel()
-        self._playing = self.receiver = None
+        self._playing = self.listener = None
 
     async def _play(self) -> None:
         clock = asyncio.get_running_loop().time
         due = clock()
         pieces = 0
         while True:
-            audio = self.radio.hear(self.receiver)
+            audio = self.radio.hear(self.listener)
             if audio is not None:
                 self.send(AUDIO + audio)
-            for told in self.radio.told(self.receiver):
+            for told in self.radio.told(self.listener):
                 self.send(_message("metadata", told))
             pieces += 1
-            if pieces % METER_PIECES == 0 and (level := self.radio.meter(self.receiver)) is not None:
+            if pieces % METER_PIECES == 0 and (level := self.radio.meter(self.listener)) is not None:
                 self.send(_message("smeter", level))
             due = max(due + SECONDS, clock() - 4 * SECONDS)  # in step, or a page would run out of it
             await asyncio.sleep(due - clock())
@@ -270,7 +267,7 @@ class Radio:
         """Show this radio to a viewer, its band's settings first."""
         for message in (_message("config", self.settings()), *self.lists()):
             viewer.send(message)
-        viewer.radio, viewer.receiver = self, Receiver(self.band)
+        viewer.radio, viewer.listener = self, Listener(self.band)
         self.viewers.add(viewer)
         if asyncio.get_running_loop().time() >= self._next:
             self._show_line()
@@ -316,17 +313,17 @@ class Radio:
         """Make no lines, and don't say so; or make them again."""
         self._silent, self._line = silent, None
 
-    def hear(self, receiver: Receiver) -> bytes | None:
+    def hear(self, listener: Listener) -> bytes | None:
         """A listener's next audio. One that is silent sends none of that either."""
-        return None if self._silent else receiver.hear(self.band, self._air.signals(self.band, self._clock()))
+        return None if self._silent else listener.hear(self.band, self._air.signals(self.band, self._clock()))
 
-    def meter(self, receiver: Receiver) -> float | None:
+    def meter(self, listener: Listener) -> float | None:
         """How strong what a listener is tuned to is now, which comes with and without sound."""
-        return None if self._silent else receiver.meter(self.band, self._air.signals(self.band, self._clock()))
+        return None if self._silent else listener.meter(self.band, self._air.signals(self.band, self._clock()))
 
-    def told(self, receiver: Receiver) -> list[dict[str, str]]:
+    def told(self, listener: Listener) -> list[dict[str, str]]:
         """What is new of the calls a listener hears."""
-        return [] if self._silent else receiver.told(self.band, self._air.signals(self.band, self._clock()))
+        return [] if self._silent else listener.told(self.band, self._air.signals(self.band, self._clock()))
 
     def _tell(self, message: str | bytes) -> None:
         for viewer in self.viewers:
@@ -475,8 +472,8 @@ class DemoWebSdr:
             kind, params, action = asked
             if kind == "setsdr":
                 self._move(viewer, str(params.get("sdr")))
-            elif kind == "dspcontrol" and viewer.receiver is not None:
-                viewer.receiver.tune(params)
+            elif kind == "dspcontrol" and viewer.listener is not None:
+                viewer.listener.tune(params)
                 if action == "start":
                     viewer.play()
             elif kind == "selectprofile":  # the one message that changes something for others, as on a real one

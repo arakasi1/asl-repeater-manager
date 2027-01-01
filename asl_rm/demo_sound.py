@@ -1,8 +1,8 @@
 """What a listener to the demo's made-up Web SDR hears (#400): tones for whoever is on the air, and hiss for nobody. And what it
 is told of a DMR call (#406).
 
-``demo_air.Air`` says who is there and how strong, so what is heard agrees with the waterfall. A ``Receiver`` is one
-listener's: it takes the settings a real one takes, goes by them, and packs its audio as a real one does (tests/web_sdr/).
+``demo_air.Air`` says who is there and how strong, so what is heard agrees with the waterfall. A ``Listener``
+takes the settings a real one takes, goes by them, and packs its audio as a real one does (tests/web_sdr/).
 It makes the sound of a sixteenth of a second at a time, in about half a millisecond.
 """
 
@@ -59,7 +59,7 @@ def _of_slot(slot: int, **known: str) -> dict[str, str]:
     return {"protocol": "DMR", "slot": str(slot), **dict(sorted(known.items()))}
 
 
-class Receiver:
+class Listener:
     """One listener's settings, and the audio that comes of them."""
 
     def __init__(self, band: Band):

@@ -155,7 +155,7 @@ class AimTests(unittest.TestCase):
     def aim(self, at: float, size: float = 1200, band: dict = VHF, near: int = 8) -> list:
         """The frequency and the name for a click ``at`` so many pixels along a picture of this ``size``."""
         found = call("webSdrAim", band, size, at, PLACES, near)
-        return [found["frequency"], (found["place"] or {"names": [None]})["names"][0]]
+        return [found, next((place["names"][0] for place in PLACES if place["frequency"] == found), None)]
 
     def test_a_few_pixels_from_a_mark_it_is_that_mark(self) -> None:
         for at, wanted in ((800, [147_300_000, "Ridge Hill"]), (792, [147_300_000, "Ridge Hill"]), (805, [147_312_500, "Off the raster"]), (791, [147_280_000, None]),
@@ -177,7 +177,7 @@ class AimTests(unittest.TestCase):
         def steps(frequency: float, way: int, count: int, band: dict = VHF) -> list[int]:
             found = []
             for _ in range(count):
-                frequency = call("webSdrNudge", band, frequency, way, PLACES)["frequency"]
+                frequency = call("webSdrNudge", band, frequency, way, PLACES)
                 found.append(frequency)
             return found
         self.assertEqual(steps(147_295_000, 1, 5), [147_300_000, 147_305_000, 147_310_000, 147_312_500, 147_315_000])
@@ -185,7 +185,6 @@ class AimTests(unittest.TestCase):
         self.assertEqual(steps(148_095_000, 1, 3), [148_100_000] * 3)
         self.assertEqual(steps(145_705_000, -1, 2), [145_700_000] * 2)
         self.assertEqual(steps(150_000_000, 1, 1), [148_100_000], "from outside, after the band has changed")
-        self.assertEqual(call("webSdrNudge", VHF, 147_295_000, 1, PLACES)["place"]["names"], ["Ridge Hill"])
 
 
 RIDGE, VALLEY, SIMPLEX = 147_300_000, 146_940_000, 146_520_000

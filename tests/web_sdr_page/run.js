@@ -1,9 +1,10 @@
 // What test_web_sdr_page.py runs: the Web SDR's scripts that don't touch the page, in plain node. There is no page here and
 // nothing in its place, so a script that reads one is an error.
 //
-// Reads { calls: [[function, ...arguments], ...], links: [steps, ...], visits: [{ steps, ... }, ...], checks: [{ steps, ... },
-// ...] } as JSON, where { base64 } stands for bytes, and writes { calls: [what each gave], links: [what each connection did],
-// visits: [what each page did], checks: [what each tab did] }. A connection's steps, in order:
+// Reads { constants: [name, ...], calls: [[function, ...arguments], ...], links: [steps, ...], visits: [{ steps, ... }, ...],
+// checks: [{ steps, ... }, ...] } as JSON, where { base64 } stands for bytes, and writes { constants: [each one's value, a pattern
+// as its text], calls: [what each gave], links: [what each connection did], visits: [what each page did], checks: [what each tab
+// did] }. A connection's steps, in order:
 //   ["open"]              the socket opens
 //   ["text", message]     a text message comes
 //   ["binary", base64]    a binary one
@@ -396,8 +397,9 @@ function runBuffer({ rate, seconds, off = 0, gaps = [], stalls = [] }) {
   return found;
 }
 
-const { calls = [], links = [], visits = [], checks = [], ticks = [], crowds = [], sounds = [], stretches = [], buffers = [], players = [] } = JSON.parse(fs.readFileSync(0, "utf8"), (_key, value) => (typeof value?.base64 === "string" ? bytes(value.base64) : value));
+const { constants = [], calls = [], links = [], visits = [], checks = [], ticks = [], crowds = [], sounds = [], stretches = [], buffers = [], players = [] } = JSON.parse(fs.readFileSync(0, "utf8"), (_key, value) => (typeof value?.base64 === "string" ? bytes(value.base64) : value));
 process.stdout.write(JSON.stringify({
+  constants: constants.map((name) => vm.runInContext(name, scope)).map((value) => value.source ?? value),
   calls: calls.map(([name, ...given]) => plain(scope[name](...given))),
   links: links.map(runLink),
   visits: visits.map(runVisit),

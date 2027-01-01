@@ -50,7 +50,7 @@ const WEB_SDR_LEAVE_EACH = 5000;
 const WEB_SDR_LEAVE_MOST = 60; // viewers that count for that
 const WEB_SDR_LOOK_AGAIN = [200_000, 400_000]; // for room, after leaving because it was busy
 const WEB_SDR_FROZEN = 1000; // later than it was to run, a timer says that the browser had stopped the page or the computer slept
-const WEB_SDR_TICK = 5000; // at most from one look at all of these to the next: a computer that slept is late for each
+const WEB_SDR_LOOK = 5000; // at most from one look at all of these to the next: a computer that slept is late for each
 
 // Whether fewer than a quarter of a Web SDR's places are free, or none at all where it has fewer than four. `places` are the
 // connection's, with this page among those taken, or null.
@@ -224,12 +224,12 @@ function webSdrWhen(connect, page, { visible = true, radio = "", listening = () 
     const soon = waits().map(([ms]) => ms);
     if (!soon.length) return;
     if (shown) soon.push(left(next) - 1000 * (shown - 1)); // its next second
-    const ms = Math.max(0, Math.ceil(Math.min(WEB_SDR_TICK, ...soon)));
+    const ms = Math.max(0, Math.ceil(Math.min(WEB_SDR_LOOK, ...soon)));
     const at = clock.now() + ms;
     timer = clock.after(ms, () => {
       // A phone stops a page that it doesn't show. When that runs again, this comes first and the lines that came meanwhile
       // after it, so they get a moment to be read before it is called a silence.
-      if (quiet && clock.now() - at > WEB_SDR_FROZEN && left(quiet) < WEB_SDR_TICK) quiet = span(WEB_SDR_TICK);
+      if (quiet && clock.now() - at > WEB_SDR_FROZEN && left(quiet) < WEB_SDR_LOOK) quiet = span(WEB_SDR_LOOK);
       waits().find(([ms]) => ms <= 0)?.[1]();
       arm();
     });
@@ -328,6 +328,7 @@ function webSdrWhen(connect, page, { visible = true, radio = "", listening = () 
     last = clock.now();
     quiet = span(WEB_SDR_SILENCE);
     link = connect({
+      ...page, // what there is nothing to do about here goes straight to it
       band(band) {
         if (band && when.state === "radioless") { // one has returned
           quiet = span(WEB_SDR_SILENCE);
@@ -352,9 +353,6 @@ function webSdrWhen(connect, page, { visible = true, radio = "", listening = () 
         if (quiet && listening()) quiet = span(WEB_SDR_SILENCE);
         page.sound?.(data);
       },
-      meter: (level) => page.meter?.(level),
-      metadata: (value) => page.metadata?.(value),
-      modes: () => page.modes?.(),
       places() {
         if (!leftForWantOfRoom()) arm();
       },
