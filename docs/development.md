@@ -111,6 +111,24 @@ The demo's traffic never shows as a difference: both pages get the same recordin
 - the styles of `::selection`, `::first-line`, `::first-letter` and the `::-webkit-` parts, such as a slider's thumb or a scrollbar;
 - what is inside an image or font file, what a script draws on a canvas, and what is in the page's `<head>` apart from its title.
 
+### A real Web SDR to try things on
+
+`tools/openwebrx.sh` runs a real OpenWebRX+ in Docker on your machine, with two made-up radios, so that what the dashboard relies on can be tried without a receiver and without disturbing anyone's. Use it by hand: it isn't part of the tests, GitHub's runs or the package. It needs `docker`, and `python3` with numpy and aiohttp. The first start downloads the image (about 400 MB).
+
+```bash
+tools/openwebrx.sh start 8073                                # its page is on http://127.0.0.1:8073/
+tools/openwebrx.sh start 8073 --set fft_size=8192 --for 1    # one of OpenWebRX's own settings; stop after an hour
+tools/openwebrx.sh ask 8073                                  # puts every question to it, about 13 minutes
+tools/openwebrx.sh ask 8073 stop level                       # only these; tools/openwebrx.sh ask --list names them
+tools/openwebrx.sh stop
+```
+
+- **On the air:** the VHF radio has a 2 m band (146.9 MHz, 2.4 MS/s) with a steady FM signal, one that comes and goes, a DMR and an M17 call, a weak carrier and an empty channel, and a 70 cm band. The UHF radio has one band. Frequencies, tones and the Web SDR's own bookmarks are in `tools/openwebrx/bands.py`.
+- **`ask`** prints what was seen, and nothing passes or fails: whether a closed squelch ends the audio, what a band change does to a listener, how the waterfall's level compares with the squelch's, when an address is banned. Ask again after changing the image.
+- **The captures** in [`tests/web_sdr/`](../tests/web_sdr/README.md) came from it. `tools/openwebrx.sh capture PORT` writes them again, in about 3 minutes.
+- **It keeps to itself:** it listens on this machine only, and its containers have a network of their own without internet. They use at most 5 processors and 2 GB, and stop by themselves after 4 hours. `stop` removes all but the image, which is pinned by digest in the script. Everything it makes in Docker has a name starting with `asl-rm-openwebrx`.
+- OpenWebRX is AGPL and this project is MIT, so run it, but copy none of its code.
+
 ## Tests
 
 ```bash
@@ -183,7 +201,7 @@ To try the workflow without publishing, run it by hand from the repo's **Actions
 - `debian/` Debian packaging
 - `deploy/` package build script, config generator, Apache snippet, root helper, node status updater
 - `docs/` the documentation pages linked from the README
-- `tools/` development helpers: `demo.sh` for throwaway demos, `map-check.sh` for the network map's drawing, `page-diff.sh` for what a change did to the page, `release.sh` for a release's version and changelog entry
+- `tools/` development helpers: `demo.sh` for throwaway demos, `map-check.sh` for the network map's drawing, `page-diff.sh` for what a change did to the page, `openwebrx.sh` for a real Web SDR to try things on, `release.sh` for a release's version and changelog entry
 - `data/` SQLite users and login sessions, last heard, daily totals, connection history, the action log, scheduled actions, scheduled links, saved messages, and the node directory cache for the demo
 - `images/` screenshots for the README
 

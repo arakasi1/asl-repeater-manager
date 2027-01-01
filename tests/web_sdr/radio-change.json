@@ -1,0 +1,58 @@
+{
+ "about": "the viewer moves itself to the other radio",
+ "expected": {
+  "settings_after": {
+   "allow_center_freq_changes": false,
+   "waterfall_scheme": "GoogleTurboWaterfall",
+   "receiver_gps": {
+    "lat": 10.5,
+    "lon": -40.5
+   },
+   "tuning_precision": 2,
+   "vessel_url": "https://www.vesselfinder.com/vessels/details/{}",
+   "callsign_url": "https://www.qrzcq.com/call/{}",
+   "waterfall_auto_levels": {
+    "min": 3,
+    "max": 10
+   },
+   "ui_theme": "default",
+   "fft_compression": "adpcm",
+   "allow_chat": true,
+   "max_clients": 20,
+   "waterfall_auto_min_range": 50,
+   "audio_compression": "adpcm",
+   "allow_audio_recording": true,
+   "fft_size": 4096,
+   "modes_url": "https://flightaware.com/live/modes/{}/redirect",
+   "flight_url": "https://flightaware.com/live/flight/{}",
+   "waterfall_levels": {
+    "min": -88,
+    "max": -20
+   },
+   "squelch_auto_margin": 10,
+   "waterfall_auto_level_default_mode": false,
+   "initial_squelch_level": -40,
+   "start_freq": 448640000,
+   "profile_id": "70cm",
+   "samp_rate": 1024000,
+   "center_freq": 448600000,
+   "tuning_step": "5000",
+   "sdr_id": "uhf",
+   "start_mod": "nfm",
+   "start_offset_freq": 40000
+  }
+ },
+ "messages": [
+  {"at": 0.0, "sent": {"type": "setsdr", "params": {"sdr": "uhf"}}},
+  {"at": 0.0, "received": {"type": "clients", "value": 1}},
+  {"at": 0.034, "received": {"type": "config", "value": {"initial_squelch_level": null, "start_freq": null, "profile_id": null, "samp_rate": null, "center_freq": null, "tuning_step": null, "sdr_id": "vhf", "start_mod": null}}},
+  {"at": 0.076, "received": {"type": "secondary_config", "value": {"secondary_fft_size": 2048}}},
+  {"at": 0.11, "received": {"type": "config", "value": {"initial_squelch_level": -40, "start_freq": 448640000, "profile_id": "70cm", "samp_rate": 1024000, "center_freq": 448600000, "tuning_step": "5000", "sdr_id": "uhf", "start_mod": "nfm", "start_offset_freq": 40000}}},
+  {"at": 0.115, "received": {"type": "dial_frequencies", "value": []}},
+  {"at": 0.115, "received": {"type": "bookmarks", "value": [{"name": "Made-up UHF", "frequency": 448640000, "modulation": "nfm", "underlying": "", "description": "", "scannable": true}]}},
+  {"at": 0.118, "received": {"type": "bands", "value": []}},
+  {"at": 0.634, "binary": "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"},
+  {"at": 0.754, "binary": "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"},
+  {"at": 0.854, "binary": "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"}
+ ]
+}

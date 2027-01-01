@@ -1,0 +1,8 @@
+{
+ "about": "the whole of a connection to a full Web SDR; then the server closes it",
+ "messages": [
+  {"at": 0.0, "received": "CLIENT DE SERVER server=openwebrx version=v1.2.135"},
+  {"at": 0.006, "received": {"type": "receiver_details", "value": {"receiver_help": "https://fms.komkon.org/OWRX/", "photo_title": "No picture", "receiver_asl": 0, "usage_policy_url": "policy", "keep_files": 20, "receiver_name": "Made-up Web SDR", "session_timeout": 0, "receiver_gps": {"lat": 10.5, "lon": -40.5}, "photo_desc": "", "receiver_location": "Nowhere", "locator": "GK90sm"}}},
+  {"at": 0.006, "received": {"type": "backoff", "reason": "Too many clients"}}
+ ]
+}

@@ -1,0 +1,11 @@
+{
+ "about": "both radios fail: nothing for a while, then this, and the connection stays open",
+ "messages": [
+  {"at": 25.14, "received": {"type": "profiles", "value": [{"id": "uhf|70cm", "name": "UHF 70 cm"}]}},
+  {"at": 25.14, "received": {"type": "profiles", "value": []}},
+  {"at": 25.14, "received": {"type": "profiles", "value": []}},
+  {"at": 25.141, "received": {"type": "log_message", "value": "SDR device \"VHF\" has failed, selecting new device"}},
+  {"at": 25.18, "received": {"type": "config", "value": {"profile_id": null, "samp_rate": null, "center_freq": null, "start_freq": null, "start_mod": null, "tuning_step": null, "sdr_id": "vhf", "initial_squelch_level": null}}},
+  {"at": 25.181, "received": {"type": "sdr_error", "value": "No SDR Devices available"}}
+ ]
+}

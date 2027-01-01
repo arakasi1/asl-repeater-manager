@@ -1,0 +1,8 @@
+{
+ "about": "the whole of a connection from a banned address; then the server closes it",
+ "messages": [
+  {"at": 0.0, "received": "CLIENT DE SERVER server=openwebrx version=v1.2.135"},
+  {"at": 0.009, "received": {"type": "receiver_details", "value": {"receiver_name": "Made-up Web SDR", "receiver_asl": 0, "receiver_gps": {"lat": 10.5, "lon": -40.5}, "session_timeout": 0, "receiver_location": "Nowhere", "keep_files": 20, "receiver_help": "https://fms.komkon.org/OWRX/", "usage_policy_url": "policy", "photo_desc": "", "photo_title": "No picture", "locator": "GK90sm"}}},
+  {"at": 0.009, "received": {"type": "backoff", "reason": "Client address banned"}}
+ ]
+}
