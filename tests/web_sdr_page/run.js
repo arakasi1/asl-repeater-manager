@@ -1,9 +1,9 @@
 // What test_web_sdr_page.py runs: the Web SDR's scripts that don't touch the page, in plain node. There is no page here and
 // nothing in its place, so a script that reads one is an error.
 //
-// Reads { calls: [[function, ...arguments], ...], links: [steps, ...], visits: [{ steps, ... }, ...] } as JSON, where
-// { base64 } stands for bytes, and writes { calls: [what each gave], links: [what each connection did], visits: [what each
-// page did] }. A connection's steps, in order:
+// Reads { calls: [[function, ...arguments], ...], links: [steps, ...], visits: [{ steps, ... }, ...], checks: [{ steps, ... },
+// ...] } as JSON, where { base64 } stands for bytes, and writes { calls: [what each gave], links: [what each connection did],
+// visits: [what each page did], checks: [what each tab did] }. A connection's steps, in order:
 //   ["open"]              the socket opens
 //   ["text", message]     a text message comes
 //   ["binary", base64]    a binary one
@@ -19,12 +19,18 @@
 //   ["visible", yes]      the tab shows, or is hidden
 //   ["pick", id]          someone picks a radio
 // Its `random` is used for every random number, and `radio` is the one the browser remembers.
+//
+// A check is an open Web SDR tab of the Admin page (js/web-sdr-check.js), over all its checks. It has these of its own:
+//   ["check"]             someone presses Check
+//   ["leave"]             the tab is left
+//   ["answers", yes]      the plain web request gets an answer, or fails
+// Its `url` and `page` are the Web SDR's address and the page's.
 
 const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
 
-const SCRIPTS = ["lines", "band", "link", "radio", "when"].map((name) => `web/js/web-sdr-${name}.js`);
+const SCRIPTS = ["lines", "band", "link", "radio", "when", "check"].map((name) => `web/js/web-sdr-${name}.js`);
 
 const scope = vm.createContext({ URL }); // a browser's too, and no part of the page
 for (const name of SCRIPTS) {
@@ -145,9 +151,39 @@ function runVisit({ steps, random = 0.5, radio = "", visible = true }) {
   return log;
 }
 
-const { calls = [], links = [], visits = [] } = JSON.parse(fs.readFileSync(0, "utf8"), (_key, value) => (value?.base64 ? bytes(value.base64) : value));
+// A check's log: [when, what, ...], in seconds. "connects" and "hangs up" are connections, "asks" and "stops asking" the plain
+// web request, and "finds" what came of it: the outcome, its words and the facts.
+function runCheck({ steps, url = "http://sdr.example:8073/", page = "http://club.example/asl-rm/?view=admin" }) {
+  const log = [];
+  const clock = madeUpClock();
+  const write = (...entry) => log.push([clock.now() / 1000, ...entry]);
+  let socket = null;
+  let said = null;
+  let leave = null;
+  const open = (address) => {
+    write("connects", address);
+    if (steps.some(([step]) => step === "barred")) throw new Error("not from this page");
+    return socket = { send() {}, close: () => write("hangs up") };
+  };
+  const checks = scope.webSdrChecks(url, page, (address, answer) => {
+    write("asks", address);
+    said = answer;
+    return () => write("stops asking");
+  }, { open, clock });
+  for (const [step, ...given] of steps) {
+    if (step === "check") leave = checks.run(({ outcome, link, band }) => write("finds", outcome, scope.webSdrFinds(outcome, link), plain(scope.webSdrFacts(link, band))));
+    else if (step === "leave") leave();
+    else if (step === "answers") said(given[0]);
+    else if (step === "wait") clock.wait(given[0]);
+    else if (step !== "barred" && !came(socket, step, given)) throw new Error(`no step "${step}"`);
+  }
+  return { log, mixed: checks.mixed };
+}
+
+const { calls = [], links = [], visits = [], checks = [] } = JSON.parse(fs.readFileSync(0, "utf8"), (_key, value) => (value?.base64 ? bytes(value.base64) : value));
 process.stdout.write(JSON.stringify({
   calls: calls.map(([name, ...given]) => plain(scope[name](...given))),
   links: links.map(runLink),
   visits: visits.map(runVisit),
+  checks: checks.map(runCheck),
 }));

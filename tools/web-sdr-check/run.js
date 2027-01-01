@@ -293,6 +293,9 @@ async function checkWebSdr(page, { port, shots, user }) {
           const [say, again, fall] = [await box(tab, ".web-sdr-say span"), await box(tab, ".web-sdr-say button"), await box(tab, ".web-sdr-fall")];
           is(`${what}, ${width}: the words fit`, Math.min(say.top, again.top) >= fall.top && Math.max(say.bottom, again.bottom) <= fall.bottom && say.left >= 0 && again.right <= width);
           is(`${what}, ${width}: no sideways scroll`, await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+          const setup = tab.getByRole("link", { name: "Check the setup" });
+          is(`${what}, ${width}: Check the setup`, await setup.isVisible(), what === "unreachable");
+          if (what === "unreachable") is(`${what}, ${width}: and it fits`, [(await box(tab, ".web-sdr-say a")).right <= width, (await box(tab, ".web-sdr-say a")).bottom <= fall.bottom], [true, true]);
           if (shots) await tab.screenshot({ path: `${shots}/says-${what.replace(" ", "-")}-${theme}.png` });
           works = true;
           await tab.getByRole("button", { name: "Try now" }).press("Enter");
@@ -302,6 +305,21 @@ async function checkWebSdr(page, { port, shots, user }) {
           await done(what, tab);
         }
       }
+
+      // Check the setup is for admins, and opens the tab that has it.
+      let asked = 0;
+      const unreachable = { fake: (socket) => { asked += 1; socket.close(); } };
+      const visitor = await open({ ...unreachable, login: false });
+      await says(visitor, "The Web SDR can't be reached.");
+      is("Check the setup: not for a visitor", await visitor.getByRole("link", { name: "Check the setup" }).count(), 0);
+      await done("unreachable, a visitor", visitor);
+      asked = 0;
+      const admin = await open(unreachable);
+      await says(admin, "The Web SDR can't be reached.");
+      await admin.getByRole("link", { name: "Check the setup" }).click();
+      await admin.locator("#web-sdr-check button").waitFor();
+      is("Check the setup: opens the tab, and nothing runs by itself", [new URL(admin.url()).search, asked], ["?view=admin&tab=web-sdr", 1]);
+      await done("unreachable, an admin", admin);
 
       // The made-up one's own states, as they come over a real connection.
       const tab = await open();

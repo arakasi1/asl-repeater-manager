@@ -15,6 +15,7 @@ const WEB_SDR_BAND = ["sdr_id", "profile_id", "center_freq", "samp_rate"]; // th
 const WEB_SDR_PART_MS = 300;
 const WEB_SDR_LONGEST = 1_000_000; // characters in a text message; a long list of bookmarks has a fraction of that
 const WEB_SDR_PROFILES = 500; // of a list of bands, at most
+const WEB_SDR_PLACES = 100_000; // viewers at once: more than any Web SDR has
 const WEB_SDR_CLOCK = { now: () => Date.now(), after: (ms, act) => setTimeout(act, ms), cancel: (timer) => clearTimeout(timer) };
 
 // The address of the socket of the Web SDR at `url`, which can be relative to the page's own (the demo's is).
@@ -29,10 +30,13 @@ function webSdrAddress(url, page) {
 //   line(levels)   a waterfall line of that band (webSdrLines)
 //   radios()       `radios` is another list (optional)
 //   radioless()    the Web SDR has no radio that works; it stays connected, and a band follows once one does (optional)
+//   reached()      `reached` is another (optional)
+//   places()       `places` can be another (optional)
 //   closed()       the connection has ended, or there never was one; not after close()
 // Returns the connection, with `send` and `close`, and what is known of it so far:
 //   settings, details, version   as they add up; the Web SDR's own of itself; its program's
 //   radios, radio                webSdrRadios; the id of the one shown, "" while there is no band
+//   places                       { taken, all }, this viewer's own included, or null while either isn't known
 //   reached                      how far it got: "", then "open", then "greeted"
 //   ended                        why it ended, "" while it hasn't or after close():
 //     "barred"                   the browser won't even try, as with http:// from an https:// page
@@ -43,6 +47,7 @@ function webSdrAddress(url, page) {
 function webSdrConnect(address, on, { open = (to) => new WebSocket(to), clock = WEB_SDR_CLOCK } = {}) {
   let profiles = [];
   let band = null;
+  let taken = null; // places, by its own count
   let change = null; // while the band changes: which parts have come, and the timer
   let over = false;
   let socket = null;
@@ -53,6 +58,10 @@ function webSdrConnect(address, on, { open = (to) => new WebSocket(to), clock = 
     version: "",
     radios: [],
     get radio() { return band ? webSdrText(link.settings.sdr_id, Infinity) : ""; },
+    get places() {
+      const all = link.settings.max_clients;
+      return [taken, all].every((count) => Number.isInteger(count) && count >= 0 && count <= WEB_SDR_PLACES) ? { taken, all } : null;
+    },
     reached: "",
     ended: "",
     // Sends a message of one of the allowed types, and says whether it went: not before the greeting nor after the end.
@@ -75,6 +84,11 @@ function webSdrConnect(address, on, { open = (to) => new WebSocket(to), clock = 
     link.ended = why;
     link.close();
     on.closed();
+  };
+
+  const reach = (how) => {
+    link.reached = how;
+    on.reached?.();
   };
 
   const tell = (next) => {
@@ -108,7 +122,7 @@ function webSdrConnect(address, on, { open = (to) => new WebSocket(to), clock = 
     if (!text.startsWith("CLIENT DE SERVER")) return;
     const [, version = "", major = 0, minor = 0] = /version=v?((\d+)\.(\d+)\S*)/.exec(text.slice(0, 200)) ?? [];
     link.version = version;
-    if (Number(major) > 1 || (Number(major) === 1 && Number(minor) >= 2)) link.reached = "greeted";
+    if (Number(major) > 1 || (Number(major) === 1 && Number(minor) >= 2)) reach("greeted");
     else end("old"); // before 1.2.0 the audio is another, and nothing here was tried on it
   };
 
@@ -125,6 +139,9 @@ function webSdrConnect(address, on, { open = (to) => new WebSocket(to), clock = 
       link.radios = webSdrRadios(profiles);
       if (!change) settle(); // the name can have changed
       on.radios?.();
+    } else if (type === "clients") {
+      taken = value;
+      on.places?.();
     } else if (type === "sdr_error") {
       on.radioless?.();
     } else if (type === "backoff") { // the one refusal there is, in words; it closes right after
@@ -145,8 +162,8 @@ function webSdrConnect(address, on, { open = (to) => new WebSocket(to), clock = 
   socket.binaryType = "arraybuffer";
   socket.onopen = () => {
     if (over) return;
-    link.reached = "open";
     socket.send(WEB_SDR_HELLO);
+    reach("open");
   };
   socket.onclose = () => end({ "": "unopened", open: "wordless", greeted: "lost" }[link.reached]);
   socket.onmessage = ({ data }) => {

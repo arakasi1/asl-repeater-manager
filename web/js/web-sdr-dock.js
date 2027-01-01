@@ -77,7 +77,7 @@ function webSdrBuild() {
   moved.setAttribute("role", "status");
   const words = webSdrEl("span");
   words.setAttribute("role", "status");
-  const say = webSdrEl("div", "web-sdr-say", words, webSdrButton("Try now", () => webSdr.when.tryNow()));
+  const say = webSdrEl("div", "web-sdr-say", words, webSdrButton("Try now", () => webSdr.when.tryNow()), ...webSdrSetupLink());
   const taller = webSdrButton("", () => webSdrChoose({ tall: !webSdr.tall }));
   taller.classList.add("web-sdr-taller");
   const hide = webSdrButton("Hide", () => {
@@ -113,6 +113,15 @@ function webSdrOwnPage() {
   link.href = new URL(state.boot.web_sdr.url, location.href);
   link.target = "_blank";
   link.rel = "noopener";
+  return [link];
+}
+
+// To the Admin page's tab with its Check, for admins, who alone are sent the setup.
+function webSdrSetupLink() {
+  if (!state.boot.web_sdr_setup) return [];
+  const link = webSdrEl("a", "", "Check the setup");
+  link.href = pageHref("admin", "web-sdr");
+  link.hidden = true;
   return [link];
 }
 
@@ -163,6 +172,12 @@ function webSdrPaintState() {
   // While it connects, the button stays if it was there, so that the keyboard isn't thrown off it.
   if (when.state !== "connecting") again.hidden = !when.words;
   else if (!tried) again.hidden = true;
+  const setup = say.querySelector("a");
+  if (setup) {
+    const left = setup === document.activeElement;
+    setup.hidden = when.state !== "unreachable";
+    if (left && setup.hidden) again.focus();
+  }
   if (!when.words && tried) dock.querySelector(".web-sdr-taller").focus();
   dock.querySelector(".web-sdr-fall").classList.toggle("still", Boolean(when.words));
 }

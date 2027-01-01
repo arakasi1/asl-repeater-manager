@@ -154,7 +154,7 @@ The demo's traffic never shows as a difference: both pages get the same recordin
 
 ### Checking the Web SDR dock
 
-`tools/web-sdr-check.sh` opens a running hub demo in a browser, in many windows one after another, and checks the [Web SDR dock](web-sdr.md#the-dock) there: what it shows, hiding, height and what is remembered, the room it leaves at six window sizes, where it must not be, a change of band, connections that end, what it says when there is nothing to show, several radios, nonsense from the Web SDR, and the made-up one's own page. Run it for every change to the dock, in all three browsers and with the map on and off:
+`tools/web-sdr-check.sh` opens a running hub demo in a browser, in many windows one after another, and checks the [Web SDR dock](web-sdr.md#the-dock) there: what it shows, hiding, height and what is remembered, the room it leaves at six window sizes, where it must not be, a change of band, connections that end, what it says when there is nothing to show and who gets **Check the setup**, several radios, nonsense from the Web SDR, and the made-up one's own page. Run it for every change to the dock, in all three browsers and with the map on and off:
 
 ```bash
 tools/web-sdr-check.sh 8701                                       # a demo from tools/demo.sh start hub 8701

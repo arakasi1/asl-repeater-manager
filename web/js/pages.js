@@ -14,6 +14,7 @@
 //              It reads its filters from the address (pageParam). When stale() is true after a wait, a later load has
 //              taken over, and this one must draw nothing. What it throws is shown above the panel. Without load there
 //              is no Refresh.
+//   leave      () => ends what the tab has going. Runs before its panel goes, also when the same tab is built again.
 //   unsaved    () => the question to ask before unsaved edits are dropped, or "" when there are none.
 // The page only hides what the server refuses, so every route a tab uses checks the role itself.
 //
@@ -243,6 +244,7 @@ function pageShow() {
   const choice = pageChoice();
   const tab = typeof choice === "string" ? null : choice;
   const before = pageState.tab;
+  before?.leave?.();
   pageState.tab = tab;
   pageState.turn += 1; // whatever is loading is for a panel that goes
   if (tab) {

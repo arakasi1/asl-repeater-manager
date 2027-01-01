@@ -1,4 +1,9 @@
 /* The Admin page's Web SDR tab (js/admin-web-sdr.js). */
-#web-sdr-setup { overflow-wrap: anywhere; } /* an address is one long word */
+#web-sdr-setup, #web-sdr-check { overflow-wrap: anywhere; } /* an address is one long word, and a name can be */
 .web-sdr-problems { margin: 0.3rem 0 0.8rem; padding-left: 1.2rem; }
 .web-sdr-problems li { margin: 0.3rem 0; }
+#web-sdr-check button[aria-disabled="true"] { cursor: default; opacity: 0.5; }
+.web-sdr-found p { margin: 0.7rem 0 0.4rem; }
+.web-sdr-found dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.2rem 0.9rem; margin: 0.4rem 0; font-size: 0.9rem; }
+.web-sdr-found dt { color: var(--muted); }
+.web-sdr-found dd { margin: 0; }

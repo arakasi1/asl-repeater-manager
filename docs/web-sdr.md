@@ -30,7 +30,7 @@ The last picture stays, dimmed, and the dock says why:
 | The Web SDR isn't sending a picture. | Nothing came for 15 seconds, nor after connecting once more | Tries again about once a minute |
 | The Web SDR can't be reached. | Anything else: nothing answers, the connection was lost, or it is older than 1.2.0 | Tries again about once a minute |
 
-**Try now** tries at once. The dashboard tries by itself only in a tab that you can see, and at random moments, so that many dashboards at one address don't all come back together. An address that is banned while it is connected isn't told: the dock then says at first that the Web SDR can't be reached, and learns the reason on its next try.
+**Try now** tries at once. Where the Web SDR can't be reached, admins also get **Check the setup**, which opens [the Admin page's tab](#check-it-from-your-browser). The dashboard tries by itself only in a tab that you can see, and at random moments, so that many dashboards at one address don't all come back together. An address that is banned while it is connected isn't told: the dock then says at first that the Web SDR can't be reached, and learns the reason on its next try.
 
 ## Setting it up
 
@@ -48,6 +48,26 @@ url = https://sdr.example
 | `url` | `http://` or `https://`, a host, and if needed a port and a path, e.g. `http://sdr.example:8073/radio` | The Web SDR's address. Anything from a `?` or `#` on is dropped. Without it the feature is off. `demo` is the [made-up Web SDR](development.md#the-made-up-web-sdr) of demo mode, and works only there |
 | `name` | text | What to call it, in place of the name it gives itself |
 | `access` | `everyone` (default) or `login` | Who gets it: everyone who may watch the network, or only people who are logged in. Anything else counts as `login`, with a warning |
+
+### Check it from your browser
+
+On the Admin page's **Web SDR** tab, **Check** connects to the Web SDR from your own browser, as a viewer's would, says what it found, and disconnects as soon as it knows. That takes a second or two if it works, and up to half a minute if something doesn't answer. It never runs by itself, and the dashboard's server never connects.
+
+| It says | What to do |
+| --- | --- |
+| It works from this browser, with its name, version, band and places taken (your check is one of them) | Nothing |
+| This page is HTTPS, so browsers won't connect to a plain HTTP Web SDR | Give the Web SDR an HTTPS address, for example with a proxy in front of it. This shows without pressing **Check**, which wouldn't find anything else |
+| The Web SDR is full, or isn't accepting connections from your address | Nothing: it is set up right. A ban is for your address, and [ends by itself](#several-dashboards-at-one-address) |
+| This Web SDR runs an older version | Its owner has to update it to 1.2.0 or later |
+| It has no radio available right now, or sent nothing after greeting | The address is right. Its owner has to look at the radio, or try again in a few minutes |
+| Something answers here, but not as an OpenWebRX Web SDR | Look at the address: another program is there |
+| A web server answers here, but it didn't accept the connection | Look at the path, and whether a proxy in front of the Web SDR passes WebSockets. A server that sends browsers on to another address ends up here too: use that address |
+| Nothing answered | Look at the address, the port and the certificate, and whether it is running. A browser doesn't tell a page which of these it is. A web server that forbids other sites to use its answers (`Cross-Origin-Resource-Policy`) looks the same |
+
+- **A private address:** if it works, **Check** adds that only people on that network can reach it. It goes by the address as written and looks no name up. Private are `10.…`, `172.16.…` to `172.31.…`, `192.168.…`, `127.…`, `169.254.…`, and `100.64.…` to `100.127.…` (Tailscale and other shared ranges), names without a dot, such as `localhost`, and names that end in `.local`, `.localhost`, `.lan`, `.internal` or `.home.arpa`. Any other name counts as public, even if it leads to a private address.
+- **"From this browser"** is all it can say. Someone elsewhere can be kept out by a firewall, or by a ban on their own address.
+- **Pressing it again and again** is safe: its connections are at least 2 seconds apart, one at a time, so they don't get you [banned](#several-dashboards-at-one-address).
+- **Leaving the tab** ends a check that is running.
 
 ### Several dashboards at one address
 
