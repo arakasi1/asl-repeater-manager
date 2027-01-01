@@ -26,7 +26,8 @@ html.web-sdr-open :is(header.top, #welcome, #setup-banner, #node-nav, #nodes-not
 .web-sdr-top { grid-area: top; display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.8rem; padding-bottom: 0.4rem; }
 .web-sdr-top h2 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.05rem; }
 .web-sdr-top select { max-width: 9rem; }
-.web-sdr-top .web-sdr-band { width: 100%; }
+.web-sdr-top .web-sdr-band { width: 100%; font-size: 0.82rem; }
+.web-sdr-top .web-sdr-band b { font-size: 0.95rem; }
 
 .web-sdr-page .web-sdr-fall { grid-area: fall; min-height: 0; border-radius: 6px 0 0 6px; user-select: none; -webkit-user-select: none; }
 .web-sdr-page .web-sdr-tuner { touch-action: pan-y pinch-zoom; }
@@ -47,7 +48,7 @@ html.web-sdr-open :is(header.top, #welcome, #setup-banner, #node-nav, #nodes-not
 
 .web-sdr-list { grid-area: list; overflow: hidden auto; overscroll-behavior: contain; padding: 0 0.35rem 0.35rem; background: var(--bg-raise); border: 1px solid var(--line); border-radius: 0 6px 6px 0; }
 .web-sdr-list h3 { padding: 0.5rem 0.3rem 0.25rem; color: var(--muted); font-size: 0.75rem; font-weight: 600; }
-.web-sdr-list .web-sdr-absent { padding: 0.6rem 0.3rem 0.2rem; overflow-wrap: anywhere; }
+.web-sdr-list .web-sdr-absent { padding: 0.6rem 0.3rem 0.2rem; font-size: 0.8rem; overflow-wrap: anywhere; }
 .web-sdr-list .web-sdr-absent:empty { display: none; }
 .web-sdr-list li + li, .web-sdr-page .web-sdr-book + .web-sdr-book { margin-top: 0.35rem; }
 .web-sdr-page :is(.web-sdr-mark, .web-sdr-book) { display: block; width: 100%; padding: 0.3rem 0.5rem; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; color: var(--text); font-size: 0.9rem; line-height: 1.25; text-align: left; overflow-wrap: anywhere; }
@@ -64,9 +65,17 @@ html.web-sdr-open :is(header.top, #welcome, #setup-banner, #node-nav, #nodes-not
 .web-sdr-foot { grid-area: foot; display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.8rem; min-height: 7.2rem; align-content: start; padding-top: 0.4rem; }
 .web-sdr-page .web-sdr-say { position: static; justify-content: start; padding: 0; color: inherit; text-align: left; }
 .web-sdr-page .web-sdr-say :is(button, a) { border-color: var(--line); }
-.web-sdr-page .web-sdr-sound { flex: 1 1 100%; min-width: 0; }
-.web-sdr-page .web-sdr-now { flex: 1; min-width: 9rem; font-size: 1rem; }
-.web-sdr-page .web-sdr-squelch { flex: 1 1 100%; min-width: 0; }
+.web-sdr-foot .web-sdr-moved { color: var(--warn); font-size: 0.85rem; overflow-wrap: anywhere; }
+.web-sdr-foot .web-sdr-moved:empty { margin-right: -0.8rem; } /* as in the dock */
+.web-sdr-page .web-sdr-sound { flex: 1 1 100%; flex-wrap: wrap; min-width: 0; }
+.web-sdr-page .web-sdr-playing { flex: 1; min-width: 9rem; }
+/* A name has room to be whole here, and a finger has no title to read. */
+.web-sdr-page .web-sdr-now { height: auto; font-size: 1rem; line-height: 1.25; }
+.web-sdr-page .web-sdr-now > span { display: block; white-space: normal; overflow-wrap: anywhere; }
+.web-sdr-page .web-sdr-note { height: auto; font-size: 0.85rem; line-height: 1.25; white-space: normal; }
+.web-sdr-page :is(.web-sdr-squelch, .web-sdr-calls) { flex: 1 1 100%; min-width: 0; max-width: none; }
+.web-sdr-page .web-sdr-calls { display: grid; align-content: center; min-height: 44px; } /* as high as the squelch, whose place it has */
+.web-sdr-page .web-sdr-calls-now { font-size: 0.9rem; }
 .web-sdr-page .web-sdr-slide { flex: 1; min-width: 0; height: 44px; }
 .web-sdr-page .web-sdr-meter { inset: 14px 0; padding: 0 0.7rem; }
 .web-sdr-page .web-sdr-level::-webkit-slider-runnable-track { height: 44px; }
@@ -82,5 +91,6 @@ html.web-sdr-open :is(header.top, #welcome, #setup-banner, #node-nav, #nodes-not
   .web-sdr-top .web-sdr-band { order: 1; }
   .web-sdr-top select { flex: 1; min-width: 0; max-width: 12rem; }
   .web-sdr-foot { min-height: 0; overflow: hidden auto; }
-  .web-sdr-page .web-sdr-now { flex: 1 1 100%; }
+  .web-sdr-page .web-sdr-playing { flex: 1 1 100%; }
+  .web-sdr-page .web-sdr-calls-now { font-size: 0.8rem; }
 }

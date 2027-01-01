@@ -189,7 +189,7 @@ class Viewer:
             self.send(message)
 
     def play(self) -> None:
-        """Send it what its receiver hears and how strong that is, until it moves to another radio or leaves."""
+        """Send it what its receiver hears, who calls in DMR and how strong it is, until it moves to another radio or leaves."""
         if self._playing is None and self.receiver is not None:
             self._playing = asyncio.create_task(self._play(), name="made-up Web SDR: sound")
 
@@ -206,6 +206,8 @@ class Viewer:
             audio = self.radio.hear(self.receiver)
             if audio is not None:
                 self.send(AUDIO + audio)
+            for told in self.radio.told(self.receiver):
+                self.send(_message("metadata", told))
             pieces += 1
             if pieces % METER_PIECES == 0 and (level := self.radio.meter(self.receiver)) is not None:
                 self.send(_message("smeter", level))
@@ -321,6 +323,10 @@ class Radio:
     def meter(self, receiver: Receiver) -> float | None:
         """How strong what a listener is tuned to is now, which comes with and without sound."""
         return None if self._silent else receiver.meter(self.band, self._air.signals(self.band, self._clock()))
+
+    def told(self, receiver: Receiver) -> list[dict[str, str]]:
+        """What is new of the calls a listener hears."""
+        return [] if self._silent else receiver.told(self.band, self._air.signals(self.band, self._clock()))
 
     def _tell(self, message: str | bytes) -> None:
         for viewer in self.viewers:

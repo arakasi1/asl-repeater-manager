@@ -489,8 +489,8 @@ ASSETS = (
     "js/pages.js", "css/pages.css", "js/admin-status.js", "js/admin-database.js", "css/admin-database.css",  # Fork feature (Admin page, #298)
     "js/admin-web-sdr.js", "js/admin-web-sdr-copy.js", "css/admin-web-sdr.css",
     "js/web-sdr-lines.js", "js/web-sdr-band.js", "js/web-sdr-radio.js", "js/web-sdr-link.js", "js/web-sdr-when.js", "js/web-sdr-check.js",
-    "js/web-sdr-modes.js", "js/web-sdr-bookmarks.js", "js/web-sdr-copy.js", "js/web-sdr-squelch.js", "js/web-sdr-sound.js", "js/web-sdr-listen.js", "js/web-sdr-player.js",
-    "js/web-sdr-picture.js", "js/web-sdr-tuner.js", "js/web-sdr-dock.js", "js/web-sdr-phone.js",
+    "js/web-sdr-modes.js", "js/web-sdr-bookmarks.js", "js/web-sdr-copy.js", "js/web-sdr-squelch.js", "js/web-sdr-sound.js",
+    "js/web-sdr-call.js", "js/web-sdr-listen.js", "js/web-sdr-player.js", "js/web-sdr-picture.js", "js/web-sdr-tuner.js", "js/web-sdr-dock.js", "js/web-sdr-phone.js",
     "css/web-sdr.css", "css/web-sdr-phone.css",
 )
 

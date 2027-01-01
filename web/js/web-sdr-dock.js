@@ -9,7 +9,8 @@
 //
 // A click on a repeater or on the waterfall listens (#400): js/web-sdr-listen.js decides what is heard, js/web-sdr-tuner.js has
 // the waterfall's part. The squelch sets itself or is set by hand, and a menu has the modes (#401). Anything else on the page
-// that wants quiet calls webSdrStop, which does what Stop does.
+// that wants quiet calls webSdrStop, which does what Stop does. Who talks on a digital frequency stands beside what plays
+// (#406), by webSdrCallsPart and webSdrPaintCalls.
 //
 // A phone gets a page of its own in place of the dock (#405, js/web-sdr-phone.js). It is another view of the same connection,
 // sound and words, so what both show is made and painted here, in whichever of the two there is.
@@ -81,6 +82,7 @@ function wireWebSdr() {
       webSdr.listen.meter(level);
       webSdr.meter ||= requestAnimationFrame(webSdrPaintMeter);
     },
+    metadata: (value) => webSdr.listen.metadata(value),
     gone: () => webSdr.listen.gone(),
     radios: () => {
       webSdr.listen.radios();
@@ -120,8 +122,10 @@ function webSdrBuild() {
   });
   hide.classList.add("web-sdr-hide");
   const { fall, ...waterfall } = webSdrFall();
+  const [pick, moved] = webSdrRadioPart();
   dock.append(
-    webSdrEl("div", "web-sdr-head", webSdrEl("h2"), webSdrEl("span", "web-sdr-band"), ...webSdrRadioPart(), webSdrSoundPart(webSdrVolume()), webSdrEl("span", "web-sdr-absent"),
+    webSdrEl("div", "web-sdr-head", webSdrEl("div", "web-sdr-which", webSdrEl("h2"), webSdrEl("span", "web-sdr-band")), pick,
+      webSdrSoundPart([moved, webSdrEl("span", "web-sdr-absent")], webSdrVolume()),
       webSdrEl("span", "web-sdr-buttons", ...webSdrOwnPage(), taller, hide)),
     webSdrEl("div", "web-sdr-scale"),
     fall,
@@ -181,17 +185,44 @@ function webSdrSay() {
   return webSdrEl("div", "web-sdr-say", words, left, webSdrButton("Try now", () => webSdr.when.tryNow()), ...webSdrSetupLink());
 }
 
-// What plays and in which mode, Listen or Stop, the volume if there is one, and the squelch.
-function webSdrSoundPart(...volume) {
-  const now = webSdrEl("span", "web-sdr-now", webSdrEl("span"), webSdrEl("span", "web-sdr-why"));
-  now.setAttribute("role", "status");
+// What plays and in which mode, Listen or Stop, the volume if there is one, and the squelch or, in a digital mode, who talks.
+// Why nothing plays is a line below what plays, and so are the `notes`, so that none of them needs room of its own in the dock.
+function webSdrSoundPart(notes = [], ...volume) {
+  const now = webSdrEl("span", "web-sdr-now", webSdrEl("span"));
+  const why = webSdrEl("span", "web-sdr-why");
+  for (const part of [now, why]) part.setAttribute("role", "status");
+  const playing = webSdrEl("span", "web-sdr-playing", now, webSdrEl("span", "web-sdr-note", why, ...notes));
   const play = webSdrButton("Listen", () => (webSdr.listen.active ? webSdr.listen.stop() : webSdr.listen.play()));
   play.classList.add("web-sdr-play");
   const mode = webSdrEl("select", "web-sdr-mode");
   mode.title = "Mode";
   mode.setAttribute("aria-label", "Mode");
   mode.addEventListener("change", () => webSdr.listen.mode(WEB_SDR_MODES.find(({ key }) => key === mode.value)));
-  return webSdrEl("span", "web-sdr-sound", now, mode, play, ...volume, webSdrSquelchPart());
+  return webSdrEl("span", "web-sdr-sound", playing, mode, play, ...volume, webSdrSquelchPart(), webSdrCallsPart());
+}
+
+// Who talks on a digital frequency: a line for each call, and apart from them what a screen reader is told, which is less often.
+function webSdrCallsPart() {
+  const said = webSdrEl("span", "visually-hidden");
+  said.setAttribute("role", "status");
+  return webSdrEl("span", "web-sdr-calls", said, webSdrEl("span", "web-sdr-calls-now"));
+}
+
+// Fills it with a page's calls, and with what to say of them (webSdrListen's `calls` and `spoken`).
+function webSdrPaintCalls(part, { calls, spoken }) {
+  const [said, now] = part.children;
+  if (said.textContent !== spoken) said.textContent = spoken; // or a screen reader says it again
+  const same = calls.length === now.children.length && calls.every(({ whole }, index) => whole === now.children[index].title);
+  if (!same) now.replaceChildren(...calls.map(webSdrCallEl));
+}
+
+// One call (webSdrCall) in a line. All of it is strangers' text.
+function webSdrCallEl({ slot, who, to, via, whole }) {
+  const parts = [[slot, "web-sdr-call-slot"], [who, "web-sdr-call-who"], [[to, via].filter(Boolean).join(" · "), "web-sdr-call-to"]];
+  const line = webSdrEl("span", "web-sdr-call", ...parts.filter(([text]) => text).flatMap(([text, name]) => [webSdrEl("span", name, text), " "]));
+  line.title = whole; // where it is cut off
+  line.classList.toggle("second", slot === "Slot 2"); // so that one that ends doesn't move the other
+  return line;
 }
 
 function webSdrVolume() {
@@ -362,7 +393,9 @@ function webSdrPaintRadios() {
   pick.value = radio.picked;
   pick.hidden = options.length < 2;
   const now = radio.list.find(({ id }) => id === radio.picked)?.name;
-  box.querySelector(".web-sdr-moved").textContent = radio.lost && now ? `${radio.lost} stopped working, so the Web SDR moved you to ${now}.` : "";
+  const moved = box.querySelector(".web-sdr-moved");
+  const words = radio.lost && now ? `${radio.lost} stopped working, so the Web SDR moved you to ${now}.` : "";
+  if (moved.textContent !== words) moved.textContent = moved.title = words;
 }
 
 // What plays, or why it doesn't. It says that it plays only while it does.
@@ -376,13 +409,18 @@ function webSdrPaintSound() {
   const now = box.querySelector(".web-sdr-now");
   now.classList.toggle("on", does === "on");
   now.classList.toggle("idle", !named);
-  const [first, why] = now.children;
+  const [first] = now.children;
   if (first.textContent !== text) { // or a screen reader says it again
-    first.textContent = text;
-    // To see, the mode is in the menu beside it.
-    if (named) first.replaceChildren(text.slice(0, -` ${tuned.mode.name}${end}`.length), webSdrEl("span", "visually-hidden", ` ${tuned.mode.name}`), end);
+    first.textContent = first.title = text;
+    if (named) {
+      // To see, the mode is in the menu beside it. A long name is cut off, and the frequency never.
+      const [channel, mode] = [webSdrChannel(tuned.frequency), ` ${tuned.mode.name}`];
+      const name = text.slice(0, -`${channel}${mode}${end}`.length);
+      first.replaceChildren(webSdrEl("span", "web-sdr-name", name.trimEnd()), webSdrEl("span", "", name.slice(name.trimEnd().length), channel, webSdrEl("span", "visually-hidden", mode), end));
+    }
   }
-  if (why.textContent !== words) why.textContent = words;
+  const why = box.querySelector(".web-sdr-why");
+  if (why.textContent !== words) why.textContent = why.title = words;
   const play = box.querySelector(".web-sdr-play");
   play.textContent = listen.active ? "Stop" : "Listen";
   const volume = box.querySelector(".web-sdr-volume"); // the phone's page has none
@@ -391,8 +429,12 @@ function webSdrPaintSound() {
   const held = part.contains(document.activeElement);
   play.hidden = !named;
   if (volume) volume.hidden = !named;
+  part.classList.toggle("tuned", Boolean(named));
   webSdrPaintModes(named ? tuned.mode : null);
   webSdrPaintSquelch(named ? tuned.mode : null);
+  const calls = box.querySelector(".web-sdr-calls");
+  calls.hidden = !named || tuned.mode.squelched;
+  webSdrPaintCalls(calls, listen);
   if (held && !document.activeElement.getClientRects().length) box.querySelector(play.hidden ? webSdr.rest : ".web-sdr-mode").focus();
   for (const mark of box.querySelectorAll(".web-sdr-mark, .web-sdr-book")) {
     const here = Boolean(named) && Number(mark.dataset.frequency) === tuned.frequency;
@@ -459,7 +501,8 @@ function webSdrPaintHead() {
   box.querySelector(".web-sdr-band").replaceChildren(webSdrEl("b", "", band.name), " ", range);
   box.querySelector(".web-sdr-band b").title = band.name; // where it is cut off
   const gone = placed.filter(({ frequency }) => !webSdrWithin(band, frequency)).flatMap(({ names }) => names);
-  box.querySelector(".web-sdr-absent").textContent = gone.length ? `Not in this band: ${gone.join(", ")}` : "";
+  const absent = box.querySelector(".web-sdr-absent");
+  absent.textContent = absent.title = gone.length ? `Not in this band: ${gone.join(", ")}` : "";
   box.querySelector("canvas").setAttribute("aria-label", `Waterfall of ${[band.name, range].filter(Boolean).join(", ")}`);
 }
 

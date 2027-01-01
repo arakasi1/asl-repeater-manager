@@ -346,6 +346,47 @@ class SoundTests(DemoWebSdrCase):
                 await viewer.line()
             self.assertNotIn("audio", [kind(message) for message in viewer.got[start + 30:]])
 
+    async def calls_heard(self, site, viewer, start, seconds, **params):
+        """What it says of the calls from a moment of the DMR repeater's script on, each message with the second of the script."""
+        begins = NOON - NOON % 41 + start
+        await self.viewer_at(site, viewer, begins)
+        await viewer.listen(self.CALLS, **{"mod": "dmr", "low_cut": -6250, "high_cut": 6250, **params})
+        found = []
+        for step in range(round(seconds * 4)):  # the script goes on by a quarter of a second with each reading of the meter
+            site.engine.clock = lambda now=begins + step / 4: now
+            for message in await viewer.until(lambda message: kind(message) == "smeter"):
+                if kind(message) == "metadata":
+                    found.append((start + step / 4, message["value"]))
+        return found
+
+    async def test_a_call_is_told_of_as_a_real_one_does_while_its_signal_is_there(self):
+        real = [message["value"] for message in captured("audio-dmr") if kind(message) == "metadata"]
+        async with Site(ON, demo=True) as site, Viewer(site.client) as viewer:
+            heard = await self.calls_heard(site, viewer, 2, 10)
+        ours = [value for _, value in heard]
+        self.assertEqual([list(value) for value in ours], [list(value) for value in real], "the same fields in the same order")
+        for key in ("protocol", "slot", "sync", "type", "target"):
+            self.assertEqual([value.get(key) for value in ours], [value.get(key) for value in real])
+        self.assertRegex(ours[-4]["talkeralias"], r"^N0[A-Z]{3} \w+$")
+        self.assertTrue(3 <= heard[0][0] < 4, heard[0])
+        self.assertTrue(10 <= heard[-1][0] < 11, heard[-1])
+
+    async def test_the_last_two_calls_are_on_at_once_each_in_its_slot(self):
+        async with Site(ON, demo=True) as site, Viewer(site.client) as viewer:
+            heard = await self.calls_heard(site, viewer, 24, 14)
+        slots = {}
+        both = []
+        for when, value in heard:
+            slots[value["slot"]] = value.get("source")
+            if all(slots.get(slot) for slot in "01"):
+                both.append(when)
+        self.assertGreater(both[-1] - both[0], 0)
+        self.assertEqual(slots, {"0": None, "1": None})
+
+    async def test_only_a_listener_in_dmr_is_told_of_calls(self):
+        async with Site(ON, demo=True) as site, Viewer(site.client) as viewer:
+            self.assertEqual(await self.calls_heard(site, viewer, 4, 3, mod="nfm", low_cut=-4000, high_cut=4000), [])
+
     async def test_what_it_wont_take_ends_the_message(self):
         async with Site(ON, demo=True) as site, Viewer(site.client) as viewer:
             await self.viewer_at(site, viewer, self.TALKS)

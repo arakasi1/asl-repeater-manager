@@ -93,6 +93,7 @@ async function checkWebSdr(page, { port, shots, user, only }) {
     return false;
   };
   const named = (tab, name) => tab.waitForFunction((text) => document.querySelector(".web-sdr-band")?.innerText.startsWith(text), name);
+  const band = async (tab, one = ".web-sdr .web-sdr-band") => (await tab.locator(one).innerText()).replace(/\s+/g, " ");
   // Rows at the top of the picture that aren't empty, as the page's colors say.
   const drawn = (tab, rows) => tab.waitForFunction((least) => {
     const canvas = document.querySelector(".web-sdr canvas");
@@ -125,7 +126,7 @@ async function checkWebSdr(page, { port, shots, user, only }) {
   const mark = (tab, name) => tab.locator(".web-sdr").getByRole("button", { name }); // with the map off its card is a button too
   const now = async (tab) => {
     await tab.waitForFunction(() => !webSdr.frame); // it is painted
-    return (await tab.locator(".web-sdr-now > span").allTextContents()).filter(Boolean).join(" ");
+    return (await tab.locator(".web-sdr-now > span, .web-sdr-why").allTextContents()).filter(Boolean).join(" ");
   };
   const does = (tab, state) => tab.waitForFunction((wanted) => webSdr.listen.state === wanted && !webSdr.frame, state);
   // What the page sent after the hello. Auto's level in the demo, 10 dB over the noise in FM, is "auto" here.
@@ -148,7 +149,7 @@ async function checkWebSdr(page, { port, shots, user, only }) {
   }, lines);
   const nowDown = async (tab) => {
     await tab.waitForFunction(() => !webSdr.frame);
-    return (await tab.locator(".web-sdr-page .web-sdr-now > span").allTextContents()).filter(Boolean).join(" ");
+    return (await tab.locator(".web-sdr-page :is(.web-sdr-now > span, .web-sdr-why)").allTextContents()).filter(Boolean).join(" ");
   };
   const listed = (tab) => tab.locator(".web-sdr-page :is(.web-sdr-mark, .web-sdr-book, .web-sdr-absent):visible").evaluateAll((all) => all.map((one) => one.innerText.replace(/\s+/g, " ").trim()));
   const down = async (tab, megahertz) => {
@@ -179,6 +180,43 @@ async function checkWebSdr(page, { port, shots, user, only }) {
   const showing = (tab) => tab.evaluate(() => [...document.querySelectorAll(".web-sdr, .web-sdr-tab")]
     .filter((element) => element.checkVisibility({ visibilityProperty: true })).map((element) => (element.matches("button") ? "web-sdr-tab" : "web-sdr")));
 
+  // Who talks on a digital frequency, as a real one says it.
+  const PAT = { protocol: "DMR", slot: "0", source: "1999001", sync: "voice", talkeralias: "N0APP Pat", target: "64999", type: "group" };
+  const LONG = { ...PAT, slot: "1", source: "1999002", talkeralias: "N0XKD <b>Robin</b><img src=x>" };
+  const lines = (tab) => tab.locator(".web-sdr-call").evaluateAll((all) => all.map((line) => line.textContent.replace(/\s+/g, " ").trim()));
+  // The made-up Web SDR with words put in its mouth: `shows` has it say these until so many calls show, and then over and over,
+  // since without sound, which nobody makes here, a call is over after 5 seconds without a word of it.
+  const talks = () => {
+    let [socket, on] = [null, []];
+    const send = (type, value) => socket.send(JSON.stringify({ type, value }));
+    const say = (value) => send("metadata", value);
+    const again = setInterval(() => {
+      try { on.forEach(say); } catch { clearInterval(again); } // the part gave up, and its window is gone
+    }, 1000);
+    return {
+      send,
+      say,
+      fake: (one) => {
+        socket = one;
+        one.connectToServer();
+      },
+      // What comes right after tuning can be another frequency's, so it isn't taken.
+      shows: async (tab, count, ...values) => {
+        on = values.filter(({ source }) => source);
+        return until(async () => {
+          values.forEach(say);
+          return (await lines(tab)).length === count;
+        });
+      },
+      hush: () => { on = []; },
+      end: () => clearInterval(again),
+    };
+  };
+  // Where everything in the dock or the page is, except the calls themselves.
+  const places = (tab, view) => tab.evaluate((root) => [...document.querySelectorAll(`${root}, ${root} *`)]
+    .filter((one) => one.getClientRects().length && !one.closest(".web-sdr-calls-now > *, .visually-hidden, option, .web-sdr-meter, svg"))
+    .map((one) => { const { x, y, width, height } = one.getBoundingClientRect(); return [one.className || one.tagName, x, y, width, height].join(" "); }), view);
+
   const parts = {
     // It opens by itself, and shows what is there.
     async opens() {
@@ -186,7 +224,7 @@ async function checkWebSdr(page, { port, shots, user, only }) {
         const tab = await open({ theme });
         await named(tab, "VHF 2 m");
         await drawn(tab, 60);
-        is("range", await tab.locator(".web-sdr-band").innerText(), "VHF 2 m 145.7–148.1 MHz");
+        is("range", await band(tab), "VHF 2 m 145.7–148.1 MHz");
         is("out of the band", await tab.locator(".web-sdr-absent").innerText(), "Not in this band: Mesa Peak");
         is("marks", await tab.locator(".web-sdr-mark").evaluateAll((marks) => marks.map((mark) => mark.innerText.replace(/\s+/g, " "))), ["Valley 146.940", "Ridge Hill 147.300"]);
         // A carrier that is always there, at 147.660: a column brighter than those around it, and where the scale has it.
@@ -329,7 +367,7 @@ async function checkWebSdr(page, { port, shots, user, only }) {
       }), profile);
       await change("vhf|70cm");
       await named(tab, "VHF 70 cm");
-      is("the range follows", await tab.locator(".web-sdr-band").innerText(), "VHF 70 cm 442.976–445.024 MHz");
+      is("the range follows", await band(tab), "VHF 70 cm 442.976–445.024 MHz");
       is("the marks follow", [await tab.locator(".web-sdr-mark").count(), await tab.locator(".web-sdr-absent").innerText()], [0, "Not in this band: Valley, Ridge Hill, Mesa Peak"]);
       await drawn(tab, 5);
       if (shots) await tab.screenshot({ path: `${shots}/other-band.png` });
@@ -442,7 +480,7 @@ async function checkWebSdr(page, { port, shots, user, only }) {
           await press(action);
           await says(tab, words);
           is(`${action}: the last picture stays, dimmed`, await dimmed(tab), [true, true]);
-          is(`${action}: with its band`, await tab.locator(".web-sdr-band").innerText(), "VHF 2 m 145.7–148.1 MHz");
+          is(`${action}: with its band`, await band(tab), "VHF 2 m 145.7–148.1 MHz");
           if (shots) await tab.screenshot({ path: `${shots}/demo-${action}.png` });
           await press("start");
           await tab.getByRole("button", { name: "Try now" }).click();
@@ -828,6 +866,76 @@ async function checkWebSdr(page, { port, shots, user, only }) {
     },
 
     // The band changes under a listener. Here only for this page, by messages put in between.
+    // Who talks on a digital frequency, in the dock. What is made of each message is tested in tests/test_web_sdr_calls.py.
+    async calls() {
+      for (const [width, theme] of [[1440, "dark"], [1280, "light"], [1024, "dark"], [700, "light"], [641, "dark"], [2560, "light"]]) {
+        const talk = talks();
+        const tab = await open({ width, theme, fake: talk.fake });
+        await drawn(tab, 5);
+        const rows = async () => [await box(tab, ".web-sdr-head"), await box(tab, ".web-sdr-fall")].map(({ top, bottom }) => [top, bottom]);
+        const idle = await rows();
+        await mark(tab, "Ridge Hill").click();
+        await does(tab, "on");
+        is(`calls, ${width}: to start listening leaves the rows as they were`, await rows(), idle);
+        await tab.getByRole("combobox", { name: "Mode" }).selectOption("DMR");
+        await does(tab, "on");
+        is(`calls, ${width}: nor does a digital mode change them`, [await rows(), await lines(tab)], [idle, []]);
+        const before = await places(tab, ".web-sdr");
+        is(`calls, ${width}: two at once`, [await talk.shows(tab, 2, PAT, LONG), await lines(tab)], [true, ["Slot 1 N0APP Pat TG 64999", "Slot 2 N0XKD <b>Robin</b><img src=x> TG 64999"]]);
+        is(`calls, ${width}: as they come nothing moves`, await places(tab, ".web-sdr"), before);
+        is(`calls, ${width}: as text`, [await tab.locator(".web-sdr-calls :is(b, img)").count(), await tab.locator(".web-sdr-call.second").getAttribute("title")], [0, "Slot 2 · N0XKD <b>Robin</b><img src=x> · TG 64999"]);
+        const second = await box(tab, ".web-sdr-call.second");
+        is(`calls, ${width}: they are inside the dock's line`, [second.right <= width, second.bottom <= (await box(tab, ".web-sdr-head")).bottom, await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth)], [true, true, true]);
+        is(`calls, ${width}: a talkgroup isn't cut off for a name`, await tab.locator(".web-sdr-call-to").evaluateAll((all) => all.every((one) => one.scrollWidth <= one.clientWidth + 1)));
+        if (shots) await tab.screenshot({ path: `${shots}/calls-${theme}-${width}.png` });
+        await talk.shows(tab, 1, { protocol: "DMR", slot: "0" }, LONG);
+        is(`calls, ${width}: one that ends leaves the other where it is`, [await lines(tab), (await box(tab, ".web-sdr-call")).top], [["Slot 2 N0XKD <b>Robin</b><img src=x> TG 64999"], second.top]);
+        if (width === 1440) {
+          // A screen reader: who talks, a moment later, and no more of it however much comes.
+          const said = tab.locator(".web-sdr-calls [role=status]");
+          await talk.shows(tab, 2, PAT);
+          is("calls: a screen reader is told who talks", await until(async () => (await said.textContent()).includes("N0APP Pat, talkgroup 64999, slot 1")));
+          talk.hush();
+          const words = tab.evaluate(() => new Promise((next) => {
+            let count = 0;
+            const look = new MutationObserver((all) => { count += all.length; });
+            for (const element of document.querySelectorAll(".web-sdr [role=status]")) look.observe(element, { characterData: true, childList: true, subtree: true });
+            setTimeout(() => next(count), 2500);
+          }));
+          for (let turn = 0; turn < 3000; turn += 1) talk.say({ ...PAT, source: String(1999100 + turn), talkeralias: `N0APP Number ${turn}` });
+          is("calls: and of 3000 new ones in a moment at most once", await words <= 1);
+        }
+        await talk.shows(tab, 2, PAT, LONG);
+        is(`calls, ${width}: Stop clears them at once`, await tab.evaluate(() => {
+          document.querySelector(".web-sdr-play").click();
+          return new Promise((next) => { requestAnimationFrame(() => requestAnimationFrame(() => next([document.querySelectorAll(".web-sdr-call").length, document.querySelector(".web-sdr-calls [role=status]").textContent]))); });
+        }), [0, ""]);
+        talk.send("receiver_details", { receiver_name: "The made-up Web SDR of a society with a long name" });
+        talk.send("profiles", [{ id: "vhf|2m", name: "VHF with a long name for a band" }, { id: "uhf|70cm", name: "UHF 70 cm" }]);
+        await named(tab, "VHF with");
+        is(`calls, ${width}: long names push nothing over anything else`, await tab.evaluate(() => {
+          const boxes = [...document.querySelectorAll(".web-sdr-which, .web-sdr-radio, .web-sdr-sound > *, .web-sdr-buttons > *")].filter((one) => one.getClientRects().length).map((one) => one.getBoundingClientRect());
+          return boxes.every((one, index) => one.left >= 0 && one.right <= innerWidth && boxes.every((other, at) => at <= index || one.right <= other.left + 0.5 || other.right <= one.left + 0.5 || one.bottom <= other.top + 0.5 || other.bottom <= one.top + 0.5));
+        }));
+        talk.end();
+        await done(`calls, ${width}`, tab);
+      }
+
+      // The made-up DMR repeater: a name while its signal is there, and none when it has gone.
+      const tab = await open({ sound: true });
+      await drawn(tab, 5);
+      await tab.mouse.click(...await at(tab, 147.18)); // a real click, or a browser may not play
+      await tab.getByRole("combobox", { name: "Mode" }).selectOption("DMR");
+      const cycle = { timeout: 60_000 }; // the callers' script is 41 seconds long
+      await tab.waitForFunction(() => document.querySelector(".web-sdr-call")?.textContent.includes("N0XKD Robin") && document.querySelectorAll(".web-sdr-call").length === 2, null, cycle);
+      is("calls: the demo's callers, one in each slot", (await lines(tab))[0], "Slot 1 N0XKD Robin TG 64999");
+      is("calls: and they are heard", await until(async () => (await heard(tab)).loud > 0.01));
+      if (shots) await tab.screenshot({ path: `${shots}/calls-demo.png` });
+      await tab.waitForFunction(() => !document.querySelector(".web-sdr-call"), null, cycle);
+      is("calls: after them it is quiet", await until(async () => (await heard(tab)).loud === 0));
+      await done("calls, the demo's", tab);
+    },
+
     async moves() {
       for (const [theme, width] of [["dark", 1440], ["light", 700]]) {
         let socket = null;
@@ -1325,7 +1433,7 @@ async function checkWebSdr(page, { port, shots, user, only }) {
         is(`${what}: one connection`, tab.sockets.length, 1);
         await tidyPage(tab, what, width, height);
         is(`${what}: the repeaters`, await listed(tab), ["Valley 146.940", "Ridge Hill 147.300", "Simplex 146.520 FM", "Not in this band: Mesa Peak"]);
-        is(`${what}: what it says`, [await nowDown(tab), await view.locator(".web-sdr-band").innerText()], ["Tap a name or the waterfall to listen", "VHF 2 m 145.7–148.1 MHz"]);
+        is(`${what}: what it says`, [await nowDown(tab), await band(tab, ".web-sdr-page .web-sdr-band")], ["Tap a name or the waterfall to listen", "VHF 2 m 145.7–148.1 MHz"]);
         is(`${what}: a signal is at its frequency`, await until(() => tab.evaluate(() => { // the steady carrier at 147.660
           const canvas = document.querySelector(".web-sdr-page canvas");
           const at = ((147.66 - 145.7) / 2.4) * canvas.height;
@@ -1364,6 +1472,43 @@ async function checkWebSdr(page, { port, shots, user, only }) {
         const entries = await tab.evaluate(() => history.length);
         await view.getByRole("link", { name: "Dashboard" }).tap();
         is(`${what}: its own way back does the same`, [await closed(tab, 1), await until(async () => await view.count() === 0), new URL(tab.url()).search, await tab.evaluate(() => history.length)], [true, true, "", entries]);
+        await done(what, tab);
+      }
+    },
+
+    // Who talks, on the phone's page.
+    async phonecalls() {
+      for (const [theme, width, height] of [["dark", 390, 844], ["light", 360, 640], ["dark", 568, 320], ["light", 844, 390]]) {
+        const what = `calls on a phone, ${width}x${height}`;
+        const talk = talks();
+        const tab = await open({ theme, width, height, phone: true, fake: talk.fake });
+        const view = tab.locator(".web-sdr-page");
+        await tab.locator(".web-sdr-link").tap();
+        await drawnDown(tab, 5);
+        await view.getByRole("button", { name: "Ridge Hill" }).tap();
+        await does(tab, "on");
+        const fm = [await box(tab, ".web-sdr-page .web-sdr-foot"), await box(tab, ".web-sdr-page .web-sdr-fall")];
+        await view.getByRole("combobox", { name: "Mode" }).selectOption("DMR");
+        await does(tab, "on");
+        is(`${what}: a digital mode moves nothing`, [await box(tab, ".web-sdr-page .web-sdr-foot"), await box(tab, ".web-sdr-page .web-sdr-fall")], fm);
+        is(`${what}: who talks has the squelch's place`, [await view.locator(".web-sdr-squelch").isVisible(), await view.locator(".web-sdr-calls").isVisible()], [false, true]);
+        const before = await places(tab, ".web-sdr-page");
+        is(`${what}: two at once, as text`, [await talk.shows(tab, 2, PAT, LONG), await lines(tab), await view.locator(".web-sdr-calls :is(b, img)").count()], [true, ["Slot 1 N0APP Pat TG 64999", "Slot 2 N0XKD <b>Robin</b><img src=x> TG 64999"], 0]);
+        is(`${what}: as they come nothing moves`, await places(tab, ".web-sdr-page"), before);
+        is(`${what}: both are in sight, and only a name is cut off`, await view.locator(".web-sdr-call").evaluateAll((all) => all.map((line) => {
+          const { left, right, top, bottom } = line.getBoundingClientRect();
+          const [to, who] = [line.querySelector(".web-sdr-call-to"), line.querySelector(".web-sdr-call-who")];
+          return left >= 0 && right <= innerWidth && top >= 0 && bottom <= innerHeight && to.scrollWidth <= to.clientWidth + 1 && who.clientWidth >= 60;
+        })), [true, true]);
+        await tidyPage(tab, `${what}, two talk`, width, height);
+        if (shots) await tab.screenshot({ path: `${shots}/phone-calls-${width}.png` });
+        await talk.shows(tab, 0, { protocol: "DMR" });
+        is(`${what}: as they go nothing moves`, await places(tab, ".web-sdr-page"), before);
+        await talk.shows(tab, 2, PAT, LONG);
+        await view.locator(".web-sdr-play").tap();
+        await tab.waitForFunction(() => webSdr.listen.state === "off" && !webSdr.frame);
+        is(`${what}: Stop clears them`, await lines(tab), []);
+        talk.end();
         await done(what, tab);
       }
     },
@@ -1671,7 +1816,7 @@ async function checkWebSdr(page, { port, shots, user, only }) {
   // more would leave it busy.
   const wanted = Object.keys(parts).filter((name) => !only.length || only.includes(name));
   const alone = ["band", "pressed", "radios", "own", "busy", "listed", "copies"].filter((name) => wanted.includes(name));
-  const longest = ["room", "small", "states", "listens", "hushed", "squelches", "phone"]; // first, so that none of them is left over
+  const longest = ["room", "small", "states", "listens", "hushed", "squelches", "phone", "calls"]; // first, so that none of them is left over
   const together = wanted.filter((name) => !alone.includes(name)).sort((a, b) => longest.includes(b) - longest.includes(a));
   await Promise.all([1, 2, 3].map(async () => { while (together.length) await run(together.shift()); }));
   await tidy();

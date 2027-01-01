@@ -49,26 +49,42 @@ class Band:
 
 
 @dataclass(frozen=True)
+class Call:
+    """A DMR call (#406): from ``start`` to ``end`` in seconds of its station's cycle, in slot 0 or 1, from an ID to a talkgroup."""
+
+    start: float
+    end: float
+    slot: int
+    source: int
+    target: int
+    alias: str = ""  # the text that the caller's radio sends about a second later, if it has one
+
+
+@dataclass(frozen=True)
 class Signal:
-    """Someone on the air: where, in what kind of signal, and with how much power in all of it."""
+    """Someone on the air: where, in what kind of signal, and with how much power in all of it. ``calls`` are those in a DMR signal."""
 
     frequency: int
     kind: str
     power: float
+    calls: tuple[Call, ...] = ()
 
 
 @dataclass(frozen=True)
 class Station:
-    """A frequency somebody made up uses. ``overs`` are (start, end, power) in seconds of each ``cycle``."""
+    """A frequency somebody made up uses. ``overs`` are (start, end, power) in seconds of each ``cycle``, and ``calls`` what is said
+    in them."""
 
     frequency: int
     kind: str
     overs: tuple[tuple[float, float, float], ...]
     cycle: float
+    calls: tuple[Call, ...] = ()
 
     def signal(self, now: float) -> Signal | None:
         phase = now % self.cycle
-        return next((Signal(self.frequency, self.kind, power) for start, end, power in self.overs if start <= phase < end), None)
+        calls = tuple(call for call in self.calls if call.start <= phase < call.end)
+        return next((Signal(self.frequency, self.kind, power, calls) for start, end, power in self.overs if start <= phase < end), None)
 
 
 STATIONS = (
@@ -76,8 +92,11 @@ STATIONS = (
     Station(146_520_000, FM, ((0, 9, -24), (10, 17, -34), (18, 24, -24), (25, 36, -34)), 53),
     # Another area's repeater, whose transmitter stays up between two overs.
     Station(146_880_000, FM, ((4, 21, -30), (34, 37, -30)), 47),
-    # A DMR repeater: a call from each of three callers.
-    Station(147_180_000, DMR, ((3, 10, -27), (14, 19, -27), (25, 37, -27)), 41),
+    # A DMR repeater: a call in each slot, and then one in both at once. One caller's radio sends no name.
+    Station(147_180_000, DMR, ((3, 10, -27), (14, 19, -27), (25, 37, -27)), 41, (
+        Call(3, 10, 0, 1_999_001, 64_999, "N0APP Pat"), Call(14, 19, 1, 1_999_002, 64_998),
+        Call(25, 34, 0, 1_999_003, 64_999, "N0XKD Robin"), Call(28, 37, 1, 1_999_004, 64_998, "N0XRN Casey"),
+    )),
     Station(147_660_000, CARRIER, ((0, 60, -42),), 60),  # weak, and always there
     Station(444_350_000, FM, ((2, 14, -28), (30, 41, -28)), 50),  # so that the other bands aren't dead
     Station(449_300_000, FM, ((6, 18, -29), (27, 33, -29)), 44),

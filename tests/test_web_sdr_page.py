@@ -395,7 +395,7 @@ class NonsenseTests(unittest.TestCase):
         names = ["sdr_id", "profile_id", "center_freq", "samp_rate", "fft_size", "fft_compression", "waterfall_levels", "max_clients", "audio_compression", "__proto__", "new"]
         for value in self.VALUES:
             messages = [f'{{"type": "config", "value": {{"{name}": {value}}}}}' for name in names]
-            messages += [f'{{"type": "{kind}", "value": {value}}}' for kind in ("config", "profiles", "receiver_details", "sdr_error", "clients", "modes", "features", "smeter", "bookmarks", "new")]
+            messages += [f'{{"type": "{kind}", "value": {value}}}' for kind in ("config", "profiles", "receiver_details", "sdr_error", "clients", "modes", "features", "smeter", "metadata", "bookmarks", "new")]
             messages += [f'{{"type": "features", "value": {{"core": {value}}}}}', f'{{"type": "modes", "value": [{value}, {{"modulation": {value}, "requirements": {value}}}, {{"requirements": [{value}]}}]}}',
                          '{"type": "features", "value": {"core": true}}']
             messages += [f'{{"type": "profiles", "value": [{value}, {{"id": {value}, "name": {value}}}, {{"id": "vhf|2m", "name": {value}}}]}}',

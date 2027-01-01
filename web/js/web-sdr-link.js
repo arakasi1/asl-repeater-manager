@@ -33,6 +33,7 @@ function webSdrAddress(url, page) {
 //   sound(data)    an audio message after its type byte, whatever the band is: webSdrSound loses its place without one (optional)
 //   meter(level)   the level on the channel that is tuned, in dB on the squelch's scale; four times a second once sound was started,
 //                  also while nobody is heard (optional)
+//   metadata(value)   what it says of a digital call on that channel, unchecked: for webSdrCalls (optional)
 //   modes()        `modes` is known, or another (optional)
 //   radios()       `radios` is another list (optional)
 //   radioless()    the Web SDR has no radio that works; it stays connected, and a band follows once one does (optional)
@@ -185,6 +186,7 @@ function webSdrConnect(address, on, { open = (to) => new WebSocket(to), clock = 
       end(/banned/i.test(words) ? "banned" : /too many/i.test(words) ? "full" : "refused");
     } else if (value && typeof value === "object" && !Array.isArray(value)) {
       if (type === "config") configure(value);
+      else if (type === "metadata") on.metadata?.(value);
       else if (type === "receiver_details") link.details = value;
     }
   };

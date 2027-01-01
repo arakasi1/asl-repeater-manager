@@ -26,7 +26,7 @@ A window up to 640 px wide or up to 480 px high counts as a phone, a small windo
 - **The band runs down the side,** from the lowest frequency on top to the highest, with the newest line of the waterfall at the left. The scale beside it has your repeaters' frequencies at their places, and a small line for each bookmark.
 - **The list beside it** has the repeaters first and then the bookmarks, each to tap and hear. One in a mode that the Web SDR lacks is dimmed and says so, and repeaters outside the band are named at the end.
 - **A tap on the waterfall** listens there: to the repeater or bookmark close to it, or else to the nearest 5 kHz. Moving a finger along it does nothing. A phone shows several kHz in each pixel, so for a frequency that has to be exact, [name it](#bookmarks).
-- **The rest is the dock's:** the radios, the [modes](#another-mode), the [squelch](#the-squelch), [when it lets go](#when-the-dock-lets-go), [what it says](#when-there-is-nothing-to-show), and **Web SDR's page ↗** for people who are logged in. There is no volume slider, since a phone has buttons for that.
+- **The rest is the dock's:** the radios, the [modes](#another-mode), the [squelch](#the-squelch), [who talks on a digital frequency](#who-talks-on-a-digital-frequency), [when it lets go](#when-the-dock-lets-go), [what it says](#when-there-is-nothing-to-show), and **Web SDR's page ↗** for people who are logged in. There is no volume slider, since a phone has buttons for that.
 - **Leaving it ends everything at once,** sound included: **← Dashboard**, the phone's own Back, or closing the tab. So does a window that grows to a tablet's size, such as a phone that unfolds, which then gets the dock. Turning the phone changes only the layout, and the sound goes on.
 - **Many phones stop the sound when they are locked,** or when you go to another app. That is the phone's doing. Back within a minute it goes on by itself where the phone allows that, and after that **Listen** brings it back.
 
@@ -54,13 +54,24 @@ Its address is `/?view=web-sdr`, so it can be a phone's own bookmark. In a large
 - **The slider** sets it by hand. The bar behind it is the signal on your frequency, in a stronger color while it gets through, so for a weak station put the slider just below where the bar reaches when it talks. All the way to the left it is open and lets everything through.
 - **By hand it stays** for the next frequencies too, until you press **Auto**, the band changes or the page closes. Your browser remembers nothing about it.
 - **What Auto can't know:** interference on the frequency itself isn't in the noise beside it, so it can come through, and a station less than 10 dB above the noise stays shut out. The slider is for both.
-- The digital modes have no squelch, so there it is gone.
+- The digital modes have no squelch, so there it is gone, and [who talks](#who-talks-on-a-digital-frequency) has its place.
 
 #### Another mode
 
 The menu beside what is playing has FM, AM, USB, LSB, CW, DMR, YSF, D-STAR, NXDN, P25 and M17, less any that the Web SDR says it doesn't have. It is for the frequency you are on: the next click plays a bookmark in its own mode, and anything else in FM. That is how to hear the digital side of a repeater that has both. In a digital mode you hear only calls in that mode. Picked while nothing plays, it is for the next **Listen**.
 
 CW is tuned as on the Web SDR's own page, 800 Hz below the signal.
+
+#### Who talks on a digital frequency
+
+While you listen in DMR, YSF, D-STAR, NXDN, P25 or M17, the dock and a phone's page show what the Web SDR says of the call: the callsign and name, the talkgroup (**TG**) or the station called, DMR's slot, and the repeater it came in through (**via**). In DMR both slots can be in use at once, and each has a line of its own. What the Web SDR doesn't say is left out, and so is "everyone" as the station called.
+
+- **A number in place of a callsign** (**ID**) is all that a DMR, NXDN or P25 radio has to send. The callsign comes from the text that many DMR radios send about a second later, or from the Web SDR, if its owner has it look up IDs.
+- **It goes when the call ends,** and at once when you stop, pick another frequency or mode, or the band or the radio changes. If the Web SDR never says that a call has ended, it goes once you have heard nothing for 5 seconds. A call that the Web SDR can't play, such as an encrypted one, goes then too.
+- **Locations are never shown.** The fields for them are left alone, and coordinates and grid locators in a talker's text are taken out. A place written as a name, like a town's, can't be told from any other word. Everything else is shown as it was sent, in one short line: the mouse shows all of one that is cut off.
+- **Nothing is kept.** The calls aren't stored or logged, and don't count for Last heard. They go from the Web SDR to your browser, never through the dashboard.
+- **A screen reader** says who talks about two seconds into a call, once the name is known, and at most every 10 seconds.
+- **Tried with:** DMR and M17, on a real OpenWebRX+. For the other four, the dashboard goes by how OpenWebRX+ names the fields, and nobody has tried them yet.
 
 #### Where it works
 

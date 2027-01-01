@@ -51,7 +51,7 @@ const path = require("path");
 const vm = require("vm");
 const { runCrowd } = require("./crowd.js");
 
-const SCRIPTS = ["lines", "band", "link", "radio", "when", "check", "modes", "bookmarks", "copy", "squelch", "sound", "listen"].map((name) => `web/js/web-sdr-${name}.js`);
+const SCRIPTS = ["lines", "band", "link", "radio", "when", "check", "modes", "bookmarks", "copy", "squelch", "sound", "call", "listen"].map((name) => `web/js/web-sdr-${name}.js`);
 
 const scope = vm.createContext({ URL }); // a browser's too, and no part of the page
 for (const name of SCRIPTS) {
@@ -140,6 +140,8 @@ function runLink(steps) {
 // and the words for it, "line" the first of those that came in a row, and "radio" what the switch has: the radios, the
 // one picked, and the one that stopped working. "left" is a countdown's next second. "listen" is the state of listening and
 // the words for it, "opens" and "silence" what the browser's sound was told, and "sound" each message that could be heard.
+// "calls" is what shows of the digital calls that are on (js/web-sdr-call.js), a line for each, and "speaks" what a screen
+// reader is told of them.
 function runVisit({ steps, random = 0.5, radio = "", visible = true, ahead = null }) {
   const log = [];
   const clock = madeUpClock();
@@ -148,6 +150,8 @@ function runVisit({ steps, random = 0.5, radio = "", visible = true, ahead = nul
   let listens = false;
   let said = "";
   let heard = JSON.stringify(["listen", "off", ""]);
+  let calls = "[]";
+  let spoken = "";
   // In place of the browser's sound. It starts a moment after it is asked to.
   let lets = true;
   let volume = 0;
@@ -181,6 +185,7 @@ function runVisit({ steps, random = 0.5, radio = "", visible = true, ahead = nul
     gone: () => listen.gone(),
     sound: (data) => listen.sound(data),
     meter: (level) => listen.meter(level),
+    metadata: (value) => listen.metadata(value),
     // Each is drawn as the dock draws it, which mustn't fail whatever came.
     band(band) {
       listen.band(band);
@@ -204,6 +209,10 @@ function runVisit({ steps, random = 0.5, radio = "", visible = true, ahead = nul
     const now = ["listen", listen.state, listen.words];
     if (JSON.stringify(now) !== heard) write(...now);
     heard = JSON.stringify(now);
+    const on = listen.calls.map(({ whole }) => whole);
+    if (JSON.stringify(on) !== calls) write("calls", on);
+    calls = JSON.stringify(on);
+    if (listen.spoken !== spoken) write("speaks", spoken = listen.spoken);
   }, { clock, volume: 0.5 });
   for (const [step, ...given] of steps) {
     if (came(socket, step, given)) continue;

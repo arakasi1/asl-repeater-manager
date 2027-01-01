@@ -13,8 +13,8 @@
 // third of a second of a band, it is closed: a moment of silence, where an open one would begin with hiss.
 //
 // Nothing here touches the page: a test gives it a player and a clock (tests/test_web_sdr_listening.py,
-// tests/test_web_sdr_squelch.py). Loaded after js/web-sdr-when.js, js/web-sdr-sound.js, js/web-sdr-modes.js and
-// js/web-sdr-squelch.js.
+// tests/test_web_sdr_squelch.py, tests/test_web_sdr_calls.py). Loaded after js/web-sdr-when.js, js/web-sdr-sound.js,
+// js/web-sdr-modes.js, js/web-sdr-squelch.js and js/web-sdr-call.js.
 
 // ms after tuning in which what comes is still from before: a real one took up to 100, and the network takes some.
 const WEB_SDR_OLD = 200;
@@ -26,9 +26,9 @@ const WEB_SDR_ALLOWED = 1000; // ms for the browser to start the sound after a c
 const WEB_SDR_MOVING = 5000; // ms to wait for the radio that was asked for, which may never come
 const WEB_SDR_RESUMES = 60_000; // ms after the browser stopped it in which it may go on without a click
 
-// `when` is the page's connection (webSdrWhen), which has to pass on band(), line(), meter(), radios(), sound() and gone(), and
-// whose `listening` is `active` here. `player` is the browser's sound (webSdrPlayer); browser() is to be called when it starts or
-// stops by itself. `changed()` is told of anything new to show. `volume` is the last one that could be heard, from 0 to 1.
+// `when` is the page's connection (webSdrWhen), which has to pass on band(), line(), meter(), metadata(), radios(), sound() and
+// gone(), and whose `listening` is `active` here. `player` is the browser's sound (webSdrPlayer); browser() is to be called when
+// it starts or stops by itself. `changed()` is told of anything new to show. `volume` is the last one that could be heard, from 0 to 1.
 //   state    "off"      nobody has asked for anything, or it is over
 //            "waiting"  for the connection, or for its band
 //            "on"       it plays, or is silent because nobody talks
@@ -39,6 +39,7 @@ function webSdrListen(when, player, changed, { volume = 1, clock = WEB_SDR_CLOCK
   let shown = null; // the last one there was
   let volumeNow = volume;
   const squelch = webSdrSquelch(clock);
+  const calls = webSdrCalls(() => changed(), clock);
   let place = null; // the radio and the range of the last band there was
   let pacing = null; // the timer until the squelch may change again
   // What a click has asked for, until it is over:
@@ -75,6 +76,9 @@ function webSdrListen(when, player, changed, { volume = 1, clock = WEB_SDR_CLOCK
     get squelch() { return { auto: squelch.auto, level: squelch.level }; },
     // The level on the channel in dB, or null while there is none to show.
     get signal() { return asked?.meter ?? null; },
+    // The digital calls on the frequency (webSdrCall), and what a screen reader is to say of them.
+    get calls() { return calls.now; },
+    get spoken() { return calls.spoken; },
 
     // Someone clicks a frequency.
     tune(frequency, mode = WEB_SDR_FM) {
@@ -89,6 +93,7 @@ function webSdrListen(when, player, changed, { volume = 1, clock = WEB_SDR_CLOCK
       listen.tuned = { ...listen.tuned, mode };
       if (asked && asked.since !== null) {
         player.silence();
+        calls.clear();
         asked.since = null;
         start();
       }
@@ -110,6 +115,7 @@ function webSdrListen(when, player, changed, { volume = 1, clock = WEB_SDR_CLOCK
       why = "";
       if (!volumeNow) listen.turn(volume);
       player.silence();
+      calls.clear();
       player.volume(volumeNow);
       player.open();
       asked = { link: null, radio: null, since: null, tuned: false, level: null, meter: null, patient: true, ran: player.runs, blocked: null };
@@ -172,6 +178,7 @@ function webSdrListen(when, player, changed, { volume = 1, clock = WEB_SDR_CLOCK
       // Another range is another center, so what comes now is from some other frequency. Mostly a null comes in between.
       if (asked && (next?.low !== band?.low || next?.high !== band?.high || (asked.radio ?? asked.link?.radio) !== asked.link?.radio)) {
         player.silence();
+        calls.clear();
         asked.since = null;
       }
       if (next?.low !== band?.low || next?.high !== band?.high) squelch.forget();
@@ -197,8 +204,12 @@ function webSdrListen(when, player, changed, { volume = 1, clock = WEB_SDR_CLOCK
     meter(level) {
       if (asked && asked.since !== null && passed(asked.since, WEB_SDR_OLD)) asked.meter = level;
     },
+    metadata(value) {
+      if (asked && asked.since !== null && passed(asked.since, WEB_SDR_OLD)) calls.hear(value, listen.tuned.mode);
+    },
     radios: () => start(),
     sound(data) {
+      calls.sound();
       const samples = sound.hear(data, when.link.settings.audio_compression);
       if (samples.length && listen.state === "on" && asked.since !== null && passed(asked.since, WEB_SDR_OLD) && wanted()) player.play(samples);
     },
@@ -261,6 +272,7 @@ function webSdrListen(when, player, changed, { volume = 1, clock = WEB_SDR_CLOCK
   // Nobody listens any more, for a reason that is to be said or for none.
   const over = (reason = "") => {
     why = reason;
+    calls.clear();
     if (asked) {
       asked = null;
       clock.cancel(timer);
