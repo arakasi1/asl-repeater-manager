@@ -18,11 +18,12 @@ from asl_rm.wording import OnAir
 
 EVENT = "announcements/event"
 DAY = "2026-12-16"
-# As asl-tts in test_messages.py, but it holds each speech back until the test lets it go.
+# As asl-tts in test_messages.py, but it holds each speech back until the test lets it go, or has ended and taken its folder
+# away: one test ends with a speech held, and the script would otherwise wait for as long as the computer runs.
 SLOW_TTS = """#!/bin/sh
 echo run >> "$RENDERS"
 while [ "$1" ]; do [ "$1" = -f ] && out=$2; shift; done
-until [ -e "$(dirname "$0")/go" ]; do sleep 0.01; done
+while [ -e "$0" ] && [ ! -e "$(dirname "$0")/go" ]; do sleep 0.01; done
 cat > "$out.ul"
 """
 
