@@ -14,6 +14,7 @@ from typing import Any
 from aiohttp import web
 
 from . import web_sdr_bookmarks as bookmarks
+from .scheduled_links import clean_name
 from .server import AUDIT_LABELS, _json, _log, _require
 
 
@@ -62,6 +63,28 @@ async def bookmark_delete(request: web.Request) -> web.Response:
     return _reply(_auth(request))
 
 
+async def bookmarks_copy(request: web.Request) -> web.Response:
+    """Takes what was ticked of the Web SDR's own (#404), which the admin's browser read: the server never connects to it."""
+    if (refusal := _refusal(request)) is not None:
+        return refusal
+    body = await _json(request)
+    try:
+        added, changed = bookmarks.copy(_auth(request), body.get("bookmarks"))
+    except bookmarks.ListChanged as exc:
+        return web.json_response({"error": str(exc), "bookmarks": bookmarks.listed(_auth(request))}, status=409)
+    if added or changed:
+        band = body.get("band")
+        counts = ", ".join(f"{len(some)} {what}" for some, what in ((added, "new"), (changed, "changed")) if some)
+        # The changed ones first, since a long detail is cut off and what they were is nowhere else.
+        each = [f"{_named(after)} (was {_named(before)})" for before, after in changed] + [_named(entry) for entry in added]
+        _log(request, "copy Web SDR bookmarks", target=clean_name(band) if isinstance(band, str) else "", detail=f"{counts}: {'; '.join(each)}")
+    return _reply(_auth(request))
+
+
+def _named(entry: dict) -> str:
+    return f"{entry['name']}, {bookmarks.described(entry)}"
+
+
 def _auth(request: web.Request) -> Any:
     return request.app["engine"].auth
 
@@ -73,6 +96,7 @@ def _reply(auth: Any) -> web.Response:
 def add_routes(app: web.Application) -> None:
     app.router.add_get("/api/bookmarks", bookmarks_get)
     app.router.add_post("/api/bookmarks", bookmark_add)
+    app.router.add_post("/api/bookmarks/copy", bookmarks_copy)
     app.router.add_put("/api/bookmarks/{frequency:[0-9]{1,12}}", bookmark_edit)
     app.router.add_delete("/api/bookmarks/{frequency:[0-9]{1,12}}", bookmark_delete)
 
@@ -82,4 +106,5 @@ AUDIT_LABELS |= {
     bookmark_add: "add Web SDR bookmark",
     bookmark_edit: "edit Web SDR bookmark",
     bookmark_delete: "delete Web SDR bookmark",
+    bookmarks_copy: "copy Web SDR bookmarks",
 }

@@ -65,6 +65,33 @@ RADIOS: dict[str, tuple[str, dict[str, Band]]] = {
     "uhf": ("UHF", {"70cm": Band("70 cm", 448_600_000, 2_400_000, 449_300_000)}),
 }
 
+def _own(name: str, megahertz: float, mode: str = "nfm") -> dict[str, Any]:
+    """One of its own bookmarks, as a real one sends it. It can name another mode that a text mode rides on; none here does."""
+    return {"name": name, "frequency": round(megahertz * 1e6), "modulation": mode, "underlying": "", "description": "", "scannable": mode == "nfm"}
+
+
+# By radio and band, for an admin to copy from (#404). Each list has every case of that: a repeater of the demo's own where the
+# band has one, a text mode of each kind, one without sound, one in a mode that only a Web SDR has, two on one frequency, one
+# twice, a name that is too long and one that has none.
+OWN_BOOKMARKS = {
+    ("vhf", "2m"): [
+        _own("Beacon", 145.800, "cw"), _own("Packet node", 145.825, "packet"), _own("Weak signals", 145.950, "ft8"), _own("Planes", 146.100, "adsb"),
+        _own("Simplex calling", 146.520), _own("Simplex calling", 146.520), _own("Lighthouse repeater", 146.880), _own("Valley", 146.940),
+        _own("Driftwood", 147.180, "dmr"), _own("Driftwood, analog", 147.180), _own("Harbor ferries", 147.450, "tetra"),
+        _own("The carrier that is always there and that nobody can explain", 147.660), _own('<b>Markup</b> & "quotes"', 147.900, "am"), _own("", 148.000),
+    ],
+    ("vhf", "70cm"): [
+        _own("Packet node", 443.050, "packet"), _own("Weak signals", 443.100, "ft8"), _own("Planes", 443.200, "adsb"), _own("Harbor taxis", 443.450, "tetra"),
+        _own("Buoy link", 443.700, "p25"), _own("Driftwood", 444.000, "ysf"), _own("Driftwood, analog", 444.000), _own("Lighthouse repeater", 444.350),
+        _own("Lighthouse repeater", 444.350), _own("The island's own repeater, on the air at weekends only", 444.700), _own("", 444.900),
+    ],
+    ("uhf", "70cm"): [
+        _own("Packet node", 447.525, "packet"), _own("Weak signals", 447.700, "ft8"), _own("Planes", 447.800, "adsb"), _own("Harbor pilots", 448.100, "tetra"),
+        _own("Mesa Peak", 448.500), _own("Driftwood", 448.800, "nxdn"), _own("Driftwood, analog", 448.800), _own("Buoy link", 449.000, "dstar"),
+        _own("Lighthouse repeater", 449.300), _own("Lighthouse repeater", 449.300), _own("The far side of the island, when the weather allows", 449.550), _own("", 449.700),
+    ],
+}
+
 PLACE = {"lat": 10.5, "lon": -40.5}  # in the middle of an ocean
 DETAILS = {
     "receiver_name": "Made-up Web SDR", "receiver_location": "Nowhere", "receiver_gps": PLACE, "receiver_asl": 0, "locator": "GK90sm",
@@ -234,8 +261,8 @@ class Radio:
                 "start_mod": "nfm", "tuning_step": "5000", "initial_squelch_level": -40, "sdr_id": self.key, "profile_id": self.shows}
 
     def lists(self) -> list[str]:
-        """What goes with a band: three lists that are empty here."""
-        return [_message("dial_frequencies", []), _message("bookmarks", []), _message("bands", [])]
+        """What goes with a band: its own bookmarks for it, between two lists that are empty here."""
+        return [_message("dial_frequencies", []), _message("bookmarks", OWN_BOOKMARKS[self.key, self.shows]), _message("bands", [])]
 
     def join(self, viewer: Viewer) -> None:
         """Show this radio to a viewer, its band's settings first."""

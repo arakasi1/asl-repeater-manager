@@ -848,7 +848,7 @@ async function checkWebSdr(page, { port, shots, user, only }) {
 
     // Repeaters close together, and at the band's ends.
     async crowd() {
-      const near = { "Summit": "147.320", "Cedar Mesa": "147.340 MHz", "Low end": "145.701", "A long name at the high end": "148.095", "Shares one": "146.94" };
+      const near = { "Summit": "147.320", "Broad Mesa": "147.340 MHz", "Low end": "145.701", "A long name at the high end": "148.095", "Shares one": "146.94" };
       const more = (tab) => tab.route("**/api/bootstrap", async (route) => {
         const reply = await route.fetch();
         const boot = await reply.json();
@@ -867,7 +867,7 @@ async function checkWebSdr(page, { port, shots, user, only }) {
             lines: marks.every(([title], index) => Math.abs(145.7 + ends[index] * 2.4 - Number(title.split(" ").pop())) < 0.001),
           };
         });
-        is(`crowd, ${width}`, found, { titles: ["Low end 145.701", "Valley, Shares one 146.940", "Ridge Hill 147.300", "Summit 147.320", "Cedar Mesa 147.340", "A long name at the high end 148.095"], apart: true, lines: true });
+        is(`crowd, ${width}`, found, { titles: ["Low end 145.701", "Valley, Shares one 146.940", "Ridge Hill 147.300", "Summit 147.320", "Broad Mesa 147.340", "A long name at the high end 148.095"], apart: true, lines: true });
         if (shots) await tab.screenshot({ path: `${shots}/crowd-${width}.png` });
         await done(`crowd, ${width}`, tab);
       }
@@ -875,7 +875,7 @@ async function checkWebSdr(page, { port, shots, user, only }) {
 
     // The site's bookmarks: a quieter row with a name where there is room, each to be clicked in its own mode.
     async bookmarks() {
-      const few = [[145.71, "At the low edge"], [146.52, "Simplex calling"], [146.5402, "Sideband", "usb"], [146.9405, "Hidden by Valley"], [147.18, "Snow Canyon", "dmr"],
+      const few = [[145.71, "At the low edge"], [146.52, "Simplex calling"], [146.5402, "Sideband", "usb"], [146.9405, "Hidden by Valley"], [147.18, "Stony Creek", "dmr"],
         [147.4, "Fusion", "ysf"], [147.66, "Transit", "tetra"], [148.095, "A long name at the high edge"], [447.5, "Another band"]];
       const many = Array.from({ length: 200 }, (_, index) => [145.701 + index * 0.012, `Channel ${index}`, index % 4 ? "nfm" : "am"]);
       const list = (all) => all.map(([megahertz, name, mode = "nfm"]) => ({ name, frequency: Math.round(megahertz * 1e6), mode }));
@@ -931,12 +931,12 @@ async function checkWebSdr(page, { port, shots, user, only }) {
         is(`${what}: and the waterfall keeps its own`, [fall.bottom - fall.top >= 80, Math.round(fall.bottom), await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth)], [true, 900, true]);
         const book = (name) => tab.locator(".web-sdr").getByRole("button", { name });
         is(`${what}: modes other than FM are labeled`, await tab.locator(".web-sdr-book-name").allTextContents(),
-          ["At the low edge", "Simplex calling", "Sideband USB", "Snow Canyon DMR", "Fusion YSF", "Transit TETRA", "A long name at the high edge"]);
+          ["At the low edge", "Simplex calling", "Sideband USB", "Stony Creek DMR", "Fusion YSF", "Transit TETRA", "A long name at the high edge"]);
         await book("At the low edge").hover();
         is(`${what}: the mouse names it, inside the window`, [await all(tab, "At the low edge").isVisible(), (await box(tab, ".web-sdr-book:hover .web-sdr-book-all")).left >= 0], [true, true]);
-        await book("Snow Canyon").click();
+        await book("Stony Creek").click();
         await does(tab, "on");
-        is(`${what}: one plays in its own mode`, [await now(tab), sent(tab)[1].mod, sent(tab)[1].offset_freq, await book("Snow Canyon").getAttribute("aria-current")], ["🔊 Snow Canyon 147.180 DMR", "dmr", 280_000, "true"]);
+        is(`${what}: one plays in its own mode`, [await now(tab), sent(tab)[1].mod, sent(tab)[1].offset_freq, await book("Stony Creek").getAttribute("aria-current")], ["🔊 Stony Creek 147.180 DMR", "dmr", 280_000, "true"]);
         const beside = async () => [await tab.getByRole("combobox", { name: "Mode" }).evaluate((menu) => menu.selectedOptions[0].text), await tab.getByRole("slider", { name: "Squelch" }).isVisible()];
         is(`${what}: with its mode in the menu, and no squelch`, await beside(), ["DMR", false]);
         await book("Transit").click();
@@ -1028,6 +1028,159 @@ async function checkWebSdr(page, { port, shots, user, only }) {
         tab.trouble = tab.trouble.filter((text) => !/status of 400/.test(text)); // the refused frequency
         await done(what, tab);
       }
+    },
+
+    // Copying the Web SDR's own bookmarks into that list.
+    async copies() {
+      for (const [theme, width] of [["dark", 1440], ["light", 390], ["dark", 360]]) {
+        const what = `the copy, ${width}`;
+        const tab = await open({ theme, width, height: 800, path: "/?view=admin&tab=web-sdr" });
+        const [dialog, own, rows] = [tab.locator("#web-sdr-copy-dialog"), tab.locator(".web-sdr-own"), tab.locator("#web-sdr-bookmarks-table tbody tr")];
+        const [said, go, room] = [tab.locator("#web-sdr-copy-said"), tab.locator("#web-sdr-copy-go"), tab.locator("#web-sdr-copy-room")];
+        const start = tab.locator("#web-sdr-copy:enabled");
+        const text = async (one) => (await one.innerText()).replace(/\s+/g, " ").trim();
+        const entry = (name) => own.filter({ has: tab.getByText(name, { exact: true }) });
+        const ticked = () => tab.locator(".web-sdr-own:has(:checked) .web-sdr-own-name").allInnerTexts();
+        const ask = (method, path, data) => tab.context().request.fetch(`${site}/api/bookmarks${path}`, { method, ...(data ? { data } : {}) });
+        const fits = async (when) => is(`${what}: ${when}: nothing is cut off or under the button`, await tab.evaluate(() => {
+          const [dialog, body, foot] = ["#web-sdr-copy-dialog", ".web-sdr-copy-body", ".web-sdr-copy-foot"].map((one) => document.querySelector(one));
+          const [outer, inner, end] = [dialog, body, foot].map((one) => one.getBoundingClientRect());
+          return [document.documentElement.scrollWidth <= innerWidth, body.scrollWidth <= body.clientWidth, outer.left >= 0 && outer.right <= innerWidth && outer.top >= 0 && outer.bottom <= innerHeight,
+            inner.bottom <= end.top + 0.5 && end.bottom <= outer.bottom + 0.5];
+        }), [true, true, true, true]);
+
+        // A check that runs gives way, and can be pressed again.
+        const check = tab.locator("#web-sdr-check button");
+        await start.waitFor();
+        await tab.evaluate(() => { // in one go, since a check can be over in no time
+          document.querySelector("#web-sdr-check button").click();
+          $("web-sdr-copy").focus();
+          $("web-sdr-copy").click();
+        });
+        is(`${what}: a check that ran is over`, [await check.getAttribute("aria-disabled"), await tab.locator("#web-sdr-check .web-sdr-found").innerText()], [null, ""]);
+        const radio = (name) => tab.locator(".web-sdr-copy-radios").getByRole("button", { name, exact: true });
+        await radio("VHF").waitFor();
+        is(`${what}: with several radios it asks which, and has hung up`, [await text(said), await until(() => tab.sockets.every((one) => one.closed()))], ["The Web SDR has 2 radios. Whose bookmarks do you want to see?", true]);
+        if (shots) await tab.screenshot({ path: `${shots}/copy-radios-${width}.png` });
+        await radio("VHF").press("Enter");
+        await own.first().waitFor();
+        is(`${what}: it names the band, and has hung up`, [await text(said), await until(() => tab.sockets.every((one) => one.closed()))], ["From VHF 2 m, 145.7–148.1 MHz.", true]);
+        is(`${what}: all it sent was the hello`, tab.sockets.flatMap(({ sent }) => sent.slice(1)), []);
+        is(`${what}: nothing is ticked`, [await ticked(), await go.isDisabled(), await text(room)], [[], true, "The list is empty and holds 200: 200 new ones fit."]);
+        is(`${what}: what there is`, [await own.count(), await tab.locator(".web-sdr-copy-counts li").count(), await text(entry("Packet node")), await text(entry('<b>Markup</b> & "quotes"'))],
+          [10, 4, "Packet node 145.825 FM Packet on the Web SDR", '<b>Markup</b> & "quotes" 147.900 AM']);
+        await fits("the checklist");
+        if (shots) await tab.screenshot({ path: `${shots}/copy-${width}.png` });
+
+        // By keyboard: from the words to the first box, and on.
+        is(`${what}: the keyboard is in the dialog`, await dialog.evaluate((one) => one.contains(document.activeElement)));
+        await said.focus();
+        for (let turn = 0; turn < 3 && !(await entry("Beacon").locator("input").evaluate((box) => box === document.activeElement)); turn += 1) await tab.keyboard.press(browser.browserType().name() === "webkit" ? "Alt+Tab" : "Tab");
+        await tab.keyboard.press("Space");
+        is(`${what}: Space ticks one`, [await ticked(), await text(go), await text(room)], [["Beacon"], "Copy 1 bookmark", "The list is empty and holds 200: 199 more new ones fit."]);
+        await entry("Driftwood, analog").click();
+        await entry("Driftwood").click();
+        is(`${what}: of two on one frequency one is ticked`, await ticked(), ["Beacon", "Driftwood"]);
+        await entry("Driftwood, analog").click();
+        await tab.getByRole("button", { name: "Select all new" }).click();
+        is(`${what}: all new ones`, [(await ticked()).length, (await ticked()).includes("Driftwood"), await text(go)], [9, false, "Copy 9 bookmarks"]);
+        await tab.mouse.click(5, 5);
+        is(`${what}: a stray click beside it loses nothing`, await dialog.isVisible());
+        await go.click();
+        await dialog.waitFor({ state: "hidden" });
+        is(`${what}: they are in the list`, [await rows.count(), await text(tab.locator("#web-sdr-copied")), await tab.evaluate(() => document.activeElement.id)], [9, "Copied 9 bookmarks.", "web-sdr-copy"]);
+        is(`${what}: no sideways scroll`, await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        if (shots) await tab.screenshot({ path: `${shots}/copied-${width}.png`, fullPage: true });
+
+        // Another admin renames one, and then another while the checklist is open.
+        const found = (name, frequency, mode = "nfm") => ({ name, frequency: frequency * 1000, mode });
+        await ask("PUT", "/146520000", found("Calling", 146520));
+        await tab.locator("#page-refresh").click();
+        await rows.getByText("Calling", { exact: true }).waitFor();
+        await start.click();
+        await radio("VHF").click();
+        await own.first().waitFor();
+        is(`${what}: one that differs, both ways`, [await own.count(), await text(entry("Simplex calling")), await ticked()], [2, "Simplex calling 146.520 FM In the list as Calling, FM", []]);
+        is(`${what}: the same ones are counted`, await text(tab.locator(".web-sdr-copy-counts li").first()), "8 are in the list already.");
+        if (shots) await tab.screenshot({ path: `${shots}/copy-differs-${width}.png` });
+        await entry("Simplex calling").click();
+        await ask("PUT", "/146520000", found("Theirs", 146520, "am"));
+        await go.click();
+        await tab.locator("#web-sdr-copy-error", { hasText: "146.520 MHz" }).waitFor();
+        is(`${what}: what another admin did isn't undone`, [await text(tab.locator("#web-sdr-copy-error")), await text(entry("Simplex calling")), await ticked(), (await (await ask("GET", "")).json()).bookmarks.find((one) => one.frequency === 146520000).name],
+          ["What is on 146.520 MHz changed meanwhile, so nothing was copied. Look again at what is ticked.", "Simplex calling 146.520 FM In the list as Theirs, AM", [], "Theirs"]);
+        await fits("a refusal");
+        if (shots) await tab.screenshot({ path: `${shots}/copy-refused-${width}.png` });
+        await entry("Simplex calling").click();
+        await go.click();
+        await dialog.waitFor({ state: "hidden" });
+        await rows.getByText("Simplex calling", { exact: true }).waitFor();
+        is(`${what}: ticked again, it takes the Web SDR's`, await text(rows.filter({ hasText: "Simplex calling" })), "Simplex calling 146.520 FM EditDelete");
+        for (const { frequency } of (await (await ask("GET", "")).json()).bookmarks) await ask("DELETE", `/${frequency}`);
+
+        // The other radio, and what goes wrong.
+        await start.click();
+        await radio("UHF 70 cm").click();
+        await own.first().waitFor();
+        is(`${what}: the other radio's`, [await text(said), tab.sockets.at(-1).sent.slice(1)], ["From UHF 70 cm, 447.4–449.8 MHz.", ['{"params":{"sdr":"uhf"},"type":"setsdr"}']]);
+        await tab.keyboard.press("Escape");
+        try {
+          await press("full");
+          await start.click();
+          await said.getByText("The Web SDR is full. It is set up right.").waitFor();
+          is(`${what}: what goes wrong has Check's words`, await tab.locator(".web-sdr-copy-foot").isVisible(), false);
+          if (shots) await tab.screenshot({ path: `${shots}/copy-full-${width}.png` });
+        } finally {
+          await press("start");
+        }
+        await tab.getByRole("button", { name: "Try again" }).click();
+        await radio("VHF").waitFor();
+        await tab.keyboard.press("Escape");
+        is(`${what}: every connection is closed`, await until(() => tab.sockets.every((one) => one.closed())));
+        tab.trouble = tab.trouble.filter((line) => !/status of 409/.test(line)); // the refused copy
+        await done(what, tab);
+      }
+
+      // As much as is ever shown of a Web SDR with thousands, one radio and no manners.
+      const odd = [null, 7, { name: { toString: 1 }, frequency: 146e6, modulation: {} }, { name: "W".repeat(5000), frequency: 145_700_001, modulation: "nfm" }];
+      const many = [...odd, ...Array.from({ length: 5000 }, (_, index) => ({ name: `<img src=x onerror=alert(1)> ${index}`, frequency: 145_701_000 + index * 400, modulation: "nfm" }))];
+      const crowd = (socket) => {
+        const server = socket.connectToServer();
+        server.onMessage((message) => {
+          if (typeof message === "string" && message.startsWith('{"type": "bookmarks"')) socket.send(JSON.stringify({ type: "bookmarks", value: many }));
+          else if (typeof message === "string" && message.startsWith('{"type": "profiles"')) socket.send(JSON.stringify({ type: "profiles", value: [{ id: "vhf|2m", name: "VHF 2 m" }] }));
+          else socket.send(message);
+        });
+      };
+      for (const width of [1440, 360]) {
+        const tab = await open({ width, height: 700, path: "/?view=admin&tab=web-sdr", fake: crowd });
+        await tab.locator("#web-sdr-copy:enabled").click();
+        await tab.locator(".web-sdr-own").first().waitFor();
+        const began = Date.now();
+        await tab.getByRole("button", { name: "Select all new" }).click();
+        await tab.locator("#web-sdr-copy-go", { hasText: "Copy 200 bookmarks" }).waitFor();
+        is(`thousands, ${width}: ticked in a moment`, Date.now() - began < 3000);
+        is(`thousands, ${width}: what fits, as text, and the button in view`, await tab.evaluate(() => {
+          const [body, go] = [document.querySelector(".web-sdr-copy-body"), document.querySelector("#web-sdr-copy-go").getBoundingClientRect()];
+          return [document.querySelectorAll(".web-sdr-own img").length, body.scrollWidth <= body.clientWidth, document.documentElement.scrollWidth <= innerWidth, go.bottom <= innerHeight, document.querySelector("#web-sdr-copy-room").textContent];
+        }), [0, true, true, true, "The list is empty and holds 200: no more new ones fit."]);
+        await tab.locator(".web-sdr-own").nth(300).click();
+        is(`thousands, ${width}: one too many`, [await tab.locator("#web-sdr-copy-go").isDisabled(), await tab.locator("#web-sdr-copy-room").innerText()], [true, "The list is empty and holds 200, so only 200 of these 201 new ones fit. Untick 1."]);
+        if (shots) await tab.screenshot({ path: `${shots}/copy-thousands-${width}.png` });
+        await done(`thousands, ${width}`, tab);
+      }
+
+      // A bad address: the list is there, and the copy is off.
+      const bad = await open({ width: 390, path: "/?view=admin&tab=web-sdr", before: (tab) => tab.route("**/api/bootstrap", async (route) => {
+        const reply = await route.fetch();
+        const boot = await reply.json();
+        boot.web_sdr_setup = { url: "", problems: ["The address isn't right"] };
+        await route.fulfill({ response: reply, json: boot });
+      }) });
+      await bad.locator("#web-sdr-bookmark-add:enabled").waitFor();
+      is("bad address: the copy is off and says why", [await bad.locator("#web-sdr-copy").isDisabled(), await bad.locator("#web-sdr-copied").innerText()], [true, "Copying from the Web SDR is off until its address is right: see Setup above."]);
+      if (shots) await bad.screenshot({ path: `${shots}/copy-off.png` });
+      await done("bad address", bad);
     },
 
     // When a page that is only watching lets go. Hours pass here in a moment, by the browser's own clock.
@@ -1236,7 +1389,7 @@ async function checkWebSdr(page, { port, shots, user, only }) {
   // These change the made-up Web SDR for everyone, so each has it to itself. The others run side by side, a few at a time:
   // more would leave it busy.
   const wanted = Object.keys(parts).filter((name) => !only.length || only.includes(name));
-  const alone = ["band", "pressed", "radios", "own", "busy", "listed"].filter((name) => wanted.includes(name));
+  const alone = ["band", "pressed", "radios", "own", "busy", "listed", "copies"].filter((name) => wanted.includes(name));
   const longest = ["room", "small", "states", "listens", "hushed", "squelches"]; // first, so that none of them is left over
   const together = wanted.filter((name) => !alone.includes(name)).sort((a, b) => longest.includes(b) - longest.includes(a));
   await Promise.all([1, 2, 3].map(async () => { while (together.length) await run(together.shift()); }));

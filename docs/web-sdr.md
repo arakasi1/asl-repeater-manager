@@ -134,8 +134,33 @@ On the same tab, admins keep the list of other frequencies to name in the dock, 
 - **Each change saves at once.** Dashboards that are open get it when they next load.
 - **"Not shown: Ridge Hill is on this frequency"** under a name means that one of your repeaters is on the same channel, where the dock shows only the repeater. Less than 1 kHz apart counts as the same: a repeater's `frequency` is often written with three decimals, such as 446.006 for 446.00625.
 - **With a bad address** the list works all the same, so it can be ready before the Web SDR is.
+- **The Web SDR has bookmarks of its own,** which you can [copy](#copy-the-web-sdrs-own-bookmarks) instead of typing them.
 - **Who sees them:** whoever [gets the address](#who-gets-the-address). The list to edit goes to admins only.
 - **They are in the [settings backup](backup.md),** with the users. Each change is in the [action log](action-log.md), for admins only.
+
+#### Copy the Web SDR's own bookmarks
+
+**Copy from the Web SDR…**, beside **Add bookmark**, fills the list from what the Web SDR's owner has named. It connects from your own browser, as **Check** does, reads the bookmarks of the band that is shown at that moment, and disconnects. Then it names the band and shows a checklist. Nothing is ticked to begin with, and nothing in your list changes that you didn't tick.
+
+- **Several radios:** it asks first which one's bookmarks you want, and connects once more for them.
+- **Another band:** only the band that is shown can be read, since the dashboard never changes it. Come back when the Web SDR shows the other one.
+- **New:** tick them one by one, or press **Select all new**. Where more are new than your list has room for, that ticks as many as fit, lowest frequency first.
+- **Different in the list:** yours has another name or mode on that frequency. Both are shown, and a tick takes the Web SDR's.
+- **Two on one frequency:** only one can be ticked, and ticking the other takes its place. **Select all new** takes the first.
+- **Only counted:** those in your list already, those on your repeaters' frequencies (less than 1 kHz away), those without sound, those there twice, and those that can't be used: without a name, with no frequency in the band, or in a mode that the Web SDR says nothing of.
+- **A long name** is cut to 40 characters, and the checklist says so.
+- **The 200:** the line above the button always says how many more fit. With too many ticked it says how many to untick, and the button waits.
+
+| Its mode there | Becomes |
+| --- | --- |
+| One of the 11 above | The same |
+| A text mode, such as packet or FT8 | The mode it rides on, as the Web SDR says: FM for packet, USB for FT8. You hear the tones, and no text shows |
+| One without sound, such as ADS-B | Left out |
+| Another with sound, such as TETRA | Kept as it is |
+
+The copy is taken as a whole or not at all. If another admin changed one of the same bookmarks in the meantime, or filled the list, nothing is copied: the checklist then shows the list as it is now, without the ticks that no longer fit it, and says why. What they changed elsewhere in the list stays.
+
+If it doesn't work, it says so [in the same words as **Check**](#check-it-from-your-browser), or that the Web SDR didn't send its bookmarks. Its connections and those of **Check** are at least 2 seconds apart, so pressing both is safe. With a bad address, or a plain HTTP one on an HTTPS page, it is off. A copy is one entry in the action log.
 
 ### Several dashboards at one address
 

@@ -112,6 +112,8 @@ function webSdrChecks(url, page, answers, { open, clock = WEB_SDR_CLOCK } = {}) 
           },
           radios: look,
           places: look,
+          modes: look,
+          bookmarks: look,
           radioless: () => end("radioless"),
           closed() {
             if (["full", "banned", "old"].includes(link.ended)) end(link.ended);

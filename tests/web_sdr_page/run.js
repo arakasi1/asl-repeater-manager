@@ -36,9 +36,12 @@
 //
 // A check is an open Web SDR tab of the Admin page (js/web-sdr-check.js), over all its checks. It has these of its own:
 //   ["check"]             someone presses Check
+//   ["copy", radio]       someone asks for the Web SDR's own bookmarks (js/web-sdr-copy.js), of a radio if they picked one
 //   ["leave"]             the tab is left
 //   ["answers", yes]      the plain web request gets an answer, or fails
 // Its `url` and `page` are the Web SDR's address and the page's.
+//
+// { ticks: [...] } is somebody at the checklist of the Web SDR's own bookmarks (runTicks).
 //
 // { crowds: [...] } is many pages on one Web SDR, which has its own part of this, crowd.js. { sounds: [{ compression, messages },
 // ...] } is each connection's audio, decoded, { stretches } the same at a sound card's rate, and { buffers } hours of it.
@@ -48,7 +51,7 @@ const path = require("path");
 const vm = require("vm");
 const { runCrowd } = require("./crowd.js");
 
-const SCRIPTS = ["lines", "band", "link", "radio", "when", "check", "modes", "bookmarks", "squelch", "sound", "listen"].map((name) => `web/js/web-sdr-${name}.js`);
+const SCRIPTS = ["lines", "band", "link", "radio", "when", "check", "modes", "bookmarks", "copy", "squelch", "sound", "listen"].map((name) => `web/js/web-sdr-${name}.js`);
 
 const scope = vm.createContext({ URL }); // a browser's too, and no part of the page
 for (const name of SCRIPTS) {
@@ -231,8 +234,9 @@ function runVisit({ steps, random = 0.5, radio = "", visible = true, ahead = nul
 }
 
 // A check's log: [when, what, ...], in seconds. "connects" and "hangs up" are connections, "asks" and "stops asking" the plain
-// web request, and "finds" what came of it: the outcome, its words and the facts.
-function runCheck({ steps, url = "http://sdr.example:8073/", page = "http://club.example/asl-rm/?view=admin" }) {
+// web request, and "finds" what came of it: the outcome, its words and the facts. "sends" is what it asked for, and "copies"
+// what a copy read, with the bookmarks' names alone or, with `sort`, sorted against an empty list.
+function runCheck({ steps, sort = false, url = "http://sdr.example:8073/", page = "http://club.example/asl-rm/?view=admin" }) {
   const log = [];
   const clock = madeUpClock();
   const write = (...entry) => log.push([clock.now() / 1000, ...entry]);
@@ -242,7 +246,7 @@ function runCheck({ steps, url = "http://sdr.example:8073/", page = "http://club
   const open = (address) => {
     write("connects", address);
     if (steps.some(([step]) => step === "barred")) throw new Error("not from this page");
-    return socket = { send() {}, close: () => write("hangs up") };
+    return socket = { send: (text) => { if (text.startsWith("{")) write("sends", JSON.parse(text)); }, close: () => write("hangs up") };
   };
   const checks = scope.webSdrChecks(url, page, (address, answer) => {
     write("asks", address);
@@ -251,12 +255,30 @@ function runCheck({ steps, url = "http://sdr.example:8073/", page = "http://club
   }, { open, clock });
   for (const [step, ...given] of steps) {
     if (step === "check") leave = checks.run(({ outcome, link, band }) => write("finds", outcome, scope.webSdrFinds(outcome, link), plain(scope.webSdrFacts(link, band))));
-    else if (step === "leave") leave();
+    else if (step === "copy") {
+      leave = scope.webSdrCopyRead(checks, given[0] ?? "", ({ words, radios, band, link }) => write("copies", plain({ words, radios, band,
+        ...(sort ? { sorted: scope.webSdrCopySort(link, band, [], []) } : { names: link?.bookmarks.map((one) => one?.name) }) })));
+    } else if (step === "leave") leave();
     else if (step === "answers") said(given[0]);
     else if (step === "wait") clock.wait(given[0]);
     else if (step !== "barred" && !came(socket, step, given)) throw new Error(`no step "${step}"`);
   }
   return { log, mixed: checks.mixed };
+}
+
+// What is ticked after each step of somebody who goes through the checklist of a copy: ["tick", name], ["all"], ["changed", list]
+// where another admin was at the list, and ["send"], which gives what goes to the server.
+function runTicks({ link, band, listed, placed, steps }) {
+  const ticks = scope.webSdrCopyTicks(link, band, listed, placed);
+  const now = () => plain({ names: ticks.ticked.map((one) => one.name), right: ticks.right, words: ticks.words });
+  return [now(), ...steps.map(([step, given]) => {
+    if (step === "send") return plain(ticks.sent);
+    if (step === "tick") ticks.turn([...ticks.sorted.fresh, ...ticks.sorted.differ].find((one) => one.name === given));
+    else if (step === "all") ticks.all();
+    else if (step === "changed") ticks.changed(given);
+    else throw new Error(`no step "${step}"`);
+    return now();
+  })];
 }
 
 // What each message of one connection's audio decodes to.
@@ -302,12 +324,13 @@ function runBuffer({ rate, seconds, off = 0, gaps = [], stalls = [] }) {
   return found;
 }
 
-const { calls = [], links = [], visits = [], checks = [], crowds = [], sounds = [], stretches = [], buffers = [] } = JSON.parse(fs.readFileSync(0, "utf8"), (_key, value) => (typeof value?.base64 === "string" ? bytes(value.base64) : value));
+const { calls = [], links = [], visits = [], checks = [], ticks = [], crowds = [], sounds = [], stretches = [], buffers = [] } = JSON.parse(fs.readFileSync(0, "utf8"), (_key, value) => (typeof value?.base64 === "string" ? bytes(value.base64) : value));
 process.stdout.write(JSON.stringify({
   calls: calls.map(([name, ...given]) => plain(scope[name](...given))),
   links: links.map(runLink),
   visits: visits.map(runVisit),
   checks: checks.map(runCheck),
+  ticks: ticks.map(runTicks),
   crowds: crowds.map((given) => runCrowd(scope, madeUpClock(), given)),
   sounds: sounds.map(runSound),
   stretches: stretches.map(runStretch),

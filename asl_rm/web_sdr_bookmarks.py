@@ -6,7 +6,8 @@ a backup is a file that anyone may have changed, and everyone with the dock is s
 
 A bookmark is known by its frequency, in whole Hz as a Web SDR's settings have it, since there is one for each. Nothing
 here waits between reading the list and storing it, so two admins' changes can't both take the last place or one
-frequency. Who is sent the list is ``limited_view.py``'s to say; the admin routes are ``web_sdr_api.py``.
+frequency. A copy of the Web SDR's own (#404) is taken as a whole or not at all. Who is sent the list is
+``limited_view.py``'s to say; the admin routes are ``web_sdr_api.py``.
 """
 
 from __future__ import annotations
@@ -34,6 +35,10 @@ OTHER_MODE = re.compile(r"[a-z0-9-]{1,32}")
 
 class NoBookmark(LookupError):
     """There is none on that frequency."""
+
+
+class ListChanged(ValueError):
+    """The list isn't what a copy was ticked from any more, or has no room for it."""
 
 
 def listed(auth: Any) -> list[dict]:
@@ -81,6 +86,45 @@ def delete(auth: Any, frequency: int) -> dict:
     gone = _on(entries, frequency)
     _save(auth, [item for item in entries if item is not gone])
     return gone
+
+
+def copy(auth: Any, entries: Any) -> tuple[list[dict], list[tuple[dict, dict]]]:
+    """Takes what an admin ticked of the Web SDR's own bookmarks, all of it or nothing, and returns the new ones and
+    each changed one as it was and as it is.
+
+    An entry on a frequency that has one takes its place. Each says what the admin saw there, the name and the mode in
+    ``was``, or None for nothing. Where that isn't what is there now, another admin was at it, and ListChanged is raised
+    before anything they did is undone. What they did on other frequencies stays and is in nobody's way.
+    """
+    if not isinstance(entries, list) or not entries:
+        raise ValueError("tick at least one bookmark to copy")
+    if len(entries) > MOST:
+        raise ValueError(f"the list holds {MOST} bookmarks, and these are {len(entries)}")
+    there = {entry["frequency"]: entry for entry in listed(auth)}
+    wanted: dict[int, dict] = {}
+    added, changed = [], []
+    for item in entries:
+        entry = _clean(item, OTHER_MODE.fullmatch)
+        frequency = entry["frequency"]
+        if frequency in wanted:
+            raise ValueError(f"two of these are on {channel(frequency)}")
+        wanted[frequency] = entry
+        before = there.get(frequency)
+        if before == entry:
+            continue
+        if item.get("was") != (before and {"name": before["name"], "mode": before["mode"]}):
+            raise ListChanged(f"what is on {channel(frequency)} changed meanwhile, so nothing was copied")
+        if before is None:
+            added.append(entry)
+        else:
+            changed.append((before, entry))
+    room = MOST - len(there)
+    if len(added) > room:
+        fit = "no new one fits" if not room else f"{room} of these {len(added)} new ones fit" if room > 1 else f"1 of these {len(added)} new ones fits"
+        raise ListChanged(f"the list holds {MOST} bookmarks and has {len(there)}: {fit}")
+    if added or changed:
+        _save(auth, {**there, **wanted}.values())
+    return added, changed
 
 
 def channel(frequency: int) -> str:

@@ -16,6 +16,7 @@ const WEB_SDR_PART_MS = 300;
 const WEB_SDR_LONGEST = 1_000_000; // characters in a text message; a long list of bookmarks has a fraction of that
 const WEB_SDR_PROFILES = 500; // of a list of bands, at most
 const WEB_SDR_OFFERS = 500; // of a list of modes, at most, and of what one of them needs
+const WEB_SDR_OWN = 2000; // of its own bookmarks for a band, at most
 const WEB_SDR_PLACES = 100_000; // viewers at once: more than any Web SDR has
 const WEB_SDR_CLOCK = { now: () => Date.now(), after: (ms, act) => setTimeout(act, ms), cancel: (timer) => clearTimeout(timer) };
 
@@ -37,6 +38,7 @@ function webSdrAddress(url, page) {
 //   radioless()    the Web SDR has no radio that works; it stays connected, and a band follows once one does (optional)
 //   reached()      `reached` is another (optional)
 //   places()       `places` can be another (optional)
+//   bookmarks()    `bookmarks` is another (optional)
 //   closed()       the connection has ended, or there never was one; not after close()
 // Returns the connection, with `send` and `close`, and what is known of it so far:
 //   settings, details, version   as they add up; the Web SDR's own of itself; its program's
@@ -44,6 +46,8 @@ function webSdrAddress(url, page) {
 //   places                       { taken, all }, this viewer's own included, or null while either isn't known
 //   modes                        the keys of the modes it can play, or null until it has said which those are
 //   offers                       all of its modes as they came, for js/web-sdr-bookmarks.js, or null
+//   bookmarks                    its own for the band shown, as they came, or null until they have; one more than WEB_SDR_OWN
+//                                where there are more than that
 //   reached                      how far it got: "", then "open", then "greeted"
 //   ended                        why it ended, "" while it hasn't or after close():
 //     "barred"                   the browser won't even try, as with http:// from an https:// page
@@ -57,6 +61,7 @@ function webSdrConnect(address, on, { open = (to) => new WebSocket(to), clock = 
   let taken = null; // places, by its own count
   let features = null; // what its program can do: the names
   let offers = null; // its modes, each with the features it needs
+  let bookmarks = null; // its own, since the band last moved
   let change = null; // while the band changes: which parts have come, and the timer
   let over = false;
   let socket = null;
@@ -73,6 +78,7 @@ function webSdrConnect(address, on, { open = (to) => new WebSocket(to), clock = 
     },
     modes: null,
     get offers() { return offers; },
+    get bookmarks() { return band && bookmarks; },
     reached: "",
     ended: "",
     // Sends a message of one of the allowed types, and says whether it went: not before the greeting nor after the end.
@@ -115,6 +121,8 @@ function webSdrConnect(address, on, { open = (to) => new WebSocket(to), clock = 
 
   const configure = (part) => {
     const changed = WEB_SDR_BAND.some((name) => name in part && (part[name] ?? undefined) !== link.settings[name]);
+    // A list follows each of these two, so the one between them is still the old band's.
+    if (["center_freq", "samp_rate"].some((name) => name in part && (part[name] ?? undefined) !== link.settings[name])) bookmarks = null;
     webSdrMerge(link.settings, part);
     if (!changed && !change) return;
     change ??= { center: false, rest: false, timer: null };
@@ -167,6 +175,9 @@ function webSdrConnect(address, on, { open = (to) => new WebSocket(to), clock = 
     } else if (type === "modes") {
       offers = Array.isArray(value) ? value.slice(0, WEB_SDR_OFFERS) : null;
       offer();
+    } else if (type === "bookmarks") {
+      bookmarks = Array.isArray(value) ? value.slice(0, WEB_SDR_OWN + 1) : null;
+      on.bookmarks?.();
     } else if (type === "sdr_error") {
       on.radioless?.();
     } else if (type === "backoff") { // the one refusal there is, in words; it closes right after

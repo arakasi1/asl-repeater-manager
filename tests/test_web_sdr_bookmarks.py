@@ -172,6 +172,98 @@ class ListTests(unittest.IsolatedAsyncioTestCase):
             ], "and a save that changed nothing isn't")
 
 
+class CopyTests(unittest.IsolatedAsyncioTestCase):
+    """What an admin ticked of the Web SDR's own bookmarks (#404), taken as a whole or not at all. Each says what was on its
+    frequency when it was ticked (``was``), so that nothing another admin did meanwhile is undone unseen."""
+
+    NET = {"name": "Evening net", "frequency": 146_550_000, "mode": "nfm"}
+    BUSES = {"name": "Buses", "frequency": 145_900_000, "mode": "tetra"}
+
+    async def copy(self, site, *entries, band="VHF 2 m"):
+        return await site.ask("POST", "copy", {"bookmarks": list(entries), "band": band})
+
+    async def test_it_adds_and_replaces_what_was_ticked_and_nothing_else(self):
+        async with Bookmarks(ADDRESS) as site:
+            await site.ask("POST", body=CALLING)
+            await site.ask("POST", body=BEACON)
+            taken = {"name": "Calling", "frequency": 146_520_000, "mode": "dmr"}
+            self.assertEqual(await self.copy(site, {**taken, "was": {"name": "Simplex calling", "mode": "nfm"}}, {**self.NET, "was": None}, self.BUSES),
+                             (200, {"bookmarks": [BEACON, self.BUSES, taken, self.NET]}))
+            self.assertEqual(await site.listed(), [BEACON, self.BUSES, taken, self.NET])
+            self.assertEqual(site.logged()[0], ("boss", "copy Web SDR bookmarks", "VHF 2 m",
+                             "2 new, 1 changed: Calling, 146.520 MHz DMR (was Simplex calling, 146.520 MHz FM); Evening net, 146.550 MHz FM; Buses, 145.900 MHz TETRA", "done"))
+            self.assertEqual(len(site.logged()), 3, "one entry for the whole copy")
+
+    async def test_what_another_admin_did_meanwhile_is_never_undone(self):
+        was = {"name": "Simplex calling", "mode": "nfm"}
+        edited = {**CALLING, "name": "Renamed"}
+        async with Bookmarks(ADDRESS) as site:
+            for what, now, entry in (
+                ("edited", [edited], {**CALLING, "mode": "dmr", "was": was}), ("deleted", [], {**CALLING, "mode": "dmr", "was": was}),
+                ("added", [edited], {**CALLING, "was": None}), ("added, and the copy says nothing of it", [edited], CALLING),
+                ("nonsense for what was there", [edited], {**CALLING, "was": [1]}),
+            ):
+                with self.subTest(what):
+                    site.auth.set_setting("web_sdr_bookmarks", json.dumps(now))
+                    status, reply = await self.copy(site, self.NET, entry)
+                    self.assertEqual(status, 409)
+                    self.assertEqual(reply["bookmarks"], now, "the list as it is, to tick from again")
+                    self.assertIn("146.520 MHz", reply["error"])
+                    self.assertEqual(await site.listed(), now, "nothing of it was taken")
+                    self.assertEqual(site.logged()[0][1::3], ("copy Web SDR bookmarks", "refused"))
+
+    async def test_what_is_there_already_as_ticked_is_no_change(self):
+        async with Bookmarks(ADDRESS) as site:
+            await site.ask("POST", body=CALLING)  # another admin copied it first
+            self.assertEqual((await self.copy(site, CALLING))[0], 200)
+            self.assertEqual(len(site.logged()), 1, "and isn't logged")
+            self.assertEqual((await self.copy(site, CALLING, self.NET))[0], 200)
+            self.assertEqual(site.logged()[0][3], "1 new: Evening net, 146.550 MHz FM")
+
+    async def test_it_holds_200_and_one_too_many_copies_none(self):
+        full = [{"name": f"Channel {index}", "frequency": 147_000_000 + 5000 * index, "mode": "nfm"} for index in range(198)]
+        async with Bookmarks(ADDRESS) as site:
+            site.auth.set_setting("web_sdr_bookmarks", json.dumps(full))
+            status, reply = await self.copy(site, CALLING, BEACON, self.NET)
+            self.assertEqual((status, reply["error"]), (409, "the list holds 200 bookmarks and has 198: 2 of these 3 new ones fit"))
+            self.assertEqual(reply["bookmarks"], full)
+            self.assertEqual(await site.listed(), full)
+            changed = {**full[0], "name": "Changed", "was": {"name": "Channel 0", "mode": "nfm"}}
+            self.assertEqual((await self.copy(site, CALLING, BEACON, changed))[0], 200, "one in place of another takes no room")
+            self.assertEqual(len(await site.listed()), 200)
+            self.assertEqual((await self.copy(site, self.NET))[1]["error"], "the list holds 200 bookmarks and has 200: no new one fits")
+
+    async def test_each_is_checked_again_and_a_wrong_one_copies_none(self):
+        async with Bookmarks(ADDRESS) as site:
+            for what, entries in (
+                ("none", []), ("not a list", "text"), ("not a bookmark", [7]), ("no name", [{**CALLING, "name": " "}]), ("a long name", [{**CALLING, "name": "x" * 41}]),
+                ("a name that is no text", [{**CALLING, "name": {"toString": 1}}]), ("a fraction of a Hz", [{**CALLING, "frequency": 1.5}]), ("yes", [{**CALLING, "frequency": True}]),
+                ("no frequency there is", [{**CALLING, "frequency": 10**12}]), ("no mode", [{**CALLING, "mode": ""}]), ("markup for a mode", [{**CALLING, "mode": "<b>"}]),
+                ("two on one frequency", [CALLING, {**CALLING, "name": "Other"}]), ("more than the list holds", [{**CALLING, "frequency": 1 + index} for index in range(201)]),
+            ):
+                with self.subTest(what):
+                    body = {"bookmarks": [BEACON, *entries] if entries and isinstance(entries, list) else entries}
+                    self.assertEqual((await site.ask("POST", "copy", body))[0], 400)
+                    self.assertEqual(await site.listed(), [])
+            for body in ({}, {"bookmarks": None}):
+                self.assertEqual((await site.ask("POST", "copy", body))[0], 400)
+
+    async def test_the_band_is_only_a_word_in_the_log(self):
+        async with Bookmarks(ADDRESS) as site:
+            for index, (band, target) in enumerate((("VHF\n2 m", "VHF 2 m"), ({"toString": 1}, ""), (None, ""), ("x" * 5000, "x" * 63 + "…"))):
+                self.assertEqual((await self.copy(site, {**CALLING, "frequency": 1 + index}, band=band))[0], 200)
+                self.assertEqual(site.logged()[0][2], target)
+
+    async def test_only_for_admins_and_only_with_a_web_sdr(self):
+        async with Bookmarks(ADDRESS) as site:
+            for role in ("", "viewer", "operator"):
+                token = site.log_in(role) if role else "nobody"
+                self.assertEqual(await site.ask("POST", "copy", {"bookmarks": [CALLING]}, token), (401, {"error": "admin required"}))
+            self.assertEqual(await site.listed(), [])
+        async with Bookmarks() as site:
+            self.assertEqual((await self.copy(site, CALLING))[0], 404)
+
+
 class RestoredTests(unittest.IsolatedAsyncioTestCase):
     async def test_a_backup_carries_them_and_one_without_any_restores(self):
         async with Bookmarks("[admin]\nenabled = yes\n" + ADDRESS) as site:
@@ -215,12 +307,12 @@ class RestoredTests(unittest.IsolatedAsyncioTestCase):
 
 @unittest.skipUnless(shutil.which("node"), "the page's scripts run in node")
 class PageTests(unittest.TestCase):
-    PLACED = [{"frequency": 146_940_000, "names": ["Valley", "Cedar Mesa"]}, {"frequency": 446_006_000, "names": ["Ridge Hill"]}]
+    PLACED = [{"frequency": 146_940_000, "names": ["Valley", "Broad Mesa"]}, {"frequency": 446_006_000, "names": ["Ridge Hill"]}]
 
     def test_a_bookmark_on_a_repeaters_channel_isnt_shown(self):
         """The same channel is less than 1 kHz away: a frequency written with three decimals is that far off at most, and
         the closest channels are 5 kHz apart."""
-        for frequency, names in ((146_940_000, ["Valley", "Cedar Mesa"]), (446_006_250, ["Ridge Hill"]), (146_940_999, ["Valley", "Cedar Mesa"]),
+        for frequency, names in ((146_940_000, ["Valley", "Broad Mesa"]), (446_006_250, ["Ridge Hill"]), (146_940_999, ["Valley", "Broad Mesa"]),
                                  (146_941_000, None), (146_939_000, None), (146_945_000, None), (446_012_500, None)):
             found = call("webSdrOnRepeater", frequency, self.PLACED)
             self.assertEqual(found and found["names"], names, frequency)

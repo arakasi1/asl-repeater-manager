@@ -6,7 +6,8 @@
 // runs only when pressed. js/web-sdr-check.js decides what it found.
 //
 // Bookmarks (#402) are the frequencies the dock names besides the site's repeaters. They are kept by the server, which checks
-// them, and each change saves at once. The list works with a bad address too.
+// them, and each change saves at once. The list works with a bad address too. js/admin-web-sdr-copy.js is the checklist to copy
+// the Web SDR's own from.
 //
 // Loaded after js/pages.js, whose addPageTab lists it. Uses app.js's globals (state, $, api, smallButton), js/popups.js,
 // js/admin-status.js's sysRows and the js/web-sdr-*.js scripts only when called.
@@ -24,18 +25,19 @@ addPageTab("admin", {
   build(panel) {
     const { url } = state.boot.web_sdr_setup;
     Object.assign(webSdrAdmin, { bookmarks: [], editing: null, dirty: false });
+    webSdrCopying.ticks = null;
     panel.append(webSdrSetupSection(state.boot.web_sdr_setup));
     if (url) { // without one there is nothing to check, and the problems say why
       webSdrAdmin.checks ??= webSdrChecks(url, location.href, webSdrAnswers);
       panel.append(webSdrCheckSection(url));
     }
-    panel.append(webSdrBookmarksSection(), webSdrBookmarkDialog());
+    panel.append(webSdrBookmarksSection(), webSdrBookmarkDialog(), webSdrCopyDialog());
   },
   async load(stale) {
     const { bookmarks } = await api("/api/bookmarks");
     if (!stale()) webSdrListBookmarks(bookmarks);
   },
-  unsaved: () => (webSdrAdmin.dirty ? PAGE_DISCARD : ""), // the form goes with the tab
+  unsaved: () => (webSdrAdmin.dirty || webSdrCopyTicked() ? PAGE_DISCARD : ""), // the form goes with the tab
   leave() {
     webSdrAdmin.stop?.();
     webSdrAdmin.stop = null;
@@ -75,7 +77,7 @@ function webSdrCheckSection(url) {
     if (webSdrAdmin.stop) return;
     button.setAttribute("aria-disabled", "true"); // not disabled, which would take the keyboard off it
     found.replaceChildren(pageEl("p", { textContent: "Checking…" }));
-    webSdrAdmin.stop = checks.run(({ outcome, link, band }) => {
+    const stop = checks.run(({ outcome, link, band }) => {
       webSdrAdmin.stop = null;
       button.removeAttribute("aria-disabled");
       found.replaceChildren(webSdrFindsLine(outcome, link));
@@ -83,6 +85,11 @@ function webSdrCheckSection(url) {
       found.append(sysRows(webSdrFacts(link, band)));
       if (webSdrPrivate(url, location.href)) found.append(pageEl("p", { textContent: "This is a private address: only people on that network can reach it." }));
     });
+    webSdrAdmin.stop = () => { // a copy takes its place
+      stop();
+      button.removeAttribute("aria-disabled");
+      found.replaceChildren();
+    };
   });
   section.append(pageEl("p", { className: "hint", textContent: "Connects to the Web SDR from this browser, as a viewer's does, and disconnects as soon as it knows how that went. It can take up to half a minute." }),
     button, found);
@@ -117,7 +124,7 @@ function webSdrBookmarksSection() {
   add.addEventListener("click", () => webSdrEditBookmark(null));
   const section = pageEl("section", { id: "web-sdr-bookmarks", className: "site-section" }, heading,
     pageEl("p", { className: "hint", textContent: "Other frequencies to name in the dock, below your repeaters. Each change saves at once, and dashboards that are open get it when they next load." }),
-    add, pageEl("div", { id: "web-sdr-bookmarks-table", className: "page-table" }));
+    pageEl("div", { className: "web-sdr-bookmark-ways" }, add, ...webSdrCopyButton()), pageEl("div", { id: "web-sdr-bookmarks-table", className: "page-table" }));
   section.setAttribute("aria-labelledby", heading.id);
   return section;
 }
@@ -125,6 +132,7 @@ function webSdrBookmarksSection() {
 function webSdrListBookmarks(bookmarks) {
   webSdrAdmin.bookmarks = bookmarks;
   $("web-sdr-bookmark-add").disabled = false;
+  $("web-sdr-copy").disabled = Boolean($("web-sdr-copy").dataset.off);
   const repeaters = webSdrRepeaters();
   const table = pageTable("Name", "Frequency", "Mode", pageEl("span", { className: "visually-hidden", textContent: "Edit or delete" }));
   const body = table.createTBody();

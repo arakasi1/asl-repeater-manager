@@ -8,7 +8,9 @@
 .web-sdr-found dt { color: var(--muted); }
 .web-sdr-found dd { margin: 0; }
 
-#web-sdr-bookmark-add { margin: 0.2rem 0 0.6rem; }
+.web-sdr-bookmark-ways { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0.2rem 0 0.6rem; }
+.web-sdr-bookmark-ways p { margin: 0; }
+.web-sdr-bookmark-ways p:empty { display: none; }
 #web-sdr-bookmarks-table td { vertical-align: middle; }
 #web-sdr-bookmarks-table .web-sdr-bookmark-name { font-weight: 600; overflow-wrap: anywhere; }
 #web-sdr-bookmarks-table .web-sdr-bookmark-channel { font-family: var(--mono); white-space: nowrap; }
@@ -16,8 +18,35 @@
 #web-sdr-bookmarks-table .row-actions { white-space: nowrap; }
 .web-sdr-unshown { display: block; color: var(--muted); font-size: 0.85rem; font-weight: 400; }
 #web-sdr-bookmark-dialog { width: min(24rem, 94vw); }
+
+/* The checklist of the Web SDR's own: the title and what is ticked stay, and the list scrolls between them. */
+#web-sdr-copy-dialog { width: min(42rem, 94vw); max-height: 90vh; max-height: 90dvh; }
+#web-sdr-copy-dialog[open] { display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) auto; overflow: hidden; }
+#web-sdr-copy-dialog > .popup-x { grid-area: 1 / 2; position: static; margin: 0 -0.4rem 0.3rem 0.75rem; }
+#web-sdr-copy-dialog > h2 { grid-area: 1 / 1; margin-bottom: 0.3rem; }
+.web-sdr-copy-body { grid-area: 2 / 1 / auto / -1; overflow: auto; margin: 0 -1rem; padding: 0 1rem 0.5rem; overflow-wrap: anywhere; }
+#web-sdr-copy-said { margin: 0.2rem 0 0.7rem; outline: none; }
+#web-sdr-copy-said .form-error { font-size: inherit; }
+.web-sdr-copy-radios { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.web-sdr-copy-counts { margin: 0 0 0.9rem; padding-left: 1.2rem; color: var(--muted); font-size: 0.9rem; }
+.web-sdr-copy-group { min-width: 0; margin: 0 0 1rem; padding: 0; border: 0; }
+.web-sdr-copy-group legend { float: left; margin-right: 0.8rem; padding: 0; font-weight: 600; line-height: 1.8rem; }
+.web-sdr-copy-group > :not(legend, button) { clear: both; }
+.web-sdr-copy-group .hint { margin: 0; font-size: 0.9rem; }
+.web-sdr-copy-group ul { list-style: none; margin: 0; padding: 0.3rem 0 0; }
+.web-sdr-copy-group li { border-bottom: 1px solid var(--line); }
+#web-sdr-copy-dialog .web-sdr-own { display: grid; grid-template-columns: auto minmax(0, 1fr) 6rem 4.5rem; align-items: baseline; gap: 0.1rem 0.7rem; margin: 0; padding: 0.45rem 0.2rem; cursor: pointer; }
+#web-sdr-copy-dialog .web-sdr-own input { width: auto; margin: 0; align-self: center; }
+.web-sdr-own:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.web-sdr-own-name { font-weight: 600; }
+.web-sdr-own-channel { font-family: var(--mono); white-space: nowrap; }
+.web-sdr-own-notes { grid-column: 2 / -1; display: grid; color: var(--muted); font-size: 0.85rem; }
+.web-sdr-copy-foot { grid-area: 3 / 1 / auto / -1; margin: 0 -1rem -1rem; padding: 0.7rem 1rem 1rem; border-top: 1px solid var(--line); }
+.web-sdr-copy-foot[hidden] { display: none; }
+.web-sdr-copy-foot p { margin: 0 0 0.6rem; }
+.web-sdr-copy-foot p:empty { display: none; }
 @media (pointer: coarse), (max-width: 640px) {
-  #web-sdr-bookmarks-table button { min-height: 44px; min-width: 44px; padding-inline: 0.8rem; font-size: 0.9rem; }
+  #web-sdr-bookmarks-table button, .web-sdr-bookmark-ways button, #web-sdr-copy-dialog button:not(.popup-x) { min-height: 44px; min-width: 44px; padding-inline: 0.8rem; font-size: 0.9rem; }
 }
 @media (max-width: 640px) {
   /* A bookmark in lines: its name over its frequency and mode, with the buttons beside them. */
@@ -26,4 +55,9 @@
   #web-sdr-bookmarks-table td { padding: 0; border: 0; }
   #web-sdr-bookmarks-table .web-sdr-bookmark-name { grid-area: 1 / 1 / 2 / 3; }
   #web-sdr-bookmarks-table .row-actions { grid-area: 1 / 3 / span 2; align-self: center; }
+  /* And one to tick: its frequency and mode under its name. */
+  #web-sdr-copy-dialog .web-sdr-own { grid-template-columns: auto max-content minmax(0, 1fr); padding-block: 0.6rem; }
+  #web-sdr-copy-dialog .web-sdr-own input { width: 1.25rem; height: 1.25rem; grid-row: 1 / span 2; }
+  .web-sdr-own-name { grid-column: 2 / -1; }
+  .web-sdr-copy-foot button { width: 100%; }
 }

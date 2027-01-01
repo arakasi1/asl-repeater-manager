@@ -100,6 +100,7 @@ const ACTION_PHRASES = {
   "add Web SDR bookmark": "Add the Web SDR bookmark[ {target}]",
   "edit Web SDR bookmark": "Edit the Web SDR bookmark[ {target}]",
   "delete Web SDR bookmark": "Delete the Web SDR bookmark[ {target}]",
+  "copy Web SDR bookmarks": "Copy the Web SDR's own bookmarks[ from {target}]",
   "save file": "Save config file[ {target}]",
   "restore file": "Restore config file[ {target}]",
   "download settings backup": "Download a settings backup",

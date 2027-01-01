@@ -40,7 +40,7 @@ Its `nodes.ini` gives every node a `role` and `label` (the event hubs through ho
 
 #### The made-up Web SDR
 
-`url = demo` under `[web_sdr]` in its `asl-rm.ini` gives this demo a made-up [Web SDR](web-sdr.md), for the page to connect to without a receiver. It is a WebSocket at `demo-web-sdr/ws/` on the dashboard's own port and sends what a real OpenWebRX+ sends: the same messages in the same order, and a compressed waterfall of nine lines a second. The captures in [`tests/web_sdr/`](../tests/web_sdr/README.md) are the standard for that. It has no bookmarks of its own yet.
+`url = demo` under `[web_sdr]` in its `asl-rm.ini` gives this demo a made-up [Web SDR](web-sdr.md), for the page to connect to without a receiver. It is a WebSocket at `demo-web-sdr/ws/` on the dashboard's own port and sends what a real OpenWebRX+ sends: the same messages in the same order, and a compressed waterfall of nine lines a second. The captures in [`tests/web_sdr/`](../tests/web_sdr/README.md) are the standard for that. It has about a dozen bookmarks of its own on each band, for the Admin page to [copy from](web-sdr.md#copy-the-web-sdrs-own-bookmarks): each list has every case of the checklist, such as two on one frequency, a text mode, one without sound and one without a name. Those that differ from the site's list show once something was copied and then edited.
 
 | Radio | Band | What is on it |
 | --- | --- | --- |
@@ -155,7 +155,7 @@ The demo's traffic never shows as a difference: both pages get the same recordin
 
 ### Checking the Web SDR dock
 
-`tools/web-sdr-check.sh` opens a running hub demo in a browser, in many windows, and checks the [Web SDR dock](web-sdr.md#the-dock) there: what it shows, hiding, height and what is remembered, the room it leaves at six window sizes, where it must not be, a change of band, connections that end, what it says when there is nothing to show and who gets **Check the setup**, several radios, listening (below), the squelch and the modes, nonsense from the Web SDR, when it lets go (hours pass in a moment there, by the browser's clock), a login that ends, and the made-up one's own page. Run it for every change to the dock, in all three browsers and with the map on and off:
+`tools/web-sdr-check.sh` opens a running hub demo in a browser, in many windows, and checks the [Web SDR dock](web-sdr.md#the-dock) there: what it shows, hiding, height and what is remembered, the room it leaves at six window sizes, where it must not be, a change of band, connections that end, what it says when there is nothing to show and who gets **Check the setup**, several radios, listening (below), the squelch and the modes, nonsense from the Web SDR, when it lets go (hours pass in a moment there, by the browser's clock), a login that ends, the Admin page's list of bookmarks and the copy of the Web SDR's own, and the made-up one's own page. Run it for every change to the dock, in all three browsers and with the map on and off:
 
 ```bash
 tools/web-sdr-check.sh 8701                                       # a demo from tools/demo.sh start hub 8701
