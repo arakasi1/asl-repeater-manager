@@ -1,3 +1,17 @@
+asl-repeater-manager (1.7.0) unstable; urgency=medium
+
+  * New: a Web SDR's live waterfall and audio on the dashboard. Name an OpenWebRX or OpenWebRX+ receiver (1.2.0 or later), your own or someone else's, with url under [web_sdr] in asl-rm.ini, and a dock along the bottom of the page shows its band with your repeaters marked at their frequencies. Without that setting nothing changes.
+  * Click a repeater, a bookmark or anywhere on the waterfall to hear it over the air, whether or not the repeater is linked. Nothing plays until someone clicks. The squelch sets itself, and a menu picks another mode: FM, AM, USB, LSB, CW and six digital ones. On a digital call the page shows who is talking, as far as the Web SDR says.
+  * On a phone, a link above the map opens a full page for it instead of the dock.
+  * Nobody can change the Web SDR's band from the dashboard. Pages that are only watching let go of their places: in a hidden tab, after 4 hours without use, for a moment each hour so that the radio can return to its scheduled band, and when the Web SDR gets busy.
+  * access = login keeps it to people who are logged in. By default everyone who may watch the network gets it. Viewers' browsers connect straight to the Web SDR, so they can read its address and its coordinates, and its owner sees theirs. Ask the owner first if it isn't yours.
+  * If your dashboard is on HTTPS, the Web SDR needs an HTTPS address too, or browsers won't connect. Check, on the new Web SDR tab of the Admin page, tries it from your browser and says what is wrong.
+  * On that tab admins also keep a list of bookmarks, other frequencies to name in the dock, and can copy the Web SDR's own. They are in the settings backup. Restoring the users from a backup made before this release empties that list.
+  * OpenWebRX+ bans an address for 12 hours after about five connections within a few seconds, such as a browser that restores several dashboard tabs. Its owner can turn that off in its general settings. The new docs page, docs/web-sdr.md, has this and the rest.
+  * The hub demo has a made-up Web SDR, so you can try all of it without a receiver.
+
+ -- Cody Anderson <70287898+arakasi1@users.noreply.github.com>  Fri, 01 Jan 2027 15:28:46 -0700
+
 asl-repeater-manager (1.6.0) unstable; urgency=medium
 
   * The network map's time-out warning now counts what app_rpt's time-out really counts: how long the repeater has transmitted without a break, whoever talks. Before, it counted from the talker's own key-up, so after a quick reply a repeater could time out while the map still showed minutes left.
