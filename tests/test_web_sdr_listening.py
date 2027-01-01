@@ -193,7 +193,8 @@ ON_VHF = config(sdr_id="vhf", profile_id="2m", center_freq=146_900_000, samp_rat
 ON_70CM = config(sdr_id="vhf", profile_id="70cm", center_freq=444_000_000, samp_rate=2_048_000)
 ON_UHF = config(sdr_id="uhf", profile_id="70cm", center_freq=448_600_000, samp_rate=2_400_000)
 NAMES = ["text", {"type": "profiles", "value": [{"id": "vhf|2m", "name": "VHF 2 m"}, {"id": "vhf|70cm", "name": "VHF 70 cm"}, {"id": "uhf|70cm", "name": "UHF 70 cm"}]}]
-OPENING = [["open"], ["text", GREETING], config(fft_size=64, fft_compression="none", audio_compression="adpcm", max_clients=20), ON_VHF, NAMES, LINE]
+OPEN = ["squelch", -150]  # by hand, so that all that comes is meant to be heard. What Auto makes of it is test_web_sdr_squelch.py's
+OPENING = [["open"], ["text", GREETING], config(fft_size=64, fft_compression="none", audio_compression="adpcm", max_clients=20), ON_VHF, NAMES, OPEN, LINE]
 SOUND = ["binary", base64.b64encode(b"\x02SYNC\0\0\0\0" + b"\x17" * 40).decode()]
 SETTLES = ["wait", 300]  # until what was on its way when it tuned has gone by
 FM_ONLY = {"mod": "nfm", "low_cut": -4000, "high_cut": 4000, "secondary_mod": False}
@@ -285,9 +286,9 @@ class ListenTests(unittest.TestCase):
 
     def test_it_waits_for_the_radio_this_browser_chose(self) -> None:
         moves = [config(profile_id=None, center_freq=None, samp_rate=None), ON_UHF, LINE]
-        log = visit(*OPENING[:3], ["click", 448_500_000], *OPENING[3:], SETTLES, *moves, SETTLES, SOUND, radio="uhf")
+        log = visit(*OPENING[:3], ["click", 448_500_000], *OPENING[3:], SETTLES, *moves, OPEN, SETTLES, SOUND, radio="uhf")
         self.assertEqual(states(log), ["waiting", "on"])
-        self.assertEqual([message["type"] for message in sent(log)], ["setsdr", "connectionproperties", "dspcontrol", "dspcontrol"])
+        self.assertEqual([message["type"] for message in sent(log)], ["setsdr", "connectionproperties", "dspcontrol", "dspcontrol", "dspcontrol"])
         self.assertEqual(sounds(log), 1)
 
     def test_a_radio_that_never_comes_keeps_nobody_waiting(self) -> None:
@@ -304,8 +305,8 @@ class BandChangeTests(unittest.TestCase):
 
     def test_still_in_range_it_is_silent_until_it_has_tuned_again(self) -> None:
         first, second = config(samp_rate=2_048_000, profile_id="2m-high", start_offset_freq=297_140_000), config(center_freq=147_000_000)
-        log = visit(*self.PLAYS, first, SOUND, second, SOUND, SETTLES, SOUND)
-        self.assertEqual([message.get("params", {}).get("offset_freq") for message in sent(log)[3:]], [None, 300_000, None])
+        log = visit(*self.PLAYS, first, SOUND, second, OPEN, SOUND, SETTLES, SOUND)
+        self.assertEqual([message.get("params", {}).get("offset_freq") for message in sent(log)[3:6]], [None, 300_000, None])
         self.assertEqual([entry[0] for entry in of(log, "sound")], [0.3, 0.6])
         self.assertEqual(set(states(log)), {"on"})
         self.assertEqual(len(of(log, "silence")) >= 2, True)
@@ -317,7 +318,7 @@ class BandChangeTests(unittest.TestCase):
         self.assertEqual(sounds(log), 1)
         log = visit(*self.PLAYS, ON_70CM, ON_VHF, LINE, SETTLES, SOUND)
         self.assertEqual([of(log, "listen")[-1][2:], sounds(log)], [["off", ""], 1], "back in range it still takes a click")
-        log = visit(*self.PLAYS, ON_70CM, ["click", 444_350_000], SETTLES, SOUND)
+        log = visit(*self.PLAYS, ON_70CM, OPEN, ["click", 444_350_000], SETTLES, SOUND)
         self.assertEqual([of(log, "listen")[-1][2:], sounds(log)], [["on", ""], 2])
 
     def test_another_click_while_the_band_changes_leaves_no_squelch_open(self) -> None:

@@ -30,6 +30,8 @@ function webSdrAddress(url, page) {
 //   band(band)     the band shown now (webSdrBand), or null from the first sign of a change until all of it is known
 //   line(levels)   a waterfall line of that band (webSdrLines)
 //   sound(data)    an audio message after its type byte, whatever the band is: webSdrSound loses its place without one (optional)
+//   meter(level)   the level on the channel that is tuned, in dB on the squelch's scale; four times a second once sound was started,
+//                  also while nobody is heard (optional)
 //   modes()        `modes` is known, or another (optional)
 //   radios()       `radios` is another list (optional)
 //   radioless()    the Web SDR has no radio that works; it stays connected, and a band follows once one does (optional)
@@ -157,6 +159,8 @@ function webSdrConnect(address, on, { open = (to) => new WebSocket(to), clock = 
     } else if (type === "clients") {
       taken = value;
       on.places?.();
+    } else if (type === "smeter") { // a power, and not in dB
+      if (Number.isFinite(value) && value > 0) on.meter?.(10 * Math.log10(value));
     } else if (type === "features") {
       features = new Set(Object.entries(value ?? {}).slice(0, WEB_SDR_OFFERS).filter(([, has]) => has === true).map(([name]) => name));
       offer();

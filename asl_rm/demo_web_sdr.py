@@ -42,6 +42,7 @@ log = logging.getLogger("asl_rm")
 GREETING = "CLIENT DE SERVER server=openwebrx version=v1.2.135"
 WATERFALL, AUDIO = b"\x01", b"\x02"  # the first byte of a binary message says what it is
 LINES_A_SECOND = 9
+METER_PIECES = 4  # of sound to one reading of a listener's level: four readings a second
 PLACES = 20  # viewers at once, as on a real one; the next is told that it is full
 # Connections at once: room for those being told so, and for those that haven't said hello.
 SOCKETS = 2 * PLACES
@@ -161,7 +162,7 @@ class Viewer:
             self.send(message)
 
     def play(self) -> None:
-        """Send it what its receiver hears, until it moves to another radio or leaves."""
+        """Send it what its receiver hears and how strong that is, until it moves to another radio or leaves."""
         if self._playing is None and self.receiver is not None:
             self._playing = asyncio.create_task(self._play(), name="made-up Web SDR: sound")
 
@@ -173,10 +174,14 @@ class Viewer:
     async def _play(self) -> None:
         clock = asyncio.get_running_loop().time
         due = clock()
+        pieces = 0
         while True:
             audio = self.radio.hear(self.receiver)
             if audio is not None:
                 self.send(AUDIO + audio)
+            pieces += 1
+            if pieces % METER_PIECES == 0 and (level := self.radio.meter(self.receiver)) is not None:
+                self.send(_message("smeter", level))
             due = max(due + SECONDS, clock() - 4 * SECONDS)  # in step, or a page would run out of it
             await asyncio.sleep(due - clock())
 
@@ -285,6 +290,10 @@ class Radio:
     def hear(self, receiver: Receiver) -> bytes | None:
         """A listener's next audio. One that is silent sends none of that either."""
         return None if self._silent else receiver.hear(self.band, self._air.signals(self.band, self._clock()))
+
+    def meter(self, receiver: Receiver) -> float | None:
+        """How strong what a listener is tuned to is now, which comes with and without sound."""
+        return None if self._silent else receiver.meter(self.band, self._air.signals(self.band, self._clock()))
 
     def _tell(self, message: str | bytes) -> None:
         for viewer in self.viewers:

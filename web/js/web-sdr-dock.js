@@ -8,7 +8,8 @@
 // has ended where it takes one to have the Web SDR, js/expiry.js has all of it taken away (webSdrEnd).
 //
 // A click on a repeater or on the waterfall listens (#400): js/web-sdr-listen.js decides what is heard, js/web-sdr-tuner.js has
-// the waterfall's part. Anything else on the page that wants quiet calls webSdrStop, which does what Stop does.
+// the waterfall's part. The squelch sets itself or is set by hand, and a menu has the modes (#401). Anything else on the page
+// that wants quiet calls webSdrStop, which does what Stop does.
 //
 // app.js calls wireWebSdr on the live dashboard, never on a full page or the map-only page, where the server gave this
 // person a Web SDR. Uses app.js's state and loggedIn, and js/network.js's labelBesideFrequency, only when called.
@@ -17,14 +18,16 @@ const WEB_SDR_KEY = "asl-rm-web-sdr-dock";
 const WEB_SDR_PHONE = "(max-width: 640px), (max-height: 480px)"; // a phone gets no dock
 const WEB_SDR_GAP = 4; // pixels between two repeaters' names
 const WEB_SDR_VOLUME = 0.7; // where nobody has chosen
+const WEB_SDR_SQUELCH = { least: -120, most: 0 }; // dB: the slider's ends, from below a good receiver's noise to all it can take
 
 // hidden, tall, radio, volume: what this browser chose. dock, tab: the two elements, of which one shows at most. placed: the site's
 // nodes with a frequency (webSdrPlaced). bookmarks: the site's, less any on a repeater's channel; playable: those in a mode that
 // the Web SDR has, as far as is known. when: the connection, over all its tries (webSdrWhen). band, name: what is drawn and
 // what the Web SDR calls itself, which both outlive a connection. listen, player, tuner: what is heard (webSdrListen), the
-// browser's sound (webSdrPlayer) and the waterfall to click on (webSdrTuner). frame: the browser's, asked for to paint in. ahead: how far
-// the dashboard's clock is ahead of this browser's, in ms, by what its replies say (app.js's api, webSdrAhead).
-const webSdr = { hidden: false, tall: false, radio: "", volume: WEB_SDR_VOLUME, dock: null, tab: null, picture: null, placed: [], bookmarks: [], playable: [], when: null, listen: null, player: null, tuner: null, band: null, name: "", frame: 0, phone: null, ahead: 0 };
+// browser's sound (webSdrPlayer) and the waterfall to click on (webSdrTuner). frame, meter: the browser's, asked for to paint in,
+// all of it and the squelch's bar alone. ahead: how far the dashboard's clock is ahead of this browser's, in ms, by what its
+// replies say (app.js's api, webSdrAhead).
+const webSdr = { hidden: false, tall: false, radio: "", volume: WEB_SDR_VOLUME, dock: null, tab: null, picture: null, placed: [], bookmarks: [], playable: [], when: null, listen: null, player: null, tuner: null, band: null, name: "", frame: 0, meter: 0, phone: null, ahead: 0 };
 
 function webSdrEl(tag, className = "", ...children) {
   const element = document.createElement(tag);
@@ -63,8 +66,15 @@ function wireWebSdr() {
       webSdr.listen.band(band);
       if (band) webSdrShowBand(band);
     },
-    line: (levels) => webSdr.picture.add(levels, webSdr.when.link.settings),
+    line: (levels) => {
+      webSdr.picture.add(levels, webSdr.when.link.settings);
+      webSdr.listen.line(levels);
+    },
     sound: (data) => webSdr.listen.sound(data),
+    meter: (level) => {
+      webSdr.listen.meter(level);
+      webSdr.meter ||= requestAnimationFrame(webSdrPaintMeter);
+    },
     gone: () => webSdr.listen.gone(),
     radios: () => {
       webSdr.listen.radios();
@@ -148,7 +158,7 @@ function webSdrBuild() {
   sizes.observe(tab);
 }
 
-// What plays, Listen or Stop, and the volume.
+// What plays and in which mode, Listen or Stop, the volume and the squelch.
 function webSdrSoundPart() {
   const now = webSdrEl("span", "web-sdr-now", webSdrEl("span"), webSdrEl("span", "web-sdr-why"));
   now.setAttribute("role", "status");
@@ -162,7 +172,27 @@ function webSdrSoundPart() {
     webSdr.listen.turn(volume.value / 100);
     webSdrRemember({ volume: webSdr.listen.audible });
   });
-  return webSdrEl("span", "web-sdr-sound", now, play, volume);
+  const mode = webSdrEl("select", "web-sdr-mode");
+  mode.title = "Mode";
+  mode.setAttribute("aria-label", "Mode");
+  mode.addEventListener("change", () => webSdr.listen.mode(WEB_SDR_MODES.find(({ key }) => key === mode.value)));
+  return webSdrEl("span", "web-sdr-sound", now, mode, play, volume, webSdrSquelchPart());
+}
+
+// The squelch's slider, with the level on the channel behind it, and Auto.
+function webSdrSquelchPart() {
+  const level = webSdrEl("input", "web-sdr-level");
+  Object.assign(level, { type: "range", min: WEB_SDR_SQUELCH.least, max: WEB_SDR_SQUELCH.most, step: 1, title: "Squelch. The bar is the signal" });
+  level.setAttribute("aria-label", "Squelch");
+  level.addEventListener("input", () => webSdr.listen.squelchTo(Number(level.value) <= WEB_SDR_SQUELCH.least ? WEB_SDR_OPEN : Number(level.value)));
+  const meter = webSdrEl("span", "web-sdr-meter", webSdrEl("span"));
+  meter.setAttribute("aria-hidden", "true"); // it never stands still
+  const auto = webSdrButton("Auto", () => webSdr.listen.squelchTo(null));
+  auto.classList.add("web-sdr-auto");
+  auto.title = "The squelch sets itself, a little above the noise beside the frequency";
+  const name = webSdrEl("span", "", "Squelch");
+  name.setAttribute("aria-hidden", "true"); // the slider has it
+  return webSdrEl("span", "web-sdr-squelch", name, webSdrEl("span", "web-sdr-slide", meter, level), auto);
 }
 
 // A frequency as the dock writes it: the name of what is there, if anything, the frequency, and the mode it is heard in.
@@ -242,6 +272,7 @@ function webSdrEnd() {
   when.stop();
   webSdr.player.close();
   cancelAnimationFrame(webSdr.frame);
+  cancelAnimationFrame(webSdr.meter);
   dock.remove();
   tab.remove();
   webSdr.dock = webSdr.tab = null;
@@ -306,20 +337,28 @@ function webSdrPaintSound() {
   const { state: does, tuned, words, can } = listen;
   const named = tuned && can ? webSdrNamed(tuned.frequency, tuned.mode) : "";
   const hint = band && when.state === "watching" && !words ? "Click a repeater or the waterfall to listen" : "";
-  const text = { on: `🔊 ${named}`, waiting: `Tuning to ${named}…`, muted: `🔇 ${named}, muted` }[does] ?? (named || hint);
+  const [start, end] = { on: ["🔊 ", ""], waiting: ["Tuning to ", "…"], muted: ["🔇 ", ", muted"] }[does] ?? ["", ""];
+  const text = named ? `${start}${named}${end}` : hint;
   const now = dock.querySelector(".web-sdr-now");
   now.classList.toggle("on", does === "on");
   now.classList.toggle("idle", !named);
   const [first, why] = now.children;
-  if (first.textContent !== text) first.textContent = text; // or a screen reader says it again
+  if (first.textContent !== text) { // or a screen reader says it again
+    first.textContent = text;
+    // To see, the mode is in the menu beside it.
+    if (named) first.replaceChildren(text.slice(0, -` ${tuned.mode.name}${end}`.length), webSdrEl("span", "visually-hidden", ` ${tuned.mode.name}`), end);
+  }
   if (why.textContent !== words) why.textContent = words;
   const play = dock.querySelector(".web-sdr-play");
-  const left = document.activeElement === play;
   play.textContent = listen.active ? "Stop" : "Listen";
   const volume = dock.querySelector(".web-sdr-volume");
   if (Number(volume.value) !== Math.round(listen.volume * 100)) volume.value = listen.volume * 100; // Listen ends being muted
+  const part = dock.querySelector(".web-sdr-sound");
+  const held = part.contains(document.activeElement);
   play.hidden = volume.hidden = !named;
-  if (left && play.hidden) dock.querySelector(".web-sdr-taller").focus();
+  webSdrPaintModes(named ? tuned.mode : null);
+  webSdrPaintSquelch(named ? tuned.mode : null);
+  if (held && !document.activeElement.getClientRects().length) dock.querySelector(play.hidden ? ".web-sdr-taller" : ".web-sdr-mode").focus();
   for (const mark of dock.querySelectorAll(".web-sdr-mark, .web-sdr-book")) {
     const here = Boolean(named) && Number(mark.dataset.frequency) === tuned.frequency;
     mark.classList.toggle("on", here && listen.active);
@@ -328,6 +367,42 @@ function webSdrPaintSound() {
   }
   dock.querySelector(".web-sdr-tuned").classList.toggle("on", listen.active);
   tuner.paint();
+}
+
+// The menu of the modes that the Web SDR has, and the one that is tuned in any case.
+function webSdrPaintModes(tuned) {
+  const pick = webSdr.dock.querySelector(".web-sdr-mode");
+  pick.hidden = !tuned;
+  if (!tuned) return;
+  const modes = WEB_SDR_MODES.filter(({ key }) => key === tuned.key || webSdrHasMode(webSdr.when.link, key));
+  if (!modes.some(({ key }) => key === tuned.key)) modes.push(tuned); // a bookmark can be in one of the Web SDR's own
+  const same = modes.length === pick.length && modes.every(({ key }, index) => key === pick[index].value);
+  if (!same) pick.replaceChildren(...modes.map(({ key, name }) => new Option(name, key))); // this would close it, if someone has it open
+  pick.value = tuned.key;
+}
+
+// The squelch, in the modes that have one. Auto moves the slider too.
+function webSdrPaintSquelch(tuned) {
+  const part = webSdr.dock.querySelector(".web-sdr-squelch");
+  part.hidden = !tuned?.squelched;
+  if (part.hidden) return;
+  const { auto, level } = webSdr.listen.squelch;
+  const slider = part.querySelector("input");
+  if (level !== null && Number(slider.value) !== Math.round(level)) slider.value = level; // the browser keeps it between the ends
+  const words = level === null ? "automatic" : level <= WEB_SDR_SQUELCH.least ? "open" : `${Math.round(level)} dB`;
+  if (slider.getAttribute("aria-valuetext") !== words) slider.setAttribute("aria-valuetext", words);
+  part.querySelector(".web-sdr-auto").setAttribute("aria-pressed", auto);
+  webSdrPaintMeter();
+}
+
+// How strong the channel is, behind the slider. By itself, since it comes several times a second and nothing else changes with it.
+function webSdrPaintMeter() {
+  webSdr.meter = 0;
+  const { least, most } = WEB_SDR_SQUELCH;
+  const { signal, squelch: { level } } = webSdr.listen;
+  const bar = webSdr.dock.querySelector(".web-sdr-meter span");
+  bar.style.width = `${signal === null ? 0 : Math.max(0, Math.min(1, (signal - least) / (most - least))) * 100}%`;
+  bar.classList.toggle("heard", signal !== null && level !== null && signal > level);
 }
 
 // While a band changes the last one stays, since the next is known a moment later.

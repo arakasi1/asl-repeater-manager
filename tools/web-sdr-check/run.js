@@ -113,11 +113,20 @@ async function checkWebSdr(page, { port, shots, user, only }) {
   const mark = (tab, name) => tab.locator(".web-sdr").getByRole("button", { name }); // with the map off its card is a button too
   const now = async (tab) => {
     await tab.waitForFunction(() => !webSdr.frame); // it is painted
-    return (await tab.locator(".web-sdr-now").innerText()).replace(/\s+/g, " ");
+    return (await tab.locator(".web-sdr-now > span").allTextContents()).filter(Boolean).join(" ");
   };
   const does = (tab, state) => tab.waitForFunction((wanted) => webSdr.listen.state === wanted && !webSdr.frame, state);
-  const sent = (tab, from = 1) => tab.sockets.at(-1).sent.slice(from).map((text) => JSON.parse(text)).map(({ type, action, params }) => (type === "dspcontrol" ? action ?? params : type));
-  const tunes = (offset) => ["connectionproperties", { squelch_level: -150, offset_freq: offset, mod: "nfm", low_cut: -4000, high_cut: 4000, secondary_mod: false }, "start"];
+  // What the page sent after the hello. Auto's level in the demo, 10 dB over the noise in FM, is "auto" here.
+  const sent = (tab, from = 1) => tab.sockets.at(-1).sent.slice(from).map((text) => JSON.parse(text)).map(({ type, action, params }) => {
+    if (Math.abs(params?.squelch_level + 40.8) < 0.5) params.squelch_level = "auto";
+    return type === "dspcontrol" ? action ?? params : type;
+  });
+  // The same once so many have come: what the page has sent reaches the check a moment later.
+  const sends = async (tab, count, from) => {
+    await until(() => sent(tab).length >= count);
+    return sent(tab, from);
+  };
+  const tunes = (offset) => ["connectionproperties", { squelch_level: "auto", offset_freq: offset, mod: "nfm", low_cut: -4000, high_cut: 4000, secondary_mod: false }, "start"];
   const showing = (tab) => tab.evaluate(() => [...document.querySelectorAll(".web-sdr, .web-sdr-tab")]
     .filter((element) => element.checkVisibility({ visibilityProperty: true })).map((element) => (element.matches("button") ? "web-sdr-tab" : "web-sdr")));
 
@@ -582,9 +591,14 @@ async function checkWebSdr(page, { port, shots, user, only }) {
     async hushed() {
       const tab = await open({ sound: true, browserClock: "2026-12-31T12:00:00Z" });
       await drawn(tab, 5);
+      // Up to three times: on a busy computer the recording can begin too late for a chime, or end too early.
       const chimes = async (index) => {
-        const [all] = await Promise.all([record(tab, 1), tab.evaluate(() => chime())]);
-        return [880, 1320].map((hertz) => strength(all[index], hertz) > 10 * strength(all[index], 1100) && strength(all[index], hertz) > 0.001);
+        let notes = [];
+        for (let turn = 0; turn < 3 && !(notes.length && notes.every(Boolean)); turn += 1) {
+          const [all] = await Promise.all([record(tab, 1.5), tab.waitForTimeout(200).then(() => tab.evaluate(() => chime()))]);
+          notes = [880, 1320].map((hertz) => strength(all[index], hertz) > 10 * strength(all[index], 1100) && strength(all[index], hertz) > 0.001);
+        }
+        return notes;
       };
       await tab.mouse.click(700, 300); // the browser wants a click first
       await tab.evaluate(() => chime());
@@ -592,6 +606,7 @@ async function checkWebSdr(page, { port, shots, user, only }) {
       is("the chime, before anyone listens", await chimes(0), [true, true]);
       await tab.mouse.click(...await at(tab, SIMPLEX));
       await does(tab, "on");
+      await tab.getByRole("slider", { name: "Squelch" }).press("Home"); // open, so that there is something to hear all the time
       const mine = (seconds) => heard(tab, seconds, 1);
       const steady = () => until(async () => (await mine()).tones.some((hertz) => Math.abs(hertz - TONE) < 8));
       is("it plays", await steady() || await steady());
@@ -601,11 +616,10 @@ async function checkWebSdr(page, { port, shots, user, only }) {
       const volume = tab.getByRole("slider", { name: "Volume" });
       const saved = () => tab.evaluate(() => JSON.parse(localStorage.getItem("asl-rm-web-sdr-dock"))?.volume);
       const loud = async () => (await mine(0.5)).loud;
-      const full = await loud();
+      let full = 0; // a busy computer leaves gaps
+      await until(async () => { full = await loud(); return full > 0.05; });
       await volume.fill("35");
-      await tab.waitForTimeout(100);
-      const half = await loud();
-      is("the volume: quieter", half > 0.005 && half < full * 0.6);
+      is("the volume: quieter", await until(async () => { const half = await loud(); return half > 0.005 && half < full * 0.6; }));
       is("the volume: remembered", await saved(), 0.35);
       await volume.fill("0");
       await does(tab, "muted");
@@ -643,6 +657,124 @@ async function checkWebSdr(page, { port, shots, user, only }) {
       await drawn(tab, 5);
       is("the volume: still that after a reload", await tab.locator(".web-sdr-volume").inputValue(), "35");
       await done("hushed", tab);
+    },
+
+    // The squelch sets itself, so an empty channel is silent from the first moment, and whoever talks is heard. By hand it can be
+    // anything, until Auto or another band.
+    async squelches() {
+      let socket = null;
+      const tab = await open({ sound: true, fake: (one) => {
+        socket = one;
+        one.connectToServer();
+      } });
+      await drawn(tab, 5);
+      const slider = tab.getByRole("slider", { name: "Squelch" });
+      const auto = tab.getByRole("button", { name: "Auto", exact: true });
+      const play = tab.locator(".web-sdr-play");
+      const empty = async (megahertz) => tab.mouse.click(...await at(tab, megahertz));
+      await empty(146.2);
+      is("nobody on it: silent from the click on", (await heard(tab, 2)).loud, 0);
+      is("Auto's level, and the signal below it", await tab.evaluate(() => {
+        const { squelch: { auto: itself, level }, signal } = webSdr.listen;
+        return [itself, Math.abs(level + 40.8) < 0.5, Math.abs(signal + 50.8) < 0.5];
+      }), [true, true, true]);
+      is("the slider shows it", [await slider.inputValue(), await slider.getAttribute("aria-valuetext"), await auto.getAttribute("aria-pressed")], ["-41", "-41 dB", "true"]);
+      await empty(SIMPLEX);
+      is("somebody talks: it opens", await plays(tab));
+      if (shots) await tab.screenshot({ path: `${shots}/squelch-open.png` });
+      is("and shuts after them", await until(async () => (await heard(tab)).loud === 0));
+      is("the signal says the same", await until(() => tab.evaluate(() => webSdr.listen.signal < webSdr.listen.squelch.level)));
+
+      await empty(146.2);
+      await does(tab, "on");
+      await slider.press("Home");
+      is("by hand, fully open: hiss", await until(async () => (await heard(tab)).loud > 0.005));
+      is("by hand: Auto is off", [await auto.getAttribute("aria-pressed"), await slider.getAttribute("aria-valuetext"), sent(tab).at(-1)], ["false", "open", { squelch_level: -150 }]); // heard, so it was sent
+      if (shots) await tab.screenshot({ path: `${shots}/squelch-by-hand.png` });
+      const before = sent(tab).length;
+      const took = await slider.evaluate((element) => new Promise((next) => {
+        const began = performance.now();
+        let level = -120;
+        const move = setInterval(() => {
+          element.value = level += 1;
+          element.dispatchEvent(new Event("input", { bubbles: true }));
+          if (level === -20) { clearInterval(move); next(performance.now() - began); }
+        }, 10);
+      }));
+      is("dragged: its last place arrives", await until(() => sent(tab).at(-1).squelch_level === -20));
+      is("dragged: with few messages", sent(tab).length - before <= took / 200 + 2);
+      await empty(146.3);
+      is("by hand it stays for another frequency", await until(() => sent(tab).at(-2).offset_freq === -600_000) && sent(tab).at(-2).squelch_level, -20);
+      await auto.press("Enter");
+      is("Auto: back to its own", await until(async () => sent(tab).at(-1).squelch_level === "auto" && await auto.getAttribute("aria-pressed") === "true"));
+
+      // Readings without end: the bar moves once a frame at most, and a screen reader is told of none of them.
+      const painted = tab.evaluate(async () => {
+        let [moves, words] = [0, 0];
+        const bar = new MutationObserver((all) => { moves += all.length; });
+        bar.observe(document.querySelector(".web-sdr-meter"), { attributes: true, subtree: true });
+        const said = new MutationObserver((all) => { words += all.length; });
+        for (const element of document.querySelectorAll(".web-sdr [role=status], .web-sdr-level")) said.observe(element, { attributes: true, characterData: true, childList: true, subtree: true });
+        const frames = await new Promise((next) => {
+          let count = 0;
+          const end = performance.now() + 1000;
+          const frame = () => { count += 1; if (performance.now() < end) requestAnimationFrame(frame); else next(count); };
+          requestAnimationFrame(frame);
+        });
+        return { few: moves <= 2 * frames + 2, some: moves > 0, words, hidden: document.querySelector(".web-sdr-meter").getAttribute("aria-hidden") };
+      });
+      for (let turn = 0; turn < 3000; turn += 1) socket.send(JSON.stringify({ type: "smeter", value: 10 ** -(3 + (turn % 20) / 10) }));
+      is("readings without end", await painted, { few: true, some: true, words: 0, hidden: "true" });
+
+      await slider.press("End");
+      await play.click();
+      const config = (value) => socket.send(JSON.stringify({ type: "config", value }));
+      config({ samp_rate: 2_048_000, profile_id: "2m-high" });
+      config({ center_freq: 147_000_000 });
+      await tab.waitForFunction(() => document.querySelector(".web-sdr-band").innerText.includes("145.976"));
+      await tab.waitForFunction(() => !webSdr.frame);
+      is("another band: Auto again", await auto.getAttribute("aria-pressed"), "true");
+      await tab.reload();
+      await drawn(tab, 5);
+      is("a reload: nothing of it is remembered", [await tab.evaluate(() => webSdr.listen.squelch), await tab.evaluate(() => Object.keys(localStorage).filter((key) => /squelch/i.test(key + localStorage[key])))], [{ auto: true, level: null }, []]);
+      await done("squelches", tab);
+    },
+
+    // The menu beside what is playing, and the digital modes, which have no squelch.
+    async modes() {
+      for (const [theme, width] of [["dark", 1440], ["light", 700], ["dark", 641]]) {
+        const tab = await open({ theme, width, fake: (one) => {
+          const server = one.connectToServer();
+          server.onMessage((text) => one.send(typeof text === "string" && text.includes('"features"') ? text.replace('"digital_voice_m17": true', '"digital_voice_m17": false') : text));
+        } });
+        await drawn(tab, 5);
+        const menu = tab.getByRole("combobox", { name: "Mode" });
+        const squelch = tab.getByRole("slider", { name: "Squelch" });
+        is(`modes, ${width}: none before something is tuned`, [await menu.isVisible(), await squelch.isVisible()], [false, false]);
+        await mark(tab, "Ridge Hill").click();
+        await does(tab, "on");
+        is(`modes, ${width}: all but the one it lacks`, [await menu.locator("option").allInnerTexts(), await menu.inputValue()], [["FM", "AM", "USB", "LSB", "CW", "DMR", "YSF", "D-STAR", "NXDN", "P25"], "nfm"]);
+        const inside = async (what) => {
+          const [dock, head, fall] = [await box(tab, ".web-sdr"), await box(tab, ".web-sdr-head"), await box(tab, ".web-sdr-fall")];
+          const parts = await tab.locator(".web-sdr-head :is(button, select, input, a)").evaluateAll((all) => all.map((one) => one.getBoundingClientRect()).filter((one) => one.width).every(({ left, right }) => left >= 0 && right <= innerWidth));
+          is(`${what}, ${width}: there is room`, [parts, head.bottom <= fall.top, fall.bottom - fall.top >= 80, Math.round(dock.bottom), await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth)], [true, true, true, 900, true]);
+          if (shots) await tab.screenshot({ path: `${shots}/${what}-${theme}-${width}.png` });
+        };
+        await inside("mode-fm");
+        const count = (await sends(tab, 3)).length;
+        await menu.selectOption("DMR");
+        await does(tab, "on");
+        is(`modes, ${width}: what it sends`, await sends(tab, count + 3, 1 + count), ["connectionproperties", { squelch_level: -150, offset_freq: 400_000, mod: "dmr", low_cut: -6250, high_cut: 6250, secondary_mod: false }, "start"]);
+        is(`modes, ${width}: what it says`, [await now(tab), await squelch.isVisible(), await tab.getByRole("button", { name: "Auto", exact: true }).isVisible()], ["🔊 Ridge Hill 147.300 DMR", false, false]);
+        await inside("mode-dmr");
+        await tab.locator(".web-sdr-play").click();
+        is(`modes, ${width}: Stop closes the squelch and goes to FM`, (await sends(tab, count + 5)).slice(count + 3), [{ squelch_level: 100 }, { mod: "nfm", low_cut: -4000, high_cut: 4000, secondary_mod: false }]);
+        await menu.selectOption("USB");
+        is(`modes, ${width}: picked after Stop it plays nothing`, [await now(tab), await tab.evaluate(() => webSdr.listen.state), sent(tab).length], ["Ridge Hill 147.300 USB", "off", count + 5]);
+        await mark(tab, "Ridge Hill").click();
+        is(`modes, ${width}: the next click is FM again`, [await now(tab), await menu.inputValue()], ["🔊 Ridge Hill 147.300 FM", "nfm"]);
+        await done(`modes, ${width}`, tab);
+      }
     },
 
     // The band changes under a listener. Here only for this page, by messages put in between.
@@ -805,8 +937,11 @@ async function checkWebSdr(page, { port, shots, user, only }) {
         await book("Snow Canyon").click();
         await does(tab, "on");
         is(`${what}: one plays in its own mode`, [await now(tab), sent(tab)[1].mod, sent(tab)[1].offset_freq, await book("Snow Canyon").getAttribute("aria-current")], ["🔊 Snow Canyon 147.180 DMR", "dmr", 280_000, "true"]);
+        const beside = async () => [await tab.getByRole("combobox", { name: "Mode" }).evaluate((menu) => menu.selectedOptions[0].text), await tab.getByRole("slider", { name: "Squelch" }).isVisible()];
+        is(`${what}: with its mode in the menu, and no squelch`, await beside(), ["DMR", false]);
         await book("Transit").click();
         is(`${what}: also in one that only the Web SDR has`, [await now(tab), sent(tab).at(-2).mod, sent(tab).at(-2).low_cut], ["🔊 Transit 147.660 TETRA", "tetra", -12500]);
+        is(`${what}: and the menu has that too`, await beside(), ["TETRA", false]);
         const before = sent(tab).length;
         await book("Fusion").hover();
         is(`${what}: one it can't play says why`, await all(tab, "Fusion").innerText(), "Fusion 147.400 YSF The Web SDR has no YSF");
@@ -832,7 +967,7 @@ async function checkWebSdr(page, { port, shots, user, only }) {
         await tab.keyboard.press("ArrowRight");
         is(`${what}: and goes from one to the next`, [await on(), await all(tab, "Simplex calling").isVisible()], ["Simplex calling 146.520 FM", true]);
         await tab.keyboard.press("Enter");
-        is(`${what}: Enter listens`, await now(tab), "🔊 Simplex calling 146.520 FM");
+        is(`${what}: Enter listens`, [await now(tab), await beside()], ["🔊 Simplex calling 146.520 FM", ["FM", true]]);
         await tab.keyboard.press("End");
         is(`${what}: to the last`, [await on(), (await box(tab, ".web-sdr-book:focus .web-sdr-book-all")).right <= width], ["A long name at the high edge 148.095 FM", true]);
         await tab.keyboard.press("Tab");
@@ -1102,7 +1237,7 @@ async function checkWebSdr(page, { port, shots, user, only }) {
   // more would leave it busy.
   const wanted = Object.keys(parts).filter((name) => !only.length || only.includes(name));
   const alone = ["band", "pressed", "radios", "own", "busy", "listed"].filter((name) => wanted.includes(name));
-  const longest = ["room", "small", "states", "listens", "hushed"]; // first, so that none of them is left over
+  const longest = ["room", "small", "states", "listens", "hushed", "squelches"]; // first, so that none of them is left over
   const together = wanted.filter((name) => !alone.includes(name)).sort((a, b) => longest.includes(b) - longest.includes(a));
   await Promise.all([1, 2, 3].map(async () => { while (together.length) await run(together.shift()); }));
   await tidy();

@@ -21,7 +21,7 @@ The dashboard never changes the band, which would change it for everyone else th
 
 ### Listening
 
-- **Click a repeater, a bookmark, or anywhere on the waterfall,** to hear what is on that frequency over the air, whether or not the repeater is linked. The frequency and the mode show under the mouse first. A click a few pixels from a repeater or a bookmark means that one, and anywhere else the nearest 5 kHz. A bookmark plays in its own mode, and everything else in FM.
+- **Click a repeater, a bookmark, or anywhere on the waterfall,** to hear what is on that frequency over the air, whether or not the repeater is linked. The frequency and the mode show under the mouse first. A click a few pixels from a repeater or a bookmark means that one, and anywhere else the nearest 5 kHz. A bookmark plays in its own mode, and everything else in FM, until you pick [another mode](#another-mode).
 - **With a finger,** move it along the waterfall to see the frequencies, and lift it to listen. Lifted above or below the waterfall it changes nothing.
 - **By keyboard,** the repeaters are buttons. The bookmarks come next, all together: left and right go from one to the next, **Home** and **End** to the first and the last, and Enter listens. The waterfall is last. There, left and right move a marker by 5 kHz and stop at each repeater and bookmark on the way, and Enter listens.
 - **Stop** ends the sound and keeps the waterfall and the frequency. **Listen** brings it back.
@@ -31,8 +31,25 @@ The dashboard never changes the band, which would change it for everyone else th
 - **When somebody changes the band** and your frequency is still in it, the sound carries on after a short gap. Otherwise it stops and the dock says why: "Audio stopped: the radio moved to 70 cm." Switching to another radio stops it too.
 - **"Your browser stopped the sound"** shows when your browser won't play, such as after it paused the page. If you come back to the page within a minute and it is still connected, the sound goes on by itself where the browser allows that. After that, press **Listen**.
 - **What you hear is a little behind,** about half a second, so that a slow network leaves no gaps. Where messages keep coming late it waits up to a second.
-- **Where nobody talks you hear hiss,** as on a radio with its squelch open.
+- **Where nobody talks it is silent:** the [squelch](#the-squelch) sets itself. When somebody stops talking, up to half a second of hiss can follow, as on a radio.
 - **The alerts' chime** plays as before, over it.
+
+#### The squelch
+
+- **Auto** is on from the start. It puts the squelch 10 dB above the noise beside your frequency: up to 100 kHz to each side, averaged over the last 3 seconds, going by the quietest quarter of it. The frequency itself is left out, so somebody who talks there isn't shut out, and busy neighbors don't count either. It follows when the noise changes, such as after someone turns the Web SDR's gain.
+- **It begins with silence, never with hiss.** For the first third of a second after a band is shown, before the noise is known, the squelch is closed. Someone who is already talking is heard as soon as the Web SDR has measured them, within about half a second.
+- **The slider** sets it by hand. The bar behind it is the signal on your frequency, in a stronger color while it gets through, so for a weak station put the slider just below where the bar reaches when it talks. All the way to the left it is open and lets everything through.
+- **By hand it stays** for the next frequencies too, until you press **Auto**, the band changes or the page closes. Your browser remembers nothing about it.
+- **What Auto can't know:** interference on the frequency itself isn't in the noise beside it, so it can come through, and a station less than 10 dB above the noise stays shut out. The slider is for both.
+- The digital modes have no squelch, so there it is gone.
+
+#### Another mode
+
+The menu beside what is playing has FM, AM, USB, LSB, CW, DMR, YSF, D-STAR, NXDN, P25 and M17, less any that the Web SDR says it doesn't have. It is for the frequency you are on: the next click plays a bookmark in its own mode, and anything else in FM. That is how to hear the digital side of a repeater that has both. In a digital mode you hear only calls in that mode. Picked while nothing plays, it is for the next **Listen**.
+
+CW is tuned as on the Web SDR's own page, 800 Hz below the signal.
+
+#### Where it works
 
 It works on a dashboard over plain HTTP too, as long as the Web SDR can be [reached from there](#check-it-from-your-browser).
 

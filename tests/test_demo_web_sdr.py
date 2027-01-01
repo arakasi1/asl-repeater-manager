@@ -312,6 +312,27 @@ class SoundTests(DemoWebSdrCase):
                         await viewer.line()
                     self.assertEqual("audio" in [kind(message) for message in viewer.got[start:]], opens, (frequency, squelch))
 
+    async def test_the_meter_says_how_strong_it_is_with_and_without_sound(self):
+        """As the real one sends it: a power, four times a second, and by the same sum that the squelch goes by."""
+        def metered(message):
+            return kind(message) == "smeter"
+
+        self.assertTrue(fits({"type": "smeter", "value": 0.5}, next(filter(metered, captured("audio-fm")))))
+        async with Site(ON, demo=True) as site, Viewer(site.client) as viewer:
+            await self.viewer_at(site, viewer, self.TALKS)
+            self.assertEqual(list(filter(metered, viewer.got)), [], "not before it listens")
+            for frequency, filters, level in ((self.SIMPLEX, {}, -24), (self.EMPTY, {}, -50.8), (self.EMPTY, {"mod": "usb", "low_cut": 150, "high_cut": 2750}, -55.7)):
+                for squelch in (-150, 100):
+                    await viewer.listen(frequency, squelch, **filters)
+                    await viewer.until(metered)  # it can have been on its way
+                    heard = await viewer.until(metered)
+                    self.assertAlmostEqual(dB(heard[-1]["value"]), level, delta=0.1)
+            start = len(viewer.got)
+            for _ in range(8):
+                await viewer.until(metered)
+            lines = [kind(message) for message in viewer.got[start:]].count("waterfall")
+            self.assertTrue(14 <= lines <= 22, f"two seconds have 18 lines, and there were {lines}")
+
     async def test_a_digital_mode_plays_on_with_the_squelch_closed_and_has_only_its_own_calls(self):
         async with Site(ON, demo=True) as site, Viewer(site.client) as viewer:
             await self.viewer_at(site, viewer, NOON - NOON % 41 + 5)

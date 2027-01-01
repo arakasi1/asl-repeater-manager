@@ -75,8 +75,7 @@ class Receiver:
 
     def hear(self, band: Band, signals: list[Signal]) -> bytes | None:
         """The next message's audio, or None while there is none to send."""
-        frequency = band.center + self._set["offset_freq"]
-        here = [signal for signal in signals if abs(signal.frequency - frequency) <= CLOSE]
+        here = self._here(band, signals)
         strongest = max(here, key=lambda signal: signal.power, default=None)
         mode = self._set["mod"]
         if mode in DIGITAL:
@@ -93,8 +92,17 @@ class Receiver:
         hiss = _hiss()[start:start + PIECE]
         return self._pack([value // 16 for value in hiss] if strongest and strongest.kind == CARRIER else hiss)
 
+    def meter(self, band: Band, signals: list[Signal]) -> float:
+        """How strong the channel is, as the power a real one's ``smeter`` message has: 1 fills the radio's range."""
+        return 10 ** (self._level(band, self._here(band, signals)) / 10)
+
+    def _here(self, band: Band, signals: list[Signal]) -> list[Signal]:
+        """Whoever is on the channel."""
+        frequency = band.center + self._set["offset_freq"]
+        return [signal for signal in signals if abs(signal.frequency - frequency) <= CLOSE]
+
     def _level(self, band: Band, here: list[Signal]) -> float:
-        """What a real one's meter says: the channel's noise and everyone on it, in dB."""
+        """What the squelch goes by: the channel's noise and everyone on it, in dB."""
         width = max(1, self._set["high_cut"] - self._set["low_cut"])
         return 10 * math.log10(10 ** (NOISE / 10) * width / band.rate + sum(10 ** (signal.power / 10) for signal in here))
 

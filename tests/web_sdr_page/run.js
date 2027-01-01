@@ -23,8 +23,10 @@
 //   ["sleep", ms]         the computer sleeps: the clock goes on, and what was to be done by then wasn't
 //   ["ahead", ms]         the dashboard's clock is this much ahead of the browser's from now on
 // And these, for listening (js/web-sdr-listen.js):
-//   ["click", hertz, mode]  someone clicks a frequency; in FM, if no mode is given
+//   ["click", hertz, mode]  someone clicks a frequency; in FM, if no mode is given. { is: key } is one of the page's
 //   ["listen"], ["hush"]  they press Listen, or Stop
+//   ["mode", mode]        they pick another mode for what is tuned
+//   ["squelch", level]    they move the squelch's slider, or press Auto: null
 //   ["volume", part]      they move the slider, from 0 to 1
 //   ["browser", does]     the browser "stops" the sound, "plays" it again, or "refuses" from now on to start any
 //   ["back"]              they come back to the page
@@ -46,13 +48,15 @@ const path = require("path");
 const vm = require("vm");
 const { runCrowd } = require("./crowd.js");
 
-const SCRIPTS = ["lines", "band", "link", "radio", "when", "check", "modes", "bookmarks", "sound", "listen"].map((name) => `web/js/web-sdr-${name}.js`);
+const SCRIPTS = ["lines", "band", "link", "radio", "when", "check", "modes", "bookmarks", "squelch", "sound", "listen"].map((name) => `web/js/web-sdr-${name}.js`);
 
 const scope = vm.createContext({ URL }); // a browser's too, and no part of the page
 for (const name of SCRIPTS) {
   vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "..", name), "utf8"), scope, { filename: name });
 }
 
+// A mode as a step gives it: one of the page's own by { is: key }, or a whole one.
+const ours = (mode) => (mode?.is ? vm.runInContext("WEB_SDR_MODES", scope).find(({ key }) => key === mode.is) : mode);
 const bytes = (base64) => new Uint8Array(Buffer.from(base64, "base64"));
 // Numbers that JSON has no word for come as text.
 const plain = (value) => JSON.parse(JSON.stringify(value ?? null, (_key, one) => {
@@ -126,7 +130,7 @@ function runLink(steps) {
     } else if (step === "wait") clock.wait(given[0]);
     else if (step !== "barred") throw new Error(`no step "${step}"`);
   }
-  return { log, settings: link.settings, version: link.version, reached: link.reached, ended: link.ended };
+  return { log, settings: link.settings, version: link.version, reached: link.reached, ended: link.ended, modes: link.modes };
 }
 
 // A visit's log: [when, what, ...], with the time in seconds. "connects" and "hangs up" are connections, "says" is the state
@@ -173,6 +177,7 @@ function runVisit({ steps, random = 0.5, radio = "", visible = true, ahead = nul
     },
     gone: () => listen.gone(),
     sound: (data) => listen.sound(data),
+    meter: (level) => listen.meter(level),
     // Each is drawn as the dock draws it, which mustn't fail whatever came.
     band(band) {
       listen.band(band);
@@ -183,6 +188,7 @@ function runVisit({ steps, random = 0.5, radio = "", visible = true, ahead = nul
     },
     line(levels) {
       scope.webSdrColors(levels, 100, when.link.settings);
+      listen.line(levels);
       if (log.at(-1)[1] !== "line") write("line");
     },
     radios: () => {
@@ -198,7 +204,9 @@ function runVisit({ steps, random = 0.5, radio = "", visible = true, ahead = nul
   }, { clock, volume: 0.5 });
   for (const [step, ...given] of steps) {
     if (came(socket, step, given)) continue;
-    if (step === "click") listen.tune(given[0], given[1]);
+    if (step === "click") listen.tune(given[0], ours(given[1]));
+    else if (step === "mode") listen.mode(ours(given[0]));
+    else if (step === "squelch") listen.squelchTo(given[0]);
     else if (step === "listen") listen.play();
     else if (step === "hush") listen.stop();
     else if (step === "volume") listen.turn(given[0]);
