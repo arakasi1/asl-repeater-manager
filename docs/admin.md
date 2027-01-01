@@ -23,6 +23,10 @@ What you set here changes the site for everyone; what changes only your own brow
 
 Each change is saved as you make it, and is in the [action log](action-log.md).
 
+### Web SDR
+
+There when `asl-rm.ini` names a [Web SDR](web-sdr.md): the address in use, and every problem found in its setup when the dashboard started. It is set in the file, not here.
+
 ### Status
 
 The computer the dashboard runs on: OS, CPU, memory, disks, temperature, addresses, AllStar packages, Asterisk's version, and the services named in `[system] services`. Operators and viewers keep the [figures in the header](node-status.md).

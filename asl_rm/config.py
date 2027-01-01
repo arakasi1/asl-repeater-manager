@@ -189,6 +189,11 @@ class Settings:
     on_air: dict[str, wording.OnAir] = field(default_factory=dict)
     dvswitch_file: Path = Path("config/dvswitch.ini")
     dvswitch_restart: bool = False  # Fork feature (bridges, #226): the bridge restart with the admin tools off
+    # The Web SDR (#394), as typed: web_sdr.for_site checks it, once it is known whether this is demo mode. Only what
+    # that returns may be sent or logged, since an address can hold a password.
+    web_sdr_url: str = ""
+    web_sdr_name: str = ""
+    web_sdr_access: str = ""
     nodes: list[NodeConfig] = field(default_factory=list)
     groups: list[GroupConfig] = field(default_factory=list)
     commands: list[CommandTemplate] = field(default_factory=list)
@@ -624,6 +629,11 @@ def load_settings(path: Path) -> Settings:
     settings.dvswitch_file = resolve(dvswitch.get("file", "dvswitch.ini"))
     # Fork feature (bridges, #226): asks for the narrow sudoers rule that allows only the bridge restart.
     settings.dvswitch_restart = dvswitch.get("restart", "no").strip().lower() in {"yes", "true", "1"}
+
+    web_sdr = parser["web_sdr"] if parser.has_section("web_sdr") else {}
+    settings.web_sdr_url = web_sdr.get("url", "")
+    settings.web_sdr_name = web_sdr.get("name", "")
+    settings.web_sdr_access = web_sdr.get("access", "")
 
     settings.nodes, settings.groups = _load_nodes(settings.nodes_file)
     # Fork feature (message wording)

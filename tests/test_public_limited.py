@@ -13,7 +13,9 @@ from unittest import mock
 from aiohttp import WSMsgType, WSServerHandshakeError, web
 from aiohttp.test_utils import AioHTTPTestCase
 
-from asl_rm import message_schedule_api, messages_api, netmap_far, repeater_announce_api, server, site_logo, site_logo_api, socket_messages, wording
+from asl_rm import (
+    message_schedule_api, messages_api, netmap_far, repeater_announce_api, server, site_logo, site_logo_api, socket_messages, web_sdr, wording,
+)
 from asl_rm.airtime import TxCounters
 from asl_rm.astdb import NodeDirectory
 from asl_rm.auth import SESSION_TTL, AuthStore
@@ -199,6 +201,76 @@ class LimitedAppTests(SiteApp, AioHTTPTestCase):
         self.assertEqual(status, 200)
         status, _ = await self.ask("/api/heard", "none")
         self.assertEqual(status, 401)
+
+
+class WebSdrTests(SiteApp, AioHTTPTestCase):
+    """#394: who gets the Web SDR's address and name, the opening for it in the page's security policy, and what is wrong
+    with its setup."""
+
+    ADDRESS = "sdr.example"
+    ROLES = ("viewer", "operator", "admin")
+
+    async def get_application(self):
+        app = await super().get_application()
+        app.router.add_get("/", server.index)
+        self.tokens = {role: self.log_in(role) for role in self.ROLES}
+        return app
+
+    def set_up(self, access, url=f"https://{ADDRESS}"):
+        settings = self.engine.settings
+        settings.web_sdr_url, settings.web_sdr_name, settings.web_sdr_access = url, "Hilltop", access
+        with mock.patch.object(web_sdr.log, "warning"):  # what is logged is test_web_sdr.py's
+            self.engine.web_sdr = web_sdr.for_site(settings)
+
+    async def given(self, public, token=None):
+        """The Web SDR in the startup data, whether the page's policy opens for it, and its setup; and that nothing else
+        this person is sent names it."""
+        _, startup = await self.ask("/api/bootstrap", public, token)
+        cookie = {"Cookie": f"asl-rm={token}"} if token else {}
+        page = await self.client.get("/", headers=cookie)
+        policy = page.headers["Content-Security-Policy"]
+        sdr, setup = startup.pop("web_sdr", None), startup.pop("web_sdr_setup", None)
+        self.assertNotIn(self.ADDRESS, json.dumps(startup) + await page.text())
+        if sdr is None and setup is None:
+            for path in ("/", "/api/bootstrap", "/api/heard", "/nothing"):
+                reply = await self.client.get(path, headers=cookie)
+                self.assertNotIn(self.ADDRESS, str(reply.headers) + await reply.text(), path)
+        return sdr, self.ADDRESS in policy, setup
+
+    async def test_one_check_decides_who_gets_all_of_it(self):
+        for access, public, anyone in (
+            ("everyone", "read", True), ("everyone", "limited", True), ("everyone", "none", False), ("everyone", "members", False),
+            ("login", "read", False), ("login", "limited", False), ("login", "none", False), ("login", "members", False),
+            ("members", "read", False), ("members", "limited", False), ("members", "none", False), ("members", "members", False),
+        ):
+            self.set_up(access)
+            for role in (None, *self.ROLES):
+                with self.subTest(access=access, public=public, role=role):
+                    may = anyone or role is not None
+                    sdr, opened, _ = await self.given(public, self.tokens.get(role))
+                    self.assertEqual(sdr, {"url": f"https://{self.ADDRESS}/", "name": "Hilltop"} if may else None)
+                    self.assertIs(opened, may)
+
+    async def test_only_admins_get_its_setup(self):
+        for url, address in ((f"https://{self.ADDRESS}", f"https://{self.ADDRESS}/"), (f"https://{self.ADDRESS}:0", "")):
+            self.set_up("everyone", url)
+            for public in ("read", "limited", "none", "members"):
+                for role in (None, *self.ROLES):
+                    with self.subTest(url=url, public=public, role=role):
+                        sdr, _, setup = await self.given(public, self.tokens.get(role))
+                        if not address:
+                            self.assertIsNone(sdr)
+                        if role == "admin":
+                            self.assertEqual((setup["url"], len(setup["problems"])), (address, 0 if address else 1))
+                        else:
+                            self.assertIsNone(setup)
+
+    async def test_an_ended_login_gets_what_anyone_gets(self):
+        self.set_up("login")
+        token = self.tokens["viewer"]
+        self.assertEqual((await self.given("read", token))[:2], ({"url": f"https://{self.ADDRESS}/", "name": "Hilltop"}, True))
+        self.auth.drop_session(token)
+        self.assertEqual(await self.given("read", token), (None, False, None))
 
 
 class HistoryApp(SiteApp):

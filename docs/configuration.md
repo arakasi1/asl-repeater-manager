@@ -18,6 +18,7 @@
 | `[sounds]` | `directory`, `voices` (Piper `.onnx` models), `asl_tts` (`/usr/bin/asl-tts`, from asl3-tts 3.0 or later), `default_voice` (default none: the first installed voice by name; see [Voices](announce.md#voices)), `sox`, `max_chars`, `uploads` (`yes` offers saving, uploading and editing messages with the admin tools off, on a site with roles; see [Announce](announce.md)), `message_template` (default none: what a new message in Announce starts with, on a site with roles, e.g. `QST from the {club}. … This is {callsign}.`; see [Opener, closer and callsign](announce.md#opener-closer-and-callsign)) |
 | `[system]` | `services` to show on the Admin page's [Status](admin.md#status) tab |
 | `[dvswitch]` | `file` with the DVSwitch bridges and talkgroups (default `dvswitch.ini`, see [DVSwitch](dvswitch.md)); `restart` (default `no`: `yes` offers admins the bridge restart with the admin tools off, through [a sudo rule that allows only that](dvswitch.md#restarting-the-bridge-with-the-admin-tools-off)) |
+| `[web_sdr]` | `url` (the address of a Web SDR, your own or someone else's; without it the feature is off), `name` (what to call it; default: its own name), `access` (`everyone`, the default, or `login` for people who are logged in only; anything else counts as `login`); see [Web SDR](web-sdr.md) |
 
 ## Node roles, labels and operators
 

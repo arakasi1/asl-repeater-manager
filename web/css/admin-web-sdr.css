@@ -1,0 +1,4 @@
+/* The Admin page's Web SDR tab (js/admin-web-sdr.js). */
+#web-sdr-setup { overflow-wrap: anywhere; } /* an address is one long word */
+.web-sdr-problems { margin: 0.3rem 0 0.8rem; padding-left: 1.2rem; }
+.web-sdr-problems li { margin: 0.3rem 0; }

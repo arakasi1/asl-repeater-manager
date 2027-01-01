@@ -75,6 +75,7 @@ Open <http://127.0.0.1:8420/>.
 | [Schedule](docs/schedule.md) | actions at a set time |
 | [Scheduled links](docs/scheduled-links.md) | link somewhere for a set time, then put everything back |
 | [DVSwitch](docs/dvswitch.md) | digital modes, networks and talkgroups |
+| [Web SDR](docs/web-sdr.md) | naming a Web SDR, and who gets its address |
 | [Admin](docs/admin.md) | the Admin page, config files, restarts, root access |
 | [Settings backup](docs/backup.md) | saving and restoring settings, users and history |
 | **Look back** | |

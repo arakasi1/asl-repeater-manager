@@ -264,16 +264,31 @@ def _cross_origin(request: web.Request) -> bool:
     return bool(origin) and urlparse(origin).netloc != request.host
 
 
+POLICY = "Content-Security-Policy"
 SECURITY_HEADERS = {
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "same-origin",
     "X-Frame-Options": "SAMEORIGIN",
-    "Content-Security-Policy": (
+    POLICY: (
         "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
         "img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self'; "
         "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
     ),
 }
+
+
+def _security_headers(request: web.Request, reply: web.StreamResponse) -> dict[str, str]:
+    """The hardening headers of one reply, for whoever asked for it.
+
+    The policy is opened for the Web SDR (#394) only on a page, which is the one reply whose policy a browser goes by. A
+    script or an icon is the same for everyone, so a cache in front of the dashboard may keep one that was sent to
+    someone logged in, headers included, and hand it to someone who may not have the address.
+    """
+    opening = limited_view.web_sdr_opening(request) if reply.content_type == "text/html" else ""
+    if not opening:
+        return SECURITY_HEADERS
+    policy = SECURITY_HEADERS[POLICY].replace("connect-src 'self'", f"connect-src 'self' {opening}")
+    return {**SECURITY_HEADERS, POLICY: policy}
 
 
 @web.middleware
@@ -282,10 +297,10 @@ async def headers(request: web.Request, handler):
     try:
         response = await handler(request)
     except web.HTTPException as exc:
-        exc.headers.update({key: value for key, value in SECURITY_HEADERS.items() if key not in exc.headers})
+        exc.headers.update({key: value for key, value in _security_headers(request, exc).items() if key not in exc.headers})
         raise
     if not response.prepared:
-        for key, value in SECURITY_HEADERS.items():
+        for key, value in _security_headers(request, response).items():
             response.headers.setdefault(key, value)
     return response
 
@@ -468,6 +483,7 @@ ASSETS = (
     "js/netmap-details.js", "css/netmap-details.css",  # Fork feature (network map details)
     "js/netmap-only.js", "css/netmap-only.css",  # Fork feature (map-only page)
     "js/pages.js", "css/pages.css", "js/admin-status.js", "js/admin-database.js", "css/admin-database.css",  # Fork feature (Admin page, #298)
+    "js/admin-web-sdr.js", "css/admin-web-sdr.css",
 )
 
 
@@ -635,6 +651,12 @@ async def bootstrap(request: web.Request) -> web.Response:
     network_map = limited_view.network_map(request)  # Fork feature (network map): absent when off
     if network_map is not None:
         reply["network_map"] = network_map
+    sdr = limited_view.public_web_sdr(request)  # absent without one, and for whoever may not have it
+    if sdr is not None:
+        reply["web_sdr"] = sdr
+    sdr_setup = limited_view.web_sdr_setup(request)
+    if sdr_setup is not None:
+        reply["web_sdr_setup"] = sdr_setup
     # Fork feature (public limited): with limited, someone who isn't logged in gets no setup facts.
     return web.json_response(limited_view.trim_bootstrap(request, reply))
 

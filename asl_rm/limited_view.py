@@ -148,6 +148,14 @@ admins, each hub's only to those who may control it, for as long as the login
 lasts (``may_see_open_hub_marks``, ``open_hub_marks_for``,
 #248).
 
+The Web SDR (``[web_sdr]``, #394) is the site's to keep to people who are logged in, so one check,
+``web_sdr``, decides who gets all there is of it: its address and name (``web_sdr`` in the
+startup data) and the opening for that address in the page's security policy
+(``web_sdr_opening``), which would name it as well. With ``access = everyone`` that
+is everyone who may watch the network; with ``login``, or a value there isn't, only
+logged-in users, and anyone else gets no sign that there is one. What is wrong with
+its setup (``web_sdr_setup``) is about running the site, so only admins get it.
+
 Site tag colors (``site_tag_colors`` in the startup data) go with the tags
 they color, so ``limited`` keeps them all, a partner's included
 (#101, #103).
@@ -254,6 +262,7 @@ from .schedule_flags import KINDS, LINK, MESSAGE
 from .schedule import run_label
 from .scheduled_links import MAX_NAME, BridgeDrop, ScheduledLink, clean_name
 from .hub_schedule import OnNow, Start, agenda_day, clock_label, day_label
+from .web_sdr import EVERYONE, WebSdr
 
 # Bootstrap keys about how the site is set up, not about the network.
 SITE_KEYS = ("admin_tools", "needs_setup", "setup_code_file")
@@ -631,6 +640,43 @@ def may_see_theme_reset(request: web.Request) -> bool:
     A browser that isn't logged in may hold a theme pick to drop too. A new public value fails closed.
     """
     return request["user"] is not None or request.app["engine"].settings.public in ("read", "limited", "none")
+
+
+def web_sdr(request: web.Request) -> WebSdr | None:
+    """The site's Web SDR if this request's person may have it, else None: the one check for all of it (#394).
+
+    Anyone logged in may, under every public value. Someone who isn't may only with ``access = everyone``, on a site that
+    lets them watch the network; a new public or access value fails closed.
+    """
+    found = getattr(request.app["engine"], "web_sdr", None)
+    if found is None or not found.url:
+        return None
+    if request.get("user") is not None:
+        return found
+    return found if found.access == EVERYONE and request.app["engine"].settings.public in ("read", "limited") else None
+
+
+def web_sdr_opening(request: web.Request) -> str:
+    """What the page's security policy adds to ``connect-src`` for this person, or ""."""
+    found = web_sdr(request)
+    return found.opening if found is not None else ""
+
+
+def public_web_sdr(request: web.Request) -> dict[str, str] | None:
+    """The Web SDR as the startup data has it for whoever may have it: its address and the name the site gave it ("" for
+    its own), and nothing of how it is set up. None to leave the key out."""
+    found = web_sdr(request)
+    return {"url": found.url, "name": found.name} if found is not None else None
+
+
+def web_sdr_setup(request: web.Request) -> dict[str, Any] | None:
+    """For the Admin page's Web SDR tab: the address in use ("" when it is bad) and what is wrong with the setup. Only
+    for admins, under every public and access value, and only on a site whose ``url`` has anything in it; else None, to
+    leave the key out."""
+    found = getattr(request.app["engine"], "web_sdr", None)
+    if found is None or request["user"] is None or not request["user"].allows("admin"):
+        return None
+    return {"url": found.url, "problems": list(found.problems)}
 
 
 def login_expires(request: web.Request) -> int | None:

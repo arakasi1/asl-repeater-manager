@@ -36,6 +36,7 @@ from .commands import NODE_RE, check_command, dialed
 from . import limited_view  # Fork feature (next scheduled link)
 from . import bridge_tunes  # Fork feature (bridges, #228)
 from . import socket_messages
+from . import web_sdr
 from .message_schedule import MessageSchedules, is_message_schedule, nodes as message_nodes  # scheduled messages
 from .schedule import Job, ScheduleStore, due_minutes
 # Fork feature (scheduled links), with their pause, alerts and run summaries.
@@ -495,6 +496,7 @@ class Engine:
         # Fork feature (message wording): what {club} and {callsign} are on each node.
         self.words = NodeWords(settings.on_air, lambda node: self.verbs.name(node))
         self.dvswitch = DVSwitch(settings.dvswitch_file, demo=settings.demo)
+        self.web_sdr = web_sdr.for_site(settings)  # None on a site that names none
         self._demo_access: dict[tuple[str, str], dict[str, str]] = {}
         # Fork feature (operators' allow list): held from checking a node's lists until they are changed.
         self.access_locks: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)

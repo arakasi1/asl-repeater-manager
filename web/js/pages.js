@@ -27,7 +27,7 @@ const PAGE_VIEWS = {
     title: "Admin",
     refused: "Admins only.",
     groups: [
-      ["People and site", ["users", "schedule", "site"]],
+      ["People and site", ["users", "schedule", "site", "web-sdr"]],
       ["Server", ["status", "database"]],
       ["Maintenance", ["restart", "files", "log", "backup"]],
     ],

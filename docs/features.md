@@ -1835,3 +1835,13 @@ The records were in two places: Connections in the header, and the action log in
 - **Who sees it:** operators and admins who may control the hub, and for a link to another of our hubs that one too. The server checks both again. Viewers and visitors have no Unlink.
 - **Turn it on:** nothing to set, on a site with hubs. A site with no roles is unchanged ([ADR 0003](adr/0003-fork-features-are-opt-in-and-general.md), "Exceptions").
 - **Hub demo:** open **⋯** on Event 1 and pick **Unlink from 1983 N0NET**, then **Undo**. For two hubs, use **Link to…** on Event 2 with Hub picked, and open **⋯** on either.
+
+## Web SDR
+
+A site can name a [Web SDR](web-sdr.md), its own or someone else's, for viewers' browsers to connect to ([ADR 0012](adr/0012-viewers-browsers-connect-straight-to-the-web-sdr.md), #393). Nothing shows on the dashboard itself yet.
+
+- **The address** is checked as the dashboard starts. A bad one turns only this feature off, with one warning in the log that never repeats what was typed, since it may hold a password (#394).
+- **Who gets it:** with `access = everyone`, everyone who may watch the network. With `access = login`, only people who are logged in, and nobody else is told that there is one. The server leaves out the address, the name and the opening in the page's security policy together.
+- **The security policy** still keeps the page from connecting anywhere but the dashboard and that one address. Only the page itself carries the opening. Scripts, icons and errors keep the closed policy, so a cache in front of the dashboard can't pass the address on.
+- **The Admin page's Web SDR tab** shows the address in use and every problem in the setup, a node whose `frequency` has no number in MHz included. Only admins are sent these.
+- **Turn it on:** `[web_sdr] url` in `asl-rm.ini` ([settings](web-sdr.md#setting-it-up)). Off by default: a site without it gets the same page, startup data and headers as before.
