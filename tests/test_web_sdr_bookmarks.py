@@ -10,9 +10,10 @@ import shutil
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import test_web_sdr_page  # not its classes by name: they would run again here
-from aiohttp import FormData
+from aiohttp import FormData, web
 from test_web_sdr import Site
 from test_web_sdr_page import GREETING, call, node
 
@@ -106,6 +107,12 @@ class ListTests(unittest.IsolatedAsyncioTestCase):
                     with self.subTest(role=role, method=method):
                         self.assertEqual(await site.ask(method, at, body, token), (401, {"error": "admin required"}))
             self.assertEqual(await site.listed(), [CALLING])
+
+    async def test_a_refusal_counts_also_where_aiohttp_has_it_as_false(self):
+        """As Debian's aiohttp does with every empty mapping, and a response is one. The list went to everyone there."""
+        with mock.patch.object(web.Response, "__bool__", lambda _self: False, create=True):
+            async with Bookmarks(ADDRESS) as site:
+                self.assertEqual(await site.ask(token="nobody"), (401, {"error": "admin required"}))
 
     async def test_what_is_wrong_is_refused_and_changes_nothing(self):
         async with Bookmarks(ADDRESS) as site:

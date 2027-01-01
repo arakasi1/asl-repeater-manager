@@ -27,7 +27,9 @@ def _refusal(request: web.Request) -> web.Response | None:
 
 
 async def bookmarks_get(request: web.Request) -> web.Response:
-    return _refusal(request) or _reply(_auth(request))
+    if (refusal := _refusal(request)) is not None:  # never by its truth: Debian's aiohttp has every response as false
+        return refusal
+    return _reply(_auth(request))
 
 
 async def bookmark_add(request: web.Request) -> web.Response:
