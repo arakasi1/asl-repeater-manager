@@ -1,6 +1,6 @@
 # 12. Viewers' browsers connect straight to the Web SDR
 
-Date: 2027-01-01. Status: accepted, and built in #394 to #406. Settled with Cody (#382, in the map #379; spec #393).
+Date: 2027-01-01. Status: accepted, and built in #394 to #406. Settled with Cody (#382, in the map #379; spec #393). [ADR 0013](0013-operators-may-change-the-web-sdrs-band.md) lets operators change the band, which this one ruled out.
 
 ## Context
 

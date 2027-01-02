@@ -175,6 +175,10 @@ _Avoid_: receiver, alone, for this; WebSDR (the name of one such program)
 : The part of the dashboard that shows a Web SDR's waterfall and plays what it hears, along the bottom of the window. Someone can hide it. A phone has a page of its own instead.
 _Avoid_: drawer (that is Find & favorites)
 
+**Band** (of a Web SDR)
+: The stretch of frequencies one of its radios shows at a time, under the name its owner gave it, such as "70cm Repeaters". A radio has one band at a time, the same for everyone on it, so **changing the band** changes it for all of them. Switching to another of its radios is not that: it moves only the person who switches.
+_Avoid_: profile (OpenWebRX's own word)
+
 **Web SDR bookmark** (in the dock and its settings, just **bookmark**)
 : A frequency the site chose to name on the Web SDR dock, with the mode to hear it in. The site's own repeaters aren't bookmarks. The Web SDR has bookmarks of its own, which the site can copy from: say "the Web SDR's own bookmarks" for those.
 _Avoid_: mark (Stats and the map have marks of their own), favorite
